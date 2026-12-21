@@ -207,7 +207,7 @@ test('the declared specs are well formed, uniquely named, and hash stably', () =
   assert.notEqual(specsHash(ALL_INDEXES), specsHash(ALL_INDEXES.slice(1)))
   assert.notEqual(specsHash([['a', { x: 1 }]]), specsHash([['a', { x: -1 }]]))
   assert.notEqual(specsHash([['a', { x: 1 }]]), specsHash([['a', { x: 1 }, { unique: true }]]))
-  assert.deepEqual(Object.keys(INDEX_GROUPS), ['launch', 'publications', 'projects', 'slateApi', 'sweeps', 'learn', 'startup', 'slates', 'messages', 'repoMaps'])
+  assert.deepEqual(Object.keys(INDEX_GROUPS), ['launch', 'publications', 'projects', 'slateApi', 'sweeps', 'learn', 'startup', 'slates', 'messages', 'repoMaps', 'accounts'])
   assert.throws(() => toSpec(['slates', {}]), /needs a collection and a key/)
 })
 

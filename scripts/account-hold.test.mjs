@@ -5,18 +5,36 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createHookAuthority } from '../enterprise/server/recipes/webhooks/authority.mjs'
+import { createInbound } from '../enterprise/server/recipes/webhooks/inbound.mjs'
+import { createIntercepts } from '../enterprise/server/recipes/webhooks/intercept.mjs'
+import { signatureHeader } from '../enterprise/server/recipes/webhooks/sign.mjs'
 import { createOutbound } from '../enterprise/server/recipes/webhooks/outbound.mjs'
 import { createVault, credentialId } from '../enterprise/server/credentials.mjs'
 import { createAccountReview } from '../web/app/server/account-review/core.mjs'
 import { createSocialHooks } from '../web/app/server/social-signin/hooks.mjs'
 
+const NOW = Date.UTC(2026, 11, 21, 12)
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
 
-test('a webhook speaks for nobody while its person has yet to look', async () => {
-  const hook = { ownerId: 'pat', scope: { projectId: 'p' } }
-  const projects = { roleFor: async () => 'owner' }
-  assert.equal(await createHookAuthority({ projects })(hook, null), true)
-  assert.equal(await createHookAuthority({ projects, held: async (id) => id === 'pat' })(hook, null), false)
+test('what happens meanwhile is written for its webhooks, and a call to one is asked to come again later', async () => {
+  const hook = { _id: 'hook1', ownerId: 'pat', state: 'active', direction: 'inbound', scope: { projectId: 'p', instanceId: 'i1' }, secrets: [{ id: 's', sealed: 'x', retiresAt: null }] }
+  const allowed = createHookAuthority({ projects: { roleFor: async () => 'owner' } })
+  assert.equal(await allowed(hook, { _id: 'i1', projectId: 'p' }), true)
+  const seen = []
+  const queued = []
+  let held = true
+  const collection = (doc) => ({ findOne: async () => doc, updateOne: async () => ({ modifiedCount: 1 }), insertOne: async (row) => { seen.push(row._id) }, countDocuments: async () => 0 })
+  const inbound = createInbound({
+    store: { hooks: collection(hook), instances: collection({ _id: 'i1', ownerId: 'pat', projectId: 'p', state: 'active' }), runs: collection(null), inbox: collection(null) },
+    clock: () => NOW, sealer: { open: () => 'secret' }, manifestFor: () => ({ inputSchema: { type: 'object' } }), enqueue: async () => { queued.push(1); return { _id: 'r1' } }, hookAllowed: allowed, held: async () => held,
+  })
+  const rawBody = JSON.stringify({ data: {} })
+  const post = () => inbound.handle({ hookId: 'hook1', rawBody, headers: { 'slatebox-signature': signatureHeader([{ plain: 'secret' }], rawBody, Math.floor(NOW / 1000)) } })
+  const later = await post()
+  assert.deepEqual([later.status, later.headers['Retry-After'], seen, queued], [503, '3600', [], []])
+  held = false
+  assert.equal((await post()).status, 202)
+  assert.equal(queued.length, 1)
 })
 
 test('a queued webhook delivery waits, untried, and goes out later', async () => {
@@ -59,13 +77,32 @@ test('Google, GitHub or Microsoft vouching for an address asks for the clearing 
 
 test('company sign-on clears before it links, on a team\'s connection and on the server\'s own', () => {
   const sso = read('web/app/server/sso/index.js')
-  assert.equal(sso.match(/await confirmAddress\.vouched\(byEmail\._id, identity\.email\)\n\s+await Meteor\.users\.updateAsync\(\{ _id: byEmail\._id \}, linkModifier\(/g)?.length, 2)
+  assert.equal(sso.match(/await confirmAddress\.vouched\(byEmail\._id, identity\.email\)\n\s+await Meteor\.users\.updateAsync\(\{ _id: byEmail\._id \}, linkModifier\(await Meteor\.users\.findOneAsync\(\{ _id: byEmail\._id \}\) \|\| byEmail, /g)?.length, 2)
 })
 
 test('recipes, outside agents and own connections read the hold', () => {
   assert.match(read('enterprise/server/recipes/meteor.js'), /user\?\.profile\?\.recipesPaused \|\| user\?\.accountHold/)
   assert.match(read('enterprise/server/meteor.js'), /if \(await accountHeld\(options\?\.ownerId\)\) throw new SignInNeeded\('held', HELD\)/)
-  assert.match(read('web/app/server/methods/ai/ai-settings-core.mjs'), /!user\.isAnonymous && !user\.accountHold/)
+  for (const kind of ['intercept', 'inbound']) assert.match(read('enterprise/server/recipes/meteor.js'), new RegExp(kind === 'inbound' ? 'createInbound\\(\\{ store, clock, sealer, hookAllowed, held: accountHeld' : 'createIntercepts\\(\\{[^\\n]*held: accountHeld'))
+})
+
+test('a step a webhook must approve is not taken while its person has yet to look, and nothing is sent', async () => {
+  const sent = []
+  const intercepts = (failMode) => createIntercepts({
+    store: { hooks: { find: () => ({ toArray: async () => [{ _id: 'h1', ownerId: 'pat', failMode, url: 'https://example.test', secrets: [{ id: 's', sealed: 'x', retiresAt: null }], scope: { instanceId: 'i1' } }] }) } },
+    fetch: async (url) => { sent.push(url) }, sealer: { open: () => 'secret' }, held: async () => true,
+  })
+  await assert.rejects(intercepts('closed').call('output.ready', { instance: { _id: 'i1' } }), (error) => error.code === 'hook_failed')
+  assert.equal(await intercepts('open').call('output.ready', { instance: { _id: 'i1' } }), null)
+  assert.deepEqual(sent, [])
+})
+
+test('the meter: an own key waits; a team\'s waits only for the owner who set it up, never for a member', () => {
+  const meter = read('web/app/server/metering/meteor.js')
+  assert.match(meter, /user && !user\.accountHold \? keyAvailability\('user'/)
+  assert.match(meter, /user\?\.orgId && !\(user\.accountHold && ownsTeam\(user, user\.orgId\)\) \? keyAvailability\('org'/)
+  assert.match(meter, /accountHold: 1, isOrgOwner: 1, teams: 1/)
+  assert.match(read('web/app/server/methods/ai/ai-settings.js'), /accountHold: 1, isOrgOwner: 1, teams: 1/)
 })
 
 test('the review: each thing kept or removed, the hold ends with the last, and only what is listed can be removed', async () => {
@@ -90,4 +127,12 @@ test('the review: each thing kept or removed, the hold ends with the last, and o
   // nothing held: nothing listed
   user = { _id: 'pat' }
   assert.deepEqual((await review.list('pat')).items, [])
+})
+
+test('only something that acts by itself holds an account: a team, a share or a saved thing alone does not', async () => {
+  const review = createAccountReview({ users: { findOne: async () => null } })
+  review.addSource({ kind: 'team', list: async () => [{ id: 't', title: 'T', removable: false, href: '/team' }] })
+  assert.equal(await review.actsAlone('pat'), false)
+  review.addSource({ kind: 'webhook', list: async () => [{ id: 'w', title: 'W', waits: true }], remove: async () => {} })
+  assert.equal(await review.actsAlone('pat'), true)
 })

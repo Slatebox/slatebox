@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import http from 'node:http'
 import { randomBytes } from 'node:crypto'
 import { createRequire } from 'node:module'
+import { readFileSync } from 'node:fs'
 import { createLtiService } from '../web/app/server/lti/service.mjs'
 import { createRoutes, stateCookie } from '../web/app/server/lti/routes.mjs'
 import { classRoleOf, CLAIMS, SCOPES } from '../web/app/server/lti/claims.mjs'
@@ -18,6 +19,7 @@ import { contentItems, parseTarget } from '../web/app/server/lti/deep-linking.mj
 import { toolConfiguration } from '../web/app/server/lti/dynamic-registration.mjs'
 import { createTicketStore } from '../web/app/server/sso/tickets.mjs'
 import { openState } from '../web/app/server/sso/oidc.mjs'
+import { ALL_INDEXES } from '../web/app/server/indexes/all.mjs'
 import { createStubPlatform, ROLE } from './lti-stub-platform.mjs'
 
 const require = createRequire(import.meta.url)
@@ -74,6 +76,8 @@ async function setup({ master = { key: randomBytes(32), keyId: 'k1' }, rosterCor
   const stores = memoryStores()
   const audits = []
   const accounts = []
+  const ended = new Map() // the launches of an account that was set up again for its address
+  const joined = new Map()
   const scores = createScoreSeam()
   const content = createContentSeam({
     slate: { list: async (_user, { q } = {}) => SLATES.filter((s) => !q || s.title.includes(q)) },
@@ -94,13 +98,23 @@ async function setup({ master = { key: randomBytes(32), keyId: 'k1' }, rosterCor
     accounts: {
       forLaunch: async (launch, platform) => {
         const key = `${platform._id}|${launch.user.sub}`
+        if (ended.has(key)) return { ended: ended.get(key) }
+        if (joined.has(key)) return joined.get(key)
         if (!accounts.includes(key)) accounts.push(key)
         return `user-${accounts.indexOf(key)}`
       },
+      rejoin: async (launch, platform, userId) => {
+        const key = `${platform._id}|${launch.user.sub}`
+        if (ended.get(key) !== userId) return false
+        ended.delete(key)
+        joined.set(key, userId)
+        return true
+      },
+      startAnew: async (launch, platform) => { ended.delete(`${platform._id}|${launch.user.sub}`); return io.accounts.forLaunch(launch, platform) },
     },
   }
   service = createLtiService({ stores, io })
-  return { service, stores, stub, audits, io, accounts, scores }
+  return { service, stores, stub, audits, io, accounts, scores, ended }
 }
 
 async function registerManually(ctx) {
@@ -563,6 +577,56 @@ test('HTTP: nothing answers until an LMS is registered; then login, launch and t
   } finally {
     server.close()
   }
+})
+
+test('a launch into an account that was set up again for its address: its person signs in to it once, in that browser, and it opens again', async () => {
+  const ctx = await setup()
+  const { server, base } = await serve(createRoutes({ service: ctx.service, secure: () => true, personOf: async (req) => req.headers['x-slatebox-login-token'] || null }))
+  const open = async () => {
+    const { idToken, state, cookie } = await startLaunch(ctx)
+    const res = await fetch(`${base}/lti/launch`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ id_token: idToken, state }), headers: { 'content-type': 'application/x-www-form-urlencoded', cookie: stateCookie(cookie, { secure: true }).split(';')[0] } })
+    const again = res.headers.getSetCookie().find((c) => c.startsWith('slatebox_lti_again='))
+    return { to: new URL(res.headers.get('location'), base), again, cookie: again?.split(';')[0] }
+  }
+  const ask = (cookie, who, answer) => fetch(`${base}/lti/again`, { method: answer ? 'POST' : 'GET', headers: { ...(cookie && { cookie }), ...(who !== undefined && { 'x-slatebox-login-token': who }) }, ...(answer && { body: new URLSearchParams({ answer }) }) })
+  try {
+    const platform = await registerManually(ctx)
+    await open()
+    const key = ctx.accounts[0]
+    ctx.ended.set(key, 'mia')
+    const launch = await open()
+    assert.equal(launch.to.pathname, '/lti/rejoin')
+    assert.equal(launch.to.search + launch.to.hash, '')
+    assert.match(launch.again, /HttpOnly; SameSite=None; Secure; Partitioned/)
+    assert.equal(ctx.accounts.length, 1, 'no second account')
+    // nothing about the account is told, and nobody but its person joins it
+    const seen = await (await ask(launch.cookie, '')).json()
+    assert.deepEqual(seen, { school: platform.name, signedIn: false, other: false })
+    assert.deepEqual(await (await ask('', 'mia')).json(), { gone: true }, 'another browser')
+    for (const answer of [undefined, 'join', 'new']) assert.equal((await ask(launch.cookie, undefined, answer)).status, 403, 'not from the page')
+    for (const who of ['', 'sam']) assert.equal((await ask(launch.cookie, who, 'join')).status, 403)
+    assert.equal(ctx.ended.get(key), 'mia')
+    const joined = await (await ask(launch.cookie, 'mia', 'join')).json()
+    assert.equal(await ctx.stores.tickets.redeem(joined.ticket, joined.verifier), 'mia')
+    assert.deepEqual(await (await ask(launch.cookie, 'mia', 'join')).json(), { gone: true }, 'once')
+    const next = await open()
+    assert.equal(next.to.pathname, '/lti/done')
+    // or a new account instead
+    ctx.ended.set(key, 'mia')
+    const other = await open()
+    const anew = await (await ask(other.cookie, '', 'new')).json()
+    assert.notEqual(await ctx.stores.tickets.redeem(anew.ticket, anew.verifier), null)
+    assert.equal(ctx.ended.size, 0)
+  } finally {
+    server.close()
+  }
+})
+
+test('the accounts side: joined only by the account that ended, never while it is being set up; found by an index', () => {
+  const meteor = readFileSync(new URL('../web/app/server/lti/meteor.js', import.meta.url), 'utf8')
+  assert.match(meteor, /updateOne\(\{ _id: userId, launchesEnded: key, addressClearing: \{ \$exists: false \}, isDisabled: \{ \$ne: true \} \}, \{ \$addToSet: \{ 'services\.lti\.ids': key \}, \$pull: \{ launchesEnded: key \} \}\)/)
+  assert.match(meteor, /const ended = await endedFor\(key\)\n  return ended \? \{ ended: ended\._id \} : makeAccount\(launch, platform\)/)
+  assert.ok(ALL_INDEXES.some(([collection, key]) => collection === 'users' && key?.launchesEnded))
 })
 
 test('HTTP: a launch without the cookie offers a new tab; Dynamic Registration confirms, then tells the LMS to close', async () => {

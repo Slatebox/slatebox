@@ -22,7 +22,7 @@ export const KNOWN_ROUTES = Object.freeze([
   '/account-review',
   // client/main.jsx
   '/workshops', '/present/:slateShareId', '/library/:slug/play', '/start', '/canvas/new', '/new/:creativeKind', '/new', '/draw',
-  '/login/:email?', '/oauth/consent', '/device', '/team-move/join', '/sso/done', '/lti/done', '/lti/pick/:launchId',
+  '/login/:email?', '/oauth/consent', '/device', '/team-move/join', '/sso/done', '/lti/done', '/lti/rejoin', '/lti/pick/:launchId',
   '/lti/class/:classId', '/c/*', '/c', '/classes/signed-in', '/schools/sign-in',
   // imports/ui/SBRoutes.jsx
   '/', '/admin', '/admin/ai', '/admin/audit', '/admin/cloud-connect', '/admin/education', '/admin/feedback',

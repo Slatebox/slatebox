@@ -52,7 +52,6 @@ export default function AccountReview() {
           These were here before you confirmed your address. Keep what you know and remove the rest. Your slates and projects stay either way.
           {waits && ' Anything marked Paused starts again when you keep it all, or when you have been through the list.'}
         </Typography>
-        <Button variant="contained" onClick={() => run(M.keepAll)} disabled={busy} sx={{ mb: 3.5, minHeight: 44 }} data-review-keep-all="">Keep all</Button>
         <Stack spacing={3.5}>
           {GROUPS.map(([kind, title]) => [title, items.filter((item) => item.kind === kind)]).filter(([, rows]) => rows.length).map(([title, rows]) => (
             <Box component="section" key={title}>
@@ -76,6 +75,7 @@ export default function AccountReview() {
             </Box>
           ))}
         </Stack>
+        <Button variant="outlined" color="inherit" onClick={() => run(M.keepAll)} disabled={busy} sx={{ mt: 3.5, minHeight: 44 }} data-review-keep-all="">Keep all</Button>
       </>}
     </Container>
   )

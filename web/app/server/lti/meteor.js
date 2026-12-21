@@ -111,10 +111,36 @@ const stores = {
 
 // ---- accounts ----
 
+// The account this person's launches opened until it was set up again for its address (confirm-address launchesEnded).
+const endedFor = (key) => Meteor.users.findOneAsync({ launchesEnded: key }, { fields: { _id: 1 } })
+
+/** → the account's id, or { ended: its id } when its person has to sign in to it once more first */
 async function forLaunch(launch, platform) {
   const key = ltiAccountKey(platform, launch)
   const found = await Meteor.users.findOneAsync({ 'services.lti.ids': key }, { fields: { _id: 1 } })
   if (found) return found._id
+  const ended = await endedFor(key)
+  return ended ? { ended: ended._id } : makeAccount(launch, platform)
+}
+
+/** The person signed in to the account that ended: the school's launches open it again. → whether they do */
+async function rejoin(launch, platform, userId) {
+  const key = ltiAccountKey(platform, launch)
+  const done = await Meteor.users.rawCollection().updateOne({ _id: userId, launchesEnded: key, addressClearing: { $exists: false }, isDisabled: { $ne: true } }, { $addToSet: { 'services.lti.ids': key }, $pull: { launchesEnded: key } })
+  if (done.modifiedCount === 1) log(`account ${userId} opens from ${platform.name} again`)
+  return done.modifiedCount === 1
+}
+
+/** They chose a new account instead: the earlier one is not asked about again. */
+async function startAnew(launch, platform) {
+  const key = ltiAccountKey(platform, launch)
+  await Meteor.users.rawCollection().updateMany({ launchesEnded: key }, { $pull: { launchesEnded: key } })
+  const found = await Meteor.users.findOneAsync({ 'services.lti.ids': key }, { fields: { _id: 1 } })
+  return found?._id || makeAccount(launch, platform)
+}
+
+async function makeAccount(launch, platform) {
+  const key = ltiAccountKey(platform, launch)
   // no address from the LMS on the account, not even unverified (accounts.mjs)
   const { profile, services } = ltiAccountFields(platform, launch)
   const doc = {
@@ -179,7 +205,7 @@ export const ltiService = createLtiService({
     origin,
     allowHttp,
     audit: (entry) => audit.record(entry),
-    accounts: { forLaunch },
+    accounts: { forLaunch, rejoin, startAnew },
     classroom: ltiClassroom,
     scores: ltiScores,
     content: ltiContent,
@@ -191,10 +217,18 @@ export const reportLtiScore = (input) => ltiService.reportScore(input)
 
 // ---- HTTP ----
 
+/** The signed-in person a page's request is from: the login token it sends in a header, never a cookie. */
+async function personOf(req) {
+  const token = req.headers['x-slatebox-login-token']
+  if (typeof token !== 'string' || token.length < 20 || token.length > 200) return null
+  const user = await Meteor.users.findOneAsync({ 'services.resume.loginTokens.hashedToken': Accounts._hashLoginToken(token) }, { fields: { _id: 1 } })
+  return user?._id ?? null
+}
+
 function mount() {
   const handlers = WebApp.handlers || WebApp.connectHandlers
   const form = express.urlencoded({ extended: false, limit: '64kb' })
-  const routes = createRoutes({ service: ltiService, secure: () => origin().startsWith('https:'), limited: createRequestLimit(LTI_LIMIT), log })
+  const routes = createRoutes({ service: ltiService, secure: () => origin().startsWith('https:'), personOf, limited: createRequestLimit(LTI_LIMIT), log })
   for (const [path, handler] of Object.entries(routes)) {
     handlers.use(path, form, (req, res) => {
       // WebApp strips the mount path: the handler reads its own query from the original address

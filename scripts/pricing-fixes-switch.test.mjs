@@ -4,6 +4,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { createConfirmAddress } from '../web/app/server/confirm-address/core.mjs'
 import { emptyWallet } from '../web/app/server/metering/ledger.mjs'
 import { guardsPass } from '../web/app/server/metering/holds.mjs'
 import { DEFAULT_METERING, allowanceSummary, meteringEnabled, refundableCents } from '../web/app/server/metering/policy.mjs'
@@ -258,8 +259,10 @@ test('#6: the meter\'s refusal goes into a slate\'s chat only for someone who ma
 // on 2026-11-20 with no conversion.
 const NOW = Date.UTC(2026, 10, 20, 12)
 
+const setPath = (doc, path, value) => { const keys = path.split('.'); const last = keys.pop(); const at = keys.reduce((o, key) => (o[key] ??= {}), doc); if (value === undefined) delete at[last]; else at[last] = value }
+
 // ---------- #9 unconfirmed accounts are not stuck ----------
-test('#9: an unconfirmed account is shown no free amount left, and can ask for the email again', () => {
+test('#9: an unconfirmed account is shown no free amount left, and can ask for the email again', async () => {
   const settings = DEFAULT_METERING
   const base = { usage: {}, wallets: {}, global: {}, settings, now: NOW }
   const unconfirmed = allowanceSummary({ ...base, person: { id: 'u1', anonymous: false, emailVerified: false } })
@@ -273,8 +276,27 @@ test('#9: an unconfirmed account is shown no free amount left, and can ask for t
   assert.match(free, /Send the confirmation email again/)
   const users = source('server/methods/users.js')
   assert.match(users, /method\[CONSTANTS\.methods\.users\.sendVerification\] = async function resendVerification\(\)/)
-  // opening an emailed login link confirms that address
-  assert.match(users, /if \(ll\.email\) \{?\s*await Meteor\.users\.updateAsync\(\{ _id: ll\.userId, 'emails\.0\.address': ll\.email \}, \{ \$set: \{ 'emails\.0\.verified': true \} \}\)/)
+  // opening an emailed login link confirms that address: its page asks whose account it is, and every answer that keeps
+  // or takes the account writes it confirmed (server/confirm-address)
+  assert.match(users, /attemptLoginWithLink\][^]*?confirmAddress\.signInWithLink\(/)
+  for (const [proof, kept] of [[{ password: 'right' }, true], [{ clear: true }, false]]) {
+    const pat = { _id: 'pat', emails: [{ address: 'pat@example.test', verified: false }], services: { password: { bcrypt: 'x' } } }
+    let link = { _id: 'in', userId: 'pat', email: 'pat@example.test' }
+    const opened = createConfirmAddress({
+      users: {
+        findOne: async () => structuredClone(pat),
+        updateOne: async (_, { $set = {}, $unset = {} }) => {
+          for (const [path, value] of Object.entries($set)) setPath(pat, path, structuredClone(value))
+          for (const path of Object.keys($unset)) setPath(pat, path, undefined)
+          return { modifiedCount: 1, matchedCount: 1 }
+        },
+      },
+      loginLinks: { findOne: async () => link, deleteOne: async () => { link = null; return { deletedCount: 1 } }, deleteMany: async () => { link = null } },
+      checkPassword: async (_, password) => password === 'right', endOtherWaysIn: async () => {}, issueSession: async () => 'session',
+    })
+    assert.equal((await opened.confirm({}, { kind: 'link', token: 'in', proof })).kept, kept)
+    assert.equal(pat.emails[0].verified, true)
+  }
   assert.ok(METER_RATE_LIMITS.some(r => r.method === 'users.sendVerification' && r.per === 'user'))
 })
 

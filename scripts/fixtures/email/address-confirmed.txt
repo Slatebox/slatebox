@@ -7,10 +7,16 @@ Your address is confirmed
 
 These can sign in to your account now: A password, 1 passkey, 2 browsers already signed in.
 
-See or remove them: https://app.slatebox.com/profile?tab=sign-in
+If you don't recognize one of them, remove it:
 
-If you don't recognize one of them, remove it on that page and set a new password.
+Password, passkeys, Google, GitHub and Microsoft: Profile, then Sign-in (https://app.slatebox.com/profile?tab=sign-in). A new password also signs out every other browser.
+
+API tokens and connected agents: Profile, then Developer (https://app.slatebox.com/profile?tab=developer).
+
+Phones: Profile, then Devices (https://app.slatebox.com/profile?tab=devices).
+
+See what can sign in: https://app.slatebox.com/profile?tab=sign-in
 
 -- 
-You got this email because your address was confirmed in a browser that was not signed in to Slatebox.
+You got this email because this address was confirmed for a Slatebox account.
 Slatebox LLC · Privacy: https://slatebox.com/privacy/

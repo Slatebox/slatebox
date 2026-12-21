@@ -50,6 +50,14 @@ async function endOtherWaysIn(userId, { address, keepLink }) {
   if (others.length) await raw('rosterIdentities').updateMany({ _id: { $in: others }, userId }, { $set: { userId: null }, $unset: { linkedAt: '' } })
 }
 
+/** The school systems (LMS) that open this account, by name (server/lti). */
+async function launchedFrom(user) {
+  const ids = [...new Set((user.services?.lti?.ids || []).map((id) => String(id).split('|')[0]))]
+  if (!ids.length) return []
+  const platforms = await raw('ltiPlatforms').find({ _id: { $in: ids } }, { projection: { name: 1 } }).toArray()
+  return ids.map((id) => platforms.find((row) => row._id === id)?.name || 'your school')
+}
+
 async function issueSession(userId, extra = {}) {
   const stamped = { ...Accounts._generateStampedLoginToken(), ...extra }
   await Accounts._insertLoginToken(userId, stamped)
@@ -87,7 +95,10 @@ const core = createConfirmAddress({
     return byAccount.allowed ? null : byAccount.retryAfter
   },
   endOtherWaysIn,
-  findReview: (userId) => accountReview.anything(userId),
+  // where nobody could confirm an address by email, directory sync leaves what runs running
+  mayHold: verificationMailAvailable,
+  findReview: (userId) => accountReview.actsAlone(userId),
+  schoolsOf: launchedFrom,
   issueSession,
   async confirmed(userId) {
     const user = await Meteor.users.findOneAsync({ _id: userId }, { fields: { emails: 1, isAnonymous: 1 } })
@@ -96,7 +107,7 @@ const core = createConfirmAddress({
   async tellKept(user, address) {
     if (!verificationMailAvailable()) return
     const fresh = await users.findOne({ _id: user._id })
-    await send(address, confirmedMail({ firstName: firstNameOf(fresh), ways: await waysOf(fresh), url: `${base()}/profile?tab=sign-in`, logoUrl: emailLogoUrl() }))
+    await send(address, confirmedMail({ firstName: firstNameOf(fresh), ways: await waysOf(fresh), base: base(), logoUrl: emailLogoUrl() }))
   },
   async tellDeclined(user, { to, address }) {
     if (!verificationMailAvailable()) return
@@ -144,7 +155,7 @@ const link = { kind: Match.Where((value) => KINDS.includes(value)), token: Strin
 const service = Match.Where((value) => SOCIAL_SERVICES.includes(value))
 const password = Match.OneOf(String, { digest: String, algorithm: String })
 const passkey = Match.ObjectIncluding({ id: String, rawId: String, type: String, response: Object })
-const proof = Match.OneOf({ session: true }, { clear: true }, { decline: true }, { password }, { passkey }, { provider: { token: String, secret: String } })
+const proof = Match.OneOf({ session: true }, { mine: true }, { clear: true }, { decline: true }, { password }, { passkey }, { provider: { token: String, secret: String } })
 const own = async (invocation) => {
   const user = invocation.userId && await users.findOne({ _id: invocation.userId })
   if (!user || user.isAnonymous) throw new Meteor.Error('sign-in', 'Sign in first.')
@@ -235,7 +246,9 @@ handlers.resetPassword = async function resetPassword(...args) {
 }
 
 // While an account's earlier ways in are being ended nobody signs in to it; the reset that ends them is let through.
-Accounts.validateLoginAttempt((attempt) => {
-  if (attempt.user?.addressClearing && attempt.methodName !== 'resetPassword') throw new Meteor.Error('clearing', CONFIRM_REFUSALS.clearing)
+// A reset that stopped after its new password was saved is finished by the sign-in itself.
+Accounts.validateLoginAttempt(async (attempt) => {
+  if (attempt.user?.addressClearing && attempt.methodName !== 'resetPassword'
+    && !(attempt.allowed && await core.finishReset(await users.findOne({ _id: attempt.user._id })).catch(() => false))) throw new Meteor.Error('clearing', CONFIRM_REFUSALS.clearing)
   return true
 })

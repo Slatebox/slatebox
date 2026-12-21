@@ -315,9 +315,9 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
   })
   const queue = createRecipeQueue({ store, clock, worker, onOverLimit: (instance, { limit }) => tellOwner(instance, 'budget', { limit, integration: recipeFor(instance)?.manifest?.integration ?? null }) })
   const scheduler = createScheduler({ store, clock, queue })
-  const hookAllowed = createHookAuthority({ projects, held: accountHeld })
+  const hookAllowed = createHookAuthority({ projects })
   const outbound = createOutbound({ store, clock, fetch: hookFetch, sealer, notify, hookAllowed, held: accountHeld, log: (level, code, msg) => log({ kind: 'delivery', level, code, msg }) })
-  const intercepts = createIntercepts({ store, clock, fetch: hookFetch, sealer, hookAllowed, log: (level, code, msg) => log({ kind: 'intercept', level, code, msg }) })
+  const intercepts = createIntercepts({ store, clock, fetch: hookFetch, sealer, hookAllowed, held: accountHeld, log: (level, code, msg) => log({ kind: 'intercept', level, code, msg }) })
   const vendors = new Map()
   const trigger = async (selector, event, { debounceMs = 0 } = {}) => {
     // a Sync to GitHub pull request merged or closed on GitHub: its "Waiting for you" goes (pr-waiting.mjs)
@@ -564,7 +564,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
   setInstallReturn((principal, installId) => install.returnTo(principal, installId))
   // an account deleted: its setups in progress go with it (what it picked, where it was going)
   addRemovalHooks({ accountRemoved: (userId) => install.forgetPerson(userId) })
-  const inbound = createInbound({ store, clock, sealer, hookAllowed, manifestFor: (instance) => recipeFor(instance)?.manifest || null, enqueue: (instance, t) => queue.enqueue(instance, t), isOn: async () => !(await switches.serverOff()) && (await switches.installEnabled()) })
+  const inbound = createInbound({ store, clock, sealer, hookAllowed, held: accountHeld, manifestFor: (instance) => recipeFor(instance)?.manifest || null, enqueue: (instance, t) => queue.enqueue(instance, t), isOn: async () => !(await switches.serverOff()) && (await switches.installEnabled()) })
 
   // A person's sign-in a recipe runs on stays while the recipe is live (the connectors' sweep).
   addCredentialUser(async (row) => (await store.instances.countDocuments({ ownerId: row.ownerId, state: { $in: ['active', 'paused', 'draft'] } })) > 0)

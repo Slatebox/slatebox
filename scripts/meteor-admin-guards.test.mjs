@@ -84,6 +84,7 @@ const ADMIN_METHODS = {
   'signInProviders.set': { args: [{ service: 'github', clientId: 'attacker-app', secret: 'attacker-secret' }], expect: 403 },
   'signInProviders.clear': { args: [{ service: 'github' }], expect: 403 },
   'users.search': { args: [{ search: 'victim' }], expect: 'nothing' },
+  'users.removeUnconfirmedAddress': { args: [{ userId: VICTIM, address: 'victim@example.test' }], expect: 'forbidden' },
 }
 
 const { db, Meteor } = meteor

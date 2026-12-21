@@ -148,11 +148,96 @@ test('a provider that vouches for an address nobody confirmed: every earlier way
   assert.equal(await confirmAddress.vouched('pat', address), false)
 })
 
-test('while an account is being set up again nobody signs in to it, except the reset that does it', async () => {
-  const user = { _id: 'pat', addressClearing: {} }
-  const passes = (attempt) => gates.map((gate) => { try { gate({ allowed: true, type: 'password', ...attempt }); return true } catch (e) { return e.error !== 'clearing' } }).every(Boolean)
-  assert.equal(passes({ user, methodName: 'login' }), false)
-  assert.equal(passes({ user, methodName: 'resetPassword' }), true)
+test('while an account is being set up again nobody signs in to it, except the reset that does it; a sign-in finishes one that was only left marked', async () => {
+  const passes = async (attempt) => {
+    for (const gate of gates) try { await gate({ allowed: true, type: 'password', ...attempt }) } catch (e) { if (e.error === 'clearing') return false }
+    return true
+  }
+  await made({ addressClearing: { address } })
+  assert.equal(await passes({ user: await get(), methodName: 'login' }), false)
+  assert.equal(await passes({ user: await get(), methodName: 'resetPassword' }), true)
+  await db.users.updateOne({ _id: 'pat' }, { $set: { emails: [{ address, verified: true }] } })
+  assert.equal(await passes({ user: await get(), methodName: 'login', allowed: false }), false) // a wrong password finishes nothing
+  assert.ok((await get()).addressClearing)
+  assert.equal(await passes({ user: await get(), methodName: 'login' }), true)
+  assert.equal((await get()).addressClearing, undefined)
+})
+
+// ---- a change of address, at the server's own methods ----
+const signedInWith = (extra) => ({ services: { resume: { loginTokens: [{ hashedToken: 'laptop', when: new Date() }, { hashedToken: 'tablet', when: new Date() }, { hashedToken: 'mailed', when: new Date(), emailedTo: address }] }, ...extra } })
+async function changing(services) {
+  await made({ emails: [{ address, verified: true }], ...signedInWith(services) })
+  await Passkeys.removeAsync({ _id: 'key' })
+  await call('users.changeEmail', 'pat', 'laptop', { email: 'new@example.test' })
+  mails.length = 0
+  return { kind: 'verify', token: (await get()).services.email.verificationTokens[0].token }
+}
+const asked = (e) => e.error === 'prove'
+const confirmIn = (session, opened, proof) => call('confirmAddress.confirm', session && 'pat', session, { ...opened, proof })
+
+test('a change is confirmed by a plain yes where it was asked for, and elsewhere only without a password', async () => {
+  const withPassword = { password: { bcrypt: 'x', plain: 'theirs' } }
+  for (const session of ['tablet', 'mailed']) {
+    meteor.resetDb()
+    const opened = await changing(withPassword)
+    assert.equal((await call('confirmAddress.look', 'pat', session, opened)).prove, true)
+    await assert.rejects(confirmIn(session, opened, { mine: true }), asked)
+    await assert.rejects(confirmIn(session, opened, { session: true }), asked)
+    assert.deepEqual((await get()).emails, [{ address, verified: true }])
+    await confirmIn(session, opened, { password: 'theirs' })
+    assert.equal((await get()).emails[0].address, 'new@example.test')
+    meteor.resetDb()
+    const none = await changing({})
+    await confirmIn(session, none, { mine: true })
+    assert.equal((await get()).emails[0].address, 'new@example.test')
+  }
+  meteor.resetDb()
+  const opened = await changing(withPassword)
+  await assert.rejects(confirmIn('laptop', opened, { session: true }), asked)
+  await confirmIn('laptop', opened, { mine: true })
+  assert.deepEqual((await get()).emails, [{ address: 'new@example.test', verified: true }])
+  assert.equal(mails.length, 1)
+  assert.equal(mails[0].to, 'new@example.test')
+  for (const place of [/A password, 3 browsers already signed in/, /tab=sign-in/, /tab=developer/, /tab=devices/]) assert.match(mails[0].text, place)
+})
+
+test("Meteor's verifyEmail, called directly, confirms no change of address in any browser", async () => {
+  for (const services of [{}, { password: { bcrypt: 'x', plain: 'theirs' } }]) for (const session of ['laptop', 'tablet', 'mailed', null]) {
+    meteor.resetDb()
+    const { token } = await changing(services)
+    await assert.rejects(call('verifyEmail', session && 'pat', session, token), (e) => e.error === 'confirm-first')
+    assert.deepEqual((await get()).emails, [{ address, verified: true }])
+  }
+})
+
+test('"This isn\'t my account" from a signed-in browser ends the change and the account keeps its address', async () => {
+  const opened = await changing({ password: { bcrypt: 'x', plain: 'theirs' } })
+  assert.deepEqual(await confirmIn('tablet', opened, { decline: true }), { state: 'declined', signOut: true })
+  const user = await get()
+  assert.deepEqual([user.emails, user.pendingEmail, user.services.password.plain], [[{ address, verified: true }], undefined, 'theirs'])
+  await assert.rejects(confirmIn('laptop', opened, { mine: true }), (e) => e.error === 'gone')
+})
+
+test('asking for a link to an address, signed out, leaves a waiting change alone', async () => {
+  const opened = await changing({})
+  await call('users.generateSpecialUseLoginToken', null, null, { email: address })
+  assert.equal((await call('confirmAddress.look', 'pat', 'laptop', opened)).state, 'question')
+})
+
+test('a server administrator takes an unconfirmed second address off an account, and nothing else', async () => {
+  const run = (who, target) => call('users.removeUnconfirmedAddress', who, null, { userId: 'pat', address: target })
+  await made({ emails: [{ address, verified: true }, { address: 'second@example.test', verified: false }] })
+  await db.users.insertOne({ _id: 'admin', profile: {}, emails: [{ address: 'admin@example.test', verified: true }] })
+  await assert.rejects(run('pat', 'second@example.test'), (e) => e.error === 'forbidden')
+  await models.Permissions.insertAsync({ _id: 'u', userId: 'admin', claimId: CONSTANTS.claims.uberMensch._id })
+  await assert.rejects(run('admin', address), (e) => e.error === 'not-removed')
+  assert.equal(await run('admin', 'Second@example.test'), true)
+  const user = await get()
+  assert.deepEqual([user.emails, user.addressNotice.kind, user.services.password.plain], [[{ address, verified: true }], 'admin', 'theirs'])
+  // the only address of an account stays, confirmed or not
+  await db.users.updateOne({ _id: 'pat' }, { $set: { 'emails.0.verified': false } })
+  await assert.rejects(run('admin', address), (e) => e.error === 'not-removed')
+  assert.equal((await get()).emails.length, 1)
 })
 
 for (const [name, args] of [['users.changeEmail', { email: 'new@example.test' }], ['users.identify', { email: 'new@example.test', firstName: 'P' }]]) {

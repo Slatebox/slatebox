@@ -67,6 +67,15 @@ export default function AdminTools() {
     setUsers(allUsers || [])
   }
 
+  const [addressProblem, setAddressProblem] = React.useState('')
+  const removeAddress = async (user, address) => {
+    setAddressProblem('')
+    try {
+      await Meteor.callAsync(CONSTANTS.methods.users.removeUnconfirmedAddress, { userId: user._id, address })
+      await searchUsers()
+    } catch (error) { setAddressProblem(error?.reason || 'That did not work. Try again.') }
+  }
+
   return (
     <AppPage title="Server admin" subtitle="How this Slatebox server is doing, and the tools to run it.">
       <Grid
@@ -190,12 +199,19 @@ export default function AdminTools() {
                 }}
               />
             </Grid>
+            {addressProblem && <Grid size={12}><Typography color="error" role="alert">{addressProblem}</Typography></Grid>}
             {users.map((user) => (
               <Grid size={12} key={user._id}>
                 <Typography>
                   {user.profile?.firstName} {user.profile?.lastName} -{' '}
                   {user.emails?.[0]?.address || 'not yet invited'}
                 </Typography>
+                {user.emails?.some((entry) => entry.verified) && user.emails.filter((entry) => !entry.verified).map(({ address }) => (
+                  <Box key={address} sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }} data-unconfirmed-address={address}>
+                    <Typography variant="body2" color="text.secondary">Also {address}, which nobody confirmed.</Typography>
+                    <Button size="small" onClick={() => removeAddress(user, address)}>Take it off this account</Button>
+                  </Box>
+                ))}
               </Grid>
             ))}
             {/* Self-hosted only: one quiet line at the foot of the page, where this server's source lives. */}

@@ -41,6 +41,63 @@ export function LtiDone() {
   return <Box {...page}><Typography role="status">Opening Slatebox…</Typography></Box>
 }
 
+const askAgain = async (body) => {
+  const response = await fetch('/lti/again', { method: body ? 'POST' : 'GET', credentials: 'same-origin', headers: { 'X-Slatebox-Login-Token': Accounts._storedLoginToken() || '' }, ...(body && { body: new URLSearchParams(body) }) }) // eslint-disable-line no-underscore-dangle
+  const answer = await response.json()
+  if (!response.ok) throw new Error(answer.error)
+  return answer
+}
+
+/** /lti/rejoin : the launch's account was set up again for its address. Its person signs in to it once, then the LMS opens it. */
+export function LtiRejoin() {
+  const navigate = useNavigate()
+  const [data, setData] = useState(null)
+  const [problem, setProblem] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    // the browser's own session first: whose it is decides what is asked
+    const begin = () => { askAgain().then(setData, (error) => setProblem(failure(error, 'Open it again from your LMS.'))) }
+    if (!Meteor.loggingIn()) { begin(); return undefined }
+    const timer = setInterval(() => { if (!Meteor.loggingIn()) { clearInterval(timer); begin() } }, 50)
+    return () => clearInterval(timer)
+  }, [])
+  const answer = async (choice) => {
+    setBusy(true)
+    setProblem('')
+    try {
+      const out = await askAgain({ answer: choice })
+      if (out.gone) { setData(out); return }
+      Accounts.callLoginMethod({
+        methodArguments: [{ ltiTicket: out.ticket, ltiVerifier: out.verifier }],
+        userCallback: (error) => (error ? setProblem(failure(error, 'The launch expired. Open Slatebox again from your LMS.')) : navigate(samePath(out.next), { replace: true })),
+      })
+    } catch (error) { setProblem(failure(error, 'That did not work. Try again.')) } finally { setBusy(false) }
+  }
+  const signIn = () => { const go = () => navigate('/login?to=school'); if (Meteor.userId()) Meteor.logout(go); else go() }
+  const choice = { minHeight: 48, flex: 1 }
+  return (
+    <Box {...page} data-lti-rejoin={!data ? 'loading' : data.gone ? 'gone' : data.signedIn ? 'join' : 'sign-in'}>
+      <Typography component="h1" variant="h4" sx={{ mb: 2 }}>{data?.signedIn ? `Open this account from ${data.school}` : 'Sign in once more'}</Typography>
+      {problem && <Alert severity="warning" sx={{ mb: 2 }}>{problem}</Alert>}
+      {data?.gone && <Typography>This took too long. Open Slatebox again from your LMS.</Typography>}
+      {data?.school && <>
+        <Typography sx={{ mb: 3 }}>
+          {data.signedIn
+            ? `You are signed in to the account ${data.school} used to open. From now on ${data.school} can open it again.`
+            : `The account ${data.school} used to open was set up again for its email address. Sign in to it with that address, and ${data.school} opens it again with all its slates.`}
+          {data.other && ' You are signed in to a different account now.'}
+        </Typography>
+        <Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, gap: 1.5 }}>
+          {data.signedIn
+            ? <Button variant="contained" disabled={busy} onClick={() => answer('join')} sx={choice} data-lti-join="">Open it from {data.school}</Button>
+            : <Button variant="contained" disabled={busy} onClick={signIn} sx={choice} data-lti-sign-in="">Sign in to that account</Button>}
+          <Button variant="outlined" disabled={busy} onClick={() => answer('new')} sx={choice} data-lti-new="">Start with a new account</Button>
+        </Box>
+      </>}
+    </Box>
+  )
+}
+
 // Posts the signed answer to the LMS from this page (the LMS checks it against Slatebox's keys).
 function postToLms(url, jwt) {
   const form = document.createElement('form')

@@ -4,6 +4,7 @@
 //   GET  /lti/jwks                    the tool's public keys (once it has one)
 //   GET|POST /lti/login               an LMS starts a launch (OIDC third-party-initiated login)
 //   POST /lti/launch                  the LMS posts the id_token; signs in, or offers a new tab
+//   GET|POST /lti/again               a launch into an account that was set up again for its address (the page: /lti/rejoin)
 //   GET  /lti/register?t=…            Dynamic Registration: the LMS administrator confirms
 //   POST /lti/register                Dynamic Registration: register, then tell the LMS to close
 //
@@ -32,6 +33,10 @@ export function stateCookie(value, { secure, maxAge = 600 }) {
   const site = secure ? 'SameSite=None; Secure; Partitioned' : 'SameSite=Lax'
   return `${STATE_COOKIE}=${value}; Path=/lti; HttpOnly; ${site}; Max-Age=${maxAge}`
 }
+
+/** For the browser of one launch: which waiting launch it may answer for (service.mjs againLook, againAnswer). */
+export const AGAIN_COOKIE = 'slatebox_lti_again'
+export const againCookie = (value, options) => stateCookie(value, { maxAge: 3600, ...options }).replace(STATE_COOKIE, AGAIN_COOKIE)
 
 function page(res, status, { title, body, script }) {
   const nonce = randomBytes(16).toString('base64')
@@ -70,10 +75,10 @@ function problemPage(res, error, log) {
 export const LTI_LIMIT = Object.freeze({ name: 'lti', perAddress: 300, busy: 1300, everyone: 5000 })
 
 /**
- * routes({ service, secure(), limited(req) → true when over the limit, log }) → { path: handler }.
+ * routes({ service, secure(), personOf(req) → userId of the login token in its header, limited(req) → true when over the limit, log }) → { path: handler }.
  * A handler takes (req, res) with req.body already parsed for form posts.
  */
-export function createRoutes({ service, secure, limited = () => false, log }) {
+export function createRoutes({ service, secure, personOf = async () => null, limited = () => false, log }) {
   const params = (req) => ({ ...Object.fromEntries(new URL(req.url, 'http://x').searchParams), ...(req.body && typeof req.body === 'object' ? req.body : {}) })
 
   async function jwks(req, res) {
@@ -116,11 +121,40 @@ export function createRoutes({ service, secure, limited = () => false, log }) {
         res.setHeader('Set-Cookie', clear)
         return page(res, 403, { title: 'Not yet', body: `<h1>Not yet</h1><p data-lti-refused="">${escapeHtml(result.message)}</p>` })
       }
+      if (result.kind === 'again') {
+        res.writeHead(302, { Location: '/lti/rejoin', 'Cache-Control': 'no-store', 'Set-Cookie': [clear, againCookie(result.secret, { secure: secure() })] })
+        return res.end()
+      }
       const fragment = new URLSearchParams({ ticket: result.ticket, v: result.verifier, next: result.next })
       res.writeHead(302, { Location: `/lti/done#${fragment}`, 'Cache-Control': 'no-store', 'Set-Cookie': clear })
       return res.end()
     } catch (error) {
       return problemPage(res, error, log)
+    }
+  }
+
+  /** The page's questions: GET what is waiting for this browser, POST answer=join|new. JSON; the cookie names the launch. */
+  async function again(req, res) {
+    const answer = (status, body, headers = {}) => {
+      res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers })
+      res.end(JSON.stringify(body))
+    }
+    if (!['GET', 'POST'].includes(req.method)) return notFound(res)
+    if (limited(req)) return answer(429, { error: 'Too many tries. Wait a minute.' })
+    // a header no other site's page can send, so an answer is always this page's own
+    if (req.headers['x-slatebox-login-token'] === undefined) return answer(403, { error: 'Open it again from your LMS.' })
+    try {
+      const secret = cookieValue(req.headers.cookie, AGAIN_COOKIE)
+      const person = await personOf(req)
+      if (req.method === 'GET') return answer(200, (await service.againLook(secret, person)) || { gone: true })
+      const chosen = req.body?.answer
+      if (!['join', 'new'].includes(chosen)) return answer(400, { error: 'Choose one of the two.' })
+      const result = await service.againAnswer(secret, person, chosen)
+      if (!result) return answer(200, { gone: true })
+      return answer(200, { ticket: result.ticket, verifier: result.verifier, next: result.next }, { 'Set-Cookie': againCookie('', { secure: secure(), maxAge: 0 }) })
+    } catch (error) {
+      log?.(`again: ${error?.message}`)
+      return answer(error instanceof LtiError ? error.status : 500, { error: error instanceof LtiError ? error.message : 'That did not work. Open it again from your LMS.' })
     }
   }
 
@@ -161,5 +195,5 @@ export function createRoutes({ service, secure, limited = () => false, log }) {
     }
   }
 
-  return { '/lti/jwks': jwks, '/lti/login': login, '/lti/launch': launch, '/lti/register': registerPage }
+  return { '/lti/jwks': jwks, '/lti/login': login, '/lti/launch': launch, '/lti/again': again, '/lti/register': registerPage }
 }

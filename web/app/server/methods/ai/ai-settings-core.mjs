@@ -13,6 +13,7 @@
 // counted as theirs. Keys are sealed in the vault, never returned and never written to the audit
 // trail (only a fingerprint).
 import { problem } from '../../actions/errors.mjs'
+import { ownsTeam } from '../../teams/memberships.mjs'
 import { NOT_AVAILABLE, last4, open as openKey, seal } from '../../metering/vault.mjs'
 import { EndpointRefused, checkEndpointUrl, endpointRules } from './endpoint-policy.mjs'
 import {
@@ -138,10 +139,11 @@ export function createAISettings({
   }
 
   async function holders(user, server) {
-    // an own connection waits until its person has looked at what is on the account (server/account-review)
-    const allowed = server.ownProviders && user && !user.isAnonymous && !user.accountHold
-    const meOwner = allowed ? ownerFor('me', user) : null
-    const teamOwner = allowed ? ownerFor('team', user) : null
+    const allowed = server.ownProviders && user && !user.isAnonymous
+    // an own connection waits until its person has looked at what is on the account (server/account-review); a team's
+    // waits only for the owner who set it up, never for a member
+    const meOwner = allowed && !user.accountHold ? ownerFor('me', user) : null
+    const teamOwner = allowed && !(user.accountHold && ownsTeam(user, user.orgId)) ? ownerFor('team', user) : null
     const [meConnections, meUse, teamConnections, teamUse] = await Promise.all([
       connectionsOf(meOwner), useOf(meOwner), connectionsOf(teamOwner), useOf(teamOwner),
     ])

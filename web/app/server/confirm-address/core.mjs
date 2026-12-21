@@ -8,8 +8,14 @@
 //   - they did not make it, or cannot prove it: every way in ends first (clear), then the address is
 //     confirmed, this browser is signed in and they choose a new password. Slates and projects stay.
 //     What can act by itself waits until they have looked (server/account-review).
-// A change of an address that was confirmed, or a second address beside a confirmed one, is only ever confirmed by the first two: the old address
-// still signs in, so nobody needs a way around the proof, and a mistyped address gives nobody the account.
+// A change of address, or a second address beside a confirmed one, always asks "Is this your account?", in every
+// browser. Where the change was asked for, a plain yes is enough. In another browser that is signed in, an account with
+// a password, a passkey or a provider needs one of them, and an account with none needs the plain yes. A browser that is
+// not signed in needs proof. The old address still signs in, so nobody needs a way around it, and a mistyped address
+// gives nobody the account. An email lists what can sign in after every one of them.
+//
+// An account that a school's LMS opens (services.lti) keeps the ids it had when its ways in end (launchesEnded): the
+// next launch asks its person to sign in and join again (server/lti), and never makes an empty second account.
 //
 // Clearing is claimed on the account in the same write that ends its password, sessions and providers
 // (addressClearing). While that is set no proof is accepted and nobody signs in; the address is confirmed
@@ -33,6 +39,8 @@ const has = (value) => value !== undefined && value !== null && value !== ''
 
 export const hasPassword = (user) => Boolean(user?.services?.password?.bcrypt || user?.services?.password?.argon2)
 export const providersOf = (user) => SOCIAL.filter((service) => has(user?.services?.[service]?.id))
+/** Whether the account has something its person can prove it is theirs with, given how many passkeys it has. */
+const canProve = (offers) => offers.password || offers.passkey || offers.providers.length > 0
 export const addressConfirmed = (user) => user?.emails?.[0]?.verified === true
 /** Whether the account has another address that its person confirmed: then this one alone never opens it. */
 const otherConfirmed = (user, index) => (user?.emails || []).some((entry, i) => i !== index && entry?.verified === true)
@@ -52,6 +60,10 @@ export function ownSession(ctx, user, address) {
   const entry = (user.services?.resume?.loginTokens || []).find((row) => row?.hashedToken === ctx.tokenHash)
   return Boolean(entry) && lower(entry.emailedTo) !== lower(address)
 }
+
+/** Whether this browser is signed in to the account, however its session was made. */
+const signedInTo = (ctx, user) => Boolean(ctx?.userId && ctx.userId === user?._id && ctx.tokenHash
+  && (user.services?.resume?.loginTokens || []).some((row) => row?.hashedToken === ctx.tokenHash))
 
 /** What is left of `services` when every way in ends: no session, and the emailed token that is being used. */
 export function clearedServices({ verification = null, password = null } = {}) {
@@ -75,10 +87,12 @@ export function clearedServices({ verification = null, password = null } = {}) {
  *   passkeyCount(userId) → number
  *   takeTry(link, userId) → null, or seconds to wait
  *   endOtherWaysIn(userId, { address, keepLink })  API tokens, agents, phones, passkeys, links, pairings; throws when it could not
- *   findReview(userId) → bool            whether anything on the account waits for a look
+ *   mayHold() → bool                     whether what acts by itself waits for a look (never where the server sends no mail)
+ *   findReview(userId) → bool            whether anything on the account can act by itself
+ *   schoolsOf(user) → [name]             the school systems (LMS) that open the account
  *   issueSession(userId, extra) → token
  *   confirmed(userId)                    after an address is confirmed (invitations to it, passkeys kept)
- *   tellKept(user, address)              the email after everything was kept
+ *   tellKept(user, address)              the email of what can sign in, after everything was kept
  *   tellDeclined(user, address)          the email to the confirmed address after another mailbox said the account is not theirs
  *   audit({ user, how })  log(line)  now()
  * }
@@ -86,7 +100,7 @@ export function clearedServices({ verification = null, password = null } = {}) {
 export function createConfirmAddress(deps) {
   const {
     users, loginLinks, verificationMs, purchaseLive, movePurchase, checkPassword, checkPasskey, checkProvider, passkeyCount,
-    takeTry = async () => null, endOtherWaysIn, findReview = async () => false, issueSession,
+    takeTry = async () => null, endOtherWaysIn, mayHold = () => true, findReview = async () => false, schoolsOf = async () => [], issueSession,
     confirmed = async () => {}, tellKept = async () => {}, tellDeclined = async () => {}, audit = async () => {}, log = () => {}, now = Date.now,
   } = deps
 
@@ -139,6 +153,13 @@ export function createConfirmAddress(deps) {
   /** Whether "I didn't create it, or I forgot the password" is offered (see the head of this file). */
   const mayClear = (found) => !found.extra && !(found.pending && (addressConfirmed(found.user) || otherConfirmed(found.user, 0)))
 
+  const isChange = (found) => found.pending || found.extra
+  /** This browser is where the change that is waiting was asked for. */
+  const askedHere = (ctx, found) => found.pending && signedInTo(ctx, found.user) && found.user.pendingEmail.askedBy === ctx.tokenHash
+  const offersOf = async (user) => ({ password: hasPassword(user), passkey: (await passkeyCount(user._id)) > 0, providers: providersOf(user) })
+  // the address the account's person knows it by: the one they confirmed
+  const currentAddress = (user) => ((user.emails || []).find((entry) => entry?.verified === true) || user.emails?.[0])?.address || null
+
   /** What the page shows. Changes nothing. */
   async function look(ctx, { kind, token } = {}) {
     const found = await open(kind, token)
@@ -147,17 +168,25 @@ export function createConfirmAddress(deps) {
     const purchase = Boolean(found.row?.mergeFrom)
     if (found.confirmed) return found.kind === 'verify' ? { state: 'done', address } : { state: purchase ? 'purchase' : 'ready', address }
     if (user.addressClearing) return { state: 'finish', address, purchase }
-    if (ownSession(ctx, user, address)) return { state: 'yours', address, purchase, change: found.pending || found.extra }
+    const change = isChange(found)
+    if (!change && ownSession(ctx, user, address)) return { state: 'yours', address, purchase }
+    const offers = await offersOf(user)
+    if (change && signedInTo(ctx, user)) {
+      // signed in here: the page may say which account it is, which this browser shows already
+      return { state: 'question', address, purchase, replaces: Boolean(found.pending), current: currentAddress(user), offers, prove: !askedHere(ctx, found) && canProve(offers) }
+    }
     return {
       state: 'ask',
       address,
       purchase,
-      change: found.pending || found.extra,
+      change,
       clear: mayClear(found),
+      // named before anything is pressed: ending the ways in ends the school's too
+      schools: mayClear(found) ? await schoolsOf(user) : [],
       // whoever reads a mailbox that was only named by an account learns nothing about that account
       createdAt: mayClear(found) ? user.createdAt || null : null,
       changedAt: (found.pending ? user.pendingEmail.requestedAt : user.addressChangedAt) || null,
-      offers: { password: hasPassword(user), passkey: (await passkeyCount(user._id)) > 0, providers: providersOf(user) },
+      offers,
     }
   }
 
@@ -203,9 +232,11 @@ export function createConfirmAddress(deps) {
     await confirmed(user._id, { kept: true })
     await audit({ user, how })
     const purchase = await finishPurchase(found)
-    if (how === 'session') return { state: 'confirmed', kept: true, change: found.pending, ...purchase }
-    await tellKept(user, found.address).catch((error) => log(`the summary for ${user._id} was not sent: ${error?.message}`))
-    return { state: 'confirmed', kept: true, change: found.pending, token: await issueSession(user._id), ...purchase }
+    const change = isChange(found)
+    // the first address, confirmed where its account was made: nothing to tell
+    if (how !== 'session') await tellKept(user, found.address).catch((error) => log(`the summary for ${user._id} was not sent: ${error?.message}`))
+    if (how === 'session' || how === 'answer') return { state: 'confirmed', kept: true, change, ...purchase }
+    return { state: 'confirmed', kept: true, change, token: await issueSession(user._id), ...purchase }
   }
 
   /**
@@ -214,11 +245,13 @@ export function createConfirmAddress(deps) {
    */
   async function beginClearing(user, filter, { address, link, verification = null, password = null, keepLink = null }) {
     const at = new Date(now())
+    const launches = [...new Set([...(user.launchesEnded || []), ...(user.services?.lti?.ids || [])])]
     const started = await write(filter, {
       $set: {
         services: clearedServices({ verification, password }),
         addressClearing: { address, link, at: user.addressClearing?.at || at },
-        accountHold: user.accountHold || { since: at, kept: [] },
+        ...(mayHold() && { accountHold: user.accountHold || { since: at, kept: [] } }),
+        ...(launches.length && { launchesEnded: launches }),
       },
       $unset: { signInMethods: '' },
     })
@@ -227,10 +260,10 @@ export function createConfirmAddress(deps) {
   }
 
   /** After the address is confirmed: a last pass over the ways in, and whether anything waits for a look. */
-  async function settle(userId, address) {
-    await endOtherWaysIn(userId, { address, keepLink: null, last: true }).catch((error) => log(`the last pass over ${userId} failed: ${error?.message}`))
-    let review = true
-    try { review = await findReview(userId) } catch (error) { log(`what is on ${userId} was not read: ${error?.message}`) }
+  async function settle(userId, address, keepLink = null) {
+    await endOtherWaysIn(userId, { address, keepLink, last: true }).catch((error) => log(`the last pass over ${userId} failed: ${error?.message}`))
+    let review = mayHold()
+    if (review) try { review = await findReview(userId) } catch (error) { log(`what is on ${userId} was not read: ${error?.message}`) }
     if (!review) await users.updateOne({ _id: userId }, { $unset: { accountHold: '' } })
     return review
   }
@@ -268,8 +301,10 @@ export function createConfirmAddress(deps) {
   }
 
   /**
-   * proof: { session: true } | { password } | { passkey } | { provider: { token, secret } }
-   *        | { clear: true } | { decline: true } (a change of address, or a second one, nobody here asked for)
+   * proof: { session: true } (a first address, in the browser its account was made in)
+   *        | { mine: true } (the plain yes to a change of address, in a browser that is signed in)
+   *        | { password } | { passkey } | { provider: { token, secret } }
+   *        | { clear: true } | { decline: true } (a change of address, or a second one: "This isn't my account")
    */
   async function confirm(ctx, { kind, token, proof = {} } = {}) {
     const found = await open(kind, token)
@@ -279,18 +314,25 @@ export function createConfirmAddress(deps) {
     if (proof.clear === true) return clear(found)
     if (user.addressClearing) fail('clearing')
     if (proof.decline === true) {
+      // a browser that is signed in to an account that is not its person's signs out of it
+      const out = { state: 'declined', ...(signedInTo(ctx, user) && { signOut: true }) }
       if (found.extra) {
         await declined(found, { $pull: { emails: { address: user.emails[found.index].address } }, $unset: { 'services.email.verificationTokens': '' } })
         await dropLinks(found)
-        return { state: 'declined' }
+        return out
       }
       if (!found.pending) fail('gone')
       await declined(found, { $unset: { pendingEmail: '', 'services.email.verificationTokens': '' } })
-      return { state: 'declined' }
+      return out
     }
     if (proof.session === true) {
-      if (!ownSession(ctx, user, address)) fail('prove')
+      if (isChange(found) || !ownSession(ctx, user, address)) fail('prove')
       return keep(ctx, found, 'session')
+    }
+    if (proof.mine === true) {
+      if (!isChange(found) || !signedInTo(ctx, user)) fail('prove')
+      if (!askedHere(ctx, found) && canProve(await offersOf(user))) fail('prove')
+      return keep(ctx, found, 'answer')
     }
     const wait = await takeTry(found.link, user._id)
     if (wait) fail('too-many')
@@ -317,6 +359,7 @@ export function createConfirmAddress(deps) {
     const found = await open('link', token)
     if (!found) return null
     if (!found.confirmed) fail('confirm-first')
+    if (found.user.addressClearing) await finishReset(found.user, found.row._id)
     if (found.row.mergeFrom) {
       const purchase = await finishPurchase(found)
       if (!purchase.moved) fail('merge-failed')
@@ -371,7 +414,7 @@ export function createConfirmAddress(deps) {
     const index = (user.emails || []).findIndex((entry) => entry?.address === record.email)
     if (index < 0) return null
     const address = lower(record.email)
-    if (user.emails[index].verified === true) return { userId: user._id, address, index, clearing: false }
+    if (user.emails[index].verified === true) return { userId: user._id, address, index, clearing: Boolean(user.addressClearing) }
     if (otherConfirmed(user, index)) fail('second-address')
     await beginClearing(user, { _id: user._id, [`emails.${index}.address`]: record.email, [`emails.${index}.verified`]: { $ne: true }, [`services.password.${field}.token`]: token },
       { address, link: linkHash('reset', token), password: { [field]: record } })
@@ -384,16 +427,27 @@ export function createConfirmAddress(deps) {
     const user = await users.findOne({ _id: started.userId })
     if (!user || user.emails?.[started.index]?.verified !== true) return
     // a new password from the account's own mailbox: a change that was waiting, and every other link, stop here
-    await users.updateOne({ _id: user._id }, { $unset: { pendingEmail: '', addressClearing: '', 'services.email.verificationTokens': '' } })
+    await users.updateOne({ _id: user._id }, { $unset: { pendingEmail: '', 'services.email.verificationTokens': '' } })
     await loginLinks.deleteMany({ userId: user._id, mergeFrom: { $exists: false } })
-    if (!started.clearing) return
-    await users.updateOne({ _id: user._id }, { $set: { emails: [user.emails[started.index]] } })
-    await settle(user._id, started.address)
-    await confirmed(user._id, { kept: false })
-    await audit({ user, how: 'reset' })
+    if (started.clearing) await finishReset(user)
   }
 
-  return { look, confirm, signInWithLink, open, beforeReset, afterReset, vouched, endWaysIn }
+  /**
+   * The last steps of a reset that ended the ways in. The address reads confirmed only once its new password is there and
+   * everything before it has ended, so a reset that stopped after that is finished here: by the next sign-in, a sign-in
+   * link or another reset. → whether there is nothing left to finish
+   */
+  async function finishReset(user, keepLink = null) {
+    const entry = (user?.emails || []).find((row) => row?.verified === true && lower(row.address) === lower(user.addressClearing?.address))
+    if (!entry) return !user?.addressClearing
+    await settle(user._id, lower(entry.address), keepLink)
+    await users.updateOne({ _id: user._id }, { $set: { emails: [entry] }, $unset: { pendingEmail: '', addressClearing: '' } })
+    await confirmed(user._id, { kept: false })
+    await audit({ user, how: 'reset' })
+    return true
+  }
+
+  return { look, confirm, signInWithLink, open, beforeReset, afterReset, finishReset, vouched, endWaysIn }
 }
 
 const ADDRESS = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -406,9 +460,15 @@ const ADDRESS = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 export function createAddressChange(deps) {
   const { users, loginLinks, taken, mailAvailable, newToken, sendConfirm, sendFirst, notifyOld = async () => {}, requireRecent, log = () => {}, now = Date.now } = deps
 
-  /** Every emailed link of the account stops working: a change of address (all), or a new link asked for (kinds of its own). */
+  /**
+   * Every emailed link of the account stops working: a change of address (all), or a new link asked for (kinds of its own).
+   * Anyone can type an address and ask for a link, so that leaves the link of a waiting change alone.
+   */
   async function cancelLinks(userId, { purchases = false } = {}) {
-    await users.updateOne({ _id: userId }, { $unset: { 'services.email.verificationTokens': '', ...(purchases && { 'services.password.reset': '' }) } })
+    const waiting = purchases ? null : waitingChange(await users.findOne({ _id: userId }, { projection: { pendingEmail: 1 } }), now())
+    await users.updateOne({ _id: userId }, waiting
+      ? { $pull: { 'services.email.verificationTokens': { address: { $ne: waiting.address } } } }
+      : { $unset: { 'services.email.verificationTokens': '', ...(purchases && { 'services.password.reset': '' }) } })
     await loginLinks.deleteMany({ userId, ...(!purchases && { mergeFrom: { $exists: false } }) })
   }
 
@@ -449,7 +509,7 @@ export function createAddressChange(deps) {
       return { state: 'sent', address }
     }
     await cancelLinks(user._id, { purchases: true })
-    await users.updateOne({ _id: user._id }, { $set: { pendingEmail: { address, requestedAt: new Date(now()), endsAt: endsAt() } }, $unset: { addressNotice: '' } })
+    await users.updateOne({ _id: user._id }, { $set: { pendingEmail: { address, requestedAt: new Date(now()), endsAt: endsAt(), ...(ctx?.tokenHash && { askedBy: ctx.tokenHash }) } }, $unset: { addressNotice: '' } })
     await sendPending(user, address)
     if (addressConfirmed(user)) await notifyOld(user, address).catch((error) => log(`the notice to ${user._id} was not sent: ${error?.message}`))
     return { state: 'sent', address, current }

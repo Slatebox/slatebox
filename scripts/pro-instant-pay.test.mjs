@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import {
   MERGE_LINK_DAYS, buyerEmail, canSetFirstPassword, claimAnswer, claimGuestPurchase, mergeGuestPurchase, mergeLinkLive, purchaseOfSession,
 } from '../web/app/server/pro-claim.mjs'
+import { createConfirmAddress } from '../web/app/server/confirm-address/core.mjs'
 import { proCheckoutParams } from '../web/app/server/pro-billing.mjs'
 import { DEFAULT_METERING, route } from '../web/app/server/metering/policy.mjs'
 import { oldProLink, planInterval, proSheetPath } from '../web/app/imports/ui/components/billing/pay/pay-url.mjs'
@@ -200,11 +201,26 @@ test('a move link works for its days only, and only a move link is one', () => {
   assert.equal(mergeLinkLive(null, NOW), false)
 })
 
-test('the move link is checked, single-use and emailed only to that address (users.js, pro.js)', () => {
-  const users = read('server/methods/users.js')
-  assert.match(users, /if \(ll\?\.mergeFrom\)/)
-  assert.match(users, /deleteOne\(\{ _id: ll\._id \}\)/)
-  assert.match(users, /removed\.deletedCount !== 1 \|\| !mergeLinkLive\(ll, Date\.now\(\)\)\) return null/)
+test('the move link is checked, single-use and emailed only to that address (confirm-address, pro.js)', async () => {
+  // signing in with a link goes through server/confirm-address, which takes a move link up here
+  assert.match(read('server/methods/users.js'), /attemptLoginWithLink\][^]*?confirmAddress\.signInWithLink\(/)
+  assert.match(read('server/confirm-address/meteor.js'), /purchaseLive: mergeLinkLive,\n  movePurchase: \(row\) => mergePurchase\(\{ guestId: row\.mergeFrom, targetId: row\.userId \}\)/)
+  const move = { _id: 'l', userId: 'm1', email: 'a@b.co', mergeFrom: 'guest1', expiresAt: NOW + 1000 }
+  const use = async ({ row = move, verified = true, at = NOW } = {}) => {
+    const moves = []
+    let link = row
+    const core = createConfirmAddress({
+      users: { findOne: async () => ({ _id: 'm1', emails: [{ address: 'a@b.co', verified }], services: {} }), updateOne: async () => ({ modifiedCount: 1 }) },
+      loginLinks: { findOne: async () => link, deleteOne: async () => { const deletedCount = link ? 1 : 0; link = null; return { deletedCount } }, insertOne: async (again) => { link = again } },
+      purchaseLive: mergeLinkLive, movePurchase: async (one) => { moves.push([one.mergeFrom, one.userId]) }, issueSession: async () => 'session', now: () => at,
+    })
+    const tries = [await core.signInWithLink('l').catch((e) => e.code), await core.signInWithLink('l').catch((e) => e.code)]
+    return { moves, tries: tries.map((one) => one?.token || one) }
+  }
+  assert.deepEqual(await use(), { moves: [['guest1', 'm1']], tries: ['session', null] }, 'once')
+  assert.deepEqual(await use({ at: NOW + 1000 }), { moves: [], tries: [null, null] }, 'not after its days')
+  assert.deepEqual(await use({ row: { ...move, email: 'other@b.co' } }), { moves: [], tries: [null, null] }, 'only for the address it was sent to')
+  assert.deepEqual((await use({ verified: false })).moves, [], 'an address nobody confirmed asks first')
   const pro = read('server/methods/pro.js')
   assert.match(pro, /const linkId = Random\.secret\(32\)/)
   assert.match(pro, /to: email,/)

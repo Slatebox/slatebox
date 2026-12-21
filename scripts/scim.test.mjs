@@ -90,6 +90,7 @@ function memoryStore() {
       return true
     },
     async endCredentials(id) {
+      if (db.failEnding) throw new Error('down')
       db.credentialsEnded.push(id)
       const user = db.users.get(id)
       delete user.services.password
@@ -357,6 +358,20 @@ test('an existing account: attached when in no team or this one; another team is
   await service.createUser('acme', userBody({ userName: 'di@acme.test', emails: [{ value: 'di@acme.test' }] }), BASE)
   assert.deepEqual(db.credentialsEnded, ['squat'])
   assert.equal(db.users.get('squat').services.password, undefined)
+
+  // beside an address its person confirmed, an unconfirmed one does not say whose account it is
+  db.users.set('two', { _id: 'two', emails: [{ address: 'el@acme.test', verified: false }, { address: 'el@home.test', verified: true }], services: { password: { bcrypt: 'z' } } })
+  await assert.rejects(service.createUser('acme', userBody({ userName: 'el@acme.test', emails: [{ value: 'el@acme.test' }] }), BASE), refusal(409, 'uniqueness', /server administrator takes it off that account in Admin tools/))
+  assert.deepEqual([db.users.get('two').orgId, db.users.get('two').services.password.bcrypt], [undefined, 'z'])
+
+  // stopped while ending the ways in: not attached, so the directory's next try goes through
+  db.users.set('half', { _id: 'half', emails: [{ address: 'fi@acme.test', verified: false }], services: { password: { bcrypt: 'y' } } })
+  const end = db.failEnding
+  db.failEnding = true
+  await assert.rejects(service.createUser('acme', userBody({ userName: 'fi@acme.test', emails: [{ value: 'fi@acme.test' }] }), BASE))
+  assert.equal(db.users.get('half').orgId, undefined)
+  db.failEnding = end
+  assert.equal((await service.createUser('acme', userBody({ userName: 'fi@acme.test', emails: [{ value: 'fi@acme.test' }] }), BASE)).status, 201)
 })
 
 test('lookups, pagination and the list shape', async () => {

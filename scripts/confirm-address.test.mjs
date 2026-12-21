@@ -72,6 +72,7 @@ const refused = (code) => (error) => error.code === code
 const get = () => users.findOne({ _id: 'pat' })
 const verify = (token = 'v1') => ({ kind: 'verify', token })
 const phone = { userId: null, tokenHash: null }
+const laptop = { userId: 'pat', tokenHash: 'laptop' } // where the account was made, and where a change is asked for
 
 test('opening a link changes nothing, for all three kinds', { skip }, async () => {
   await made()
@@ -109,7 +110,7 @@ for (const [name, services, keys, offers] of ACCOUNTS) {
     passkeys.pat = keys
     const page = await core().look(phone, verify())
     assert.deepEqual([page.state, page.offers, page.clear], ['ask', offers, true])
-    assert.deepEqual(Object.keys(page).sort(), ['address', 'change', 'changedAt', 'clear', 'createdAt', 'offers', 'purchase', 'state'])
+    assert.deepEqual(Object.keys(page).sort(), ['address', 'change', 'changedAt', 'clear', 'createdAt', 'offers', 'purchase', 'schools', 'state'])
   })
 }
 
@@ -315,7 +316,7 @@ test('a second address beside a confirmed one: proof keeps everything, and nothi
   assert.ok(user.services.password)
 })
 
-test('"This is not my account" takes the second address off it, and its links stop', { skip }, async () => {
+test('"This isn\'t my account" takes the second address off it, and its links stop', { skip }, async () => {
   await made({}, two(true))
   await links.insertOne({ _id: 'l1', userId: 'pat', email: 'pat@example.test' })
   assert.deepEqual(await core().confirm(phone, { kind: 'link', token: 'l1', proof: { decline: true } }), { state: 'declined' })
@@ -362,7 +363,7 @@ test('company and team sign-on refuse a second address before they join a team o
   assert.equal(links.length, 2)
   for (const code of links) {
     const at = (text) => code.indexOf(text)
-    const refusal = at("if (secondAddress(byEmail, identity.email)) throw new SsoError('account', CONFIRM_REFUSALS['second-address'])")
+    const refusal = at("if (secondAddress(byEmail, identity.email)) throw new SsoError('account', CONFIRM_REFUSALS[sso?.only ? 'second-address-admin' : 'second-address'])")
     assert.ok(refusal >= 0 && refusal < at('confirmAddress.vouched(') && refusal < at('linkModifier('))
     if (at('joinTeam(byEmail') >= 0) assert.ok(refusal < at('joinTeam(byEmail'))
   }
@@ -378,14 +379,14 @@ const confirmedPat = { emails: [{ address: 'pat@example.test', verified: true }]
 
 test('the old address stays in use until the new one is confirmed', { skip }, async () => {
   await links.insertOne({ _id: 'buy', userId: 'pat', email: 'pat@example.test', mergeFrom: 'guest', expiresAt: new Date(NOW + DAY) })
-  await change().request({}, await made({}, confirmedPat), 'new@example.test')
+  await change().request(laptop, await made({}, confirmedPat), 'new@example.test')
   let user = await get()
   assert.deepEqual(user.emails, confirmedPat.emails)
   assert.equal(user.pendingEmail.address, 'new@example.test')
   assert.deepEqual(calls, [['confirm', 'new@example.test', 'n0'], ['old', 'pat@example.test']])
   assert.equal(await links.countDocuments(), 0)
   assert.equal((await core().look(phone, verify())).state, 'gone')
-  await core().confirm({ userId: 'pat', tokenHash: 'laptop' }, { ...verify('n0'), proof: { session: true } })
+  await core().confirm(laptop, { ...verify('n0'), proof: { mine: true } })
   user = await get()
   assert.deepEqual([user.emails, user.pendingEmail], [[{ address: 'new@example.test', verified: true }], undefined])
   assert.equal(user.services.password.bcrypt, 'h:theirs')
@@ -431,10 +432,10 @@ test('a waiting change ends by itself; sending it again starts its time again', 
 })
 
 test('still signed in without the old mailbox: the change finishes there, or anywhere with a password, passkey or provider', { skip }, async () => {
-  for (const [who, proof] of [[{ userId: 'pat', tokenHash: 'laptop' }, { session: true }], [phone, { password: 'theirs' }], [phone, { passkey: { userId: 'pat' } }], [phone, { provider: { id: 'g1' } }]]) {
+  for (const [who, proof] of [[laptop, { mine: true }], [phone, { password: 'theirs' }], [phone, { passkey: { userId: 'pat' } }], [phone, { provider: { id: 'g1' } }]]) {
     await users.deleteMany({})
     calls = []
-    await change().request({}, await made({ google: { id: 'g1' } }, confirmedPat), 'new@example.test')
+    await change().request(laptop, await made({ google: { id: 'g1' } }, confirmedPat), 'new@example.test')
     await core().confirm(who, { ...verify('n0'), proof })
     const user = await get()
     assert.deepEqual([user.emails, Boolean(user.services.password), user.services.google.id], [[{ address: 'new@example.test', verified: true }], true, 'g1'])
@@ -472,4 +473,165 @@ test('an admin changes neither the owner\'s address nor one its person confirmed
   assert.match(adminAddressRefusal(confirmedPat), /only they/)
   assert.equal(adminAddressRefusal({ emails: [{ verified: false }] }), null)
   assert.notEqual(linkHash('verify', 'a'), linkHash('link', 'a'))
+})
+
+// ---- the question a change of address asks ----
+const sessions = (...rows) => ({ resume: { loginTokens: [{ hashedToken: 'laptop' }, ...rows] } })
+const tablet = { userId: 'pat', tokenHash: 'tablet' } // signed in, and did not ask
+const NOTHING = { password: undefined } // no password, passkey or provider: a guest who bought Pro, a roster teacher
+// 'tablet' signed in with a password, and with an emailed link to the current address: treated alike
+for (const [how, row] of [['by an emailed link', { hashedToken: 'tablet', emailedTo: 'pat@example.test' }], ['some other way', { hashedToken: 'tablet' }]]) {
+  test(`a change in another browser that signed in ${how}: a plain yes only when the account has no proof`, { skip }, async () => {
+    for (const [services, keys] of [[{}, 0], [NOTHING, 1], [{ ...NOTHING, google: { id: 'g1' } }, 0]]) {
+      await users.deleteMany({})
+      calls = []
+      passkeys.pat = keys
+      await change().request(laptop, await made({ ...sessions(row), ...services }, confirmedPat), 'new@example.test')
+      assert.deepEqual((({ state, prove, current }) => ({ state, prove, current }))(await core().look(tablet, verify('n0'))), { state: 'question', prove: true, current: 'pat@example.test' })
+      for (const proof of [{ mine: true }, { session: true }]) await assert.rejects(core().confirm(tablet, { ...verify('n0'), proof }), refused('prove'))
+      assert.deepEqual((await get()).emails, confirmedPat.emails)
+    }
+    await users.deleteMany({})
+    calls = []
+    passkeys.pat = 0
+    await change().request(laptop, await made({ ...sessions(row), ...NOTHING }, confirmedPat), 'new@example.test')
+    assert.equal((await core().look(tablet, verify('n0'))).prove, false)
+    await assert.rejects(core().confirm(tablet, { ...verify('n0'), proof: { session: true } }), refused('prove'))
+    await core().confirm(tablet, { ...verify('n0'), proof: { mine: true } })
+    assert.equal((await get()).emails[0].address, 'new@example.test')
+  })
+}
+
+test('the browser that asked is asked too: one press, never a password, and the email goes out', { skip }, async () => {
+  await change().request(laptop, await made({}, { ...confirmedPat, profile: { firstName: 'Pat', lastName: 'Morgan' } }), 'new@example.test')
+  const page = await core().look(laptop, verify('n0'))
+  assert.deepEqual([page.state, page.current, page.prove, page.replaces], ['question', 'pat@example.test', false, true])
+  assert.doesNotMatch(JSON.stringify(page), /Pat|Morgan/)
+  await assert.rejects(core().confirm(laptop, { ...verify('n0'), proof: { session: true } }), refused('prove'))
+  assert.deepEqual(await core().confirm(laptop, { ...verify('n0'), proof: { mine: true } }), { state: 'confirmed', kept: true, change: true })
+  assert.deepEqual(calls.at(-1), ['mail', 'new@example.test'])
+  assert.equal((await get()).services.resume.loginTokens.length, 1)
+})
+
+test('a plain yes counts for nothing on a first address, signed out, or from a session that ended', { skip }, async () => {
+  await made()
+  await assert.rejects(core().confirm(laptop, { ...verify(), proof: { mine: true } }), refused('prove'))
+  await users.deleteMany({})
+  await made({ ...NOTHING, resume: { loginTokens: [{ hashedToken: 'laptop', emailedTo: 'pat@example.test' }] } })
+  await assert.rejects(core().confirm(laptop, { ...verify(), proof: { mine: true } }), refused('prove'))
+  assert.equal((await get()).emails[0].verified, false)
+  await users.deleteMany({})
+  await change().request(laptop, await made(NOTHING, confirmedPat), 'new@example.test')
+  for (const who of [phone, { userId: 'pat', tokenHash: 'ended' }, { userId: 'sam', tokenHash: 'laptop' }]) {
+    assert.equal((await core().look(who, verify('n0'))).state, 'ask')
+    await assert.rejects(core().confirm(who, { ...verify('n0'), proof: { mine: true } }), refused('prove'))
+  }
+})
+
+test('a second address is asked about in every browser: proof where there is some, else a plain yes', { skip }, async () => {
+  await made({}, two(true))
+  assert.deepEqual((({ state, prove, current }) => ({ state, prove, current }))(await core().look(laptop, verify())), { state: 'question', prove: true, current: 'home@example.test' })
+  await assert.rejects(core().confirm(laptop, { ...verify(), proof: { mine: true } }), refused('prove'))
+  await users.deleteMany({})
+  await made(NOTHING, two(true))
+  await core().confirm(laptop, { ...verify(), proof: { mine: true } })
+  assert.equal((await get()).emails[1].verified, true)
+  assert.deepEqual(calls.at(-1), ['mail', 'pat@example.test'])
+})
+
+test('"This isn\'t my account" in a signed-in browser ends the change; the account keeps its address, the browser signs out', { skip }, async () => {
+  await change().request(laptop, await made({}, confirmedPat), 'new@example.test')
+  assert.deepEqual(await core().confirm(laptop, { ...verify('n0'), proof: { decline: true } }), { state: 'declined', signOut: true })
+  const user = await get()
+  assert.deepEqual([user.emails, user.pendingEmail, user.services.password.bcrypt], [confirmedPat.emails, undefined, 'h:theirs'])
+  assert.equal((await core().look(laptop, verify('n0'))).state, 'gone')
+})
+
+test('someone who asks for a link to an address leaves its waiting change alone; a new link of the change replaces it', { skip }, async () => {
+  await change().request(laptop, await made({ email: { verificationTokens: [entry('v1')] } }, confirmedPat), 'new@example.test')
+  await users.updateOne({ _id: 'pat' }, { $push: { 'services.email.verificationTokens': entry('v2') } })
+  await change().cancelLinks('pat')
+  assert.deepEqual((await get()).services.email.verificationTokens.map((row) => row.token), ['n0'])
+  assert.equal((await core().look(laptop, verify('n0'))).state, 'question')
+})
+
+// ---- what waits, and what is finished later ----
+test('a server that sends no mail holds nobody', { skip }, async () => {
+  await made({ github: { id: 7 } })
+  fail.review = true
+  const quiet = core({ mayHold: () => false, endOtherWaysIn: async () => { calls.push(['held', Boolean((await get()).accountHold)]) } })
+  await quiet.endWaysIn('pat')
+  const user = await get()
+  assert.deepEqual([user.accountHold, user.services.github, calls[0]], [undefined, undefined, ['held', false]])
+  await core().endWaysIn('pat')
+  assert.ok((await get()).accountHold)
+  await users.deleteMany({})
+  await made()
+  assert.equal((await core({ mayHold: () => false }).confirm(phone, { ...verify(), proof: { clear: true } })).review, false)
+})
+
+const stopped = () => made({ password: { bcrypt: 'h:new' } }, {
+  emails: [{ address: 'home@example.test', verified: false }, { address: 'pat@example.test', verified: true }], addressClearing: { address: 'pat@example.test', at: new Date(NOW) }, accountHold: { since: new Date(NOW), kept: [] },
+})
+const finished = async () => {
+  const user = await get()
+  assert.deepEqual([user.emails, user.addressClearing, user.accountHold, user.services.password.bcrypt], [[{ address: 'pat@example.test', verified: true }], undefined, undefined, 'h:new'])
+}
+test('a reset that stopped after its new password was saved is finished by a sign-in link, once', { skip }, async () => {
+  await stopped()
+  await links.insertOne({ _id: 'in', userId: 'pat', email: 'pat@example.test' })
+  // the wiring ends the other emailed links, never the one being used
+  const wired = core({ endOtherWaysIn: async (userId, { keepLink }) => { await links.deleteMany({ userId, _id: { $ne: keepLink } }) } })
+  assert.equal((await wired.signInWithLink('in')).userId, 'pat')
+  await finished()
+  assert.equal(await links.countDocuments(), 0)
+})
+
+test('it is finished by the next reset, and by the next sign-in; one that did not get that far is not', { skip }, async () => {
+  await stopped()
+  await users.updateOne({ _id: 'pat' }, { $set: { 'services.password.reset': { token: 'r2', email: 'pat@example.test', when: new Date(NOW) } } })
+  await core().afterReset(await core().beforeReset('r2', { resetMs: () => DAY, enrollMs: () => DAY }))
+  await finished()
+  await users.deleteMany({})
+  await stopped()
+  assert.equal(await core().finishReset(await get()), true)
+  await finished()
+  await users.updateOne({ _id: 'pat' }, { $set: { 'emails.0.verified': false, addressClearing: { address: 'pat@example.test' } } })
+  assert.equal(await core().finishReset(await get()), false)
+  assert.ok((await get()).addressClearing)
+})
+
+test('directory sync that stopped halfway goes through on its next try', { skip }, async () => {
+  await made({ github: { id: 7 } })
+  fail.end = true
+  await assert.rejects(core().endWaysIn('pat'))
+  assert.ok((await get()).addressClearing)
+  fail.end = false
+  await core().endWaysIn('pat')
+  assert.equal((await get()).addressClearing, undefined)
+})
+
+test('nothing is kept while an account is being set up again, however late the proof', { skip }, async () => {
+  await made()
+  const slow = core({ checkPassword: async () => { await users.updateOne({ _id: 'pat' }, { $set: { addressClearing: { address: 'pat@example.test' } } }); return true } })
+  await assert.rejects(slow.confirm(phone, { ...verify(), proof: { password: 'theirs' } }), refused('gone'))
+  assert.equal((await get()).emails[0].verified, false)
+})
+
+test('a waiting change beside a confirmed second address is never cleared', { skip }, async () => {
+  await change().request(laptop, await made({}, { emails: [{ address: 'old@example.test', verified: false }, { address: 'pat@example.test', verified: true }] }), 'new@example.test')
+  assert.equal((await core().look(phone, verify('n0'))).clear, false)
+  await assert.rejects(core().confirm(phone, { ...verify('n0'), proof: { clear: true } }), refused('prove'))
+})
+
+test('an account a school opens names the school first, and keeps what it needs to be opened again', { skip }, async () => {
+  await made({ ...NOTHING, lti: { ids: ['canvas|7'] } })
+  const named = core({ schoolsOf: async (user) => user.services.lti.ids.map(() => 'Lincoln High Canvas') })
+  assert.deepEqual((await named.look(phone, verify())).schools, ['Lincoln High Canvas'])
+  fail.end = true
+  await assert.rejects(core().confirm(phone, { ...verify(), proof: { clear: true } }))
+  fail.end = false
+  await core().confirm(phone, { ...verify(), proof: { clear: true } })
+  const user = await get()
+  assert.deepEqual([user.services.lti, user.launchesEnded], [undefined, ['canvas|7']])
 })

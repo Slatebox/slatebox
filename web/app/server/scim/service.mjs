@@ -23,6 +23,7 @@ import {
 } from './protocol.mjs'
 import { deprovisionPlan, enableModifier, runDeprovision, DISABLED_BY_SCIM } from './deprovision.mjs'
 import { activeMemberships, membershipsOf } from '../teams/memberships.mjs'
+import { secondAddress } from '../confirm-address/core.mjs'
 
 export const GROUP_ROLES = Object.freeze(['admin', 'member'])
 // A verified domain that has failed its daily DNS check this long stops routing (server/sso/domains.mjs).
@@ -269,15 +270,17 @@ export function createScimService({ store, gate = () => true, onEvent = () => {}
         throw new ScimError(409, 'This address already belongs to another Slatebox team.', 'uniqueness')
       if (member && existing.scim && !existing.scimRemovedAt)
         throw new ScimError(409, 'This person is already provisioned. Look them up by userName.', 'uniqueness')
+      // the account's person confirmed another address: this one alone does not say whose account it is
+      if (secondAddress(existing, input.email))
+        throw new ScimError(409, 'This address is on an account with another confirmed address, and is not confirmed there. The person confirms it from an emailed link, or a server administrator takes it off that account in Admin tools.', 'uniqueness')
+      // An address Slatebox never verified proves nothing: the account is the company's person's only once they sign in
+      // with SSO, so whatever opened it before stops working. First, so a request that stops here is finished by the next.
+      if (!(existing.emails || []).some((entry) => entry?.verified === true && lower(entry.address) === lower(input.email))) await store.endCredentials(existing._id)
       const set = { scim: scimLink({ orgId, input, now: at, created: true }) }
       if (input.givenName) set['profile.firstName'] = input.givenName
       if (input.familyName) set['profile.lastName'] = input.familyName
       const joined = await store.attachUser(existing._id, orgId, { $set: set, $unset: { scimRemovedAt: '' } })
       if (!joined) throw new ScimError(409, 'This address already belongs to another Slatebox team.', 'uniqueness')
-      // An address Slatebox never verified proves nothing: the account is the company's person's
-      // only once they sign in with SSO, so whatever opened it before stops working.
-      const verified = (existing.emails || []).some((entry) => entry?.verified === true && lower(entry.address) === input.email)
-      if (!verified) await store.endCredentials(existing._id)
       userId = existing._id
       event({ action: 'scim.userAttached', orgId, userId })
     } else {

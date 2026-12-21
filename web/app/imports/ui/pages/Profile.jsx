@@ -362,7 +362,7 @@ export default function Profile() {
                 />
                 {notice && !pending && (
                   <Alert severity="warning" variant="outlined" sx={{ mt: SPACE.tight }} data-email-change-declined="" onClose={closeNotice}>
-                    {notice.kind === 'removed'
+                    {notice.kind === 'admin' ? <>A server administrator took <strong>{notice.address}</strong> off this account. Nobody had confirmed it.</> : notice.kind === 'removed'
                       ? <>The mailbox <strong>{notice.address}</strong> said this account is not theirs, so we took that address off it.</>
                       : <>Your address did not change. The mailbox <strong>{notice.address}</strong> said this account is not theirs. If it is yours, ask for the change again.</>}
                   </Alert>

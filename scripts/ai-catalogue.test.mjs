@@ -276,11 +276,23 @@ function service(settings = { public: { env: 'selfhost' } }) {
     store, master, settings, hosted: false,
     loadUser: async (id) => people[id] || null,
     isAdmin: async (id) => id === 'root',
-    isTeamAdmin: async () => false,
+    isTeamAdmin: async (user) => (user?._id || user) === 'olive',
     check: async () => ({ ok: true, message: 'ok' }),
   })
-  return { ai, store }
+  return { ai, store, people }
 }
+
+test('while a person has yet to look at their account, their own connection waits; their team\'s waits only for its owner', async () => {
+  const { ai, people } = service()
+  Object.assign(people, { olive: { _id: 'olive', orgId: 'team2', isOrgOwner: true }, max: { _id: 'max', orgId: 'team2' } })
+  const own = (name) => ({ connections: [{ name, type: 'openai-compatible', baseUrl: 'https://muse.example.com/v1', model: 'muse-ember-1.0' }], use: { chat: name } })
+  await ai.update('olive', { level: 'team', ...own('team:ours'), connections: own('ours').connections })
+  await ai.update('max', { level: 'me', ...own('me:mine'), connections: own('mine').connections })
+  const chat = async (id) => (await ai.view(id)).effective.chat.ref
+  assert.deepEqual([await chat('max'), await chat('olive')], ['me:mine', 'team:ours'])
+  for (const id of ['max', 'olive']) people[id].accountHold = { since: new Date(), kept: [] }
+  assert.deepEqual([await chat('max'), await chat('olive')], ['team:ours', 'builtin'])
+})
 
 test('ai.get lists every surface with what it follows; a person\'s own choice for chat reaches the agent and library until they are set', async () => {
   const { ai } = service()

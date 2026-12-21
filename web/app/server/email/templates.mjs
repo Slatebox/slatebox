@@ -307,16 +307,22 @@ export function passkeyAdded({ firstName, passkeyName, url, logoUrl }) {
 }
 
 /** An address was confirmed in a browser that was not signed in, and everything on the account was kept. ways: string[] */
-export function addressConfirmed({ firstName, ways, url, logoUrl }) {
+export function addressConfirmed({ firstName, ways, base, logoUrl }) {
+  const url = `${base}/profile?tab=sign-in`
   return renderEmail({
     subject: 'Your Slatebox address is confirmed',
     preheader: 'Here is what can sign in to your account.',
     headline: 'Your address is confirmed',
     firstName,
-    paragraphs: [`These can sign in to your account now: ${ways.join(', ')}.`],
-    cta: { label: 'See or remove them', url, textLabel: 'See or remove them' },
-    after: ["If you don't recognize one of them, remove it on that page and set a new password."],
-    reason: 'You got this email because your address was confirmed in a browser that was not signed in to Slatebox.',
+    paragraphs: [
+      `These can sign in to your account now: ${ways.join(', ')}.`,
+      'If you don\'t recognize one of them, remove it:',
+      `Password, passkeys, Google, GitHub and Microsoft: Profile, then Sign-in (${url}). A new password also signs out every other browser.`,
+      `API tokens and connected agents: Profile, then Developer (${base}/profile?tab=developer).`,
+      `Phones: Profile, then Devices (${base}/profile?tab=devices).`,
+    ],
+    cta: { label: 'See what can sign in', url, textLabel: 'See what can sign in' },
+    reason: 'You got this email because this address was confirmed for a Slatebox account.',
     logoUrl,
   })
 }

@@ -66,6 +66,7 @@ const NewCreativeSlate = lazy(() => import('../imports/ui/pages/NewCreativeSlate
 // minified with the MUI parts only they use, never in another page's first load (perf/app-eager-headroom-1217).
 const ltiPage = name => lazy(() => import('../imports/ui/lti/lti').then(lti => ({ default: lti[name] })))
 const LtiDone = ltiPage('LtiDone')
+const LtiRejoin = ltiPage('LtiRejoin')
 const LtiPick = ltiPage('LtiPick')
 const LtiClass = ltiPage('LtiClass')
 // The growth beacon (above: it loads after the page)
@@ -280,6 +281,7 @@ function AppWrapper() {
           <Route path="/sso/done" element={<SsoDone />} />
           {/* an LMS launch (server/lti): sign in, the content picker, a teacher's class */}
           <Route path="/lti/done" element={<LtiDone />} />
+          <Route path="/lti/rejoin" element={<LtiRejoin />} />
           <Route path="/lti/pick/:launchId" element={<LtiPick />} />
           <Route path="/lti/class/:classId" element={<LtiClass />} />
           <Route path="/c/*" element={<ClassJoin />} />

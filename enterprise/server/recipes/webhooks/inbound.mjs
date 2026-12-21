@@ -28,9 +28,10 @@ export const pointerOf = (path) => (path ? '/' + String(path).replace(/\[(\d+)\]
 
 /**
  * deps: { store, clock, sealer: { open(hookId, sealed) }, manifestFor(instance), enqueue(instance, trigger), isOn(),
- *         hookAllowed(hook, instance) → boolean (authority.mjs) }
+ *         hookAllowed(hook, instance) → boolean (authority.mjs),
+ *         held(userId) → boolean: its person has yet to look at what is on the account (server/account-review) }
  */
-export function createInbound({ store, clock = Date.now, sealer, manifestFor, enqueue, isOn = async () => true, limits = INBOUND_LIMITS, hookAllowed = async () => true }) {
+export function createInbound({ store, clock = Date.now, sealer, manifestFor, enqueue, isOn = async () => true, limits = INBOUND_LIMITS, hookAllowed = async () => true, held = async () => false }) {
   const { hooks, instances, runs, inbox } = store
 
   async function handle({ hookId, headers = {}, rawBody }) {
@@ -55,6 +56,9 @@ export function createInbound({ store, clock = Date.now, sealer, manifestFor, en
     const instance = await instances.findOne({ _id: hook.scope?.instanceId })
     // a hook whose person lost the right to add it feeds the recipe nothing (authority.mjs)
     if (!instance || !(await hookAllowed(hook, instance))) return answer(404, { error: { code: 'not_found', message: 'There is no such hook.' } })
+    // nothing of the call is kept or marked as seen, so the sender's next try is taken as new
+    if (await held(hook.ownerId) || await held(instance.ownerId))
+      return answer(503, { error: { code: 'try_later', message: 'This recipe is paused for a while. Send again later.' } }, { 'Retry-After': '3600' })
     const manifest = manifestFor(instance)
     if (!manifest?.inputSchema) return answer(400, { error: { code: 'bad_payload', message: 'This recipe takes no data.', details: { pointer: '/data' } } })
     const invalid = validate(manifest.inputSchema, parsed.data)

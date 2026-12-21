@@ -13,7 +13,7 @@ export const SAMPLES = Object.freeze({
   'enroll-account-no-team': () => enrollAccount({ firstName: null, teamName: '', url: 'https://app.slatebox.com/enroll-account/sample-token' }),
   'login-link': () => loginLink({ firstName: 'Ada', url: 'https://app.slatebox.com/login-link/sample-link' }),
   'passkey-added': () => passkeyAdded({ firstName: 'Ada', passkeyName: 'iCloud Keychain', url: 'https://app.slatebox.com/profile?tab=sign-in' }),
-  'address-confirmed': () => addressConfirmed({ firstName: 'Ada', ways: ['A password', '1 passkey', '2 browsers already signed in'], url: 'https://app.slatebox.com/profile?tab=sign-in' }),
+  'address-confirmed': () => addressConfirmed({ firstName: 'Ada', ways: ['A password', '1 passkey', '2 browsers already signed in'], base: 'https://app.slatebox.com' }),
   'address-changing': () => addressChanging({ firstName: 'Ada', address: 'ada@new.example', url: 'https://app.slatebox.com/profile?tab=sign-in' }),
   'address-declined': () => addressDeclined({ firstName: 'Ada', address: 'ada@new.example', url: 'https://app.slatebox.com/profile?tab=sign-in' }),
   'pro-merge-link': () => proMergeLink({ firstName: 'Ada', url: 'https://app.slatebox.com/login-link/sample-link', days: 7 }),

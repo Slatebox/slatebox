@@ -78,7 +78,7 @@ const allowed = (path) =>
     /^\/team-move\/join\?token=[A-Za-z0-9_-]{43}$/.test(path) || path === '/zoom/panel' ||
     /^\/integrations\/(slack|zoom)\/installed\?flow=f[A-Za-z0-9_-]{20,64}$/.test(path) ||
     /^\/profile\?tab=credits&pay=(pro|topup|card|manage)$/.test(path) || path === '/profile' || path === '/profile?tab=sign-in' || RECIPE_INSTALL.test(path) ||
-    ARCH_JOIN.test(path) || SLATE_PAGE.test(path) || PHONE_PAGE.test(path) || COURSE_PLAY.test(path) || /^\/education\/verify(\?token=[A-Za-z0-9_-]{43})?$/.test(path) || path === '/teach'))
+    ARCH_JOIN.test(path) || SLATE_PAGE.test(path) || PHONE_PAGE.test(path) || COURSE_PLAY.test(path) || /^\/education\/verify(\?token=[A-Za-z0-9_-]{43})?$/.test(path) || path === '/teach' || path === '/lti/rejoin'))
 
 /**
  * The sign-in page's query that comes back to a place (only a recipe being set up), for a link to
@@ -137,6 +137,8 @@ export function loginDestination(query) {
   if (query.get('to') === 'profile') return '/profile'
   // a teacher's first run (/teach: a live poll, a lesson slate, a course), asked for signed out
   if (query.get('to') === 'teach') return '/teach'
+  // an account a school's LMS opened, set up again for its address: back to joining the two (imports/ui/lti)
+  if (query.get('to') === 'school') return '/lti/rejoin'
   // a guest the start page's free build or talk refused (Save your work): back to /new, where their tiles wait
   if (query.get('to') === 'start') return '/new'
   const device = query.get('device')

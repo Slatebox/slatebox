@@ -50,6 +50,7 @@ import {
   SlateOperationRuns,
   SlatePresentations,
   SlatePresentationConversations,
+  Audit,
   LoginLinks,
   APILinks,
   ProviderKeys,
@@ -68,7 +69,7 @@ import { waitingChange } from '../../imports/api/common/confirm-address.mjs'
 import { ADDRESS_TAKEN, ADDRESS_TAKEN_REASON, addressTaken } from '../common/address-taken.mjs'
 import { activeMemberships, ownsTeam, withMembers } from '../teams/memberships.mjs'
 import { multiTeam, teamsCore } from '../teams/store'
-import { adminAddressRefusal } from '../confirm-address/core.mjs'
+import { adminAddressRefusal, secondAddress } from '../confirm-address/core.mjs'
 import { confirmAddress } from '../confirm-address/host.mjs'
 import { UNVERIFIED_REFUSALS, teamAllows } from '../../imports/ui/components/teams/team-verify.mjs'
 
@@ -278,7 +279,7 @@ method[CONSTANTS.methods.users.search] = async (opts) => {
         $or: [
           { 'profile.firstName': re },
           { 'profile.lastName': re },
-          { 'emails.0.address': re },
+          { 'emails.address': re },
         ],
       },
     ]
@@ -293,6 +294,24 @@ method[CONSTANTS.methods.users.search] = async (opts) => {
     return all.splice(0, 100)
   }
   return null
+}
+
+// Admin tools: an address nobody confirmed, on an account whose person confirmed another one, taken off it. Where only the
+// company's sign-on works, that is how the address's own person can use it (confirm-address second-address-admin).
+method[CONSTANTS.methods.users.removeUnconfirmedAddress] = async function removeUnconfirmedAddress(opts) {
+  check(opts, { userId: String, address: String })
+  if (!await isInstanceAdmin(this.userId)) throw new Meteor.Error('forbidden', 'Only a server administrator can do that.')
+  const user = await Meteor.users.findOneAsync({ _id: opts.userId }, { fields: { emails: 1 } })
+  if (!secondAddress(user, opts.address)) throw new Meteor.Error('not-removed', 'Only an unconfirmed address beside a confirmed one can be taken off here.')
+  const { address } = user.emails.find((entry) => entry.address.toLowerCase() === opts.address.trim().toLowerCase())
+  const done = await Meteor.users.rawCollection().updateOne(
+    { _id: user._id, emails: { $elemMatch: { address, verified: { $ne: true } } } },
+    { $pull: { emails: { address }, 'services.email.verificationTokens': { address } }, $set: { addressNotice: { address, kind: 'admin', at: new Date() } } },
+  )
+  if (done.modifiedCount !== 1) throw new Meteor.Error('not-removed', 'That address changed meanwhile. Search again.')
+  await LoginLinks.removeAsync({ userId: user._id, email: address })
+  await Audit.insertAsync({ type: 'address-removed', userId: user._id, by: this.userId, created: Date.now() })
+  return true
 }
 
 // Two questions only. Whether an address is taken (the registration and team email checks,

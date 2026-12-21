@@ -39,15 +39,23 @@ shipped early. The next release is 2.0.0, which is above both lines.
   up in and nothing changes. On your phone, enter the password you chose, or use your passkey, Google, GitHub or
   Microsoft. If you didn't create the account, or forgot the password, everything that could sign in before stops
   working and you choose a new password. Slates and projects stay.
+  - If your address was never confirmed, you see this question the next time you open an emailed link on a device where you
+    are not signed in. Nothing is deleted, whichever answer you give.
+  - An account your school's learning system opens says so first. If you choose a new password there, sign in once more
+    when you next open Slatebox from that system, and it opens the same account again.
 - **One page shows what was on the account already.** After that, you see its teams, shared slates and projects, recipes,
   webhooks, integrations and your own agent connections, and keep or remove each, or keep them all. What runs by itself
-  waits until you have looked. The page does not appear when there is nothing to look at.
+  waits until you have looked, and what a webhook would have sent goes out afterwards. The page appears only when
+  something on the account runs by itself.
 - **Changing your email keeps the old address in use until you open the link sent to the new one.** You confirm it's you
-  first, and the old address gets a short notice. You can send the link again or cancel the change on your profile, and it
+  first, and the old address gets a short notice. The link asks whether the account is yours, and an email then lists
+  what can sign in and where to remove it. You can send the link again or cancel the change on your profile, and it
   ends by itself after three days. If the new mailbox says the account isn't theirs, nothing changes and we tell you.
 - **Only the newest emailed link works.** Asking for another one, or changing your address, stops the earlier ones.
 - **A team admin can correct the address of someone who has not confirmed theirs yet.** The team's owner, and anyone who
   confirmed their own address, change it themselves.
+- **A server administrator can take an unconfirmed address off an account** in Admin tools, by searching for it. This is
+  for servers where people sign in only through their company.
 
 ### Fixed
 

@@ -133,11 +133,12 @@ export function applyOutputNotes(desired, { notes }) {
 }
 
 /**
- * deps: { store, clock, fetch, sealer, randomId, log, hookAllowed(hook, instance) → boolean (authority.mjs) }
+ * deps: { store, clock, fetch, sealer, randomId, log, hookAllowed(hook, instance) → boolean (authority.mjs),
+ *         held(userId) → boolean: its person has yet to look at what is on the account (server/account-review) }
  * call(point, { instance, run, data }) → the quarantined answer, null (no hook, or failMode open
  * after a bad answer), or throws InterceptFailed (failMode closed).
  */
-export function createIntercepts({ store, clock = Date.now, fetch, sealer, randomId, log = () => {}, limits = INTERCEPT_LIMITS, hookAllowed = async () => true }) {
+export function createIntercepts({ store, clock = Date.now, fetch, sealer, randomId, log = () => {}, limits = INTERCEPT_LIMITS, hookAllowed = async () => true, held = async () => false }) {
   const newId = randomId || (() => Math.random().toString(36).slice(2, 14))
   async function hookFor(instance, point) {
     const list = await store.hooks.find({ direction: 'intercept', state: 'active', point, $or: [{ 'scope.instanceId': instance._id }, { 'scope.projectId': instance.projectId }] }, { limit: 4 }).toArray()
@@ -155,6 +156,8 @@ export function createIntercepts({ store, clock = Date.now, fetch, sealer, rando
       if (hook.failMode === 'closed') throw new InterceptFailed(point, code)
       return null
     }
+    // nothing is sent while its person has yet to look at the account: a step that must be approved is not
+    if (await held(hook.ownerId)) return failed('held')
     const now = clock()
     const secrets = liveSecrets(hook.secrets, now).map((s) => ({ plain: sealer.open(hook._id, s.sealed) })).filter((s) => s.plain)
     if (!secrets.length) return failed('no_secret')

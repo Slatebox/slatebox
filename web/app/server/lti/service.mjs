@@ -13,7 +13,10 @@
 //   tickets    sso/tickets.mjs createTicketStore
 // io:
 //   fetch, master (vault key), stateKey, origin(), now(), allowHttp
-//   accounts.forLaunch(launch, platform) → userId                   make or find the account
+//   accounts.forLaunch(launch, platform) → userId                   make or find the account, or { ended: userId }: the
+//            launch opened it until it was set up again for its address (server/confirm-address), so its person signs in first
+//   accounts.rejoin(launch, platform, userId) → bool                the launch opens that account again
+//   accounts.startAnew(launch, platform) → userId                   a new account instead
 //   audit(entry)                                                    activity log
 //   classroom  seams.mjs createClassroomSeam
 //   scores     seams.mjs createScoreSeam
@@ -176,6 +179,7 @@ export function createLtiService({ stores, io }) {
    *   { kind: 'newTab', url }                     the state cookie did not come back (a blocked frame)
    *   { kind: 'signIn', ticket, verifier, next }  a one-time ticket the page trades for a session
    *   { kind: 'refused', message }                a person the classroom seam does not admit yet
+   *   { kind: 'again', secret }                   the account was set up again for its address: this browser is asked first
    */
   async function launch({ idToken, state, cookie }) {
     if (!available()) refuse(503, 'not_available', NO_KEY)
@@ -193,7 +197,19 @@ export function createLtiService({ stores, io }) {
     await stores.platforms.update(platform._id, { lastLaunchAt: new Date(now()) })
     const admitted = await io.classroom.admitLaunch(verified, platform)
     if (admitted?.refused) return { kind: 'refused', message: admitted.refused }
-    const userId = admitted?.userId || await io.accounts.forLaunch(verified, platform)
+    const account = admitted?.userId || await io.accounts.forLaunch(verified, platform)
+    if (account?.ended) {
+      // for this browser only: the secret goes in its cookie, and only its hash is kept
+      const secret = newVerifier()
+      await stores.launches.put({ _id: hashOf(`again:${secret}`), again: { userId: account.ended }, platformId: platform._id, launch: verified, expiresAt: new Date(now() + LAUNCH_MS) })
+      return { kind: 'again', secret }
+    }
+    return enter(verified, platform, account)
+  }
+
+  /** The launched person goes in: their class and grade link kept, and a one-time ticket to sign in with. */
+  async function enter(verified, platform, userId) {
+    const picking = verified.messageType === MESSAGE_TYPES.deepLinking
     const classId = verified.context ? await rememberClass(verified, platform, userId) : null
     if (verified.ags && verified.resourceLink) await rememberGradeLink(verified, platform, userId, classId)
     let next = '/'
@@ -208,6 +224,34 @@ export function createLtiService({ stores, io }) {
     const verifier = newVerifier()
     const ticket = await stores.tickets.issue(userId, bindingFor(verifier))
     return { kind: 'signIn', ticket, verifier, next }
+  }
+
+  // ---- a launch into an account that was set up again for its address ----
+
+  async function waiting(secret) {
+    const doc = typeof secret === 'string' && secret.length >= 32 && secret.length <= 100 ? await stores.launches.get(hashOf(`again:${secret}`)) : null
+    const platform = doc?.again && new Date(doc.expiresAt).getTime() > now() ? (await platforms()).find((p) => p._id === doc.platformId) : null
+    return platform ? { doc, platform } : null
+  }
+
+  /** What the page asks: the school system by name, and whether this browser is signed in to that account (or another). */
+  async function againLook(secret, person) {
+    const found = await waiting(secret)
+    if (!found) return null
+    return { school: found.platform.name, signedIn: person === found.doc.again.userId, other: Boolean(person) && person !== found.doc.again.userId }
+  }
+
+  /** answer 'join' (signed in to that account) or 'new' (a new account instead). → { ticket, verifier, next } or null */
+  async function againAnswer(secret, person, answer) {
+    const found = await waiting(secret)
+    if (!found) return null
+    const { doc, platform } = found
+    let userId = doc.again.userId
+    if (answer === 'join') {
+      if (person !== userId || !(await io.accounts.rejoin(doc.launch, platform, userId))) refuse(403, 'sign_in', 'Sign in to that account first.')
+    } else userId = await io.accounts.startAnew(doc.launch, platform)
+    await stores.launches.remove(doc._id)
+    return enter(doc.launch, platform, userId)
   }
 
   // ---- classes (an LMS course, as Slatebox keeps it) ----
@@ -382,7 +426,7 @@ export function createLtiService({ stores, io }) {
     registrationPreview,
     registrationFinish,
     login,
-    launch,
+    launch, againLook, againAnswer,
     classesFor,
     getClass,
     syncClass,

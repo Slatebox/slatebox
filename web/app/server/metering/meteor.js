@@ -46,7 +46,7 @@ import { MEMBER_FIELDS, billableMembers } from '../business-billing.mjs'
 import { emailLogoUrl } from '../email/setup'
 import { meterAlert } from '../email/templates.mjs'
 import { alertMessageId, deliverAlert } from '../admin-alerts.mjs'
-import { memberSelector } from '../teams/memberships.mjs'
+import { memberSelector, ownsTeam } from '../teams/memberships.mjs'
 import { STAFF_ALERT_STAGES, STAFF_ALERT_TEXT, isStaff, staffAlertStage, staffCapValue, staffDomainsValue, staffMonthKey } from './staff.mjs'
 import { emailsOfUser, pastedSecretProblem } from '/imports/api/common/pasted-secret.mjs'
 import { isProbe, probeAllowanceState } from './probe.mjs'
@@ -298,7 +298,7 @@ export const settingsForUser = (user, settings, now = Date.now(), pool = null) =
   if (pool || educatorNow(user, settings, now)) return meterSettingsFor(user, settings, now, pool)
   return creditsForShare(settings, user ? proCreditShare(user.pro, now, settings) : 1)
 }
-export const userFields = { fields: { isAnonymous: 1, emails: 1, orgId: 1, profile: 1, freeStopped: 1, pro: 1, education: 1, isDisabled: 1, accountHold: 1, classroom: 1 } }
+export const userFields = { fields: { isAnonymous: 1, emails: 1, orgId: 1, profile: 1, freeStopped: 1, pro: 1, education: 1, accountHold: 1, isOrgOwner: 1, teams: 1, isDisabled: 1, classroom: 1 } }
 
 // Slatebox Business's shared pool (pool.mjs): the team and how many members it pays for, read
 // per request (one document); the joined members of a staff-written contract are counted at most
@@ -333,7 +333,8 @@ export async function routeFor({ user, kind, feature, estimateMicros, minutes, r
     user ? usageFor(user._id, now, pool) : {},
     globalTotals(now),
     user && !user.accountHold ? keyAvailability('user', user._id, aiScope, settings.ownKeys) : {},
-    user?.orgId && !user.accountHold ? keyAvailability('org', user.orgId, aiScope, settings.ownKeys) : {},
+    // a team's connection waits only for the owner who set it up, never for a member
+    user?.orgId && !(user.accountHold && ownsTeam(user, user.orgId)) ? keyAvailability('org', user.orgId, aiScope, settings.ownKeys) : {},
     user ? walletState('user:' + user._id, now, settings) : null,
     user?.orgId ? walletState('org:' + user.orgId, now, settings) : null,
   ])

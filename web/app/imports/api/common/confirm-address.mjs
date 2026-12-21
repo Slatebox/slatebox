@@ -47,6 +47,8 @@ export const CONFIRM_REFUSALS = Object.freeze({
   'weak-password': `Choose a password of at least ${PASSWORD_MIN} characters.`,
   'not-now': 'Set or change your password from your profile.',
   'second-address': 'This address is on an account with another address, and is not confirmed there. On the sign-in page, ask for an emailed link to this address and open it.',
+  // where only the company's sign-on works, no emailed link opens: its administrator settles it (Admin tools › Users)
+  'second-address-admin': 'This address is on an account with another address, and is not confirmed there. Ask your company\'s Slatebox administrator to take it off that account, then sign in again.',
   'admin-owner': 'Only the team owner can change their own address.',
   'admin-confirmed': 'This person confirmed their own address, so only they can change it.',
   held: 'This waits until you have looked at what is on your account.',

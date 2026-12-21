@@ -444,6 +444,7 @@ const CONSTANTS = {
       verificationMailAvailable: 'users.verificationMailAvailable',
       sendVerification: 'users.sendVerification',
       search: 'users.search',
+      removeUnconfirmedAddress: 'users.removeUnconfirmedAddress',
       get: 'users.get',
       update: 'users.update',
       resetPassword: 'users.resetPassword',

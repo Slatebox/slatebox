@@ -1,7 +1,7 @@
 // The page of an emailed link: the confirmation email (kind 'verify'), and a sign-in link or a Pro purchase
 // (kind 'link'). Opening it changes nothing (mail scanners open links too): it asks the server what the link is
-// for (confirmAddress.look), and acts at once only where nobody has to choose: this browser is signed in to
-// the account, or a sign-in link to an address that is confirmed already. The rules: server/confirm-address/core.mjs.
+// for (confirmAddress.look), and acts at once only where nobody has to choose: the browser its account was made
+// in, or a sign-in link to an address that is confirmed already. A change of address asks in every browser. The rules: server/confirm-address/core.mjs.
 import React from 'react'
 import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
@@ -33,7 +33,7 @@ const M = CONSTANTS.methods.confirmAddress
 const dayOf = (date) => new Date(date).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })
 const TITLES = {
   gone: 'This link does not work any more', done: 'Your address is confirmed', confirmed: 'Your address is confirmed', declined: 'Nothing was changed',
-  purchase: 'Move Slatebox Pro into your account', finish: 'Finish setting up your account', password: 'Choose a new password', ask: 'Confirm your address',
+  purchase: 'Move Slatebox Pro into your account', finish: 'Finish setting up your account', password: 'Choose a new password', ask: 'Confirm your address', question: 'Is this your account?',
 }
 const signIn = (token) => new Promise((resolve, reject) => { Meteor.loginWithToken(token, (error) => (error ? reject(error) : resolve())) })
 const signOutHere = () => new Promise((resolve) => { Meteor.logout(() => resolve()) })
@@ -63,7 +63,10 @@ export default function ConfirmAddress({ kind }) {
 
   // What the server answered: signed in where it made a session, a guest's slates brought along, then on.
   const settled = async (result, guest) => {
-    if (result.state === 'declined') return setPage(result)
+    if (result.state === 'declined') {
+      if (result.signOut) await signOutHere()
+      return setPage(result)
+    }
     if (result.token) {
       await signIn(result.token)
       const text = await handOverGuest(guest)
@@ -130,7 +133,7 @@ export default function ConfirmAddress({ kind }) {
           <Link component={RouterLink} to="/login">Sign in or get a new link</Link>
         </>}
         {state === 'done' && <Typography><Link component={RouterLink} to="/login">Sign in</Link> to open your slates.</Typography>}
-        {state === 'declined' && <Typography>That account keeps the address it had, and this link does not work any more.</Typography>}
+        {state === 'declined' && <Typography>That account keeps the address it had, and this link does not work any more.{page.signOut && ' You are signed out of it in this browser.'}</Typography>}
         {state === 'confirmed' && <>
           <Typography>You can close this window and go back to your slate, or go on here.</Typography>
           <Button variant="contained" onClick={onward} sx={{ alignSelf: 'flex-start' }}>Open Slatebox</Button>
@@ -144,7 +147,7 @@ export default function ConfirmAddress({ kind }) {
           <Button variant="contained" onClick={() => prove({ clear: true })} disabled={busy} sx={{ alignSelf: 'flex-start' }}>Finish</Button>
         </>}
 
-        {state === 'ask' && <Ask page={page} busy={busy} password={password} setPassword={setPassword} onPassword={submitPassword}
+        {(state === 'ask' || state === 'question') && <Ask page={page} busy={busy} password={password} setPassword={setPassword} onPassword={submitPassword} onMine={() => prove({ mine: true })}
           onPasskey={(event) => attempt(async () => { const guest = sessionToHandOver(); const passkey = await passkeyForLink(link, { gesture: isGesture(event) }); await settled(await Meteor.callAsync(M.confirm, { ...link, proof: { passkey } }), guest) })}
           onProvider={(service) => attempt(async () => {
             const guest = sessionToHandOver()
@@ -164,10 +167,54 @@ export default function ConfirmAddress({ kind }) {
   )
 }
 
-function Ask({ page, busy, password, setPassword, onPassword, onPasskey, onProvider, onClear, onDecline }) {
-  const { offers, change, clear } = page
+// A change of address in a browser that is signed in: whose account it is, by the address its person confirmed (never
+// the name, which anyone in the account can set), and two equal answers. No button is focused and Enter answers nothing.
+function Question({ page, busy, proof, onMine, onDecline }) {
+  const choice = { minHeight: 48, justifyContent: 'center', flex: 1 }
+  return (
+    <>
+      <Typography>You are signed in to the account that uses</Typography>
+      <Typography variant="h5" component="p" sx={{ fontWeight: 700, overflowWrap: 'anywhere' }} data-confirm-current="">{page.current}</Typography>
+      <Typography>{page.replaces ? <>If you confirm, it uses <strong>{page.address}</strong> instead.</> : <>If you confirm, it uses <strong>{page.address}</strong> too.</>} Anyone who can sign in to this account now will still be able to.</Typography>
+      {page.prove && proof}
+      {page.prove && page.replaces && <Typography variant="body2" color="text.secondary">Open this link in the browser where you asked for the change, and you only have to say yes.</Typography>}
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
+        {!page.prove && <Button type="button" variant="outlined" onClick={onMine} disabled={busy} sx={choice} data-confirm-mine="">Yes, it&rsquo;s my account</Button>}
+        <Button type="button" variant="outlined" onClick={onDecline} disabled={busy} sx={choice} data-confirm-decline="">This isn&rsquo;t my account</Button>
+      </Stack>
+      <Typography variant="body2" color="text.secondary">If it isn&rsquo;t yours, nothing on the account changes, your address is not used for it, and this browser signs out of it.</Typography>
+    </>
+  )
+}
+
+function Ask({ page, busy, password, setPassword, onPassword, onMine, onPasskey, onProvider, onClear, onDecline }) {
+  const { offers, clear } = page
+  const question = page.state === 'question'
+  const change = question || page.change
+  const schools = page.schools || []
   const any = offers.password || offers.passkey || offers.providers.length > 0
   const choice = { minHeight: 48, justifyContent: 'center' }
+  // the proofs the account takes; for a change of address Enter answers nothing, only a button does
+  const proof = (
+    <Stack spacing={1.5}>
+      <Typography component="h2" variant="h6">{question ? 'Yes, and I can show it' : change ? 'Is this your account?' : 'Did you create this account?'}</Typography>
+      {offers.password && (
+        <Stack component="form" spacing={1.5} onSubmit={change ? (event) => event.preventDefault() : onPassword}>
+          <Typography variant="body2" id="password-note">
+            Only enter a password you chose yourself. If someone gave it to you, choose &ldquo;{change ? 'This isn’t my account' : 'I didn’t create this account'}&rdquo;.
+          </Typography>
+          <TextField fullWidth type="password" autoComplete="current-password" label="The password you chose" id="account-password" value={password}
+            onChange={(event) => setPassword(event.target.value)} slotProps={{ htmlInput: { 'aria-describedby': 'password-note' } }} />
+          <Button type={change ? 'button' : 'submit'} onClick={change ? onPassword : undefined} variant={question ? 'outlined' : 'contained'} disabled={busy || !password} sx={choice}>Confirm with my password</Button>
+        </Stack>
+      )}
+      {offers.passkey && <Button variant={offers.password || question ? 'outlined' : 'contained'} onClick={onPasskey} disabled={busy} sx={choice}>Confirm with my passkey</Button>}
+      {offers.providers.map((service) => (
+        <Button key={service} variant="outlined" onClick={() => onProvider(service)} disabled={busy} sx={choice}>Confirm with {PROVIDERS[service]?.name || service}</Button>
+      ))}
+    </Stack>
+  )
+  if (question) return <Question page={page} busy={busy} proof={proof} onMine={onMine} onDecline={onDecline} />
   return (
     <>
       <Typography>
@@ -175,43 +222,30 @@ function Ask({ page, busy, password, setPassword, onPassword, onPasskey, onProvi
         {page.createdAt && <> The account was made on {dayOf(page.createdAt)}.</>}
         {page.changedAt && <> {change ? 'The change was asked for' : 'Its address was last changed'} on {dayOf(page.changedAt)}.</>}
       </Typography>
-      {any && (
-        <Stack spacing={1.5}>
-          <Typography component="h2" variant="h6">{change ? 'Is this your account?' : 'Did you create this account?'}</Typography>
-          {offers.password && (
-            <Stack component="form" spacing={1.5} onSubmit={onPassword}>
-              <Typography variant="body2" id="password-note">
-                Only enter a password you chose yourself. If someone gave it to you, choose &ldquo;{change ? 'This is not my account' : 'I didn’t create this account'}&rdquo;.
-              </Typography>
-              <TextField fullWidth type="password" autoComplete="current-password" label="The password you chose" id="account-password" value={password}
-                onChange={(event) => setPassword(event.target.value)} slotProps={{ htmlInput: { 'aria-describedby': 'password-note' } }} />
-              <Button type="submit" variant="contained" disabled={busy || !password} sx={choice}>Confirm with my password</Button>
-            </Stack>
-          )}
-          {offers.passkey && <Button variant={offers.password ? 'outlined' : 'contained'} onClick={onPasskey} disabled={busy} sx={choice}>Confirm with my passkey</Button>}
-          {offers.providers.map((service) => (
-            <Button key={service} variant="outlined" onClick={() => onProvider(service)} disabled={busy} sx={choice}>Confirm with {PROVIDERS[service]?.name || service}</Button>
-          ))}
-          <Typography variant="body2" color="text.secondary">Still signed in on another device? Open this link there and nothing changes.</Typography>
-        </Stack>
+      {any && proof}
+      {(any || clear) && <Typography variant="body2" color="text.secondary" data-confirm-elsewhere="">Still signed in on another device? Open this link there{change ? '' : ' and nothing changes'}.</Typography>}
+      {!any && !clear && <Typography variant="body2">Is it yours? Sign in to that account first, with a link to the address it has now, then open this link in the same browser.</Typography>}
+      {schools.length > 0 && (
+        <Typography variant="body2" data-confirm-schools="">
+          This account opens from {schools.join(' and ')}. To keep that, open this link in the browser where you are signed in to it. {any ? 'If you choose a new password here instead' : 'If you set a password here'}, {schools.join(' and ')} no longer opens it until you sign in once more from there.
+        </Typography>
       )}
-      {!any && !clear && <Typography variant="body2">Is it yours? Sign in to that account with its other address, then open this link in the same browser.</Typography>}
       {any && <Divider>or</Divider>}
       {clear && (
         <Stack spacing={1.5}>
           {!any && <Typography component="h2" variant="h6">Make this account yours</Typography>}
           <Button variant="contained" color={any ? 'inherit' : 'primary'} onClick={onClear} disabled={busy} sx={choice} data-confirm-clear="">
-            {any ? `${change ? 'This is not my account' : 'I didn’t create this account'}${offers.password ? ', or I forgot the password' : ''}` : 'Confirm and set a password'}
+            {any ? `${change ? 'This isn’t my account' : 'I didn’t create this account'}${offers.password ? ', or I forgot the password' : ''}` : 'Confirm and set a password'}
           </Button>
           <Typography variant="body2" color="text.secondary">
-            {any ? 'You choose a new password next, and everything else that can sign in stops working.' : 'You choose a password next.'} Slates and projects stay.
+            {any ? 'You choose a new password next, and everything else that can sign in stops working.' : 'You choose a password next. Browsers that are signed in to the account now are signed out.'} Slates and projects stay.
           </Typography>
         </Stack>
       )}
       {change && (
         <Stack spacing={1.5}>
           <Button variant={clear ? 'text' : 'contained'} color="inherit" onClick={onDecline} disabled={busy} sx={choice} data-confirm-decline="">
-            {clear ? 'Don’t use my address for this account' : 'This is not my account'}
+            {clear ? 'Don’t use my address for this account' : 'This isn’t my account'}
           </Button>
           <Typography variant="body2" color="text.secondary">
             {clear ? 'The account keeps the address it had.' : 'The account keeps the address it had. Forgot the password? Reset it from that address, then ask for the change again.'}

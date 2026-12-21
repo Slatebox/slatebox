@@ -201,11 +201,11 @@ async function managedAccountFor(claims, refreshToken) {
     return userId
   }
   if (decision.action === 'link') {
-    if (secondAddress(byEmail, identity.email)) throw new SsoError('account', CONFIRM_REFUSALS['second-address'])
+    if (secondAddress(byEmail, identity.email)) throw new SsoError('account', CONFIRM_REFUSALS[sso?.only ? 'second-address-admin' : 'second-address'])
     // From here on the account signs in with SSO only: no password, no earlier session, no
     // earlier API token, sign-in link or passkey.
     await confirmAddress.vouched(byEmail._id, identity.email)
-    await Meteor.users.updateAsync({ _id: byEmail._id }, linkModifier(byEmail, identity, refreshToken))
+    await Meteor.users.updateAsync({ _id: byEmail._id }, linkModifier(await Meteor.users.findOneAsync({ _id: byEmail._id }) || byEmail, identity, refreshToken))
     await revokeCredentials(credentials, byEmail._id)
     log(`account ${byEmail._id} linked to its single sign-on identity; its password, sessions, API tokens and passkeys ended`)
     // An invitation keeps the team it was made for; an account in no team joins the default one.
@@ -265,13 +265,13 @@ async function teamAccountFor(connection, claims, refreshToken) {
     return userId
   }
   if (decision.action === 'link') {
-    if (secondAddress(byEmail, identity.email)) throw new SsoError('account', CONFIRM_REFUSALS['second-address'])
+    if (secondAddress(byEmail, identity.email)) throw new SsoError('account', CONFIRM_REFUSALS[sso?.only ? 'second-address-admin' : 'second-address'])
     // a second team (server/teams): join through the invitation first, so an invitation that ended
     // meanwhile refuses before the account's password, sessions and tokens end at the link
     if (decision.join && decision.second) await joinTeam(byEmail._id, connection.orgId, { second: true })
     const keep = isBreakGlass(byEmail, connection)
     await confirmAddress.vouched(byEmail._id, identity.email)
-    await Meteor.users.updateAsync({ _id: byEmail._id }, linkModifier(byEmail, identity, refreshToken, Date.now(), { keepPassword: keep }))
+    await Meteor.users.updateAsync({ _id: byEmail._id }, linkModifier(await Meteor.users.findOneAsync({ _id: byEmail._id }) || byEmail, identity, refreshToken, Date.now(), { keepPassword: keep }))
     await revokeCredentials(credentials, byEmail._id, Date.now(), { keepPasskeys: keep })
     log(`account ${byEmail._id} linked to connection ${connection._id}${keep ? ' (break-glass: its password and passkeys stay)' : '; its password, sessions, API tokens and passkeys ended'}`)
     if (decision.join && !decision.second) await joinTeam(byEmail._id, connection.orgId)

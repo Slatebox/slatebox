@@ -37,8 +37,8 @@ export function createAccountReview({ users, now = Date.now, log = () => {} }) {
 
   const release = (userId) => users.updateOne({ _id: userId }, { $unset: { accountHold: '' } })
 
-  /** Whether anything is there to look at (asked once, when the address is confirmed). */
-  const anything = async (userId) => (await everything(userId)).length > 0
+  /** Whether anything there acts or sends by itself (asked once, when the address is confirmed): only that holds an account. */
+  const actsAlone = async (userId) => (await everything(userId)).some((item) => item.waits)
 
   async function decide(userId, { kind, id, keep }) {
     const current = await open(userId)
@@ -59,5 +59,5 @@ export function createAccountReview({ users, now = Date.now, log = () => {} }) {
     return { items: [], done: true, at: new Date(now()) }
   }
 
-  return { addSource, anything, list: open, decide, keepAll }
+  return { addSource, actsAlone, list: open, decide, keepAll }
 }
