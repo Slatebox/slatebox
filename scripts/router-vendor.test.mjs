@@ -46,7 +46,12 @@ function routes(R) {
 }
 
 const click = (id) => act(async () => { document.getElementById(id).dispatchEvent(new win.MouseEvent('click', { bubbles: true, cancelable: true, button: 0 })) })
-const popped = () => new Promise((resolve) => setTimeout(resolve, 20))
+// (going back is told by popstate, whenever that comes: the routers heard it first, having listened before this did)
+const goBack = (go) => act(async () => {
+  const popped = new Promise((resolve) => win.addEventListener('popstate', resolve, { once: true }))
+  await go()
+  await popped
+})
 
 /** What a person sees, step by step, with router R. */
 async function walk(R) {
@@ -60,8 +65,8 @@ async function walk(R) {
   await click('go'); look()
   await click('more'); look()
   await click('away'); look()
-  await act(async () => { win.history.back(); await popped() }); look()
-  await click('back'); await act(popped); look()
+  await goBack(() => win.history.back()); look()
+  await goBack(() => click('back')); look()
   await act(async () => { win.history.pushState(null, '', '/nowhere'); win.dispatchEvent(new win.PopStateEvent('popstate')) }); look()
   await act(async () => root.unmount())
   host.remove()
