@@ -494,3 +494,28 @@ test('the same ownership check as a member: a member deletes only its own slate 
   // signed out: nothing
   await assert.rejects(removeSlates({ registry: w.registry, slateRows: w.slateRows }, null, ['g1']), { status: 403 })
 })
+
+test('a slate in the trash whose owner left the team: a team\'s owner manages it, a teacher never gets a student\'s', async () => {
+  for (const classes of [false, true]) {
+    const slates = memoryCollection([{ _id: 'm1', shareId: 'maya1', userId: 'maya', orgId: 't1', options: { name: 'Essay', isPrivate: true } }])
+    const members = new Set(['maya', 'lead'])
+    const bin = createTrash({
+      slates, trash: memoryCollection(), withTransaction: runOnce, now: () => T0,
+      inTeam: async (id) => members.has(id), teamsOwnedBy: async (id) => (id === 'lead' ? ['t1'] : []), classesTeam: async () => classes,
+    })
+    const as = (userId) => ({ kind: 'person', userId })
+    const seen = async (id) => (await bin.list(as(id))).slates.map((row) => [row.shareId, row.yours])
+    await bin.put(await slates.findOne({ _id: 'm1' }), { by: 'maya' })
+    assert.deepEqual([await seen('maya'), await seen('lead')], [[['maya1', true]], []], 'while Maya is in the team it is Maya\'s')
+    members.delete('maya')
+    const [holder, other] = classes ? ['maya', 'lead'] : ['lead', 'maya']
+    assert.deepEqual([await seen(holder), await seen(other)], [[['maya1', true]], []], classes ? 'a student\'s work stays theirs' : 'the team keeps its work')
+    assert.equal(await bin.count(as(other)), 0)
+    await assert.rejects(bin.restore(as(other), 'maya1'), { code: 'forbidden' })
+    await assert.rejects(bin.purge(as(other), 'maya1'), { code: 'forbidden' })
+    await bin.restore(as(holder), 'maya1')
+    assert.equal((await slates.findOne({ _id: 'm1' })).userId, holder)
+  }
+  // which teams hold a teacher's classes, as the roster and education read it
+  assert.match(await readFile(new URL('../web/app/server/trash/meteor.js', import.meta.url), 'utf8'), /classesTeam: async \(orgId\) => Boolean\(await Organizations\.findOneAsync\(\{ _id: orgId, 'classroom\.teacherId': \{ \$exists: true \} \}/)
+})

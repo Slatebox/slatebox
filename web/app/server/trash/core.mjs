@@ -5,6 +5,7 @@
 //   projectExists(projectId) -> whether the project (or folder) is still there
 //   inTeam(userId, orgId) -> whether this person is in that team now
 //   teamExists(orgId) -> whether the team is still there
+//   classesTeam(orgId) -> whether the team holds a teacher's classes: a student's work stays the student's
 //   teamsOwnedBy(userId) -> the teams this person owns
 //   ownedProjectIds(userId) -> the projects and folders of every drive this person owns
 //   withTransaction(fn(session))
@@ -77,6 +78,7 @@ export function createTrash({
   ownedProjectIds = async () => [],
   inTeam = async () => true,
   teamExists = async () => true,
+  classesTeam = async () => false,
   teamsOwnedBy = async () => [],
   onTrashed = async () => {},
   onRestored = async () => {},
@@ -111,8 +113,10 @@ export function createTrash({
     return row
   }
 
-  // A team's slate whose owner is out of the team, which is still there.
-  const ownerLeft = async (row) => Boolean(row.orgId && row.userId) && !await inTeam(row.userId, row.orgId) && await teamExists(row.orgId)
+  // A team's slate whose owner is out of the team, which is still there. Not in a teacher's classes: a student who changes
+  // class or teacher keeps what they deleted, and the teacher before never gets it.
+  const ownerLeft = async (row) => Boolean(row.orgId && row.userId) && !await inTeam(row.userId, row.orgId) && await teamExists(row.orgId) &&
+    !await classesTeam(row.orgId)
 
   // The rule of Delete: the slate's owner (a team's slate: while they are in that team, or it is gone), the team's owner for
   // one whose owner left it, or the owner of the project it was in.
