@@ -18,7 +18,7 @@ const mix = (a, b, t) => {
   const at = (hex, i) => parseInt(hex.slice(1 + 2 * i, 3 + 2 * i), 16)
   return `#${[0, 1, 2].map((i) => Math.round(at(a, i) * (1 - t) + at(b, i) * t).toString(16).padStart(2, '0')).join('')}`
 }
-const LINES = { uses: '#64748b', connects: '#2563eb', keeps: '#16a34a', calls: '#7c3aed', way: WAY.line }
+const LINES = { uses: '#64748b', connects: '#2563eb', keeps: '#16a34a', client: '#0d9488', calls: '#7c3aed', way: WAY.line }
 /** The map's colors, light and dark: the product's role colors, the dark ones mixed from the same border color. */
 export const THEMES = Object.freeze({
   light: {

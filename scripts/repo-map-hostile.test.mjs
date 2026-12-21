@@ -39,13 +39,35 @@ test('a large folder of things that are no files, under a great many names, ends
 })
 
 test('half a million blank lines, quotes or brackets in any file take no pattern long', () => {
-  const names = ['package.json', 'tsconfig.json', 'go.mod', 'composer.json', 'pom.xml', 'k8s/a.yaml', 'docker-compose.yml', 'README.md', 'AGENTS.md', 'src/main.py', 'src/main.ex', 'src/main.ts', 'src/main.c', 'src/Main.java']
-  for (const name of names) for (const unit of ['\n', ' \n', ' ', '{', '"', '<!--', '/*', '#\n']) {
+  const names = ['setup.py', 'Dockerfile', 'Procfile', 'src/foo.py', 'package.json', 'tsconfig.json', 'go.mod', 'composer.json', 'pom.xml', 'k8s/a.yaml', 'docker-compose.yml', 'README.md', 'AGENTS.md', 'src/main.py', 'src/main.ex', 'src/main.ts', 'src/main.c', 'src/Main.java']
+  for (const name of names) for (const unit of ['\n', ' \n', ' ', '\r', '{', '"', '<!--', '/*', '#\n']) {
     const files = { 'src/a.js': 'x', 'src/b.go': 'package a\n', [name]: unit.repeat(500000 / unit.length) }
     const t = performance.now()
     mapOf(files)
     assert.ok(performance.now() - t < 4000, `${name} of ${JSON.stringify(unit)}: ${Math.round(performance.now() - t)} ms`)
   }
+})
+
+// each of these took 7 to 30 seconds, or 4 on the reader before it
+test('no line made to be long, no crowd of files or folders keeps a reading busy', async (t) => {
+  const rest = { 'src/a.js': 'x', 'src/b.go': 'package a\n' }
+  const crowd = (n, make) => Object.fromEntries(Array.from({ length: n }, (_, i) => make(i)).flat())
+  const cases = {
+    'blank lines before setup(': { 'setup.py': '\n'.repeat(200000) },
+    'a class that never opens': { 'src/foo.py': `class Foo(\n${':#'.repeat(190000)}\rx\n` },
+    'long lines of spaces': crowd(100, (i) => [[`src/p${i}.js`, `${' '.repeat(19900)}x${i}`]]),
+    'comments that never end': crowd(100, (i) => [[`src/p${i}.js`, `${'/*'.repeat(9900)}x${i}`]]),
+    'twenty thousand folders of tools': crowd(20000, (i) => [[`d${i}/a.js`, 'x'], [`d${i}/tools/b.js`, 'x']]),
+    'tools within tools': crowd(3000, (i) => [[`${'tools/'.repeat(60)}d${i}/tools/a.js`, 'x']]),
+    'apps that are never mounted': { 'src/foo.js': 'createApp('.repeat(40000) },
+    'a kernel\'s start, again and again': { 'src/main.c': `asmlinkage ${'void '.repeat(80000)}` },
+    'start commands without end': crowd(900, (i) => [[`d${i}/Dockerfile`, `CMD ["python", "${'a/'.repeat(80)}server.py"]\n`.repeat(400)], [`d${i}/server.py`, 'x = 1\n']]),
+  }
+  for (const [name, files] of Object.entries(cases)) await t.test(name, () => {
+    const from = performance.now()
+    mapOf({ ...rest, ...files })
+    assert.ok(performance.now() - from < 2500, `${name}: ${Math.round(performance.now() - from)} ms`)
+  })
 })
 
 test('a file whose ending is the name of something every object has', () => {

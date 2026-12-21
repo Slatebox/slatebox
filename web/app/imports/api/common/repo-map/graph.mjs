@@ -324,12 +324,12 @@ export function readGraph({ code, texts, manifests, tsPaths }) {
   const uses = []
   const outside = new Map()
   for (const [from, { imports }] of said) {
-    for (const { spec, line, maybe } of imports) {
+    for (const { spec, line, times, maybe } of imports) {
       const to = find(spec, from)
       if (!to) continue
       if (to.pkg) {
-        if (!maybe) put(outside, to.pkg, { file: from, line })
-      } else if (to.path !== from) uses.push({ from, path: to.path ?? null, dir: to.dir ?? null, line })
+        if (!maybe) put(outside, to.pkg, { file: from, line, times })
+      } else if (to.path !== from) uses.push({ from, path: to.path ?? null, dir: to.dir ?? null, line, times })
     }
   }
   uses.push(...mentions(code, texts, said), ...exported(code, texts))

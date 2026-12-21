@@ -130,7 +130,7 @@ export function readManifest(path, text) {
     out.kind = 'python'
     out.name = text.match(/\bname\s*=\s*["']([\w.-]+)["']/)?.[1] || null
     // (what setup() is told, not a command's own words above it)
-    const said = text.slice(Math.max(0, text.search(/^\s*(?:setuptools\.)?setup\s*\(/m))).match(/\bdescription\s*=\s*["']([^"'\n]{8,300})["']/)?.[1]
+    const said = text.slice(Math.max(0, text.search(/^[ \t]*(?:setuptools\.)?setup[ \t]*\(/m))).match(/\bdescription\s*=\s*["']([^"'\n]{8,300})["']/)?.[1]
     if (said) about(said)
     return out
   }

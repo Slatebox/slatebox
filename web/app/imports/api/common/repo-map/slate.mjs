@@ -10,7 +10,7 @@ import { WAY, colorsOf, engineRoomOf, mapShape } from './shapes.mjs'
 import { plain } from './svg.mjs'
 import { folderUrl, sourceUrl } from './address.mjs'
 
-const LINE = { uses: '#64748b', connects: '#2563eb', keeps: '#16a34a', calls: '#7c3aed' }
+const LINE = { uses: '#64748b', connects: '#2563eb', keeps: '#16a34a', client: '#0d9488', calls: '#7c3aed' }
 // a note that is only its words: what is under it shows
 const CLEAR = { backgroundColor: 'transparent', opacity: 0, borderWidth: 0, borderOpacity: 0 }
 // a linked note shows its link's mark top right, and the slate's face is a little wider than the picture's: the words stop

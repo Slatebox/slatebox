@@ -123,10 +123,16 @@ const READERS = {
   },
 }
 
-/** One file's say: { family, name, names, imports: [{ spec, line, maybe }] } (each spec once, at its first line). */
+/** One file's say: { family, name, names, imports: [{ spec, line, times, maybe }] } (each spec once, at its first line; times: the lines that say it). */
 export function readCode(path, text) {
   const family = familyOf(path)
-  const state = { name: null, names: null, seen: new Map(), add(spec, line, maybe = false) { if (spec && spec.length < 300 && !state.seen.has(spec)) state.seen.set(spec, { spec, line, maybe }) } }
+  const state = { name: null, names: null, seen: new Map(), add(spec, line, maybe = false) {
+    const was = state.seen.get(spec)
+    // ("from web import http" may name a module; "from web.http import x" does)
+    if (was?.maybe && !maybe) Object.assign(was, { line, last: line, times: 1, maybe })
+    else if (was && was.last !== line) Object.assign(was, { times: was.times + 1, last: line })
+    if (!was && spec && spec.length < 300) state.seen.set(spec, { spec, line, last: line, times: 1, maybe })
+  } }
   const read = READERS[family]
   if (read) {
     let n = 0
@@ -138,7 +144,7 @@ export function readCode(path, text) {
       at = end + 1
     }
   }
-  return { family, name: state.name, names: state.names, imports: [...state.seen.values()] }
+  return { family, name: state.name, names: state.names, imports: [...state.seen.values()].map(({ spec, line, times, maybe }) => ({ spec, line, times, maybe })) }
 }
 
 /**
@@ -232,14 +238,15 @@ function docstring(head) {
  */
 export function classWords(path, text) {
   if (familyOf(path) !== 'python') return null
-  const lines = String(text || '').slice(0, 400000).split('\n', FILE_LINES)
+  const lines = String(text || '').slice(0, 400000).split('\n', FILE_LINES).map((l) => l.slice(0, LINE_CHARS))
   const flat = (w) => w.toLowerCase().replace(/[^a-z0-9]/g, '').replace(/s$/, '')
   const all = []
   for (let i = 0; i < lines.length; i++) {
-    const m = lines[i].slice(0, LINE_CHARS).match(/^class\s+([A-Z]\w*)/)
+    const m = lines[i].match(/^class\s+([A-Z]\w*)/)
     if (m) all.push([m[1], i])
   }
-  const own = all.find(([n]) => flat(n) === flat(path.split('/').pop().replace(/\.\w+$/, ''))) || (all.length === 1 ? all[0] : null)
+  const file = flat(path.split('/').pop().replace(/\.\w+$/, ''))
+  const own = all.find(([n]) => flat(n) === file) || (all.length === 1 ? all[0] : null)
   if (!own) return null
   let i = own[1]
   while (i < own[1] + 30 && i < lines.length && !/:\s*(?:#.*)?$/.test(lines[i])) i += 1

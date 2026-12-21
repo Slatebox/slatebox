@@ -3,7 +3,7 @@
 // Which files of a repository a map is made from, decided from the list of paths alone: the program's own code, the
 // manifests that say how it is put together and what it needs, and the files that say how it runs. Tests, vendored code,
 // generated code, examples and docs are counted and named on the map ("Not drawn"), never drawn. Pure.
-import { dirname, joinPath } from '../architecture/extract/paths.mjs'
+import { dirname } from '../architecture/extract/paths.mjs'
 
 export const MAP_READ = Object.freeze({ files: 6000, perFolder: 400 })
 
@@ -31,7 +31,7 @@ const LEFT_OUT = [
 ]
 // "tools" beside a program's own code is part of it (an agent's tools, a server's): build tools are kept at the top, or
 // in a folder that holds no code of its own. At the top it is the program's when it is a good share of the code.
-const TOOLS = /(?:^|\/)tools?\//gi
+const TOOLS = /(?:^|(?<=\/))tools?\//gi
 /** The "tools" folders that are the program's own. all: every path of code. */
 export function ownTools(all) {
   if (!all.some((p) => /(?:^|\/)tools?\//i.test(p))) return new Set()
@@ -45,9 +45,17 @@ export function ownTools(all) {
   return new Set([...seen].filter(([dir, n]) => (dir.includes('/') ? /(?:^|\/)src\//.test(dir) || direct.has(dirname(dir)) : n >= Math.max(10, others * 0.25))).map(([dir]) => dir))
 }
 /** A path without the "tools" that is its program's own, to be judged by the rest of it. */
+// (each path asks for its own folders in the set: a repository may hold a hundred thousand folders called tools)
 const past = (path, own) => {
-  for (const dir of own) if (path.startsWith(`${dir}/`)) return past(joinPath(dirname(dir), path.slice(dir.length + 1)), own)
-  return path
+  let out = ''
+  let from = 0
+  for (const m of path.matchAll(TOOLS)) {
+    const end = m.index + m[0].length
+    if (!own.has(path.slice(0, end - 1))) continue
+    out += path.slice(from, m.index + (m[0][0] === '/' ? 1 : 0))
+    from = end
+  }
+  return out + path.slice(from)
 }
 /** Why a path is not drawn (vendored, generated, tests, examples, docs, tooling), or null for the program's own. */
 export function leftOut(path, { keep = new Set() } = {}) {

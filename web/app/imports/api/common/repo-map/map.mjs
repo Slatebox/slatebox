@@ -14,7 +14,7 @@ import { findOutside, frameworkOf } from './outside.mjs'
 import { partsOf } from './parts.mjs'
 import { calledBy, roleOfCode, roleOfName, roleOfWords } from './part-role.mjs'
 import { holdsSecret, pathHoldsSecret } from './secrets.mjs'
-import { mainPath, startLine } from './story.mjs'
+import { STRONG, mainPath, startLine } from './story.mjs'
 import { makeWords } from './words.mjs'
 
 // v: bump when the same commit would be drawn differently; a kept map of an older version is made again
@@ -58,14 +58,27 @@ export function isAside(path, passes = new Set()) {
 // A line that only hands on what another file has.
 const PASSES = /^(?:(?:export|import|from|module\.exports|exports\.|__all__|pub (?:use|mod)|use|mod)\b.*|['"]use \w+['"];?|[\w\s,.'"*{}()[\];]*)$/
 const MAKES = /=>|\b(?:function|class|def|fn|struct|impl|const|let|var)\b/
+// (found from one end to the other, not by a pattern: a file of nothing but "/*" would be read once for each)
+function uncommented(text) {
+  let out = ''
+  let from = 0
+  for (let at = text.indexOf('/*'); at >= 0; at = text.indexOf('/*', from)) {
+    const end = text.indexOf('*/', at + 2)
+    if (end < 0) break
+    out += text.slice(from, at)
+    from = end + 2
+  }
+  return out + text.slice(from)
+}
 /** Whether a file has nothing of its own: every line imports or exports. */
 export function onlyPasses(text) {
   if (text.length > 20000) return false
-  const lines = text.replace(/\/\*[\s\S]{0,4000}?\*\//g, '').split('\n', 600).map((l) => l.replace(/\s*(?:\/\/|#(?!\[)).*$/, '').trim()).filter(Boolean)
+  const lines = uncommented(text).split('\n', 600).map((l) => { const at = l.search(/\/\/|#(?!\[)/); return (at < 0 ? l : l.slice(0, at)).trim() }).filter(Boolean)
   return lines.length > 0 && lines.length < 600 && lines.every((l) => PASSES.test(l) && !MAKES.test(l)) && lines.some((l) => /^(?:export|import|from|module\.exports|pub (?:use|mod))\b/.test(l))
 }
 // one line that hands on a built file ("module.exports = require('../dist/lines.cjs')") is the package's door, not code
-const DOOR = /^(?:'use strict';?\s*)?(?:module\.exports\s*=\s*require\(|export\s*\*\s*from\s*)\s*['"]\.[^'"\n]*\/(?:dist|build|out|cjs|esm)\/[^'"\n]*['"]\)?;?\s*$/
+const DOOR = /^(?:'use strict';?\s*)?(?:module\.exports\s*=\s*require\(|export\s*\*\s*from)\s*['"](\.[^'"\n]*)['"]\)?;?$/
+const isDoor = (text) => text.length < 400 && /\/(?:dist|build|out|cjs|esm)\//.test(text.trim().match(DOOR)?.[1] || '')
 
 /** The scanner's read: which paths, then (with their texts) the map. → { read, finish(texts, more) } */
 export function planMap({ repo, sha, branch = null, paths: all }) {
@@ -94,7 +107,7 @@ function withoutSecrets(map) {
 
 export function mapOf({ repo, sha, branch = null, paths, chosen, texts, truncated = false }) {
   // a file that says at its top that a tool wrote it is nobody's design (a client made from a schema): counted, not drawn
-  const made = new Set(chosen.code.filter((p) => texts.has(p) && (GENERATED.test(texts.get(p).slice(0, 1500)) || (texts.get(p).length < 400 && DOOR.test(texts.get(p).trim())))))
+  const made = new Set(chosen.code.filter((p) => texts.has(p) && (GENERATED.test(texts.get(p).slice(0, 1500)) || isDoor(texts.get(p)))))
   const kept = made.size < chosen.code.length * 0.9 ? chosen.code.filter((p) => !made.has(p)) : chosen.code
   const code = kept
   const left = { ...chosen.left, ...(kept.length < chosen.code.length && { generated: (chosen.left.generated || 0) + made.size }) }
@@ -151,8 +164,11 @@ export function mapOf({ repo, sha, branch = null, paths, chosen, texts, truncate
     // (a C repository keeps many small programs that only build or check it: the one it is about goes by a telling name)
     if (/\.(?:c|cc|cpp|cxx)$/.test(f) && !/(?:main|server|client|cli|app|daemon)/i.test(base(f)) && ![name, base(dirname(f))].some((w) => squash(w) === squash(base(f).replace(/\.\w+$/, '')))) continue
     const line = startLine(f, texts.get(f))
-    if (line) starts.set(f, line)
+    if (line && !isErrand(f)) starts.set(f, line)
   }
+  // what a Dockerfile, a Procfile or a start command names is what starts, whatever else beside it could
+  const runs = runsOf({ texts, code: codeSet, manifests })
+  for (const f of runs.keys()) if (!starts.has(f)) starts.set(f, startLine(f, texts.get(f)) || 1)
   const ties = new Map()
   const tie = (a, b) => (ties.get(a) || ties.set(a, new Set()).get(a)).add(b)
   for (const u of uses) if (u.path) {
@@ -213,20 +229,22 @@ export function mapOf({ repo, sha, branch = null, paths, chosen, texts, truncate
 
   // ── lines between parts
   const pairs = new Map()
-  const addUse = (from, to, at, weight = 1) => {
+  // (weight is how strong a line is; places is how many lines of code say it, and only that is said on the page)
+  const addUse = (from, to, at, weight = 1, places = 1) => {
     if (!from || !to || from === to) return
     const key = `${from.id}>${to.id}`
-    const line = pairs.get(key) || pairs.set(key, { from: from.id, to: to.id, kind: 'uses', weight: 0, at: [] }).get(key)
+    const line = pairs.get(key) || pairs.set(key, { from: from.id, to: to.id, kind: 'uses', weight: 0, places: 0, at: [] }).get(key)
     line.weight += weight
+    line.places += places
     if (line.at.length < 60) line.at.push(at)
   }
-  for (const u of uses) addUse(partOfFile.get(u.from), u.path ? partOfFile.get(u.path) : partOfDir(u.dir), { file: u.from, line: u.line })
+  for (const u of uses) addUse(partOfFile.get(u.from), u.path ? partOfFile.get(u.path) : partOfDir(u.dir), { file: u.from, line: u.line }, 1, u.times || 1)
   for (const m of manifests) for (const ref of m.refs) addUse(partOfDir(m.dir), partOfDir(ref.dir), { file: m.file, line: ref.line }, 5)
 
   // ── boxes
   const pkgs = new Map()
   for (const [pkg, places] of outside) for (const a of places) (pkgs.get(a.file) || pkgs.set(a.file, []).get(a.file)).push({ name: pkg, line: a.line })
-  const boxes = parts.map((p) => boxOf(p, { texts, ownDirs, name, pkgs, wordsOf, usedBy, starts }))
+  const boxes = parts.map((p) => boxOf(p, { texts, ownDirs, name, pkgs, wordsOf, usedBy, starts, runs }))
   nameApart(boxes, parts)
   // what is named together takes the folder above it when a box of the map has the name already
   const taken = new Set(boxes.filter((b) => b.kind === 'part').map((b) => b.name.toLowerCase()))
@@ -256,6 +274,15 @@ export function mapOf({ repo, sha, branch = null, paths, chosen, texts, truncate
   // (one file of a large repository that calls a service is a corner of it: said, not drawn)
   const drawnServices = found.filter((f) => f.kind === 'service' && (f.files > 1 || code.length <= 200)).slice(0, MAP_LIMITS.services)
   const alsoUsed = found.filter((f) => !drawnStores.includes(f) && !drawnServices.includes(f)).map((f) => f.name)
+  // which databases each part has a client for, and in how many files
+  const databases = new Map()
+  for (const f of found) if (f.role === 'database') for (const a of f.at) {
+    const part = partOfFile.get(a.file)
+    if (part) {
+      const of = databases.get(part.id) || databases.set(part.id, new Map()).get(part.id)
+      ;(of.get(f.id) || of.set(f.id, new Set()).get(f.id)).add(a.file)
+    }
+  }
   for (const f of [...drawnStores, ...drawnServices]) {
     const id = `${f.kind === 'store' ? 's' : 'x'}:${f.id}`
     const runs = stores.find((s) => s.product === f.id)
@@ -264,9 +291,9 @@ export function mapOf({ repo, sha, branch = null, paths, chosen, texts, truncate
     const from = new Map()
     for (const a of f.at) {
       const part = partOfFile.get(a.file) || dataPart(parts, boxById)
-      if (part) (from.get(part.id) || from.set(part.id, []).get(part.id)).push({ file: a.file, line: a.line, ...(isSetting(a.file) && { setting: true }) })
+      if (part) (from.get(part.id) || from.set(part.id, []).get(part.id)).push({ file: a.file, line: a.line, ...(isSetting(a.file) && { setting: true }), ...(/^jdbc:/.test(a.name) && !isSetting(a.file) && { address: true }) })
     }
-    for (const [part, at] of [...from].sort((a, b) => b[1].length - a[1].length || cmp(a[0], b[0])).slice(0, f.kind === 'store' ? 3 : 2)) pairs.set(`${part}>${id}`, { from: part, to: id, kind: f.kind === 'store' ? 'keeps' : 'calls', weight: at.length, at })
+    for (const [part, at] of [...from].sort((a, b) => b[1].length - a[1].length || cmp(a[0], b[0])).slice(0, f.kind === 'store' ? 3 : 2)) pairs.set(`${part}>${id}`, { from: part, to: id, kind: f.kind !== 'store' ? 'calls' : f.role === 'database' && keepsIn(boxById.get(part), at, databases.get(part), f.id) ? 'keeps' : 'client', weight: at.length, at })
   }
   // a store that only the running system names (a compose service, a StatefulSet) is drawn when a part is wired to it
   for (const s of stores) if (!byService.has(s.name)) {
@@ -288,6 +315,8 @@ export function mapOf({ repo, sha, branch = null, paths, chosen, texts, truncate
     const to = byService.get(r.to)
     if (!from || !to || from === to) continue
     const key = `${from}>${to}`
+    // (a client in the code, and the running system joined to that store: it does connect to it)
+    if (pairs.get(key)?.kind === 'client') pairs.get(key).kind = 'connects'
     if (!pairs.has(key)) pairs.set(key, { from, to, kind: 'connects', weight: 4, at: [{ file: s.file, line: r.line || s.line }] })
   }
 
@@ -299,12 +328,16 @@ export function mapOf({ repo, sha, branch = null, paths, chosen, texts, truncate
     // (what is imported of a package counts for the package: "starlette.requests" is starlette, "@scope/pkg/sub" is @scope/pkg)
     const dep = (pkg) => [pkg, pkg.split('/').slice(0, pkg.startsWith('@') ? 2 : 1).join('/'), pkg.split('.')[0]].find((n) => deps.has(n))
     const named = new Map()
-    for (const [pkg, at] of outside) if (dep(pkg)) named.set(dep(pkg), [...(named.get(dep(pkg)) || []), ...at])
-    const filesOf = (at) => new Set(at.map((a) => a.file)).size
-    const built = [...named].sort((a, b) => filesOf(b[1]) - filesOf(a[1]) || cmp(a[0], b[0])).filter(([, at]) => few || filesOf(at) >= Math.max(3, code.length * 0.1)).slice(0, few ? 5 : 3)
-    for (const [pkg, at] of built) {
+    for (const [pkg, places] of outside) {
+      const of = dep(pkg)
+      if (!of) continue
+      const at = named.get(of) || named.set(of, []).get(of)
+      for (const a of places) at.push(a)
+    }
+    const built = [...named].map(([pkg, at]) => ({ pkg, at, files: new Set(at.map((a) => a.file)).size })).sort((a, b) => b.files - a.files || cmp(a.pkg, b.pkg)).filter((x) => few || x.files >= Math.max(3, code.length * 0.1)).slice(0, few ? 5 : 3)
+    for (const { pkg, at } of built) {
       const id = `o:${pkg}`
-      boxes.push({ id, kind: 'package', role: 'package', name: cleanName(pkg), words: 'outside package', at: at.slice(0, MAP_LIMITS.evidence), files: null, dir: null, frame: null })
+      boxes.push({ id, kind: 'package', role: 'package', name: cleanName(pkg), words: 'outside package', at: at.slice(0, MAP_LIMITS.evidence).map(({ file, line }) => ({ file, line })), files: null, dir: null, frame: null })
       // the line comes from the drawn part that names it most, with the places in that part that do
       const by = new Map()
       for (const a of at) {
@@ -312,12 +345,13 @@ export function mapOf({ repo, sha, branch = null, paths, chosen, texts, truncate
         if (part && part.kind !== 'more') (by.get(part.id) || by.set(part.id, []).get(part.id)).push(a)
       }
       const [from, seen] = [...by].sort((a, b) => b[1].length - a[1].length || cmp(a[0], b[0]))[0] || []
-      if (from) pairs.set(`${from}>${id}`, { from, to: id, kind: 'uses', weight: at.length, at: seen })
+      if (from) pairs.set(`${from}>${id}`, { from, to: id, kind: 'uses', weight: seen.length, places: seen.reduce((n, a) => n + (a.times || 1), 0), at: seen.map(({ file, line }) => ({ file, line })) })
     }
   }
 
   // (a store or service that only the small folders use is named with them, not drawn with no line to it)
-  const way = mainPath(boxes, [...pairs.values()], new Map(boxes.filter((b) => b.entry).map((b) => [b.id, b.entry])))
+  let way = mainPath(boxes, [...pairs.values()], new Map(boxes.filter((b) => b.entry).map((b) => [b.id, b.entry])))
+  if (way.length && !beginsAt(way, { boxById, partOfFile, partOfDir, uses, starts, pairs })) way = []
   const users = new Map()
   for (const l of pairs.values()) if (boxById.has(l.from) && boxById.get(l.from).kind === 'part' && boxById.has(l.to)) (users.get(l.to) || users.set(l.to, new Set()).get(l.to)).add(l.from)
   for (const b of boxes) if (b.kind === 'part') b.users = users.get(b.id)?.size || 0
@@ -334,6 +368,21 @@ export function mapOf({ repo, sha, branch = null, paths, chosen, texts, truncate
   return result
 }
 
+/**
+ * Whether a part's client for a store shows that its data is there: a framework's setting says so, or the client is in
+ * several of its files, not in a corner of it (one file that reads another program's database, an installer that looks
+ * after one). A part that can talk to several kinds of database about as well (a framework's adapters), or is a set of
+ * plugins, keeps nothing in any. clients: Map<database, Set<file>> of the part.
+ */
+export function keepsIn(box, at, clients = new Map(), id = null) {
+  if (at.some((a) => a.setting)) return true
+  if (clients.size > 2 || box?.role === 'plugin') return false
+  // (an address in the code is as often an example of one as the program's own)
+  const n = new Set(at.filter((a) => !a.address).map((a) => a.file)).size
+  if ([...clients].some(([other, files]) => other !== id && files.size * STRONG.rival > n)) return false
+  return n >= 3 || (n === 2 && (box?.files || Infinity) <= 20)
+}
+
 // a framework's setting (config/database.yml, schema.prisma) belongs to the part that holds the models
 const dataPart = (parts, boxById) => parts.find((p) => p.files.some((f) => /(?:^|\/)app\/models\//.test(f))) || parts.find((p) => boxById.get(p.id)?.role === 'model') || null
 /** What the package that goes by the repository's name says of itself, when the root says nothing (a monorepo's main package). */
@@ -348,6 +397,36 @@ function namesake(manifests, texts, name) {
 
 const frameName = (dir, manifests) => cleanName(manifests.find((m) => m.dir === dir && m.name && ownsFolder(m))?.name || (/(?:^|\/)src\/main\/\w+\//.test(dir) ? dir.split('/').slice(-2).join('/') : dir), 60)
 
+/**
+ * Whether the main path begins at one program that the source shows. A folder of several programs (cmd/) is no start by
+ * itself: it is the one of them that goes by the next step's name ("kube-apiserver" for apiserver), or that uses it far
+ * more than the others do. Its first line and its own uses are then the proof. Changes the box and the line; false when
+ * no one program stands out.
+ */
+function beginsAt(way, { boxById, partOfFile, partOfDir, uses, starts, pairs }) {
+  const box = boxById.get(way[0])
+  const top = (f) => f.slice(box.dir ? box.dir.length + 1 : 0).split('/')[0]
+  const begins = new Map()
+  for (const [f, line] of starts) if (partOfFile.get(f)?.id === box.id && f.slice(box.dir ? box.dir.length + 1 : 0).includes('/') && !ASIDE.test(top(f)) && !begins.has(top(f))) begins.set(top(f), { file: f, line })
+  if (box.entry?.with || begins.size < 2) return true
+  const next = boxById.get(way[1])
+  const steps = new Map()
+  for (const u of uses) {
+    if (partOfFile.get(u.from)?.id !== box.id || !begins.has(top(u.from))) continue
+    if ((u.path ? partOfFile.get(u.path) : partOfDir(u.dir))?.id === next.id) (steps.get(top(u.from)) || steps.set(top(u.from), []).get(top(u.from))).push({ file: u.from, line: u.line })
+  }
+  const ranked = [...steps].filter(([, at]) => at.length >= STRONG.places).sort((a, b) => b[1].length - a[1].length || cmp(a[0], b[0]))
+  const want = squash(base(next.dir || next.name))
+  const own = ranked.filter(([d]) => squash(d) === want || squash(d.split(/[-_]/).slice(1).join('')) === want)
+  const one = own.length === 1 ? own[0] : ranked[0] && ranked[0][1].length >= (ranked[1]?.[1].length || 0) * STRONG.clear ? ranked[0] : null
+  if (!one) return false
+  const start = begins.get(one[0])
+  box.entry = start
+  box.at = [{ ...start, why: 'Starts here' }, ...box.at.filter((a) => a.file !== start.file && !/starts here/i.test(a.why || ''))].slice(0, MAP_LIMITS.evidence)
+  pairs.get(`${way[0]}>${way[1]}`).at = one[1]
+  return true
+}
+
 // ─── One part as a box ───────────────────────────────────────────────────────────────────────────
 const ENTRY = /(?:^|\/)(?:index|main|mod|lib|doc|__init__|app|server|cli|program)\.[a-z]+$/i
 
@@ -355,13 +434,60 @@ const ENTRY = /(?:^|\/)(?:index|main|mod|lib|doc|__init__|app|server|cli|program
 const PERIPHERAL = /\b(?:tools?|scripts?|docker|release|dev-?tools|bench(?:marks?)?|examples?|demo|tests?|testing|harness|fixtures?|shell|setup|debug(?:ger)?|certs?|docs?|dev)\b/i
 const ASIDE = /(?:^|[/_.-])(?:check|verify|lint|tests?|release[\w-]*|publish|install|setup|build|gen|generate[dr]?|doc|docs|fake|mock|stub|example|util|utils|helpers?|version|deprecated|legacy|compat|constants?|errors?|types)(?=[/_.-]|$)/i
 
+// what a program's first file is called
+const MAINLY = /^(?:main|app|application|server|index|cli|program|manage|run|start|daemon|__main__|[\w-]*[_-](?:main|daemon)|[\w]*_server)\.\w+$/i
+// a script somebody runs once by hand, or what only calls a server to try it: it starts, and is not where the part does
+const ERRAND = /^(?:convert|migrate|download|upload|export|import|fetch|generate|make|add|update|print|dump|compare|check|demo|try|smoke)[_-]|(?:^|[_-])client\.\w+$/i
+const isErrand = (f) => (ERRAND.test(base(f)) || /[a-z]Client\.\w+$/.test(base(f)) || /(?:^|\/)templates?[/-]/i.test(f)) && !/client/i.test(base(dirname(f)))
+
+const SCRIPT = /\.(?:py|[cm]?[jt]s|rb|php|exs)$/
+/** The files that a Dockerfile, a Procfile or a package's start script names. → Map<file, { file, line }> */
+function runsOf({ texts, code, manifests }) {
+  const out = new Map()
+  const name = (said, dir, at) => {
+    // the script is what the interpreter is given first: "puma -C config/puma.rb" starts no config
+    const words = (said.match(/[\w@./=:-]{1,200}/g) || []).slice(0, 40)
+    let i = words.findIndex((w) => /^(?:.*\/)?(?:python[\d.]*|node|ruby|php|bun|tsx|esno|ts-node|elixir)$/.test(w)) + 1
+    if (!i && !SCRIPT.test(words[0] || '')) return
+    while (i && words[i]?.startsWith('-') && words[i] !== '-m') i += /^(?:-r|--require|--import|--loader)$/.test(words[i]) ? 2 : 1
+    const module = words[i] === '-m' && /^[A-Za-z_][\w.]*$/.test(words[i + 1] || '') ? `${words[i + 1].replace(/\./g, '/')}/__main__.py` : null
+    if (!module && !SCRIPT.test(words[i] || '')) return
+    // (a path inside the image, "/app/server.py", is the end of one here)
+    const parts = (module || words[i]).split('/').filter((p) => p && p !== '.').slice(-8)
+    for (let k = 0; k < parts.length; k++) {
+      const f = [joinPath(dir, parts.slice(k).join('/')), joinPath(dir, 'src', parts.slice(k).join('/'))].find((p) => code.has(p))
+      if (!f) continue
+      if (!out.has(f)) out.set(f, at)
+      return
+    }
+  }
+  for (const [file, text] of texts) {
+    if (!isRuns(file) || code.has(file) || /(?:^|[/._-])(?:dev(?:env)?|test|tests|ci|e2e|example|examples|debug|hack)(?:[/._-]|$)/i.test(file)) continue
+    const docker = /(?:^|\/)Dockerfile[^/]*$/i.test(file)
+    if (!docker && !/(?:^|\/)Procfile$/i.test(file)) continue
+    const said = new Map()
+    let open = false
+    text.slice(0, 200000).split('\n', 4000).forEach((l, i) => {
+      const line = l.slice(0, 600)
+      const m = open ? null : docker ? line.match(/^[ \t]*(CMD|ENTRYPOINT)\b(.*)/i) : line.match(/^(\w+):(.*)/)
+      // (a line that goes on is the same instruction: the CMD of a health check starts nothing)
+      open = docker && /\\\s*$/.test(line)
+      // the last of each in a Dockerfile is the one that counts
+      if (m) said.set(docker ? m[1].toUpperCase() : i, [m[2], i + 1])
+    })
+    for (const [words, line] of said.values()) name(words, dirname(file), { file, line })
+  }
+  for (const m of manifests) if (m.kind === 'npm' && m.start) name(m.start.text, m.dir, { file: m.file, line: m.start.line || 1 })
+  return out
+}
+
 /** The files that show a part best: what says what it is, where it starts, what the rest uses most. Each with why. */
-function proofOf(part, { about, own, texts, usedBy, starts }) {
+function proofOf(part, { about, own, texts, usedBy, starts, runs, repo }) {
   const { files, dir, kind } = part
   const out = []
   const add = (file, line, why) => { if (file && !out.some((x) => x.file === file)) out.push({ file, line: line || 1, why }) }
   if (about) add(about.file, about.line, 'In its own words')
-  if (kind === 'file') add(part.lead, starts.get(part.lead) || 1, starts.has(part.lead) ? 'Starts here' : undefined)
+  if (kind === 'file') add(part.lead, starts.get(part.lead) || 1, starts.has(part.lead) && !ASIDE.test(`/${base(part.lead)}`) ? 'Starts here' : undefined)
   const size = (f) => texts.get(f)?.length || 0
   // of many programs (a folder of commands), the one with the most code beside it
   const beside = new Map()
@@ -371,8 +497,23 @@ function proofOf(part, { about, own, texts, usedBy, starts }) {
   }
   const of = (f) => beside.get(f.slice(dir ? dir.length + 1 : 0).split('/')[0]) || 0
   const plainFirst = (a, b) => ASIDE.test(a) - ASIDE.test(b)
-  const main = files.filter((f) => starts.has(f)).sort((a, b) => plainFirst(a, b) || of(b) - of(a) || a.split('/').length - b.split('/').length || cmp(a, b))[0]
-  if (main) add(main, starts.get(main), 'Starts here')
+  // of files that could start, one that a start command names, or that is called what a program is; of several that are
+  // neither (a library's scripts) none is where it starts, and nothing is said
+  const inner = (f) => `/${f.slice(dir ? dir.length + 1 : 0)}`
+  const ran = files.filter((f) => starts.has(f) && (runs.has(f) || !ASIDE.test(inner(f))))
+  // (a script in another language than the part's is a tool of it)
+  const spoken = familyOf(files.find((f) => languageOf(f) === topLanguages(files)[0]?.name) || '')
+  const could = ran.filter((f) => runs.has(f) || familyOf(f) === spoken)
+  const told = could.filter((f) => runs.has(f))
+  const stem = (f) => squash(base(f).replace(/\.\w+$/, ''))
+  const called = could.filter((f) => MAINLY.test(base(f)) || stem(f) === squash(base(dirname(f))) || stem(f) === squash(folderName(dir || '')))
+  const depth = (f) => inner(f).split('/').length - 1
+  const from = told.length ? told : called.length ? called : ran.length === 1 && could.length === 1 && (files.length <= 20 || depth(could[0]) === 1) ? could : []
+  // (of several: the one named for the repository, a "main" before a "cli", the one with the most code beside it)
+  const chief = (f) => (squash(base(dirname(f))) === squash(repo) ? 2 : 0) + /^(?:main|__main__)\./.test(base(f))
+  const main = [...from].sort((a, b) => chief(b) - chief(a) || of(b) - of(a) || depth(a) - depth(b) || cmp(a, b))[0]
+  if (main && !(kind === 'file' && main === part.lead)) add(main, starts.get(main), stem(main) !== squash(folderName(dir || '')) && (from.length > 1 || depth(main) > 2 || !(told.length || called.length)) ? 'A program starts here' : 'Starts here')
+  if (main && runs.has(main)) add(runs.get(main).file, runs.get(main).line, 'Its start command')
   const used = files.filter((f) => (usedBy.get(f) || 0) >= 2).sort((a, b) => usedBy.get(b) - usedBy.get(a) || cmp(a, b)).slice(0, 2)
   for (const f of used) add(f, 1, `Used by ${usedBy.get(f).toLocaleString('en-US')} files`)
   if (out.length < 2) {
@@ -384,7 +525,7 @@ function proofOf(part, { about, own, texts, usedBy, starts }) {
   return out.slice(0, MAP_LIMITS.evidence)
 }
 
-function boxOf(part, { texts, ownDirs, name, pkgs, wordsOf, usedBy, starts }) {
+function boxOf(part, { texts, ownDirs, name, pkgs, wordsOf, usedBy, starts, runs }) {
   const { dir, files, kind } = part
   const own = kind === 'folder' ? ownDirs.get(dir) || null : null
   const out = { id: part.id, kind: 'part', role: 'library', name: '', words: null, about: null, at: [], files: files.length, language: topLanguages(files)[0]?.name, dir, frame: part.frame !== null ? `f:${part.frame}` : null, whole: kind === 'folder' }
@@ -416,7 +557,7 @@ function boxOf(part, { texts, ownDirs, name, pkgs, wordsOf, usedBy, starts }) {
   // what builds, checks, shows or ships a repository starts a program too, and is not what it is about
   if (entry && out.role !== 'observability' && !PERIPHERAL.test(out.name) && !PERIPHERAL.test(out.about?.text.slice(0, 80) || '')) out.entry = entry
   if (out.label === 'Shared headers') out.headers = true
-  out.at = proofOf(part, { about: out.about, own, texts, usedBy, starts })
+  out.at = proofOf(part, { about: out.about, own, texts, usedBy, starts, runs, repo: name })
   return out
 }
 
@@ -474,7 +615,9 @@ function roleFor({ part, own, framework, name, about, pkgs, language, served, st
   const { dir, files, kind, lead } = part
   const named = (words, role) => ({ role, by: { words } })
   const called = kind === 'file' ? base(lead) : dir ? (own ? folderName(dir) : base(dir)) : name
-  const said = kind === 'files' && !dir ? null : roleOfName(called, { language })
+  const byFile = kind === 'files' && !dir ? null : roleOfName(called, { language })
+  // (one file called views or hooks is a screen only where it draws one: in a framework it is code about them)
+  const said = byFile === 'ui' && kind === 'file' && !roleOfCode(files, pkgs, { language }) ? null : byFile
   const label = said ? calledBy(called) : null
   if (own?.web) return said ? named('its name', said) : { role: 'server', by: { words: 'it is a web project', file: own.file, line: 1 } }
   if (/^(?:java|type)script$|^js$/i.test(base(dir)) && /(?:^|\/)(?:app|resources|assets|static)\/[^/]+$/.test(dir)) return named('its folder holds the browser\'s code', 'ui')
@@ -518,7 +661,7 @@ function nameApart(boxes, parts) {
     if (!p?.dir || (p.kind !== 'folder' && p.kind !== 'files')) continue
     const up = p.dir.split('/').filter((s, i, all) => i === all.length - 1 || !/^(?:src|main|java|kotlin|scala)$/.test(s)).slice(-2).join('/')
     const alike = count.get(b.name.toLowerCase()) > 1
-    if (p.kind === 'folder' && (alike || EMPTY.test(b.name)) && up !== b.name && `f:${dirname(p.dir)}` !== b.frame) b.name = cleanName(up)
+    if (p.kind === 'folder' && (alike || (EMPTY.test(b.name) && `f:${dirname(p.dir)}` !== b.frame)) && up !== b.name) b.name = cleanName(up)
   }
 }
 
@@ -582,7 +725,7 @@ export function pickLines(all, boxes, { limits = MAP_LIMITS, way = [] } = {}) {
   for (const l of all.filter((x) => known.has(x.from) && known.has(x.to) && !more.has(x.from) && !more.has(x.to)).sort((a, b) => (b.rank ?? b.weight) - (a.rank ?? a.weight) || cmp(`${a.from}>${a.to}`, `${b.from}>${b.to}`))) {
     if (seen.has(`${l.to}>${l.from}`)) {
       const first = merged.find((m) => m.from === l.to && m.to === l.from)
-      first.back = { weight: l.weight, at: tidyAt(l.at, limits.evidence) }
+      first.back = { weight: l.weight, places: l.places, at: tidyAt(l.at, limits.evidence) }
       first.both = l.weight >= first.weight * 0.34 && l.weight >= 2
       continue
     }
@@ -601,7 +744,7 @@ export function pickLines(all, boxes, { limits = MAP_LIMITS, way = [] } = {}) {
   for (let i = 1; i < way.length; i++) {
     const l = merged.find((m) => (m.from === way[i - 1] && m.to === way[i]) || (m.to === way[i - 1] && m.from === way[i]))
     if (!l) continue
-    if (l.from !== way[i - 1]) Object.assign(l, { from: l.to, to: l.from, weight: l.back?.weight ?? l.weight, at: l.back?.at ?? l.at, back: { weight: l.weight, at: l.at } })
+    if (l.from !== way[i - 1]) Object.assign(l, { from: l.to, to: l.from, weight: l.back?.weight ?? l.weight, places: l.back?.places ?? l.places, at: l.back?.at ?? l.at, back: { weight: l.weight, places: l.places, at: l.at } })
     l.way = i
     take(l)
   }

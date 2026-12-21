@@ -63,8 +63,8 @@ export const waitWords = (seconds) => (seconds < 50 ? 'less than a minute' : sec
 const footOf = (more = '') => `<footer class="foot"><span>Slatebox is a free, open source team canvas.</span><a href="https://github.com/slatebox/slatebox" rel="noopener">Source on GitHub</a>${more}</footer>`
 const foot = footOf('<a href="/map">Map a repo</a>')
 
-const VERB = { uses: 'uses', connects: 'connects to', keeps: 'keeps its data in', calls: 'calls' }
-const LEGEND = { way: 'Main path', uses: 'Uses its code', connects: 'Connects to it', keeps: 'Keeps data in it', calls: 'Calls it' }
+const VERB = { uses: 'uses', connects: 'connects to', keeps: 'keeps its data in', client: 'uses', calls: 'calls' }
+const LEGEND = { way: 'Main path', uses: 'Uses its code', connects: 'Connects to it', keeps: 'Keeps data in it', client: 'Has a client for it', calls: 'Calls it' }
 
 const evidence = (map, at) => (at || []).slice(0, 6).map((a) => ({ u: sourceUrl(map.repo, map.sha, a.file, a.line > 1 ? a.line : null), t: plain(a.line > 1 ? `${a.file}:${a.line}` : a.file), ...(a.why && { w: a.why }) }))
 
@@ -79,7 +79,7 @@ export function factsOf(map, layout) {
     const why = [step ? `Step ${step} of the main path.` : '', b.kind === 'part' && b.by && b.role !== 'library' ? `Shown as ${labelOf(b)} because ${/^its (?:name|own words)$/.test(b.by.words) ? 'of ' : ''}${b.by.words}.` : ''].filter(Boolean).join(' ')
     boxes[b.id] = { t: plain(b.name), k: labelOf(b), n: facts, r: plain(why), a: plain(b.about?.text || b.words || (b.kind === 'more' ? b.names.join(', ') : '')), u: boxUrl(map, b), d: plain(b.dir || ''), e: evidence(map, b.at) }
   }
-  const lines = layout.lines.map((l) => ({ t: plain(`${names.get(l.from)} ${VERB[l.kind]} ${names.get(l.to)}${l.both ? ', and the other way' : ''}`), k: 'Connection', n: l.kind === 'uses' ? count(l.weight, 'place') + ' in the code' : '', e: evidence(map, [...(l.at || []), ...(l.back?.at || (Array.isArray(l.back) ? l.back : []))]) }))
+  const lines = layout.lines.map((l) => ({ t: plain(`${names.get(l.from)} ${VERB[l.kind]} ${names.get(l.to)}${l.both ? ', and the other way' : ''}`), k: 'Connection', n: l.kind === 'uses' ? count(l.places || l.at.length || 1, 'place') + ' in the code' : '', e: evidence(map, [...(l.at || []), ...(l.back?.at || (Array.isArray(l.back) ? l.back : []))]) }))
   return { boxes, lines }
 }
 // JSON inside the page: no tag, comment or line separator of it can end the element it is in

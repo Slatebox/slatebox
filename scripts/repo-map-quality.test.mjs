@@ -3,13 +3,13 @@
 // shown on a small made-up repository.
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { planMap, isAside, onlyPasses } from '../web/app/imports/api/common/repo-map/map.mjs'
+import { planMap, isAside, keepsIn, onlyPasses } from '../web/app/imports/api/common/repo-map/map.mjs'
 import { choose } from '../web/app/imports/api/common/repo-map/select.mjs'
 import { partsOf } from '../web/app/imports/api/common/repo-map/parts.mjs'
 import { classWords, firstWords } from '../web/app/imports/api/common/repo-map/read-code.mjs'
 import { cardOf, layoutOf } from '../web/app/imports/api/common/repo-map/layout.mjs'
 import { startLine } from '../web/app/imports/api/common/repo-map/story.mjs'
-import { mapPage } from '../web/app/server/repo-map/page.mjs'
+import { factsOf, mapPage } from '../web/app/server/repo-map/page.mjs'
 
 const mapOf = (files) => {
   const all = new Map(Object.entries(files))
@@ -85,9 +85,16 @@ test('no pattern here is slow on text made to be', () => {
 })
 
 test('a service that one file of a large repository calls is said, not drawn', () => {
-  const files = { 'package.json': '{"name":"shop","workspaces":["packages/*"]}', 'packages/mcp/search.ts': "import { algoliasearch } from 'algoliasearch'\n" }
-  for (const p of [...many('packages/core', 150), ...many('packages/dom', 150)]) files[p] = 'export const a = 1\n'
-  const map = mapOf(files)
+  const built = (searchers, size) => {
+    const files = { 'package.json': '{"name":"shop","workspaces":["packages/*"]}' }
+    for (const d of ['core', 'dom', 'search', 'a', 'b', 'c', 'd', 'e']) for (const p of many(`packages/${d}`, size)) files[p] = 'export const a = 1\n'
+    for (const p of many('packages/search', searchers)) files[p] = "import { algoliasearch } from 'algoliasearch'\n"
+    return mapOf(files)
+  }
+  const drawn = (map) => map.boxes.filter((b) => b.kind === 'service').map((b) => b.name)
+  assert.deepEqual(drawn(built(2, 40)), ['Algolia'], 'two files that call it: drawn')
+  assert.deepEqual(drawn(built(1, 10)), ['Algolia'], 'a small repository: drawn')
+  const map = built(1, 40)
   assert.ok(!map.boxes.some((b) => b.kind === 'service'))
   assert.ok(map.also.services.includes('Algolia'))
 })
@@ -228,4 +235,117 @@ test('hundreds of packages that are most of the repository are opened, a thousan
 test('an announcement or an instruction is not what a repository is', () => {
   const says = (first) => mapOf({ 'README.md': `# Shop\n\n${first}\n\nShop is a store front for small sellers.\n`, 'src/a/x.js': "import '../b/y.js'\n", 'src/b/y.js': 'export const y = 1\n' }).about.text
   for (const first of ['🚀 We’re launching Storefronts on Product Hunt!', "We're hiring people who like shops!", 'This project uses uv, so be sure to install it first.']) assert.match(says(first), /store front/, first)
+})
+
+// ── what the review of 2026-12-21 found, each as a rule ──
+const partAt = (map, dir) => map.boxes.find((b) => b.kind === 'part' && b.dir === dir)
+const startOf = (box) => box.at.filter((a) => /starts here/i.test(a.why || '')).map((a) => a.file)
+const MAIN = 'if __name__ == "__main__":\n    go()\n'
+
+test('a part starts where its Dockerfile says, not at the client that tries it', () => {
+  const files = { 'mail/Dockerfile': 'FROM python:3\nHEALTHCHECK \\\n  CMD ["python", "mail_client.py"]\nENTRYPOINT [ "python", "-u", "post_office.py" ]\n', 'mail/mail_client.py': MAIN, 'mail/post_office.py': `import os\n${MAIN}`, 'mail/other.py': MAIN }
+  for (const d of ['cart', 'web', 'ads', 'tax', 'geo', 'img', 'pdf', 'log']) for (const p of many(d, 6, 'py')) files[p] = 'x = 1\n'
+  const box = partAt(mapOf(files), 'mail')
+  assert.deepEqual(startOf(box), ['mail/post_office.py'])
+  assert.deepEqual(box.at.find((a) => a.file === 'mail/Dockerfile'), { file: 'mail/Dockerfile', line: 4, why: 'Its start command' })
+  delete files['mail/Dockerfile']
+  assert.ok(!startOf(partAt(mapOf(files), 'mail')).includes('mail/mail_client.py'), 'and never at the client')
+})
+
+test('a setting that a start command is given is not what starts', () => {
+  const files = { Procfile: 'web: bundle exec puma -C config/puma.rb\n', 'config/puma.rb': 'port 3000\n' }
+  for (const d of ['config', 'app/models', 'app/jobs', 'lib']) for (const p of many(d, 4, 'rb')) files[p] = 'X = 1\n'
+  assert.deepEqual(startOf(partAt(mapOf(files), 'config')), [])
+})
+
+test('a library full of conversion scripts is said to start nowhere', () => {
+  const files = {}
+  for (const d of ['models', 'pipelines', 'data', 'a', 'b', 'c', 'd', 'e']) for (const p of many(`lib/${d}`, 12, 'py')) files[p] = 'x = 1\n'
+  for (const n of ['aim', 'bert', 'gpt']) files[`lib/models/${n}/convert_${n}_to_hub.py`] = MAIN
+  files['lib/pipelines/one.py'] = files['lib/pipelines/two.py'] = MAIN
+  const map = mapOf(files)
+  for (const d of ['lib/models', 'lib/pipelines']) assert.deepEqual(startOf(partAt(map, d)), [], d)
+  assert.ok(!partAt(map, 'lib/models').entry)
+})
+
+test('data is said to be kept in a store only on more than one corner\'s word', () => {
+  const at = (n, x = {}) => Array.from({ length: n }, (_, i) => ({ file: `f${i}`, line: 1, ...x }))
+  const box = { role: 'server', files: 100 }
+  assert.equal(keepsIn(box, at(1)), false, 'one file may read another program\'s database')
+  assert.equal(keepsIn(box, at(2)), false)
+  assert.equal(keepsIn(box, at(3)), true)
+  assert.equal(keepsIn({ role: 'server', files: 9 }, at(2)), true)
+  assert.equal(keepsIn(box, at(1, { setting: true })), true, 'a framework\'s setting says so')
+  assert.equal(keepsIn({ ...box, role: 'plugin' }, at(9)), false, 'a plugin connects to somebody else\'s')
+  assert.equal(keepsIn(box, at(9, { address: true })), false, 'addresses shown as examples')
+  assert.equal(keepsIn(box, at(5), new Map([['a', new Set(at(5))], ['b', new Set(at(5))]]), 'a'), false, 'adapters for several')
+  assert.equal(keepsIn(box, at(9), new Map([['a', new Set(at(9))], ['b', new Set(at(2))]]), 'a'), true, 'one far ahead')
+  const files = { 'go.mod': 'module x.test/shop\n\nrequire github.com/mattn/go-sqlite3 v1.0.0\n', 'cmd/launch/editor.go': 'package launch\n\nimport _ "github.com/mattn/go-sqlite3"\n' }
+  for (const d of ['cmd', 'server', 'model', 'api']) for (const p of many(d, 12, 'go')) files[p] = `package ${d}\n`
+  const map = mapOf(files)
+  const line = map.lines.find((l) => l.to === 's:sqlite')
+  assert.equal(line.kind, 'client')
+  const said = Object.values(factsOf(map, layoutOf(map, 'wide')).lines).map((l) => l.t)
+  assert.ok(said.includes('launch uses SQLite') && !said.some((t) => /keeps its data/.test(t)), String(said))
+})
+
+test('the main path begins at one program the source shows, or there is none', () => {
+  const shop = (programs) => {
+    const files = { 'go.mod': 'module x.test/shop\n\nrequire github.com/lib/pq v1.0.0\n' }
+    for (const [name, n] of Object.entries(programs)) {
+      files[`cmd/${name}/main.go`] = 'package main\n\nfunc main() {}\n'
+      for (let i = 0; i < n; i++) files[`cmd/${name}/app/f${i}.go`] = 'package app\n\nimport "x.test/shop/orders"\n'
+    }
+    for (let i = 0; i < 6; i++) files[`orders/f${i}.go`] = 'package orders\n\nimport _ "github.com/lib/pq"\n'
+    for (const d of ['log', 'mail', 'tax', 'web', 'geo', 'img', 'pdf']) for (const p of many(d, 6, 'go')) files[p] = `package ${d}\n`
+    return mapOf(files)
+  }
+  const named = shop({ 'cloud-manager': 0, 'shop-orders': 4, 'shop-other': 6 })
+  assert.deepEqual(named.way.map((id) => named.boxes.find((b) => b.id === id).name), ['cmd', 'orders', 'PostgreSQL'])
+  assert.deepEqual(startOf(named.boxes.find((b) => b.id === named.way[0])), ['cmd/shop-orders/main.go'])
+  assert.ok(named.lines.find((l) => l.way === 1).at.every((a) => a.file.startsWith('cmd/shop-orders/')), 'the first step is shown in that program')
+  assert.deepEqual(shop({ 'cloud-manager': 0, alpha: 5, beta: 6 }).way, [], 'two programs that use it alike')
+})
+
+test('one file called views or hooks is a screen only where it draws one', () => {
+  const files = { 'pyproject.toml': '[project]\nname = "web"\n', 'web/views.py': 'class View:\n    pass\n' }
+  for (const n of ['app', 'cli', 'ctx', 'globals', 'json', 'sessions']) files[`web/${n}.py`] = 'from web.views import View\n'
+  assert.equal(mapOf(files).boxes.find((b) => b.name === 'views.py').role, 'library')
+  const screens = {}
+  for (const n of ['panel', 'app', 'store', 'b', 'c', 'd']) screens[`src/${n}.${n === 'panel' ? 'tsx' : 'ts'}`] = "import './b'\n"
+  assert.equal(mapOf(screens).boxes.find((b) => b.name === 'panel.tsx').role, 'ui')
+})
+
+test('two boxes of one name are told apart on the map, in a frame or out of one', () => {
+  const files = {}
+  for (const d of ['lib/web/utils', 'lib/web/models', 'lib/web/http', 'lib/web/forms', 'utils']) for (const p of many(d, d === 'utils' ? 8 : 30, 'py')) files[p] = 'x = 1\n'
+  const all = names(mapOf(files))
+  assert.equal(new Set(all).size, all.length, String(all))
+  assert.ok(all.includes('utils') && all.includes('web/utils'), String(all))
+})
+
+test('a line says how many places its own part has, not the repository\'s or a weight', () => {
+  const files = { 'pyproject.toml': '[project]\nname = "web"\ndependencies = ["werkzeug"]\n' }
+  for (let i = 0; i < 6; i++) files[`web/core/m${i}.py`] = i < 3 ? 'from werkzeug.http import a\nfrom werkzeug.http import b\nfrom werkzeug import urls\nfrom werkzeug.urls import c\n' : 'x = 1\n'
+  for (const d of ['json', 'cli', 'forms', 'http', 'text', 'time', 'math']) for (let i = 0; i < 6; i++) files[`web/${d}/m${i}.py`] = i < 2 ? 'import werkzeug\n' : 'from web.core.m1 import z\n'
+  const map = mapOf(files)
+  const line = map.lines.find((l) => l.to === 'o:werkzeug')
+  assert.equal(partAt(map, 'web/core').id, line.from)
+  assert.equal(line.places, 12)
+  const said = (m) => Object.values(factsOf(m, layoutOf(m, 'wide')).lines)
+  assert.equal(said(map).find((l) => /werkzeug/.test(l.t)).n, '12 places in the code')
+  const net = mapOf({ 'src/A/A.csproj': '<Project>\n  <ProjectReference Include="..\\B\\B.csproj" />\n</Project>\n', 'src/A/X.cs': 'x\n', 'src/B/B.csproj': '<Project>\n</Project>\n', 'src/B/Y.cs': 'y\n', 'src/C/Z.cs': 'z\n' })
+  assert.equal(said(net)[0].n, '1 place in the code', 'a manifest that names another is one place')
+})
+
+test('a Python file on the map is described by its class', () => {
+  const files = { 'pyproject.toml': '[project]\nname = "web"\n', 'web/config.py': 'import os\n\n\nclass Config(dict):\n    """Holds what an application is told when it begins."""\n' }
+  for (const n of ['app', 'cli', 'ctx', 'globals', 'json', 'sessions']) files[`web/${n}.py`] = 'from web.config import Config\n'
+  assert.deepEqual(mapOf(files).boxes.find((b) => b.name === 'config.py').about, { text: 'Holds what an application is told when it begins', file: 'web/config.py', line: 5 })
+})
+
+test('MongoDB is found by the package Meteor reads it through', () => {
+  const files = { 'package.json': '{"name":"shop"}' }
+  for (const d of ['orders', 'people', 'pages']) for (const p of many(`imports/${d}`, 5, 'js')) files[p] = d === 'orders' ? "import { Mongo } from 'meteor/mongo'\nimport { Meteor } from 'meteor/meteor'\n" : "import '../orders/f1.js'\n"
+  assert.deepEqual(mapOf(files).boxes.filter((b) => b.kind === 'store').map((b) => b.name), ['MongoDB'])
 })
