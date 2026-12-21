@@ -14,7 +14,7 @@ import { SheetBody, SheetFooter } from './SheetParts'
 // or use your own key (own-keys.mjs). On a server that cannot keep keys (public.ownKeys false: no
 // vault key) an 'own-key' answer is shown as help.
 const TEXT = {
-  verify: 'Confirm your email address first. Nothing can be bought before it is confirmed.',
+  verify: 'Confirm your email address first, then carry on here.',
   help: `Write to us at ${BILLING_CONTACT_URL}, or ask a team admin to top up the team balance.`,
   'own-key': 'Top-ups are not available right now. Use your own AI or call key instead: requests on it spend no Slatebox credits.',
   'sign-in': 'Sign in to get Slatebox Pro or top up a balance.',

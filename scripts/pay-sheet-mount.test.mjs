@@ -1,6 +1,7 @@
 import './pay-sheet-render-hooks.mjs'
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 
@@ -96,6 +97,8 @@ globalThis.__paySheetTest = {
     }
     // a team's Slatebox Business: the amounts are whatever the server read from Stripe
     if (name.endsWith('business.offer')) return world.offer
+    // Business's prices for anyone (a guest, someone with no team): Stripe's amounts, nothing about a team
+    if (name.endsWith('business.prices')) return { prices: [{ interval: 'month', unitAmount: 725, currency: 'usd' }, { interval: 'year', unitAmount: 7250, currency: 'usd' }] }
     if (name.endsWith('summary')) {
       await wait(world.summaryMs)
       return { proState: null, credits: { draftsPerMonth: 300, draftsPerDay: 30, voiceHours: 5, videoHours: 1 }, topUpAmounts: [1000] }
@@ -131,6 +134,12 @@ const { MemoryRouter } = await import('app:react-router')
 const { ThemeProvider, createTheme } = await import('app:@mui/material/styles')
 const Host = await import('../web/app/imports/ui/components/billing/pay/PaySheetHost.jsx')
 const { default: PayNotice } = await import('../web/app/imports/ui/components/PayNotice.jsx')
+
+const { default: Welcome } = await import('../web/app/imports/ui/components/billing/pay/Welcome.jsx')
+const { default: ProPanel } = await import('../web/app/imports/ui/components/billing/ProPanel.jsx')
+const { welcomeCopy, tryNow } = await import('../web/app/imports/ui/components/billing/pay/pay-copy.mjs')
+const { proBuyRefusal } = await import('../web/app/imports/api/pro/buy-rule.mjs')
+const { liveLink, goalLink } = await import('../web/app/imports/api/common/first-slate-route.mjs')
 
 const h = React.createElement
 let openSheet = null
@@ -711,4 +720,31 @@ test('a guest opening Business sees what it brings and the account step; the tea
     app.unmount()
     win.sessionStorage.clear()
   }
+})
+
+// The walk of 2026-12-21 (what makes Slatebox worth paying for): four places where the path to paying stopped short.
+const BUSINESS_PRICE = /\$7\.25 per member a month/
+
+test('Credits shows Get Pro to everyone the server\'s checkout accepts, an unconfirmed email included', async () => {
+  world.reset(); world.summaryMs = 0; phone = false
+  const cases = [
+    { proAvailable: true, emailVerified: false },
+    { proAvailable: true, emailVerified: true },
+    { proAvailable: true, emailVerified: true, proState: { active: false, status: 'canceled' } },
+    { proAvailable: true, emailVerified: true, proState: { active: true, status: 'active', interval: 'month' } },
+    { proAvailable: true, emailVerified: true, education: true },
+    { proAvailable: false, emailVerified: true },
+  ]
+  for (const summary of cases) {
+    const app = await mountApp({ chat: () => h(ProPanel, { summary: { proState: null, ...summary } }) })
+    const shown = [...document.querySelectorAll('button')].filter(b => /^Get Pro, /.test(b.textContent)).length
+    const refused = proBuyRefusal({ held: summary.proState?.active === true, onSale: summary.proAvailable, educator: summary.education === true })
+    assert.equal(shown, refused ? 0 : 2, JSON.stringify(summary))
+    assert.doesNotMatch(document.body.textContent, /Confirm your email address to get Slatebox Pro/)
+    app.unmount()
+  }
+  // the server refuses by the same rule, so the page cannot drift from it
+  const server = readFileSync(new URL('../web/app/server/methods/pro.js', import.meta.url), 'utf8')
+  assert.match(server, /const refused = proBuyRefusal\(/)
+  assert.match(server, /if \(refused\) throw new Meteor\.Error\(refused,/)
 })

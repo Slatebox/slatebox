@@ -9,6 +9,7 @@ import { PRICING_URL } from '../../../api/common/contact.mjs'
 import { AccountActions, AccountNote, AccountSection, FinePrint, SPACE } from '../../common/AccountLayout'
 import { prefetchPaySheet, usePaySheet } from './pay/PaySheetHost'
 import { billingDate, proStatusText } from './billing-date.mjs'
+import { proBuyRefusal } from '../../../api/pro/buy-rule.mjs'
 import { proPriceWords, proPricesInWords } from '../../../api/pro/prices.mjs'
 import { businessMoveLabel } from './pay/pay-copy.mjs'
 
@@ -42,6 +43,8 @@ export default function ProPanel({ summary, onChange = noop }) {
   const status = proStatusText(pro)
 
   const holding = Boolean(pro && (pro.active || pro.pastDue))
+  // the server's own rule for its checkout: an email not confirmed yet is no reason to hide the buttons
+  const mayBuy = proBuyRefusal({ held: holding, onSale: summary.proAvailable === true, educator: Boolean(summary.education) }) === null
   let manageLabel = 'Pro invoices'
   if (pro?.pastDue) manageLabel = 'Update your card'
   else if (holding) manageLabel = 'Your Pro (card, monthly or yearly, renewal, receipts)'
@@ -68,11 +71,10 @@ export default function ProPanel({ summary, onChange = noop }) {
       )}
       {summary.proAvailable && (
         <AccountActions>
-          {!holding && summary.emailVerified && <>
+          {mayBuy && <>
             <Button variant="contained" onPointerEnter={prefetchPaySheet} onClick={() => getPro('month')}>Get Pro, {proPriceWords('month').label}</Button>
             <Button variant="outlined" onPointerEnter={prefetchPaySheet} onClick={() => getPro('year')}>Get Pro, {proPriceWords('year').label}</Button>
           </>}
-          {!holding && !summary.emailVerified && <Typography variant="body2">Confirm your email address to get Slatebox Pro.</Typography>}
           {pro && <Button variant={holding ? 'contained' : 'outlined'} onPointerEnter={prefetchPaySheet} onClick={manage}>{manageLabel}</Button>}
         </AccountActions>
       )}

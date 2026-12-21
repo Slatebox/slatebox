@@ -9,6 +9,7 @@ import CONSTANTS from '../../imports/api/common/constants'
 import { Audit, LibraryItems, LoginLinks, Organizations, PersonalTiles, Slates } from '../../imports/api/common/models'
 import { verificationMailAvailable } from '../instance/meteor'
 import { PRO_LOOKUP_KEYS, PRO_PRICES } from '../../imports/api/pro/catalog.mjs'
+import { proBuyRefusal } from '../../imports/api/pro/buy-rule.mjs'
 import { probeBuyer } from '../unlinked-subscriptions.mjs'
 import { noteUnlinked } from '../admin/unlinked-meteor'
 import { HELD_STATUSES, PRO_COPY, checkProPrice, handleBillingEvent, proActiveFlipped, proOnSale, startProCheckout, syncSubscription } from '../pro-billing.mjs'
@@ -315,11 +316,11 @@ Meteor.methods({
     // on the account (confirmed or not: a paid Pro counts as confirmed for the meter, policy.mjs)
     const user = await buyer()
     const guest = user.isAnonymous === true
-    if (HELD_STATUSES.has(user.pro?.status)) throw new Meteor.Error('pro-already', PRO_COPY.already)
     const settings = await meterSettings()
-    if (!proOnSale(settings)) throw new Meteor.Error('pro-not-yet', PRO_COPY.notYet)
-    // a verified teacher or staff member has it free: no checkout, no card (education.mjs)
-    if (educatorNow(user, settings, Date.now())) throw new Meteor.Error('pro-education', PRO_COPY.education)
+    // the rule the Credits page shows its buttons by (pro/buy-rule.mjs); a verified teacher or staff member has it
+    // free: no checkout, no card (education.mjs)
+    const refused = proBuyRefusal({ held: HELD_STATUSES.has(user.pro?.status), onSale: proOnSale(settings), educator: Boolean(educatorNow(user, settings, Date.now())) })
+    if (refused) throw new Meteor.Error(refused, { 'pro-already': PRO_COPY.already, 'pro-not-yet': PRO_COPY.notYet, 'pro-education': PRO_COPY.education }[refused])
     const stripe = stripeClient()
     const price = await proPrice(stripe, interval)
     // our own probe or audit walk: the session's metadata says so, and the funnel leaves it out
