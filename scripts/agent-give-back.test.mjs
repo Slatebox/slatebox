@@ -1,0 +1,140 @@
+// A free agent request that failed with nothing made goes back (team lead, 2026-12-21): a board draft, a board chat's turn, an
+// infographic's plan, its hero picture and a presentation's points used up one of the day's free requests when the model
+// had answered something unusable, though the person got nothing. What it cost still counts toward the day's spend cap. Each
+// kind runs the server's own code (its method or its adapter) with the real meter; only the model's answer is a stand-in.
+import { meteor } from './meteor-stubs.mjs'
+import assert from 'node:assert/strict'
+import { existsSync, readFileSync } from 'node:fs'
+import test, { afterEach } from 'node:test'
+import { meterWorld, NOW } from './fixtures/meter-world.mjs'
+import { chargeProviderCall, installMeter, runAIAction } from '../web/app/server/metering/context.mjs'
+import { DEFAULT_METERING, dayKey } from '../web/app/server/metering/policy.mjs'
+import { AGENT_FIELD, DEFAULT_AGENT_ALLOWANCE } from '../web/app/server/metering/agent-allowance.mjs'
+
+const COST = 3000
+let answers = [] // the model's answers, in order; the last is said again
+let refs = 0
+const charge = () => chargeProviderCall({ ref: `give-back-${refs++}`, provider: 'p', model: 'm', usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 }, costMicros: COST })
+// req.js: the call is made and paid for, then answered (an unusable answer is { abort })
+const model = async () => { await charge(); return structuredClone(answers.length > 1 ? answers.shift() : answers[0]) }
+const FAILED = { abort: true, abortMessage: 'The model did not answer.' }
+const connection = { connection: { type: 'openai', model: 'gpt-image-x', name: 'Pictures' }, provider: 'p', scope: 'server' }
+const BOARD = { version: 1, title: 'Venue', lanes: [{ id: 'ideas', label: 'Ideas' }, { id: 'short', label: 'Shortlist' }], cards: [{ id: 'hall', label: 'Town hall', laneId: 'ideas' }] }
+let picture = async () => { throw new Error('no picture') }
+let storing = async () => ({ url: '/p.png', key: 'k' })
+
+// A server file's stand-in: every name it exports does nothing, but what is given here.
+const stand = (key, given = {}) => {
+  const file = ['', '.js', '.mjs'].map((ext) => new URL(`../web/app/${key}${ext}`, import.meta.url)).find((url) => /\.m?js$/.test(url.pathname) && existsSync(url))
+  const source = readFileSync(file, 'utf8')
+  const names = [...source.matchAll(/^export (?:async )?(?:function\*?|const|let|class) (\w+)/gm)].map((m) => m[1])
+  for (const m of source.matchAll(/^export \{([^}]*)\}/gm)) names.push(...m[1].split(',').map((n) => n.trim().split(/\s+as\s+/).pop()).filter(Boolean))
+  meteor.mock(key.replace(/\/index\.m?js$/, ''), { ...Object.fromEntries(names.map((name) => [name, () => null])), ...given })
+}
+
+stand('server/methods/ai/req', { default: model })
+stand('server/metering/meteor', { canStartAI: async () => true, aiRefusal: async () => null, meterSettings: async () => structuredClone(DEFAULT_METERING), proSummaryFor: () => null, meterOn: () => true })
+stand('server/methods/ai/ai-settings', { surfaceOffFor: async () => null, resolveRequestConnection: async () => connection, auxCredential: async () => null, guardedFetch: () => fetch })
+stand('server/ai-control/index.mjs', { snapshotHolder: { current: () => null } })
+stand('server/methods/creative-slates', {
+  resolveCreativeSlate: async () => ({ canEdit: true, slateBase: { _id: 's1', options: {}, nodes: [], creative: { revision: 3, model: { kind: 'workshop', workshop: BOARD } } } }),
+  resolvePresentationSlate: async () => null,
+})
+stand('server/methods/ai/image-connection.mjs', { generateImages: (...a) => picture(...a) })
+stand('server/common/photo-clean.mjs', { cleanPhoto: async (bytes) => ({ bytes, type: 'image/png', ext: 'png', width: 10, height: 10 }) })
+stand('server/agent-policy/images.mjs', { imagePolicyRefusal: async () => null })
+for (const key of ['server/methods/images', 'server/methods/stabilityai', 'server/common/fileStore', 'server/slate-save']) stand(key)
+
+await import('../web/app/server/methods/workshops.js')
+const { draftForAgent, chatForAgent } = await import('../web/app/server/methods/workshops.js')
+const { createInfographicsService } = await import('../web/app/server/infographics/meteor.js')
+const { planInfographic, makeHero } = await import('../web/app/server/infographics/pipeline.mjs')
+const { createPresentationFor, planDeckPointsFor } = await import('../web/app/server/methods/presentations.js')
+const { Meteor } = await import('meteor/meteor')
+await Meteor.users.insertAsync({ _id: 'u1', emails: [{ address: 'a@example.com', verified: true }] })
+
+const cloud = () => ({ ...structuredClone(DEFAULT_METERING), free: { ...DEFAULT_METERING.free, proRequiredFrom: 'now' }, ownKeys: true })
+const member = { included: false, pro: false, proPastDue: false, emailVerified: true }
+const guest = { anonymous: true, emailVerified: false, included: false, pro: false }
+const world = (person = member) => meterWorld({ person, settings: cloud(), address: '203.0.113.9' })
+const day = (w) => w.stores.counters.get(`user:u1:${dayKey(NOW)}`) || {}
+const quiet = async (fn) => { const { warn, error } = console; console.warn = () => {}; console.error = () => {}; try { return await fn() } finally { console.warn = warn; console.error = error } }
+afterEach(() => installMeter(null))
+
+const service = createInfographicsService({ storePicture: (...a) => storing(...a) })
+const principal = { userId: 'u1' }
+// a person's next draft waits a minute (workshops.js); here the minute has passed
+const minutePassed = () => Meteor.users.updateAsync({ _id: 'u1' }, { $unset: { workshopDraftAvailableAt: true } })
+const draft = async () => { await minutePassed(); return meteor.call('workshops.draft', { userId: 'u1' }, BRIEF, 'lanes') }
+const turn = { shareId: 'abc', revision: 3, message: 'Move the town hall to the shortlist', history: [] }
+const BRIEF = 'Choose a venue for the spring party with the team'
+const record = { content: { title: 'Bees', sections: [], facts: [] }, styleId: 'x', layout: 'x', frame: { preset: 'portrait', noteId: 'f', x: 0, y: 0, width: 800, height: 1200 } }
+const png = async () => Object.assign([Buffer.from('p')], { usage: null })
+
+// each kind, by its own entry points: run() is the person's request; it must fail once the model has been paid
+const KINDS = {
+  'board draft': draft,
+  'board draft, by the person\'s agent': async () => { await minutePassed(); return draftForAgent({ userId: 'u1', brief: BRIEF, format: 'component' }) },
+  'board chat': () => meteor.call('workshops.laneChat', { userId: 'u1' }, turn),
+  'board chat, by the person\'s agent': () => chatForAgent({ userId: 'u1', map: false, input: turn }),
+  infographic: () => service.metered(principal, 'plan', () => planInfographic({ principal, deps: service }, { brief: 'Bees in the city, and why they matter' })),
+  'hero picture that cannot be stored': () => { picture = async () => png(); storing = async () => { throw new Error('storage is down') }; return service.makePicture(principal, { prompt: 'bees', width: 512, height: 512 }) },
+}
+
+for (const [kind, run] of Object.entries(KINDS)) {
+  test(`${kind}: a failure with nothing made gives the request back, and its cost still counts`, async () => {
+    const w = await world()
+    answers = [FAILED]
+    await quiet(() => assert.rejects(run()))
+    assert.ok(day(w).agentMicros >= COST, 'the model was paid, and it counts on the day')
+    assert.equal(day(w)[AGENT_FIELD], 0, 'the request went back')
+    assert.equal(w.stores.counters.get(`address:agent:203.0.113.9:${dayKey(NOW)}`)?.[AGENT_FIELD] ?? 0, 0, 'and the network\'s')
+    assert.equal(day(w).agentHeldMicros, 0)
+    // again and again: never below none used, and the day's spend cap ends it
+    for (let i = 0; i < 60; i++) await quiet(() => run().catch(() => {}))
+    assert.equal(day(w)[AGENT_FIELD], 0)
+    assert.ok(day(w).agentMicros <= DEFAULT_AGENT_ALLOWANCE.personMicrosPerDay + 10 * COST, `spent ${day(w).agentMicros}`)
+  })
+}
+
+test('what was made uses its request: a draft, a chat\'s reply, a picture', async () => {
+  const w = await world()
+  answers = [{ message: { content: 'Which day is the party?' } }]
+  assert.equal((await meteor.call('workshops.laneChat', { userId: 'u1' }, turn)).reply, 'Which day is the party?')
+  assert.equal(day(w)[AGENT_FIELD], 1)
+  answers = [{ toolCall: { name: 'draft_workshop', arguments: BOARD } }]
+  await draft()
+  assert.equal(day(w)[AGENT_FIELD], 2)
+  picture = png; storing = async () => ({ url: '/p.png', key: 'k' })
+  assert.equal((await service.makePicture(principal, { prompt: 'bees', width: 512, height: 512 })).url, '/p.png')
+  assert.equal(day(w)[AGENT_FIELD], 3)
+})
+
+test('a request inside another is the outer one\'s: a part that failed beside something made gives nothing back', async () => {
+  const w = await world()
+  answers = [FAILED]
+  await quiet(() => runAIAction({ feature: 'workshop' }, async () => { await charge(); await draft().catch(() => {}); return 'the rest was made' }))
+  assert.equal(day(w)[AGENT_FIELD], 1)
+  // even when the outer one fails later, after it has shown something: it never said it made nothing
+  await quiet(() => assert.rejects(runAIAction({ feature: 'workshop' }, async () => { await draft().catch(() => {}); throw new Error('later') }), /later/))
+  assert.equal(day(w)[AGENT_FIELD], 2)
+})
+
+test('presentations: points and a plan the agent could not make are given back', async () => {
+  const w = await world(guest)
+  const plans = () => day(w).aiActions || 0
+  for (const bad of [FAILED, { json: { sections: [] } }]) {
+    answers = [bad]
+    await quiet(() => planDeckPointsFor({ userId: 'u1', topic: 'Bees' }).then((outline) => assert.equal(outline, null), (error) => assert.equal(error.error, 'points-unavailable')))
+    assert.equal(plans(), 0, JSON.stringify(bad))
+  }
+  assert.equal(day(w).freeMicros, 2 * COST, 'their cost still counts')
+  answers = [FAILED]
+  const nodes = ['One', 'Two', 'Three', 'Four'].map((text, i) => ({ options: { id: `n${i}`, text, xPos: i * 300, yPos: 0, width: 200, height: 80 } }))
+  const made = await quiet(() => createPresentationFor({ userId: 'u1', preview: true, content: { options: { name: 'Bees' }, nodes } }))
+  assert.equal(made.automatic, true, 'Slatebox\'s own plan, not the agent\'s')
+  assert.equal(plans(), 0)
+  answers = [{ json: { sections: [{ heading: 'Why bees', points: ['They pollinate'] }, { heading: 'How to help', points: ['Plant flowers'] }] } }]
+  assert.match(await planDeckPointsFor({ userId: 'u1', topic: 'Bees' }), /Why bees/)
+  assert.equal(plans(), 1, 'points that were made are counted')
+})

@@ -379,7 +379,7 @@ test('a For you build is metered under personal.build; every other board draft s
   const workshops = read('web/app/server/methods/workshops.js')
   const forYou = workshops.slice(workshops.indexOf('export function draftForYou'))
   assert.match(forYou, /^export function draftForYou\(\{ userId, brief, format, personal \}\) \{\n\s*return runAIAction\(\{ feature: 'personal\.build', userId \}/)
-  assert.match(workshops, /'workshops\.draft'\(brief, format = 'lanes', currentDraft\) \{\n\s*return runAIAction\(\{ feature: 'workshop' \}/)
+  assert.match(workshops, /'workshops\.draft'\(brief, format = 'lanes', currentDraft\) \{\n\s*return runAIAction\(\{ feature: 'workshop', allOrNothing: true \}/)
   assert.equal((workshops.match(/feature: 'personal\.build'/g) || []).length, 1, 'only draftForYou uses it')
   // the build keeps the draft's gates: the surface switch, the one-draft-a-minute lock and the quality gate
   const draft = workshops.slice(workshops.indexOf('async function draftWorkshop'), workshops.indexOf('export function draftForYou'))

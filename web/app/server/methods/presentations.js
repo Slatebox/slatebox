@@ -860,16 +860,24 @@ export async function planDeckPointsFor({ userId, topic, brief = '' }) {
   const chosen = await resolveRequestConnection({ feature: 'presentation', request: { tools: true }, userId: user._id }).catch(() => null)
   const estimateMicros = pointsEstimateMicros(system.length + asked.length,
     planModels({ chosen }).map((model) => aiPrice(model, chosen?.scope === 'server' ? { provider: chosen.provider } : null)))
-  const response = await runAIAction({ feature: 'presentation', estimateMicros, userId: user._id }, () => {
+  // An answer that failed, or holds too little to draw, fails inside the counted request, so its plan is given back
+  // (holds.mjs releaseHold), as Present's own is (planWithAI).
+  const tooLittle = Symbol('too little')
+  return runAIAction({ feature: 'presentation', estimateMicros, userId: user._id }, async () => {
     const deadline = Date.now() + POINTS_TIME_LIMIT_MS
-    return req({
+    const response = await req({
       system, prompts, functions: pointsFunctions(), function_call: { name: 'planPoints' }, feature: 'presentation',
       userId: user._id, maxTokens: POINTS_OUTPUT_TOKENS, deadline, timeoutMs: POINTS_TIME_LIMIT_MS,
     })
+    if (!response || response.abort) throw new Meteor.Error('points-unavailable', planFailureReason(response || {}))
+    const toolUse = response?.json?.content?.find?.((part) => part.type === 'tool_use')
+    const outline = pointsOutline(toolUse?.input || response?.json)
+    if (!outline) throw tooLittle
+    return outline
+  }).catch((error) => {
+    if (error === tooLittle) return null
+    throw error
   })
-  if (!response || response.abort) throw new Meteor.Error('points-unavailable', planFailureReason(response || {}))
-  const toolUse = response?.json?.content?.find?.((part) => part.type === 'tool_use')
-  return pointsOutline(toolUse?.input || response?.json)
 }
 
 /** One metered request for a whole create_presentation from a topic: the points and Present's plan join it. */

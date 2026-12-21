@@ -138,7 +138,7 @@ test("agents: a token needs slates:write (refused before any draft), builds for 
 
 test("the Meteor wiring: the board builder's drafting for an agent, metered as a board draft; MIT core", () => {
   const workshops = app("server/methods/workshops.js");
-  assert.match(workshops, /export function draftForAgent\(\{ userId, brief, format \}\) \{[\s\S]*?runAIAction\(\{ feature: 'workshop', userId \}/);
+  assert.match(workshops, /export function draftForAgent\(\{ userId, brief, format \}\) \{[\s\S]*?runAIAction\(\{ feature: 'workshop', userId, allOrNothing: true \}/);
   assert.match(workshops, /draftWorkshop\(brief, format, undefined, \{ user, agent: true \}\)/);
   assert.match(app("server/actions/mount.js"), /deps\.componentDrafts = createAppComponentDrafts\(deps\)/);
   assert.match(app("server/library/component-draft-meteor.js"), /canBuildDrafted: \(principal\) => shared\.library\.canBuildDrafted\(principal\)/, "the allowance is checked before the drafting in the app too");
@@ -251,7 +251,7 @@ test("refine refused: without slates:write (before any model is asked), on anoth
 
 test("refine: the Meteor wiring is the board's own conversation for an agent, metered as it is; MIT core", () => {
   const workshops = app("server/methods/workshops.js");
-  assert.match(workshops, /export function chatForAgent\(\{ userId, map, input \}\) \{[\s\S]*?runAIAction\(\{ feature: map \? 'map-chat' : 'lane-chat', userId \}/);
+  assert.match(workshops, /export function chatForAgent\(\{ userId, map, input \}\) \{[\s\S]*?runAIAction\(\{ feature: map \? 'map-chat' : 'lane-chat', userId, allOrNothing: true \}/);
   assert.match(workshops, /const user = forUser \?\? await Meteor\.userAsync\(\)/);
   assert.match(app("server/library/component-draft-meteor.js"), /chat: refusing\(\(input\) => chatForAgent\(input\), WORDS\)/);
   assert.doesNotMatch(app("server/library/component-draft-meteor.js"), /enterprise/i);

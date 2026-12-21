@@ -57,7 +57,12 @@ const outgrows = (running, opts) => Number.isFinite(opts.ceilingMicros) && opts.
 
 // opts: { feature, estimateMicros?, kind? ('ai' | 'imageSearch' | 'imageGeneration'), countsAsDraft?,
 //         ceilingMicros? (a request priced whole may reach this, above its feature's ceiling), perCallMicros? (what an
-//         unanswered attempt is charged, for a request of many calls) }
+//         unanswered attempt is charged, for a request of many calls), allOrNothing? }
+// allOrNothing: fn gives its whole result or throws, with nothing shown, saved or sent to the person before it returns (a
+// board draft, a board chat's turn, an infographic's plan, its picture). Then a throw made nothing, and on the free agent
+// allowance the request's use goes back when it ends (once: holds.mjs releaseHold), whatever it spent. What it spent still
+// counts on the person's day and Cloud's. Never set it on a request that shows its work as it goes. A request that joins a
+// running one is part of that one, which decides for itself.
 export async function runAIAction(opts, fn) {
   if (!meterOn()) return fn(null)
   const running = currentAIAction()
@@ -73,6 +78,9 @@ export async function runAIAction(opts, fn) {
     const result = await storage.run(action, () => fn(action))
     ok = true
     return result
+  } catch (error) {
+    if (opts.allOrNothing === true && action.hold?.agent) action.hold.nothingMade = true
+    throw error
   } finally {
     if (action.pending.size) {
       const outcome = ok

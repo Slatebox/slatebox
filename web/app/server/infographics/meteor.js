@@ -108,7 +108,7 @@ async function makePictureWith(storePicture, principal, { prompt, width, height 
   const model = chosen?.connection ? chosen.connection.model || chosen.connection.name || 'an image model' : 'Stability'
   const feature = METER_FEATURES.hero
   try {
-    return await runAIAction({ feature, kind: 'ai', estimateMicros: actionEstimateMicros(feature), userId }, async (action) => {
+    return await runAIAction({ feature, kind: 'ai', estimateMicros: actionEstimateMicros(feature), userId, allOrNothing: true }, async (action) => {
       // the binding's image quality, else low: a hero is one picture behind a page's words (GPT Image models only)
       const made = chosen?.connection
         ? await generateImages(chosen.connection, { prompt, width, height, quality: chosen.connection.imageQuality || HERO_QUALITY }, { fetch: guardedFetch(chosen.rules) })
@@ -200,7 +200,7 @@ export function createInfographicsService({ storePicture }) {
         ? { estimateMicros: Math.max(estimate.mostMicros, actionEstimateMicros(feature) || 0), ceilingMicros: estimate.mostMicros, perCallMicros: estimate.perCallMicros }
         : { estimateMicros: actionEstimateMicros(feature) }
       try {
-        return await runAIAction({ feature, kind: 'ai', ...priced, userId: principal.userId }, async (action) => {
+        return await runAIAction({ feature, kind: 'ai', ...priced, userId: principal.userId, allOrNothing: true }, async (action) => {
           const value = await fn()
           return { value, cost: { route: action?.route || 'unmetered', micros: Math.round(action?.spentMicros || 0) } }
         })

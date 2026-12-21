@@ -384,7 +384,7 @@ export async function countAgentUse(io, hold, now) {
 /**
  * Gives back what a finished request did not spend, and its use when nothing was recorded on it and
  * either it failed or it ran on the person's own connection (hold.ownServed, req.js); or when it failed having
- * made nothing for the person (hold.nothingMade, context.mjs markNothingMade), whatever it spent.
+ * made nothing for the person (hold.nothingMade, context.mjs allOrNothing and markNothingMade), whatever it spent.
  */
 export async function releaseAgentAllowance(io, hold, { ok }, now) {
   const left = hold.leftMicros

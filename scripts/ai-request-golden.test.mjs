@@ -45,6 +45,6 @@ test('the meter features stay as they were: canvas and agent meter as workshop, 
   assert.equal(CANVAS_ASK_METER.feature, 'workshop')
   assert.match(canvas, /export function modelFor\(shareId, feature = 'canvas'(, userId = null)?\)/)
   const workshops = read('server/methods/workshops.js')
-  assert.match(workshops, /runAIAction\(\{ feature: map \? 'map-chat' : 'lane-chat' \}/)
-  assert.match(workshops, /runAIAction\(\{ feature: 'workshop' \}, \(\) => draftWorkshop/)
+  assert.match(workshops, /runAIAction\(\{ feature: map \? 'map-chat' : 'lane-chat', allOrNothing: true \}/)
+  assert.match(workshops, /runAIAction\(\{ feature: 'workshop', allOrNothing: true \}, \(\) => draftWorkshop/)
 })

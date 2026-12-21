@@ -44,7 +44,7 @@ async function guestRefused(user, feature) {
 }
 
 function workshopChatTurn(input, map) {
-  return runAIAction({ feature: map ? 'map-chat' : 'lane-chat' }, () => chatTurn(input, map))
+  return runAIAction({ feature: map ? 'map-chat' : 'lane-chat', allOrNothing: true }, () => chatTurn(input, map))
 }
 
 /**
@@ -55,7 +55,7 @@ function workshopChatTurn(input, map) {
  * so it names its person. Server only. → { reply, workshop (the proposed board) | null, override?, action? }
  */
 export function chatForAgent({ userId, map, input }) {
-  return runAIAction({ feature: map ? 'map-chat' : 'lane-chat', userId }, async () => {
+  return runAIAction({ feature: map ? 'map-chat' : 'lane-chat', userId, allOrNothing: true }, async () => {
     const user = userId ? await Meteor.users.findOneAsync({ _id: userId }) : null
     if (!user) throw new Meteor.Error('sign-in', 'Open Slatebox again to ask the agent.')
     return chatTurn(input, map, user)
@@ -300,7 +300,7 @@ export function draftForYou({ userId, brief, format, personal }) {
  */
 export function draftForAgent({ userId, brief, format }) {
   if (!['component', 'grid'].includes(format)) throw new Meteor.Error('invalid-format', 'Choose a workshop format.')
-  return runAIAction({ feature: 'workshop', userId }, async () => {
+  return runAIAction({ feature: 'workshop', userId, allOrNothing: true }, async () => {
     const user = userId ? await Meteor.users.findOneAsync({ _id: userId }) : null
     return draftWorkshop(brief, format, undefined, { user, agent: true })
   })
@@ -330,7 +330,7 @@ Meteor.methods({
   'workshops.laneChat'(input) { return workshopChatTurn(input, false) },
 
   'workshops.draft'(brief, format = 'lanes', currentDraft) {
-    return runAIAction({ feature: 'workshop' }, () => draftWorkshop.call(this, brief, format, currentDraft))
+    return runAIAction({ feature: 'workshop', allOrNothing: true }, () => draftWorkshop.call(this, brief, format, currentDraft))
   },
 
   async 'workshops.saveCanvas'(draft, requestId) {
