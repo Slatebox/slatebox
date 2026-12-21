@@ -201,3 +201,9 @@ test('emphasis marks around a sentence are not its words', () => {
   assert.equal(firstWords('_Build agents that run anywhere with the kit._'), 'Build agents that run anywhere with the kit')
   assert.equal(firstWords('Reads from_file and to_file for you'), 'Reads from_file and to_file for you')
 })
+
+test('two boxes of one name are told apart on the share picture', () => {
+  const box = (id) => ({ id, kind: 'part', role: 'library', name: 'lib', files: 3, language: 'Ruby', dir: id, frame: null, at: [{ file: 'a', line: 1 }] })
+  const card = cardOf({ boxes: [box('lib'), box('app/lib')], frames: [], way: [], lines: [] })
+  assert.deepEqual(card.boxes.map((b) => b.title.lines.join('')).sort(), ['app/lib', 'lib'])
+})

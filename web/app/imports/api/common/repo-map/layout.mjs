@@ -409,7 +409,10 @@ function shownOn(lines, ids, way) {
  * The map in six boxes, for a picture seen at the size of a thumb: the main way first, in reading order and then back
  * along the second row, and beside it the parts that matter most. → a layout like layoutOf's, and left: how many are not on it
  */
-export function cardOf(map) {
+export function cardOf(whole) {
+  // with no frames around them, two boxes of one name ("lib" and the "lib" in "app") each take the folder above
+  const same = (b) => b.kind === 'part' && b.dir?.includes('/') && b.name === b.dir.split('/').pop() && whole.boxes.some((x) => x !== b && x.name === b.name)
+  const map = { ...whole, boxes: whole.boxes.map((b) => (same(b) ? { ...b, name: b.dir.split('/').slice(-2).join('/') } : b)) }
   const g = SHAPES.card
   const of = new Map(map.boxes.map((b) => [b.id, b]))
   const way = (map.way || []).filter((id) => of.has(id)).slice(0, 6)
