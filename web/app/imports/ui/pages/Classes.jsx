@@ -555,8 +555,12 @@ export default function Classes() {
     <AppPage title={student ? 'My classes' : 'Classes'} subtitle={student ? 'The classes your teachers added you to.' : 'Each class is a project in your own team. Students see only their classes, their teachers, and classmates by first name when you turn on group work.'} actions={actions}>
       {failed && <Alert severity="error" sx={{ mb: 2 }}>{failed}</Alert>}
       {toLink && (
-        <Alert severity="info" sx={{ mb: 2 }} action={<Box sx={{ display: 'flex', gap: 1 }}><Button size="small" color="inherit" onClick={() => setToLink('')}>Not now</Button><Button size="small" variant="contained" onClick={linkSchool}>Link my school</Button></Box>}>
+        <Alert severity="info" sx={{ mb: 2 }} data-link-school="">
           {LINK_QUESTION}
+          <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mt: 1.5 }}>
+            <Button size="small" variant="contained" onClick={linkSchool}>Link my school</Button>
+            <Button size="small" variant="outlined" onClick={() => setToLink('')}>Not now</Button>
+          </Box>
         </Alert>
       )}
       {linked?.ok && <Alert severity="success" sx={{ mb: 2 }} onClose={() => setLinked(null)}>Your school is linked. Next time, sign in from your school portal.</Alert>}
