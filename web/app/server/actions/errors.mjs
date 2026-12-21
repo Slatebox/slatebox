@@ -61,3 +61,18 @@ export function errorBody(error) {
   if (error.retryAfter !== undefined) body.retryAfter = error.retryAfter
   return { error: body }
 }
+
+/**
+ * What a request itself got wrong before its route ran, as Express and its body parser report it (an error with a
+ * 4xx status): { status, code, message }, or null for anything else. An id in the address that is not valid
+ * percent-encoded text, a body too large or not JSON, a charset or encoding this server does not read.
+ */
+export function requestFault(error) {
+  if (error?.type === 'entity.too.large') return { status: 413, code: 'payload_too_large', message: 'The request body is too large.' }
+  if (error?.type === 'entity.parse.failed') return { status: 400, code: 'invalid_json', message: 'The request body is not valid JSON.' }
+  const status = error?.status
+  if (!Number.isInteger(status) || status < 400 || status > 499) return null
+  if (error instanceof URIError) return { status: 400, code: 'invalid_request', message: 'The address is not valid.' }
+  if (status === 415) return { status, code: 'invalid_request', message: 'Send the request body as UTF-8 JSON.' }
+  return typeof error.type === 'string' ? { status, code: 'invalid_request', message: 'The request could not be read.' } : null
+}

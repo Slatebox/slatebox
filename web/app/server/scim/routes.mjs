@@ -11,6 +11,7 @@ import {
   SCHEMA, SCIM_CONTENT_TYPE, ScimError, resourceTypes, schemas, scimError, serviceProviderConfig,
 } from './protocol.mjs'
 import { SCIM_RATE_PER_MINUTE } from './tokens.mjs'
+import { requestFault } from '../actions/errors.mjs'
 
 export const SCIM_BASE = '/scim/v2'
 // Express matches paths without regard to case, so the app's JSON parser skips /SCIM/V2 too.
@@ -106,6 +107,8 @@ export function mountScim(app, { express, authenticate, service, limiter = null,
     if (error instanceof ScimError) return send(res, error.status, scimError(error.status, error.message, error.scimType))
     if (error?.type === 'entity.parse.failed') return send(res, 400, scimError(400, 'The body is not JSON.', 'invalidSyntax'))
     if (error?.type === 'entity.too.large') return send(res, 413, scimError(413, 'The body is too large.'))
+    const fault = requestFault(error)
+    if (fault) return send(res, fault.status, scimError(fault.status, fault.message))
     try { log('scim: request failed', error) } catch { /* the answer below still goes out */ }
     return send(res, 500, scimError(500, 'The request could not be completed.'))
   })

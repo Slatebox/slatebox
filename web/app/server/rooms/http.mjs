@@ -25,6 +25,7 @@ import { ROOMS_OFF, roomsHere } from '../../imports/api/common/rooms/flag.mjs'
 import { ipBucket } from '../../imports/api/common/rooms/limits.mjs'
 import { RoomError, ROOM_ID, phoneSettings } from './core.mjs'
 import { requestAddress } from '../metering/client-address.mjs'
+import { requestFault } from '../actions/errors.mjs'
 
 export const ROOMS_HTTP_TIMING = Object.freeze({
   heartbeatMs: 15_000,
@@ -62,6 +63,8 @@ function sendError(res, error, onError) {
   }
   if (error?.type === 'entity.too.large') return res.status(413).json({ error: 'too_large', message: 'That is too long.' })
   if (error?.type === 'entity.parse.failed') return res.status(400).json({ error: 'invalid_request', message: 'Send JSON.' })
+  const fault = requestFault(error)
+  if (fault) return res.status(fault.status).json({ error: 'invalid_request', message: fault.message })
   onError(error)
   res.status(500).json({ error: 'failed', message: 'That did not work. Try again.' })
 }

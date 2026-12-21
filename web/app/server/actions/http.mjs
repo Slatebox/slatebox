@@ -1,7 +1,7 @@
 // Mounts every action that declares an HTTP route under /api/v1, plus the generated OpenAPI
 // document. Each request is turned into (principal, input, key) and handed to registry.run.
 import { requestAddress, requestBucket } from '../metering/client-address.mjs'
-import { ActionError, errorBody, problem } from './errors.mjs'
+import { ActionError, errorBody, problem, requestFault } from './errors.mjs'
 import { pathParams } from './registry.mjs'
 import { buildOpenApi } from './openapi.mjs'
 import { buildServedClient } from './client-render.mjs'
@@ -192,14 +192,11 @@ export function mountHttp(app, registry, { express, authenticate, forwardedCount
     res.setHeader('Cache-Control', 'no-store')
     sendError(res, problem(404, 'unknown_route', 'There is no such API route. See /api/v1/openapi.json.'))
   })
-  // Body parsing failures arrive here, in the same error shape as everything else.
+  // An address or a body that cannot be read arrives here, answered in the same error shape as everything else.
   router.use((error, _req, res, _next) => {
     res.setHeader('Cache-Control', 'no-store')
-    if (error?.type === 'entity.too.large')
-      return sendError(res, problem(413, 'payload_too_large', 'The request body is too large.'))
-    if (error?.type === 'entity.parse.failed')
-      return sendError(res, problem(400, 'invalid_json', 'The request body is not valid JSON.'))
-    return sendError(res, error)
+    const fault = requestFault(error)
+    return sendError(res, fault ? problem(fault.status, fault.code, fault.message) : error)
   })
   app.use(API_BASE, router)
   return router
