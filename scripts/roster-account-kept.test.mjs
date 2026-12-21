@@ -156,7 +156,7 @@ test('the student mark is set in one place: on an account the roster makes for a
   const service = readFileSync(new URL('../web/app/server/roster/service.mjs', import.meta.url), 'utf8')
   assert.equal(service.match(/student: true, ageBand/g).length, 1)
   assert.match(service, /classroom: identity\.role === 'student' \? \{ student: true, ageBand/)
-  assert.doesNotMatch(service, /'classroom\.student': true|\$set: \{ classroom:/)
+  assert.doesNotMatch(service, /\$set: \{[^}]*(?:'classroom\.student'|classroom:)/)
 })
 
 test('the removal itself runs no step for an account that is not a student\'s, one that is gone, or no id', async () => {

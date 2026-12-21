@@ -244,7 +244,7 @@ test('guesses sent all at once are held to the same number: the limit does not w
   const { lookup, login } = { lookup: /joinLimiter\.typed\(addressOf\(this\), \(\) => rosters\.lookupCode/, login: /ask\.secret \? \{ value: await claim\(\) \} : await joinLimiter\.typed\(address, claim/ }
   const roster = readFileSync(new URL('../web/app/server/roster/meteor.js', import.meta.url), 'utf8')
   assert.match(roster, lookup)
-  assert.match(roster, login)
+  assert.match(readFileSync(new URL('../web/app/server/roster/class-login.mjs', import.meta.url), 'utf8'), login)
 })
 
 test('class codes: ten classes type theirs in one minute, some wrong; guessing is as slow as it was', () => {

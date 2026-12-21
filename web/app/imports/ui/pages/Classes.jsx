@@ -25,7 +25,7 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import AppPage from '../common/AppPage'
 import { qrSvg } from '../../api/common/qr-svg.mjs'
-import { LINK_KEY, classLine, copyTargets, itNote, rosterStudentLine } from '../classes/school-signin.mjs'
+import { LINK_KEY, LINK_QUESTION, classLine, copyTargets, itNote, ownAccountNote, rosterStudentLine } from '../classes/school-signin.mjs'
 import { secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
 const ATTEST = 'My school has authorized using Slatebox for my class.'
@@ -267,6 +267,7 @@ function ClassCard({ cls, classes = [], onChanged }) {
   const [copied, setCopied] = useState(null)
   const [detail, setDetail] = useState(null)
   const [shown, setShown] = useState(null)
+  const [note, setNote] = useState('')
   const [problem, setProblem] = useState('')
   const load = useCallback(async () => {
     try {
@@ -285,6 +286,11 @@ function ClassCard({ cls, classes = [], onChanged }) {
     } catch (error) {
       setProblem(reasonOf(error, 'That did not work.'))
     }
+  }
+  const print = async () => {
+    const out = await Meteor.callAsync('classes.cards', { classId: cls.classId })
+    setNote(ownAccountNote(out.skipped))
+    if (out.cards.length || !out.skipped?.length) printCards(out)
   }
   const teacher = cls.role !== 'student'
   const targets = copyTargets(classes, cls)
@@ -306,7 +312,7 @@ function ClassCard({ cls, classes = [], onChanged }) {
       {open && detail && (
         <Box sx={{ mt: 1.5 }}>
           <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 1 }}>
-            <Button size="small" variant="outlined" onClick={() => run(async () => printCards(await Meteor.callAsync('classes.cards', { classId: cls.classId })))}>Print sign-in cards</Button>
+            <Button size="small" variant="outlined" onClick={() => run(print)}>Print sign-in cards</Button>
             <Button size="small" variant="outlined" onClick={() => run(async () => setShown(await Meteor.callAsync('classes.rotateCode', { classId: cls.classId })))}>{detail.hasCode ? 'New class code' : 'Make a class code'}</Button>
             <FormControlLabel control={<Switch size="small" checked={detail.groupWork} onChange={(e) => run(() => Meteor.callAsync('classes.setGroupWork', { classId: cls.classId, on: e.target.checked }))} />} label="Group work (classmates see each other's first name)" />
           </Box>
@@ -322,11 +328,12 @@ function ClassCard({ cls, classes = [], onChanged }) {
               </Box>
             </Alert>
           )}
+          {note && <Alert severity="info" sx={{ mb: 1 }} onClose={() => setNote('')}>{note}</Alert>}
           {detail.students.map((s) => (
             <Box key={s.studentId} sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 0.5, borderTop: '1px solid', borderColor: 'divider' }}>
               <Typography variant="body2" sx={{ flex: 1 }}>{s.name}</Typography>
-              <Typography variant="caption" color="text.secondary">{s.joined ? 'Joined' : 'Not joined yet'}</Typography>
-              <Button size="small" onClick={() => run(async () => printCards(await Meteor.callAsync('classes.cards', { classId: cls.classId, studentId: s.studentId })))}>Card</Button>
+              <Typography variant="caption" color="text.secondary">{s.ownAccount ? 'Has their own account' : s.joined ? 'Joined' : 'Not joined yet'}</Typography>
+              {!s.ownAccount && <Button size="small" onClick={() => run(async () => printCards(await Meteor.callAsync('classes.cards', { classId: cls.classId, studentId: s.studentId })))}>Card</Button>}
               {detail.source === 'manual' && <Button size="small" color="error" onClick={() => run(() => Meteor.callAsync('classes.removeStudent', { classId: cls.classId, studentId: s.studentId }))}>Remove</Button>}
             </Box>
           ))}
@@ -506,6 +513,7 @@ export default function Classes() {
   const [made, setMade] = useState(null)
   const [copied, setCopied] = useState(false)
   const [linked, setLinked] = useState(null) // { ok } or { problem }: linking a school after a school sign-in
+  const [toLink, setToLink] = useState('') // the hand-off waiting for the person's yes
   const load = useCallback(async () => {
     try {
       setData(await Meteor.callAsync('classes.list', {}))
@@ -520,14 +528,19 @@ export default function Classes() {
     }
   }, [])
   useEffect(() => {
-    // a Clever or ClassLink sign-in whose school address already had this account: link the school now
+    // a Clever or ClassLink sign-in whose school address already had this account: asked first, then linked
     const link = window.sessionStorage.getItem(LINK_KEY)
     window.sessionStorage.removeItem(LINK_KEY)
-    if (!link) { load(); return }
+    if (link) setToLink(link)
+    load()
+  }, [load])
+  const linkSchool = () => {
+    const link = toLink
+    setToLink('')
     Meteor.callAsync('classes.linkSchool', link)
       .then(() => setLinked({ ok: true }), (error) => setLinked({ problem: reasonOf(error, 'Your school could not be linked. Open Slatebox from your school portal again.') }))
       .finally(load)
-  }, [load])
+  }
 
   const student = data?.student === true
   const teaching = (data?.classes || []).filter((c) => c.role !== 'student')
@@ -541,6 +554,11 @@ export default function Classes() {
   return (
     <AppPage title={student ? 'My classes' : 'Classes'} subtitle={student ? 'The classes your teachers added you to.' : 'Each class is a project in your own team. Students see only their classes, their teachers, and classmates by first name when you turn on group work.'} actions={actions}>
       {failed && <Alert severity="error" sx={{ mb: 2 }}>{failed}</Alert>}
+      {toLink && (
+        <Alert severity="info" sx={{ mb: 2 }} action={<Box sx={{ display: 'flex', gap: 1 }}><Button size="small" color="inherit" onClick={() => setToLink('')}>Not now</Button><Button size="small" variant="contained" onClick={linkSchool}>Link my school</Button></Box>}>
+          {LINK_QUESTION}
+        </Alert>
+      )}
       {linked?.ok && <Alert severity="success" sx={{ mb: 2 }} onClose={() => setLinked(null)}>Your school is linked. Next time, sign in from your school portal.</Alert>}
       {linked?.problem && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setLinked(null)}>{linked.problem}</Alert>}
       {!data && !failed && <CircularProgress size={24} />}

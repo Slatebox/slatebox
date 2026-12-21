@@ -48,6 +48,7 @@ import { createOneRosterClient } from './oneroster-client.mjs'
 import { createCleverClient } from './clever.mjs'
 import { createClassLinkProxy } from './classlink.mjs'
 import { PHOTO_FEATURE, photoDraft, photoProblem, photoRequest } from './photo.mjs'
+import { createClassLogin } from './class-login.mjs'
 import { createJoinLimiter } from './class-codes.mjs'
 import { addressBucket } from '../metering/client-address.mjs'
 import { createSchoolSignIn, SCHOOL_PROVIDERS, schoolProviders } from './school-signin.mjs'
@@ -207,27 +208,12 @@ Meteor.methods({
 
 const tickets = createTicketStore({ storage: mongoTicketStorage(collection('rosterTickets')) })
 
-Accounts.registerLoginHandler('slateboxClass', async function classLogin(options) {
+const classLogin = createClassLogin({ rosters, joinLimiter, tickets, findAccount: (userId, fields) => Meteor.users.findOneAsync(userId, { fields }) })
+Accounts.registerLoginHandler('slateboxClass', async function slateboxClass(options) {
   const ask = options?.slateboxClass
   if (!ask || typeof ask !== 'object') return undefined
-  const address = addressOf(this)
-  try {
-    let userId
-    if (ask.kind === 'card') userId = (await rosters.signInWithCard({ cardId: ask.cardId, secret: ask.secret })).userId
-    else if (ask.kind === 'name') {
-      const claim = () => rosters.claimSeat({ code: ask.code, secret: ask.secret || null, studentId: ask.studentId })
-      // a typed code that matched nothing is a wrong one; a link's or card's 192-bit secret is not guessed, and "already joined" is no guess
-      const out = ask.secret ? { value: await claim() } : await joinLimiter.typed(address, claim, (error) => error?.code === 'not_found')
-      if (out.refused) return { error: new Meteor.Error(429, 'Too many tries. Wait a minute.') }
-      userId = out.value.userId
-    } else if (ask.kind === 'ticket') {
-      userId = (await tickets.take(ask.ticket, ask.verifier))?.userId
-      if (!userId) return { error: new Meteor.Error(403, 'The sign-in expired or was started in another browser. Open Slatebox from your school portal again.') }
-    } else return undefined
-    return { userId }
-  } catch (error) {
-    return { error: new Meteor.Error(403, error.message || 'That did not work. Ask your teacher.') }
-  }
+  const out = await classLogin(ask, addressOf(this))
+  return out?.refused ? { error: new Meteor.Error(out.refused.code, out.refused.message) } : out
 })
 
 // an archived student (left the class, a disconnected district) signs in no way at all

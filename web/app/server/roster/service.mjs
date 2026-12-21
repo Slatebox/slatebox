@@ -26,6 +26,7 @@ import { RosterError, RETENTION_DAYS, DAY_MS, ROSTER_LIMITS, SOURCES, SOURCE_LAB
 import { mapRoster } from './mapper.mjs'
 import { reconcile } from './reconcile.mjs'
 import { rolloverDue, sweepDue } from './retention.mjs'
+import { CLASS_ACCOUNT_FIELDS, OWN_ACCOUNT_CARD, OWN_ACCOUNT_SIGN_IN, classAccount } from './class-account.mjs'
 import { classLink, cardLink, hashOf, newClassCode, newSecret, normalizeCode, sameHash, showCode, validSecret } from './class-codes.mjs'
 import { treatedAsUnder13 } from './age-band.mjs'
 import { peopleFromText, cleanPeople } from './photo.mjs'
@@ -182,11 +183,11 @@ export function createRosterService({ stores, io }) {
     return false
   }
 
-  /** Turns the account's membership of the teacher's team off (it keeps its place for a restore). */
-  async function leaveTeam(userId, orgId) {
+  /** Turns the account's membership of the teacher's team off (it keeps its place for a restore). rosterOnly: only one the roster gave. */
+  async function leaveTeam(userId, orgId, { rosterOnly = false } = {}) {
     const user = await users.findOne({ _id: userId }, { projection: { orgId: 1, isOrgOwner: 1, teams: 1 } })
     const membership = user && membershipsOf(user).find((m) => m.orgId === orgId)
-    if (!membership || membership.owner || membership.disabled) return
+    if (!membership || membership.owner || membership.disabled || (rosterOnly && membership.via !== 'roster')) return
     const update = membershipDisabledUpdate(user, orgId, true)
     if (update) await users.updateOne(update.selector, update.modifier)
     await io.membersChanged?.(orgId)
@@ -228,6 +229,25 @@ export function createRosterService({ stores, io }) {
    */
   const ownAccount = (row, user) => Boolean(user) && !(row.createdByRoster && isStudentAccount(user))
   const keepsAccount = async (row) => Boolean(row.userId) && ownAccount(row, await users.findOne({ _id: row.userId }, { projection: { classroom: 1 } }))
+  /** The _ids of the rows whose account is the person's own. */
+  async function ownRows(rows) {
+    const ids = rows.map((row) => row.userId).filter(Boolean)
+    const accounts = new Map((ids.length ? await users.find({ _id: { $in: ids } }, { projection: { classroom: 1 } }).toArray() : []).map((user) => [user._id, user]))
+    return new Set(rows.filter((row) => ownAccount(row, accounts.get(row.userId))).map((row) => row._id))
+  }
+
+  /** The account a card or a class code signs in to: made now when the student has none, and only ever a student account a roster made. */
+  async function classAccountOf(connection, identity) {
+    const userId = await accountOf(connection, identity)
+    if (!classAccount(await users.findOne({ _id: userId }, { projection: CLASS_ACCOUNT_FIELDS }))) refuse(409, 'own_account', OWN_ACCOUNT_SIGN_IN)
+    return userId
+  }
+
+  /** What the roster keeps on a student's account (name, age band, switches, whether they left): never written on a person's own account. → whether it was written */
+  async function updateStudentAccount(row, modifier) {
+    if (!row?.userId) return false
+    return (await users.updateOne({ _id: row.userId, createdByRoster: true, 'classroom.student': true }, modifier)).matchedCount > 0
+  }
 
   async function identityRows(connectionId) {
     return identities.find({ connectionId }).toArray()
@@ -249,21 +269,20 @@ export function createRosterService({ stores, io }) {
       await identities.updateOne({ connectionId: connection._id, externalId }, { $set: set })
       const row = await identities.findOne({ connectionId: connection._id, externalId })
       if (row?.userId && row.role === 'student' && (set.first !== undefined || set.last !== undefined || set.ageBand !== undefined)) {
-        await users.updateOne({ _id: row.userId }, { $set: { 'profile.firstName': row.first, 'profile.lastName': row.last, 'classroom.ageBand': row.ageBand } })
+        await updateStudentAccount(row, { $set: { 'profile.firstName': row.first, 'profile.lastName': row.last, 'classroom.ageBand': row.ageBand } })
       }
     }
     for (const externalId of plan.people.restore) {
       await identities.updateOne({ connectionId: connection._id, externalId }, { $unset: { archivedAt: '' } })
       const row = await identities.findOne({ connectionId: connection._id, externalId })
-      if (row?.userId) await users.updateOne({ _id: row.userId }, { $unset: { 'classroom.archivedAt': '' } })
+      await updateStudentAccount(row, { $unset: { 'classroom.archivedAt': '' } })
     }
     for (const externalId of plan.people.archive) {
       await identities.updateOne({ connectionId: connection._id, externalId }, { $set: { archivedAt: runAt } })
       const row = await identities.findOne({ connectionId: connection._id, externalId })
       if (row?.userId && row.role === 'student') {
         // leavers lose access at once; their work is kept 30 days
-        await users.updateOne({ _id: row.userId }, { $set: { 'classroom.archivedAt': runAt } })
-        await io.endSessions?.(row.userId)
+        if (await updateStudentAccount(row, { $set: { 'classroom.archivedAt': runAt } })) await io.endSessions?.(row.userId)
       }
     }
     // admins oversee the connection once they have an account here
@@ -309,11 +328,33 @@ export function createRosterService({ stores, io }) {
   async function seatPeople(connection, row, { students = { add: [], remove: [] }, coteachers = { add: [], remove: [] } }) {
     if (!row.projectId) return
     const people = await userIdsOf(connection, [...students.add, ...students.remove, ...coteachers.add, ...coteachers.remove])
+    // out before in: someone who changes sides in one sync ends with what their new place gives
+    for (const externalId of [...students.remove, ...coteachers.remove]) {
+      const identity = people.get(externalId)
+      if (!identity?.userId) continue
+      const own = students.remove.includes(externalId) && (await keepsAccount(identity))
+      if (own) {
+        // their own account: what the roster gave goes, their slates and any share made by hand stay as they are
+        await projectAccess.deleteOne({ _id: accessId(identity.userId, row.projectId), grantedBy: 'roster' })
+      } else {
+        await ungrant(row.projectId, identity.userId)
+        if (students.remove.includes(externalId)) await moveCopiesAside(row, identity.userId)
+      }
+      // out of the team once they are in none of its classes
+      const still = await classes.countDocuments({ orgId: row.orgId, archivedAt: null, $or: [{ studentIds: externalId }, { coTeacherIds: externalId }], _id: { $ne: row._id } })
+      if (!still) await leaveTeam(identity.userId, row.orgId, { rosterOnly: own })
+    }
     for (const externalId of students.add) {
       const identity = people.get(externalId)
       if (!identity || identity.archivedAt || identity.tombstone) continue
       const userId = await accountOf(connection, identity)
       if (!userId) continue
+      if (identity.userId && (await keepsAccount(identity))) {
+        // a person with their own account opens the class as anyone it is shared with does, and is no student member of the
+        // teacher's team; the class's own teacher, or someone it is already shared with, keeps what they have
+        if (userId !== row.teacherUserId && !(await projectAccess.findOne({ _id: accessId(userId, row.projectId) }))) await grant(row.projectId, userId, 'viewer')
+        continue
+      }
       if (!(await joinTeam(userId, row.orgId, 'student'))) continue
       await grant(row.projectId, userId, 'viewer', { learner: true })
     }
@@ -324,15 +365,6 @@ export function createRosterService({ stores, io }) {
       if (!userId || userId === row.teacherUserId) continue
       if (!(await joinTeam(userId, row.orgId, 'coteacher'))) continue
       await grant(row.projectId, userId, 'editor')
-    }
-    for (const externalId of [...students.remove, ...coteachers.remove]) {
-      const identity = people.get(externalId)
-      if (!identity?.userId) continue
-      await ungrant(row.projectId, identity.userId)
-      if (students.remove.includes(externalId)) await moveCopiesAside(row, identity.userId)
-      // out of the team once they are in none of its classes
-      const still = await classes.countDocuments({ orgId: row.orgId, archivedAt: null, $or: [{ studentIds: externalId }, { coTeacherIds: externalId }], _id: { $ne: row._id } })
-      if (!still) await leaveTeam(identity.userId, row.orgId)
     }
   }
 
@@ -586,8 +618,7 @@ export function createRosterService({ stores, io }) {
     await connections.updateOne({ _id: connection._id }, { $set: { status: 'disconnected', disconnectedAt: when }, $unset: { secret: '' } })
     for (const row of await identityRows(connection._id)) {
       if (row.role === 'student' && row.userId) {
-        await users.updateOne({ _id: row.userId }, { $set: { 'classroom.archivedAt': when } })
-        await io.endSessions?.(row.userId)
+        if (await updateStudentAccount(row, { $set: { 'classroom.archivedAt': when } })) await io.endSessions?.(row.userId)
       }
     }
     for (const row of await classes.find({ connectionId: connection._id, archivedAt: null }).toArray()) {
@@ -621,7 +652,7 @@ export function createRosterService({ stores, io }) {
       ...(studentSignIn !== undefined && { 'classroom.signIn': set['policy.studentSignIn'] }),
     }
     if (Object.keys(follow).length) {
-      for (const row of await identityRows(connection._id)) if (row.role === 'student' && row.userId) await users.updateOne({ _id: row.userId }, { $set: follow })
+      for (const row of await identityRows(connection._id)) if (row.role === 'student' && row.userId) await updateStudentAccount(row, { $set: follow })
     }
     await record({ action: 'roster.policyChanged', actor: { kind: 'person', userId: principal.userId }, target: { type: 'connection', id: connection._id, name: connection.name }, details: { scope: 'classroom' } })
     return connectionView((await connections.findOne({ _id: connection._id })), null)
@@ -650,10 +681,9 @@ export function createRosterService({ stores, io }) {
     const named = (await identities.find({ connectionId: connection._id, role: 'student', tombstone: { $ne: true } }).toArray())
       .map((row) => ({ row, name: studentName(row) }))
       .filter(({ name }) => name.toLowerCase().includes(wanted))
-    const ids = named.map(({ row }) => row.userId).filter(Boolean)
-    const accounts = new Map((ids.length ? await users.find({ _id: { $in: ids } }, { projection: { classroom: 1 } }).toArray() : []).map((user) => [user._id, user]))
+    const own = await ownRows(named.map(({ row }) => row))
     const found = named
-      .filter(({ row }) => !ownAccount(row, accounts.get(row.userId)))
+      .filter(({ row }) => !own.has(row._id))
       .sort((a, b) => a.name.localeCompare(b.name) || String(a.row.externalId).localeCompare(String(b.row.externalId)))
     const shown = found.slice(0, STUDENTS_SHOWN)
     const list = shown.length ? await classes.find({ connectionId: connection._id, studentIds: { $in: shown.map(({ row }) => row.externalId) } }).toArray() : []
@@ -778,6 +808,7 @@ export function createRosterService({ stores, io }) {
     const row = await classes.findOne({ _id: classId })
     const connection = await connections.findOne({ _id: row.connectionId })
     const people = connection ? await userIdsOf(connection, row.studentIds || []) : new Map()
+    const own = await ownRows([...people.values()])
     return {
       classId: row._id,
       projectId: row.projectId,
@@ -794,7 +825,8 @@ export function createRosterService({ stores, io }) {
       teacher: row.teacherUserId === viewerId,
       hasCode: Boolean(row.codeHash),
       students: (row.studentIds || []).map((id) => people.get(id)).filter((p) => p && !p.tombstone).map((p) => ({
-        studentId: p.externalId, name: studentName(p), joined: Boolean(p.userId && p.claimedAt), hasCard: Boolean(p.cardHash), archived: Boolean(p.archivedAt),
+        studentId: p.externalId, name: studentName(p), joined: Boolean(p.userId && p.claimedAt), hasCard: Boolean(p.cardHash) && !own.has(p._id), archived: Boolean(p.archivedAt),
+        ...(own.has(p._id) && { ownAccount: true }),
       })),
       studentCount: (row.studentIds || []).length,
     }
@@ -835,7 +867,8 @@ export function createRosterService({ stores, io }) {
 
   /**
    * Sign-in cards for a class's students: each gets a new secret (old cards stop working), shown
-   * once for printing. studentId: only that student's card.
+   * once for printing. studentId: only that student's card. A person listed as a student who has their own account
+   * gets none (skipped names them, and asking for theirs alone is refused): they sign in themselves.
    */
   async function cards(principal, classId, { studentId = null } = {}) {
     const row = await classOf(principal, classId)
@@ -843,16 +876,23 @@ export function createRosterService({ stores, io }) {
     const ids = studentId ? (row.studentIds || []).filter((id) => id === studentId) : row.studentIds || []
     if (studentId && !ids.length) refuse(404, 'not_found', 'There is no such student in this class.')
     const people = await userIdsOf(connection, ids)
+    const own = await ownRows([...people.values()])
+    if (studentId && own.has(people.get(studentId)?._id)) refuse(409, 'own_account', OWN_ACCOUNT_CARD)
     const out = []
+    const skipped = []
     for (const id of ids) {
       const identity = people.get(id)
       if (!identity || identity.archivedAt || identity.tombstone) continue
+      if (own.has(identity._id)) {
+        skipped.push({ studentId: id, name: studentName(identity) })
+        continue
+      }
       const secret = newSecret()
       await identities.updateOne({ _id: identity._id }, { $set: { cardHash: hashOf(io.codeKey, 'card', `${identity._id}:${secret}`), cardAt: at() } })
       out.push({ studentId: id, name: studentName(identity), link: cardLink(io.origin(), identity._id, secret) })
     }
     await record({ action: 'class.cardsPrinted', orgId: row.orgId, actor: { kind: 'person', userId: principal.userId }, target: { type: 'project', id: row.projectId, name: row.name }, details: { count: out.length } })
-    return { className: row.name, cards: out }
+    return { className: row.name, cards: out, ...(skipped.length && { skipped }) }
   }
 
   /** Adds reviewed names to a class the teacher made. A class from a past term is a read-only archive: no one joins it. */
@@ -886,8 +926,7 @@ export function createRosterService({ stores, io }) {
     await identities.updateOne({ connectionId: connection._id, externalId: studentId }, { $set: { archivedAt: at() }, $unset: { cardHash: '' } })
     const identity = await identities.findOne({ connectionId: connection._id, externalId: studentId })
     if (identity?.userId) {
-      await users.updateOne({ _id: identity.userId }, { $set: { 'classroom.archivedAt': at() } })
-      await io.endSessions?.(identity.userId)
+      if (await updateStudentAccount(identity, { $set: { 'classroom.archivedAt': at() } })) await io.endSessions?.(identity.userId)
     }
     await record({ action: 'class.studentRemoved', orgId: row.orgId, actor: { kind: 'person', userId: principal.userId }, target: { type: 'project', id: row.projectId, name: row.name }, details: { count: 1 } })
     return classView(row._id, principal.userId)
@@ -978,7 +1017,8 @@ export function createRosterService({ stores, io }) {
     const connection = await connections.findOne({ _id: row.connectionId })
     if (treatedAsUnder13(row.ageBand)) return { className: row.name, card: true, names: [] }
     const people = await userIdsOf(connection, row.studentIds || [])
-    const names = [...people.values()].filter((p) => !p.claimedAt && !p.archivedAt && !p.tombstone).map((p) => ({ studentId: p.externalId, name: studentName(p) }))
+    const own = await ownRows([...people.values()])
+    const names = [...people.values()].filter((p) => p.role === 'student' && !own.has(p._id) && !p.claimedAt && !p.archivedAt && !p.tombstone).map((p) => ({ studentId: p.externalId, name: studentName(p) }))
     return { className: row.name, card: false, names }
   }
 
@@ -998,11 +1038,12 @@ export function createRosterService({ stores, io }) {
     if (!(row.studentIds || []).includes(studentId)) refuse(404, 'not_found', 'Pick your name from the list.')
     const connection = await connections.findOne({ _id: row.connectionId })
     const identity = await identities.findOne({ connectionId: connection._id, externalId: studentId })
-    if (!identity || identity.archivedAt || identity.tombstone) refuse(404, 'not_found', 'Pick your name from the list.')
+    if (!identity || identity.role !== 'student' || identity.archivedAt || identity.tombstone) refuse(404, 'not_found', 'Pick your name from the list.')
+    if (await keepsAccount(identity)) refuse(409, 'own_account', OWN_ACCOUNT_SIGN_IN)
     if (identity.claimedAt) refuse(409, 'taken', 'Someone already joined with that name. Ask your teacher.')
     const claimed = await identities.updateOne({ _id: identity._id, claimedAt: null }, { $set: { claimedAt: at() } })
     if (!claimed.matchedCount) refuse(409, 'taken', 'Someone already joined with that name. Ask your teacher.')
-    const userId = await accountOf(connection, { ...identity, role: 'student' })
+    const userId = await classAccountOf(connection, identity)
     await joinTeam(userId, row.orgId, 'student')
     if (row.projectId) await grant(row.projectId, userId, 'viewer', { learner: true })
     await record({ action: 'class.joined', orgId: row.orgId, actor: { kind: 'system' }, target: { type: 'project', id: row.projectId, name: row.name }, details: { method: 'code' } })
@@ -1017,7 +1058,8 @@ export function createRosterService({ stores, io }) {
       refuse(404, 'not_found', 'That sign-in card does not work. Ask your teacher for a new one.')
     const connection = await connections.findOne({ _id: identity.connectionId })
     if (!connection || connection.status === 'disconnected') refuse(404, 'not_found', 'That sign-in card does not work. Ask your teacher for a new one.')
-    const userId = await accountOf(connection, identity)
+    // the account is asked each time, so a card printed before is refused as soon as the account is not a student's
+    const userId = await classAccountOf(connection, identity)
     if (!identity.claimedAt) await identities.updateOne({ _id: identity._id }, { $set: { claimedAt: at() } })
     return { userId }
   }
@@ -1136,55 +1178,65 @@ export function createRosterService({ stores, io }) {
   async function sweep() {
     const out = { rolledOver: 0, deletedAccounts: 0, deletedClasses: 0, unlinked: 0, finished: 0, failed: 0 }
     for (const connection of await connections.find({}).toArray()) {
-      const rows = await classes.find({ connectionId: connection._id }).toArray()
-      for (const externalId of rolloverDue(rows, now())) {
-        const row = rows.find((r) => r.externalId === externalId)
-        await classes.updateOne({ _id: row._id }, { $set: { readOnly: true } })
-        if (row.projectId) {
-          await projects.updateOne({ _id: row.projectId }, { $set: { lastTerm: true } })
-          // last term's class: co-teachers and students may open it, no longer change it
-          await projectAccess.updateMany({ projectId: row.projectId, role: { $in: ['editor', 'manager'] } }, { $set: { role: 'commenter' } })
-        }
-        out.rolledOver += 1
-      }
-      const people = await identityRows(connection._id)
-      const due = sweepDue({ identities: people, classes: rows, connection, terms: connection.terms || [], now: now() })
-      const before = { ...out }
-      const attempt = async (what, id, step) => {
-        try {
-          await step()
-        } catch (error) {
-          out.failed += 1
-          io.log?.(`could not delete ${what} ${id}: ${error?.message || error}`)
-        }
-      }
-      for (const projectId of due.deleteClasses) {
-        await attempt('class project', projectId, async () => {
-          await io.deleteProject?.(projectId)
-          await classes.deleteMany({ projectId })
-          out.deletedClasses += 1
-        })
-      }
-      for (const row of people.filter((p) => due.deleteIdentities.includes(p.externalId))) {
-        await attempt('roster row', row._id, async () => {
-          const done = await sweepIdentity(connection._id, row._id)
-          if (done === 'deleted') out.deletedAccounts += 1
-          if (done === 'unlinked') out.unlinked += 1
-        })
-      }
-      const finished = due.finished.length > 0 && out.failed === before.failed
-      if (finished) {
-        await classes.deleteMany({ connectionId: connection._id })
-        await connections.updateOne({ _id: connection._id }, { $set: { status: 'deleted', deletedAt: at() } })
-        out.finished += 1
-      }
-      // the run's total for the connection; each student has an entry of their own (sweepIdentity)
-      const count = out.deletedAccounts - before.deletedAccounts + out.deletedClasses - before.deletedClasses
-      if (count || finished) {
-        await record({ action: 'roster.deleted', actor: { kind: 'system' }, target: { type: 'connection', id: connection._id, name: connection.name || SOURCE_LABELS[connection.source] }, details: { count, retentionDays: RETENTION_DAYS } })
+      // a roster that cannot be read today waits for tomorrow; the others go on
+      try {
+        await sweepConnection(connection, out)
+      } catch (error) {
+        out.failed += 1
+        io.log?.(`could not sweep roster ${connection._id}: ${error?.message || error}`)
       }
     }
     return out
+  }
+
+  async function sweepConnection(connection, out) {
+    const rows = await classes.find({ connectionId: connection._id }).toArray()
+    for (const externalId of rolloverDue(rows, now())) {
+      const row = rows.find((r) => r.externalId === externalId)
+      await classes.updateOne({ _id: row._id }, { $set: { readOnly: true } })
+      if (row.projectId) {
+        await projects.updateOne({ _id: row.projectId }, { $set: { lastTerm: true } })
+        // last term's class: co-teachers and students may open it, no longer change it
+        await projectAccess.updateMany({ projectId: row.projectId, role: { $in: ['editor', 'manager'] } }, { $set: { role: 'commenter' } })
+      }
+      out.rolledOver += 1
+    }
+    const people = await identityRows(connection._id)
+    const due = sweepDue({ identities: people, classes: rows, connection, terms: connection.terms || [], now: now() })
+    const before = { ...out }
+    const attempt = async (what, id, step) => {
+      try {
+        await step()
+      } catch (error) {
+        out.failed += 1
+        io.log?.(`could not delete ${what} ${id}: ${error?.message || error}`)
+      }
+    }
+    for (const projectId of due.deleteClasses) {
+      await attempt('class project', projectId, async () => {
+        await io.deleteProject?.(projectId)
+        await classes.deleteMany({ projectId })
+        out.deletedClasses += 1
+      })
+    }
+    for (const row of people.filter((p) => due.deleteIdentities.includes(p.externalId))) {
+      await attempt('roster row', row._id, async () => {
+        const done = await sweepIdentity(connection._id, row._id)
+        if (done === 'deleted') out.deletedAccounts += 1
+        if (done === 'unlinked') out.unlinked += 1
+      })
+    }
+    const finished = due.finished.length > 0 && out.failed === before.failed
+    if (finished) {
+      await classes.deleteMany({ connectionId: connection._id })
+      await connections.updateOne({ _id: connection._id }, { $set: { status: 'deleted', deletedAt: at() } })
+      out.finished += 1
+    }
+    // the run's total for the connection; each student has an entry of their own (sweepIdentity)
+    const count = out.deletedAccounts - before.deletedAccounts + out.deletedClasses - before.deletedClasses
+    if (count || finished) {
+      await record({ action: 'roster.deleted', actor: { kind: 'system' }, target: { type: 'connection', id: connection._id, name: connection.name || SOURCE_LABELS[connection.source] }, details: { count, retentionDays: RETENTION_DAYS } })
+    }
   }
 
   /** The deletion confirmation a district admin downloads after a disconnect has run its course. */

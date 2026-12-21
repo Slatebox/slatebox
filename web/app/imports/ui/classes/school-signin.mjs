@@ -4,6 +4,8 @@
 export const VERIFIER_KEY = 'slatebox.school.verifier'
 // a school sign-in whose address already has an account: the sealed hand-off Classes links once signed in
 export const LINK_KEY = 'slatebox.school.link'
+/** Asked before the school is linked: from then on the school's sign-in opens this account. */
+export const LINK_QUESTION = 'Link your school to this account? Your school portal then signs in to this account, slates and all. Link it only if you just signed in from your own school portal.'
 export const PROVIDER_NAMES = Object.freeze({ clever: 'Clever', classlink: 'ClassLink' })
 
 /** A random verifier for the tab that starts a school sign-in (its hash goes into the sign-in's state). */
@@ -68,6 +70,13 @@ export function copyTargets(classes = [], from = null) {
 /** A roster student's line under their name: "Grade 9 · Biology 1, Art". */
 export function rosterStudentLine({ grade = null, classes = [], archived = false } = {}) {
   return [grade && `Grade ${String(grade).replace(/^0(?=\d)/, '')}`, classes.join(', '), archived && 'Left the class'].filter(Boolean).join(' · ') || 'Not in a class'
+}
+
+/** Said after a print that made no card for people with their own account (classes.cards skipped), or ''. */
+export function ownAccountNote(skipped = []) {
+  if (!skipped.length) return ''
+  const names = skipped.map((s) => s.name).join(', ')
+  return skipped.length === 1 ? `No card for ${names}: they have their own Slatebox account and sign in to it themselves.` : `No cards for ${names}: they have their own Slatebox accounts and sign in to them themselves.`
 }
 
 /** A class's line under its name: "Fall 2026 · 24 students". */
