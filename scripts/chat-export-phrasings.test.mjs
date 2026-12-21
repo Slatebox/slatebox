@@ -14,8 +14,9 @@ const EXPORTS = {
     'give me a PowerPoint version of this', 'give me a PowerPoint I can edit', 'download this as a PowerPoint so I can share it with my team', 'export this to PowerPoint to send to my boss',
     'I need a PowerPoint of this board', 'save this as PowerPoint slides', 'download the slides', 'send me this as a pptx',
   ],
-  pdf: ['Turn this into a PDF I can print', 'convert this to a PDF file', 'make a PDF of this', 'I need this as a PDF', 'can I have this as a PDF?', 'save this as a PDF I can email', 'get me a PDF of this slate', 'download as PDF', 'send me a PDF'],
-  png: ['convert this to a png I can download', 'export as PNG', 'save it as a picture'],
+  pdf: ['Turn this into a PDF I can print', 'convert this to a PDF file', 'make a PDF of this', 'I need this as a PDF', 'can I have this as a PDF?', 'save this as a PDF I can email', 'get me a PDF of this slate', 'download as PDF', 'send me a PDF',
+    'save a copy as PDF', 'save a copy of this as a PDF', 'download a copy of this slate as a PDF'],
+  png: ['convert this to a png I can download', 'export as PNG', 'save it as a picture', 'save as PNG', 'save a copy as PNG', 'download an image of this', 'export this as an image', 'make a PNG of this'],
   svg: ['export this slate to SVG'],
   excalidraw: ['turn this into an Excalidraw file'],
   drawio: ['convert this to a draw.io file', 'give me the draw.io file'],
@@ -26,6 +27,9 @@ const NOTHING = [
   'put this in the PDF column', 'have this in the PowerPoint lane', 'put it in the PowerPoint box', 'change it to say PDF', 'change the board to PDF colors',
   'turn this into a PDF workflow', 'I want this as a PDF checklist', 'convert this to keynote speech', 'create a png icon of this', 'turn this into a PowerPoint about cats',
   'can I get a PowerPoint into this slate?',
+  // a picture of the slate may be one to draw: the agent answers
+  'Create an image of this', 'generate a picture of this board', 'make an image of this slate', 'make me a picture of this', 'I want a picture of this board',
+  'save a copy', 'save a copy of the PDF note',
   // and thirty more like them
   'turn this into a PowerPoint', 'convert this to PDF steps', 'make this the PDF lane', 'make a PDF approval flow', 'make a PowerPoint about our Q3 results',
   'move this to the PDF group', 'put the PDF note on the left', 'I need a PDF review step', 'I want a PowerPoint column', 'give me a PDF approval process',

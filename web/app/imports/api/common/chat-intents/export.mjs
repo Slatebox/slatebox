@@ -109,12 +109,13 @@ const EMBED = [
 // reason ("the PDF column", "a PowerPoint about cats", "turn this into a PowerPoint") is the drawing's to answer.
 const board = String.raw`(?:(?:this|that|the|my|our)\s+(?:slate|board|diagram|drawing|canvas|whiteboard|slides?|deck|presentation)|this|that|it|everything)`
 const TAKE = [
-  // "download as PDF", "export this to SVG", "save it as PowerPoint", "give me a PDF", "send me this as a PNG", "how do I export this to PDF"
-  re(String.raw`(?:how\s+(?:do|can)\s+i\s+)?(?:download|export|save|get|give\s+me|send\s+me)\s+(?:me\s+)?(?:${board}\s+)?(?:(?:as|to|in|into)\s+)?(.+?)(?:\s+(?:of|from)\s+${board})?`),
+  // "download as PDF", "save a copy as PDF", "export this to SVG", "save it as PowerPoint", "give me a PDF", "send me this as a PNG", "how do I export this to PDF"
+  re(String.raw`(?:how\s+(?:do|can)\s+i\s+)?(?:download|export|save|get|give\s+me|send\s+me)\s+(?:me\s+)?(?:a\s+copy\s+(?:of\s+${board}\s+)?(?=(?:as|to|in)\s)|${board}\s+)?(?:(?:as|to|in|into)\s+)?(.+?)(?:\s+(?:of|from)\s+${board})?`),
   // "I need this as a PDF", "turn this into … as a PDF", "can I have this as a PowerPoint"
   re(String.raw`(?:(?:can|could|may)\s+i\s+(?:get|have|download|save|export)|i\s+(?:want|need)|i(?:'|’)?d\s+like|i\s+would\s+like|get|have|turn|convert|make|put)\s+${board}\s+as\s+(.+?)`),
-  // "make a PDF of this", "I need a PowerPoint of this board", "can I get a PDF of this"
-  re(String.raw`(?:make|create|generate|i\s+(?:want|need)|i(?:'|’)?d\s+like|(?:can|could|may)\s+i\s+(?:get|have))\s+(?:me\s+)?(.+?)\s+(?:of|from|out\s+of)\s+${board}`),
+  // "make a PDF of this", "I need a PowerPoint of this board", "can I get a PDF of this"; an image or a picture of it may be one to
+  // draw ("create an image of this"), so that is the agent's to answer
+  re(String.raw`(?:make|create|generate|i\s+(?:want|need)|i(?:'|’)?d\s+like|(?:can|could|may)\s+i\s+(?:get|have))\s+(?:me\s+)?(?!(?:(?:an?|the|some)\s+)?(?:image|picture)\b)(.+?)\s+(?:of|from|out\s+of)\s+${board}`),
 ]
 // "turn this into a PDF I can print", "convert it to a draw.io file": taken away when the words say so
 const REMAKE = re(String.raw`(?:turn|convert|change|make|put|i\s+(?:want|need))\s+${board}\s+(?:(?:into|to|in)\s+)?(.+?)`)
