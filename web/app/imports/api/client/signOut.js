@@ -90,10 +90,15 @@ export function logoutQuietly(callback) {
   Meteor.logout((error) => { quiet = false; callback?.(error) })
 }
 
-/** A page that signs this browser out of an account and goes on itself: what was kept of that account goes too. */
+/**
+ * A page that signs this browser out of an account and goes on itself: what was kept of that account goes too,
+ * except changes that wait to be saved, which stay for that same person (endSession). */
 export const signOutHere = () => new Promise((resolve) => {
   staying = true
-  Meteor.logout(() => { staying = false; resolve() })
+  // (when the server does not answer for it, this browser still lets go of the session, as Sign out does)
+  Meteor.logout(async (error) => {
+    try { if (error) await Accounts.makeClientLoggedOut() } finally { staying = false; resolve() }
+  })
 })
 
 export const signedOutPath = () => noAccountPath(storage())
