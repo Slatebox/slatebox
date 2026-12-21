@@ -706,7 +706,9 @@ test('a past-term class whose teacher never signed in is not opened later: no pr
   const { connectionId } = await w.service.importCsv(admin, { bytes: sampleZip(), scope: 'district' })
   assert.equal((await classRow(w, 'k-bio-3')).projectId, null)
   // the term ends before the teacher ever signs in
-  await w.stores.classes.updateOne({ externalId: 'k-bio-3' }, { $set: { readOnly: true } })
+  w.tick(150 * DAY)
+  await w.service.sweep()
+  assert.equal((await classRow(w, 'k-bio-3')).readOnly, true)
   // a later upload of the same file does not open it
   await w.service.importCsv(admin, { bytes: sampleZip(), connectionId })
   assert.equal((await classRow(w, 'k-bio-3')).projectId, null, 'a sync makes no project for last term\'s class')

@@ -16,6 +16,9 @@ import { DAY_MS, RETENTION_DAYS, dayMs } from './model.mjs'
 /** Whether a term has ended by `now` (its end date's whole day counts). */
 export const termEnded = (term, now) => Boolean(term?.end) && dayMs(term.end) + DAY_MS <= now
 
+/** Whether a term has an end that is still to come. */
+export const termCurrent = (term, now) => Boolean(term?.end) && !termEnded(term, now)
+
 /** The classes to turn read-only now: their term ended and they are not read-only yet. */
 export function rolloverDue(classes = [], now = Date.now()) {
   return classes.filter((row) => !row.archivedAt && !row.readOnly && termEnded(row.term, now)).map((row) => row.externalId)
