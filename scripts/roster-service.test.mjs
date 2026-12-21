@@ -396,6 +396,22 @@ test('a teacher back in their classes team: names from before end first; while t
   assert.deepEqual(theirs(), [['starting', 'teacher', orgId]])
 })
 
+test('a new typed class: a place its teacher takes away in the sharing stays away after the daily sweep', async () => {
+  const w = world()
+  await seedPerson(w, 'teacher', { profile: { firstName: 'Ada', lastName: 'Okafor' } })
+  const me = { kind: 'person', userId: 'teacher' }
+  const { classId } = await w.service.createClass(me, { name: 'Room 4', namesText: 'Maya Rivera\nNoah Khan', ages: '13+' })
+  await w.service.cards(me, classId)
+  const { projectId, studentIds, seating } = await w.stores.classes.findOne({ _id: classId })
+  assert.equal(seating, undefined)
+  const { userId } = await w.stores.identities.findOne({ externalId: studentIds[0] })
+  const places = () => w.stores.projectAccess.countDocuments({ projectId, kind: 'user' })
+  const all = await places()
+  assert.equal((await w.stores.projectAccess.deleteOne({ projectId, userId })).deletedCount, 1)
+  await w.service.sweep()
+  assert.equal(await places(), all - 1)
+})
+
 test('a student a teacher takes out, stopped anywhere, is out once it is asked again, or after the daily sweep', async () => {
   const typed = async () => {
     const w = world()

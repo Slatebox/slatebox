@@ -1629,6 +1629,7 @@ export function createRosterService({ stores, io }) {
     await materializeClass(connection, row)
     const made = await classes.findOne({ _id: row._id })
     await seatPeople(connection, made, { students: { add: studentIds, remove: [] } })
+    await classes.updateOne({ _id: row._id }, { $unset: { seating: '' } })
     // the class code is the teacher's to make and see: a class an agent adds has none until they make one on the Classes page
     // (and an under-13 class has none at all: its students use cards)
     const code = principal.kind === 'agent' || treatedAsUnder13(band) ? {} : await rotateCodeOf(made)
