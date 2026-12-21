@@ -967,7 +967,7 @@ export function createRosterService({ stores, io }) {
       if (!moves) continue
       await seatPeople(connection, row, { students: { add: change.students.add, remove: [] }, coteachers: { add: change.coteachers.add, remove: [] } })
       // what an earlier run left unfinished is for openClass, after this
-      if (!unfinished && !restoring.has(row.externalId)) await classes.updateOne({ _id: row._id }, { $unset: { seating: '' } })
+      if (!unfinished) await classes.updateOne({ _id: row._id }, { $unset: { seating: '' } })
     }
     for (const externalId of plan.classes.restore) {
       // marked as a class being opened is: its people get their places again, now or at the next sync (unopened)

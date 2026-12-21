@@ -90,6 +90,8 @@ Meteor.methods({
     const removed = await Meteor.users.findOneAsync(memberOf(memberId, orgId), { fields: { profile: 1, emails: 1, createdAt: 1, orgId: 1, isOrgOwner: 1, teams: 1 } })
     const keepsAccount = keepsAccountWithout(removed, orgId)
     if (removalGrew(shown, { slateCount: ids.length, account: accountAfter(removed, orgId) })) throw new Meteor.Error('removal-changed', 'What is deleted with them has changed. Nothing was removed. Check it again.')
+    // first of all: a removal that stops part way leaves nothing for a school's roster to give back
+    await namedAccess.forgetLeft(memberId, orgId)
     // The activity log keeps who was removed and each slate that went with them (there is no restore).
     await audit.record({ action: 'member.removed', orgId, target: { type: 'person', id: memberId, name: personLabel(removed) }, details: { count: ids.length } })
     for (const slate of owned) {

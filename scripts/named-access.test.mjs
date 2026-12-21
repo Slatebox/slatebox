@@ -395,3 +395,17 @@ test('every other way of joining a team ends the old names first, and the Leave 
   assert.match(read('server/roster/service.mjs'), /await io\.membershipStarting\(userId, orgId\)/)
   assert.match(read('imports/ui/components/teams/ManageOrganization.jsx'), /You lose access to the slates people in \{org\?\.name\} shared with you\./)
 })
+
+test('a removal by an admin that stops part way: nothing a school\'s roster ended comes back', async () => {
+  const until = new Date(Date.now() + 30 * 86400000)
+  await db.projects.insertOne({ _id: 'plan', rootId: 'plan', parentId: null, ownerId: 'owner', orgId: 'A', name: 'Plan', leftShares: [{ userId: 'person', orgId: 'A', until, grant: { role: 'editor' } }] })
+  await namedAccess.membershipEnded('person', 'A', 'the roster', { until })
+  const kept = async () => [(await db.projects.findOne({ _id: 'plan' })).leftShares?.length || 0, await db.slateAccess.countDocuments({ endedUntil: { $exists: true } })]
+  assert.deepEqual(await kept(), [1, 1])
+  const real = db.comments.deleteMany
+  db.comments.deleteMany = async () => { throw new Error('server stopped') }
+  try {
+    await assert.rejects(meteor.call('organizations.removeMember', { userId: 'owner' }, 'person'), /server stopped/)
+  } finally { db.comments.deleteMany = real }
+  assert.deepEqual(await kept(), [0, 0])
+})
