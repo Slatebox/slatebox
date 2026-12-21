@@ -177,8 +177,10 @@ async function planContent(deps, principal, { brief, facts, config }) {
       settled = again
     }
   }
-  if (settled.problems.length && cut) fail(422, 'plan_incomplete', INCOMPLETE_MESSAGE, { problems: settled.problems.slice(0, 12) })
-  if (settled.problems.length) fail(422, 'plan_unusable', 'The agent could not plan an infographic from this. Try again, or say more about what it should show.', { problems: settled.problems.slice(0, 12) })
+  // what the checks found quotes names the agent wrote: for the log, never for the person, whose request goes back
+  if (settled.problems.length) console.warn('[infographics] plan refused:', settled.problems.slice(0, 12).join(' ').slice(0, 1200))
+  if (settled.problems.length && cut) fail(422, 'plan_incomplete', INCOMPLETE_MESSAGE)
+  if (settled.problems.length) fail(422, 'plan_unusable', 'The agent could not plan an infographic from this. Try again, or say more about what it should show.')
   return settled.content
 }
 

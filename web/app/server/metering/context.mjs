@@ -55,13 +55,22 @@ async function detachedDone(action) {
 const outgrows = (running, opts) => Number.isFinite(opts.ceilingMicros) && opts.ceilingMicros > 0 && running.route !== 'byok'
   && (running.ceilingMicros ?? 0) - (running.spentMicros || 0) < opts.ceilingMicros
 
+// Errors that carry words the agent wrote (a board chat's "There is no card called …"): the person was answered, so the
+// request counts though it threw. Without this, a question whose answer is put in a card's name came free.
+const answers = new WeakSet()
+export function showsAnswer(error) {
+  answers.add(error)
+  return error
+}
+
 // opts: { feature, estimateMicros?, kind? ('ai' | 'imageSearch' | 'imageGeneration'), countsAsDraft?,
 //         ceilingMicros? (a request priced whole may reach this, above its feature's ceiling), perCallMicros? (what an
 //         unanswered attempt is charged, for a request of many calls), allOrNothing? }
 // allOrNothing: fn gives its whole result or throws, with nothing shown, saved or sent to the person before it returns (a
 // board draft, a board chat's turn, an infographic's plan, its picture). Then a throw made nothing, and on the free agent
 // allowance the request's use goes back when it ends (once: holds.mjs releaseHold), whatever it spent. What it spent still
-// counts on the person's day and Cloud's. Never set it on a request that shows its work as it goes. A request that joins a
+// counts on the person's day and Cloud's. An error that says the agent's own words is an answer (showsAnswer): its use is
+// kept. Never set it on a request that shows its work as it goes. A request that joins a
 // running one is part of that one, which decides for itself.
 export async function runAIAction(opts, fn) {
   if (!meterOn()) return fn(null)
@@ -79,7 +88,7 @@ export async function runAIAction(opts, fn) {
     ok = true
     return result
   } catch (error) {
-    if (opts.allOrNothing === true && action.hold?.agent) action.hold.nothingMade = true
+    if (opts.allOrNothing === true && action.hold?.agent && !answers.has(error)) action.hold.nothingMade = true
     throw error
   } finally {
     if (action.pending.size) {

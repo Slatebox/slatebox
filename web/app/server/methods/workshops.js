@@ -10,7 +10,7 @@ import { WorkshopRooms } from '../../imports/api/common/workshopRooms'
 import CONSTANTS from '../../imports/api/common/constants'
 import { Slates } from '../../imports/api/common/models'
 import { deletedSlates } from '../deleted-slates/meteor'
-import { runAIAction } from '../metering/context.mjs'
+import { runAIAction, showsAnswer } from '../metering/context.mjs'
 import { aiRefusal, canStartAI } from '../metering/meteor'
 import req from './ai/req'
 import { surfaceOffFor } from './ai/ai-settings'
@@ -138,8 +138,9 @@ async function chatTurn(input, map, forUser = null) {
     if (turn.abort) {
       // a model that cannot do this, cannot be used, or a part an administrator turned off says so in its own words
       if (turn.capability || turn.unusable || turn.disabled) throw new Meteor.Error('reply-unavailable', turn.abortMessage)
-      // The model called the tool; the change it proposed is one the board does not make. Said in the board's words.
-      if (turn.rejected?.reason) throw new Meteor.Error('reply-unavailable', 'That change could not be made: ' + turn.rejected.reason + ' Your board is still saved.')
+      // The model called the tool; the change it proposed is one the board does not make. Said in the board's words,
+      // which quote the agent's (a card it named): an answer, so the request counts.
+      if (turn.rejected?.reason) throw showsAnswer(new Meteor.Error('reply-unavailable', 'That change could not be made: ' + turn.rejected.reason + ' Your board is still saved.'))
       throw new Meteor.Error('reply-unavailable', 'The model could not prepare a reply. Your board is still saved.')
     }
     await currentBoard()

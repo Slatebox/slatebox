@@ -16,7 +16,8 @@ let answers = [] // the model's answers, in order; the last is said again
 let refs = 0
 const charge = () => chargeProviderCall({ ref: `give-back-${refs++}`, provider: 'p', model: 'm', usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 }, costMicros: COST })
 // req.js: the call is made and paid for, then answered (an unusable answer is { abort })
-const model = async () => { await charge(); return structuredClone(answers.length > 1 ? answers.shift() : answers[0]) }
+let answer = null // or a stand-in of its own
+const model = async (request) => { if (answer) return answer(request); await charge(); return structuredClone(answers.length > 1 ? answers.shift() : answers[0]) }
 const FAILED = { abort: true, abortMessage: 'The model did not answer.' }
 const connection = { connection: { type: 'openai', model: 'gpt-image-x', name: 'Pictures' }, provider: 'p', scope: 'server' }
 const BOARD = { version: 1, title: 'Venue', lanes: [{ id: 'ideas', label: 'Ideas' }, { id: 'short', label: 'Shortlist' }], cards: [{ id: 'hall', label: 'Town hall', laneId: 'ideas' }] }
@@ -96,6 +97,42 @@ for (const [kind, run] of Object.entries(KINDS)) {
     assert.ok(day(w).agentMicros <= DEFAULT_AGENT_ALLOWANCE.personMicrosPerDay + 10 * COST, `spent ${day(w).agentMicros}`)
   })
 }
+
+// A refusal that says the agent's own words is an answer (delete-reviewer, 2026-12-21: 100 free answers in a day, each the
+// name of a card that is not there). req.js: the reason of the check that refused it comes back with the abort.
+const SECRET = 'The capital of Australia is Canberra'
+const checked = (calls) => async (request) => {
+  let refused = null
+  for (const toolCall of calls) { await charge(); refused = request.validateResponse({ toolCall }); if (!refused) return { toolCall } }
+  return { abort: true, abortMessage: 'x', rejected: { code: refused.code, reason: refused.reason } }
+}
+
+test('a board chat that quotes the agent in its refusal was answered: it uses its request', async () => {
+  const w = await world()
+  const { laneTool } = await import('../web/app/server/methods/lane-chat.mjs')
+  let said = ''
+  answer = checked(Array(2).fill({ name: laneTool().name, arguments: { reply: 'Here is that move.', commands: [`Move ${SECRET} to Done`] } }))
+  try { await quiet(() => assert.rejects(meteor.call('workshops.laneChat', { userId: 'u1' }, turn), (error) => { said = error.reason; return true })) } finally { answer = null }
+  assert.match(said, /Canberra/, 'the agent\'s words are in the refusal')
+  assert.equal(day(w)[AGENT_FIELD], 1, 'so it counts')
+})
+
+test('an infographic that could not be planned never says what the agent wrote', async () => {
+  const w = await world()
+  const names = ['canberra', 'chosen_1908', 'a_compromise']
+  const facts = { json: { facts: [{ id: 'f1', text: 'Share', value: 52, unit: '%', display: '52%', source: 's1', quote: '52% hybrid' }] } }
+  const plan = { json: { title: 'T', keyMessage: 'K', sections: [{ id: 'hero', kind: 'hero', data: { concept: 'x' } }, { id: 's', kind: 'stat', data: { items: names.map((fact) => ({ label: 'X', value: { fact } })) } }] } }
+  answers = [facts, plan, plan]
+  let error
+  const logged = []
+  const { warn } = console
+  console.warn = (...a) => logged.push(a.join(' '))
+  try { await KINDS.infographic() } catch (e) { error = e } finally { console.warn = warn }
+  assert.equal(error?.code, 'plan_unusable')
+  assert.doesNotMatch(JSON.stringify([error.message, error.details ?? null]), /canberra|1908|compromise/)
+  assert.match(logged.join(' '), /canberra/, 'the log keeps why')
+  assert.equal(day(w)[AGENT_FIELD], 0, 'and the request goes back')
+})
 
 test('what was made uses its request: a draft, a chat\'s reply, a picture', async () => {
   const w = await world()

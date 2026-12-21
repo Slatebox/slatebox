@@ -335,7 +335,7 @@ test('B: a plan code can fix needs no second call; one it cannot gets one repair
   const broken = { title: 'T', keyMessage: 'K', sections: [{ id: 'hero', kind: 'hero', data: { concept: 'x' } }, { id: 's', kind: 'stat', data: { items: [{ label: 'X', value: { fact: 'f9' } }] } }] }
   const unfixable = scriptedModel([sheet, call('plan_infographic', broken), call('plan_infographic', broken)])
   await assert.rejects(planInfographic({ principal: { userId: 'ana' }, deps: { ...deps, ask: unfixable.ask }, config: infographicsConfig({}) }, { brief: 'Miro vs Slatebox. 52% hybrid.' }),
-    (e) => e.status === 422 && e.code === 'plan_unusable' && e.details.problems.some((p) => /f9/.test(p)))
+    (e) => e.status === 422 && e.code === 'plan_unusable' && !/f9/.test(JSON.stringify([e.message, e.details])), 'what the agent wrote is not in the refusal')
   assert.equal(unfixable.asked.filter((a) => a.which === 'plan').length, 3, 'the fact sheet, the plan and one repair')
   assert.match(JSON.stringify(unfixable.asked[2].request.prompts.at(-1)), /f9/, 'the repair names what is wrong')
   assert.deepEqual(contentProblems(settlePlan(broken, FACTS, { maxSections: 8 }).content).length > 0, true)
