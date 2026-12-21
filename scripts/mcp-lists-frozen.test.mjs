@@ -1,7 +1,7 @@
 // The MCP tool lists stay as they are while the directories review them (2026-12-21): what
 // /mcp lists with its instructions, /mcp?tools=all, and the directory profile (/mcp/apps), on the open source
 // registry and on the full Cloud one, with 3D (SLATEBOX_3D, solids/flag.mjs) off and on. The hashes below were
-// recorded on dbd27b878, before the first line of 3D was written.
+// recorded on bb44a9f48 (import_diagram says it may fetch a public address), which has no line of 3D.
 //
 // A red test here means an agent, or a directory's reviewer, would be shown another list. If 3D work caused it, undo
 // that: 3D reaches agents through the plan's own type (which the lists point to describe for) and exec, never
@@ -17,28 +17,28 @@ const { createAppRegistry } = await import('../web/app/server/actions/index.mjs'
 const { buildClientManifest, instructionsFor, listedManifest, listedTools, renderExecTool } = await import('../web/app/server/actions/client-render.mjs')
 const { DIRECTORY_INSTRUCTIONS, directoryTools } = await import('../web/app/server/mcp/directory.mjs')
 
-// Recorded on dbd27b878. "every feature on" also turns on what ships behind another switch (infographics, Join by
+// Recorded on bb44a9f48. "every feature on" also turns on what ships behind another switch (infographics, Join by
 // phone, SharePoint and OneDrive), so a server that has those on is held too.
 const RECORDED = {
   'open source, as shipped': {
     '/mcp': '5d93678b9c1bd247bea6527dbf20b8e57449a57dba664c7b084d08c256b25779',
-    '/mcp?tools=all': 'f3fefa78c98c003717ce7d6b2de667aaa7762de03c9ddbda8dc146d79e06d91e',
-    '/mcp/apps': 'e780540a527b5b48f1990902190e404ac96f29adfa4117531ffe79f955ae5d72',
+    '/mcp?tools=all': '2fa26a3409592fb75c7e6c23a7cec2b0ad91f88bb2264754b5923ca86c4d9829',
+    '/mcp/apps': '946adc13cf140eb1c042b6ef440a41371ae64715e2d4698f16ecf0836f3e49fd',
   },
   'open source, every feature on': {
     '/mcp': '5d93678b9c1bd247bea6527dbf20b8e57449a57dba664c7b084d08c256b25779',
-    '/mcp?tools=all': '6c47be8e6fd5b5695e3ea054b9bdf0f35d133a50ee3f892b26063901e013387f',
-    '/mcp/apps': 'e780540a527b5b48f1990902190e404ac96f29adfa4117531ffe79f955ae5d72',
+    '/mcp?tools=all': '0c3351067159693783252d24bbd83075c2f4e12459b85dccba1e10a69ce879e3',
+    '/mcp/apps': '946adc13cf140eb1c042b6ef440a41371ae64715e2d4698f16ecf0836f3e49fd',
   },
   'Cloud, as shipped': {
     '/mcp': 'adf5a4f72d28ba2d5753f1ca0ee45e0a2c3f130e0f944d855ca91664aec27753',
-    '/mcp?tools=all': '6a0d81d0686f699b4aa27847205d7af46986a4213530dbda53767871304d7528',
-    '/mcp/apps': 'e780540a527b5b48f1990902190e404ac96f29adfa4117531ffe79f955ae5d72',
+    '/mcp?tools=all': 'cf76e351b8a10922c73c1a98f3e44417f01cdd87c11f1f3efb01ce2d6cef26bf',
+    '/mcp/apps': '946adc13cf140eb1c042b6ef440a41371ae64715e2d4698f16ecf0836f3e49fd',
   },
   'Cloud, every feature on': {
     '/mcp': 'adf5a4f72d28ba2d5753f1ca0ee45e0a2c3f130e0f944d855ca91664aec27753',
-    '/mcp?tools=all': '854121d34236fec1e6c262c4ff555c35bd8b3da6c203580a7a074edf32008a2a',
-    '/mcp/apps': 'e780540a527b5b48f1990902190e404ac96f29adfa4117531ffe79f955ae5d72',
+    '/mcp?tools=all': '62f61f54814c7a6de2839cf9a23c4c83b2376077e0041ab5684069507afb7efa',
+    '/mcp/apps': '946adc13cf140eb1c042b6ef440a41371ae64715e2d4698f16ecf0836f3e49fd',
   },
 }
 
