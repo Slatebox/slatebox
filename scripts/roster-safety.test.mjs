@@ -905,7 +905,7 @@ test('a person\'s word is enough on a feed that never comes whole, unless it lis
   }
 })
 
-test('a run that stops at any write, then a list that changes the same class: everyone listed has their place', async () => {
+test('a run that stops at any write, then the sweep or not, then a list that changes the same class or not: everyone listed has their place', async () => {
   const newKid = () => {
     const roster = rosterOf()
     roster.users.push({ externalId: 'n1', role: 'student', first: 'Nia', last: 'Cole', email: null, grades: ['09'], orgIds: ['s2'], status: 'active' })
@@ -930,16 +930,18 @@ test('a run that stops at any write, then a list that changes the same class: ev
     const whole = await start()
     const total = await whole.cut(Infinity, () => change(whole))
     assert.ok(total > 8, `${name}: ${total} writes`)
-    for (let n = 1; n <= total; n += 1) {
+    // the next list is the same or brings a new student, and the hourly sweep may run before it
+    for (const next of [rosterOf, newKid]) for (const swept of [false, true]) for (let n = 1; n <= total; n += 1) {
       const w = await start()
       await w.cut(n, () => change(w))
-      await w.sync(newKid())
-      await w.sync(newKid())
+      if (swept) await w.service.sweep()
+      await w.sync(next())
+      await w.sync(next())
       const { marks } = await w.places()
       const bio = await bioOf(w)
-      const nia = await w.stores.identities.findOne({ externalId: 'n1' })
+      const nia = next === newKid ? await w.stores.identities.findOne({ externalId: 'n1' }) : null
       const has = async (userId) => w.stores.projectAccess.countDocuments({ projectId: bio.projectId, userId })
-      assert.deepEqual([await away(w, all), bio.studentIds.sort(), bio.coTeacherIds, await has(await accountOf(w, 'a1')), await has(nia.userId), marks[0]], [[], ['n1', 'u1', 'u2'], ['a1'], 1, 1, 0], `${name}, write ${n} of ${total}`)
+      assert.deepEqual([await away(w, all), bio.studentIds.sort(), bio.coTeacherIds, await has(await accountOf(w, 'a1')), nia ? await has(nia.userId) : 1, marks[0]], [[], [...(nia ? ['n1'] : []), 'u1', 'u2'], ['a1'], 1, 1, 0], `${name}, write ${n} of ${total}${swept ? ', then the sweep' : ''}${nia ? ', then a new student' : ''}`)
     }
   }
 })

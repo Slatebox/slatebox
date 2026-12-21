@@ -539,7 +539,9 @@ export function createRosterService({ stores, io }) {
     // someone already back has the role they had: nothing is left to remember
     const back = [...(made.studentIds || []), ...(made.coTeacherIds || [])].filter((id) => there.has(people.get(id)?.userId))
     if (back.length && made.formerRoles?.length) await classes.updateOne({ _id: row._id }, { $pull: { formerRoles: { externalId: { $in: back } } } })
-    await classes.updateOne({ _id: row._id }, { $unset: { seating: '' } })
+    // someone a stopped run took out, still on the list: they have no place until a list says they are back, so they stay marked
+    const waits = [...people.values()].filter((one) => one.archivedAt && !one.tombstone && (!only || only.has(one.externalId))).map((one) => one.externalId)
+    await classes.updateOne({ _id: row._id }, waits.length ? { $set: { seating: waits } } : { $unset: { seating: '' } })
     return true
   }
 
