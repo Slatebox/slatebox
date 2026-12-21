@@ -158,6 +158,7 @@ const MUTATIONS = [
   ['named-access', "server/methods/account-rows.js", "await namedAccess.accountGone(userId)", ""],
   ['named-access', "server/scim/service.mjs", "await store.endNamedAccess(orgId, user._id)", ""],
   ['named-access', "server/scim/service.mjs", "await store.membershipStarting(orgId, existing._id)", "{}"],
+  ['named-access', 'server/methods/slate-role.mjs', '(row.endedAt ? row.endedRole : row.slateAccessPermissionId)', 'row.slateAccessPermissionId'],
   ['named-access', 'server/join-requests/meteor.js', 'await namedAccess.membershipStarting(person._id, orgId)', ''],
   ['named-access', 'server/scim/service.mjs', '(existing.scimRemovedAt && existing.isDisabled)', 'existing.scimRemovedAt'],
   ['named-access', "server/scim/meteor.js", "await namedAccess.membershipPaused(userId, orgId)", ""],

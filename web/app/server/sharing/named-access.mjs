@@ -16,6 +16,8 @@ export const ENDED = Object.freeze({ left: 'left the team', removed: 'removed fr
 
 /** The fields the rule reads of a row (besides its link's own guard), and of the person asking. */
 export const GRANT_FIELDS = Object.freeze({ slateId: 1, type: 1, userId: 1, accessKey: 1, slateAccessPermissionId: 1, orgId: 1, endedAt: 1 })
+/** The same, for methods/slate-role.mjs namedAsEditor, which reads what an ended row was. */
+export const FORMER_GRANT_FIELDS = Object.freeze({ ...GRANT_FIELDS, endedRole: 1 })
 export const PERSON_FIELDS = Object.freeze({ orgId: 1, isOrgOwner: 1, teams: 1 })
 
 /** The team a name lasts with: the slate's; for a slate in no team, the one the person was named through; or null (unknown). */

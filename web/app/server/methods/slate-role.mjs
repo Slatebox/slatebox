@@ -34,6 +34,18 @@ export function courseSlateCap(board, user, role) {
   return role ? 'READ' : null
 }
 
+/**
+ * Whether the slate names this person as an editor, or did until they left its team: what they put out for the slate then
+ * may stay up (methods/published-deck.mjs). It gives them nothing now; resolveSlateRole says what they may do. rows are read
+ * with FORMER_GRANT_FIELDS. A name taken away on purpose (the role NONE, not ended) is no.
+ */
+export function namedAsEditor(board, rows, userId) {
+  if (!board?._id || typeof userId !== 'string' || !userId || !Array.isArray(rows) || board.options?.learn?.compiled === true) return false
+  const type = slateVisibility(board)
+  return rows.some(row => row.userId === userId && row.slateId === board._id && row.type === type &&
+    (row.endedAt ? row.endedRole : row.slateAccessPermissionId) === 'EDIT')
+}
+
 function ownSlateRole(board, user, isAdmin, rows, invitation) {
   if (user?._id && user._id === board.userId) return 'EDIT'
   const type = slateVisibility(board)
