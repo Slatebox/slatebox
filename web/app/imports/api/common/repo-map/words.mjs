@@ -16,6 +16,7 @@ const EMPTY = new Set(('a an the of for and or to in on at by as is are be it it
   + 'package packages module modules library libraries crate folder directory directories code source sources file files contains contain provides provide implements implement includes holds defines define '
   + 'app apps application demo example microservice service services project main related various common shared general misc miscellaneous new support functionality stuff things component components framework enable options subsystem general setup').split(' '))
 const stem = (w) => w.replace(/(?:ies)$/, 'y').replace(/(?:es|s)$/, '')
+const squashed = (s) => tokens(s).join('')
 const tokens = (s) => String(s || '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
 /** Whether a sentence says more than the names do. names: what is on the box or the page already. */
 export function tells(text, names = [], least = 2) {
@@ -26,7 +27,12 @@ export function tells(text, names = [], least = 2) {
 // an instruction, a notice, a status or an address is not what a part is
 const NOT_WORDS = /^(?:(?:run|runs the following|install|usage|use|used by|see|add|adding|note|todo|fixme|warning|important|copy|create a|click|download|visit|check|make sure|don'?t|do not|never|always|subclass|inherit|when|if|you|we|i|our|please|before|after|first|then|to|for more|all rights|written by|author|maintained by|this (?:readme|document|file|page|section|guide)|internal use|work in progress|wip|deprecated|not|no|why|how|what|here|there|license|table of|contents|eslint|copyright|changelog|view (?:the |our |full )?(?:changelog|docs|documentation|demo|source|on|it))\b(?!-))|https?:|www\.|[{}<>]|\$\(|=>|%\w+%|\|\||::=|^\W*$/i
 const sound = (text) => Boolean(text) && text.length >= 8 && !/\b(?:of|the|a|an|and|or|to|with|for|under|section|that|which|includes?|including|such as)$/i.test(text) && !NOT_WORDS.test(text) && !/\b(?:deprecated|no longer maintained|moved to|has moved|not (?:for|meant|intended)|do not use)\b/i.test(text)
-const lead = (text) => text.replace(/^The (?:package|module|crate|library|folder) that contains (?:the )?/i, '').replace(/^It (?=(?:provides|implements|contains|handles|defines|is|manages)\b)/, '').replace(/^(?:this|the) (?:package|module|crate|library|folder|directory|app|application|service|component|project) (?:is|contains|provides|implements|holds|defines|includes)(?: (?:a|an|the|all))? (?=\w)/i, '').replace(/^./, (c) => c.toUpperCase())
+/** What a comment says of the thing it stands over, or null: held to the same as every other word on the map. */
+export function commentWords(comment, names) {
+  const said = firstWords(comment, WORDS_MAX)
+  return sound(said) && tells(said, names) ? lead(aside(said)) : null
+}
+const lead = (text) => text.replace(/^The (?:package|module|crate|library|folder) that contains (?:the )?/i, '').replace(/^It (?=(?:provides|implements|contains|handles|defines|is|manages)\b)/, '').replace(/^(?:this|the) (?:package|module|crate|library|folder|directory|app|application|service|component|project) (?:is|contains|provides|implements|holds|defines|includes)(?: (?:a|an|the|all))? (?=\w)/i, '').replace(/^(?!(?:npx|npm|pnpm|yarn|pip|cargo|docker|kubectl) )./, (c) => c.toUpperCase())
 // "Knowledge base — Astro — has its own AGENTS.md (see below)": what points elsewhere in the guide is not about the part
 const aside = (text) => text.replace(/\s*\((?:see|port|cf\.)[^)]*\)/gi, '').split(/(?<=\w\)?)\s*(?:\s[—–-]+\s|;\s)/).filter((part, i) => !i || !/\.mdx?\b|\bsee (?:below|above|also)\b/i.test(part)).join(' — ')
 const tidy = (said, file, line) => ({ text: lead(aside(said)), file, line: line || 1 })
@@ -53,7 +59,9 @@ export function readGuide(file, text, dirs, byName) {
   }
   const say = (dir, words, line) => {
     if (!dir || out.has(dir)) return
-    const said = firstWords(words.replace(/^\*\*\s*/, ''), WORDS_MAX)
+    let said = firstWords(words.replace(/^\*\*\s*/, ''), WORDS_MAX)
+    // ("shop-cli, the command line for ...": the name is on the box already)
+    if (said.toLowerCase().startsWith(`${base(dir).toLowerCase()}, `)) said = said.slice(base(dir).length + 2)
     if (sound(said) && tells(said, [dir.split('/').slice(-2).join(' ')])) out.set(dir, tidy(said, file, line))
   }
   const lines = String(text || '').slice(0, 200000).split('\n', 4000)
@@ -214,7 +222,12 @@ export function makeWords({ paths, texts, name, holds = () => true }) {
     }
     if (kind === 'files' && files.length > 1) return null
     const tries = [
-      () => about(own),
+      () => {
+        // "Shop is a store for ..." on one of Shop's packages is about the whole: it tells no part from another
+        const said = about(own)
+        const whole = said && squashed(label) !== squashed(name) && new RegExp(`^${name.replace(/[^\\w]/g, '.')} is `, 'i').test(said.text)
+        return whole ? null : said
+      },
       () => (texts.has(`${dir}/Kconfig`) ? [{ ...readKconfig(texts.get(`${dir}/Kconfig`)), file: `${dir}/Kconfig` }, 1] : null),
       () => (kept.has(dir) ? [{ ...kept.get(dir), file: 'MAINTAINERS' }, 1] : null),
       () => {

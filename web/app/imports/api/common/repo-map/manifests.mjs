@@ -63,6 +63,9 @@ export function readManifest(path, text) {
     out.published = Boolean(!pkg.private && (pkg.main || pkg.module || pkg.exports || pkg.types))
     const entry = str(pkg.source) || str(pkg.main) || str(pkg.module)
     if (entry) out.entry = joinPath(dir, entry)
+    // where a Meteor app starts, in the browser and on the server
+    const main = pkg.meteor?.mainModule
+    if (main && typeof main === 'object') out.meteor = { client: str(main.client) && joinPath(dir, main.client), server: str(main.server) && joinPath(dir, main.server), line: lineOf(text, '"server"', Math.max(0, text.indexOf('"mainModule"'))) || 1 }
     return out
   }
   if (base === 'go.mod') {

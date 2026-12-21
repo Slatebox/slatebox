@@ -15,11 +15,12 @@ import { partsOf } from './parts.mjs'
 import { calledBy, roleOfCode, roleOfName, roleOfWords } from './part-role.mjs'
 import { holdsSecret, pathHoldsSecret } from './secrets.mjs'
 import { STRONG, mainPath, startLine } from './story.mjs'
-import { makeWords } from './words.mjs'
+import { commentWords, makeWords } from './words.mjs'
+import { browserOnly } from './meteor.mjs'
 
 // v: bump when the same commit would be drawn differently; a kept map of an older version is made again
 export const MAP_VERSION = 4
-export const MAP_LIMITS = Object.freeze({ lines: 16, perPart: 4, stores: 4, services: 3, evidence: 5, name: 34, library: 120 })
+export const MAP_LIMITS = Object.freeze({ lines: 16, perPart: 4, stores: 4, services: 3, beside: 4, evidence: 5, name: 34, library: 120 })
 
 /** A folder's telling name: the one above when its own says only "source" (cartservice/src is cartservice). */
 const folderName = (dir) => (/(?:^|\/)(?:src|source|lib|app)$/i.test(dir) && dir.includes('/') ? base(dirname(dir)) : base(dir))
@@ -147,6 +148,12 @@ export function mapOf({ repo, sha, branch = null, paths, chosen, texts, truncate
   if (!code.length) return result
 
   const { uses, outside } = readGraph({ code, texts, manifests, tsPaths })
+  if (outside.has('meteor/mongo')) {
+    const browser = browserOnly({ code, uses, manifests })
+    const served = outside.get('meteor/mongo').filter((a) => !browser.has(a.file))
+    if (served.length) outside.set('meteor/mongo', served)
+    else outside.delete('meteor/mongo')
+  }
 
   // ── parts
   const usedBy = new Map()
@@ -173,6 +180,8 @@ export function mapOf({ repo, sha, branch = null, paths, chosen, texts, truncate
   // what a Dockerfile, a Procfile or a start command names is what starts, whatever else beside it could
   const runs = runsOf({ texts, code: codeSet, manifests })
   for (const f of runs.keys()) if (!starts.has(f)) starts.set(f, startLine(f, texts.get(f)) || 1)
+  // (a Meteor app says where it starts: a dialog of it that draws its own root starts no program)
+  for (const m of manifests) if (m.meteor) for (const f of [...starts.keys()]) if (under(f, m.dir) && f !== m.meteor.server && f !== m.meteor.client) starts.delete(f)
   const ties = new Map()
   const tie = (a, b) => (ties.get(a) || ties.set(a, new Set()).get(a)).add(b)
   for (const u of uses) if (u.path) {
@@ -262,9 +271,15 @@ export function mapOf({ repo, sha, branch = null, paths, chosen, texts, truncate
   const running = servicesOf({ paths, texts })
   const byService = new Map()
   const stores = []
+  // (a service named for a folder that was opened is the one part of it whose first line starts the program)
+  const inFrame = (want) => {
+    const at = frames.filter((f) => squash(base(f.dir)) === want)
+    const begin = at.length === 1 ? parts.filter((p) => p.frame === at[0].dir && boxById.get(p.id).entry) : []
+    return begin.length === 1 ? begin[0] : null
+  }
   for (const s of running) {
     const want = squash(s.name)
-    const own = s.build ? [partOfDir(s.build)].find((p) => p && holds(p, s.build)) || null : /^(?:store|queue)$/.test(s.kind) ? null : parts.find((p) => p.kind === 'folder' && squash(folderName(p.dir)) === want && holds(p, dirNamed(p.dir))) || null
+    const own = s.build ? [partOfDir(s.build)].find((p) => p && holds(p, s.build)) || null : /^(?:store|queue)$/.test(s.kind) ? null : parts.find((p) => p.kind === 'folder' && squash(folderName(p.dir)) === want && holds(p, dirNamed(p.dir))) || inFrame(want)
     if (own) {
       byService.set(s.name, own.id)
       const box = boxById.get(own.id)
@@ -312,6 +327,16 @@ export function mapOf({ repo, sha, branch = null, paths, chosen, texts, truncate
     if (!wired || boxes.filter((b) => b.kind === 'store').length >= MAP_LIMITS.stores) continue
     const id = `r:${squash(s.name)}`
     boxes.push({ id, kind: 'store', role: s.role, name: cleanName(s.title), words: s.title === s.name ? null : s.name, at: [{ file: s.file, line: s.line }], files: null, dir: null, frame: null })
+    byService.set(s.name, id)
+  }
+  // a service of the running system whose code is kept elsewhere (its image is not built here, and no folder or image
+  // goes by its name) is drawn when its own settings name a store on the map: the system does not work without it
+  const beside = running.filter((s) => s.kind === 'service' && s.image && !s.build && !s.oneOff && !byService.has(s.name) && !squash(s.image.split('/').pop()).startsWith(squash(name)) && ![...ownDirs.keys()].some((d) => squash(base(d)) === squash(s.name))
+    && s.refs.some((r) => /^env\b/.test(r.via || '') && boxes.some((b) => b.kind === 'store' && b.id === byService.get(r.to))))
+  for (const s of beside.slice(0, MAP_LIMITS.beside)) {
+    const id = `r:${squash(s.name)}`
+    const said = s.over && commentWords(s.over.text, [s.name, name])
+    boxes.push({ id, kind: 'service', role: 'service', name: cleanName(s.name), words: 'Its code is not in this repository', about: said ? { text: said, file: s.file, line: s.over.line } : null, at: [{ file: s.file, line: s.line }], files: null, dir: null, frame: null })
     byService.set(s.name, id)
   }
   for (const s of running) for (const r of s.refs) {
@@ -482,6 +507,7 @@ function runsOf({ texts, code, manifests }) {
     })
     for (const [words, line] of said.values()) name(words, dirname(file), { file, line })
   }
+  for (const m of manifests) if (m.meteor?.server && code.has(m.meteor.server)) out.set(m.meteor.server, { file: m.file, line: m.meteor.line, serves: true })
   for (const m of manifests) if (m.kind === 'npm' && m.start) name(m.start.text, m.dir, { file: m.file, line: m.start.line || 1 })
   return out
 }
@@ -518,7 +544,7 @@ function proofOf(part, { about, own, texts, usedBy, starts, runs, repo }) {
   const chief = (f) => (squash(base(dirname(f))) === squash(repo) ? 2 : 0) + /^(?:main|__main__)\./.test(base(f))
   const main = [...from].sort((a, b) => chief(b) - chief(a) || of(b) - of(a) || depth(a) - depth(b) || cmp(a, b))[0]
   if (main && !(kind === 'file' && main === part.lead)) add(main, starts.get(main), stem(main) !== squash(folderName(dir || '')) && (from.length > 1 || depth(main) > 2 || !(told.length || called.length)) ? 'A program starts here' : 'Starts here')
-  if (main && runs.has(main)) add(runs.get(main).file, runs.get(main).line, 'Its start command')
+  if (main && runs.has(main)) add(runs.get(main).file, runs.get(main).line, runs.get(main).serves ? 'Names where its server starts' : 'Its start command')
   const used = files.filter((f) => (usedBy.get(f) || 0) >= 2).sort((a, b) => usedBy.get(b) - usedBy.get(a) || cmp(a, b)).slice(0, 2)
   for (const f of used) add(f, 1, `Used by ${usedBy.get(f).toLocaleString('en-US')} files`)
   if (out.length < 2) {
@@ -542,7 +568,7 @@ function boxOf(part, { texts, ownDirs, name, pkgs, wordsOf, usedBy, starts, runs
     return out
   }
   const mains = files.filter((f) => starts.has(f) && !ASIDE.test(f))
-  const served = mains.filter((f) => familyOf(f) !== 'js' || LISTENS.test(texts.get(f)))
+  const served = mains.filter((f) => familyOf(f) !== 'js' || runs.get(f)?.serves || LISTENS.test(texts.get(f)))
   if (kind === 'file') {
     // a class is known by its name; the file it is in has the same one
     out.name = cleanName(base(part.lead).replace(/\.(?:java|kts?|cs|scala|swift|php|groovy)$/, ''))
@@ -673,6 +699,14 @@ function nameApart(boxes, parts) {
 // ─── The running system ──────────────────────────────────────────────────────────────────────────
 const PRODUCTS = [['postgres', /postg|timescale|pgvector/, 'PostgreSQL', 'database'], ['mysql', /mysql|mariadb/, 'MySQL', 'database'], ['redis', /redis|valkey|keydb/, 'Redis', 'cache'], ['mongodb', /mongo/, 'MongoDB', 'database'], ['rabbitmq', /rabbit/, 'RabbitMQ', 'queue'], ['kafka', /kafka|redpanda/, 'Kafka', 'stream'], ['elasticsearch', /elasticsearch/, 'Elasticsearch', 'search'], ['opensearch', /opensearch/, 'OpenSearch', 'search'], ['clickhouse', /clickhouse/, 'ClickHouse', 'database'], ['memcached', /memcache/, 'Memcached', 'cache'], ['minio', /minio/, 'MinIO', 'objectstore'], ['nats', /nats/, 'NATS', 'stream'], ['etcd', /etcd/, 'etcd', 'database'], ['sqlserver', /mssql|sqlserver|azure-sql/, 'SQL Server', 'database']]
 
+/** The comment right above a line, as one text with the line it begins at, or null. */
+function commentOver(text, line) {
+  const lines = text.split('\n', line - 1)
+  let from = lines.length
+  while (from > 0 && lines.length - from < 12 && /^\s*#\s*\S/.test(lines[from - 1].slice(0, 300))) from -= 1
+  return from < lines.length ? { text: lines.slice(from).map((l) => l.slice(0, 300).replace(/^\s*#\s*/, '')).join(' '), line: from + 1 } : null
+}
+
 function servicesOf({ paths, texts }) {
   const have = paths.filter((p) => texts.has(p) && isRuns(p))
   const depth = (p) => p.split('/').length
@@ -709,11 +743,11 @@ function servicesOf({ paths, texts }) {
     const line = lineOf(text, s.source === 'compose' ? new RegExp(`^\\s{1,8}["']?${word}["']?:`, 'm') : new RegExp(`^[ \\t]*name:[ \\t]*["']?${word}["']?[ \\t]*$`, 'm')) || 1
     const from = text.split('\n').slice(0, line).join('\n').length
     return {
-      ...s, line, product: known?.[0] || null, title: known?.[2] || s.name, role: known?.[3] || (s.kind === 'queue' ? 'queue' : 'store'), kind: known ? (/^(?:queue|stream)$/.test(known[3]) ? 'queue' : 'store') : s.kind,
+      ...s, line, over: commentOver(text, line), product: known?.[0] || null, title: known?.[2] || s.name, role: known?.[3] || (s.kind === 'queue' ? 'queue' : 'store'), kind: known ? (/^(?:queue|stream)$/.test(known[3]) ? 'queue' : 'store') : s.kind,
       refs: s.refs.map((r) => {
         const to = `[:@/"'\\s-]${r.to.replace(/[^\w-]/g, '.')}(?:[:"'/.\\s]|$)`
         // (the setting that names it, before a message that does)
-        return { to: r.to, line: lineOf(text, new RegExp(`^[ \\t]*value:[^\\n]{0,300}?${to}`, 'm'), from + 1) || lineOf(text, new RegExp(to), from + 1) }
+        return { to: r.to, via: r.via, line: lineOf(text, new RegExp(`^[ \\t]*value:[^\\n]{0,300}?${to}`, 'm'), from + 1) || lineOf(text, new RegExp(to), from + 1) }
       }),
     }
   })

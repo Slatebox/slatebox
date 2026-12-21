@@ -45,8 +45,10 @@ Rules read the source. No model is called, so a map costs no agent use and the s
   the import as evidence. A larger repository shows only databases and services.
 - **A workspace that is the program**, with most of the files in its packages, is opened; a folder of a thousand add-ons
   stays one box.
+- **Packages in a small folder** (`packages`, `crates`) stand in its place when the guide describes two or more of them.
+- **A service whose code is elsewhere** is drawn when the compose file or the Kubernetes files run it and its own settings name a database on the map, up to four of them. Its words are the comment right above it in the compose file.
 - **Lines** follow imports (and, in languages where a package needs no import, the types used), addresses in compose and Kubernetes files, and database or service clients. Only the strongest are drawn, and a line's count is of places in the part it leaves from. A C# file's types are looked for only in the projects its own refers to.
-- **Databases and services** come from what the code imports and what compose and Kubernetes files run. In a repository of more than 200 code files, a service that only one file calls is not drawn.
+- **Databases and services** come from what the code imports and what compose and Kubernetes files run. In a Meteor app only code that runs on the server counts for MongoDB: in the browser `meteor/mongo` is a copy the server fills. In a repository of more than 200 code files, a service that only one file calls is not drawn.
 - Each box and line keeps the file and line that show it, and links there on GitHub at the mapped commit.
 - Tests, examples, build tools, generated files and copied-in code are left out, and the page says so. A `tools` folder beside a program's own code is part of the program, and so is a `build` folder within `src`.
 - When little is found, the page says that and shows what there is.

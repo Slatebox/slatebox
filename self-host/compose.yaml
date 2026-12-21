@@ -72,6 +72,8 @@ services:
           create_host_path: false
     entrypoint: [mongosh, --quiet, --host, mongo, --file, /opt/slatebox/mongo-init.js]
 
+  # Live editing: syncs a slate between people, with Yjs.
+  # Its code is in https://github.com/Slatebox/y-websocket.
   collab:
     image: ${COLLAB_IMAGE:?Set the collaboration image}
     restart: unless-stopped

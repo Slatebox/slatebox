@@ -406,3 +406,72 @@ test('the picture to share draws no emoji: its fonts have none', () => {
   assert.ok(svg.includes('>A fast search engine<'), 'the words stay')
   assert.doesNotMatch(svg, /[\u2600-\u27bf\ufe0f]|[\u{1f000}-\u{1faff}]/u)
 })
+
+// ─── A Meteor app, packages in a small folder, and what runs beside the code ─────────────────────────────────────────
+const meteorApp = (more = {}) => ({
+  'package.json': '{"name":"shop","dependencies":{"react-dom":"19"},"meteor":{"mainModule":{"client":"client/boot.js","server":"server/main.js"}}}',
+  'client/boot.js': "import '../imports/ui/App.jsx'",
+  'server/main.js': "import '../imports/api/items.js'\nimport './a.js'\nimport './b.js'",
+  'server/a.js': "import { Mongo } from 'meteor/mongo'", 'server/b.js': "import { Mongo } from 'meteor/mongo'", 'server/c.js': "import { Mongo } from 'meteor/mongo'",
+  'imports/api/items.js': "import { Mongo } from 'meteor/mongo'",
+  'imports/ui/App.jsx': "import './Joined.jsx'\nimport './Bar.jsx'\nimport './Room.jsx'\nimport '../api/items.js'",
+  ...Object.fromEntries(['Joined', 'Bar', 'Room'].map((n) => [`imports/ui/${n}.jsx`, "import { Mongo } from 'meteor/mongo'\nconst copy = new Mongo.Collection(null)"])),
+  'enterprise/client/rows.js': "import { Mongo } from 'meteor/mongo'",
+  ...Object.fromEntries(['cart', 'mail', 'jobs', 'auth', 'files', 'tax'].flatMap((d) => many(`lib/${d}`, 8, 'js').map((f) => [f, 'export const a = 1']))),
+  ...more,
+})
+
+test('meteor/mongo in browser code is a copy in the page, not a client of the database', () => {
+  const map = mapOf(meteorApp())
+  const store = map.boxes.find((b) => b.name === 'MongoDB')
+  const from = map.lines.filter((l) => l.to === store.id).map((l) => map.boxes.find((b) => b.id === l.from))
+  assert.ok(from.length > 0, 'the server does use it')
+  for (const b of from) for (const a of map.lines.find((l) => l.from === b.id && l.to === store.id).at) assert.doesNotMatch(a.file, /^imports\/ui\/|\/client\//)
+  assert.ok(!store.at.some((a) => /^imports\/ui\/|\/client\//.test(a.file)))
+  assert.ok(store.at.some((a) => a.file === 'imports/api/items.js'), 'what both sides load runs on the server too')
+  // an app whose code only ever runs in the browser has no database at all
+  const page = mapOf({ ...meteorApp(), 'server/main.js': '', 'server/a.js': '', 'server/b.js': '', 'server/c.js': '' })
+  assert.ok(!page.boxes.some((b) => b.name === 'MongoDB'))
+})
+
+test('a Meteor app starts where its package.json says, not at a dialog that draws its own root', () => {
+  const map = mapOf(meteorApp({ 'imports/ui/Confirm.jsx': 'const root = createRoot(box)\nroot.render(null)' }))
+  const at = map.boxes.flatMap((b) => b.at)
+  assert.ok(at.some((a) => a.file === 'server/main.js' && a.why === 'Starts here'))
+  assert.ok(at.some((a) => a.file === 'package.json' && a.why === 'Names where its server starts'))
+  assert.ok(!at.some((a) => a.file === 'imports/ui/Confirm.jsx' && /start/i.test(a.why || '')))
+})
+
+const packaged = (guide) => mapOf({
+  'README.md': `# Shop\n\nA store for small teams.\n\n${guide}`,
+  ...Object.fromEntries(['cart', 'mail', 'jobs', 'auth', 'files', 'tax'].flatMap((d) => many(`${d}`, 70, 'js').map((f) => [f, 'export const a = 1']))),
+  ...Object.fromEntries(['shop-cli', 'shop-agent'].flatMap((d) => [[`packages/${d}/package.json`, `{"name":"${d}","description":"Shop is a store for small teams, with carts and invoices","bin":{"${d}":"f0.js"}}`], ...many(`packages/${d}`, 7, 'js').map((f) => [f, 'export const a = 1'])])),
+})
+const TABLE = '| Path | What it is |\n| --- | --- |\n| `packages/shop-cli` | `npx shop-cli`: the installer and command line |\n| `packages/shop-agent` | **shop-agent**, the agents\' server for orders |\n'
+
+test('packages the guide describes stand in place of the small folder that only holds them', () => {
+  assert.ok(names(packaged(TABLE)).includes('shop-agent'))
+  assert.ok(names(packaged(TABLE)).includes('shop-cli'))
+  assert.ok(names(packaged('')).includes('packages'), 'with no word of them, the folder is one part')
+})
+
+test('a package described by what the whole product is takes the guide\'s words for it, as they are written', () => {
+  const said = new Map(packaged(TABLE).boxes.map((b) => [b.name, b.about?.text]))
+  assert.equal(said.get('shop-cli'), 'npx shop-cli: the installer and command line')
+  assert.equal(said.get('shop-agent'), 'The agents\' server for orders')
+})
+
+const beside = (relay) => mapOf(meteorApp({ 'compose.yaml': `services:\n  db:\n    image: mongo:8\n  proxy:\n    image: caddy:2\n    depends_on: [web]\n  web:\n    image: acme/shop:1\n    environment:\n      MONGO_URL: mongodb://db:27017/shop\n${relay}` }))
+
+test('a service whose code is elsewhere is drawn when its settings name a store on the map, in its comment\'s words', () => {
+  const live = '  # Live editing: passes changes between the people on a page.\n  live:\n    image: ${LIVE_IMAGE}\n    environment:\n      MONGO_URL: mongodb://db:27017/shop\n'
+  const map = beside(live)
+  const box = map.boxes.find((b) => b.name === 'live')
+  assert.equal(box.about.text, 'Live editing: passes changes between the people on a page')
+  assert.deepEqual([box.about.file, box.about.line, box.at[0].line], ['compose.yaml', 11, 12])
+  assert.ok(map.lines.some((l) => l.from === box.id && l.kind === 'connects'), 'joined to the store')
+  for (const n of ['proxy', 'web', 'db']) assert.ok(!map.boxes.some((b) => b.name === n), `${n} is not: a proxy names no store, and shop's own image is this code`)
+  assert.ok(!beside(live.replace('    environment:\n      MONGO_URL: mongodb://db:27017/shop\n', '')).boxes.some((b) => b.name === 'live'), 'nothing ties it to the map')
+  assert.ok(!beside(live.replace('    environment', '    restart: "no"\n    environment')).boxes.some((b) => b.name === 'live'), 'what runs once is no service')
+  assert.equal(beside(live.replace('Live editing: passes changes between the people on a page.', 'TODO: say what this is.')).boxes.find((b) => b.name === 'live')?.about ?? null, null)
+})

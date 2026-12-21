@@ -58,6 +58,13 @@ export function partsOf(files, { owned = () => false, sizeOf = () => 1, useOf = 
     const kids = [...subs].map(([, list]) => ({ dir: commonDir(list, group.dir, owned), files: list, kind: 'folder' }))
     return { kids, loose }
   }
+  // "packages", too small to be opened later, with nothing of its own but packages the guide describes one by one: they
+  // are what its authors name, and stand beside the other folders in its place
+  const laid = (kid) => {
+    if (owned(kid.dir) || told(kid.dir) || kid.files.length >= total * limits.small) return [kid]
+    const inner = open(kid)
+    return !inner.loose.length && inner.kids.filter((k) => owned(k.dir) && told(k.dir)).length >= 2 ? inner.kids.map((k) => ({ ...k, laid: true })) : [kid]
+  }
   const root = { dir: commonDir(files, '', owned), files: [...files], kind: 'folder', frame: null, depth: 0 }
   let parts = [root]
   const frames = new Map()
@@ -75,6 +82,7 @@ export function partsOf(files, { owned = () => false, sizeOf = () => 1, useOf = 
     if (have >= limits.min && (next.files.length <= total * (limits.share + 0.015 * (have - limits.min)) || next.files.length < 12)) break
     if (room < 2 && parts.length > 1) break
     let { kids, loose } = open(next)
+    if (next === root) kids = kids.flatMap(laid)
     // one folder inside another and nothing beside it (a crate's src): opened as one, under the outer one's name
     for (let at = kids[0]; kids.length === 1 && !loose.length; at = kids[0]) ({ kids, loose } = open(at))
     // a folder that holds nearly all of the opened one ("next/src", "public/app") is opened through: shown as one box it
@@ -112,7 +120,7 @@ export function partsOf(files, { owned = () => false, sizeOf = () => 1, useOf = 
     // a folder too small beside its neighbors to say anything alone (a small repository keeps every one)
     const floor = total <= 40 ? 0 : wide ? 3 : Math.max(next.files.length * 0.02, total * limits.tiny)
     const all = kids.length + (loose.length ? 1 : 0) <= most
-    let kept = ranked.filter((k) => worth(k) * total >= floor || (owned(k.dir) && all))
+    let kept = ranked.filter((k) => worth(k) * total >= floor || (owned(k.dir) && all && !k.laid))
     let small = ranked.filter((k) => !kept.includes(k))
     // a few files beside the folders are no part of their own, unless the repository is small
     let spare = []
