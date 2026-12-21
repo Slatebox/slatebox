@@ -131,8 +131,11 @@ test('the server stores the guest\'s id, and their secret nowhere', async () => 
   assert.equal((await db.slateEvents.findOne({ slateId: 'plain' })).actor.visitor, ID, 'and the history names them by it')
   const all = JSON.stringify(await Promise.all(['guestViews', 'slates', 'slateEvents', 'relaySeats', 'auditEvents', 'collaboration', 'users'].map((name) => db[name].find({}).toArray())))
   assert.ok(all.includes(ID))
-  assert.equal(all.includes('gs_'), false)
-  assert.equal(JSON.stringify(details).includes('gs_'), false)
+  // Pieces of the secret itself, with and without its prefix: "gs_" alone also turns up in a random id now and then.
+  for (const piece of [GUEST.guestSecret.slice(0, 11), GUEST.guestSecret.slice(3, 15)]) {
+    assert.equal(all.includes(piece), false, 'nothing stored holds the secret')
+    assert.equal(JSON.stringify(details).includes(piece), false, 'nothing sent back holds the secret')
+  }
 })
 
 test('whatever a stranger sees of a guest does not make them that guest: not admitted, not saved, another person in the room', async () => {
