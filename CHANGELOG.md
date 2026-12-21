@@ -20,10 +20,16 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.67.1] - 2026-12-21
+
 ### Highlights
 
 - **Download works when a slate you changed offline was deleted for good.** The notice that says your changes could
   not be saved now opens on its own, with its Download button ready, instead of behind a dialog that hid it.
+
+### Fixed
+
+- **canvas:** Download works on the address of a slate deleted for good ([d1e32b44](https://github.com/Slatebox/slatebox/commit/d1e32b44298c8efe76cf5deb294df10f7c31790e))
 
 ## [2.67.0] - 2026-12-21
 
@@ -4879,7 +4885,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.67.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.67.1...HEAD
+[2.67.1]: https://github.com/Slatebox/slatebox/compare/v2.67.0...v2.67.1
 [2.67.0]: https://github.com/Slatebox/slatebox/compare/v2.66.0...v2.67.0
 [2.66.0]: https://github.com/Slatebox/slatebox/compare/v2.65.0...v2.66.0
 [2.65.0]: https://github.com/Slatebox/slatebox/compare/v2.64.0...v2.65.0
