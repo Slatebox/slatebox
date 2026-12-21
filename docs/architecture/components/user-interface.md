@@ -20,7 +20,7 @@ flowchart LR
     ga_abn4k2e4ful4["Core canvas components<br>4 modules"]
     ga_knjar5ml6aab["Enterprise and integrations"]
     ga_mns4kf2ec4yc["Profiles and authentication"]
-    ga_pm2aeqk72b2q["Learning and courses<br>3 modules"]
+    ga_pm2aeqk72b2q["Learning and courses"]
     ga_q7hgdx5jv3lm["Library and presentation media<br>3 modules"]
     ga_tvurdsofoaw2["Administration and audit"]
     ga_v5sk65ifohtw["Billing and team management<br>4 modules"]

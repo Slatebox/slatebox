@@ -20,7 +20,7 @@ flowchart LR
     ga_dvfz36r5tju4["Infographics and diagrams<br>5 modules"]
     ga_l5uqkgknuqwk["Enterprise integrations<br>12 modules"]
     ga_nh7uxjbfl46g("Learning and classrooms<br>5 modules")
-    ga_rik5ekru4xyu("Collaboration and projects")
+    ga_rik5ekru4xyu("Collaboration and projects<br>6 modules")
     ga_ui6322idj6vm["Agents and usage<br>4 modules"]
     ga_v4crq7cukhpk("Operations and metrics")
     ga_wyv5vl6vh2pi[/"Core server and methods<br>12 modules"/]
