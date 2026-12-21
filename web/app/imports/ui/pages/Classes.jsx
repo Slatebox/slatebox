@@ -1,8 +1,8 @@
 // /classes — Slatebox Classes (server/roster). A teacher's classes, each a project in their own
 // team: add one from a picture of the roster, typed or pasted names, a OneRoster file or a school
 // connection; students (first name and last initial), sign-in cards, the class code, group work.
-// Whoever oversees a school roster sees it below: status, last run, Sync now, Export, Disconnect,
-// the classroom policy and a note for IT. A student sees the classes they are in.
+// Whoever oversees a school roster sees it below: status, last run, Sync now, its students (and Delete for
+// one of them), Export, Disconnect, the classroom policy and a note for IT. A student sees the classes they are in.
 // The page calls classes.* and rosters.*, the actions an agent calls too.
 import React, { useCallback, useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
@@ -25,7 +25,7 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import AppPage from '../common/AppPage'
 import { qrSvg } from '../../api/common/qr-svg.mjs'
-import { LINK_KEY, classLine, copyTargets, itNote } from '../classes/school-signin.mjs'
+import { LINK_KEY, classLine, copyTargets, itNote, rosterStudentLine } from '../classes/school-signin.mjs'
 import { secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
 const ATTEST = 'My school has authorized using Slatebox for my class.'
@@ -359,7 +359,87 @@ function AddNames({ classId, onAdded }) {
   )
 }
 
+// The roster's students, found by name, for whoever oversees it: a student is deleted for good here, one at a time.
+function RosterStudents({ connectionId }) {
+  const [q, setQ] = useState('')
+  const [found, setFound] = useState(null)
+  const [asking, setAsking] = useState(null)
+  const [done, setDone] = useState('')
+  const [problem, setProblem] = useState('')
+  const [reads, setReads] = useState(0)
+  useEffect(() => {
+    let current = true
+    const timer = setTimeout(() => {
+      Meteor.callAsync('rosters.students', { connectionId, ...(q.trim() && { q: q.trim() }) }).then(
+        (out) => { if (current) { setFound(out); setProblem('') } },
+        (error) => { if (current) setProblem(reasonOf(error, 'The students could not be read. Try again.')) },
+      )
+    }, q ? 250 : 0)
+    return () => { current = false; clearTimeout(timer) }
+  }, [connectionId, q, reads])
+  return (
+    <Box sx={{ mt: 2 }} data-roster-students="">
+      <TextField size="small" fullWidth label="Find a student" value={q} onChange={(e) => setQ(e.target.value)} slotProps={{ htmlInput: { maxLength: 80 } }} />
+      {done && <Alert severity="success" sx={{ mt: 1 }} onClose={() => setDone('')}>{done}</Alert>}
+      {problem && <Alert severity="error" sx={{ mt: 1 }}>{problem}</Alert>}
+      {!found && !problem && <CircularProgress size={20} sx={{ mt: 1 }} />}
+      {found && (
+        <Box sx={{ mt: 1 }}>
+          {found.students.map((s) => (
+            <Box key={s.studentId} sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 0.5, borderTop: '1px solid', borderColor: 'divider' }} data-roster-student={s.studentId}>
+              <Box sx={{ flex: 1, minWidth: 0 }}>
+                <Typography variant="body2">{s.name}</Typography>
+                <Typography variant="caption" color="text.secondary" component="div">{rosterStudentLine(s)}</Typography>
+              </Box>
+              <Button size="small" color="error" aria-label={`Delete ${s.name}`} onClick={() => { setDone(''); setAsking(s) }}>Delete</Button>
+            </Box>
+          ))}
+          <Typography variant="caption" color="text.secondary" component="p" sx={{ m: 0, pt: 1, borderTop: '1px solid', borderColor: 'divider' }}>
+            {found.total === 0 ? (q.trim() ? 'No student has that name.' : 'No students yet.') : found.total > found.students.length ? `The first ${found.students.length} of ${found.total} students. Type a name to find one.` : `${found.total} ${found.total === 1 ? 'student' : 'students'}`}
+          </Typography>
+        </Box>
+      )}
+      {asking && (
+        <DeleteStudentDialog connectionId={connectionId} student={asking} onClose={() => setAsking(null)}
+          onDeleted={() => { setDone(`${asking.name} was deleted.`); setAsking(null); setReads((n) => n + 1) }} />
+      )}
+    </Box>
+  )
+}
+
+function DeleteStudentDialog({ connectionId, student, onClose, onDeleted }) {
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState('')
+  const remove = async () => {
+    setBusy(true)
+    setProblem('')
+    try {
+      await Meteor.callAsync('rosters.deleteStudent', { connectionId, studentId: student.studentId })
+      onDeleted()
+    } catch (error) {
+      setProblem(reasonOf(error, 'The student could not be deleted.'))
+      setBusy(false)
+    }
+  }
+  return (
+    <Dialog open onClose={busy ? undefined : onClose} fullWidth maxWidth="sm" data-roster-delete="">
+      <DialogTitle>Delete {student.name}?</DialogTitle>
+      <DialogContent>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{rosterStudentLine(student)}</Typography>
+        <Typography variant="body2" sx={{ mb: 1 }}>{student.name} loses access now, and their Slatebox class account, slates and answers are deleted. This can&apos;t be undone.</Typography>
+        <Typography variant="body2">The next sync does not add them again, even if your roster still lists them.</Typography>
+        {problem && <Alert severity="error" sx={{ mt: 2 }}>{problem}</Alert>}
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose} disabled={busy}>Cancel</Button>
+        <Button variant="contained" color="error" onClick={remove} disabled={busy}>{busy ? 'Deleting…' : 'Delete student'}</Button>
+      </DialogActions>
+    </Dialog>
+  )
+}
+
 function RosterCard({ row, onChanged }) {
+  const [listing, setListing] = useState(false)
   const [problem, setProblem] = useState('')
   const [busy, setBusy] = useState('')
   const act = async (name, fn) => {
@@ -384,6 +464,7 @@ function RosterCard({ row, onChanged }) {
     URL.revokeObjectURL(url)
   })
   const counts = row.lastRun?.counts
+  const studentsButton = <Button size="small" variant="outlined" aria-expanded={listing} onClick={() => setListing(!listing)}>{listing ? 'Hide students' : 'Students'}</Button>
   return (
     <Box sx={card} data-roster={row.connectionId}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
@@ -395,9 +476,10 @@ function RosterCard({ row, onChanged }) {
         {row.lastRun ? (row.lastRun.ok ? `Last sync ${new Date(row.lastRun.finishedAt).toLocaleString()}: ${counts?.classes ?? 0} ${(counts?.classes ?? 0) === 1 ? 'class' : 'classes'}, ${counts?.people ?? 0} ${(counts?.people ?? 0) === 1 ? 'person' : 'people'}, ${counts?.archived ?? 0} archived.` : `The last sync could not finish (${row.lastRun.error}). Nothing was archived.`) : 'Not synced yet.'}
         {row.status === 'disconnected' && row.deleteAfter ? ` Its students' data is deleted on ${new Date(row.deleteAfter).toLocaleDateString()}.` : ''}
       </Typography>
-      {row.status !== 'disconnected' && (
+      {row.status === 'disconnected' ? <Box sx={{ mt: 1 }}>{studentsButton}</Box> : (
         <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mt: 1, alignItems: 'center' }}>
           {row.source !== 'csv' && <Button size="small" variant="outlined" disabled={busy === 'sync'} onClick={() => act('sync', () => Meteor.callAsync('rosters.sync', { connectionId: row.connectionId }))}>{busy === 'sync' ? 'Syncing…' : 'Sync now'}</Button>}
+          {studentsButton}
           <Button size="small" variant="outlined" onClick={exportAll}>Export everything</Button>
           <FormControlLabel control={<Switch size="small" checked={row.policy.groupWork} onChange={(e) => act('policy', () => Meteor.callAsync('rosters.setPolicy', { connectionId: row.connectionId, groupWork: e.target.checked }))} />} label="Allow group work" />
           <FormControlLabel control={<Switch size="small" checked={row.policy.locked} onChange={(e) => act('policy', () => Meteor.callAsync('rosters.setPolicy', { connectionId: row.connectionId, locked: e.target.checked }))} />} label="Teachers cannot loosen this" />
@@ -406,6 +488,7 @@ function RosterCard({ row, onChanged }) {
         </Box>
       )}
       {problem && <Alert severity="error" sx={{ mt: 1 }}>{problem}</Alert>}
+      {listing && <RosterStudents connectionId={row.connectionId} />}
     </Box>
   )
 }

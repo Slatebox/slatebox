@@ -65,6 +65,11 @@ export function copyTargets(classes = [], from = null) {
   return classes.filter((cls) => cls.classId !== from.classId && cls.role === 'teacher' && cls.projectId && !cls.lastTerm && !cls.archived)
 }
 
+/** A roster student's line under their name: "Grade 9 · Biology 1, Art". */
+export function rosterStudentLine({ grade = null, classes = [], archived = false } = {}) {
+  return [grade && `Grade ${String(grade).replace(/^0(?=\d)/, '')}`, classes.join(', '), archived && 'Left the class'].filter(Boolean).join(' · ') || 'Not in a class'
+}
+
 /** A class's line under its name: "Fall 2026 · 24 students". */
 export function classLine(cls) {
   const parts = []

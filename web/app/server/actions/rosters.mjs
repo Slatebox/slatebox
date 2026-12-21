@@ -153,6 +153,8 @@ export const classesRemoveStudent = defineAction({
 export const classesRotateCode = defineAction({
   ...write,
   id: 'classes.rotateCode',
+  // a class code joins a student to the class: a person makes it, on the Classes page
+  personOnly: 'Only a person can make a class code, in Slatebox: students join the class with it. Its teacher makes one on the Classes page, under Students.',
   title: 'New class code',
   description: 'A new class code and QR link for a class; the old ones stop at once. Shown once: Slatebox keeps only a fingerprint of it.',
   mounts: { ddp: true, http: { method: 'POST', path: '/classes/{classId}/code', operationId: 'rotateClassCode' } },
@@ -166,6 +168,8 @@ export const classesRotateCode = defineAction({
 export const classesCards = defineAction({
   ...write,
   id: 'classes.cards',
+  // class sign-in cards are made by a person, on the Classes page
+  personOnly: 'Only a person can make sign-in cards, in Slatebox: a student signs in with theirs. The class\'s teacher prints them on the Classes page, under Students.',
   title: 'Sign-in cards',
   description: 'Printable sign-in cards for a class\'s students (one link each, for a QR code): a student opens theirs to sign in, no email needed. Each print makes new cards and the old ones stop working; with studentId, only that student\'s card.',
   mounts: { ddp: true, http: { method: 'POST', path: '/classes/{classId}/cards', operationId: 'printClassCards' } },
@@ -334,9 +338,31 @@ export const rostersSetSchoolBand = defineAction({
   handler: (principal, input, { deps }) => rosters(deps).setSchoolBand(principal, input.connectionId, input),
 })
 
+// The list the Classes page shows whoever oversees the roster, to find a student and delete them. The page's own: an
+// agent reads a roster with rosters.export.
+export const rostersStudents = defineAction({
+  ...read,
+  principals: ['person'],
+  id: 'rosters.students',
+  title: 'Students in a roster',
+  description: 'For whoever oversees a school roster, in the app: its students by name (first name and last initial), with their grade and classes, the first 50 that match q, and how many match in all.',
+  mounts: { ddp: true },
+  input: { type: 'object', properties: { connectionId: id, q: { type: 'string', maxLength: 80 } }, required: ['connectionId'], additionalProperties: false },
+  output: {
+    type: 'object',
+    properties: {
+      total: { type: 'integer' },
+      students: { type: 'array', items: { type: 'object', properties: { studentId: { type: 'string' }, name: { type: 'string' }, grade: { type: ['string', 'null'] }, classes: { type: 'array', items: { type: 'string' } }, archived: { type: 'boolean' } }, required: ['studentId', 'name'] } },
+    },
+    required: ['total', 'students'],
+  },
+  handler: (principal, input, { deps }) => rosters(deps).studentsOf(principal, input.connectionId, input),
+})
+
 export const rostersDeleteStudent = defineAction({
   ...write,
   id: 'rosters.deleteStudent',
+  personOnly: 'Only a person can delete a student for good, in Slatebox. Whoever oversees the roster does it on the Classes page, under School rosters, with Students.',
   title: 'Delete student',
   description: 'For whoever oversees a school roster: delete one student now (their account, slates and attempts). The next sync never makes them again, even if the roster still lists them.',
   destructive: true,
@@ -362,5 +388,5 @@ export const rostersExport = defineAction({
 
 export default [
   classesList, classesGet, classesCreate, classesReadPhoto, classesAddStudents, classesRemoveStudent, classesRotateCode, classesCards, classesSetGroupWork, classesCopyForward,
-  rostersStatus, rostersSync, rostersDisconnect, rostersConnectOneRoster, rostersImportCsv, rostersSetPolicy, rostersSetSchoolBand, rostersDeleteStudent, rostersExport,
+  rostersStatus, rostersSync, rostersDisconnect, rostersConnectOneRoster, rostersImportCsv, rostersSetPolicy, rostersSetSchoolBand, rostersStudents, rostersDeleteStudent, rostersExport,
 ]

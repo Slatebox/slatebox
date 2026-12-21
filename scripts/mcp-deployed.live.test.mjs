@@ -225,6 +225,25 @@ test('removing notes, deleting a slate and turning on an invitation are held for
   assert.deepEqual([slate.revision, slate.nodeCount, slate.access.visibility, slate.access.linkRole], [revision, 3, 'private', null])
 })
 
+// A person makes class sign-in cards and codes, and deletes a student (classes-person-only.test.mjs): refused for who asks,
+// before the class is looked for, so no class is made here.
+test('class sign-in cards, class codes and deleting a student are a person\'s: a token is refused everywhere', saves, async () => {
+  const answers = []
+  for (const [name, args, code, method, path] of [
+    ['print_sign_in_cards', { classId: 'none' }, 'slatebox.classes.cards({ classId: "none" })', 'POST', '/api/v1/classes/none/cards'],
+    ['new_class_code', { classId: 'none' }, 'slatebox.classes.rotateCode({ classId: "none" })', 'POST', '/api/v1/classes/none/code'],
+    ['delete_roster_student', { connectionId: 'none', studentId: 'none' }, 'slatebox.rosters.deleteStudent({ connectionId: "none", studentId: "none" })', 'DELETE', '/api/v1/rosters/none/students/none'],
+  ]) {
+    for (const [tool, given] of [[name, args], ['exec', { intent: 'For the class.', code: `return await ${code}` }]]) {
+      const { error } = (await call(tool, given)).structuredContent
+      answers.push([`/mcp ${tool} ${name}`, error?.status, error?.code])
+    }
+    const response = await fetch(origin + path, { method, headers: { authorization: `Bearer ${own}`, 'content-type': 'application/json' }, ...(method === 'POST' && { body: '{}' }) })
+    answers.push([`${method} ${path}`, response.status, (await response.json()).error?.code])
+  }
+  assert.deepEqual(answers.filter(([, status, code]) => status !== 403 || code !== 'person_required'), [])
+})
+
 // Only a person deletes for good (trash-person-only.test.mjs). Each call is sent once, without a confirmation.
 test('only the person deletes a slate for good or empties the trash: a token with slates:delete is refused everywhere, and the slate can still be restored', saves, async () => {
   const shareId = await drawPlan()

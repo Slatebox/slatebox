@@ -52,6 +52,8 @@ const accessId = (userId, projectId) => `user_${userId}_${projectId}`
 // what a school's policy puts on its students' accounts: the agent features they may use, and whether
 // those 13 and over may link Google or Microsoft sign-in (classroom.mjs studentSignInRefusal)
 const studentSwitches = (policy) => ({ agents: Array.isArray(policy?.agents) ? policy.agents : [], signIn: policy?.studentSignIn === true })
+// a roster's student list shows at most this many at a time; the rest are found by name
+const STUDENTS_SHOWN = 50
 // a copy forward copies at most this many slates and folders
 const COPY_FORWARD_MAX = 500
 const isId = (value) => typeof value === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(value)
@@ -628,6 +630,25 @@ export function createRosterService({ stores, io }) {
     return { schoolId, band }
   }
 
+  /** The roster's students for whoever oversees it, by name: the first 50 that match q, and how many match. */
+  async function studentsOf(principal, connectionId, { q = '' } = {}) {
+    const connection = await connectionFor(principal, connectionId)
+    const wanted = String(q).trim().toLowerCase()
+    const found = (await identities.find({ connectionId: connection._id, role: 'student', tombstone: { $ne: true } }).toArray())
+      .map((row) => ({ row, name: studentName(row) }))
+      .filter(({ name }) => name.toLowerCase().includes(wanted))
+      .sort((a, b) => a.name.localeCompare(b.name) || String(a.row.externalId).localeCompare(String(b.row.externalId)))
+    const shown = found.slice(0, STUDENTS_SHOWN)
+    const list = shown.length ? await classes.find({ connectionId: connection._id, studentIds: { $in: shown.map(({ row }) => row.externalId) } }).toArray() : []
+    return {
+      total: found.length,
+      students: shown.map(({ row, name }) => ({
+        studentId: row.externalId, name, grade: row.grade || null, archived: Boolean(row.archivedAt),
+        classes: list.filter((cls) => !cls.archivedAt && (cls.studentIds || []).includes(row.externalId)).map((cls) => cls.name).sort(),
+      })),
+    }
+  }
+
   /** A district admin deletes one student now; a tombstone stops the next sync from making them again. */
   async function deleteStudent(principal, connectionId, externalId) {
     const connection = await connectionFor(principal, connectionId)
@@ -699,9 +720,10 @@ export function createRosterService({ stores, io }) {
     await materializeClass(connection, row)
     const made = await classes.findOne({ _id: row._id })
     await seatPeople(connection, made, { students: { add: studentIds, remove: [] } })
-    const code = await rotateCodeOf(made)
+    // the class code is the teacher's to make and see: a class an agent adds has none until they make one on the Classes page
+    const code = principal.kind === 'agent' ? {} : await rotateCodeOf(made)
     await record({ action: 'class.created', orgId: made.orgId, actor: { kind: 'person', userId: user._id }, target: { type: 'project', id: made.projectId, name: made.name }, details: { source: 'manual', count: studentIds.length } })
-    return { ...(await classView(made._id, user._id)), code: code.code, link: code.link }
+    return { ...(await classView(made._id, user._id)), ...code }
   }
 
   /** Reads a picture of a roster into a draft list (never saved; the picture is not kept). */
@@ -1120,7 +1142,7 @@ export function createRosterService({ stores, io }) {
   }
 
   return Object.freeze({
-    run, connectOneRoster, importCsv, syncNow, status, disconnect, setPolicy, setSchoolBand, deleteStudent, exportAll, deletionConfirmation,
+    run, connectOneRoster, importCsv, syncNow, status, disconnect, setPolicy, setSchoolBand, studentsOf, deleteStudent, exportAll, deletionConfirmation,
     createClass, readPhoto, listClasses, rotateCode, cards, addStudents, removeStudent, setGroupWork, copyForward,
     lookupCode, claimSeat, signInWithCard, signInRostered, linkAccount, upsertVendorDistrict, vendorDropped,
     dueForSync, sweep, teacherTeam,

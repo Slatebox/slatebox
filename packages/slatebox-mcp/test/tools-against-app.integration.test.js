@@ -1580,8 +1580,8 @@ return { drawn: revealed.drawn, counts: revealed.results.rows.map((r) => r.count
   assert.deepEqual([anySlate.format, anySlate.mimeType], ["svg", "image/svg+xml"], "any slate exports")
   assert.deepEqual((await ok(`return slatebox.infographics.facts.get({ shareId: "canvas" })`)).facts, [], "a slate made by hand cites no facts")
 
-  // Slatebox Classes (2026-12-03): a teacher's class from typed names, its cards, code and group work; a roster file
-  // for their own classes, its status, sync, policy, age band, export, a student deleted and the roster disconnected.
+  // Slatebox Classes (2026-12-03): a teacher's class from typed names and its group work; a roster file
+  // for their own classes, its status, sync, policy, age band, export, and the roster disconnected.
   // Whatever the gate holds (removing, widening who can open) is confirmed as a person would.
   const done = async (code) => {
     const held = await exec(code);
@@ -1590,6 +1590,10 @@ return { drawn: revealed.drawn, counts: revealed.results.rows.map((r) => r.count
     const out = await exec(code, { confirm: held.confirmation.id, idempotencyKey: held.idempotencyKey });
     assert.equal(out.status, "completed", JSON.stringify(out.error ?? out.confirmation ?? out));
     return out.result;
+  };
+  const personsOnly = async (script) => {
+    const refused = await exec(script);
+    assert.deepEqual([refused.status, refused.error?.status, refused.error?.code], ["failed", 403, "person_required"], JSON.stringify(refused).slice(0, 300));
   };
   const klass = await done(`return slatebox.classes.create({ name: "Room 4", namesText: "Maya Rivera\\nNoah Khan", ages: "under13", attest: true })`);
   assert.deepEqual(klass.students.map((st) => st.name), ["Maya R.", "Noah K."]);
@@ -1600,8 +1604,10 @@ return { drawn: revealed.drawn, counts: revealed.results.rows.map((r) => r.count
   assert.equal((await done(`return slatebox.classes.addStudents({ classId: ${ROOM}, namesText: "Zoe Park" })`)).studentCount, 3);
   const gone = klass.students[1].studentId;
   assert.equal((await done(`return slatebox.classes.removeStudent({ classId: ${ROOM}, studentId: ${JSON.stringify(gone)} })`)).studentCount, 2);
-  assert.match((await done(`return slatebox.classes.rotateCode({ classId: ${ROOM} })`)).code, /^[2-9A-Z]{3}-[2-9A-Z]{3}$/);
-  assert.equal((await done(`return slatebox.classes.cards({ classId: ${ROOM} })`)).cards.length, 2);
+  // a person makes class codes and sign-in cards, on the Classes page
+  assert.deepEqual([klass.hasCode, klass.code, klass.link], [false, undefined, undefined]);
+  await personsOnly(`return slatebox.classes.rotateCode({ classId: ${ROOM} })`);
+  await personsOnly(`return slatebox.classes.cards({ classId: ${ROOM} })`);
   assert.equal((await done(`return slatebox.classes.setGroupWork({ classId: ${ROOM}, on: true })`)).groupWork, true);
   // copy forward (2026-12-03): the teacher's slates in Room 4, not students' work, into another class of theirs
   const next = await done(`return slatebox.classes.create({ name: "Room 5", ages: "13+" })`);
@@ -1622,7 +1628,7 @@ return { drawn: revealed.drawn, counts: revealed.results.rows.map((r) => r.count
   const ageBand = await exec(`return slatebox.rosters.setSchoolBand({ connectionId: ${CONN}, schoolId: "nope", band: "13-17", reason: "High school only" })`);
   assert.equal(ageBand.error?.status, 404);
   assert.ok((await done(`return slatebox.rosters.export({ connectionId: ${CONN} })`)).classes.length >= 1);
-  assert.equal((await done(`return slatebox.rosters.deleteStudent({ connectionId: ${CONN}, studentId: "u1" })`)).deleted, true);
+  await personsOnly(`return slatebox.rosters.deleteStudent({ connectionId: ${CONN}, studentId: "u1" })`);
   assert.equal((await done(`return slatebox.rosters.disconnect({ connectionId: ${CONN} })`)).status, "disconnected");
 
   assert.deepEqual([...called].sort(), [...defaultGenerated().methods.keys()].sort(), "every client method was called");
