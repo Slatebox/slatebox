@@ -15,6 +15,7 @@ const leave = (path) => window.location.replace(path)
 let leaving = false
 let asking = false
 let quiet = false
+let staying = false
 let memberId = null
 
 // Signing out deletes what this browser keeps, changes that are not saved yet too (docs/offline.md). So while there are
@@ -89,6 +90,12 @@ export function logoutQuietly(callback) {
   Meteor.logout((error) => { quiet = false; callback?.(error) })
 }
 
+/** A page that signs this browser out of an account and goes on itself: what was kept of that account goes too. */
+export const signOutHere = () => new Promise((resolve) => {
+  staying = true
+  Meteor.logout(() => { staying = false; resolve() })
+})
+
 export const signedOutPath = () => noAccountPath(storage())
 /** signedOutPath with a first visit's arrival tags (?ref=hn) carried to the start page. */
 export const signedOutTarget = (search) => noAccountTarget(storage(), search)
@@ -124,7 +131,7 @@ Meteor.startup(() => {
     forgetNames()
     const id = Meteor.userId()
     const next = afterLogout({
-      leaving, quiet,
+      leaving, quiet, staying,
       memberInPage: Boolean(id && id === memberId),
       memberStored: Boolean(id && id === storedMember(storage())),
       path: window.location.pathname,

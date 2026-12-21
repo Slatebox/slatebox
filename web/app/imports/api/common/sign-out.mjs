@@ -75,14 +75,15 @@ export function deliberateArrival({ navigationType, firstEntry, documentNavigati
 export const mayStartGuest = ({ storage, ...arrival }) => !isSignedOut(storage) || deliberateArrival(arrival)
 
 // After a session ends. `leaving`: our own Sign out is already taking them to the sign-in page.
-// `quiet`: a page logged out on purpose and goes on by itself (an invalid sign-in link). A member's
+// `quiet`: a page logged out on purpose and goes on by itself (an invalid sign-in link). `staying`: the same, and
+// what this browser kept of that account goes (an account that is not theirs). A member's
 // session ending while the page was open goes to the sign-in page; one that failed to resume as the
 // page loaded (an expired token) is only marked, so a shared link still opens and a private page
 // sends them to sign in.
-export function afterLogout({ leaving = false, quiet = false, memberInPage = false, memberStored = false, path = '' }) {
+export function afterLogout({ leaving = false, quiet = false, staying = false, memberInPage = false, memberStored = false, path = '' }) {
   if (leaving || quiet) return { mark: false, clear: false, go: null }
   if (!memberInPage && !memberStored) return { mark: false, clear: false, go: null }
-  const go = memberInPage && !path.startsWith(SIGN_IN_PATH) ? SIGN_IN_PATH : null
+  const go = !staying && memberInPage && !path.startsWith(SIGN_IN_PATH) ? SIGN_IN_PATH : null
   return { mark: true, clear: true, go }
 }
 

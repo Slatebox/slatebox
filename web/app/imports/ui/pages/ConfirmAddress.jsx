@@ -16,6 +16,7 @@ import Link from '@mui/material/Link'
 import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
+import { signOutHere } from '../../api/client/signOut'
 import { Link as RouterLink, useNavigate, useParams } from '../router'
 import CONSTANTS from '../../api/common/constants'
 import { recalledLoginReturn } from '../../api/common/login-return.mjs'
@@ -36,7 +37,6 @@ const TITLES = {
   purchase: 'Move Slatebox Pro into your account', finish: 'Finish setting up your account', password: 'Choose a new password', ask: 'Confirm your address', question: 'Is this your account?',
 }
 const signIn = (token) => new Promise((resolve, reject) => { Meteor.loginWithToken(token, (error) => (error ? reject(error) : resolve())) })
-const signOutHere = () => new Promise((resolve) => { Meteor.logout(() => resolve()) })
 
 export default function ConfirmAddress({ kind }) {
   const { token } = useParams()

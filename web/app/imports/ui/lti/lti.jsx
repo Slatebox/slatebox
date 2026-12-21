@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
+import { signOutHere } from '../../api/client/signOut'
 import { useNavigate, useParams } from '../router'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
@@ -73,7 +74,7 @@ export function LtiRejoin() {
       })
     } catch (error) { setProblem(failure(error, 'That did not work. Try again.')) } finally { setBusy(false) }
   }
-  const signIn = () => { const go = () => navigate('/login?to=school'); if (Meteor.userId()) Meteor.logout(go); else go() }
+  const signIn = () => { const go = () => navigate('/login?to=school'); if (Meteor.userId()) signOutHere().then(go); else go() }
   const choice = { minHeight: 48, flex: 1 }
   return (
     <Box {...page} data-lti-rejoin={!data ? 'loading' : data.gone ? 'gone' : data.signedIn ? 'join' : 'sign-in'}>
