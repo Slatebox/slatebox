@@ -693,6 +693,6 @@ test('two servers share live rooms only at the same address, and a server with n
     assert.equal(name, environmentOf(settings(env), 'https://test.slatebox.com'))
     for (const other of [undefined, 'prod', env]) assert.notEqual(name, environmentOf(settings(other), PROD))
   }
-  for (const [env, at] of [[undefined, TEST], [undefined, PROD], ['prod', TEST]]) assert.match(environmentNotice(settings(env), at), /^settings\.public\.env is .* live rooms are its own/)
+  for (const [env, at] of [[undefined, TEST], [undefined, PROD], ['prod', TEST]]) assert.match(environmentNotice(settings(env), at), /^settings\.public\.env is .* live rooms are its own .*nothing has to be changed/)
   for (const [env, at] of [['test', TEST], ['prod', PROD], ['selfhost', TEST]]) assert.equal(environmentNotice(settings(env), at), null)
 })

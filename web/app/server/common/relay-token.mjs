@@ -59,8 +59,9 @@ export const environmentOf = (settings, rootUrl) => relayEnvironment(settings, r
 export function environmentNotice(settings, rootUrl) {
   const { name, problem } = relayEnvironment(settings, rootUrl)
   if (!problem || !settings?.slateboxAPI?.publicKey) return null
-  return `${problem === 'missing' ? 'settings.public.env is not set.' : `settings.public.env is "prod", and this server is not at ${PRODUCTION}.`} ` +
-    `Its live rooms are its own, under the name "${name}". Set settings.public.env to this server's own environment.`
+  return `${problem === 'missing' ? 'settings.public.env is not set' : `settings.public.env is "prod" at an address other than ${PRODUCTION}`}, ` +
+    `so this server's live rooms are its own ("${name}"). Live editing works, and nothing has to be changed.` +
+    `${problem === 'missing' ? ' A name in settings.public.env replaces "unnamed".' : ' An install of your own is usually "selfhost".'}`
 }
 
 const signPayload = (key, payload) => b64url(createHmac('sha256', key).update(payload).digest())

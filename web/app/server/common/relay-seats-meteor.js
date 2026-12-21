@@ -109,6 +109,6 @@ export function seatRenewed(pass, token) {
 
 Meteor.startup(() => {
   const notice = environmentNotice(Meteor.settings)
-  if (notice) console.error(`[relay] ${notice}`) // eslint-disable-line no-console
+  if (notice) console.info(`[relay] ${notice}`) // eslint-disable-line no-console
   relaySeats.start()
 })
