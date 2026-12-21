@@ -38,6 +38,9 @@ export function proBrings(credits, { perMonth = true, live = false } = {}) {
   ]
 }
 
+/** Credits' line on the same numbers: the meter's own sentence (policy.mjs proCreditsInWords, which the site quotes) with "agent" for "AI". */
+export const creditsSentence = (credits) => String(credits?.sentence ?? '').replace(/\bAI drafts\b/, 'agent drafts')
+
 /**
  * Whether Slatebox Live comes with a paid plan here, from live.status (null when Live is not on this
  * server or the ask failed). Off when the server turned listening off, or Pro carries no minutes.

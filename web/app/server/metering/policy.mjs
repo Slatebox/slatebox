@@ -146,7 +146,7 @@ export const COPY = Object.freeze({
   freeStopped: `Free use is off for this account. Your balance still works. Write to us at ${BILLING_CONTACT_URL}.`,
   balanceLow: 'Your balance is too low for this request. Top up in your profile.',
   presentationsToday: "You have used today's free presentation plans. Sign in with a confirmed email for more, or try again tomorrow.",
-  stagePaused: 'Free AI and free calls are paused until the 1st. Your balance still works.',
+  stagePaused: 'Free agent use and free calls are paused until the 1st. Your balance still works.',
   // Slatebox Pro (Cloud, once settings.free.proRequiredFrom has passed)
   getPro: `Slatebox's agent comes with Slatebox Pro, ${PRO_MONTH}, or a balance. Get Pro or top up in your profile.`,
   // the same for a member who has not confirmed their email yet (a guest who just saved their work): Pro and a
@@ -162,9 +162,9 @@ export const COPY = Object.freeze({
   proCallsToday: "You have used today's Pro credits for starting calls. Top up in your profile.",
   proCallsMonth: "You have used this month's Pro credits for calls. Top up in your profile.",
   // a Slatebox Business team's shared pool (pool.mjs): the month is the team's
-  poolAiMonth: "Your team has used this month's Slatebox Business AI. Top up in your profile.",
+  poolAiMonth: "Your team has used this month's Slatebox Business agent use. Top up in your profile.",
   poolCallsMonth: "Your team has used this month's Slatebox Business calls. Top up in your profile.",
-  proStopped: `Included AI and calls are off for this account. Your balance still works. Write to us at ${BILLING_CONTACT_URL}.`,
+  proStopped: `Included agent use and calls are off for this account. Your balance still works. Write to us at ${BILLING_CONTACT_URL}.`,
   balanceTooLow: 'Your balance is too low for this request.',
   balanceVoiceOnly: 'Your balance covers voice but not video, so this call is voice. Top up for video.',
 })
@@ -181,7 +181,7 @@ export const OWN_KEY_COPY = Object.freeze({
   callsPaused: 'Free calls are paused until the 1st. Calls on your own Daily key or your balance still work.',
   videoToVoice: 'Your free video for this month is used up, so this call is voice. Add a Daily key or top up for video.',
   freeStopped: `Free use is off for this account. Your own key and your balance still work. Write to us at ${BILLING_CONTACT_URL}.`,
-  stagePaused: 'Free AI and free calls are paused until the 1st. Your own keys and your balance still work.',
+  stagePaused: 'Free agent use and free calls are paused until the 1st. Your own keys and your balance still work.',
   getPro: `Slatebox's agent on its own models comes with Slatebox Pro, ${PRO_MONTH}, or a balance. Get Pro or top up in your profile, or use your own key: it spends no Slatebox credits.`,
   // an own key needs no confirmed email, so it works at once
   getProUnverified: `Check your email to confirm your address. Then get Slatebox Pro, ${PRO_MONTH}, or add a balance to ask the agent. Or use your own key now: it spends no Slatebox credits.`,
@@ -192,7 +192,7 @@ export const OWN_KEY_COPY = Object.freeze({
   proAiMonth: "You have used this month's Pro credits for the agent. Add your own key or top up in your profile.",
   proCallsToday: "You have used today's Pro credits for starting calls. Add a Daily key or top up in your profile.",
   proCallsMonth: "You have used this month's Pro credits for calls. Add a Daily key or top up in your profile.",
-  proStopped: `Included AI and calls are off for this account. Your own key and your balance still work. Write to us at ${BILLING_CONTACT_URL}.`,
+  proStopped: `Included agent use and calls are off for this account. Your own key and your balance still work. Write to us at ${BILLING_CONTACT_URL}.`,
 })
 const WITH_OWN_KEYS = Object.freeze({ ...COPY, ...OWN_KEY_COPY })
 /** The meter's words for this server: with own keys where they are on (settings.ownKeys), else without. */

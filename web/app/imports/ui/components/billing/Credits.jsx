@@ -52,18 +52,18 @@ function CreditsPanel() {
   }
 
   if (!summary) return null
-  if (!summary.metered) return <Typography>This server has no limits on AI or calls.</Typography>
+  if (!summary.metered) return <Typography>This server has no limits on the agent or calls.</Typography>
 
   // Pro credits, or where Pro is not needed the same amount free for everyone signed in
   const amount = summary.pro ? 'Pro credits' : 'free amount'
   let heading = 'Free this month'
   if (summary.pro) heading = 'Pro credits this month'
-  else if (summary.needsPro) heading = 'Included AI and calls'
+  else if (summary.needsPro) heading = 'Included agent use and calls'
   // with the free agent allowance shown above it, the rest is what comes past it
   const pastFree = summary.agentAllowance ? 'Past that, the' : 'The'
   const aiLine = summary.aiMonthUsedUp
-    ? `AI: this month's ${summary.pro ? 'Pro credits for AI are' : 'free AI is'} used up.`
-    : `AI: ${summary.aiLeftToday} of ${summary.aiPerDay} drafts left today.`
+    ? `Agent: this month's ${summary.pro ? 'Pro credits for the agent are' : 'free agent use is'} used up.`
+    : `Agent: ${summary.aiLeftToday} of ${summary.aiPerDay} drafts left today.`
   return (
     <AccountPanel>
       {/* Slatebox Pro shows where it is needed (Cloud: settings 'now'), on sale, or held */}
@@ -80,7 +80,7 @@ function CreditsPanel() {
           )}
           <Typography>
             {summary.ownKeysAvailable
-              ? `${pastFree} agent on Slatebox’s own models, image search and image generation, and calls you start come with Slatebox Pro, or are paid from your balance. Or use your own AI and call keys: optional, free to use, and they spend no Slatebox credits. Joining someone else’s call uses nothing of yours.`
+              ? `${pastFree} agent on Slatebox’s own models, image search and image generation, and calls you start come with Slatebox Pro, or are paid from your balance. Or use your own model and call keys: optional, free to use, and they spend no Slatebox credits. Joining someone else’s call uses nothing of yours.`
               : `${pastFree} agent, image search and image generation, and calls you start come with Slatebox Pro, or are paid from your balance. Joining someone else’s call uses nothing of yours.`}
           </Typography>
         </>) : (<>

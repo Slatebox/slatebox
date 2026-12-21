@@ -138,7 +138,7 @@ export function deleteTeamState({ implications, failed = false, owner, teamName,
 
 /** The intro under the page title, naming only the sections this person sees. */
 export function settingsIntro(sections, teamName) {
-  const words = { general: 'its name', members: 'people', security: 'sign-in', billing: 'plan', ai: 'AI', branding: 'brand kit', data: 'data', activity: 'activity log' }
+  const words = { general: 'its name', members: 'people', security: 'sign-in', billing: 'plan', ai: 'agents and models', branding: 'brand kit', data: 'data', activity: 'activity log' }
   const parts = sections.map((s) => words[s.id]).filter(Boolean)
   if (!teamName || parts.length === 0) return null
   const list = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`

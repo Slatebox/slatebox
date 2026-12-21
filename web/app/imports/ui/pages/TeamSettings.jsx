@@ -264,14 +264,14 @@ function TeamAI({ noun }) {
   const [error, setError] = React.useState('')
   React.useEffect(() => {
     let live = true
-    Meteor.callAsync(CONSTANTS.methods.ai.get).then((s) => live && setSettings(s)).catch((err) => live && setError(err?.reason || 'The AI settings could not be read.'))
+    Meteor.callAsync(CONSTANTS.methods.ai.get).then((s) => live && setSettings(s)).catch((err) => live && setError(err?.reason || 'The model settings could not be read.'))
     return () => { live = false }
   }, [])
   let body
   if (error) body = <Alert severity="warning">{error}</Alert>
-  else if (!settings) body = <Typography variant="body2" color="text.secondary">Reading the {noun}&apos;s AI…</Typography>
+  else if (!settings) body = <Typography variant="body2" color="text.secondary">Reading the {noun}&apos;s models…</Typography>
   else if (!settings.team) {
-    body = <Typography variant="body2">This server uses the AI its administrator set up. Own AI providers are turned off, so the {noun} cannot connect its own.</Typography>
+    body = <Typography variant="body2">The agent here runs on the models this server&apos;s administrator set up. Own model providers are turned off, so the {noun} cannot connect its own.</Typography>
   } else {
     body = (
       <>
@@ -285,7 +285,7 @@ function TeamAI({ noun }) {
     )
   }
   return (
-    <Card title={`${noun === 'classroom' ? 'Classroom' : 'Team'} AI`} icon={AutoAwesomeOutlined} data-testid="team-ai">
+    <Card title={`${noun === 'classroom' ? 'Classroom' : 'Team'} models`} icon={AutoAwesomeOutlined} data-testid="team-ai">
       {body}
       <Typography variant="body2"><Link component={RouterLink} to="/profile?tab=ai">See which model each feature uses for you</Link></Typography>
     </Card>
@@ -456,7 +456,7 @@ export default function TeamSettings() {
     panel = (
       <>
         <SectionHeader id="billing" title="Plan & billing"
-          intro={payments ? <>Amounts come from Stripe at checkout. <Link href={PRICING_URL} target="_blank" rel="noopener noreferrer">See today&apos;s prices</Link>.</> : null} />
+          intro={payments ? <>What the {noun} pays for, and its balance. <Link href={PRICING_URL} target="_blank" rel="noopener noreferrer">See pricing</Link></> : null} />
         {payments && (
           // BusinessPanel is shared with the team page: here it takes the same card as the sections around it
           <Box sx={(th) => ({ '& [data-business-panel]': card(th) })}><BusinessPanel /></Box>
@@ -471,7 +471,7 @@ export default function TeamSettings() {
   } else if (active === 'ai') {
     panel = (
       <>
-        <SectionHeader id="ai" title="Agents & AI" intro={`The AI the ${noun} uses, and the outside agents ${people} bring onto slates.`} />
+        <SectionHeader id="ai" title="Agents & AI" intro={`The models the agent runs on for the ${noun}, and the outside agents ${people} bring onto slates.`} />
         <TeamAI noun={noun} />
         {/* What agents may do for the team's members: its agent policy (enterprise code; nothing elsewhere). */}
         <EnterpriseSlot name="team.agentPolicy" />

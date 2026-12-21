@@ -215,5 +215,5 @@ test('the summary a person sees has plain numbers and never micros, stages or th
   const paused = allowanceSummary({ person, usage: empty, wallets: {}, global: { monthFreeMicros: 1_000_000_000, todayFreeMicros: 0 }, settings, now: NOW, keys: {} })
   assert.equal(paused.stageNote, 'Free calls are paused until the 1st. Calls on your own Daily key or your balance still work.')
   const pausedAI = allowanceSummary({ person, usage: empty, wallets: {}, global: { monthFreeMicros: 1_100_000_000, todayFreeMicros: 0 }, settings, now: NOW, keys: {} })
-  assert.equal(pausedAI.stageNote, 'Free AI and free calls are paused until the 1st. Your own keys and your balance still work.')
+  assert.equal(pausedAI.stageNote, 'Free agent use and free calls are paused until the 1st. Your own keys and your balance still work.')
 })

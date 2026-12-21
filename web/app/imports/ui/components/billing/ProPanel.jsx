@@ -11,12 +11,12 @@ import { prefetchPaySheet, usePaySheet } from './pay/PaySheetHost'
 import { billingDate, proStatusText } from './billing-date.mjs'
 import { proBuyRefusal } from '../../../api/pro/buy-rule.mjs'
 import { proPriceWords, proPricesInWords } from '../../../api/pro/prices.mjs'
-import { businessMoveLabel } from './pay/pay-copy.mjs'
+import { businessMoveLabel, creditsSentence } from './pay/pay-copy.mjs'
 
 const noop = () => {}
 
 // Profile → Credits → Slatebox Pro: one optional personal subscription on Slatebox Cloud, monthly
-// or yearly, that includes AI and calls each month (summary.credits: the meter's own numbers in
+// or yearly, that includes the agent and calls each month (summary.credits: the meter's own numbers in
 // plain words). Get it, and manage it (card, monthly or yearly, stop renewing, receipts), in the
 // in-app pay sheet (billing/pay), and see when it renews or ends. For a team, Slatebox Business in
 // the same sheet: one path from here, a team named in the sheet if there is none yet, and live Pro
@@ -58,14 +58,14 @@ export default function ProPanel({ summary, onChange = noop }) {
       )}
       {!holding && !summary.education && (
         <Typography>
-          Slatebox is free. Pro is {proPricesInWords()} (two months free), plus tax where applicable, for you alone, and includes AI on Slatebox, image search and calls you start. Cancel any time.{' '}
+          Slatebox is free. Pro is {proPricesInWords()} (two months free), plus tax where applicable, for you alone, and includes Slatebox’s agent, image search and calls you start. Cancel any time.{' '}
           <Link href={PRICING_URL} target="_blank" rel="noopener noreferrer">See pricing</Link>
         </Typography>
       )}
       {summary.credits?.sentence && (
         <AccountNote>
           <Typography variant="body2" data-pro-credits="">
-            {holding ? 'Your Pro credits. ' : 'Pro credits. '}{summary.credits.sentence} Unused credits don’t carry over.
+            {holding ? 'Your Pro credits. ' : 'Pro credits. '}{creditsSentence(summary.credits)} Unused credits don’t carry over.
           </Typography>
         </AccountNote>
       )}

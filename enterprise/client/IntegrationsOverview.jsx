@@ -88,11 +88,12 @@ export function IntegrationTile({ tile, phone, logo, onOpen, onAction }) {
         ...t.applyStyles('dark', { '&:hover': { borderColor: '#8fb39a', boxShadow: '0 8px 20px rgba(0,0,0,0.3)' } }),
       })}>
       {logo}
-      <Box sx={{ flex: 1, minWidth: 0, display: 'grid', gap: 0.25 }}>
+      <Box sx={{ flex: 1, minWidth: 0, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 0.25 }}>
         <ButtonBase onClick={(e) => { e.stopPropagation(); onOpen(tile) }} data-integration-tile-open={tile.id}
           aria-label={`${tile.name}${tile.statusText ? `, ${tile.statusText}` : ''}. Open details`}
-          sx={{ justifyContent: 'flex-start', textAlign: 'left', font: 'inherit', fontWeight: 750, fontSize: 15, lineHeight: 1.3, minHeight: 24, borderRadius: 1, '&.Mui-focusVisible': { outline: '2px solid #254b3b', outlineOffset: 2 } }}>
-          <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{tile.name}</Box>
+          sx={{ minWidth: 0, justifyContent: 'flex-start', textAlign: 'left', font: 'inherit', fontWeight: 750, fontSize: 15, lineHeight: 1.3, minHeight: 24, borderRadius: 1, '&.Mui-focusVisible': { outline: '2px solid #254b3b', outlineOffset: 2 } }}>
+          {/* a long name ("Jira, Confluence and Loom") takes a second line inside its own tile */}
+          <Box component="span" sx={{ minWidth: 0, overflow: 'hidden', overflowWrap: 'anywhere', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>{tile.name}</Box>
         </ButtonBase>
         {tile.caption && (
           <Typography variant="caption" color="text.secondary" title={tile.caption} data-integration-tile-caption=""

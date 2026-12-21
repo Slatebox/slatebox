@@ -259,7 +259,8 @@ export function ConversationComposer({ shareId, inputRef, value, onChange, onSub
       if (event.relatedTarget === null && (event.target.disabled || !event.target.isConnected)) return
       if (!event.currentTarget.contains(event.relatedTarget)) focusInForm.current = false
     }}>
-    {held ? <Box ref={actions} sx={{display:'flex',flexWrap:'wrap',alignItems:'center',columnGap:1,rowGap:.5,mb:1}}>
+    {/* 16px under Keep and Discard: the box's label rises about 9px above its outline and was drawn over them. */}
+    {held ? <Box ref={actions} sx={{display:'flex',flexWrap:'wrap',alignItems:'center',columnGap:1,rowGap:.5,mb:2}}>
       <Typography id={reasonId} ref={reasonRef} tabIndex={-1} role="status" variant="body2" sx={{flex:'1 1 100%',fontWeight:600,outline:'none'}}>{hold.reason}</Typography>
       {hold.actions}
     </Box> : <Box sx={{[short]:{display:'none'}}}>
