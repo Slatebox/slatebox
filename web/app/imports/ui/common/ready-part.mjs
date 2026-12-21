@@ -6,7 +6,9 @@
 //
 // readyPart(load, lazy): load() fetches the chunk (answers its module); lazy is React.lazy. part.load() fetches it
 // and keeps the component it holds; part.now() is that component (null until it is here); part.lazy is the lazy
-// component, for a draw before then. The page chooses once per mount (now() ?? lazy), so a part never remounts.
+// component, for a draw before then; part.again() makes that a new one after a fetch that failed, which React.lazy
+// would keep for good. Call it once the break is settled (Beside's onBreak), never while drawing: React draws a broken
+// part a second time by itself, and a new one there would be fetched without end. The page chooses once per mount (now() ?? lazy), so a part never remounts.
 export function readyPart(load, lazy) {
   let loaded = null
   let asked = null
@@ -17,5 +19,6 @@ export function readyPart(load, lazy) {
     }, (error) => { asked = null; throw error })
     return asked
   }
-  return { load: fetch, lazy: lazy(fetch), now: () => loaded }
+  let later = lazy(fetch)
+  return { load: fetch, get lazy() { return later }, now: () => loaded, again: () => { if (!loaded) later = lazy(fetch) } }
 }

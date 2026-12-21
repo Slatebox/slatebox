@@ -29,6 +29,9 @@ confuse with a published one. To try local engine changes, build
   `MONGO_OPLOG_URL` set, Meteor still opens an oplog tail per server whatever the order says.
 - `settings.metrics.methodTiming: true` logs one `[method-timing]` line per 5-minute window
   (server/metrics, from Meteor's `instrumentation` package).
+- `[page-errors]` lines (always on, one per kind per 5-minute window) are pages that broke in someone's browser: the error's
+  name or React number, the file, the route pattern, the build. `"how":"page"` means the person lost the page; `part` that one
+  part beside the slate went (`ui/common/Beside.jsx`). docs/offline.md, "When a page breaks".
 
 ## Settings
 

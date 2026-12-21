@@ -109,6 +109,21 @@ keeps its rooms to itself.
   `[connections]` line per 5 minutes with these and its own closes (`shutdown` or `other`). No user, address
   or slate is recorded.
 
+## When a page breaks
+
+- A part beside the slate that breaks (a nudge, a badge, a starter card, the bar over a selection) goes by itself, and the
+  slate stays. Ask Slatebox says "Ask Slatebox stopped working. Your slate is still open." with **Try again**
+  (`ui/common/Beside.jsx`).
+- When the whole page breaks, or Slatebox could not load, a card says so with **Reload**, in place of the loading screen. It
+  is in the page itself (`client/main.html`), so it needs nothing of the app.
+- What was changed just before is sent as the slate closes, the same as when you leave a page. The card still asks to
+  check the last changes: it cannot know whether they arrived.
+- The page tells its own server that it broke, over the connection reports' method: whether the page, a part or a script broke,
+  the error's name or React's number for it, the app's file, the page's pattern (`/canvas/:id`) and the build. Never the error's
+  message, an address, a user or a slate. At most three a page (and the one that ended it), and nothing with Do Not Track or Global
+  Privacy Control on. The server writes one `[page-errors]` line per kind per 5 minutes, in its own log and nowhere else, so a
+  self-hosted server's stay there.
+
 ## What needs a connection
 
 Sharing, slate settings, agents, comments, voting, live presentations and workshop slates. Slates someone shared

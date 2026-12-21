@@ -649,26 +649,8 @@ const OWN_HOSTS = /(^|\.)app\.slatebox\.com$|(^|\.)test\.slatebox\.com$|^localho
 // whether the funnel runs (growth-on.mjs: on its own, so the routes and the first load need not carry the funnel)
 export { growthOn } from './growth-on.mjs'
 
-/** Whether the browser asks not to be tracked (Do Not Track or Global Privacy Control). */
-export function privacySignal(nav = globalThis.navigator, win = globalThis.window) {
-  try {
-    if (nav?.globalPrivacyControl === true) return true
-    const dnt = nav?.doNotTrack ?? win?.doNotTrack ?? nav?.msDoNotTrack
-    return dnt === '1' || dnt === 'yes' || dnt === 1
-  } catch {
-    return false
-  }
-}
-
-/**
- * The same signal from request headers (DNT: 1, Sec-GPC: 1). Over DDP the server sees DNT only (SockJS
- * passes a fixed list of headers, without Sec-GPC): the browser's own check (privacySignal) is what
- * honors Global Privacy Control.
- */
-export function privacySignalFromHeaders(headers) {
-  if (!headers || typeof headers !== 'object') return false
-  return String(headers.dnt ?? '').trim() === '1' || String(headers['sec-gpc'] ?? '').trim() === '1'
-}
+// Do Not Track and Global Privacy Control (privacy-signal.mjs: on their own, so the page's error reports need not carry the funnel)
+export { privacySignal, privacySignalFromHeaders } from './privacy-signal.mjs'
 
 /** Whether a user agent is one of our own probes (it contains PROBE_UA_MARK). */
 export function probeUserAgent(userAgent) {

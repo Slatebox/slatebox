@@ -56,6 +56,7 @@ import { useSaveYourWork } from './components/saveYourWork'
 import sbTheme from './common/muiThemes'
 import './common/main.css'
 import MainPaper from './components/MainPaper'
+import Beside from './common/Beside'
 
 import {
   isSlateDrawerOpen,
@@ -655,10 +656,13 @@ export default function Main() {
           loadedUser={loadedUser}
         />
         <MessageListener />
+        <Beside onBreak={() => setGlobalMessage({ visible: true, text: 'That window could not open. Reload the page to use it.', severity: 'warning', autoHide: 8000 })}>
         {/* Send feedback: opened from Help and support or from Ask Slatebox (feedbackOpenAtom) */}
         {!embeddedSlate && <FeedbackDialog />}
         {/* Connect your agent (MCP): from the slate menu and the canvas menu (connectAgentOpen) */}
         {!embeddedSlate && <ConnectAgentSheet />}
+        </Beside>
+        <Beside>
         {/* After a move to Slatebox Cloud, when the administrator switched it on */}
         {!embeddedSlate && !frameOnCanvas && <MovedBanner />}
         {!slate?.options?.isEmbedded && !embeddedSlate && (
@@ -685,6 +689,7 @@ export default function Main() {
             [theme.breakpoints.down('sm')]: { '& #rcc-confirm-button': { padding: '4px 14px !important', borderRadius: '16px !important', fontSize: 13, lineHeight: '24px' } },
           })} />
         )}
+        </Beside>
       </ThemeProvider>
     </Box>
   )

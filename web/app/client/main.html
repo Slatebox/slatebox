@@ -38,6 +38,20 @@
     @keyframes sb-settle { 0%, 8% { fill-opacity: 0 } 22%, 78% { fill-opacity: 1 } 92%, 100% { fill-opacity: 0 } }
     @keyframes sb-breathe { 0%, 100% { opacity: .65 } 50% { opacity: 1 } }
     @media (prefers-reduced-motion: reduce) { #sb-boot rect, #sb-boot p { animation: none; fill-opacity: 1; } }
+    /* The card of a page that broke (the last script below). */
+    #sb-stopped { --page: #f8f7ef; --paper: #fffef8; --edge: #d3d7c9; --ink: #213d32; --soft: #53685b; --main: #254b3b; --on: #fff;
+      position: fixed; inset: 0; z-index: 2147483000; display: flex; overflow: auto; padding: 24px; box-sizing: border-box;
+      background: var(--page); color: var(--ink); font: 400 16px/1.5 Manrope, system-ui, sans-serif; }
+    #sb-stopped.sb-dark { --page: #17251f; --paper: #23362d; --edge: #475e50; --ink: #f5f3e9; --soft: #bdcdbd; --main: #f2ce8b; --on: #17251f; color-scheme: dark; }
+    #sb-stopped > div { margin: auto; width: 100%; max-width: 440px; box-sizing: border-box; padding: 32px 24px; border: 1px solid var(--edge);
+      border-radius: 12px; background: var(--paper); text-align: center; outline: 0; }
+    #sb-stopped svg { display: block; width: 72px; height: 60px; margin: 0 auto 20px; overflow: visible; }
+    #sb-stopped rect { fill: #fbcc88; stroke: var(--soft); stroke-width: .9; stroke-opacity: .6; vector-effect: non-scaling-stroke; }
+    #sb-stopped h1 { margin: 0; font-size: 22px; line-height: 1.3; font-weight: 700; }
+    #sb-stopped p { margin: 12px 0 0; color: var(--soft); text-wrap: balance; }
+    #sb-stopped button { margin: 24px 0 0; min-width: 140px; min-height: 44px; padding: 8px 24px; border: 1px solid transparent; border-radius: 24px;
+      background: var(--main); color: var(--on); font: inherit; font-weight: 650; cursor: pointer; }
+    #sb-stopped button:focus-visible { outline: 3px solid var(--main); outline-offset: 3px; }
   </style>
 </head>
 
@@ -81,6 +95,82 @@
           return
         }
       }
+    })()
+  </script>
+  <!-- When the page breaks and nothing caught it: a card that says so, with Reload, in place of the splash for good (a
+       guest's page, 2026-12-21). It is all here, so it needs nothing of the app, which may be gone or may never have come.
+       window.sbPage: up() the app has started (client/main.jsx); stopped() the app is gone: the card; note(how, error, stack)
+       a thing that broke, kept for imports/api/client/page-errors.js, which loads after the page and tells the server.
+       The sign-in form the server painted says it in its own words (server/first-load/auth-shell.mjs), and a library page
+       the server painted stays readable, its links working. scripts/page-stopped.test.mjs -->
+  <script>
+    (function () {
+      var d = document, w = window, started = false, timer = null, errors = []
+      var boot = d.getElementById('sb-boot'), mark = boot && boot.querySelector && boot.querySelector('svg')
+      if (mark) mark = mark.cloneNode(true)
+      var page = w.sbPage = { errors: errors, note: note, stopped: stopped, up: up }
+      function note(how, error, stack) {
+        if (errors.some(function (one) { return one.error === error })) return
+        // a few are enough, and the one that ended the page always counts
+        if (errors.length === 5 && how !== 'page') return
+        errors.push({ how: how, error: error, stack: stack || '', path: location.pathname })
+        if (page.send) page.send()
+      }
+      function up() {
+        started = true
+        clearTimeout(timer)
+        var el = d.getElementById('sb-stopped')
+        if (el) el.parentNode.removeChild(el)
+      }
+      function dark() {
+        try {
+          var mode = localStorage.getItem('mui-mode')
+          return mode === 'dark' || (mode === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
+        } catch (e) { return false }
+      }
+      function stopped(loading) {
+        var form = d.getElementById('sb-auth'), el = d.createElement('div'), card = d.createElement('div')
+        if (form && form.style.display !== 'none') { if (loading && w.sbAuth) w.sbAuth.lost(); return }
+        if (d.getElementById('sb-ssr') && !d.documentElement.classList.contains('sb-drawn')) return
+        if (d.getElementById('sb-stopped')) return
+        function add(tag, words, id) {
+          var part = card.appendChild(d.createElement(tag))
+          part.textContent = words
+          if (id) part.id = id
+          return part
+        }
+        el.id = 'sb-stopped'
+        if (dark()) el.className = 'sb-dark'
+        card.setAttribute('role', 'alertdialog')
+        card.setAttribute('aria-modal', 'true')
+        card.setAttribute('aria-labelledby', 'sb-stopped-title')
+        card.setAttribute('aria-describedby', 'sb-stopped-words')
+        card.tabIndex = -1
+        if (mark) card.appendChild(mark)
+        add('h1', loading ? 'Slatebox did not finish loading' : 'This page stopped working', 'sb-stopped-title')
+        var words = card.appendChild(d.createElement('div'))
+        words.id = 'sb-stopped-words'
+        words.appendChild(add('p', loading ? 'Check your connection, then reload the page.' : 'Something in Slatebox broke. Reload the page to carry on.'))
+        if (!loading && /^\/canvas\/./.test(location.pathname)) words.appendChild(add('p', 'Slatebox saves a slate as you work. Check your last changes when it opens again.'))
+        var button = add('button', 'Reload')
+        button.type = 'button'
+        button.onclick = function () { location.reload() }
+        el.appendChild(card)
+        d.body.appendChild(el)
+        // (the card, not its button: a key someone is typing must not press it)
+        card.focus()
+      }
+      w.addEventListener('error', function (e) {
+        var from = e.target, file = e.filename || ''
+        if (from && from.tagName === 'SCRIPT') {
+          if (!started && /[?&]meteor_js_resource=true/.test(from.src)) stopped(true)
+          return
+        }
+        // the app's own files only: never an extension's, nor the browser's own notices (they carry no error)
+        if (!e.error || (file.indexOf('/') !== 0 && file.indexOf(location.origin + '/') !== 0)) return
+        note('script', e.error, e.error.stack)
+        if (!started && !timer) timer = setTimeout(function () { stopped(true) }, 10000)
+      }, true)
     })()
   </script>
 </body>

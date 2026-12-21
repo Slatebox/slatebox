@@ -65,6 +65,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
   or draw.io file when you ask for one to take away. It used to open the import window for some of these.
 - **Words typed offline are kept on your device within a couple of seconds.** Before, they could stay in the page
   alone for the first 15 seconds or so of a dropped connection, and were lost if the page ended abruptly.
+- **One small part that breaks no longer takes the page with it.** A tip, a badge or a starter card that fails goes by
+  itself and your slate stays. If Ask Slatebox stops, it says so beside your slate and has a Try again button.
+- **A page that breaks says so.** You see what happened and a Reload button, in place of a loading screen that never ends.
+  Your server's log then names the error and the file, and never who, which slate or any words. Nothing is sent with Do Not Track on.
 - **"Build it" always shows what it built.** For some people without an account, the page could fall back to "Opening your
   slate…" as their board arrived, and stay there until they reloaded.
 - **Pictures and icons on notes keep their proportions.** A square icon on a square note was squeezed, and some wide

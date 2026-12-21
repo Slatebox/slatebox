@@ -5,6 +5,7 @@ import { useAtomValue } from 'jotai'
 import { useTheme } from '@mui/material/styles'
 import Paper from '@mui/material/Paper'
 import SBRoutes from '../SBRoutes'
+import Beside from '../common/Beside'
 import { slicedImport } from '../../api/client/sliced-import-meteor'
 import { registrationDetails, videoGuideOpen } from '../jotai/atoms'
 
@@ -60,13 +61,13 @@ function MainPaper({ isOnCanvas, embeddedSlate, loadedUser }) {
         </Suspense>
       )}
       {someone && (
-        <Suspense fallback={null}>
+        <Beside><Suspense fallback={null}>
           <GuestSaveNudge />
           <TeammateNudge />
           <TogetherCardDock />
           <FoundUsCard />
           <ViewerCopySignup />
-        </Suspense>
+        </Suspense></Beside>
       )}
     </Paper>
   )

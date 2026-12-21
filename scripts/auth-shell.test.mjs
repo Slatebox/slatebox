@@ -171,7 +171,7 @@ test('when the app does not come, the form says so and offers to try again; anot
   }
   // the words are beside the button, inside the form a phone shows
   assert.ok(open('/login').part('submit').parentNode.querySelector('[data-auth-late]'))
-  assert.match(read('client/main.jsx'), /onUncaughtError: \(error\) => \{\n\s*authShellLost\(\)/)
+  assert.match(read('client/main.jsx'), /onUncaughtError: \(error, info\) => \{\n\s*authShellLost\(\)/)
   authShellLost(open('/login', { storage: { 'Meteor.loginToken': 'x' } }).win) // no form here: nothing to say
 })
 

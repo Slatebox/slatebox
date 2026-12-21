@@ -36,6 +36,7 @@ import GuestStartGate from '../imports/ui/components/GuestStartGate'
 import PhoneViewGate from '../imports/ui/components/PhoneViewGate'
 import { readBuildHash } from '../imports/ui/components/library/build/build-hash.mjs'
 import PhoneAppBanner from '../imports/ui/components/PhoneAppBanner'
+import Beside from '../imports/ui/common/Beside'
 // Slatebox on this device: opens offline in a normal tab, no install needed (docs/offline.md).
 import { registerOffline } from '../imports/api/client/offlineDevice'
 import { SsoDone, SsoGate } from '../imports/ui/sso/sso'
@@ -69,8 +70,11 @@ const LtiDone = ltiPage('LtiDone')
 const LtiRejoin = ltiPage('LtiRejoin')
 const LtiPick = ltiPage('LtiPick')
 const LtiClass = ltiPage('LtiClass')
-// The growth beacon (above: it loads after the page)
-const GrowthBeacon = lazy(() => import('../imports/ui/components/GrowthBeacon'))
+// The growth beacon (above: it loads after the page), and in the same request what tells the server that a page broke
+const GrowthBeacon = lazy(() => {
+  import('../imports/api/client/page-errors').catch(() => { /* a page that breaks says so without it */ })
+  return import('../imports/ui/components/GrowthBeacon')
+})
 // The start page's question (/new for a first-time visitor): the server sends its words and jobs in the page itself
 // (server/first-load/new-shell.mjs), so it reads at once while this loads (prefetched at start on /new).
 const FirstSlate = lazy(() => import('../imports/ui/pages/FirstSlate'))
@@ -258,8 +262,10 @@ function AppWrapper() {
         <ServerPageHandOff />
         <SsoGate />
         {/* On a phone: viewing only, and the app is where slates are made (once, until dismissed). */}
+        <Beside>
         <PhoneAppBanner />
         <Suspense fallback={null}><GrowthBeacon /></Suspense>
+        </Beside>
         <SocialSignInReturn />
         <HomeStart>
         <Suspense fallback={<RouteLoading />}>
@@ -305,12 +311,16 @@ Meteor.startup(() => {
   const root = createRoot(document.querySelector('#react-target'), {
     // a part of the page that could not be fetched takes the whole app down: the sign-in form painted by the server is then
     // all that is left, and it says so. The error goes where React sends it by itself.
-    onUncaughtError: (error) => {
+    // Anywhere else the page says so itself (client/main.html's card, which needs nothing of the app), and we are told.
+    onUncaughtError: (error, info) => {
       authShellLost()
+      window.sbPage?.note('page', error, info?.componentStack)
+      window.sbPage?.stopped()
       if (typeof window.reportError === 'function') window.reportError(error)
       else console.error(error)
     },
   })
+  window.sbPage?.up()
   // key 'css': the class names stay as Emotion's default cache makes them (the same cache the Confirm dialog's root takes)
   const emotionCache = appEmotionCache()
   // The first render as a transition: React draws the app in slices that yield to the browser (a phone's main thread
