@@ -362,9 +362,10 @@ test('someone a sync dropped is deleted only after a later whole sync says so to
 test('a past-term class is deleted only after a later whole sync says its term is over', async () => {
   for (const says of [false, true]) {
     const w = await feedWorld({ first: rosterOf({}, {}, { overrides: LAST_YEAR }) })
-    await w.sweeps(1)
+    await w.sweeps(200, DAY)
+    assert.ok((await bioOf(w)).deleteDueAt)
     if (says) await w.sync(rosterOf({}, {}, { overrides: LAST_YEAR }))
-    await w.sweeps(390, DAY)
+    await w.sweeps(31, DAY)
     assert.equal(w.deleted.projects.length, says ? 2 : 0)
   }
 })
@@ -486,4 +487,45 @@ test('a class whose roster names no school is no school of its own: closing it i
   const w = await feedWorld({ first: noSchool() })
   assert.equal((await w.sync(noSchool({ classes: (c) => c.externalId !== 'k-sci7-1' }))).ok, true)
   assert.equal((await w.sync(noSchool({ classes: () => false }))).error, 'roster_stopped')
+})
+
+test('a class closed long ago keeps 30 days from the day its dates first make it due; dates put right start them again', async () => {
+  const w = await feedWorld({ source: 'csv' })
+  // closed since January, kept a year by its own dates
+  await w.stores.connections.updateMany({}, { $set: { terms: [] } })
+  await w.stores.classes.updateMany({}, { $set: { term: { externalId: 'fall', title: 'Fall 2025', start: '2025-08-20', end: '2026-01-15' } } })
+  await w.sweeps(60, DAY)
+  const dates = (end) => w.stores.classes.updateMany({}, { $set: { 'term.end': end } })
+  for (let i = 0; i < 2; i += 1) {
+    await dates('2024-01-15')
+    await w.sweeps(29, DAY)
+    assert.ok((await bioOf(w)).deleteDueAt, `time ${i + 1}`)
+    assert.deepEqual(w.deleted.projects, [], `time ${i + 1}`)
+    await dates('2026-01-15')
+    await w.sweeps(1, DAY)
+    assert.equal((await bioOf(w)).deleteDueAt, undefined)
+  }
+  await dates('2024-01-15')
+  await w.sweeps(1, DAY)
+  assert.equal((await w.service.status(ADMIN)).connections[0].deleting.classCount, 2, 'its admin sees it coming')
+  await w.sweeps(30, DAY)
+  assert.equal(w.deleted.projects.length, 2)
+})
+
+test('a sweep that stops while it closes a class is finished by the next one', async () => {
+  for (const at of ['projectAccess.updateMany', 'projects.updateOne']) {
+    const w = await feedWorld()
+    await setRole(w, 'a1', 'manager')
+    await w.stores.classes.updateMany({}, { $set: { term: { externalId: 'fall', title: 'Fall 2025', start: '2025-08-20', end: '2026-08-30' } } })
+    const [store, method] = at.split('.')
+    const real = w.stores[store][method]
+    w.stores[store][method] = async () => { throw new Error('lost connection') }
+    assert.equal((await w.service.sweep()).failed, 1, at)
+    w.stores[store][method] = real
+    const { projectId } = await bioOf(w)
+    await w.service.sweep()
+    assert.deepEqual([(await w.stores.projects.findOne({ _id: projectId })).lastTerm, await has(w, 'k-bio-3', 'a1')], [true, 'commenter'], at)
+    await w.sync(rosterOf())
+    assert.equal(await has(w, 'k-bio-3', 'a1'), 'manager', at)
+  }
 })

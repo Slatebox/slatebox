@@ -28,7 +28,7 @@ import { AGE_BANDS, RosterError, RETENTION_DAYS, DAY_MS, ROSTER_LIMITS, SOURCES,
 import { mapRoster } from './mapper.mjs'
 import { reconcile } from './reconcile.mjs'
 import { stopOf } from './stop.mjs'
-import { deletesAt, rolloverDue, sweepDue, termCurrent } from './retention.mjs'
+import { deletesAt, keepsDays, pastDue, rolloverDue, sweepDue, termCurrent } from './retention.mjs'
 import { CLASS_ACCOUNT_FIELDS, CONFIRM_ADDRESS, OWN_ACCOUNT_CARD, OWN_ACCOUNT_SIGN_IN, classAccount } from './class-account.mjs'
 import { classLink, cardLink, hashOf, newClassCode, newSecret, normalizeCode, sameHash, showCode, validSecret } from './class-codes.mjs'
 import { classBand, schoolKey, schoolsBand, treatedAsUnder13 } from './age-band.mjs'
@@ -798,7 +798,7 @@ export function createRosterService({ stores, io }) {
       }
       await projects.updateOne({ _id: row.projectId }, { $unset: { lastTerm: '' } })
     }
-    await classes.updateOne({ _id: row._id }, { $unset: { readOnly: '', readOnlyAt: '', keep: '' } })
+    await classes.updateOne({ _id: row._id }, { $unset: { readOnly: '', readOnlyAt: '', deleteDueAt: '', keep: '' } })
   }
 
   async function applyClasses(connection, plan, runAt) {
@@ -886,7 +886,7 @@ export function createRosterService({ stores, io }) {
 
   /** What an uploaded roster is about to lose, for the Classes page: { deleting: { students, names, classes, from } }, or nothing. */
   async function leavingOf(connection) {
-    const soon = (rows) => rows.map((row) => ({ row, on: row.keep || row.source === 'manual' ? null : deletesAt(row, connection.terms || [], connection.retentionDays || RETENTION_DAYS) })).filter(({ on }) => on && on <= now() + RETENTION_DAYS * DAY_MS)
+    const soon = (rows) => rows.map((row) => ({ row, on: row.keep || row.source === 'manual' ? null : deletesAt(row) })).filter(({ on }) => on && on <= now() + RETENTION_DAYS * DAY_MS)
     const students = soon((await identities.find({ connectionId: connection._id, role: 'student', archivedAt: { $exists: true } }).toArray()).filter((row) => row.archivedAt && row.createdByRoster && !row.tombstone))
     const gone = soon((await classes.find({ connectionId: connection._id }).toArray()).filter((row) => row.projectId))
     if (!students.length && !gone.length) return null
@@ -1884,12 +1884,23 @@ export function createRosterService({ stores, io }) {
     for (const externalId of rolloverDue(rows, now())) {
       const row = rows.find((r) => r.externalId === externalId)
       await classes.updateOne({ _id: row._id }, { $set: { readOnly: true, readOnlyAt: at() } })
-      if (row.projectId) {
-        await projects.updateOne({ _id: row.projectId }, { $set: { lastTerm: true } })
-        // last term's class: co-teachers and students may open it, no longer change it
-        for (const role of CHANGES) await projectAccess.updateMany({ projectId: row.projectId, role }, { $set: { role: 'commenter', roleBefore: role } })
-      }
+      Object.assign(row, { readOnly: true, readOnlyAt: at() })
       out.rolledOver += 1
+    }
+    // its project says so last: one that stopped half way has no mark yet, and is finished here
+    const closed = rows.filter((row) => row.readOnly && row.projectId && !row.archivedAt)
+    const open = new Set((closed.length ? await projects.find({ _id: { $in: closed.map((row) => row.projectId) }, lastTerm: { $ne: true } }, { projection: { _id: 1 } }).toArray() : []).map((project) => project._id))
+    for (const { projectId } of closed.filter((row) => open.has(row.projectId))) {
+      // last term's class: co-teachers and students may open it, no longer change it
+      for (const role of CHANGES) await projectAccess.updateMany({ projectId, role }, { $set: { role: 'commenter', roleBefore: role } })
+      await projects.updateOne({ _id: projectId }, { $set: { lastTerm: true } })
+    }
+    // the day a class's dates first say it may go is ours, and starts its last 30 days; dates put right take it off
+    for (const row of rows) {
+      const isDue = pastDue(row, connection.terms || [], keepsDays(connection), now())
+      if (isDue === Boolean(row.deleteDueAt)) continue
+      row.deleteDueAt = isDue ? at() : null
+      await classes.updateOne({ _id: row._id }, isDue ? { $set: { deleteDueAt: row.deleteDueAt } } : { $unset: { deleteDueAt: '' } })
     }
     const people = await identityRows(connection._id)
     const due = sweepDue({ identities: people, classes: rows, connection, terms: connection.terms || [], now: now() })

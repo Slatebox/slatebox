@@ -4,8 +4,8 @@
 //   the teacher copies items forward to the new term's class in one click.
 // - Last-term projects are deleted after the district's retention: by default 30 days after the
 //   following term ends (a year after the term ended when no following term is known), and never
-//   sooner than 30 days after we turned it read-only: the term dates come from the roster, and one
-//   roster with old dates must not delete a class before anyone can put it right.
+//   sooner than 30 days after the day its dates first said so here (deleteDueAt): the dates come from
+//   the roster, and one roster with old dates must not delete a class before anyone can put it right.
 // - Leavers (archived identities) lose access at once; after 30 days their roster-made account,
 //   slates and attempts are deleted. A teacher or admin is unlinked, never deleted (an account
 //   that existed before the roster linked it, or one the roster made, keeps the person's own work).
@@ -46,26 +46,32 @@ export function confirmedGone(row, connection, since) {
   return connection?.source === 'csv' || Boolean(connection?.lastFullSyncAt && new Date(connection.lastFullSyncAt) > new Date(since))
 }
 
-/** When a person or class would be deleted, in ms, or null: 30 days after it was archived, or when a past-term class is due. */
-export function deletesAt(row, terms = [], days = RETENTION_DAYS) {
+/** When a person or class would be deleted, in ms, or null: 30 days after it was archived, or its dates first made a past-term class due. */
+export function deletesAt(row) {
   const grace = (at) => new Date(at).valueOf() + RETENTION_DAYS * DAY_MS
   if (row.archivedAt) return grace(row.archivedAt)
-  if (!row.readOnly || !row.readOnlyAt) return null
-  const due = classDeleteAfter(row, terms, days)
-  return due && Math.max(due, grace(row.readOnlyAt))
+  return row.readOnly && row.deleteDueAt ? grace(row.deleteDueAt) : null
 }
+
+/** Whether a past-term class's dates say it may go now. The sweep writes the day they first did (deleteDueAt), and takes it off when they no longer do. */
+export function pastDue(row, terms = [], days = RETENTION_DAYS, now = Date.now()) {
+  const after = row.readOnly && !row.archivedAt ? classDeleteAfter(row, terms, days) : null
+  return Boolean(after && after <= now)
+}
+/** How many days this connection keeps a past-term class after the following term. */
+export const keepsDays = (connection) => (Number.isInteger(connection?.retentionDays) && connection.retentionDays >= RETENTION_DAYS ? connection.retentionDays : RETENTION_DAYS)
 
 /**
  * What the daily sweep deletes now.
  *   identities   rosterIdentities rows ({ externalId, userId, archivedAt, createdByRoster, connectionId })
- *   classes      rosterClasses rows ({ externalId, projectId, readOnly, readOnlyAt, archivedAt, term })
+ *   classes      rosterClasses rows ({ externalId, projectId, readOnly, deleteDueAt, archivedAt, term })
  *   connection   the rosterConnections row ({ _id, source, status, disconnectedAt, retentionDays, lastFullSyncAt, lastError, stopped })
  *   terms        the connection's terms (for "the following term")
  * → { deleteAccounts: [userId], unlink: [{ userId, externalId }], deleteIdentities: [externalId], deleteClasses: [projectId], waiting, finished: [connectionId] }
  * waiting: how many people and classes are past their day and wait for a sync to say it again (confirmedGone)
  */
 export function sweepDue({ identities = [], classes = [], connection = null, terms = [], now = Date.now() }) {
-  const days = Number.isInteger(connection?.retentionDays) && connection.retentionDays >= RETENTION_DAYS ? connection.retentionDays : RETENTION_DAYS
+  const days = keepsDays(connection)
   const graceOver = (at) => Boolean(at) && new Date(at).valueOf() + RETENTION_DAYS * DAY_MS <= now
   const disconnectedOver = connection?.status === 'disconnected' && graceOver(connection.disconnectedAt)
   let waiting = 0
@@ -91,9 +97,9 @@ export function sweepDue({ identities = [], classes = [], connection = null, ter
   const deleteClasses = []
   for (const row of classes) {
     if (!row.projectId) continue
-    const due = disconnectedOver ? now : deletesAt(row, terms, days)
-    if (!due || due > now) continue
-    if (disconnectedOver || confirmedGone(row, connection, row.archivedAt || row.readOnlyAt)) deleteClasses.push(row.projectId)
+    const due = disconnectedOver ? now : deletesAt(row)
+    if (!due || due > now || !(disconnectedOver || row.archivedAt || pastDue(row, terms, days, now))) continue
+    if (disconnectedOver || confirmedGone(row, connection, row.archivedAt || row.deleteDueAt)) deleteClasses.push(row.projectId)
     else waiting += 1
   }
   return { deleteAccounts, unlink, deleteIdentities, deleteClasses, waiting, finished: disconnectedOver ? [connection._id] : [] }
