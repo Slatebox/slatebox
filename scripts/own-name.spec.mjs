@@ -160,7 +160,9 @@ test('a private, a missing, a deleted, a password-protected and an ended address
     // the address itself is in the page: its length is the only difference there may be
     expect(headers.etag ?? '').toBe('')
     if (headers['content-length']) headers['content-length'] = String(Number(headers['content-length']) - (text.split(key).length - 1) * key.length)
-    delete headers.date
+    // numbered per request by Cloudflare, whatever the address; and the load balancer's cookie on a first request
+    for (const edge of ['date', 'cf-ray', 'report-to', 'server-timing']) delete headers[edge]
+    if (/^sticky=[0-9a-f]+; Path=\/; HttpOnly; Secure$/.test(headers['set-cookie'] ?? '')) delete headers['set-cookie']
     pages.push({ key, status: answer.status(), headers, text: text.replaceAll(key, '<address>') })
     expect(text).not.toMatch(/Nobody else reads|A deleted name|A locked name|An ended name/)
   }
