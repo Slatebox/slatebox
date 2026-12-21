@@ -654,12 +654,16 @@ export function createRosterService({ stores, io }) {
     const connection = await connectionFor(principal, connectionId)
     const row = await identities.findOne({ connectionId: connection._id, externalId })
     if (!row || row.role !== 'student') refuse(404, 'not_found', 'There is no such student.')
+    // pressed twice, or a list read before: nothing is left to do, and the activity log already says it
+    if (row.tombstone) return { deleted: false, alreadyDeleted: true }
     for (const cls of await classes.find({ connectionId: connection._id, studentIds: externalId }).toArray()) {
       await classes.updateOne({ _id: cls._id }, { $set: { studentIds: (cls.studentIds || []).filter((id) => id !== externalId) } })
       if (cls.projectId && row.userId) await ungrant(cls.projectId, row.userId)
     }
     if (row.userId && row.createdByRoster) await io.deleteAccount?.(row.userId)
-    await identities.updateOne({ _id: row._id }, { $set: { tombstone: true, archivedAt: at(), userId: null, first: '', last: '', email: null }, $unset: { cardHash: '' } })
+    // two at once: the one that marks the row records it, the other found it already deleted
+    const marked = await identities.updateOne({ _id: row._id, tombstone: { $ne: true } }, { $set: { tombstone: true, archivedAt: at(), userId: null, first: '', last: '', email: null }, $unset: { cardHash: '' } })
+    if (!marked.matchedCount) return { deleted: false, alreadyDeleted: true }
     await record({ action: 'roster.studentDeleted', actor: { kind: 'person', userId: principal.userId }, target: { type: 'connection', id: connection._id, name: connection.name }, details: { count: 1 } })
     return { deleted: true }
   }

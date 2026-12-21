@@ -401,7 +401,7 @@ function RosterStudents({ connectionId }) {
       )}
       {asking && (
         <DeleteStudentDialog connectionId={connectionId} student={asking} onClose={() => setAsking(null)}
-          onDeleted={() => { setDone(`${asking.name} was deleted.`); setAsking(null); setReads((n) => n + 1) }} />
+          onDeleted={(already) => { setDone(already ? `${asking.name} was already deleted.` : `${asking.name} was deleted.`); setAsking(null); setReads((n) => n + 1) }} />
       )}
     </Box>
   )
@@ -414,8 +414,8 @@ function DeleteStudentDialog({ connectionId, student, onClose, onDeleted }) {
     setBusy(true)
     setProblem('')
     try {
-      await Meteor.callAsync('rosters.deleteStudent', { connectionId, studentId: student.studentId })
-      onDeleted()
+      const out = await Meteor.callAsync('rosters.deleteStudent', { connectionId, studentId: student.studentId })
+      onDeleted(out?.alreadyDeleted === true)
     } catch (error) {
       setProblem(reasonOf(error, 'The student could not be deleted.'))
       setBusy(false)

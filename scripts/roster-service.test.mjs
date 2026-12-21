@@ -675,3 +675,24 @@ test('a past-term class whose teacher never signed in is not opened later: no pr
   assert.equal(await w.stores.projects.countDocuments({ 'roster.classId': bio._id }), 0, 'no project, so no student was given a past-term class')
   assert.equal((await identity(w, 't1')).userId, 'jordan-own', 'the teacher still signs in and links')
 })
+
+test('deleting a student who is already deleted changes nothing and records nothing', async () => {
+  const w = world()
+  await seedPerson(w, 'district-admin')
+  w.serverAdmins.push('district-admin')
+  const { connectionId } = await w.service.importCsv(admin, { bytes: sampleZip(), scope: 'district' })
+  const entries = () => w.audit.filter((entry) => entry.action === 'roster.studentDeleted').length
+  assert.deepEqual(await w.service.deleteStudent(admin, connectionId, 'u2'), { deleted: true })
+  const stone = await identity(w, 'u2')
+  w.tick(1000)
+  assert.deepEqual(await w.service.deleteStudent(admin, connectionId, 'u2'), { deleted: false, alreadyDeleted: true })
+  assert.deepEqual(await identity(w, 'u2'), stone, 'the row is as the first left it')
+  assert.equal(entries(), 1)
+  // a double press: both arrive before either is done
+  const both = await Promise.all([w.service.deleteStudent(admin, connectionId, 'u1'), w.service.deleteStudent(admin, connectionId, 'u1')])
+  assert.deepEqual(both.map((out) => out.deleted).sort(), [false, true])
+  assert.equal(both.filter((out) => out.alreadyDeleted).length, 1)
+  assert.equal(entries(), 2, 'one entry for each student')
+  // someone who never was a student here is still not found
+  await assert.rejects(w.service.deleteStudent(admin, connectionId, 'nobody'), { status: 404 })
+})
