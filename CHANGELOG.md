@@ -20,7 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Changed
+## [2.67.2] - 2026-12-21
+
+### Highlights
+
+#### Changed
 
 - **Maps of public GitHub repositories show the parts their maintainers would name.** (Maps stay off until you turn
   them on.)
@@ -35,7 +39,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
   - A very large or hostile repository no longer runs a reading out of memory or time in the cases we tried. Where
     something had to be left out, the page says so.
 
-### Fixed
+#### Fixed
 
 - **Live editing goes on for as long as a slate is open.** After about 15 minutes it could stop until the page was
   reloaded. After a reload, some later changes to text, colors, positions or deleted notes could go back to an earlier
@@ -43,6 +47,26 @@ shipped early. The next release is 2.0.0, which is above both lines.
   Reload slates that were open during the update once. Self-hosting: updating the image is all it takes.
 - **The sign-in buttons stay put while the page loads.** On the sign-in and sign-up pages, Continue with Google, GitHub
   and Microsoft could vanish for a moment just after the page opened, then come back and push the form down.
+
+### Added
+
+- **maps:** show the parts maintainers would name on maps of public repositories ([4c011630](https://github.com/Slatebox/slatebox/commit/4c01163085082201730f930aff30fda12a791737))
+- **repo-maps:** our own map says what its parts are, and shows the relay and the MCP server ([cab85318](https://github.com/Slatebox/slatebox/commit/cab853182b7d7bb3335425154052aaaa3a95d7d8))
+
+### Fixed
+
+- **slatebox:** install the signed 2.67.1 image ([72936d10](https://github.com/Slatebox/slatebox/commit/72936d10707cbc689d0236a1b02b69938c4d104c))
+- **sign-in:** the provider buttons stay from the first page to the app's own ([97eba728](https://github.com/Slatebox/slatebox/commit/97eba7285fe73bb7c492200da64cab8b2b2f2860))
+- **maps:** name a library's foundations, and call a part a program only when it starts one ([20443920](https://github.com/Slatebox/slatebox/commit/204439208fb0165392dbe62960a8117a915d9f4f))
+- **maps:** no false lines or taglines; stronger first examples ([4db6ea86](https://github.com/Slatebox/slatebox/commit/4db6ea8652b30176953873ab7358e4ee4dd62983))
+- **maps:** tell boxes of one name apart on the share picture ([611967a3](https://github.com/Slatebox/slatebox/commit/611967a3e8abc8e8227f809c7d1f877639a46bad))
+- **maps:** a terminal interface or a client is not a server for needing one ([43688aee](https://github.com/Slatebox/slatebox/commit/43688aee2c7ea5033e6bafc917fd63c3ab207535))
+- **maps:** open a workspace that is the program; skip announcements as taglines ([b3bf6d81](https://github.com/Slatebox/slatebox/commit/b3bf6d818fbef3063f7e2edfa10dc06ada633253))
+- **repo-maps:** close four slow paths, and say only what the source shows ([c2d11a6a](https://github.com/Slatebox/slatebox/commit/c2d11a6ae32a3ecf9b554d675da19f6d49951a04))
+- **repo-maps:** a C# project uses only what it refers to; read past byte order marks ([f9bcdf90](https://github.com/Slatebox/slatebox/commit/f9bcdf901e55b393d7af8b837c47c0410ef5fb3c))
+- **repo-maps:** a reading keeps to its memory and its time, whatever a repository lists ([ad9ea4f1](https://github.com/Slatebox/slatebox/commit/ad9ea4f197fc32030acd9f0d39e0d2e5f8d91476))
+- **repo-maps:** a service run from an image is said to be that and no more ([bed4ae80](https://github.com/Slatebox/slatebox/commit/bed4ae802ee23594b537c74885ebc6df9c5e04d4))
+- **canvas:** the live connection opens again each time its token ends ([637088cd](https://github.com/Slatebox/slatebox/commit/637088cddbdaa7324c12bd79aa1512f23263c291))
 
 ## [2.67.1] - 2026-12-21
 
@@ -4909,7 +4933,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.67.1...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.67.2...HEAD
+[2.67.2]: https://github.com/Slatebox/slatebox/compare/v2.67.1...v2.67.2
 [2.67.1]: https://github.com/Slatebox/slatebox/compare/v2.67.0...v2.67.1
 [2.67.0]: https://github.com/Slatebox/slatebox/compare/v2.66.0...v2.67.0
 [2.66.0]: https://github.com/Slatebox/slatebox/compare/v2.65.0...v2.66.0
