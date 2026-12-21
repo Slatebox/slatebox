@@ -172,7 +172,7 @@ const MARKUP = /<[^>]{0,300}>|!\[[^\]]{0,200}\]\([^)]{0,400}\)|\[!\[[^\n]{0,600}
 /** Words as a person reads them: no markup, one line, the first sentence, at most `max` characters, cut at a word. */
 export function firstWords(text, max = 170) {
   const plain = String(text || '').slice(0, 2000).replace(MARKUP, ' ').replace(/\[([^\]]{0,200})\]\([^)]{0,400}\)/g, '$1').replace(/\[([^\]]{0,200})\](?:\[[^\]]{0,80}\])?/g, '$1')
-    .replace(/:(?:py:)?(?:meth|class|func|mod|attr|data|exc|ref|doc|term|obj):(?=`)/g, '').replace(/[`*]{1,3}(?=\S)|(?<!\w)_{1,3}(?=\S)|(?<=\S)[`*]{1,3}/g, '').replace(/\\(?=[A-Z]|[^\s\w])/g, '').replace(/&(?:nbsp|amp);/g, ' ').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]+/g, ' ').replace(/\s+/g, ' ').trim()
+    .replace(/:(?:py:)?(?:meth|class|func|mod|attr|data|exc|ref|doc|term|obj):(?=`)/g, '').replace(/[`*]{1,3}(?=\S)|(?<!\w)_{1,3}(?=\S)|(?<=[^\s_])_{1,3}(?!\w)|(?<=\S)[`*]{1,3}/g, '').replace(/\\(?=[A-Z]|[^\s\w])/g, '').replace(/&(?:nbsp|amp);/g, ' ').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]+/g, ' ').replace(/\s+/g, ' ').trim()
   const one = plain.match(/^.{12,}?(?<!\b(?:e\.g|i\.e|etc|vs|Inc|approx|[A-Z]))[.!?](?=\s+[A-Z]|$)/)?.[0] || plain
   const tidy = one.replace(/[\s:;,-]+$/, '')
   if (tidy.length <= max) return tidy.replace(/\.$/, '')

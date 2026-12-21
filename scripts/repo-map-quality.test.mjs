@@ -173,3 +173,31 @@ test('samples a program is tried on are test data, a package called corpus is no
   assert.equal(left.tests, 30)
   assert.equal(code.length, 9)
 })
+
+test('what a repository says of itself is not what its workspace or its setup commands say', () => {
+  const code = { 'src/a/x.js': "import '../b/y.js'\n", 'src/b/y.js': 'export const y = 1\n' }
+  const readme = '# Shop\n\nShop is a store front for small sellers.\n'
+  assert.match(mapOf({ ...code, 'README.md': readme, 'package.json': '{"name":"shop-monorepo","private":true,"description":"Tools for repo-wide maintenance."}' }).about.text, /store front/)
+  assert.match(mapOf({ ...code, 'README.md': readme, 'package.json': '{"name":"shop","description":"Sells things to people."}' }).about.text, /Sells/)
+  const setup = 'class Table(Command):\n    description = "build runtime dependency table"\n\nsetup(\n    name="shop",\n    description="Sells things to people",\n)\n'
+  assert.match(mapOf({ 'setup.py': setup, 'shop/a.py': 'x = 1\n', 'shop/b.py': 'x = 1\n' }).about.text, /Sells/)
+})
+
+test('a program written out by another is not one that starts, and a long scope leaves the name', () => {
+  assert.equal(startLine('src/ops/new.rs', 'let s = "\nfn main() {}\n"'), 0)
+  assert.equal(startLine('src/main.rs', 'use a;\nfn main() {}\n'), 2)
+  assert.equal(startLine('src/bin/shop/cli.rs', 'pub fn main() {}\n'), 1)
+  const files = {}
+  for (const d of ['server-memory', 'server-fetch', 'server-files', 'one', 'two', 'three', 'four', 'five']) { files[`src/${d}/package.json`] = `{"name":"@averylongscopename/${d}"}`; for (const p of many(`src/${d}`, 25)) files[p] = 'export const a = 1\n' }
+  assert.deepEqual(names(mapOf(files)).filter((n) => /server/.test(n)).sort(), ['server-fetch', 'server-files', 'server-memory'])
+})
+
+test('"import time" is Python\'s, whatever folder is called time', () => {
+  const files = { 'src/fetch/pyproject.toml': '[project]\nname = "fetch"\n', 'src/time/pyproject.toml': '[project]\nname = "time"\n', 'src/fetch/src/mcp_fetch/__init__.py': 'import time\n', 'src/time/src/mcp_time/__init__.py': 'x = 1\n' }
+  assert.deepEqual(mapOf(files).lines, [])
+})
+
+test('emphasis marks around a sentence are not its words', () => {
+  assert.equal(firstWords('_Build agents that run anywhere with the kit._'), 'Build agents that run anywhere with the kit')
+  assert.equal(firstWords('Reads from_file and to_file for you'), 'Reads from_file and to_file for you')
+})

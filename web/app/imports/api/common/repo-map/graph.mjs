@@ -27,6 +27,7 @@ export function makeFinder({ code, said, manifests, tsPaths = [] }) {
   const gomods = []
   const psr4 = []
   const pyRoots = new Set(['', 'src', 'lib', 'python'])
+  const pyDirs = new Set(code.filter((p) => familyOf(p) === 'python').map(dirname))
   const dart = new Map()
   for (const m of manifests) {
     if (m.kind === 'npm' && m.name && !npm.has(m.name)) npm.set(m.name, m.dir)
@@ -160,7 +161,8 @@ export function makeFinder({ code, said, manifests, tsPaths = [] }) {
         if (path && path !== joinPath(root, `${rel}.py`)) return { path }
         if (path && rel.includes('/')) return { path }
       }
-      for (const root of roots) if (here(from, root) && dirs.has(joinPath(root, rel))) return { dir: joinPath(root, rel) }
+      // (a folder with no Python of its own is no module: with a src/time beside it, "import time" is still Python's)
+      for (const root of roots) if (here(from, root) && (rel.includes('/') ? dirs : pyDirs).has(joinPath(root, rel))) return { dir: joinPath(root, rel) }
       return { pkg: spec }
     },
     go(spec) {

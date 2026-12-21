@@ -18,6 +18,8 @@ const STARTS = [
 /** Where a file starts a program, as its line, or 0. */
 export function startLine(path, text) {
   if (!text) return 0
+  // (a Rust program is a main.rs or lies in a bin folder: "fn main" elsewhere is in a text the program writes)
+  if (/\.rs$/.test(path) && !/(?:^|\/)main\.rs$|(?:^|\/)bin\//.test(path)) return 0
   for (const [file, re] of STARTS) if (file.test(path)) {
     // (an example in a comment or in a message, "await app.listen(3000)", starts nothing)
     const head = text.slice(0, 400000)

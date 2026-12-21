@@ -12,7 +12,7 @@ import { boxUrl } from '../../imports/api/common/repo-map/slate.mjs'
 import { SCRIPT } from './page-script.mjs'
 import { STYLE } from './page-style.mjs'
 
-export const EXAMPLES = Object.freeze(['GoogleCloudPlatform/microservices-demo', 'excalidraw/excalidraw', 'redis/redis', 'django/django', 'dotnet/eShop', 'grafana/grafana'])
+export const EXAMPLES = Object.freeze(['GoogleCloudPlatform/microservices-demo', 'kubernetes/kubernetes', 'mastodon/mastodon', 'rails/rails', 'dotnet/eShop', 'excalidraw/excalidraw'])
 export const CONTACT = 'https://slatebox.com/contact/'
 
 const THEME = `:root{${themeCss('light')}}@media(prefers-color-scheme:dark){:root:not([data-theme=light]){${themeCss('dark')}}}:root[data-theme=dark]{${themeCss('dark')}}`

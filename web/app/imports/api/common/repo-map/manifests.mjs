@@ -59,6 +59,7 @@ export function readManifest(path, text) {
     const start = [pkg.scripts?.start, pkg.scripts?.dev, pkg.scripts?.serve].filter((s) => typeof s === 'string').join(' ')
     out.start = start ? { text: start.slice(0, 200), line: lineOf(text, pkg.scripts?.start ? '"start"' : pkg.scripts?.dev ? '"dev"' : '"serve"') } : null
     out.workspaces = [...list(pkg.workspaces), ...list(pkg.workspaces?.packages)]
+    out.private = pkg.private === true
     out.published = Boolean(!pkg.private && (pkg.main || pkg.module || pkg.exports || pkg.types))
     const entry = str(pkg.source) || str(pkg.main) || str(pkg.module)
     if (entry) out.entry = joinPath(dir, entry)
@@ -128,7 +129,8 @@ export function readManifest(path, text) {
   if (base === 'setup.py') {
     out.kind = 'python'
     out.name = text.match(/\bname\s*=\s*["']([\w.-]+)["']/)?.[1] || null
-    const said = text.match(/\bdescription\s*=\s*["']([^"'\n]{8,300})["']/)?.[1]
+    // (what setup() is told, not a command's own words above it)
+    const said = text.slice(Math.max(0, text.search(/^\s*(?:setuptools\.)?setup\s*\(/m))).match(/\bdescription\s*=\s*["']([^"'\n]{8,300})["']/)?.[1]
     if (said) about(said)
     return out
   }

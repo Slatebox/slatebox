@@ -122,7 +122,10 @@ export function mapOf({ repo, sha, branch = null, paths, chosen, texts, truncate
   const rootManifests = manifests.filter((m) => m.dir === '')
   const rootReadme = paths.find((p) => /^readme(?:\.(?:md|mdx|rst|txt))?$/i.test(p) && texts.has(p))
   const readmeSays = rootReadme ? readmeWords(texts.get(rootReadme)) : null
-  const about = rootManifests.map((m) => m.about && { ...m.about, file: m.file }).find(Boolean) || (readmeSays ? { ...readmeSays, file: rootReadme } : null) || namesake(manifests, texts, name)
+  // (a private root named for the workspace, "shop-monorepo", describes the workspace: the README is asked before it)
+  const saidBy = (list) => list.map((m) => m.about && { ...m.about, file: m.file }).find(Boolean)
+  const inner = (m) => m.private && /(?:^|[-_/])(?:mono-?repo|workspace|root)$/i.test(m.name || '')
+  const about = saidBy(rootManifests.filter((m) => !inner(m))) || (readmeSays ? { ...readmeSays, file: rootReadme } : null) || saidBy(rootManifests) || namesake(manifests, texts, name)
   const result = { v: MAP_VERSION, repo, sha, branch, name: cleanName(name, 60), about, boxes: [], lines: [], frames: [], way: [], left, files: { all: paths.length, code: code.length, read: code.filter((p) => texts.has(p)).length }, languages: code.length ? topLanguages(code).slice(0, 4) : [], truncated }
   if (!code.length) return result
 
@@ -350,7 +353,7 @@ const ENTRY = /(?:^|\/)(?:index|main|mod|lib|doc|__init__|app|server|cli|program
 
 // A file that only checks, makes or fakes other files says little about the part it is in.
 const PERIPHERAL = /\b(?:tools?|scripts?|docker|release|dev-?tools|bench(?:marks?)?|examples?|demo|tests?|testing|harness|fixtures?|shell|setup|debug(?:ger)?|certs?|docs?|dev)\b/i
-const ASIDE = /(?:^|[/_.-])(?:check|verify|lint|tests?|release[\w-]*|install|setup|build|gen|generate[dr]?|doc|docs|fake|mock|stub|example|util|utils|helpers?|version|deprecated|legacy|compat|constants?|errors?|types)(?=[/_.-]|$)/i
+const ASIDE = /(?:^|[/_.-])(?:check|verify|lint|tests?|release[\w-]*|publish|install|setup|build|gen|generate[dr]?|doc|docs|fake|mock|stub|example|util|utils|helpers?|version|deprecated|legacy|compat|constants?|errors?|types)(?=[/_.-]|$)/i
 
 /** The files that show a part best: what says what it is, where it starts, what the rest uses most. Each with why. */
 function proofOf(part, { about, own, texts, usedBy, starts }) {
@@ -460,6 +463,8 @@ function alsoNames(paths, opened, taken) {
 function goesBy(own, dir, repo = '') {
   if (!own?.name) return null
   const bare = own.name.replace(/^@?[^/]+\//, '')
+  // (a long scope leaves no room for the name it stands before)
+  if (/^@[^/]{13,}\//.test(own.name)) own = { ...own, name: bare, published: true }
   if (own.kind === 'composer' || (own.name !== bare && squash(own.name.slice(0, -bare.length)) === squash(repo.replace(/[.-]js$/i, '')))) own = { ...own, name: bare }
   return squash(bare) === squash(folderName(dir)) || own.published || (own.name !== bare && squash(own.name).endsWith(squash(folderName(dir)))) ? own.name : null
 }
