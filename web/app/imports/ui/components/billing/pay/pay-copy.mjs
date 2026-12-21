@@ -2,6 +2,7 @@
 // Never the processor's name, and none of the words the no-plans and no-conversion guards ban.
 import { billingDate } from '../billing-date.mjs'
 import { proPriceWords } from '../../../../api/pro/prices.mjs'
+import { START_EXTRAS } from '../../../../api/common/first-slate-route.mjs'
 
 // The Pro choices, said from the one place Pro's prices are written (pro/prices.mjs; the server
 // sells only a Stripe price equal to it). scripts/pay-sheet.test.mjs checks them against the catalogue.
@@ -126,6 +127,23 @@ export function welcomeCopy({ kind = 'pro', from = 'profile', firstPro = false, 
     announce: confirmed ? 'Welcome to Slatebox Pro. Pro is on.' : 'Payment went through',
     included: true,
   }
+}
+
+// Welcome's "Try it now": what the purchase just switched on, each opening the thing itself on a new slate (never a page
+// about it). Slatebox Live needs a screen wide enough to listen on (first-slate-route.mjs), so a phone leaves it out.
+const TRIES = Object.freeze({
+  live: Object.freeze({ id: 'live', label: 'Listen to a call', to: '/new?live=start' }),
+  presentation: Object.freeze({ id: 'presentation', label: START_EXTRAS.present.title, to: START_EXTRAS.present.to }),
+  course: Object.freeze({ id: 'course', label: 'Build a course', to: '/new?empty=1&goal=course' }),
+})
+
+/**
+ * The Welcome's choices: [{ id, label, to }]. None for a top-up or a card, none while a payment is still on its way, and
+ * none for someone who was in the middle of something (its button takes them back to that).
+ */
+export function tryNow({ kind = 'pro', from = 'profile', variant = null, live = false, phone = false } = {}) {
+  if (!['pro', 'business'].includes(kind) || GOALS[from] || ['pending', 'processing'].includes(variant)) return []
+  return [...(live && !phone ? [TRIES.live] : []), TRIES.presentation, TRIES.course]
 }
 
 // A guest's email in the Pro sheet (no sign-up first): it names the receipt and, after the payment, the account.

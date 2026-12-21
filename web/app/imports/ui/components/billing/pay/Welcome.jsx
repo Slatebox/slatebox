@@ -37,9 +37,10 @@ const CSS = `
 .pw h2{position:relative;margin:0;font-size:26px;line-height:1.2;font-weight:800;letter-spacing:-.01em;outline:none;animation:pw-rise .28s .32s var(--ease-out) both}
 .pw-lead{position:relative;color:var(--pw-ink2);margin:8px auto 20px;max-width:340px;animation:pw-rise .28s .38s var(--ease-out) both}
 .pw-incl{position:relative;list-style:none;margin:0 auto 24px;padding:14px 16px;display:grid;gap:10px;text-align:left;background:var(--pw-offset);border-radius:12px;max-width:380px;animation:pw-rise .28s .4s var(--ease-out) both}
-.pw-incl .h{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--pw-ink2)}
+.pw-try{position:relative;display:grid;gap:8px;max-width:380px;margin:0 auto 16px;text-align:left;animation:pw-rise .28s .55s var(--ease-out) both}
+.pw-incl .h,.pw-try .h{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--pw-ink2)}
 .pw-incl li{display:flex;gap:10px;font-size:14px;animation:pw-fade .2s both}
-.pw-incl li:nth-child(1){animation-delay:.42s}.pw-incl li:nth-child(2){animation-delay:.46s}.pw-incl li:nth-child(3){animation-delay:.5s}.pw-incl li:nth-child(4){animation-delay:.54s}
+.pw-incl li:nth-child(1){animation-delay:.42s}.pw-incl li:nth-child(2){animation-delay:.46s}.pw-incl li:nth-child(3){animation-delay:.5s}.pw-incl li:nth-child(4){animation-delay:.54s}.pw-incl li:nth-child(5){animation-delay:.58s}
 .pw-ico{flex:none;width:22px;height:22px;border-radius:6px;background:var(--pw-selected);display:grid;place-items:center;color:var(--pw-primary)}
 .pw-ico svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .pw-go{animation:pw-rise .28s .7s var(--ease-out) both}
@@ -57,7 +58,7 @@ const CSS = `
 }
 @media (prefers-reduced-motion: reduce){
   .pw-tile,.pw-halo,.pw.burst:before{display:none}
-  .pw-seal,.pw h2,.pw-lead,.pw-incl,.pw-incl li,.pw-go,.pw-sub{animation:pw-fade .15s both}
+  .pw-seal,.pw h2,.pw-lead,.pw-incl,.pw-incl li,.pw-try,.pw-go,.pw-sub{animation:pw-fade .15s both}
   .pw-seal path{animation:none;stroke-dashoffset:0}
 }
 @media (max-width:599px){
@@ -69,6 +70,7 @@ const CSS = `
 const ICONS = {
   ai: <path d="M7 1.5l1.3 3.2L11.5 6 8.3 7.3 7 10.5 5.7 7.3 2.5 6l3.2-1.3z" />,
   picture: <><rect x="1.5" y="2.5" width="11" height="9" rx="1.5" /><path d="M2.5 10l3-3 2.5 2.5 1.5-1.5 2 2" /><circle cx="9.5" cy="5.3" r=".9" /></>,
+  live: <><path d="M7 1.8a1.7 1.7 0 0 1 1.7 1.7v3a1.7 1.7 0 0 1-3.4 0v-3A1.7 1.7 0 0 1 7 1.8z" /><path d="M3.2 6.3a3.8 3.8 0 0 0 7.6 0M7 10.1v2.1" /></>,
   video: <><rect x="1.5" y="3.5" width="7.5" height="7" rx="1.5" /><path d="M9 6l3.5-2v6L9 8" /></>,
 }
 
@@ -92,7 +94,7 @@ function useCountUp(cents, run) {
   return shown
 }
 
-export default function Welcome({ copy, credits = null, ready, titleId, leadId, onPrimary, onSeePro = null, handle = null, after = null }) {
+export default function Welcome({ copy, credits = null, ready, titleId, leadId, onPrimary, onSeePro = null, live = false, tries = [], onTry = null, handle = null, after = null }) {
   const theme = useTheme()
   const h2 = useRef(null)
   const go = useRef(null)
@@ -107,7 +109,7 @@ export default function Welcome({ copy, credits = null, ready, titleId, leadId, 
   const cents = useCountUp(copy.countUp || 0, counting)
   const figure = cents % 100 ? `$${(cents / 100).toFixed(2)}` : `$${cents / 100}`
   const title = counting ? copy.title.replace(/^\$[\d.]+/, '') : copy.title
-  const rows = copy.included ? proBrings(credits, { perMonth: false }) : []
+  const rows = copy.included ? proBrings(credits, { perMonth: false, live }) : []
 
   return (
     <Box
@@ -138,6 +140,14 @@ export default function Welcome({ copy, credits = null, ready, titleId, leadId, 
             <li key={r.icon}><span className="pw-ico" aria-hidden="true"><svg viewBox="0 0 14 14">{ICONS[r.icon]}</svg></span><span>{r.text}</span></li>
           ))}
         </ul>
+      )}
+      {tries.length > 0 && onTry && (
+        <div className="pw-try" role="group" aria-label="Try it now" data-pay-try="">
+          <div className="h" aria-hidden="true">Try it now</div>
+          {tries.map(t => (
+            <Button key={t.id} fullWidth variant="outlined" disabled={!ready} onClick={() => onTry(t.to)} data-pay-try-now={t.id} sx={{ minHeight: 44, textTransform: 'none', fontWeight: 600 }}>{t.label}</Button>
+          ))}
+        </div>
       )}
       <Box className="pw-go" sx={{ maxWidth: 380, mx: 'auto' }}>
         <Button

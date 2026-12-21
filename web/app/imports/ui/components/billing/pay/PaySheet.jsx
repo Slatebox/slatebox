@@ -8,9 +8,10 @@ import Drawer from '@mui/material/Drawer'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { useTheme } from '@mui/material/styles'
 import CONSTANTS from '../../../../api/common/constants'
+import { useNavigate } from '../../../router'
 import { allowance } from '../../../jotai/atoms'
 import { awaitsVerification, canClose } from './sheet-machine.mjs'
-import { businessBrings, liveIncluded, sheetHeader, welcomeCopy } from './pay-copy.mjs'
+import { businessBrings, liveIncluded, sheetHeader, tryNow, welcomeCopy } from './pay-copy.mjs'
 import { makeSession, newAttempt, payUi } from './pay-env'
 import { CheckList, SheetBody, SheetFooter, SheetHeader, visuallyHidden } from './SheetParts'
 import ProPane from './ProPane'
@@ -52,6 +53,7 @@ export default function PaySheet({ state, dispatch }) {
   // a guest signs in from the sheet before paying (the account step); the teacher's line and Your Pro are a member's
   const guest = useTracker(() => Meteor.user()?.isAnonymous === true, [])
   const liveOn = liveIncluded(useLiveStatus())
+  const navigate = useNavigate()
   const paperRef = useRef(null)
   const [announcement, setAnnouncement] = useState('')
   const announce = useCallback(text => { setAnnouncement(''); setTimeout(() => setAnnouncement(text), 30) }, [])
@@ -252,6 +254,9 @@ export default function PaySheet({ state, dispatch }) {
           titleId={TITLE_ID}
           leadId={LEAD_ID}
           onPrimary={() => dispatch({ type: 'close' })}
+          live={liveOn}
+          tries={state.detail?.claim ? [] : tryNow({ kind: state.paid?.kind || state.request?.action, from: state.request?.from, variant: state.variant, live: liveOn, phone })}
+          onTry={to => { dispatch({ type: 'close' }); navigate(to) }}
           onSeePro={guest ? null : seePro}
           after={state.confirmed && state.detail?.claim ? <ClaimStep claim={state.detail.claim} /> : null}
           handle={phone ? <Box aria-hidden sx={{ width: 36, height: 4, borderRadius: 2, bgcolor: 'divider', mx: 'auto', mb: 2.5 }} /> : null}

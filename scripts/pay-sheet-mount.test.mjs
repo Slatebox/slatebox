@@ -765,3 +765,21 @@ test('Business says what it costs before it asks for a sign-in or a team name', 
   await until(() => BUSINESS_PRICE.test(document.querySelector('[data-business-price]')?.textContent || ''), 'the price beside the team name')
   app.unmount()
 })
+
+test('Welcome lists Slatebox Live and offers things to try that open the thing itself', async () => {
+  world.reset(); world.summaryMs = 0; phone = false
+  const went = []
+  const tries = tryNow({ kind: 'pro', live: true })
+  const app = await mountApp({ chat: () => h(Welcome, { copy: welcomeCopy({ kind: 'pro', from: 'profile', firstPro: true, confirmed: true }), credits: { draftsPerMonth: 180, draftsPerDay: 30, voiceHours: 5, videoHours: 1 }, ready: true, live: true, tries, onTry: to => went.push(to), onPrimary() {} }) })
+  assert.match(document.querySelector('.pw-incl').textContent, /Slatebox Live/)
+  for (const b of document.querySelectorAll('[data-pay-try-now]')) b.click()
+  assert.deepEqual(went, tries.map(t => t.to))
+  app.unmount()
+  assert.deepEqual(tries.map(t => t.id), ['live', 'presentation', 'course'])
+  // each address is one the app acts on: it opens Listen to a call, or Ask Slatebox on that goal's question
+  for (const { to } of tries) { const search = to.slice(to.indexOf('?')); assert.ok(liveLink(search) || goalLink(search), to) }
+  assert.deepEqual(tryNow({ live: true, phone: true }).map(t => t.id), ['presentation', 'course'], 'a phone cannot listen')
+  assert.deepEqual(tryNow({ from: 'draft', live: true }), [], 'someone in the middle of something goes back to it')
+  assert.deepEqual(tryNow({ kind: 'topup' }), [])
+  assert.deepEqual(tryNow({ variant: 'processing' }), [])
+})

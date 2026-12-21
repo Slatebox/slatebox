@@ -102,6 +102,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 - **Buying is open to everyone who can buy.** Credits shows Get Pro to new members before they confirm their email, as
   checkout already did. Slatebox Business says what it costs before it asks you to sign in or name a team.
+- **After you pay, start right away.** The welcome lists Slatebox Live with the rest of what you got, and offers a call to
+  listen to, a presentation and a course to begin.
 - **A slate follows your access while it is open.** When a role, a project, a link or an account changes, the page says within
   seconds what you may do now: view only, view and comment, or no access. Words you had not saved can go to a new slate in
   My slates or be downloaded, and editing comes back with no reload when your access does. Self-hosted: update the image,
