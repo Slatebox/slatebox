@@ -423,6 +423,46 @@ test('opened and changed with no connection at all: saved by itself once there i
   await context.close()
 })
 
+// The tab ends with no word to the page, as a crash or a phone ends it (closing one still tells the page).
+async function end(page, browserName) {
+  if (browserName !== 'chromium') { await page.close(); return }
+  const devtools = await page.context().newCDPSession(page)
+  await Promise.race([devtools.send('Page.crash').catch(() => {}), page.waitForEvent('crash')])
+  await page.close().catch(() => {})
+}
+for (const [name, edit, enough] of [
+  ['written once', async (page) => { await add(page, 'note-off', 'Written offline'); await page.waitForTimeout(3500) }, (text) => text === 'Written offline'],
+  // 3.5 s of words, one every 100 ms: at most the last couple of seconds may be missing
+  ['written without a pause', (page) => page.evaluate(() => new Promise((done) => {
+    window.slate.v2.addNode({ id: 'note-off', text: '0', x: 160, y: 320, width: 220, height: 90 })
+    let n = 0
+    const typing = setInterval(() => { n += 1; window.slate.v2.getNode('note-off').setText(String(n)); if (n === 35) { clearInterval(typing); done() } }, 100)
+  })), (text) => Number(text) >= 8],
+]) {
+  test(`the network goes, the page keeps trying and the tab ends at once: what was ${name} is on the device`, async ({ browser, browserName }) => {
+    // (the network itself, not Meteor.disconnect(), which stops the tries: those once kept the page from keeping anything)
+    const context = await browser.newContext({ serviceWorkers: 'block' })
+    const page = await context.newPage()
+    await member(page)
+    await page.goto(`${ORIGIN}/new?empty=1`)
+    await page.waitForURL(/\/canvas\/[A-Za-z0-9]+/, { timeout: 120000 })
+    const key = new URL(page.url()).pathname.split('/')[2]
+    await ready(page)
+    await add(page, 'note-1', 'A note', 160)
+    await expect.poll(() => stored(page, key), { timeout: 30000 }).toEqual({ 'note-1': 'A note' })
+    await context.setOffline(true)
+    await edit(page)
+    await end(page, browserName)
+    await context.setOffline(false)
+    const again = await context.newPage()
+    await open(again, key)
+    const text = (await drawn(again))['note-off']
+    expect(enough(text), `on the page: ${text}`).toBe(true)
+    await expect.poll(async () => (await stored(again, key))['note-off'], { timeout: 60000 }).toBe(text)
+    await context.close()
+  })
+}
+
 test('a slate moved to the trash meanwhile: the page says the changes wait, and they are saved once it is restored', async ({ browser }) => {
   const { context, page, key, server, relay } = await start(browser)
   await offline(page, { server, relay }, () => add(page, 'note-off', 'Written offline'), 'Written offline')

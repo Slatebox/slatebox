@@ -21,9 +21,11 @@ import { copyOfWords, followEdits, notesWritten, ownOnly, screened } from '../co
 import { settlePaintedName } from '../common/own-slate-names.mjs'
 import { savesWaiting } from './connectionWatch'
 import { deviceSlates, deviceUserId, forgetOwnName, getOpenPage, hasIndexedDB, setOpenPage, signingOut } from './offlineDevice'
-import { drewSaves, exportForSave, nameSave } from './saveSlateLite'
+import { drewSaves, exportForSave, nameSave, unansweredFor } from './saveSlateLite'
 
 const KEEP_EVERY_MS = 2000
+// A save not answered by then: the connection may be gone though it still looks open (Meteor can take half a minute to see it).
+const ANSWER_LATE_MS = 4000
 // How long a slate's opening waits for its kept changes to be saved before it is drawn with them on it.
 const SEND_LIMIT_MS = 15000
 // This page among the tabs that may keep changes to one slate.
@@ -294,7 +296,17 @@ export function keepWhileOffline(key, getSlate) {
     unkept(place, !kept || !hasIndexedDB())
   }
   place.keep = keep
-  const onHide = () => { keep() } // (also with a connection while something is not on the server yet: place.owes)
+  // With a connection that looks open: what the server has not answered for is kept too, and let go once it has (attempt).
+  const keepUnanswered = async () => {
+    const { owes } = place
+    await keep(true)
+    if (!owes && place.owes) place.connected?.()
+  }
+  // the page may not come back (a phone ends a tab without a word): what is not on the server yet is kept here as it goes
+  const onHide = () => { if (place.access && Meteor.status().connected) keepUnanswered(); else keep() }
+  // (a save the server answers in time costs nothing here)
+  const isLate = () => unansweredFor(getSlate()) >= ANSWER_LATE_MS
+  const late = setInterval(() => { if (Meteor.status().connected && (navigator.onLine === false || isLate())) keepUnanswered() }, KEEP_EVERY_MS)
   const watch = Tracker.autorun(() => {
     const { connected } = Meteor.status()
     // (each try to connect again comes here too, at first more often than the page keeps: the timer goes on)
@@ -306,9 +318,10 @@ export function keepWhileOffline(key, getSlate) {
   document.addEventListener('visibilitychange', onHide)
   return () => {
     // the canvas closes inside the app: the last seconds too
-    keep()
+    keep(isLate())
     watch.stop()
     clearInterval(timer)
+    clearInterval(late)
     unkept(place, false)
     places.delete(key)
     window.removeEventListener('pagehide', onHide)

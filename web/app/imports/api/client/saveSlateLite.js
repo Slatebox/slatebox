@@ -139,7 +139,18 @@ export function leaveSaveOf(options) {
   }
 }
 
-const saveSlateLiteOnce = async (options) => {
+// The saves of a slate that no answer has come for, by when they were sent.
+const onTheirWay = new WeakMap()
+/** How long the oldest save of this slate has waited for its answer (ms), 0 with none on its way. */
+export const unansweredFor = (slate) => { const sent = slate && onTheirWay.get(slate); return sent?.size ? Date.now() - Math.min(...[...sent].map(one => one.at)) : 0 }
+const onItsWay = (slate) => {
+  const one = { at: Date.now() }
+  if (!onTheirWay.has(slate)) onTheirWay.set(slate, new Set())
+  onTheirWay.get(slate).add(one)
+  return () => { onTheirWay.get(slate).delete(one) }
+}
+
+const send = async (options) => {
   const { slate, keepProof } = options
   // A note and a card trading places is shown at once but is real only once the server has
   // taken it (creativeSlates.play saves its board and drawing together). Until then the drawing
@@ -158,6 +169,11 @@ const saveSlateLiteOnce = async (options) => {
   slate.savedExportAt = madeAt
 
   return keepProof ? result : true
+}
+
+const saveSlateLiteOnce = (options) => {
+  const answeredNow = onItsWay(options.slate)
+  return send(options).finally(answeredNow)
 }
 
 // Each save is counted by the connection notice (connectionWatch.js): after a disconnect it says "All

@@ -17,31 +17,38 @@ function idbBackend() {
       request.onupgradeneeded = () => {
         STORES.filter(name => !request.result.objectStoreNames.contains(name)).forEach(name => request.result.createObjectStore(name, { keyPath: 'key' }))
       }
-      request.onsuccess = () => resolve(request.result)
+      request.onsuccess = () => {
+        // the browser may close it by itself (a phone, while the tab sleeps): the next use opens it again
+        request.result.onclose = () => { opened = null }
+        resolve(request.result)
+      }
       request.onerror = () => { opened = null; reject(request.error) }
     })
     return opened
   }
-  const run = async (store, mode, work) => {
-    const database = await db()
-    return new Promise((resolve, reject) => {
-      const tx = database.transaction(store, mode)
-      const request = work(tx.objectStore(store))
-      tx.oncomplete = () => resolve(request?.result)
-      tx.onerror = () => reject(tx.error)
-      tx.onabort = () => reject(tx.error)
-    })
+  // A transaction, for `use(tx)` to fill at once. On a connection that was closed it cannot start: opened again, once.
+  const begin = async (stores, mode, use) => {
+    const before = db()
+    const database = await before
+    let tx
+    try { tx = database.transaction(stores, mode) } catch {
+      if (opened === before) opened = null
+      tx = (await db()).transaction(stores, mode)
+    }
+    return use(tx)
   }
-  const both = async (work) => {
-    const database = await db()
-    return new Promise((resolve, reject) => {
-      const tx = database.transaction(STORES, 'readwrite')
-      work(tx.objectStore('slates'), tx.objectStore('pending'))
-      tx.oncomplete = () => resolve()
-      tx.onerror = () => reject(tx.error)
-      tx.onabort = () => reject(tx.error)
-    })
-  }
+  const run = (store, mode, work) => begin(store, mode, tx => new Promise((resolve, reject) => {
+    const request = work(tx.objectStore(store))
+    tx.oncomplete = () => resolve(request?.result)
+    tx.onerror = () => reject(tx.error)
+    tx.onabort = () => reject(tx.error)
+  }))
+  const both = work => begin(STORES, 'readwrite', tx => new Promise((resolve, reject) => {
+    work(tx.objectStore('slates'), tx.objectStore('pending'))
+    tx.oncomplete = () => resolve()
+    tx.onerror = () => reject(tx.error)
+    tx.onabort = () => reject(tx.error)
+  }))
   return {
     get: (store, key) => run(store, 'readonly', objects => objects.get(key)),
     put: async (store, value) => { await run(store, 'readwrite', objects => objects.put(value)) },
@@ -61,30 +68,26 @@ function idbBackend() {
       }
     }),
     // the look and the write in one transaction: two tabs never overwrite each other's
-    changePending: async (key, change) => {
-      const database = await db()
-      return new Promise((resolve, reject) => {
-        const tx = database.transaction('pending', 'readwrite')
-        const pending = tx.objectStore('pending')
-        let failed = null
-        const write = (entries) => {
-          try {
-            const { put = null, drop = [] } = change(entries) ?? {}
-            drop.forEach(id => pending.delete(id))
-            if (put) pending.put(put)
-          } catch (error) { failed = error; tx.abort() }
-        }
-        pending.getAllKeys().onsuccess = ({ target: { result } }) => {
-          const ids = result.filter(id => idIsOf(id, key))
-          const entries = []
-          if (!ids.length) { write(entries); return }
-          ids.forEach((id) => { pending.get(id).onsuccess = ({ target: { result: entry } }) => { entries.push(entry); if (entries.length === ids.length) write(entries) } })
-        }
-        tx.oncomplete = () => resolve()
-        tx.onerror = () => reject(failed ?? tx.error)
-        tx.onabort = () => reject(failed ?? tx.error)
-      })
-    },
+    changePending: (key, change) => begin('pending', 'readwrite', tx => new Promise((resolve, reject) => {
+      const pending = tx.objectStore('pending')
+      let failed = null
+      const write = (entries) => {
+        try {
+          const { put = null, drop = [] } = change(entries) ?? {}
+          drop.forEach(id => pending.delete(id))
+          if (put) pending.put(put)
+        } catch (error) { failed = error; tx.abort() }
+      }
+      pending.getAllKeys().onsuccess = ({ target: { result } }) => {
+        const ids = result.filter(id => idIsOf(id, key))
+        const entries = []
+        if (!ids.length) { write(entries); return }
+        ids.forEach((id) => { pending.get(id).onsuccess = ({ target: { result: entry } }) => { entries.push(entry); if (entries.length === ids.length) write(entries) } })
+      }
+      tx.oncomplete = () => resolve()
+      tx.onerror = () => reject(failed ?? tx.error)
+      tx.onabort = () => reject(failed ?? tx.error)
+    })),
     dropPending: test => both((slates, pending) => {
       pending.openCursor().onsuccess = ({ target: { result: at } }) => {
         if (!at) return
