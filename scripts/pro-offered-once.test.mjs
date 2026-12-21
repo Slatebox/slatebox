@@ -121,3 +121,20 @@ test('a course from your own posts, and Slatebox Live, follow the same rule', ()
   assert.match(read('web/app/server/metering/meteor.js'), /proPaused\(proSummary\(user\.pro, now\)\) && \{ proPaused: true \}/)
   assert.match(read('enterprise/server/live/meteor.js'), /proOnSale\(await meterSettings\(\)\) && !proHeld\(user\.pro\)/)
 })
+
+test('a page never prints the contact form\'s address: "Contact us about it" is the link', async () => {
+  const { React } = await import('./jsx-render.mjs')
+  const { createRequire } = await import('node:module')
+  const { renderToStaticMarkup } = createRequire(new URL('../web/app/package.json', import.meta.url))('react-dom/server')
+  const { BILLING_CONTACT_URL } = await import('../web/app/imports/api/common/contact.mjs')
+  const { default: ContactLinkText } = await import('../web/app/imports/ui/components/billing/ContactLinkText.jsx')
+  const said = (text) => renderToStaticMarkup(React.createElement(ContactLinkText, { text })).replace(/<style[^>]*>.*?<\/style>/g, '')
+  for (const text of [`It is on hold. Write to us at ${BILLING_CONTACT_URL}.`, `Write to us at ${BILLING_CONTACT_URL}, or ask a team admin.`, `See ${BILLING_CONTACT_URL}`]) {
+    const html = said(text)
+    assert.ok(html.includes(`href="${BILLING_CONTACT_URL}"`), html)
+    assert.doesNotMatch(html.replace(/<[^>]*>/g, ''), /https?:|write to us at/i)
+  }
+  assert.equal(said(`On hold. Write to us at ${BILLING_CONTACT_URL}.`).replace(/<[^>]*>/g, ''), 'On hold. Contact us about it.')
+  assert.equal(said(`If your card was charged, write to us at ${BILLING_CONTACT_URL}.`).replace(/<[^>]*>/g, ''), 'If your card was charged, contact us about it.')
+  assert.equal(said('Nothing to link'), 'Nothing to link')
+})

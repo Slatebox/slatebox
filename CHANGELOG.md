@@ -42,7 +42,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
   the day's free requests. While your Slatebox Pro is paused, every screen says why, the agent's messages send you there, and
   nothing offers you Slatebox Pro a second time.
 - **Tidier words and cards.** Long names stay inside their card on Integrations, Keep changes no longer covers the message
-  box's label, and Credits and team settings talk about the agent and its models in the same words as the rest of the app.
+  box's label, and Credits and team settings talk about the agent and its models in the same words as the rest of the app. Billing messages say
+  "Contact us about it" instead of showing a long web address.
 - **A guest on a shared slate is known only by their own browser.** Joining a board, saving, and keeping the slate they
   edited work for the browser that opened it, and the slate's history names that guest. The others in the slate see a
   name and a color, as before. Guests have nothing to do.

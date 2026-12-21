@@ -26,6 +26,8 @@ const call = (method, args) => Meteor.callAsync(method, args)
 
 const rowSx = theme => ({ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1.5, py: 1.5, borderBottom: `1px solid ${theme.palette.divider}`, fontSize: 14, '&:last-of-type': { borderBottom: 0 } })
 const smallButton = { flex: 'none', fontWeight: 700, whiteSpace: 'nowrap' }
+// a row's plain button: its words end at the row's edge, whatever their length (the button's own least width centered "View all")
+const endButton = { minWidth: 0, mr: '-5px' }
 
 // the danger tone the sheet's alerts use (SheetParts PayAlert), per mode
 const danger = theme => (theme.palette.mode === 'dark' ? { ink: '#ffb4a8', wash: '#4a2a25' } : { ink: '#a1352b', wash: '#fbebe7' })
@@ -209,7 +211,7 @@ export default function ManagePane({ state, summary = null, pay, dispatch, onOpe
                     disabled={busy || row.disabled || asking === row.key}
                     aria-expanded={row.key === 'receipts' ? allReceipts : undefined}
                     onClick={() => act(row)}
-                    sx={{ ...smallButton, borderRadius: row.key === 'switch' || row.key === 'get' ? '18px' : undefined }}
+                    sx={{ ...smallButton, ...(row.key === 'switch' || row.key === 'get' ? { borderRadius: '18px' } : endButton) }}
                   >
                     {busy && state.job === row.job && !row.confirm && <Spinner />}
                     {row.key === 'receipts' && allReceipts ? 'Hide' : row.button}
