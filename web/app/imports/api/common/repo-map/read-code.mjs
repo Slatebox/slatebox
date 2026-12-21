@@ -7,6 +7,7 @@ import { languageOf } from './select.mjs'
 
 export const LINE_CHARS = 600
 export const FILE_LINES = 40000
+export const FILE_IMPORTS = 4000
 
 const FAMILY = {
   JavaScript: 'js', TypeScript: 'js', Vue: 'js', Svelte: 'js', Astro: 'js', Python: 'python', Go: 'go', Rust: 'rust', Java: 'jvm', Kotlin: 'jvm', Scala: 'jvm', Groovy: 'jvm',
@@ -104,7 +105,7 @@ const READERS = {
   elixir(line, n, s) {
     if (/^\s*#/.test(line)) return
     let m = line.match(/^\s*defmodule\s+([\w.]+)/)
-    if (m) (s.names ||= []).push(m[1])
+    if (m && (s.names ||= []).length < 1000) s.names.push(m[1])
     m = line.match(/^\s*(?:alias|import|use|require)\s+([A-Z][\w.]*?)(?:\.\{([^}]*)\}?|\s*(?:,|$))/)
     if (!m) return
     if (m[2] === undefined) return s.add(m[1], n)
@@ -123,15 +124,15 @@ const READERS = {
   },
 }
 
-/** One file's say: { family, name, names, imports: [{ spec, line, times, maybe }] } (each spec once, at its first line; times: the lines that say it). */
-export function readCode(path, text) {
+/** One file's say: { family, name, names, imports: [{ spec, line, times, maybe }] } (each spec once, at its first line; times: the lines that say it; at most `most` of them, and FILE_IMPORTS). */
+export function readCode(path, text, { most = Infinity } = {}) {
   const family = familyOf(path)
   const state = { name: null, names: null, seen: new Map(), add(spec, line, maybe = false) {
     const was = state.seen.get(spec)
     // ("from web import http" may name a module; "from web.http import x" does)
     if (was?.maybe && !maybe) Object.assign(was, { line, last: line, times: 1, maybe })
     else if (was && was.last !== line) Object.assign(was, { times: was.times + 1, last: line })
-    if (!was && spec && spec.length < 300) state.seen.set(spec, { spec, line, last: line, times: 1, maybe })
+    if (!was && spec && spec.length < 300 && state.seen.size < most && state.seen.size < FILE_IMPORTS) state.seen.set(spec, { spec, line, last: line, times: 1, maybe })
   } }
   const read = READERS[family]
   if (read) {

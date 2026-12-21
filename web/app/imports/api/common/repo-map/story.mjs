@@ -13,7 +13,7 @@ const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
 const STARTS = [
   [/\.go$/, /^func main\(\)/m], [/\.rs$/, /^(?:pub )?(?:async )?fn main\(/m], [/\.py$/, /^if __name__ == ["']__main__["']/m], [/\.(?:c|cc|cpp|cxx)$/, /^(?:int|void|asmlinkage[\w ,()]{0,60}?void[\w ,()]{0,60}?)\s*(?:__\w+ )?(?:main|start_kernel)\s*\(/m],
   [/\.(?:java|kt|scala)$/, /\bpublic static void main\s*\(|^fun main\(/m], [/\.cs$/, /\bstatic (?:async )?(?:void|int|Task(?:<int>)?) Main\s*\(|^var \w+ = (?:WebApplication|Host|DistributedApplication|MauiApp)\.Create\w*Builder\(/m],
-  [/\.[cm]?[jt]sx?$/, /\bcreateRoot\(|\bReactDOM\.render\(|\bhydrateRoot\(|\bcreateApp\([^)]{0,400}\)\.mount|\b(?:app|server)\.listen\(/], [/\.ex$/, /^[ \t]*use Application\b/m], [/\.(?:swift|dart)$/, /^@main\b|^void main\(/m],
+  [/\.[cm]?[jt]sx?$/, /\bcreateRoot\(|\bReactDOM\.render\(|\bhydrateRoot\(|\bcreateApp\([^()]{0,400}\)\.mount|\b(?:app|server)\.listen\(/], [/\.ex$/, /^[ \t]*use Application\b/m], [/\.(?:swift|dart)$/, /^@main\b|^void main\(/m],
 ]
 /** Where a file starts a program, as its line, or 0. */
 export function startLine(path, text) {

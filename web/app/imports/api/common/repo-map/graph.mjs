@@ -14,35 +14,41 @@ const camel = (s) => s.split('_').map((w) => w.charAt(0).toUpperCase() + w.slice
 // Ruby's inflections that matter for a constant's name are an app's own (API, URL...): compared without case
 const constKey = (name) => name.toLowerCase()
 
+// What one reading may do, whatever a repository says. Each is several times what the largest of 53 repositories
+// needs (460,000 steps, 55,000 imports, 6,000 names, 30,000 mentions). At a limit the map claims less and says that some of the repository is missing (full): it never guesses.
+// steps: names looked up to find what is imported; imports: kept of all files together
+export const GRAPH_LIMITS = Object.freeze({ steps: 4000000, imports: 300000, names: 100000, mentions: 1500000, projects: 300, places: 32 })
+
 /**
  * The finder of names. code: every path of drawn code (read or not); said: Map<path, readCode()>; manifests; tsPaths:
- * [{ dir, base, paths }]. → find(spec, from) → { path } | { dir } | { pkg } | null
+ * [{ dir, base, paths }]. → find(spec, from) → { path } | { dir } | { pkg } | null; find.full(): it ran out of steps
  */
 export function makeFinder({ code, said, manifests, tsPaths = [] }) {
   const files = new Set(code)
   const dirs = new Set()
+  // every loop below pays for its turns
+  let left = GRAPH_LIMITS.steps
+  const spend = (n) => { left -= n }
   for (const p of code) for (let d = dirname(p); d && !dirs.has(d); d = dirname(d)) dirs.add(d)
   const npm = new Map()
   const crates = new Map()
-  const gomods = []
-  const psr4 = []
+  const gomods = new Map()
+  const psr4 = new Map()
   const pyRoots = new Set(['', 'src', 'lib', 'python'])
   const pyDirs = new Set(code.filter((p) => familyOf(p) === 'python').map(dirname))
   const dart = new Map()
   for (const m of manifests) {
     if (m.kind === 'npm' && m.name && !npm.has(m.name)) npm.set(m.name, m.dir)
     if (m.kind === 'cargo' && m.name) crates.set(m.name.replace(/-/g, '_'), m.dir)
-    if (m.kind === 'go') gomods.push(m)
+    if (m.kind === 'go' && !gomods.has(m.module)) gomods.set(m.module, m)
     if (m.kind === 'dart' && m.name) dart.set(m.name, m.dir)
     if (m.kind === 'python' || m.kind === 'python-deps') {
       pyRoots.add(m.dir)
       pyRoots.add(joinPath(m.dir, 'src'))
       if (m.root) pyRoots.add(m.root)
     }
-    if (m.psr4) psr4.push(...m.psr4)
+    for (const { ns, dir } of m.psr4 || []) put(psr4, ns, dir)
   }
-  gomods.sort((a, b) => b.module.length - a.module.length)
-  psr4.sort((a, b) => b.ns.length - a.ns.length)
   const crateDirs = [...crates.values()].sort((a, b) => b.length - a.length)
 
   // names that files go by: JVM and .NET packages, PHP classes, Elixir modules, Ruby constants, C headers, Swift modules
@@ -79,6 +85,7 @@ export function makeFinder({ code, said, manifests, tsPaths = [] }) {
   }
 
   const js = (base) => {
+    spend(12)
     const at = normalize(base)
     if (files.has(at)) return at
     for (const ext of JS_EXT) if (files.has(at + ext)) return at + ext
@@ -88,6 +95,40 @@ export function makeFinder({ code, said, manifests, tsPaths = [] }) {
     return null
   }
   const here = (from, dir) => !dir || from.startsWith(`${dir}/`)
+  // of a list of folders, those around a file: the same for every file of a folder
+  const around = (list, keep) => {
+    const known = new Map()
+    return (from) => {
+      const dir = dirname(from)
+      if (!known.has(dir)) {
+        spend(list.length / 8)
+        known.set(dir, keep(list, from))
+      }
+      return known.get(dir)
+    }
+  }
+  /** A name and what is before each `mark` in it, the longest first: "a/b/c", "a/b", "a". */
+  const heads = function* (name, mark) {
+    for (let at = name; at; at = at.includes(mark) ? at.slice(0, at.lastIndexOf(mark)) : '') {
+      spend(1)
+      yield at
+    }
+  }
+  const aliasesOf = around(tsPaths, (list, from) => list.filter((t) => here(from, t.dir)))
+  const pyList = [...pyRoots]
+  const pyAround = around(pyList, (list, from) => list.filter((root) => here(from, root)))
+  const pyElsewhere = new Map()
+  const crateOf = around(crateDirs, (list, from) => list.find((d) => here(from, d)) ?? '')
+  const suffixes = new Map()
+  /** The files whose path ends in a name. */
+  const endingIn = (tail, last, fits) => {
+    if (!suffixes.has(tail)) {
+      const list = bySuffix.get(last) || []
+      spend(list.length / 4)
+      suffixes.set(tail, list.filter(fits))
+    }
+    return suffixes.get(tail)
+  }
 
   const FIND = {
     js(spec, from) {
@@ -97,8 +138,8 @@ export function makeFinder({ code, said, manifests, tsPaths = [] }) {
         const path = js(at)
         return path ? { path } : null
       }
-      for (const t of tsPaths) {
-        if (!here(from, t.dir)) continue
+      for (const t of aliasesOf(from)) {
+        spend(t.paths.length / 4)
         for (const [alias, targets] of t.paths) {
           const star = alias.endsWith('*')
           const head = star ? alias.slice(0, -1) : alias
@@ -120,8 +161,13 @@ export function makeFinder({ code, said, manifests, tsPaths = [] }) {
       // the usual aliases of a bundler, where the folder is there to prove them
       const alias = spec.match(/^(?:@|~|src|app|#)\/(.+)$/)
       if (alias) {
+        // (a folder that is not there holds no file: asked first, it saves the thirty endings a file may have)
+        const top = alias[1].includes('/') && !/(?:^|\/)\.\.?(?:\/|$)/.test(alias[1]) ? alias[1].slice(0, alias[1].indexOf('/')) : ''
         for (let d = dirname(from); ; d = dirname(d)) {
           for (const root of spec.startsWith('src/') ? ['src'] : spec.startsWith('app/') ? ['app', 'javascript'] : ['src', '', 'app']) {
+            spend(1)
+            const at = joinPath(d, root, top)
+            if (at && !dirs.has(at)) continue
             const path = js(joinPath(d, root, alias[1]))
             if (path) return { path }
           }
@@ -133,7 +179,7 @@ export function makeFinder({ code, said, manifests, tsPaths = [] }) {
     },
     python(spec, from) {
       let rest = spec
-      let roots = pyRoots
+      let roots = null
       if (spec.startsWith('.')) {
         const ups = spec.match(/^\.+/)[0].length
         let base = dirname(from)
@@ -142,7 +188,7 @@ export function makeFinder({ code, said, manifests, tsPaths = [] }) {
         roots = [base]
       }
       const rel = rest.replace(/\./g, '/')
-      const at = (root) => (rel ? [`${rel}.py`, `${rel}/__init__.py`] : ['__init__.py']).map((c) => (root ? `${root}/${c}` : c)).find((p) => files.has(p))
+      const at = (root) => spend(2) || (rel ? [`${rel}.py`, `${rel}/__init__.py`] : ['__init__.py']).map((c) => (root ? `${root}/${c}` : c)).find((p) => files.has(p))
       if (spec.startsWith('.')) {
         const path = at(roots[0])
         return path ? { path } : null
@@ -156,27 +202,33 @@ export function makeFinder({ code, said, manifests, tsPaths = [] }) {
       }
       // another package of the repository, by its folder; a loose file of the same name elsewhere (two services' logger.py)
       // is not it
-      for (const root of roots) {
-        const path = at(root)
-        if (path && path !== joinPath(root, `${rel}.py`)) return { path }
-        if (path && rel.includes('/')) return { path }
+      if (!pyElsewhere.has(rel)) {
+        let found = null
+        for (const root of pyList) {
+          const path = at(root)
+          if (path && (path !== joinPath(root, `${rel}.py`) || rel.includes('/'))) found = path
+          if (found || left <= 0) break
+        }
+        pyElsewhere.set(rel, found)
       }
+      if (pyElsewhere.get(rel)) return { path: pyElsewhere.get(rel) }
       // (a folder with no Python of its own is no module: with a src/time beside it, "import time" is still Python's)
-      for (const root of roots) if (here(from, root) && (rel.includes('/') ? dirs : pyDirs).has(joinPath(root, rel))) return { dir: joinPath(root, rel) }
+      for (const root of pyAround(from)) if (spend(1) || (rel.includes('/') ? dirs : pyDirs).has(joinPath(root, rel))) return { dir: joinPath(root, rel) }
       return { pkg: spec }
     },
     go(spec) {
-      for (const m of gomods) if (spec === m.module || spec.startsWith(`${m.module}/`)) {
-        const dir = joinPath(m.dir, spec.slice(m.module.length + 1))
+      for (const head of heads(spec, '/')) if (gomods.has(head)) {
+        const dir = joinPath(gomods.get(head).dir, spec.slice(head.length + 1))
         return !dir || dirs.has(dir) ? { dir } : null
       }
       return spec.split('/')[0].includes('.') ? { pkg: spec } : null
     },
     rust(spec, from) {
-      const root = crateDirs.find((d) => here(from, d)) ?? ''
+      const root = crateOf(from)
       const src = joinPath(root, 'src')
       const inside = (base, parts) => {
         for (let k = parts.length; k > 0; k--) for (const tail of ['.rs', '/mod.rs']) {
+          spend(1)
           const path = joinPath(base, parts.slice(0, k).join('/')) + tail
           if (files.has(path)) return path
         }
@@ -212,9 +264,8 @@ export function makeFinder({ code, said, manifests, tsPaths = [] }) {
     },
     jvm(spec) {
       if (classes.has(spec)) return { path: classes.get(spec) }
-      const parts = spec.split('.')
-      for (let k = parts.length - 1; k > 0; k--) {
-        const head = parts.slice(0, k).join('.')
+      for (const head of heads(spec, '.')) {
+        if (head === spec) continue
         if (classes.has(head)) return { path: classes.get(head) }
         if (packages.has(head)) return { path: packages.get(head)[0] }
       }
@@ -233,7 +284,8 @@ export function makeFinder({ code, said, manifests, tsPaths = [] }) {
         return files.has(path) ? { path } : null
       }
       if (classes.has(spec)) return { path: classes.get(spec) }
-      for (const { ns, dir } of psr4) if (spec === ns || spec.startsWith(`${ns}\\`)) {
+      for (const ns of heads(spec, '\\')) for (const dir of psr4.get(ns) || []) {
+        spend(1)
         const path = joinPath(dir, `${spec.slice(ns.length + 1).replace(/\\/g, '/')}.php`)
         if (files.has(path)) return { path }
       }
@@ -243,6 +295,7 @@ export function makeFinder({ code, said, manifests, tsPaths = [] }) {
       if (spec.startsWith('::')) {
         const parts = spec.slice(2).split('::')
         for (let k = parts.length; k > 0; k--) {
+          spend(1)
           const path = constants.get(constKey(parts.slice(0, k).join('::')))
           if (path) return path === from ? null : { path }
         }
@@ -254,6 +307,7 @@ export function makeFinder({ code, said, manifests, tsPaths = [] }) {
         return files.has(path) ? { path } : null
       }
       for (let d = dirname(from); ; d = dirname(d)) {
+        spend(3)
         for (const root of ['', 'lib', 'app']) if (files.has(joinPath(d, root, spec + tail))) return { path: joinPath(d, root, spec + tail) }
         if (!d) break
       }
@@ -266,14 +320,25 @@ export function makeFinder({ code, said, manifests, tsPaths = [] }) {
         if (files.has(path)) return { path }
       }
       const tail = normalize(rel)
-      const fits = (bySuffix.get(baseName(tail)) || []).filter((p) => p === tail || p.endsWith(`/${tail}`))
+      const fits = endingIn(tail, baseName(tail), (p) => p === tail || p.endsWith(`/${tail}`))
       if (fits.length === 1) return { path: fits[0] }
       if (fits.length > 1) {
         // the include folder shown on the command line is not known: the nearest one to the file, when one is nearest
-        const near = (p) => { const a = p.split('/'), b = from.split('/'); let i = 0; while (a[i] === b[i] && i < a.length) i++; return i }
-        const sorted = fits.sort((a, b) => near(b) - near(a) || a.length - b.length)
-        if (near(sorted[0]) > near(sorted[1]) || sorted[0].length < sorted[1].length) return { path: sorted[0] }
-        return null
+        spend(fits.length)
+        const near = (p) => {
+          let n = 0
+          for (let i = 0; i < p.length && p[i] === from[i]; i++) if (p[i] === '/') n += 1
+          return n
+        }
+        let best = null
+        let next = null
+        for (const p of fits) {
+          const one = { p, near: near(p) }
+          const before = (a, b) => !b || a.near > b.near || (a.near === b.near && a.p.length < b.p.length)
+          if (before(one, best)) [best, next] = [one, best]
+          else if (before(one, next)) next = one
+        }
+        return best.near > next.near || best.p.length < next.p.length ? { path: best.p } : null
       }
       return { pkg: rel }
     },
@@ -288,6 +353,7 @@ export function makeFinder({ code, said, manifests, tsPaths = [] }) {
     elixir(spec) {
       const parts = spec.split('.')
       for (let k = parts.length; k > 1 || (k === 1 && parts.length === 1); k--) {
+        spend(1)
         const path = modules.get(parts.slice(0, k).join('.'))
         if (path) return { path }
         if (k === 1) break
@@ -299,7 +365,8 @@ export function makeFinder({ code, said, manifests, tsPaths = [] }) {
       return files.has(path) ? { path } : null
     },
     lua(spec) {
-      const fits = (bySuffix.get(spec.split(/[./]/).pop()) || []).filter((p) => p.replace(/\.lua$/, '').endsWith(spec.replace(/\./g, '/')))
+      const tail = spec.replace(/\./g, '/')
+      const fits = endingIn(tail, tail.split('/').pop(), (p) => p.replace(/\.lua$/, '').endsWith(tail))
       return fits.length === 1 ? { path: fits[0] } : null
     },
     sol(spec, from) {
@@ -307,19 +374,27 @@ export function makeFinder({ code, said, manifests, tsPaths = [] }) {
       return files.has(path) ? { path } : { pkg: spec }
     },
   }
-  return (spec, from) => {
-    const find = FIND[familyOf(from)]
-    return find ? find(spec, from) : null
+  const find = (spec, from) => {
+    if (left <= 0) return null
+    spend(1)
+    return FIND[familyOf(from)]?.(spec, from) ?? null
   }
+  find.full = () => left <= 0
+  return find
 }
 
 /**
- * The uses of a repository's code. → { said, uses: [{ from, path?|dir?, line }], outside: Map<package, [{ file, line }]> }
+ * The uses of a repository's code. full: a limit was met, and some are missing. → { said, full, uses: [{ from, path?|dir?, line }], outside: Map<package, [{ file, line }]> }
  * texts: Map<path, text> of the files read; code: every drawn path.
  */
 export function readGraph({ code, texts, manifests, tsPaths }) {
   const said = new Map()
-  for (const p of code) if (texts.has(p)) said.set(p, readCode(p, texts.get(p)))
+  let room = GRAPH_LIMITS.imports
+  for (const p of code) if (texts.has(p)) {
+    const file = readCode(p, texts.get(p), { most: room })
+    room -= file.imports.length
+    said.set(p, file)
+  }
   const find = makeFinder({ code, said, manifests, tsPaths })
   const uses = []
   const outside = new Map()
@@ -332,8 +407,9 @@ export function readGraph({ code, texts, manifests, tsPaths }) {
       } else if (to.path !== from) uses.push({ from, path: to.path ?? null, dir: to.dir ?? null, line, times })
     }
   }
-  uses.push(...mentions(code, texts, said, manifests), ...exported(code, texts))
-  return { said, uses, outside }
+  const named = mentions(code, texts, said, manifests)
+  for (const list of [named, exported(code, texts)]) for (const u of list) uses.push(u)
+  return { said, uses, outside, full: room <= 0 || find.full() || Boolean(named.full) }
 }
 
 // ─── Names used with no import ───────────────────────────────────────────────────────────────────
@@ -349,11 +425,19 @@ export const MENTION_FILES = 3000
 
 /**
  * A C# file names only what its own project holds and what that project refers to (<ProjectReference>, theirs too): a
- * page's own "string OrderStatus" is not another project's enum of that name. → (file) → project folder or null, and
- * (project) → Set<project folder>; null where the repository says no reference at all.
+ * page's own "string OrderStatus" is not another project's enum of that name. at(file) → its project's folder or null;
+ * sees(project) → Set<project folder>, only itself where not every reference is known (one left out could hold a second
+ * type of the same name). null where the repository says no reference at all.
  */
 function projectsOf(manifests) {
-  const refs = new Map(manifests.filter((m) => m.kind === 'dotnet').map((m) => [m.dir, m.refs.map((r) => r.dir)]))
+  const refs = new Map()
+  const cut = new Set()
+  const all = manifests.filter((m) => m.kind === 'dotnet')
+  const dirs = new Set(all.map((m) => m.dir))
+  for (const m of all) {
+    refs.set(m.dir, [...new Set(m.refs.map((r) => r.dir))].filter((d) => dirs.has(d)))
+    if (m.cut) cut.add(m.dir)
+  }
   if (![...refs.values()].some((r) => r.length)) return null
   const seen = new Map()
   const at = (p) => {
@@ -364,12 +448,45 @@ function projectsOf(manifests) {
   }
   const sees = (project) => {
     if (seen.has(project)) return seen.get(project)
-    const all = new Set([project])
-    for (const d of all) for (const r of refs.get(d) || []) all.add(r)
-    seen.set(project, all)
-    return all
+    let near = new Set([project])
+    for (const d of near) {
+      for (const r of refs.get(d)) near.add(r)
+      if (cut.has(d) || near.size > GRAPH_LIMITS.projects) {
+        near = new Set([project])
+        break
+      }
+    }
+    seen.set(project, near)
+    return near
   }
   return { at, sees }
+}
+
+// C# calls properties and parameters as it calls types ("string Buyer,"), so a word counts only where a type stands.
+const BEFORE_TYPE = /(?:^|[^\w.])(?:new|is|as|not|or|and|out|ref|in|params|public|private|protected|internal|static|readonly|abstract|virtual|override|sealed|async|const|event|required|partial|extern|volatile|unsafe|scoped|this|using|await|return|throw|case|else|do|foreach|stackalloc)\s+$/
+const A_NAME = /(?:\w|\w\?|[\w>?\]]>|[\w>?]\[[,\s]*\]\??|\w>\??)\s+$/
+/** Whether the word at from..to of a line of C# is a type there: { type } or, as a member or a parameter called so, { name }. */
+export function csharpUse(line, from, to) {
+  const said = line.slice(Math.max(0, from - 160), from)
+  const after = line.slice(to, to + 80)
+  // (a type may be said with its namespace, "Models.Orders.Order order"; what else follows a point is a member)
+  const before = said.replace(/(?<![\w.])(?:[A-Z]\w*\.)+$/, '')
+  if (/\.\s*$/.test(before)) return {}
+  const keyword = BEFORE_TYPE.test(before)
+  // "string Buyer", "List<Order> Buyer", "class Buyer"
+  if (!keyword && A_NAME.test(before)) return { name: true }
+  // "Buyer = x", "Buyer: x"
+  if (/^\s*(?:=(?![=>])|:(?!:))/.test(after)) return {}
+  // "Buyer buyer", "Buyer? buyer", "Buyer[] all", "Buyer<T> one"
+  if (/^(?:<[\w\s,.<>?[\]]*>)?\??(?:\[[,\s]*\])*\??\s+(?!(?:is|as|in|and|or|not|when|switch|with|where|on|equals|into|by|ascending|descending)\b)[A-Za-z_@]/.test(after) || /(?:^|[^\w.])(?:new|is|as|not|stackalloc)\s+$/.test(before)) return { type: true }
+  // "IHandler<Buyer>" at the end of a line or in a list of what a class is ("Handle<Buyer>()" is a method)
+  if (/^<[\w\s,.<>?[\]]*>\s*(?:[,{]|$)/.test(after)) return { type: true }
+  // "List<Buyer>", "IHandler<Order, Buyer>", "(Buyer)x", "typeof(Buyer)", "class Order : Entity, Buyer", "[Buyer]"
+  if (/<[\w\s,.?[\]<>]*$/.test(before) && /^[\w\s,.?[\]<]*>/.test(after)) return { type: true }
+  if (/\(\s*$/.test(before) && (/^\??\)\s*[\w("@]/.test(after) || (/\b(?:typeof|nameof|default|sizeof|catch)\s*\(\s*$/.test(before) && /^\s*(?:<[,\s]*>)?\s*\)/.test(after)))) return { type: true }
+  if (/(?:\b(?:class|record|struct|interface)\s+\w[^:]*|\bwhere\s+\w+\s*):[^:;={]*$/.test(before) || (/(?:^|\))\s*:\s+[^:;={?(]*$/.test(before) && /^\s*(?:[,{]|$)/.test(after))) return { type: true }
+  // "OrderStatus.Paid"; a property of the same name in this file may be meant (maybe)
+  return before === said && /^\s*\./.test(after) ? { maybe: true } : {}
 }
 
 export function mentions(code, texts, said, manifests = []) {
@@ -380,52 +497,84 @@ export function mentions(code, texts, said, manifests = []) {
   const files = code.filter((p) => DECLARES[familyOf(p)] && texts.has(p))
   if (!files.length || files.length > MENTION_FILES) return []
   const declared = new Map()
+  const keyOf = (of) => (of === null ? 'dotnet' : `dotnet:${of}`)
+  const declare = (key, name, p) => {
+    const names = declared.get(key) || declared.set(key, new Map()).get(key)
+    const was = names.get(name)
+    if (was === undefined) room -= 1
+    names.set(name, was === undefined || was === p ? p : null)
+  }
+  // C#, by project: what each declares is in `declared`, and here is which projects declare a name (null: a great many)
+  const places = new Map()
+  let room = GRAPH_LIMITS.names
   for (const p of files) {
     const family = familyOf(p)
-    if (family === 'dotnet' && projects) project.set(p, projects.at(p))
-    const key = reach(p, family)
-    const names = declared.get(key) || declared.set(key, new Map()).get(key)
+    const of = family === 'dotnet' && projects ? projects.at(p) : undefined
+    if (of !== undefined) project.set(p, of)
+    const key = of === undefined ? reach(p, family) : keyOf(of)
     for (const line of texts.get(p).split('\n', 20000)) {
       if (line.length > 400) continue
       const m = line.match(DECLARES[family])
       const name = m && (m[1] || m[2])
-      if (name && !(family === 'go' && /^(?:main|init|Test\w*)$/.test(name))) {
-        // (a C# name is looked for among the projects a file can see: every place that declares it is kept, to a limit)
-        if (family === 'dotnet' && projects) put(names, name, p)
-        else names.set(name, names.has(name) && names.get(name) !== p ? null : p)
-      }
+      if (!name || (family === 'go' && /^(?:main|init|Test\w*)$/.test(name))) continue
+      declare(key, name, p)
+      if (of === undefined) continue
+      const at = places.get(name)
+      if (at === undefined) places.set(name, [of])
+      else if (at && !at.includes(of)) at.length < GRAPH_LIMITS.places ? at.push(of) : places.set(name, null)
     }
+    // (with some names unknown, one that is left could look like the only one of its kind: then none is used)
+    if (room <= 0) return Object.assign([], { full: true })
   }
-  const known = new Map()
-  const seenFrom = (names, home) => (w) => {
-    const list = names.get(w)
-    if (!list) return null
-    const key = `${home}>${w}`
-    if (!known.has(key)) {
-      const sees = home === null ? null : projects.sees(home)
-      const own = list.filter((q) => project.get(q) === home)
-      const fits = new Set(own.length ? own : sees ? list.filter((q) => sees.has(project.get(q))) : [])
-      known.set(key, fits.size === 1 ? [...fits][0] : null)
+  let left = GRAPH_LIMITS.mentions
+  // a C# name is its own project's, else the one that the projects it refers to declare
+  const seenFrom = (home) => {
+    const own = declared.get(keyOf(home))
+    const sees = home === null ? null : projects.sees(home)
+    return (w) => {
+      const at = places.get(w)
+      if (at === undefined) return null
+      const mine = own?.get(w)
+      if (mine !== undefined) return mine
+      if (!at || !sees) return null
+      left -= at.length / 8
+      const fits = at.filter((of) => sees.has(of))
+      return fits.length === 1 ? declared.get(keyOf(fits[0])).get(w) : null
     }
-    return known.get(key)
   }
   const out = []
   for (const p of files) {
-    const names = declared.get(reach(p, familyOf(p)))
+    const sharp = /\.cs$/.test(p)
+    const names = project.has(p) ? places : declared.get(reach(p, familyOf(p)))
     if (!names || names.size < 2) continue
-    const find = project.has(p) ? seenFrom(names, project.get(p)) : (w) => names.get(w)
+    const find = project.has(p) ? seenFrom(project.get(p)) : (w) => names.get(w)
     const seen = new Set([p])
+    // (C#: what is used by its own members, "Buyer.Name", until the file shows a property or parameter called Buyer)
+    const maybe = new Map()
+    const called = new Set()
     const lines = texts.get(p).split('\n', 20000)
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i]
       if (line.length > 600 || /^\s*(?:\/\/|\/?\*|#|import\b|using\b|package\b|namespace\b)/.test(line)) continue
-      for (const w of line.replace(/"(?:[^"\\]|\\.)*"/g, '""').replace(/\/\/.*$/, '').match(/[A-Za-z_]\w{2,}/g) || []) {
+      const bare = line.replace(/"(?:[^"\\]|\\.)*"/g, '""').replace(/\/\/.*$/, '')
+      for (const m of bare.matchAll(/[A-Za-z_]\w{2,}/g)) {
+        const w = m[0]
+        if (!names.has(w)) continue
+        if ((left -= sharp ? 4 : 1) <= 0) return Object.assign(out, { full: true })
         const to = find(w)
         if (!to || seen.has(to)) continue
+        const use = { from: p, path: to, dir: null, line: i + 1 }
+        if (sharp) {
+          const is = csharpUse(bare, m.index, m.index + w.length)
+          if (is.name) called.add(to)
+          if (is.maybe && !maybe.has(to)) maybe.set(to, use)
+          if (!is.type) continue
+        }
         seen.add(to)
-        out.push({ from: p, path: to, dir: null, line: i + 1 })
+        out.push(use)
       }
     }
+    for (const [to, use] of maybe) if (!seen.has(to) && !called.has(to)) out.push(use)
   }
   return out
 }

@@ -7,6 +7,7 @@ import { planMap, isAside, keepsIn, onlyPasses } from '../web/app/imports/api/co
 import { choose } from '../web/app/imports/api/common/repo-map/select.mjs'
 import { partsOf } from '../web/app/imports/api/common/repo-map/parts.mjs'
 import { classWords, firstWords } from '../web/app/imports/api/common/repo-map/read-code.mjs'
+import { csharpUse } from '../web/app/imports/api/common/repo-map/graph.mjs'
 import { cardOf, layoutOf } from '../web/app/imports/api/common/repo-map/layout.mjs'
 import { startLine } from '../web/app/imports/api/common/repo-map/story.mjs'
 import { factsOf, mapPage } from '../web/app/server/repo-map/page.mjs'
@@ -474,4 +475,34 @@ test('a service whose code is elsewhere is drawn when its settings name a store 
   assert.ok(!beside(live.replace('    environment:\n      MONGO_URL: mongodb://db:27017/shop\n', '')).boxes.some((b) => b.name === 'live'), 'nothing ties it to the map')
   assert.ok(!beside(live.replace('    environment', '    restart: "no"\n    environment')).boxes.some((b) => b.name === 'live'), 'what runs once is no service')
   assert.equal(beside(live.replace('Live editing: passes changes between the people on a page.', 'TODO: say what this is.')).boxes.find((b) => b.name === 'live')?.about ?? null, null)
+})
+
+test('a C# name counts only where a type stands, and that is the line shown', () => {
+  const where = (line, word = 'Buyer') => csharpUse(line, line.indexOf(word), line.indexOf(word) + word.length)
+  for (const line of ['Buyer buyer;', 'public Buyer Buyer { get; }', 'var b = new Buyer(1);', 'List<Buyer> all;', 'IHandler<Order, Buyer> one;', 'class Order : Entity, Buyer', 'if (x is Buyer)', 'var b = (Buyer)x;', 'typeof(Buyer)', 'typeof(Buyer<,>)', 'Buyer? b = null;', 'Buyer[] all = [];', '    Buyer<Order>', 'int count) : Buyer, IDisposable', 'Task Add(Models.Buyer buyer);', 'List<Models.Buyer> all;', 'catch (Buyer)']) assert.equal(where(line).type, true, line)
+  for (const line of ['string Buyer,', 'public string Buyer { get; set; }', 'List<Order> Buyer;', 'int? Buyer;', 'int[] Buyer;']) assert.equal(where(line).name, true, line)
+  for (const line of ['o => o.Buyer)', 'event.Buyer.Id;', 'Buyer = "x",', 'Buyer: 1', 'return Buyer;', 'Add(1, Buyer);', 'Buyer();', 'Buyer<Order>();']) assert.deepEqual(where(line), {}, line)
+  const refer = '<ProjectReference Include="..\\domain\\x.csproj" />'
+  const files = (use) => ({ 'api/x.csproj': refer, 'domain/x.csproj': 'x', 'api/Api.cs': `class Api {}\nrecord Request(\n  string Buyer,\n  int Count);\n${use}\n`, 'domain/Buyer.cs': 'class Buyer {}\nclass Order {}\n' })
+  const at = (use) => mapOf(files(use)).lines.flatMap((l) => l.at).filter((a) => a.file === 'api/Api.cs')
+  assert.deepEqual(at(''), [])
+  assert.deepEqual(at('var name = Buyer.Trim();'), [], 'its own property')
+  assert.deepEqual(at('var one = new Buyer();'), [{ file: 'api/Api.cs', line: 5 }])
+})
+
+test('loose files go by the name of one of them only when that one is what the others use', () => {
+  const files = (used) => ({
+    ...Object.fromEntries([...'abcdefghij'].flatMap((d) => Array.from({ length: 9 }, (_, i) => [`src/${d}/m${i}.js`, i ? `import './m0.js'\n` : `import '../${used}.js'\n`]))),
+    'src/server.js': "import './nls.js'\napp.listen(3000)\n", 'src/nls.js': 'export const x = 1\n', 'src/more.js': 'export const y = 1\n',
+  })
+  const names = (used) => mapOf(files(used)).boxes.map((b) => b.name)
+  assert.ok(names('nls').includes('src (other files)') && !names('nls').some((n) => /server/.test(n)), names('nls').join())
+  assert.ok(names('server').some((n) => /^server/.test(n)), names('server').join())
+})
+
+test('a package that is described as some other thing keeps its words, however long the repository\'s name is', () => {
+  const map = mapOf({ 'package.json': '{"name":"shop","workspaces":["packages/*"]}', ...Object.fromEntries(['cart', 'mail', 'stock', 'tax', 'bank', 'shelf', 'price', 'staff'].flatMap((n) => [[`packages/${n}/package.json`, JSON.stringify({ name: n, description: n === 'mail' ? 'Mail is the queue that sends receipts to buyers' : 'Shop is a store for small towns' })], [`packages/${n}/index.js`, 'x'], [`packages/${n}/more.js`, 'x']])) })
+  const about = (n) => map.boxes.find((b) => b.name === n)?.about?.text || null
+  assert.match(about('mail') || '', /sends receipts/)
+  assert.equal(about('cart'), null)
 })

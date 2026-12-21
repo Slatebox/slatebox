@@ -4,6 +4,9 @@ import test from 'node:test'
 import { performance } from 'node:perf_hooks'
 import { deflateSync } from 'node:zlib'
 import { applyPlanToJSON } from 'slateboxjs/operations'
+import { execFile } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
 import { planMap } from '../web/app/imports/api/common/repo-map/map.mjs'
 import { cardOf } from '../web/app/imports/api/common/repo-map/layout.mjs'
 import { holdsSecret, pathHoldsSecret } from '../web/app/imports/api/common/repo-map/secrets.mjs'
@@ -12,6 +15,7 @@ import { GIT_LIMITS, listFiles, openRepo, readPack } from '../web/app/server/rep
 import { embedPage, mapPage } from '../web/app/server/repo-map/page.mjs'
 import { readMap } from '../web/app/server/repo-map/worker.mjs'
 import { fakeGitHub, oid, pack, repository, treeOf } from './lib/fake-git.mjs'
+import { LARGE } from './lib/repo-map-large.mjs'
 
 const mapOf = (files) => planMap({ repo: 'a/b', sha: 'a'.repeat(40), branch: 'main', paths: Object.keys(files) }).finish(new Map(Object.entries(files)))
 
@@ -178,4 +182,28 @@ test('deltas of deltas, a delta of itself and a delta that grows end inside the 
   // an offset delta that names itself, and one that points before the pack
   const raw = (back) => ({ raw: Buffer.concat([Buffer.from([(6 << 4) | 4, back]), deflateSync(Buffer.from([1, 1, 1, 65]))]) })
   assert.equal(readPack(pack([raw(0), raw(127)])).size, 0)
+})
+
+// Each of these ran out of 256 MB, or took from 3 to more than the 32 seconds a reading has. Read here with the memory
+// that the server's reader has; the times allowed are several times what they take.
+test('a repository at the limits of a reading is read in its memory and its time', { concurrency: 3 }, async (t) => {
+  const file = fileURLToPath(new URL('./lib/repo-map-large.mjs', import.meta.url))
+  await Promise.all(Object.keys(LARGE).map((name) => t.test(name, async () => {
+    const { stdout } = await promisify(execFile)(process.execPath, ['--max-old-space-size=256', '--max-semi-space-size=16', file, name], { timeout: 30000 })
+    const said = JSON.parse(stdout)
+    assert.ok(said.ms < (/compose/.test(name) ? 2000 : 6000), `${Math.round(said.ms)} ms`)
+    assert.ok(said.boxes > 0)
+  })))
+})
+
+test('at a limit a map claims less, and says that some of it is missing', () => {
+  // two projects declare Order, and a third refers to one of them among more than are kept: neither is guessed
+  const refer = (dirs) => dirs.map((d) => `<ProjectReference Include="..\\${d}\\x.csproj" />\n`).join('')
+  const files = (n) => ({ 'app/x.csproj': refer(['sales', ...Array.from({ length: n }, (_, i) => `none${i}`), 'stock']), 'sales/x.csproj': 'x', 'stock/x.csproj': 'x', 'app/Use.cs': 'class Use {}\nOrder order;\n', 'sales/Order.cs': 'class Order {}\nclass Sale {}\n', 'stock/Order.cs': 'class Order {}\nclass Stock {}\n' })
+  const code = (map) => map.lines.flatMap((l) => l.at).filter((a) => a.file.endsWith('.cs'))
+  assert.deepEqual(code(mapOf(files(0))), [])
+  assert.deepEqual(code(mapOf(files(500))), [])
+  const many = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`src/d${i % 4}/m${i}.js`, Array.from({ length: 4100 }, (_, k) => `import 'p${i}_${k}'\n`).join('')]))
+  assert.equal(mapOf({ ...many, 'package.json': '{"name":"x"}' }).truncated, true)
+  assert.equal(mapOf(files(0)).truncated, false)
 })

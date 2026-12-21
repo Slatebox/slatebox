@@ -9,6 +9,8 @@ const str = (v) => (typeof v === 'string' ? v : null)
 const list = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : typeof v === 'string' ? [v] : [])
 const keysOf = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.keys(v) : [])
 const quoted = (s) => `"${s}"`
+// (kept of one manifest: more than any that a person wrote)
+export const MANIFEST_LIMITS = Object.freeze({ deps: 400, refs: 200, folders: 500 })
 
 /** A TOML or INI file's lines by section: [{ section, key, value, line, raw }] (one line at a time; enough for names). */
 function sections(text) {
@@ -32,7 +34,7 @@ const unquote = (v) => str(String(v || '').match(/^["']([^"']*)["']/)?.[1] ?? nu
 
 /**
  * One manifest. → { kind, dir, file, name, nameLine, about: { text, line }, deps: [{ name, line }], bins: [{ name, path, line }],
- *   server, app, refs: [{ dir, line }] (folders of this repository it builds on), module, root, psr4, workspace } or null
+ *   server, app, refs: [{ dir, line }] (folders of this repository it builds on; cut: there are more), module, root, psr4, workspace } or null
  */
 export function readManifest(path, text) {
   const dir = dirname(path)
@@ -43,7 +45,8 @@ export function readManifest(path, text) {
     const words = firstWords(said)
     if (!out.about && words.length >= 8 && !/^(?:todo|description|add your description|my |a new )/i.test(words)) out.about = { text: words.replace(/^./, (c) => c.toUpperCase()), line: lineOf(text, needle ?? said.slice(0, 60)) }
   }
-  const dep = (name, line) => { if (name && name.length < 200 && out.deps.length < 400) out.deps.push({ name, line }) }
+  const dep = (name, line) => { if (name && name.length < 200 && out.deps.length < MANIFEST_LIMITS.deps) out.deps.push({ name, line }) }
+  const ref = (at) => { if (out.refs.length < MANIFEST_LIMITS.refs) out.refs.push(at); else out.cut = true }
 
   if (base === 'package.json') {
     const pkg = json(text)
@@ -52,10 +55,12 @@ export function readManifest(path, text) {
     out.name = str(pkg.name)
     if (str(pkg.description)) about(pkg.description, '"description"')
     const from = Math.max(0, text.indexOf('"dependencies"'))
-    for (const name of keysOf(pkg.dependencies)) dep(name, lineOf(text, quoted(name), from) || lineOf(text, quoted(name)))
-    for (const name of keysOf(pkg.peerDependencies)) if (!keysOf(pkg.dependencies).includes(name)) out.peers = [...(out.peers || []), name]
+    for (const name of keysOf(pkg.dependencies).slice(0, MANIFEST_LIMITS.deps)) dep(name, lineOf(text, quoted(name), from) || lineOf(text, quoted(name)))
+    const needs = new Set(keysOf(pkg.dependencies))
+    const peers = keysOf(pkg.peerDependencies).filter((name) => !needs.has(name)).slice(0, MANIFEST_LIMITS.deps)
+    if (peers.length) out.peers = peers
     const bins = typeof pkg.bin === 'string' ? { [String(pkg.name || 'command').split('/').pop()]: pkg.bin } : pkg.bin
-    for (const name of keysOf(bins)) out.bins.push({ name, path: joinPath(dir, String(bins[name])), line: lineOf(text, '"bin"') })
+    for (const name of keysOf(bins).slice(0, MANIFEST_LIMITS.deps)) out.bins.push({ name, path: joinPath(dir, String(bins[name])), line: lineOf(text, '"bin"') })
     const start = [pkg.scripts?.start, pkg.scripts?.dev, pkg.scripts?.serve].filter((s) => typeof s === 'string').join(' ')
     out.start = start ? { text: start.slice(0, 200), line: lineOf(text, pkg.scripts?.start ? '"start"' : pkg.scripts?.dev ? '"dev"' : '"serve"') } : null
     out.workspaces = [...list(pkg.workspaces), ...list(pkg.workspaces?.packages)]
@@ -162,8 +167,8 @@ export function readManifest(path, text) {
     out.kind = 'composer'
     out.name = str(pkg.name)
     if (str(pkg.description)) about(pkg.description, '"description"')
-    for (const name of keysOf(pkg.require)) if (name.includes('/')) dep(name, lineOf(text, quoted(name)))
-    out.psr4 = Object.entries(pkg.autoload?.['psr-4'] || {}).flatMap(([ns, at]) => list(at).map((a) => ({ ns: ns.replace(/\\$/, ''), dir: joinPath(dir, a).replace(/\/$/, '') })))
+    for (const name of keysOf(pkg.require).slice(0, MANIFEST_LIMITS.deps)) if (name.includes('/')) dep(name, lineOf(text, quoted(name)))
+    out.psr4 = Object.entries(pkg.autoload?.['psr-4'] || {}).slice(0, MANIFEST_LIMITS.folders).flatMap(([ns, at]) => list(at).slice(0, 20).map((a) => ({ ns: ns.replace(/\\$/, ''), dir: joinPath(dir, a).replace(/\/$/, '') })))
     return out
   }
   if (base === 'pom.xml') {
@@ -192,7 +197,7 @@ export function readManifest(path, text) {
       const m = l.slice(0, 400).match(/^\s*(?:implementation|api|compile|runtimeOnly|compileOnlyApi)\s*\(?\s*["']([\w.-]+:[\w.-]+)/)
       if (m) dep(m[1], i + 1)
       const p = l.slice(0, 400).match(/^\s*(?:implementation|api|compile)\s*\(?\s*project\(\s*(?:path:\s*)?["']:?([\w:.-]+)["']/)
-      if (p) out.refs.push({ dir: p[1].replace(/:/g, '/'), line: i + 1, fromRoot: true })
+      if (p) ref({ dir: p[1].replace(/:/g, '/'), line: i + 1, fromRoot: true })
     })
     return out
   }
@@ -206,7 +211,7 @@ export function readManifest(path, text) {
       const m = l.slice(0, 400).match(/<PackageReference\s+Include="([^"]+)"/)
       if (m) dep(m[1], i + 1)
       const p = l.slice(0, 400).match(/<ProjectReference\s+Include="([^"]+)"/)
-      if (p) out.refs.push({ dir: dirname(joinPath(dir, p[1].replace(/\\/g, '/'))), line: i + 1 })
+      if (p) ref({ dir: dirname(joinPath(dir, p[1].replace(/\\/g, '/'))), line: i + 1 })
     })
     return out
   }

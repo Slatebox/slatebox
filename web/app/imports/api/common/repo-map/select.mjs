@@ -35,17 +35,27 @@ const TOOLS = /(?:^|(?<=\/))tools?\//gi
 /** The "tools" folders that are the program's own. all: every path of code. */
 export function ownTools(all) {
   if (!all.some((p) => /(?:^|\/)tools?\//i.test(p))) return new Set()
-  const direct = new Set(all.map(dirname))
+  // (folder by folder: a hundred thousand files may lie in one)
+  const direct = new Map()
+  for (const p of all) direct.set(dirname(p), (direct.get(dirname(p)) || 0) + 1)
   const seen = new Map()
-  for (const p of all) for (const m of p.matchAll(TOOLS)) {
-    const dir = p.slice(0, m.index + m[0].length - 1)
-    seen.set(dir, (seen.get(dir) || 0) + 1)
+  for (const [at, n] of direct) for (const m of `${at}/`.matchAll(TOOLS)) {
+    const dir = at.slice(0, m.index + m[0].length - 1)
+    seen.set(dir, (seen.get(dir) || 0) + n)
   }
   const others = all.filter((p) => !leftOut(p)).length
   return new Set([...seen].filter(([dir, n]) => (dir.includes('/') ? /(?:^|\/)src\//.test(dir) || direct.has(dirname(dir)) : n >= Math.max(10, others * 0.25))).map(([dir]) => dir))
 }
 /** A path without the "tools" that is its program's own, to be judged by the rest of it. */
 // (each path asks for its own folders in the set: a repository may hold a hundred thousand folders called tools)
+const passing = (own) => {
+  const known = new Map()
+  return (path) => {
+    const dir = path.slice(0, path.lastIndexOf('/') + 1)
+    if (!known.has(dir)) known.set(dir, past(dir, own))
+    return known.get(dir) + path.slice(dir.length)
+  }
+}
 const past = (path, own) => {
   let out = ''
   let from = 0
@@ -56,6 +66,12 @@ const past = (path, own) => {
     from = end
   }
   return out + path.slice(from)
+}
+// (a path is judged once for every kind, and asked about many times)
+const NONE = Object.freeze([])
+const kindsOf = (path) => {
+  const kinds = LEFT_OUT.filter(([, re]) => re.test(path)).map(([kind]) => kind)
+  return kinds.length ? kinds : NONE
 }
 /** Why a path is not drawn (vendored, generated, tests, examples, docs, tooling), or null for the program's own. */
 export function leftOut(path, { keep = new Set() } = {}) {
@@ -82,7 +98,11 @@ export const isSaying = (path) => SAYS.test(path)
 /** A page of reStructuredText that may describe a module by name (Sphinx's `.. module::` and `:synopsis:`). */
 export const isReference = (path) => /^docs?\/.+\.(?:rst|txt)$/i.test(path)
 
-const depth = (path) => path.split('/').length
+const depth = (path) => {
+  let n = 1
+  for (let i = path.indexOf('/'); i >= 0; i = path.indexOf('/', i + 1)) n += 1
+  return n
+}
 
 /**
  * What to read of a repository, most telling first. paths: every file's path.
@@ -98,7 +118,9 @@ export function choose(paths, { files = MAP_READ.files, perFolder = MAP_READ.per
   // "integration" at the top is a folder of tests when tests are in it (a framework's end-to-end apps)
   const within = all.filter((p) => /^integration\//i.test(p))
   const trials = within.length > 0 && within.filter((p) => leftOut(p) === 'tests').length >= within.length * 0.05
-  const why = (p) => (trials && /^integration\//i.test(p) && !keep.has('tests') ? 'tests' : leftOut(own.size ? past(p, own) : p, { keep }))
+  const beyond = own.size ? passing(own) : (p) => p
+  const kinds = new Map(all.map((p) => [p, kindsOf(beyond(p))]))
+  const why = (p) => (trials && /^integration\//i.test(p) && !keep.has('tests') ? 'tests' : kinds.get(p).find((k) => !keep.has(k)) || null)
   let code = all.filter((p) => !why(p))
   // tooling first (a command-line tool kept in tools/), then examples, then docs: never tests or somebody else's code
   for (const kind of ['tooling', 'examples', 'docs']) {

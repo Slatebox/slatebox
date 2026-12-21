@@ -225,7 +225,7 @@ export function makeWords({ paths, texts, name, holds = () => true }) {
       () => {
         // "Shop is a store for ..." on one of Shop's packages is about the whole: it tells no part from another
         const said = about(own)
-        const whole = said && squashed(label) !== squashed(name) && new RegExp(`^${name.replace(/[^\\w]/g, '.')} is `, 'i').test(said.text)
+        const whole = said && squashed(label) !== squashed(name) && new RegExp(`^${name.replace(/\W/g, '.')} is `, 'i').test(said.text)
         return whole ? null : said
       },
       () => (texts.has(`${dir}/Kconfig`) ? [{ ...readKconfig(texts.get(`${dir}/Kconfig`)), file: `${dir}/Kconfig` }, 1] : null),

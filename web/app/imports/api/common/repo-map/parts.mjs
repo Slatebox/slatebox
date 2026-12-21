@@ -121,7 +121,8 @@ export function partsOf(files, { owned = () => false, sizeOf = () => 1, useOf = 
     const floor = total <= 40 ? 0 : wide ? 3 : Math.max(next.files.length * 0.02, total * limits.tiny)
     const all = kids.length + (loose.length ? 1 : 0) <= most
     let kept = ranked.filter((k) => worth(k) * total >= floor || (owned(k.dir) && all && !k.laid))
-    let small = ranked.filter((k) => !kept.includes(k))
+    const first = new Set(kept)
+    let small = ranked.filter((k) => !first.has(k))
     // a few files beside the folders are no part of their own, unless the repository is small
     let spare = []
     if (loose.length && total > 40 && loose.length < Math.max(2, total * limits.tiny) && worth({ files: loose }) * total < floor * 2) spare = loose.splice(0)

@@ -147,7 +147,8 @@ export function mapOf({ repo, sha, branch = null, paths, chosen, texts, truncate
   const result = { v: MAP_VERSION, repo, sha, branch, name: cleanName(name, 60), about, boxes: [], lines: [], frames: [], way: [], left, files: { all: paths.length, code: code.length, read: code.filter((p) => texts.has(p)).length }, languages: code.length ? topLanguages(code).slice(0, 4) : [], truncated }
   if (!code.length) return result
 
-  const { uses, outside } = readGraph({ code, texts, manifests, tsPaths })
+  const { uses, outside, full } = readGraph({ code, texts, manifests, tsPaths })
+  if (full) result.truncated = true
   if (outside.has('meteor/mongo')) {
     const browser = browserOnly({ code, uses, manifests })
     const served = outside.get('meteor/mongo').filter((a) => !browser.has(a.file))
@@ -219,25 +220,37 @@ export function mapOf({ repo, sha, branch = null, paths, chosen, texts, truncate
 
   const partOfFile = new Map()
   for (const p of parts) for (const f of p.files) partOfFile.set(f, p)
-  const dirPart = new Map()
-  const partOfDir = (dir) => {
-    if (dirPart.has(dir)) return dirPart.get(dir)
-    // the part that holds the folder's own files, else the one that holds everything under it
-    const inside = new Set()
-    let direct = null
-    for (const f of code) if (under(f, dir)) {
-      if (dirname(f) === dir) direct ||= partOfFile.get(f)
-      inside.add(partOfFile.get(f))
+  // for each folder, the part of its first own file, and the one part of everything under it (null: several). Walked up
+  // from each file only as far as that says something new, so a folder is met twice at most
+  const direct = new Map()
+  const inside = new Map()
+  for (const f of code) {
+    const part = partOfFile.get(f)
+    if (!direct.has(dirname(f))) direct.set(dirname(f), part)
+    for (let d = dirname(f); ; d = dirname(d)) {
+      const was = inside.get(d)
+      if (was === null || was === part) break
+      inside.set(d, was === undefined ? part : null)
+      if (!d) break
     }
-    const best = direct || (inside.size === 1 ? [...inside][0] : null)
-    dirPart.set(dir, best)
-    return best
   }
+  // the part that holds the folder's own files, else the one that holds everything under it
+  const partOfDir = (dir) => direct.get(dir) || inside.get(dir) || partOfFile.get(dir) || null
 
   // whether a part is what a folder holds, not one piece of it ("studio/lib" is not the studio)
+  const shares = new Map()
   const holds = (part, dir) => {
-    const all = code.filter((f) => under(f, dir))
-    return all.length > 0 && all.filter((f) => partOfFile.get(f) === part).length >= all.length * 0.8
+    if (!shares.has(dir)) {
+      const of = new Map()
+      let all = 0
+      for (const f of code) if (under(f, dir)) {
+        all += 1
+        of.set(partOfFile.get(f), (of.get(partOfFile.get(f)) || 0) + 1)
+      }
+      shares.set(dir, { all, of })
+    }
+    const { all, of } = shares.get(dir)
+    return all > 0 && (of.get(part) || 0) >= all * 0.8
   }
 
   // ── lines between parts
@@ -251,13 +264,26 @@ export function mapOf({ repo, sha, branch = null, paths, chosen, texts, truncate
     line.places += places
     if (line.at.length < 60) line.at.push(at)
   }
-  for (const u of uses) addUse(partOfFile.get(u.from), u.path ? partOfFile.get(u.path) : partOfDir(u.dir), { file: u.from, line: u.line }, 1, u.times || 1)
+  // which files of a part the others use
+  const aims = new Map()
+  for (const u of uses) {
+    const from = partOfFile.get(u.from)
+    const to = u.path ? partOfFile.get(u.path) : partOfDir(u.dir)
+    addUse(from, to, { file: u.from, line: u.line }, 1, u.times || 1)
+    if (to?.kind !== 'files' || from === to) continue
+    const at = aims.get(to) || aims.set(to, { all: 0, of: new Map() }).get(to)
+    at.all += 1
+    at.of.set(u.path, (at.of.get(u.path) || 0) + 1)
+  }
+  // (loose files go by the name of one only when that one is what the others use of them: "uses server-main.ts" is not
+  // said of what uses the nls.ts beside it)
+  const aimed = (part, file) => !aims.has(part) || (aims.get(part).of.get(file) || 0) >= aims.get(part).all / 2
   for (const m of manifests) for (const ref of m.refs) addUse(partOfDir(m.dir), partOfDir(ref.dir), { file: m.file, line: ref.line }, 5)
 
   // ── boxes
   const pkgs = new Map()
   for (const [pkg, places] of outside) for (const a of places) (pkgs.get(a.file) || pkgs.set(a.file, []).get(a.file)).push({ name: pkg, line: a.line })
-  const boxes = parts.map((p) => boxOf(p, { texts, ownDirs, name, pkgs, wordsOf, usedBy, starts, runs }))
+  const boxes = parts.map((p) => boxOf(p, { texts, ownDirs, name, pkgs, wordsOf, usedBy, starts, runs, aimed }))
   nameApart(boxes, parts)
   // what is named together takes the folder above it when a box of the map has the name already
   const taken = new Set(boxes.filter((b) => b.kind === 'part').map((b) => b.name.toLowerCase()))
@@ -499,7 +525,7 @@ function runsOf({ texts, code, manifests }) {
     let open = false
     text.slice(0, 200000).split('\n', 4000).forEach((l, i) => {
       const line = l.slice(0, 600)
-      const m = open ? null : docker ? line.match(/^[ \t]*(CMD|ENTRYPOINT)\b(.*)/i) : line.match(/^(\w+):(.*)/)
+      const m = open ? null : docker ? line.match(/^[ \t]*(CMD|ENTRYPOINT)\b(.*)/i) : said.size < 50 && line.match(/^(\w+):(.*)/)
       // (a line that goes on is the same instruction: the CMD of a health check starts nothing)
       open = docker && /\\\s*$/.test(line)
       // the last of each in a Dockerfile is the one that counts
@@ -533,7 +559,8 @@ function proofOf(part, { about, own, texts, usedBy, starts, runs, repo }) {
   const inner = (f) => `/${f.slice(dir ? dir.length + 1 : 0)}`
   const ran = files.filter((f) => starts.has(f) && (runs.has(f) || !ASIDE.test(inner(f))))
   // (a script in another language than the part's is a tool of it)
-  const spoken = familyOf(files.find((f) => languageOf(f) === topLanguages(files)[0]?.name) || '')
+  const most = topLanguages(files)[0]?.name
+  const spoken = familyOf(files.find((f) => languageOf(f) === most) || '')
   const could = ran.filter((f) => runs.has(f) || familyOf(f) === spoken)
   const told = could.filter((f) => runs.has(f))
   const stem = (f) => squash(base(f).replace(/\.\w+$/, ''))
@@ -556,7 +583,7 @@ function proofOf(part, { about, own, texts, usedBy, starts, runs, repo }) {
   return out.slice(0, MAP_LIMITS.evidence)
 }
 
-function boxOf(part, { texts, ownDirs, name, pkgs, wordsOf, usedBy, starts, runs }) {
+function boxOf(part, { texts, ownDirs, name, pkgs, wordsOf, usedBy, starts, runs, aimed }) {
   const { dir, files, kind } = part
   const own = kind === 'folder' ? ownDirs.get(dir) || null : null
   const out = { id: part.id, kind: 'part', role: 'library', name: '', words: null, about: null, at: [], files: files.length, language: topLanguages(files)[0]?.name, dir, frame: part.frame !== null ? `f:${part.frame}` : null, whole: kind === 'folder' }
@@ -575,7 +602,7 @@ function boxOf(part, { texts, ownDirs, name, pkgs, wordsOf, usedBy, starts, runs
     out.length = texts.has(part.lead) ? files.reduce((n, f) => n + (texts.get(f)?.split('\n').length || 0), 0) : null
   } else if (kind === 'files') {
     // the loose files of an opened folder: one of them is called by its name, a few by the one that starts the program
-    const lead = files.length === 1 ? files[0] : files.length <= 15 && mains.length === 1 && !/__\w+__/.test(mains[0]) ? mains[0] : null
+    const lead = files.length === 1 ? files[0] : files.length <= 15 && mains.length === 1 && !/__\w+__/.test(mains[0]) && aimed(part, mains[0]) ? mains[0] : null
     const bare = (f) => base(f).replace(/\.(?:java|kts?|cs|scala|swift|php|groovy)$/, '')
     out.name = cleanName(lead ? bare(lead) : `${base(dir || name)} (other files)`, MAP_LIMITS.name + 6)
     out.loose = !lead
@@ -699,14 +726,32 @@ function nameApart(boxes, parts) {
 // ─── The running system ──────────────────────────────────────────────────────────────────────────
 const PRODUCTS = [['postgres', /postg|timescale|pgvector/, 'PostgreSQL', 'database'], ['mysql', /mysql|mariadb/, 'MySQL', 'database'], ['redis', /redis|valkey|keydb/, 'Redis', 'cache'], ['mongodb', /mongo/, 'MongoDB', 'database'], ['rabbitmq', /rabbit/, 'RabbitMQ', 'queue'], ['kafka', /kafka|redpanda/, 'Kafka', 'stream'], ['elasticsearch', /elasticsearch/, 'Elasticsearch', 'search'], ['opensearch', /opensearch/, 'OpenSearch', 'search'], ['clickhouse', /clickhouse/, 'ClickHouse', 'database'], ['memcached', /memcache/, 'Memcached', 'cache'], ['minio', /minio/, 'MinIO', 'objectstore'], ['nats', /nats/, 'NATS', 'stream'], ['etcd', /etcd/, 'etcd', 'database'], ['sqlserver', /mssql|sqlserver|azure-sql/, 'SQL Server', 'database']]
 
-/** The comment right above a line, as one text with the line it begins at, or null. */
-function commentOver(text, line) {
-  const lines = text.split('\n', line - 1)
-  let from = lines.length
-  while (from > 0 && lines.length - from < 12 && /^\s*#\s*\S/.test(lines[from - 1].slice(0, 300))) from -= 1
-  return from < lines.length ? { text: lines.slice(from).map((l) => l.slice(0, 300).replace(/^\s*#\s*/, '')).join(' '), line: from + 1 } : null
+/** A text by its lines, found once: lines, the place each begins at, and the line of a place. */
+function linesOf(text) {
+  const lines = text.split('\n')
+  const starts = [0]
+  for (const l of lines) starts.push(starts[starts.length - 1] + l.length + 1)
+  return { lines, starts, lineAt(at) {
+    let [low, high] = [0, lines.length - 1]
+    while (low < high) {
+      const mid = (low + high + 1) >> 1
+      if (starts[mid] <= at) low = mid
+      else high = mid - 1
+    }
+    return low + 1
+  } }
 }
 
+/** The comment right above a line, as one text with the line it begins at, or null. */
+function commentOver(all, line) {
+  const lines = all.slice(Math.max(0, line - 14), line - 1)
+  let from = lines.length
+  while (from > 0 && lines.length - from < 12 && /^\s*#\s*\S/.test(lines[from - 1].slice(0, 300))) from -= 1
+  return from < lines.length ? { text: lines.slice(from).map((l) => l.slice(0, 300).replace(/^\s*#\s*/, '')).join(' '), line: line - lines.length + from } : null
+}
+
+// a service says what it names soon after its own name: this much of the file is searched for it
+const SERVICE_CHARS = 60000
 function servicesOf({ paths, texts }) {
   const have = paths.filter((p) => texts.has(p) && isRuns(p))
   const depth = (p) => p.split('/').length
@@ -736,18 +781,24 @@ function servicesOf({ paths, texts }) {
     }
     if (objects.length) for (const s of k8s.joinK8s(objects).filter((x) => at.has(x.name)).slice(0, 40)) out.push({ ...s, file: at.get(s.name), build: null })
   }
+  const byFile = new Map()
   return out.map((s) => {
     const text = texts.get(s.file)
+    const by = byFile.get(s.file) || byFile.set(s.file, linesOf(text)).get(s.file)
     const known = PRODUCTS.find(([, re]) => re.test(`${s.image || ''} ${s.image && !/\$/.test(s.image) ? '' : s.name}`.toLowerCase()))
     const word = s.name.replace(/[^\w-]/g, '.')
     const line = lineOf(text, s.source === 'compose' ? new RegExp(`^\\s{1,8}["']?${word}["']?:`, 'm') : new RegExp(`^[ \\t]*name:[ \\t]*["']?${word}["']?[ \\t]*$`, 'm')) || 1
-    const from = text.split('\n').slice(0, line).join('\n').length
+    const from = by.starts[line]
+    const near = text.slice(from, from + SERVICE_CHARS)
+    // (the setting that names it, before a message that does: Kubernetes says "value: …" on a line of its own)
+    const values = s.source === 'compose' ? '' : near.split('\n').map((l) => (/^[ \t]*value:/.test(l) ? l.slice(0, 340) : '').padEnd(l.length)).join('\n')
+    const find = (re) => { const at = values.search(re); return at >= 0 ? at : near.search(re) }
     return {
-      ...s, line, over: commentOver(text, line), product: known?.[0] || null, title: known?.[2] || s.name, role: known?.[3] || (s.kind === 'queue' ? 'queue' : 'store'), kind: known ? (/^(?:queue|stream)$/.test(known[3]) ? 'queue' : 'store') : s.kind,
+      ...s, line, over: commentOver(by.lines, line), product: known?.[0] || null, title: known?.[2] || s.name, role: known?.[3] || (s.kind === 'queue' ? 'queue' : 'store'), kind: known ? (/^(?:queue|stream)$/.test(known[3]) ? 'queue' : 'store') : s.kind,
       refs: s.refs.map((r) => {
         const to = `[:@/"'\\s-]${r.to.replace(/[^\w-]/g, '.')}(?:[:"'/.\\s]|$)`
-        // (the setting that names it, before a message that does)
-        return { to: r.to, via: r.via, line: lineOf(text, new RegExp(`^[ \\t]*value:[^\\n]{0,300}?${to}`, 'm'), from + 1) || lineOf(text, new RegExp(to), from + 1) }
+        const at = find(new RegExp(to))
+        return { to: r.to, via: r.via, line: at < 0 ? null : by.lineAt(from + at + 1) }
       }),
     }
   })
