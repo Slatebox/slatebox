@@ -8,7 +8,7 @@ import * as compose from '../architecture/extract/compose.mjs'
 import * as k8s from '../architecture/extract/k8s.mjs'
 import { choose, languageOf, isRuns, isSetting } from './select.mjs'
 import { familyOf, lineOf, looseJson, readmeWords } from './read-code.mjs'
-import { ownsFolder, readManifest } from './manifests.mjs'
+import { MANIFEST_LIMITS, ownsFolder, readManifest } from './manifests.mjs'
 import { readGraph } from './graph.mjs'
 import { findOutside, frameworkOf } from './outside.mjs'
 import { partsOf } from './parts.mjs'
@@ -16,10 +16,10 @@ import { calledBy, roleOfCode, roleOfName, roleOfWords } from './part-role.mjs'
 import { holdsSecret, pathHoldsSecret } from './secrets.mjs'
 import { STRONG, mainPath, startLine } from './story.mjs'
 import { commentWords, makeWords } from './words.mjs'
-import { browserOnly } from './meteor.mjs'
+import { meteorApps } from './meteor.mjs'
 
 // v: bump when the same commit would be drawn differently; a kept map of an older version is made again
-export const MAP_VERSION = 4
+export const MAP_VERSION = 5
 export const MAP_LIMITS = Object.freeze({ lines: 16, perPart: 4, stores: 4, services: 3, beside: 4, evidence: 5, name: 34, library: 120 })
 
 /** A folder's telling name: the one above when its own says only "source" (cartservice/src is cartservice). */
@@ -119,10 +119,13 @@ export function mapOf({ repo, sha, branch = null, paths, chosen, texts, truncate
   const codeSet = new Set(code)
   const name = repo.split('/')[1]
   const manifests = []
+  let needs = MANIFEST_LIMITS.all
   for (const [path, text] of texts) {
     if (codeSet.has(path) && !/(?:setup\.py|mix\.exs|Package\.swift)$/.test(path)) continue
-    const m = readManifest(path, text)
-    if (m) manifests.push(m)
+    const m = readManifest(path, text, { most: needs })
+    if (!m) continue
+    needs -= m.deps.length
+    manifests.push(m)
   }
   manifests.sort((a, b) => a.dir.split('/').length - b.dir.split('/').length || cmp(a.file, b.file))
   const tsPaths = []
@@ -148,10 +151,10 @@ export function mapOf({ repo, sha, branch = null, paths, chosen, texts, truncate
   if (!code.length) return result
 
   const { uses, outside, full } = readGraph({ code, texts, manifests, tsPaths })
-  if (full) result.truncated = true
+  if (full || manifests.some((m) => m.cut)) result.truncated = true
+  const meteor = outside.has('meteor/mongo') || manifests.some((m) => m.meteor) ? meteorApps({ code, uses, manifests, paths }) : null
   if (outside.has('meteor/mongo')) {
-    const browser = browserOnly({ code, uses, manifests })
-    const served = outside.get('meteor/mongo').filter((a) => !browser.has(a.file))
+    const served = outside.get('meteor/mongo').filter((a) => !meteor.browser(a.file))
     if (served.length) outside.set('meteor/mongo', served)
     else outside.delete('meteor/mongo')
   }
@@ -181,8 +184,8 @@ export function mapOf({ repo, sha, branch = null, paths, chosen, texts, truncate
   // what a Dockerfile, a Procfile or a start command names is what starts, whatever else beside it could
   const runs = runsOf({ texts, code: codeSet, manifests })
   for (const f of runs.keys()) if (!starts.has(f)) starts.set(f, startLine(f, texts.get(f)) || 1)
-  // (a Meteor app says where it starts: a dialog of it that draws its own root starts no program)
-  for (const m of manifests) if (m.meteor) for (const f of [...starts.keys()]) if (under(f, m.dir) && f !== m.meteor.server && f !== m.meteor.client) starts.delete(f)
+  // (a Meteor app says where it starts: a dialog of it that draws its own root starts no program; one beside it does)
+  for (const m of manifests) if (m.meteor) for (const f of [...starts.keys()]) if (under(f, m.dir) && meteor.loads(f, m.dir) && f !== m.meteor.server && f !== m.meteor.client) starts.delete(f)
   const ties = new Map()
   const tie = (a, b) => (ties.get(a) || ties.set(a, new Set()).get(a)).add(b)
   for (const u of uses) if (u.path) {
@@ -355,14 +358,16 @@ export function mapOf({ repo, sha, branch = null, paths, chosen, texts, truncate
     boxes.push({ id, kind: 'store', role: s.role, name: cleanName(s.title), words: s.title === s.name ? null : s.name, at: [{ file: s.file, line: s.line }], files: null, dir: null, frame: null })
     byService.set(s.name, id)
   }
-  // a service of the running system whose code is kept elsewhere (its image is not built here, and no folder or image
-  // goes by its name) is drawn when its own settings name a store on the map: the system does not work without it
-  const beside = running.filter((s) => s.kind === 'service' && s.image && !s.build && !s.oneOff && !byService.has(s.name) && !squash(s.image.split('/').pop()).startsWith(squash(name)) && ![...ownDirs.keys()].some((d) => squash(base(d)) === squash(s.name))
+  // a service run from an image that nothing here is known to build (no folder goes by the image's name, and its command
+  // names no path of this repository) is drawn when its own settings name a store on the map: the system does not work
+  // without it. Where its code is kept is not said: the file does not say it
+  const beside = running.filter((s) => s.kind === 'service' && s.image && !s.build && !s.oneOff && !byService.has(s.name) && !squash(imageName(s.image)).startsWith(squash(name)) && ![...ownDirs.keys()].some((d) => squash(base(d)) === squash(s.name))
     && s.refs.some((r) => /^env\b/.test(r.via || '') && boxes.some((b) => b.kind === 'store' && b.id === byService.get(r.to))))
-  for (const s of beside.slice(0, MAP_LIMITS.beside)) {
+  const ours = beside.length ? ownPaths(paths) : null
+  for (const s of beside.filter((x) => !ours(x)).slice(0, MAP_LIMITS.beside)) {
     const id = `r:${squash(s.name)}`
     const said = s.over && commentWords(s.over.text, [s.name, name])
-    boxes.push({ id, kind: 'service', role: 'service', name: cleanName(s.name), words: 'Its code is not in this repository', about: said ? { text: said, file: s.file, line: s.over.line } : null, at: [{ file: s.file, line: s.line }], files: null, dir: null, frame: null })
+    boxes.push({ id, kind: 'service', role: 'service', name: cleanName(s.name), words: 'Runs from an image', about: said ? { text: said, file: s.file, line: s.over.line } : null, at: [{ file: s.file, line: s.line }], files: null, dir: null, frame: null })
     byService.set(s.name, id)
   }
   for (const s of running) for (const r of s.refs) {
@@ -742,12 +747,83 @@ function linesOf(text) {
   } }
 }
 
-/** The comment right above a line, as one text with the line it begins at, or null. */
+/** An image's own name: "ghcr.io/acme/backend:2" is backend; a variable stands for its default, or for its own name. */
+function imageName(image) {
+  const said = image.slice(0, 300).trim().replace(/\$\{?(\w+)(?::?-([^}]*)|[^}]*)\}?/g, (_, key, or) => or || key.replace(/_?IMAGE(?:_?NAME)?$/i, ''))
+  return said.replace(/@.*$/, '').split('/').pop().replace(/:.*$/, '')
+}
+
+const SYSTEM_DIR = /^(?:bin|sbin|usr|local|lib|etc|dev|proc|tmp|var|opt|share)$/
+/** Whether a service's image, or a path in what it runs, goes by the name of something in this repository. */
+function ownPaths(paths) {
+  const files = new Set(paths)
+  const dirs = new Set()
+  for (const p of paths) for (let d = dirname(p); d && !dirs.has(d); d = dirname(d)) dirs.add(d)
+  const names = new Set([...dirs].map((d) => squash(base(d))))
+  names.delete('')
+  return ({ image, runs }) => names.has(squash(imageName(image))) || runs.some((word) => {
+    const at = word.replace(/^(?:\.\/)+/, '')
+    if (files.has(at)) return true
+    const steps = at.split('/').filter(Boolean)
+    return steps.length > 1 && steps.slice(0, 12).some((s) => names.has(squash(s)) && !(word.startsWith('/') && SYSTEM_DIR.test(s)))
+  })
+}
+
+/** The words of a service's command in its own lines: "node backend/worker.js" and [node, backend/worker.js] alike. */
+function commandOf(lines) {
+  const said = []
+  for (let i = 0; i < lines.length && said.length < 60; i++) {
+    const m = lines[i].slice(0, 600).match(/^(\s*(?:-\s+)?)(?:command|entrypoint|args|working_dir|workingDir):(.*)$/)
+    if (!m) continue
+    said.push(m[2])
+    for (let k = i + 1; k < lines.length && k < i + 40; k++) {
+      const [, space, rest] = lines[k].slice(0, 600).match(/^(\s*)(.*)$/)
+      if (rest && space.length < m[1].length + (rest.startsWith('-') ? 0 : 1)) break
+      said.push(rest)
+    }
+  }
+  return said.join(' ').split(/[\s"',;=[\]()|&]+/).filter((w) => w && !w.includes('://')).slice(0, 400).map((w, i, all) => (all[i - 1] === '-m' ? w.replace(/\./g, '/') : w))
+}
+
+// a rule across the page ("----", "====", "##"), or a line of settings: "image: redis:7", "- 6379", "DEBUG=1"
+const NOT_PROSE = /[-=*#~_\u2500-\u257f]{3,}|^#|^-\s|^["']?[\w./-]+["']?\s*(?::(?:\s|$)|=)|[{}]|:\s*$/
+/** The comment right above a line, as one text with the line it begins at, or null: every line of it must be prose. */
 function commentOver(all, line) {
   const lines = all.slice(Math.max(0, line - 14), line - 1)
   let from = lines.length
   while (from > 0 && lines.length - from < 12 && /^\s*#\s*\S/.test(lines[from - 1].slice(0, 300))) from -= 1
-  return from < lines.length ? { text: lines.slice(from).map((l) => l.slice(0, 300).replace(/^\s*#\s*/, '')).join(' '), line: line - lines.length + from } : null
+  const said = lines.slice(from).map((l) => l.slice(0, 300).replace(/^\s*#\s?/, '').trim())
+  // (twelve lines and more above them: where it begins is not known)
+  if (!said.length || said.length === 12 || said.some((l) => NOT_PROSE.test(l))) return null
+  return { text: said.join(' '), line: line - lines.length + from }
+}
+
+/** Where each service of a compose file begins and ends: the keys one step in from `services:`, and no `app:` further in. */
+function withServices(by) {
+  const keys = new Map()
+  const ends = new Map()
+  let [step, open] = [null, null]
+  const top = by.lines.findIndex((l) => /^["']?services["']?:\s*(?:#.*)?$/.test(l.slice(0, 300)))
+  if (top >= 0) for (let i = top + 1; i <= by.lines.length; i++) {
+    const l = (by.lines[i] ?? 'end').slice(0, 300)
+    if (/^\s*(?:#|$)/.test(l)) continue
+    const space = l.match(/^\s*/)[0].length
+    step ??= space
+    if (space > step) continue
+    if (open) ends.set(open, i)
+    if (space < step || !step) break
+    open = l.match(/^\s*["']?([^"':\s]+)["']?\s*:/)?.[1] ?? null
+    if (open) keys.set(open, i + 1)
+  }
+  return Object.assign(by, { keys, ends })
+}
+
+/** The lines of the first workload among the documents of `near` that is the one a name stands in. */
+function workloadLines(near, all, line) {
+  let from = line - 1
+  while (from > 0 && line - from < 400 && !/^---/.test(all[from - 1])) from -= 1
+  const docs = [...all.slice(from, line).map((l) => l.slice(0, 600)), ...near.split('\n')].join('\n').split(/^---.*$/m)
+  return (docs.find((d) => /^kind:\s*["']?(?:Deployment|StatefulSet|DaemonSet|CronJob|Job|ReplicaSet)\b/m.test(d)) || '').split('\n')
 }
 
 // a service says what it names soon after its own name: this much of the file is searched for it
@@ -784,17 +860,20 @@ function servicesOf({ paths, texts }) {
   const byFile = new Map()
   return out.map((s) => {
     const text = texts.get(s.file)
-    const by = byFile.get(s.file) || byFile.set(s.file, linesOf(text)).get(s.file)
+    const by = byFile.get(s.file) || byFile.set(s.file, withServices(linesOf(text))).get(s.file)
     const known = PRODUCTS.find(([, re]) => re.test(`${s.image || ''} ${s.image && !/\$/.test(s.image) ? '' : s.name}`.toLowerCase()))
     const word = s.name.replace(/[^\w-]/g, '.')
-    const line = lineOf(text, s.source === 'compose' ? new RegExp(`^\\s{1,8}["']?${word}["']?:`, 'm') : new RegExp(`^[ \\t]*name:[ \\t]*["']?${word}["']?[ \\t]*$`, 'm')) || 1
+    const compose = s.source === 'compose'
+    const line = (compose && by.keys.get(s.name)) || lineOf(text, compose ? new RegExp(`^\\s{1,8}["']?${word}["']?:`, 'm') : new RegExp(`^[ \\t]*name:[ \\t]*["']?${word}["']?[ \\t]*$`, 'm')) || 1
     const from = by.starts[line]
-    const near = text.slice(from, from + SERVICE_CHARS)
+    // (a compose service's own lines end where the next begins; a workload's command is in its own document)
+    const end = compose && by.keys.has(s.name) ? by.ends.get(s.name) : by.lines.length
+    const near = text.slice(from, Math.min(from + SERVICE_CHARS, by.starts[end]))
     // (the setting that names it, before a message that does: Kubernetes says "value: …" on a line of its own)
-    const values = s.source === 'compose' ? '' : near.split('\n').map((l) => (/^[ \t]*value:/.test(l) ? l.slice(0, 340) : '').padEnd(l.length)).join('\n')
+    const values = compose ? '' : near.split('\n').map((l) => (/^[ \t]*value:/.test(l) ? l.slice(0, 340) : '').padEnd(l.length)).join('\n')
     const find = (re) => { const at = values.search(re); return at >= 0 ? at : near.search(re) }
     return {
-      ...s, line, over: commentOver(by.lines, line), product: known?.[0] || null, title: known?.[2] || s.name, role: known?.[3] || (s.kind === 'queue' ? 'queue' : 'store'), kind: known ? (/^(?:queue|stream)$/.test(known[3]) ? 'queue' : 'store') : s.kind,
+      ...s, line, over: commentOver(by.lines, line), runs: commandOf(compose ? near.split('\n') : workloadLines(near, by.lines, line)), product: known?.[0] || null, title: known?.[2] || s.name, role: known?.[3] || (s.kind === 'queue' ? 'queue' : 'store'), kind: known ? (/^(?:queue|stream)$/.test(known[3]) ? 'queue' : 'store') : s.kind,
       refs: s.refs.map((r) => {
         const to = `[:@/"'\\s-]${r.to.replace(/[^\w-]/g, '.')}(?:[:"'/.\\s]|$)`
         const at = find(new RegExp(to))

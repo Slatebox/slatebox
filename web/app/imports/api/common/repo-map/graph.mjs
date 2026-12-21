@@ -390,9 +390,11 @@ export function makeFinder({ code, said, manifests, tsPaths = [] }) {
 export function readGraph({ code, texts, manifests, tsPaths }) {
   const said = new Map()
   let room = GRAPH_LIMITS.imports
+  let cut = false
   for (const p of code) if (texts.has(p)) {
     const file = readCode(p, texts.get(p), { most: room })
     room -= file.imports.length
+    if (file.full) cut = true
     said.set(p, file)
   }
   const find = makeFinder({ code, said, manifests, tsPaths })
@@ -409,7 +411,7 @@ export function readGraph({ code, texts, manifests, tsPaths }) {
   }
   const named = mentions(code, texts, said, manifests)
   for (const list of [named, exported(code, texts)]) for (const u of list) uses.push(u)
-  return { said, uses, outside, full: room <= 0 || find.full() || Boolean(named.full) }
+  return { said, uses, outside, full: cut || room <= 0 || find.full() || Boolean(named.full) }
 }
 
 // ─── Names used with no import ───────────────────────────────────────────────────────────────────
@@ -453,13 +455,15 @@ function projectsOf(manifests) {
       for (const r of refs.get(d)) near.add(r)
       if (cut.has(d) || near.size > GRAPH_LIMITS.projects) {
         near = new Set([project])
+        reader.full = true
         break
       }
     }
     seen.set(project, near)
     return near
   }
-  return { at, sees }
+  const reader = { at, sees, full: false }
+  return reader
 }
 
 // C# calls properties and parameters as it calls types ("string Buyer,"), so a word counts only where a type stands.
@@ -576,7 +580,7 @@ export function mentions(code, texts, said, manifests = []) {
     }
     for (const [to, use] of maybe) if (!seen.has(to) && !called.has(to)) out.push(use)
   }
-  return out
+  return projects?.full ? Object.assign(out, { full: true }) : out
 }
 
 // A kernel's parts reach each other through shared headers, so its includes all point at one folder. The names a file

@@ -208,6 +208,15 @@ test('at a limit a map claims less, and says that some of it is missing', () => 
   const many = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`src/d${i % 4}/m${i}.js`, Array.from({ length: 4100 }, (_, k) => `import 'p${i}_${k}'\n`).join('')]))
   assert.equal(mapOf({ ...many, 'package.json': '{"name":"x"}' }).truncated, true)
   assert.equal(mapOf(files(0)).truncated, false)
+  assert.equal(mapOf(files(500)).truncated, true, 'references')
+  const small = (more) => mapOf({ 'package.json': '{"name":"x"}', 'src/a.js': 'x', 'src/b.js': 'x', ...more }).truncated
+  const imports = (n) => ({ 'src/a.js': Array.from({ length: n }, (_, i) => `import 'p${i}'\n`).join('') })
+  assert.deepEqual([small(imports(FILE_IMPORTS)), small(imports(FILE_IMPORTS + 1))], [false, true], 'imports of one file')
+  const needs = (n, key) => JSON.stringify({ name: 'x', [key]: Object.fromEntries(Array.from({ length: n }, (_, i) => [`a/p${i}`, '1'])) })
+  for (const [file, key] of [['package.json', 'dependencies'], ['php/composer.json', 'require']]) assert.deepEqual([400, 401].map((n) => small({ [file]: needs(n, key) })), [false, true], file)
+  assert.deepEqual([2000, 2001].map((n) => small({ 'go.mod': `module x.test/x\n${Array.from({ length: n }, (_, i) => `require x.test/p${i} v1.0.0\n`).join('')}` })), [false, true], 'go.mod')
+  const chain = (n) => mapOf({ ...Object.fromEntries(Array.from({ length: n }, (_, i) => [`p${i}/x.csproj`, i + 1 < n ? refer([`p${i + 1}`]) : 'x'])), 'p0/A.cs': 'class First {}\nLast one;\n', [`p${n - 1}/L.cs`]: 'class Last {}\n' }).truncated
+  assert.deepEqual([chain(GRAPH_LIMITS.projects), chain(GRAPH_LIMITS.projects + 1)], [false, true], 'a chain of projects')
 })
 
 test('one file, one long chain of projects and one crowd of names each end at their own limit', () => {

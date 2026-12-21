@@ -124,7 +124,7 @@ const READERS = {
   },
 }
 
-/** One file's say: { family, name, names, imports: [{ spec, line, times, maybe }] } (each spec once, at its first line; times: the lines that say it; at most `most` of them, and FILE_IMPORTS). */
+/** One file's say: { family, name, names, imports: [{ spec, line, times, maybe }] } (each spec once, at its first line; times: the lines that say it; at most `most` of them, and FILE_IMPORTS; full: there are more). */
 export function readCode(path, text, { most = Infinity } = {}) {
   const family = familyOf(path)
   const state = { name: null, names: null, seen: new Map(), add(spec, line, maybe = false) {
@@ -132,7 +132,9 @@ export function readCode(path, text, { most = Infinity } = {}) {
     // ("from web import http" may name a module; "from web.http import x" does)
     if (was?.maybe && !maybe) Object.assign(was, { line, last: line, times: 1, maybe })
     else if (was && was.last !== line) Object.assign(was, { times: was.times + 1, last: line })
-    if (!was && spec && spec.length < 300 && state.seen.size < most && state.seen.size < FILE_IMPORTS) state.seen.set(spec, { spec, line, last: line, times: 1, maybe })
+    if (was || !spec || spec.length >= 300) return
+    if (state.seen.size < most && state.seen.size < FILE_IMPORTS) state.seen.set(spec, { spec, line, last: line, times: 1, maybe })
+    else state.full = true
   } }
   const read = READERS[family]
   if (read) {
@@ -145,7 +147,7 @@ export function readCode(path, text, { most = Infinity } = {}) {
       at = end + 1
     }
   }
-  return { family, name: state.name, names: state.names, imports: [...state.seen.values()].map(({ spec, line, times, maybe }) => ({ spec, line, times, maybe })) }
+  return { family, name: state.name, names: state.names, ...(state.full && { full: true }), imports: [...state.seen.values()].map(({ spec, line, times, maybe }) => ({ spec, line, times, maybe })) }
 }
 
 /**

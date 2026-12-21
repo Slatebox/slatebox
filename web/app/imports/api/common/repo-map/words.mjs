@@ -27,8 +27,12 @@ export function tells(text, names = [], least = 2) {
 // an instruction, a notice, a status or an address is not what a part is
 const NOT_WORDS = /^(?:(?:run|runs the following|install|usage|use|used by|see|add|adding|note|todo|fixme|warning|important|copy|create a|click|download|visit|check|make sure|don'?t|do not|never|always|subclass|inherit|when|if|you|we|i|our|please|before|after|first|then|to|for more|all rights|written by|author|maintained by|this (?:readme|document|file|page|section|guide)|internal use|work in progress|wip|deprecated|not|no|why|how|what|here|there|license|table of|contents|eslint|copyright|changelog|view (?:the |our |full )?(?:changelog|docs|documentation|demo|source|on|it))\b(?!-))|https?:|www\.|[{}<>]|\$\(|=>|%\w+%|\|\||::=|^\W*$/i
 const sound = (text) => Boolean(text) && text.length >= 8 && !/\b(?:of|the|a|an|and|or|to|with|for|under|section|that|which|includes?|including|such as)$/i.test(text) && !NOT_WORDS.test(text) && !/\b(?:deprecated|no longer maintained|moved to|has moved|not (?:for|meant|intended)|do not use)\b/i.test(text)
+const INSTRUCTS = /^\W*(?:(?:un)?comment|change|set|enable|disable|remove|replace|edit|configure|adjust|update|increase|decrease|specify|choose|pick|select|put|ensure|make|keep|start|stop|turn|switch|define|provide|expose|mount|bump|pin|required?|optional(?:ly)?|temporar(?:y|ily)|old|legacy|former(?:ly)?|previous(?:ly)?|hack|workaround|these|those|below|above|same|(?:[\w-]+ ){0,3}(?:services|containers))\b|\b(?:todo|fixme|uncomment|below|above|replaced by|used to|no longer|password|passwd|secrets?|credentials?)\b/i
 /** What a comment says of the thing it stands over, or null: held to the same as every other word on the map. */
 export function commentWords(comment, names) {
+  // (a heading over several services, a note to whoever edits the file and what used to be there are not about the
+  // service: only a whole sentence that is none of these speaks for it)
+  if (!/[a-z)`"'][.!](?:\s|$)/i.test(comment) || INSTRUCTS.test(comment)) return null
   const said = firstWords(comment, WORDS_MAX)
   return sound(said) && tells(said, names) ? lead(aside(said)) : null
 }

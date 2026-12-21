@@ -22,16 +22,18 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ### Changed
 
-- **Maps of public GitHub repositories show the parts their maintainers would name.** Folders the repository's own guide
-  describes come first; benchmarks, release scripts and test suites no longer take their place. An agent's `tools` and a
-  bundler's `src/build` are read as code, Django's SQLite and Meteor's MongoDB are found, and a service that one file of
-  a large repository calls is no longer drawn as if the whole used it. A small library's map shows
-  the packages it is built on, and a workspace that is itself the program is opened instead of drawn as one box. The share picture has shorter, darker lines and
-  the whole name, and each map has a Copy link button. A service starts where its Dockerfile says, a part "keeps its data
-  in" a database only when more than one stray client shows it, and a line counts only its own part's places. A Meteor
-  app's browser code is no longer said to use MongoDB, packages the guide describes are shown by name, and so is a
-  service that a compose file runs beside the code. A C# property named like a class is not a use of the class, and a very
-  large or hostile list in a repository costs a reading seconds at most. (Maps stay off until you turn them on.)
+- **Maps of public GitHub repositories show the parts their maintainers would name.** (Maps stay off until you turn
+  them on.)
+  - Folders that the repository's own guide describes come first, and benchmarks, release scripts and tests no longer
+    take their place. A workspace that is the whole program is opened, and a small library shows the packages it is
+    built on.
+  - Fewer wrong lines: browser code in a Meteor app is not said to use MongoDB, a C# property named like a class is not
+    a use of the class, and a part "keeps its data in" a database only when its settings or several of its files
+    show it.
+  - A service that a compose or Kubernetes file runs from an image is shown when its settings name a database on the map.
+  - The share picture is easier to read, and each map has a Copy link button.
+  - A very large or hostile repository no longer runs a reading out of memory or time in the cases we tried. Where
+    something had to be left out, the page says so.
 
 ### Fixed
 

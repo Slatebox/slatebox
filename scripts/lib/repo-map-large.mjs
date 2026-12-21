@@ -21,6 +21,7 @@ export const LARGE = {
   'Gradle projects that are not there, beside a great deal of code': () => ({ ...crowdOf(850, (i) => [[`m${i}/build.gradle`, upTo(40000, (k) => `api project(":g${i}:${k}")\n`)]]), ...crowdOf(140000, (i) => [[`z/d${i % 2000}/f${i}.js`, 'x']]) }),
   'Procfiles of thousands of programs': () => ({ ...crowdOf(350, (i) => [[`d${i}/Procfile`, upTo(110000, (k) => `a:node a/b/c/d/e/f/g/x${k}.js\n`)]]), ...crowdOf(3000, (i) => [[`d${i % 350}/s${i}.js`, 'x']]) }),
   'manifests of tens of thousands of packages': () => crowdOf(38, (i) => [[`m${i}/package.json`, `{"name":"m${i}","dependencies":{${upTo(480000, (k) => `"p${k}":"1",`)}"z":"1"},"peerDependencies":{${upTo(480000, (k) => `"q${k}":"1",`)}"z":"1"}}`]]),
+  'thousands of lists of all that is needed': () => ({ 'a/b.go': 'package b', ...crowdOf(870, (i) => [[`m${i}/go.mod`, `module x.y/m${i}\n${times(2000, (k) => `x.y/z${i}q${k} v1\n`)}`]]) }),
   'compose files of nothing but values': () => crowdOf(36, (q) => [[`${q ? `d${q}/` : ''}docker-compose.yml`, `services:\n${times(60, (i) => `  s${q}x${i}:\n    image: x\n    depends_on: [${times(60, (k) => `s${q}x${k},`)}]\n`)}${times(1700, () => `value: ${'value: '.repeat(80)}\n`)}`]]),
 }
 function crowdOf(n, make) { return Object.fromEntries(Array.from({ length: n }, (_, i) => make(i)).flat()) }

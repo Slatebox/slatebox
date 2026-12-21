@@ -477,6 +477,94 @@ test('a service whose code is elsewhere is drawn when its settings name a store 
   assert.equal(beside(live.replace('Live editing: passes changes between the people on a page.', 'TODO: say what this is.')).boxes.find((b) => b.name === 'live')?.about ?? null, null)
 })
 
+const WITH_DB = '    environment:\n      DATABASE_URL: postgres://db:5432/x\n'
+const shop = (more) => mapOf({
+  'README.md': '# Shop\n\nA store for small teams.\n', 'web/package.json': '{"name":"web"}', 'web/db.js': "import pg from 'pg'",
+  'backend/package.json': '{"name":"backend"}', 'backend/server.js': "import pg from 'pg'\napp.listen(3000)", 'backend/worker.js': 'work()',
+  ...Object.fromEntries([...many('web', 12, 'js'), ...many('backend', 12, 'js')].map((f) => [f, 'export const a = 1'])), ...more,
+})
+const composed = (services) => shop({ 'compose.yaml': `services:\n  db:\n    image: postgres:16\n${services}` })
+const named = (map, name) => map.boxes.find((b) => b.name === name)
+const pods = (name, image, more = '') => shop({
+  'k8s/db.yaml': 'apiVersion: apps/v1\nkind: StatefulSet\nmetadata:\n  name: db\nspec:\n  template:\n    metadata:\n      labels:\n        app: db\n    spec:\n      containers:\n      - name: main\n        image: postgres:16\n---\napiVersion: v1\nkind: Service\nmetadata:\n  name: db\nspec:\n  selector:\n    app: db\n',
+  'k8s/run.yaml': `apiVersion: v1\nkind: Service\nmetadata:\n  name: ${name}\nspec:\n  selector:\n    app: ${name}\n---\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: ${name}\nspec:\n  template:\n    metadata:\n      labels:\n        app: ${name}\n    spec:\n      containers:\n      - name: main\n        image: ${image}\n${more}        env:\n        - name: DB\n          value: "db:5432"\n`,
+})
+
+test('a service that may be this repository\'s own code is no box of its own, and no card says where code is kept', () => {
+  for (const [said, map] of [
+    ['an image named for a folder', composed(`  api:\n    image: ghcr.io/acme/backend:latest\n${WITH_DB}`)],
+    ['by its digest, on a registry with a port', composed(`  api:\n    image: reg.test:5000/acme/backend@sha256:abc\n${WITH_DB}`)],
+    ['a variable with a default', composed(`  api:\n    image: \${API_IMAGE:-ghcr.io/acme/backend:1}\n${WITH_DB}`)],
+    ['a command that runs a file of a folder', composed(`  api:\n    image: ghcr.io/acme/platform\n    command: node backend/worker.js\n${WITH_DB}`)],
+    ['where the image keeps it', composed(`  api:\n    image: ghcr.io/acme/platform\n    command: ["node", "/usr/src/app/backend/worker.js"]\n${WITH_DB}`)],
+    ['a command as a list', composed(`  api:\n    image: ghcr.io/acme/platform\n    command:\n    - node\n    - ./backend/worker.js\n${WITH_DB}`)],
+    ['a Python module', composed(`  api:\n    image: ghcr.io/acme/platform\n    entrypoint: python -m backend.worker\n${WITH_DB}`)],
+    ['a Deployment', pods('api', 'gcr.io/acme/backend')],
+    ['a Deployment\'s command', pods('api', 'gcr.io/acme/platform', '        command: ["node"]\n        args:\n        - backend/worker.js\n')],
+  ]) assert.equal(named(map, 'api'), undefined, said)
+  for (const map of [
+    composed(`  api:\n    image: \${API_IMAGE}\n${WITH_DB}`),
+    composed(`  api:\n    image: supabase/gotrue:v2\n    command: /bin/auth serve --url http://backend/x\n${WITH_DB}  other:\n    image: x/y\n    command: node backend/worker.js\n`),
+    pods('api', 'supabase/gotrue:v2', '        command: ["/bin/auth"]\n'),
+    shop({ 'bin/tool.js': 'x', 'compose.yaml': `services:\n  db:\n    image: postgres:16\n  api:\n    image: supabase/gotrue:v2\n    command: /bin/auth serve\n${WITH_DB}` }),
+  ]) {
+    assert.equal(named(map, 'api')?.words, 'Runs from an image')
+    assert.doesNotMatch(JSON.stringify(map), /not in this repository/)
+  }
+})
+
+test('a service is drawn only when its settings name a store, not just another service', () => {
+  const two = (of) => composed(`  web:\n    build: ./web\n  auth:\n    image: supabase/gotrue:v2\n${WITH_DB}  mailer:\n    image: axllent/mailpit\n    environment:\n      NEXT: ${of}\n`)
+  assert.ok(named(two('http://auth:9999'), 'auth'))
+  assert.equal(named(two('http://auth:9999'), 'mailer'), undefined)
+  assert.equal(named(two('http://web:3000'), 'mailer'), undefined, 'a part of the program is no store')
+  assert.ok(named(two('postgres://db:5432/mail'), 'mailer'))
+  assert.equal(named(composed('  auth:\n    image: supabase/gotrue:v2\n    depends_on: [db]\n'), 'auth'), undefined, 'waiting for a store is no setting that names it')
+})
+
+test('a comment over a service speaks for it only when it is a plain sentence about it', () => {
+  const about = (comment) => named(composed(`${comment.split('\n').map((l) => `  # ${l}\n`).join('')}  auth:\n    image: supabase/gotrue:v2\n${WITH_DB}`), 'auth').about?.text ?? null
+  for (const no of ['---- Application services that need the database ----', '-----\nSigns people in and keeps their sessions.\n-----', '# Signs people in and keeps their sessions.', 'Application services that need the database.',
+    'Uncomment the next lines to enable backups', 'Uncomment the next lines to enable backups.', 'Change this address before you go live.', 'TODO: move sessions to another store.', 'Set the address people sign in at.',
+    ' redis:\n   image: redis:7\n   ports: 6379', 'image: supabase/gotrue:v1', '- "9999:9999"', 'DEBUG=true', 'Signs people in and keeps their sessions.\nports:\n  - 9999',
+    `Password is changed from hunter2secret, key ${'sk_' + 'live_'}abcdefghij1234567890AB`, 'Old search engine, replaced by the auth service below in 2023', 'Old search engine, replaced by the auth service below.', 'Optional metrics for Prometheus users', 'Optional metrics for Prometheus users.', 'Sessions and sign-in for the people of a team',
+    Array.from({ length: 14 }, () => 'Signs people in and keeps their sessions.').join('\n')]) assert.equal(about(no), null, no)
+  assert.equal(about('Signs people in and keeps their sessions.'), 'Signs people in and keeps their sessions')
+  assert.equal(about('Signing in: checks a link and\nkeeps the session. Its code is in https://github.com/x/y.'), 'Signing in: checks a link and keeps the session')
+})
+
+test('a compose service begins at its own name, and what it names is looked for in its own lines', () => {
+  const map = composed(`  proxy:\n    image: caddy:2\n    depends_on:\n      web:\n        condition: service_healthy\n  live:\n    image: x/live\n${WITH_DB}  web:\n    build: ./web\n    depends_on:\n      live:\n        condition: service_healthy\n`)
+  const [from, to] = [named(map, 'web'), named(map, 'live')]
+  assert.deepEqual(map.lines.find((l) => l.from === from.id && l.to === to.id).at.map((a) => a.line), [16])
+})
+
+const older = (more) => mapOf({ ...Object.fromEntries(['cart', 'mail', 'tax'].flatMap((d) => many(`lib/${d}`, 9, 'js').map((f) => [f, 'export const a = 1']))), ...more })
+const mongoAt = (map) => map.lines.filter((l) => l.to === named(map, 'MongoDB')?.id).flatMap((l) => l.at.map((a) => a.file)).concat(named(map, 'MongoDB')?.at.map((a) => a.file) || [])
+test('an older Meteor app, which names no start: its pages keep nothing in MongoDB, its shared code does', () => {
+  const M = "import { Mongo } from 'meteor/mongo'\n"
+  const app = { '.meteor/packages': 'mongo', 'package.json': '{"name":"shop"}', 'server/main.js': "import '/imports/api/items.js'\n", 'both/routes.js': "import '../imports/ui/A.jsx'", 'client/main.js': M, ...Object.fromEntries(['A', 'B', 'C', 'D', 'E'].map((n) => [`imports/ui/${n}.jsx`, M])) }
+  const map = older({ ...app, 'imports/api/items.js': M, 'both/lists.js': M, 'imports/api/late.js': M })
+  const at = mongoAt(map)
+  assert.ok(at.length)
+  assert.ok(!at.some((f) => /ui\/|client\//.test(f)), at.join(' '))
+  for (const f of ['imports/api/items.js', 'both/lists.js']) assert.ok(at.includes(f), f)
+  assert.deepEqual(mongoAt(older(app)), [], 'only pages: no database')
+  // only the browser's start is named: Meteor loads the server folder by itself
+  const half = older({ 'package.json': '{"name":"shop","meteor":{"mainModule":{"client":"client/main.js"}}}', 'client/main.js': "import '../imports/api/items.js'", 'server/main.js': "import '../imports/api/items.js'", 'imports/api/items.js': M })
+  assert.ok(mongoAt(half).includes('imports/api/items.js'))
+})
+
+test('programs beside a Meteor app at the root still say where they start', () => {
+  const map = mapOf(meteorApp({
+    ...Object.fromEntries([...many('worker', 9, 'go').map((f) => [f, 'package main\n']), ...many('report', 9, 'py').map((f) => [f, 'a = 1']), ...many('mailer', 9, 'js').map((f) => [f, 'export const a = 1'])]),
+    'worker/main.go': 'package main\nfunc main() {\n}\n', 'report/main.py': "if __name__ == '__main__':\n  run()\n", 'mailer/server.js': 'app.listen(3000)', 'imports/ui/Confirm.jsx': 'const root = createRoot(box)',
+  }))
+  const starts = map.boxes.flatMap((b) => b.at).filter((a) => /starts here/i.test(a.why || '')).map((a) => a.file)
+  for (const f of ['worker/main.go', 'report/main.py', 'mailer/server.js', 'server/main.js']) assert.ok(starts.includes(f), `${f} of ${starts}`)
+  assert.ok(!starts.includes('imports/ui/Confirm.jsx'))
+})
+
 test('a C# name counts only where a type stands, and that is the line shown', () => {
   const where = (line, word = 'Buyer') => csharpUse(line, line.indexOf(word), line.indexOf(word) + word.length)
   for (const line of ['Buyer buyer;', 'public Buyer Buyer { get; }', 'var b = new Buyer(1);', 'List<Buyer> all;', 'IHandler<Order, Buyer> one;', 'class Order : Entity, Buyer', 'if (x is Buyer)', 'var b = (Buyer)x;', 'typeof(Buyer)', 'typeof(Buyer<,>)', 'Buyer? b = null;', 'Buyer[] all = [];', '    Buyer<Order>', 'int count) : Buyer, IDisposable', 'Task Add(Models.Buyer buyer);', 'List<Models.Buyer> all;', 'catch (Buyer)']) assert.equal(where(line).type, true, line)
