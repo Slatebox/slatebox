@@ -1,0 +1,66 @@
+// The access fields a set of seats depends on (relay-seats.mjs), as text to compare: one query a
+// collection for all of them, by id. What the slate rule reads is here (slate-open-role.mjs,
+// native-slate-save.mjs, projects/project-access.mjs); what is left out (a password entered, a
+// visitor's admission) only ever gives access, or is asked again within a minute.
+//
+// collections: raw MongoDB collections { slates, slateAccess, projects, projectAccess, users, permissions, apiTokens }.
+const SLATE = {
+  userId: 1, orgId: 1, projectId: 1, shareId: 1, sharingRevision: 1, 'options.id': 1, 'options.url_name': 1,
+  'options.isPublic': 1, 'options.isUnlisted': 1, 'options.isPrivate': 1, 'options.learn.compiled': 1, 'creative.model.kind': 1,
+}
+const DRIVE = { ownerId: 1, orgId: 1, rootId: 1, parentId: 1, sharingRevision: 1, lastTerm: 1, recipesPaused: 1 }
+const GRANT = { slateId: 1, type: 1, userId: 1, accessKey: 1, slateAccessPermissionId: 1, guard: 1 }
+const PROJECT_GRANT = { projectId: 1, kind: 1, userId: 1, orgId: 1, role: 1, accessKey: 1 }
+const USER = { orgId: 1, teams: 1, isMasterUser: 1, isDisabled: 1, isAnonymous: 1, 'services.resume.loginTokens.hashedToken': 1 }
+
+const rowsBy = (rows, key) => {
+  const out = new Map()
+  for (const row of rows) {
+    const id = row[key]
+    if (!out.has(id)) out.set(id, [])
+    out.get(id).push(row)
+  }
+  for (const list of out.values()) list.sort((a, b) => (String(a._id) < String(b._id) ? -1 : 1))
+  return out
+}
+const unique = (list) => [...new Set(list.filter(Boolean))]
+
+export function createSeatPrints(collections) {
+  const find = (name, field, ids, projection) => (ids.length ? collections[name].find({ [field]: { $in: ids } }, { projection }).toArray() : Promise.resolve([]))
+  return async function prints(seats) {
+    if (!seats.length) return new Map()
+    const slateIds = unique(seats.map((seat) => seat.slateId))
+    const userIds = unique(seats.map((seat) => seat.ask.userId))
+    const [slates, grants, users, claims, tokens] = await Promise.all([
+      find('slates', '_id', slateIds, SLATE),
+      find('slateAccess', 'slateId', slateIds, GRANT),
+      find('users', '_id', userIds, USER),
+      find('permissions', 'userId', userIds, { userId: 1, orgId: 1, claimId: 1 }),
+      find('apiTokens', '_id', unique(seats.map((seat) => seat.ask.tokenId)), { revokedAt: 1 }),
+    ])
+    const folders = await find('projects', '_id', unique(slates.map((slate) => slate.projectId)), DRIVE)
+    const roots = unique(folders.map((folder) => folder.rootId))
+    const [drives, projectGrants] = await Promise.all([
+      find('projects', '_id', roots.filter((id) => !folders.some((folder) => folder._id === id)), DRIVE),
+      find('projectAccess', 'projectId', roots, PROJECT_GRANT),
+    ])
+    const by = {
+      slate: rowsBy(slates, '_id'), grants: rowsBy(grants, 'slateId'), user: rowsBy(users, '_id'), claims: rowsBy(claims, 'userId'),
+      token: rowsBy(tokens, '_id'), project: rowsBy([...folders, ...drives], '_id'), projectGrants: rowsBy(projectGrants, 'projectId'),
+    }
+    // each slate's part once, however many people are on it
+    const ofSlate = new Map(slateIds.map((id) => {
+      const slate = by.slate.get(id)?.[0] ?? null
+      const folder = by.project.get(slate?.projectId)?.[0] ?? null
+      const drive = by.project.get(folder?.rootId)?.[0] ?? null
+      return [id, JSON.stringify([slate, by.grants.get(id), folder, drive, by.projectGrants.get(drive?._id)])]
+    }))
+    return new Map(seats.map((seat) => {
+      const { userId, login, tokenId } = seat.ask
+      const user = by.user.get(userId)?.[0]
+      const { services, ...account } = user ?? {}
+      const signedIn = !login || Boolean(services?.resume?.loginTokens?.some((one) => one.hashedToken === login))
+      return [seat, JSON.stringify([ofSlate.get(seat.slateId), user ? account : null, by.claims.get(userId), signedIn, by.token.get(tokenId)])]
+    }))
+  }
+}

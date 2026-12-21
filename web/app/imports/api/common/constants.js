@@ -719,6 +719,9 @@ const CONSTANTS = {
       me: 'me',
     },
     collaboration: 'collaboration',
+    collaborators: {
+      seat: 'collaborators.seat',
+    },
     mySlates: 'slates',
     shareableSlate: 'shareableSlate',
     tags: 'tags',

@@ -21,6 +21,8 @@ import { deleteOwnedSlate, generateSlateShareId } from '../methods/slates'
 import { projectAccess } from './access-meteor'
 import { createProjectsCore, starterSweepHours } from './core.mjs'
 import { SLATE_CHANGES_PUBLICATION, WATCHED_SLATE_FIELDS, createSlateChangesPublisher } from './slate-changes.mjs'
+import { PROJECT_ROLE_PUBLICATION } from '../../imports/api/common/projectSlateChanges.mjs'
+import { createLiveRolePublisher } from './live-role.mjs'
 import { projectsHost } from './host.mjs'
 import { singleton } from '../singleton'
 
@@ -124,6 +126,30 @@ const publishSlateChanges = createSlateChangesPublisher({
 })
 Meteor.publish(SLATE_CHANGES_PUBLICATION, function publishProjectSlateChanges(projectId, input) {
   return publishSlateChanges(this, projectId, input)
+})
+
+// The person's own role in the open project, kept live (live-role.mjs).
+const publishLiveRole = createLiveRolePublisher({
+  roleOf: async (userId, projectId, options) => {
+    const user = await Meteor.users.findOneAsync({ _id: userId }, { fields: { _id: 1, orgId: 1, teams: 1 } })
+    return user ? projectAccess.roleFor(user, projectId, options) : null
+  },
+  driveIdOf: async (projectId) => (await projectAccess.driveOf(projectId))?._id ?? null,
+  observe: async ({ driveId, userId }, onChange) => {
+    let started = false
+    const heard = () => { if (started) onChange() }
+    const each = { added: heard, changed: heard, removed: heard }
+    const handles = await Promise.all([
+      Projects.find({ _id: driveId }, { fields: { ownerId: 1, orgId: 1, lastTerm: 1 } }).observeChangesAsync(each),
+      ProjectAccess.find({ projectId: driveId }, { fields: { role: 1, userId: 1, orgId: 1, accessKey: 1 } }).observeChangesAsync(each),
+      Meteor.users.find({ _id: userId }, { fields: { orgId: 1, teams: 1 } }).observeChangesAsync(each),
+    ])
+    started = true
+    return { stop: () => handles.forEach((one) => one.stop()) }
+  },
+})
+Meteor.publish(PROJECT_ROLE_PUBLICATION, function publishProjectLiveRole(projectId, input) {
+  return publishLiveRole(this, projectId, input)
 })
 
 // The link route (/p/<key>): which project the key opens, so the page can go there. A plain method:

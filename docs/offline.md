@@ -46,6 +46,35 @@ A change made offline leaves this device only when the server has it.
 - **No room in the browser, or a slate that is not kept for offline use:** copies of other slates make way first. If a
   change still cannot be kept, the browser asks before you close the page, and the page says so if there is no room.
 
+## When your access changes
+
+While a slate is open, the page follows what its person may do there: the server says it within a few seconds of any
+change to a role, a project, a team, a class, a link, an invitation, an account or a session, or to where the slate is.
+
+- **View only from now on**: editing stops, a note open for writing closes, and the page says **"You can now only view this
+  slate."** (or view and comment). The slate stays open and keeps following the others.
+- **No access any more**: the live connection ends, the page leaves the slate and says so. A slate that went to the trash
+  says that, to those who may restore it.
+- **Words not saved yet are yours to keep**: the notice offers **Save a copy to My slates** (a new private slate) when you
+  are signed in, and **Download**. Both hold what you wrote, and nothing others wrote. The notice stays until you answer
+  it. Where this browser keeps slates, the words also stay in it until you sign out.
+- **What others see**: changes that had reached the live room before your access changed stay there, as the others' screens
+  already show them. Changes after it reach nobody.
+- **Access given back**: editing returns with no reload, and the words that waited are saved once.
+- **Signed out everywhere**: what you were writing waits in this browser and is saved when you sign in and open the slate.
+- **A dropped connection is not a lost right**: the page asks the server, and with no answer it goes on as above.
+- **A new slate the server does not make** says why, with **Try again** and **Download**. One its project does not take
+  is made in My slates, and the page says so.
+
+How it works: `server/common/relay-seats.mjs` watches the seats this server gave in live rooms, and decides for all of them
+in one place; `relay-control.mjs` tells the relay, signed; `api/client/liveSeat.js` tells the page. A room token opens a
+connection for 3 minutes and is renewed every minute; a lost message is sent again, and is repeated for a relay that restarted.
+`relay-seat-record.mjs` keeps every server's seats in the database, so when a server stops another watches its seats within
+about 15 seconds. The server carries a connection on when its page cannot reach it, and the page does so when the server cannot
+reach the relay (`settings.relay.controlUrl` or `SLATEBOX_RELAY_CONTROL_URL`, for an address inside your network; without one the
+browsers' own address is used). Tokens and messages name the environment (`settings.public.env`), and the relay keeps each one's
+rooms apart; `prod` and `selfhost` are the main one.
+
 ## The connection notice
 
 - **"You are offline"** only when the browser has no network (`navigator.onLine` is false).

@@ -414,28 +414,30 @@ export const meteor = {
     const self = { ...store, isSimulation: false, unblock() {}, setUserId(id) { store.userId = id } }
     return invocation.run(store, () => handler.apply(self, args))
   },
-  /** Runs a publication as a person. Answers { docs, ready, handled }: docs from the cursor(s) it returned and from this.added. */
+  /** Runs a publication as a person. Answers { docs, ready, handled, stop }: docs from the cursor(s) it returned and from
+   * this.added, which follow this.changed; stop() ends it as leaving the page does. */
   async subscribe(name, ctx = {}, ...args) {
     const handler = publications.get(name)
     if (!handler) throw new Error(`meteor-stubs: no publication named ${name}`)
     const store = { userId: ctx.userId ?? null, connection: ctx.connection ?? { id: ctx.connectionId ?? 'connection-test', clientAddress: '127.0.0.1', httpHeaders: {} } }
     const added = []
+    const stops = []
     let ready = false
     const self = {
       ...store,
       ready() { ready = true },
-      onStop() {},
+      onStop(fn) { stops.push(fn) },
       stop() {},
       error(error) { throw error },
       added(collection, id, fields) { added.push({ _collection: collection, _id: id, ...fields }) },
-      changed() {},
+      changed(collection, id, fields) { Object.assign(added.find((doc) => doc._collection === collection && doc._id === id), fields) },
       removed() {},
     }
     const result = await invocation.run(store, () => handler.apply(self, args))
     const cursors = Array.isArray(result) ? result : result && typeof result.fetchAsync === 'function' ? [result] : []
     const docs = [...added]
     for (const cursor of cursors) docs.push(...await cursor.fetchAsync())
-    return { docs, ready, handled: cursors.length > 0 || ready || added.length > 0 }
+    return { docs, ready, handled: cursors.length > 0 || ready || added.length > 0, stop() { stops.splice(0).forEach((fn) => fn()) } }
   },
   /** Runs what Meteor.startup collected so far. */
   async startup() { while (startups.length) await startups.shift()() },

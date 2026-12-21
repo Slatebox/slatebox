@@ -35,6 +35,7 @@ import AppPage from '../common/AppPage'
 import EnterpriseSlot from '../common/EnterpriseSlot'
 import usePhoneView from '../common/usePhoneView'
 import projectsApi from '../../api/client/projects'
+import { useProjectLiveRole } from '../../api/client/projectSlateChanges'
 import { enterpriseSlots } from '../../api/client/enterprise-slots.mjs'
 import ProjectHeader from '../components/projects/ProjectHeader'
 import ProjectFolders, { ProjectCrumbs } from '../components/projects/ProjectFolders'
@@ -99,6 +100,16 @@ export default function Project() {
     }, (e) => { if (live) { setAnswer(null); setFailed(projectErrorWords(e)) } })
     return () => { live = false }
   }, [projectId, folderId, linkKey, version])
+  // Their role changed while the page is open (someone shared it with them otherwise, or no longer): the project is asked
+  // for again, so the page offers what they may do now.
+  const liveRole = useProjectLiveRole(folderId || projectId, linkKey)
+  const seenRole = useRef(undefined)
+  useEffect(() => { seenRole.current = undefined }, [projectId, folderId])
+  useEffect(() => {
+    if (liveRole === undefined) return
+    if (seenRole.current !== undefined && seenRole.current !== liveRole) { changed(); setListKey((k) => k + 1) }
+    seenRole.current = liveRole
+  }, [liveRole])
   // a new folder or project starts with nothing selected
   useEffect(() => { setSelected([]); anchor.current = null }, [projectId, folderId])
 

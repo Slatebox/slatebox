@@ -12,6 +12,28 @@
 
 const clone = (value) => (value === undefined ? undefined : structuredClone(value))
 
+// An including projection, as MongoDB does it: a dotted path keeps only that part, inside arrays of documents too.
+function included(doc, projection) {
+  const pick = (value, path) => {
+    if (!path.length) return value
+    if (Array.isArray(value)) return value.map((item) => pick(item, path)).filter((item) => item !== undefined)
+    if (value === null || typeof value !== 'object' || !(path[0] in value)) return undefined
+    const inner = pick(value[path[0]], path.slice(1))
+    return inner === undefined ? undefined : { [path[0]]: inner }
+  }
+  const merge = (a, b) => {
+    if (Array.isArray(a) && Array.isArray(b)) return a.map((item, i) => merge(item, b[i]))
+    if (a && b && typeof a === 'object' && typeof b === 'object') { for (const key of Object.keys(b)) a[key] = key in a ? merge(a[key], b[key]) : b[key]; return a }
+    return b
+  }
+  let out = {}
+  for (const path of ['_id', ...Object.keys(projection)]) {
+    const part = projection[path] || path === '_id' ? pick(doc, path.split('.')) : undefined
+    if (part !== undefined) out = merge(out, part)
+  }
+  return out
+}
+
 function get(doc, path) {
   let value = doc
   for (const part of path.split('.')) {
@@ -225,8 +247,7 @@ export function createMemoryCollection(name = 'c') {
           if (limit) rows = rows.slice(0, limit)
           return rows.map((doc) => {
             const copy = clone(doc)
-            if (projection) for (const key of Object.keys(copy)) if (key !== '_id' && !projection[key]) delete copy[key]
-            return copy
+            return projection ? included(copy, projection) : copy
           })
         },
       }

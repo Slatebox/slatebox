@@ -42,7 +42,7 @@ test('a token is base64url(JSON payload) "." base64url(HMAC-SHA256(relayKey, pay
   assert.match(signature, /^[A-Za-z0-9_-]+$/)
   assert.equal(token.split('.').length, 2)
   const claims = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'))
-  assert.deepEqual(claims, { v: 2, pk: 'pk-test', room: 'slate-1', role: 'write', exp, n: 'n-1' })
+  assert.deepEqual(claims, { v: 2, pk: 'pk-test', room: 'slate-1', role: 'write', exp, n: 'n-1', i: Math.floor(NOW / 1000) })
   const expected = createHmac('sha256', relayKey(keys.secretKey)).update(payload).digest('base64url')
   assert.equal(signature, expected)
   // Never the raw secret as the HMAC key.
@@ -247,7 +247,7 @@ test('the canvas read and the relay share one open rule', async () => {
   assert.match(source, /const opened = await openSlateRole\(slateOpenStores, opts\.shareId, user, \{ projectKey: opts\.projectKey \|\| null \}\)/)
   const method = app('server/methods/collaborators.js')
   assert.match(method, /relayAccess\(relayStores/)
-  assert.match(method, /\.\.\.slateOpenStores/)
+  assert.match(app('server/common/relay-seats-meteor.js'), /relayStores = \{\n\s+\.\.\.slateOpenStores/)
 })
 
 // ---------------------------------------------------------------- what init and refresh return
@@ -302,7 +302,8 @@ test('refresh runs the access check again and returns only the token', () => {
   const source = app('server/methods/collaborators.js')
   const body = source.slice(source.indexOf('methods.collaborators.refresh]'))
   // Restated (growth tick 69, together-signal.test.mjs): the account is read once, for the access check and the together signal
-  assert.match(body, /const user = await Meteor\.userAsync\(\)\n\s+const access = await accessFor\(user, \{ id, shareId, routeKey, readOnly, projectKey \}\)/)
+  assert.match(body, /const user = await Meteor\.userAsync\(\)\n\s+const access = await accessFor\(user, ask\)/)
+  assert.match(body, /const ask = askOf\(this\?\.connection, \{ id, shareId, routeKey, readOnly, projectKey \}\)/)
   assert.match(body, /legacy: false/)
   assert.match(app('imports/api/common/constants.js'), /refresh: 'collaborators\.refresh'/)
 })

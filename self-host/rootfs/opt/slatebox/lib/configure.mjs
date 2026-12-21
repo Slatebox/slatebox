@@ -336,7 +336,8 @@ function main() {
     },
     slateboxAPI: { publicKey: secrets.apiPublicKey, secretKey: secrets.apiSecretKey },
     // Room tokens only: a new install has no old engines, so the room-less legacy credential is off.
-    relay: { legacy: false },
+    // The app tells the relay about access changes inside the container (relay-control.mjs), whatever the public address.
+    relay: { legacy: false, controlUrl: `http://127.0.0.1:${RELAY_PORT}` },
   })
   // Single sign-on is either wired to the bundled Keycloak or off; SLATEBOX_SETTINGS cannot half-configure it.
   delete settings.sso

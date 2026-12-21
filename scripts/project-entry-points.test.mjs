@@ -243,8 +243,9 @@ test('every Meteor wiring of the rule hands it the project input', () => {
   assert.match(publish, /Meteor\.users\.findOneAsync\(\{ _id: user\._id \}, \{ fields: \{ classroom: 1 \} \}\)/)
   assert.match(between(source('server/actions/mount.js'), 'manageInvite: createSlateInviteOperation', 'createPrivateSlate'), /inArchive: slateInArchive/)
   assert.match(source('server/api-token-auth.mjs'), /projectRoleOf: \(slate, user\) => slateProjectRoleOf\(slate, user, \{ token: true \}\)/)
-  // the relay's stores are the open rule's (collaborators.js and mount.js spread slateOpenStores)
-  assert.match(source('server/methods/collaborators.js'), /\.\.\.slateOpenStores/)
+  // the relay's stores are the open rule's (relay-seats-meteor.js, which collaborators.js uses, and mount.js spread slateOpenStores)
+  assert.match(source('server/common/relay-seats-meteor.js'), /\.\.\.slateOpenStores/)
+  assert.match(source('server/methods/collaborators.js'), /import \{[^}]*\brelayStores\b[^}]*\} from '\.\.\/common\/relay-seats-meteor'/)
 })
 
 test('the owner-only slate actions a project\'s owner and managers may also take: snapshots, the slate\'s own link', () => {

@@ -26,6 +26,13 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 #### Changed
 
+- **A slate follows your access while it is open.** When a role, a project, a link or an account changes, the page says within
+  seconds what you may do now: view only, view and comment, or no access. Words you had not saved can go to a new slate in
+  My slates or be downloaded, and editing comes back with no reload when your access does. Self-hosted: update the image,
+  nothing to set. If you run your own collaboration relay, update it too ([docs/offline.md](docs/offline.md)).
+- **A slate that could not be saved always says so**, with its reason, a way to try again and a download. A new slate its
+  project does not take is made in My slates, and the page tells you where it is. A project page offers what your role
+  allows as soon as it changes.
 - **Only a person can delete a slate for good or empty the trash, on the Trash page.** An agent can move a slate to the
   trash, where you can restore it for 30 days. Every API token is refused (403 `person_required`), whatever its
   permissions.

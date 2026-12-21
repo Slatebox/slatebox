@@ -2,7 +2,8 @@
 // its relay and a real browser. The app's connection passes through the test, which answers a save as a server in trouble would:
 //   - a fault, a limit or a lost answer while saving: the change is drawn and waits here, and is saved by itself, once;
 //   - a save that fails while the page is open is kept too, and tried again;
-//   - a right to edit that is gone: the person is told, and can download what they wrote;
+//   - a right to edit that is gone: the person is told, and can download what they wrote; with the page open and connected,
+//     it also stops editing there and then; a new slate its project does not take is made in My slates, and they are told;
 //   - a session the server ended: the change stays for its own person, opens for nobody else, and is saved when they are back;
 //   - two tabs offline keep both changes; what the live room puts back over a saved change is put right, beside a teammate
 //     who is editing, and never over what they did since;
@@ -242,6 +243,47 @@ test('a save that fails while the page is open is kept on the device, and tried 
   server.on = () => null
   await expect.poll(() => stored(page, key), { timeout: 60000 }).toEqual(WRITTEN)
   await expect.poll(() => waiting(page), { timeout: 30000 }).toEqual([])
+  await context.close()
+})
+
+test('no right to edit any more, with the slate open and connected: the person is told at once, the notice stays, and the page is view only', async ({ browser }) => {
+  const { context, page, key, server } = await start(browser)
+  server.on = (method) => {
+    if (method.method === 'slates.update') return DENIED
+    return method.method === 'slates.open' ? { result: (answer) => ({ ...answer, accessLevel: 'READ' }) } : null
+  }
+  await add(page, 'note-off', 'Written online')
+  await expect(toast(page)).toContainText('You can now only view this slate.', { timeout: 30000 })
+  expect(await page.evaluate(() => window.slate.v2.isReadOnly())).toBe(true)
+  // a click on the canvas leaves it there: it holds the words
+  await page.mouse.click(600, 700)
+  await page.waitForTimeout(500)
+  const [file] = await Promise.all([page.waitForEvent('download'), toast(page).getByRole('button', { name: 'Download' }).click()])
+  expect(await readFile(await file.path(), 'utf8')).toContain('Written online')
+  server.on = () => null
+  expect(await stored(page, key)).toEqual({ 'note-1': 'A note' })
+  await context.close()
+})
+
+test('a save refused because the drawing moved on, by someone who may still edit, is not called a lost right', async ({ browser }) => {
+  const { context, page, server } = await start(browser)
+  let refused = 0
+  server.on = (method) => (method.method === 'slates.update' ? (refused += 1, DENIED) : null)
+  await add(page, 'note-off', 'Written online')
+  await expect.poll(() => refused, { timeout: 30000 }).toBeGreaterThan(0)
+  await page.waitForTimeout(3000)
+  await expect(toast(page).getByText('can no longer edit it')).toHaveCount(0)
+  await context.close()
+})
+
+test('a new slate its project does not take is made in My slates, and the person is told', async ({ browser }) => {
+  const { context, page } = await start(browser)
+  await page.goto(`${ORIGIN}/new?empty=1&projectId=not-a-project-of-theirs`)
+  await page.waitForURL(/\/canvas\/[a-z0-9]{6,}/, { timeout: 60000 })
+  await expect(toast(page)).toContainText('This slate is in My slates', { timeout: 60000 })
+  const key = new URL(page.url()).pathname.split('/')[2]
+  const made = await call(page, 'slates.open', { shareId: key })
+  expect([made?.accessLevel, made?.slateBase?.projectId ?? null]).toEqual(['EDIT', null])
   await context.close()
 })
 
@@ -761,5 +803,51 @@ test('Sign out asks when the server cannot save what waits, and never when nothi
   await signOut(page)
   await page.waitForURL(/\/login/, { timeout: 30000 })
   expect(asked).toBe(false)
+  await context.close()
+})
+
+test('a new slate the server is in trouble making: the canvas is there to work on, the person is told, and it is made by itself', async ({ browser }) => {
+  const { context, page, server } = await start(browser)
+  server.on = failing(FAULT)
+  await page.goto(`${ORIGIN}/new?empty=1`)
+  await page.waitForURL(/\/canvas\/[a-z0-9]{6,}/, { timeout: 60000 })
+  const key = new URL(page.url()).pathname.split('/')[2]
+  await ready(page)
+  await add(page, 'note-new', 'On a new slate')
+  await expect(toast(page)).toContainText('not saved yet', { timeout: 40000 })
+  server.on = () => null
+  await expect.poll(() => stored(page, key), { timeout: 60000 }).toEqual({ 'note-new': 'On a new slate' })
+  await expect(toast(page)).toContainText('All changes saved', { timeout: 20000 })
+  await context.close()
+})
+
+test('a new slate the server refuses to make: the person is told why, and can download it or try again', async ({ browser }) => {
+  const { context, page, server } = await start(browser)
+  server.on = failing({ ...DENIED, reason: 'No more slates today' })
+  await page.goto(`${ORIGIN}/new?empty=1`)
+  await page.waitForURL(/\/canvas\/[a-z0-9]{6,}/, { timeout: 60000 })
+  const key = new URL(page.url()).pathname.split('/')[2]
+  await ready(page)
+  await expect(toast(page)).toContainText('This slate is not saved.', { timeout: 30000 })
+  await expect(toast(page)).toContainText('No more slates today.')
+  await add(page, 'note-new', 'On a new slate')
+  await page.waitForTimeout(2000)
+  const [file] = await Promise.all([page.waitForEvent('download'), toast(page).getByRole('button', { name: 'Download' }).click()])
+  expect(await readFile(await file.path(), 'utf8')).toContain('On a new slate')
+  await add(page, 'note-2', 'One more', 460)
+  await expect(toast(page)).toContainText('This slate is not saved.', { timeout: 15000 })
+  server.on = () => null
+  await toast(page).getByRole('button', { name: 'Try again' }).click()
+  await expect.poll(() => stored(page, key), { timeout: 30000 }).toEqual({ 'note-new': 'On a new slate', 'note-2': 'One more' })
+  await context.close()
+})
+
+test('a refused save, and no answer to whether the person may still edit: it is tried again, not dropped', async ({ browser }) => {
+  const { context, page, key, server } = await start(browser)
+  server.on = (method) => (method.method === 'slates.update' ? DENIED : method.method === 'slates.open' ? FAULT : null)
+  await add(page, 'note-off', 'Written online')
+  await expect(toast(page)).toContainText('not saved yet', { timeout: 40000 })
+  server.on = () => null
+  await expect.poll(() => stored(page, key), { timeout: 60000 }).toEqual({ 'note-1': 'A note', 'note-off': 'Written online' })
   await context.close()
 })

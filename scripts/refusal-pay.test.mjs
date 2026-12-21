@@ -238,7 +238,9 @@ test('the nine surfaces offer the action in place, each with its retry (§4.1)',
   assert.match(present, /<PayNotice plain refusal=\{planRefusal\} from="plan" retry=\{\(\) => setPlanAgain\(n => n \+ 1\)\} \/>/)
   assert.match(present, /\}, \[slate, planAgain\]\)/)
   // a global message can carry one action (client/main.jsx renders it)
-  assert.match(read('client/main.jsx'), /message\.action \? <Button color="inherit" size="small"/)
+  assert.match(read('client/main.jsx'), /message\.action && !message\.stay \? \(\s*<Button color="inherit" size="small"/)
+  // one that stays until it is answered shows its ways on under the words
+  assert.match(read('client/main.jsx'), /\{message\.stay && \([\s\S]*?\[message\.action, message\.also\]\.filter\(Boolean\)\.map\([\s\S]*?<Button key=\{way\.label\} color="inherit" size="small"/)
 })
 
 test('exec, MCP and the API link to the sheet with &pay= (design §3.4)', async () => {

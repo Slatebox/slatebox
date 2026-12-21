@@ -13,6 +13,12 @@ export default [
   // a team's grants, a team's settings
   ['permissions', { orgId: 1 }, { name: 'pub_team_permissions' }],
   ['organizationSettings', { orgId: 1 }, { name: 'pub_team_settings' }],
+  // a person's own grants, read for everyone in this server's live rooms (common/relay-seat-prints.mjs)
+  ['permissions', { userId: 1 }, { name: 'live_person_permissions' }],
+  // the live rooms' passes and the servers that watch them (common/relay-seat-record.mjs)
+  ['relaySeats', { server: 1 }, { name: 'live_seats_of_server' }],
+  ['relaySeats', { expireAt: 1 }, { name: 'live_seats_end', expireAfterSeconds: 0 }],
+  ['relayServers', { expireAt: 1 }, { name: 'live_servers_end', expireAfterSeconds: 0 }],
   // a person's approval requests on one slate
   ['approvalRequests', { slateId: 1, userId: 1, type: 1 }, { name: 'pub_slate_approvals' }],
   // the demand and live readout (admin.growth): the last week's guest views, newest first (edges B16)

@@ -34,7 +34,7 @@ test('Register closes on every save and puts Resend on the toast; no step goes o
   // Resend is the same server method Profile › Credits uses (rate limited there)
   assert.match(form, /async function resendVerification\(address\) \{\n\s*try \{\n\s*const result = await Meteor\.callAsync\(CONSTANTS\.methods\.users\.sendVerification\)/)
   // the toast renders an action button (client/main.jsx)
-  assert.match(read('web/app/client/main.jsx'), /action=\{message\.action \? <Button/)
+  assert.match(read('web/app/client/main.jsx'), /action=\{message\.action && !message\.stay \? \(\s*<Button/)
 })
 
 // guest-sign-in.spec, 2026-12-18: the account turns member on the page before the save's answer comes back (the answer

@@ -4,9 +4,20 @@
 import { Meteor } from 'meteor/meteor'
 import { Mongo } from 'meteor/mongo'
 import { useTracker } from 'meteor/react-meteor-data'
-import { SLATE_CHANGES_COLLECTION, SLATE_CHANGES_PUBLICATION } from '../common/projectSlateChanges.mjs'
+import { PROJECT_ROLE_PUBLICATION, PROJECT_ROLES_COLLECTION, SLATE_CHANGES_COLLECTION, SLATE_CHANGES_PUBLICATION } from '../common/projectSlateChanges.mjs'
 
 export const ProjectSlateChanges = new Mongo.Collection(SLATE_CHANGES_COLLECTION)
+
+const ProjectLiveRoles = new Mongo.Collection(PROJECT_ROLES_COLLECTION)
+
+/** This person's role in the project as the server says it now: undefined until it does, null when they have none any more. */
+export function useProjectLiveRole(projectId, linkKey = null) {
+  return useTracker(() => {
+    if (!projectId || !Meteor.userId()) return undefined
+    Meteor.subscribe(PROJECT_ROLE_PUBLICATION, projectId, linkKey ? { linkKey } : {})
+    return ProjectLiveRoles.findOne(projectId)?.role
+  }, [projectId, linkKey])
+}
 
 /** The project's change counter (null until the first answer, or when not watching). */
 export function useProjectSlateChanges(projectId, linkKey = null) {

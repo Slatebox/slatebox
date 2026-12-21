@@ -48,6 +48,7 @@ import { phonesGate } from '../mobile/phones.mjs'
 import { integrationClients } from '../oauth/integrations-meteor'
 import { ltiService } from '../lti/meteor'
 import { createRelayLive } from '../common/relay-live.mjs'
+import { seatIssued } from '../common/relay-seats-meteor'
 import { mountHttp } from './http.mjs'
 import { createSlateViews, viewParentActive } from '../mcp/slate-view.mjs'
 import { mountDdp } from './ddp.mjs'
@@ -364,6 +365,7 @@ export const deps = {
         { fields: { _id: 1, orgId: 1, isMasterUser: 1, isAnonymous: 1 } }
       ),
       settings: () => Meteor.settings,
+      issued: seatIssued,
     }),
 }
 

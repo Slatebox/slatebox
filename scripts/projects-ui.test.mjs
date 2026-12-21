@@ -256,7 +256,11 @@ test('the first save of a new slate carries the project; /new remembers it', () 
   // createSlate's queued one (saveSlate.js): it must carry the project too (test.slatebox.com,
   // 2026-11-27: it did not, so "Add a slate" made the slate in My slates instead of the project).
   assert.match(create, /slate\.newSlateProjectId = projectId \|\| null/)
-  assert.match(ui('pages/Canvas.jsx'), /if \(isNew [^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*await saveSlateLite\(\{routeKey:id,[^)]*\.\.\.\(slate\.current\.newSlateProjectId && \{ projectId: slate\.current\.newSlateProjectId \}\)\}\)/)
+  const canvas = ui('pages/Canvas.jsx')
+  assert.match(canvas, /firstSave\.current = async \(\) => \{\n\s*const projectId = slate\.current\.newSlateProjectId\n\s*try \{\n\s*await saveSlateLite\(\{ \.\.\.made, \.\.\.\(projectId && \{ projectId \}\) \}\)/)
+  // a project that takes no slates from this person: made in My slates, and they are told where it is
+  assert.match(canvas, /if \(!projectId \|\| !refusalOf\(error\)\) throw error\n\s*slate\.current\.newSlateProjectId = null\n\s*await saveSlateLite\(made\)\n\s*setGlobalMessage\(placedHereNotice\(\)\)/)
+  assert.match(canvas, /await firstSave\.current\(\)\.catch\(\(error\) => unsavedFailed\(id, error\)\)/)
   const lite = app('imports/api/client/saveSlateLite.js')
   assert.match(lite, /^function saveRequest\(\{[\s\S]*?^\s+projectId,\n\}\) \{/m)
   assert.match(lite, /const request = \{[\s\S]*?\.\.\.\(projectId && \{ projectId \}\),\n\s+\}/)

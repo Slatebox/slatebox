@@ -119,7 +119,7 @@ export function forgetOwnName(key) {
 }
 
 // The open canvas's own say about its changes (offlineCanvas.js saveUnsaved), for Sign out (signOut.js): { changed(), save(),
-// letGo() }, or null.
+// letGo(), sessionEnded() }, or null.
 let openPage = null
 export const setOpenPage = (page) => { openPage = page }
 export const getOpenPage = () => openPage
@@ -130,6 +130,9 @@ export function stopKeeping() {
   left = true
   openPage?.letGo()
 }
+
+/** Whether Sign out was chosen on this page. */
+export const signingOut = () => left
 
 /** Who is signed in here, also before the session has resumed (offline it never does). */
 export function deviceUserId() {

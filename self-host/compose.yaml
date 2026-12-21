@@ -103,6 +103,8 @@ services:
       collab:
         condition: service_healthy
     environment:
+      # Where the app tells the relay about access changes: the relay's own address in this network.
+      SLATEBOX_RELAY_CONTROL_URL: http://collab:3000
       ROOT_URL: ${ROOT_URL}
       PORT: 3000
       MONGO_URL: mongodb://app:${APP_PASSWORD}@mongo:27017/slatebox?replicaSet=rs0

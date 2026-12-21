@@ -37,10 +37,21 @@ test('a token the app mints with settings.slateboxAPI verifies against the relay
 
 test('a self-hosted install turns the room-less legacy relay credential off, in the app and the relay', () => {
   const configure = read('self-host/rootfs/opt/slatebox/lib/configure.mjs')
-  assert.match(configure, /relay: \{ legacy: false \}/)
+  assert.match(configure, /relay: \{ legacy: false, controlUrl: `http:\/\/127\.0\.0\.1:\$\{RELAY_PORT\}` \}/)
   assert.match(configure, /RELAY_ALLOW_LEGACY: 'false'/)
   assert.match(read('self-host/init.mjs'), /relay: \{ legacy: false \}/)
   assert.match(read('self-host/compose.yaml'), /RELAY_ALLOW_LEGACY: "false"/)
+})
+
+test('the app reaches the relay inside the installation, whatever the public address', async () => {
+  const { controlUrl } = await import('../../web/app/server/common/relay-control.mjs')
+  const compose = read('self-host/compose.yaml')
+  assert.match(compose, /\n  collab:\n[\s\S]*?\n      HOST: 0\.0\.0\.0\n      PORT: 3000\n/)
+  const [, url] = /\n  app:\n[\s\S]*?SLATEBOX_RELAY_CONTROL_URL: (\S+)\n/.exec(compose)
+  const settings = { public: { wsUrl: 'ws://localhost:7071' } }
+  assert.equal(controlUrl(settings, { SLATEBOX_RELAY_CONTROL_URL: url }), 'http://collab:3000')
+  assert.equal(controlUrl({ ...settings, relay: { controlUrl: 'http://127.0.0.1:7072' } }, {}), 'http://127.0.0.1:7072')
+  assert.equal(controlUrl(settings, {}), 'http://localhost:7071')
 })
 
 test('the health check opens the live connection with a room token, not the legacy signature', async () => {

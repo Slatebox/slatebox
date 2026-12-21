@@ -32,9 +32,11 @@ import { useBarsClearOfLearnStrips } from '../components/learn/learnStripsClear.
 import { recalledLearning } from '../../api/client/learn'
 // Slates kept on this device: opened with no connection, edits kept until the server has them (docs/offline.md).
 import {
-  drawWaiting, keepWhileOffline, keptForGone, openKept, rememberLoaded, rememberSaved, saveUnsaved, sendKept, settleName,
+  drawWaiting, editsOf, keepWhileOffline, keptForGone, openKept, placedHereNotice, rememberLoaded, rememberSaved, saveUnsaved, seatSays, sendKept, settleName,
   unsavedDrawn, unsavedFailed, unsavedNotice, waitsHere,
 } from '../../api/client/offlineCanvas'
+import { refusalOf } from '../../api/common/offline-slates.mjs'
+import { carryOn, followSeat } from '../../api/client/liveSeat'
 import { setWaitingCheck } from '../../api/client/connectionWatch'
 import { staysLive } from '../../api/client/liveReconnect'
 import { watchCanvasKeys } from '../../api/client/canvasKeys'
@@ -710,6 +712,9 @@ export default function Canvas() {
     return ppkg
   }
 
+  const mayConverse = (board, isNew = false) => Boolean(Meteor.userId() && !asEmbed && !board.options?.isEmbedded &&
+    (isNew || Meteor.userId() === board.userId || accessLevel.current.isEditable))
+
   const onUpdateNode = (pkg, node) => {
     let packages = pkg
     if (!Array.isArray(packages)) {
@@ -757,6 +762,10 @@ export default function Canvas() {
   let saveTimeout = null
   // Notes the canvas grows to fit their words are stored at that size, once, by a page that may edit (settled-sizes.mjs).
   const settledWriter = React.useRef(null)
+  // a new slate's first save, which makes it on the server
+  const firstSave = React.useRef(null)
+  // stops following what this person may do in the slate's live room (liveSeat.js)
+  const seatStop = React.useRef(null)
   // stops watching the slate's unsaved changes for the leave save (leaveSave.js)
   const unwatchLeave = React.useRef(null)
   async function loadSlate(slateBase, isNew, isGuest, offline = false) {
@@ -813,6 +822,7 @@ export default function Canvas() {
           return
         }
 
+        if (!asEmbed && pkg.type && !viewEvents.has(pkg.type)) editsOf(id).mine(pkg)
         if (pkg.type && !viewEvents.has(pkg.type)) pendingEdit = pkg
         // a guest's own first change is when the save nudge asks (GuestSaveNudge, once per slate; members never)
         markGuestEdit(id, pkg.type)
@@ -830,6 +840,8 @@ export default function Canvas() {
           const proof = edit && !asEmbed && !slateBase.creative && !slateBase.options.isEmbedded &&
             !Meteor.userId() && accessLevel.current.isEditable && id !== slateBase.shareId && id !== slateBase.options.url_name
             ? editProof(true) : null
+          // (a new slate the server has not made yet: made first, in its project)
+          if (!slate.current.saveBase && firstSave.current) await firstSave.current().catch((error) => { unsavedFailed(id, error); throw error })
           const result = await saveSlateLite({
             projectKey: projectKeyRef.current,
             keepProof: proof,
@@ -907,7 +919,7 @@ export default function Canvas() {
                 type: null,
                 slate: slate.current,
                 guestCollaboratorId: collaborator.current?.instanceId,
-              })
+              }).catch((error) => { if (!asEmbed) unsavedFailed(id, error); console.warn('This slate was not saved.', error?.error ?? error) })
               slate.current.savingTemplateImage = false
             })
           }
@@ -920,6 +932,7 @@ export default function Canvas() {
         setCurrentCollaborators(presentPeople(users, collaborator.current?.personKey))
       },
       onCollaboration: async (pkg) => {
+        if (!asEmbed && !viewEvents.has(pkg?.type)) editsOf(id).theirs(pkg)
         switch (pkg.type) {
           case 'onCollaborationUserCustomDataChanged': {
             break
@@ -1049,6 +1062,17 @@ export default function Canvas() {
         }
         setSharer(isGuest && typeof trackGuest?.slateOwnerUserName === 'string' ? { key: id, name: trackGuest.slateOwnerUserName } : null)
 
+        // The room token this page holds: the relay carries the open connection on with the next one.
+        let pass = collaboratorDetails.wsParams?.token ?? null
+        // The server says at once when what this person may do here changes (liveSeat.js): the live room asks for a new
+        // token (view only, or none), and the page stops or starts editing.
+        seatStop.current?.()
+        seatStop.current = asEmbed ? null : followSeat(withProjectKey({ id: idx, shareId: slateBase.shareId, routeKey: id }), (role) => {
+          const live = slate.current?.v2?.collab
+          const held = live?.getRole?.() ?? null
+          if (collaboratorDetails.wsParams && held && (role === 'none' || role !== held)) live.accessChanged?.()?.catch?.(() => { /* the engine asks again before its token runs out */ })
+          seatSays(id, role)
+        })
         const userBaseData = {
           websocketUrl: collaboratorDetails.wsUrl,
           websocketParams: collaboratorDetails.wsParams,
@@ -1059,8 +1083,10 @@ export default function Canvas() {
           refreshWebsocketParams: async () => {
             staysLive(slate.current?.v2?.collab)
             const fresh = await Meteor.callAsync(CONSTANTS.methods.collaborators.refresh, withProjectKey({
-              id: idx, shareId: slateBase.shareId, routeKey: id,
+              id: idx, shareId: slateBase.shareId, routeKey: id, ...(pass && { pass }),
             }))
+            if (fresh?.carry && pass) await carryOn({ wsUrl: collaboratorDetails.wsUrl, room: fresh.carry, from: pass, to: fresh.wsParams.token })
+            pass = fresh?.wsParams?.token ?? null
             return fresh?.wsParams ?? null
           },
           ...collaborator.current,
@@ -1235,8 +1261,7 @@ export default function Canvas() {
     slate.current.createdAt = isNew ? 0 : madeAt(sBase.created)
     slate.current.workshopTitled = workshopNamesSlate(sBase)
     setFactsHere(slateCarriesFacts(sBase))
-    setNativeBoard({...sBase, routeKey:id, boardIds:slateBoards(sBase).map(board=>board.id), canConverse:Boolean(Meteor.userId() && !asEmbed && !sBase.options?.isEmbedded &&
-      (isNew || Meteor.userId()===sBase.userId || accessLevel.current.isEditable))})
+    setNativeBoard({...sBase, routeKey:id, boardIds:slateBoards(sBase).map(board=>board.id), canConverse:mayConverse(sBase, isNew)})
     // A workshop's conversation starts open beside a wide canvas. On a phone the canvas keeps
     // the screen until the person asks, except for a map nobody has changed yet: that one is
     // authored through the conversation.
@@ -1280,8 +1305,21 @@ export default function Canvas() {
     slate.current.shareId = sBase.shareId
     if (isNew && !asEmbed && Meteor.userId() && Meteor.userId()===sBase.userId) {
       // "Add a slate" in a project: this save makes the slate, so it files it there (createSlate.js)
-      await saveSlateLite({routeKey:id,userId:sBase.userId,orgId:sBase.orgId,slate:slate.current,
-        ...(slate.current.newSlateProjectId && { projectId: slate.current.newSlateProjectId })})
+      const made = { routeKey: id, userId: sBase.userId, orgId: sBase.orgId, slate: slate.current }
+      firstSave.current = async () => {
+        const projectId = slate.current.newSlateProjectId
+        try {
+          await saveSlateLite({ ...made, ...(projectId && { projectId }) })
+        } catch (error) {
+          // the project takes no slates from this person: the slate is made in My slates, and they are told
+          if (!projectId || !refusalOf(error)) throw error
+          slate.current.newSlateProjectId = null
+          await saveSlateLite(made)
+          setGlobalMessage(placedHereNotice())
+        }
+      }
+      // one that fails is said and tried again (offlineCanvas.js); the canvas is there to work on meanwhile
+      await firstSave.current().catch((error) => unsavedFailed(id, error))
     }
     slate.current.userId = sBase.userId
     slate.current.orgId = sBase.orgId
@@ -1383,7 +1421,7 @@ export default function Canvas() {
   // page from assistive technology and clicks, so the notice's Download could not be pressed, and OK closes the notice.
   async function tellUnsavedGone() {
     const unsaved = asEmbed ? [] : await keptForGone(id)
-    if (unsaved.length) setGlobalMessage(unsavedNotice('refused', { key: id, entries: unsaved, why: 'gone' }))
+    if (unsaved.length) setGlobalMessage(unsavedNotice('refused', { key: id, entries: unsaved, why: 'gone', ...noticeWays }))
     return unsaved.length > 0
   }
   // Signed out (or a guest), signing in comes back here (noAccessFor: an agent's link opened in another browser).
@@ -1432,7 +1470,7 @@ export default function Canvas() {
           if (!active) return
         } else if (kept.answer) getSlate = kept.answer
         drawOn = kept.waiting ?? null
-        if (kept.refused) setGlobalMessage(unsavedNotice('refused', { key: id, entries: kept.entries, why: kept.refused }))
+        if (kept.refused) setGlobalMessage(unsavedNotice('refused', { key: id, entries: kept.entries, why: kept.refused, ...noticeWays }))
       }
       accessLevel.current = {}
       // A slate in the trash keeps its address: whoever may restore it is sent to the Trash page.
@@ -1581,16 +1619,39 @@ export default function Canvas() {
   // While the server cannot be reached, what this page holds is kept on this device (offlineCanvas.js).
   useEffect(() => (asEmbed ? undefined : keepWhileOffline(id, () => slate.current)), [id])
   // What did not reach the server is saved as soon as it can be, for as long as the page is open.
+  const noticeWays = { show: setGlobalMessage, open: (shareId) => history(`/canvas/${shareId}`) }
   useEffect(() => (asEmbed ? undefined : saveUnsaved(id, {
     getSlate: () => slate.current,
     save: async () => {
+      if (!slate.current.saveBase && firstSave.current) { await firstSave.current(); rememberSaved(id, slate.current); return }
       await saveSlateLite({ projectKey: projectKeyRef.current, hasLocalEdit: true, routeKey: id, type: null, slate: slate.current,
         guestCollaboratorId: collaborator.current?.instanceId })
       rememberSaved(id, slate.current)
     },
     look: () => Meteor.callAsync(CONSTANTS.methods.slates.open, withProjectKey({ shareId: id })),
     mayWrite: () => !accessLevel.current?.isReadOnly && !accessLevel.current?.isCommentOnly,
-    tell: (what, entries) => setGlobalMessage(unsavedNotice(what, { key: id, entries })),
+    tell: (what, entries, more) => setGlobalMessage(unsavedNotice(what, { key: id, entries, ...more, ...noticeWays })),
+    // no right to edit any more: view only (or comments only) from here, as it would open now. `now` null (or its
+    // place in the trash): the slate is not theirs to open, and the page leaves it, as it would have on arrival (what they were told stays up).
+    onLost: (now) => {
+      if (now === null || now?.inTrash) {
+        settleName(id, null)
+        if (now) { history('/trash'); return }
+        history(noAccessFor({ signedIn: Boolean(Meteor.userId() && !Meteor.user()?.isAnonymous), shareId: id }).place)
+        return
+      }
+      const comments = now?.accessLevel === CONSTANTS.slateAccessPermissions.comment.id
+      Object.assign(accessLevel.current, { isEditable: false, isCommentOnly: comments, isReadOnly: !comments })
+      grantedReadOnly.current = !comments
+      slate.current?.v2?.clearSelection?.()
+      setNativeBoard((board) => board && { ...board, canConverse: false })
+    },
+    // the right to edit is back: as the slate would open now
+    onBack: () => {
+      Object.assign(accessLevel.current, { isEditable: true, isCommentOnly: false, isReadOnly: false })
+      grantedReadOnly.current = false
+      setNativeBoard((board) => board && { ...board, canConverse: mayConverse(board) })
+    },
   })), [id])
   // After a disconnect, "All changes saved" also waits (a few seconds at most) for the slate's live
   // document to be back with the relay (connectionWatch.js).
@@ -1699,6 +1760,9 @@ export default function Canvas() {
       if (slate.current) flushLeave(leaveKeyOf(slate.current))
       unwatchLeave.current?.()
       unwatchLeave.current = null
+      seatStop.current?.()
+      seatStop.current = null
+      firstSave.current = null
       settledWriter.current?.dispose()
       settledWriter.current = null
       // always nullify and destroy collab on the currentSlate

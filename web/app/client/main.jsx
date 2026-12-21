@@ -196,6 +196,7 @@ function AppWrapper() {
     }
   }, [mode, setMode])
   const handleClose = () => {
+    message.onClose?.()
     setGlobalMessage({
       visible: false,
       isSnackBar: true,
@@ -215,10 +216,11 @@ function AppWrapper() {
           horizontal: 'center',
         }}
         open={message.visible}
-        onClose={handleClose}
+        // stay: what it says is not said again (changes that could not be saved, with their download): closed only by its own buttons
+        onClose={(_event, reason) => { if (!message.stay || !reason) handleClose() }}
         id="sbGlobalMessage"
         data-place={message.place || undefined}
-        autoHideDuration={message.autoHide || 10000}
+        autoHideDuration={message.stay ? null : message.autoHide || 10000}
         sx={{
           position: 'fixed',
           zIndex: 10000,
@@ -227,7 +229,10 @@ function AppWrapper() {
       >
         {/* message.action: one way on, e.g. a refusal's "Top up" (PayNotice.jsx usePayAction) */}
         <Alert severity={message.severity}
-          action={message.action ? <Button color="inherit" size="small" onClick={() => { handleClose(); message.action.run() }}>{message.action.label}</Button> : undefined}>
+          sx={message.stay ? { maxWidth: 520 } : undefined}
+          action={message.action && !message.stay ? (
+            <Button color="inherit" size="small" onClick={() => { handleClose(); message.action.run() }}>{message.action.label}</Button>
+          ) : undefined}>
           {message.text}
           {message.line2 ? (
             <>
@@ -236,6 +241,15 @@ function AppWrapper() {
             </>
           ) : (
             ''
+          )}
+          {/* stay: its ways on in a row under the words, the first one first */}
+          {message.stay && (
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1, ml: -0.75, '& .MuiButton-root': { minWidth: 0 } }}>
+              {[message.action, message.also].filter(Boolean).map((way) => (
+                <Button key={way.label} color="inherit" size="small" onClick={() => { handleClose(); way.run() }}>{way.label}</Button>
+              ))}
+              <Button color="inherit" size="small" onClick={handleClose}>Close</Button>
+            </Box>
           )}
         </Alert>
       </Snackbar>

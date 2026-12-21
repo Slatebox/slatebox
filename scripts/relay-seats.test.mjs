@@ -1,0 +1,455 @@
+// Who is in a slate's live room follows who may be there (web/app/server/common/relay-seats.mjs): run as Meteor
+// runs it, on the real methods and the real slate rule. Every way of changing someone's access is one row below.
+import assert from 'node:assert/strict'
+import { beforeEach, test } from 'node:test'
+import { meteor } from './meteor-stubs.mjs'
+import { readRoomToken, verifyRoomToken, RELAY_TOKEN_SHORT_SECONDS } from '../web/app/server/common/relay-token.mjs'
+import { controlUrl, createRelayControl, signControlMessage } from '../web/app/server/common/relay-control.mjs'
+
+const KEYS = { publicKey: 'pk-test', secretKey: 'sk-test-relay-secret' }
+meteor.Meteor.settings.slateboxAPI = { ...KEYS }
+meteor.Meteor.settings.public = { ...meteor.Meteor.settings.public, wsUrl: 'ws://relay.invalid' }
+
+// The relay, as the app reaches it: what it was sent.
+let relay = { sent: [], answer: () => ({ status: 200, text: async () => '{"ok":true,"control":1}' }) }
+const open = (message) => JSON.parse(Buffer.from(message.split('.')[0], 'base64url').toString('utf8'))
+const realFetch = globalThis.fetch
+globalThis.fetch = async (url, options) => {
+  if (!String(url).startsWith('http://relay.invalid')) return realFetch(url, options)
+  relay.sent.push({ url: String(url), ...open(options.body) })
+  return relay.answer()
+}
+await import('../web/app/server/methods/collaborators.js')
+const { createRelaySeats, FULL_MS, HERE_MS, KEEP_SECONDS, LOOK_MS, REPEAT_MS } = await import('../web/app/server/common/relay-seats.mjs')
+const { relaySeats } = await import('../web/app/server/common/relay-seats-meteor.js')
+relaySeats.stop()
+const { db } = meteor
+const hash = 'hash-of-session'
+const session = { resume: { loginTokens: [{ hashedToken: hash }, { hashedToken: 'another' }] } }
+meteor.loginToken('conn-person', hash)
+
+beforeEach(async () => {
+  meteor.resetDb()
+  relay = { sent: [], answer: () => ({ status: 200, text: async () => '{"ok":true,"control":1}' }) }
+  await db.users.insertMany([
+    { _id: 'owner', orgId: 'team1', emails: [{ address: 'owner@example.com' }] },
+    { _id: 'person', orgId: 'team1', emails: [{ address: 'person@example.com' }], services: session },
+  ])
+  await db.projects.insertMany([
+    { _id: 'drive', rootId: 'drive', parentId: null, ownerId: 'owner' },
+    { _id: 'folder', rootId: 'drive', parentId: 'drive', ownerId: 'owner' },
+    { _id: 'other', rootId: 'other', parentId: null, ownerId: 'owner' },
+  ])
+  await db.projectAccess.insertMany([
+    { _id: 'g1', projectId: 'drive', kind: 'user', userId: 'person', role: 'editor' },
+  ])
+  await db.slates.insertMany([
+    { _id: 's1', shareId: 'share1', userId: 'owner', projectId: 'folder', options: { id: 'room1', isPrivate: true } },
+    { _id: 's2', shareId: 'share2', userId: 'owner', options: { id: 'room2', isUnlisted: true } },
+    { _id: 's3', shareId: 'share3', userId: 'owner', options: { id: 'room3', isPrivate: true } },
+    { _id: 's4', shareId: 'share4', userId: 'owner', orgId: 'team1', options: { id: 'room4', isPrivate: true } },
+    { _id: 's5', shareId: 'share5', userId: 'owner', projectId: 'team-drive', options: { id: 'room5', isPrivate: true } },
+  ])
+  await db.projects.insertOne({ _id: 'team-drive', rootId: 'team-drive', parentId: null, ownerId: 'owner', orgId: 'team1' })
+  await db.projectAccess.insertOne({ _id: 'g2', projectId: 'team-drive', kind: 'team', orgId: 'team1', role: 'editor' })
+  await db.slateAccess.insertMany([
+    { _id: 'link', slateId: 's2', type: 'unlisted', owningUserId: 'owner', accessKey: 'key2', slateAccessPermissionId: 'EDIT' },
+    { _id: 'invite', slateId: 's3', type: 'private', owningUserId: 'owner', userId: 'person', accessKey: 'key3', slateAccessPermissionId: 'EDIT' },
+  ])
+})
+
+const connection = { id: 'conn-person', clientAddress: '127.0.0.1' }
+const joins = (args, ctx = { userId: 'person', connection }) => meteor.call('collaborators.init', ctx, { id: 'visitor-1', ...args })
+const nonce = (details) => readRoomToken(details.wsParams.token).n
+const ends = () => relay.sent.flatMap((message) => message.ends ?? [])
+const look = async () => { await relaySeats.look() }
+
+// [what happens, the slate it is asked for, what the server stores when it does, the role that is left]
+const WAYS = [
+  ['made a viewer of the project', { shareId: 'share1' }, () => db.projectAccess.updateOne({ _id: 'g1' }, { $set: { role: 'viewer' } }), 'read'],
+  ['made a commenter of the project', { shareId: 'share1' }, () => db.projectAccess.updateOne({ _id: 'g1' }, { $set: { role: 'commenter' } }), 'read'],
+  ['removed from the project', { shareId: 'share1' }, () => db.projectAccess.deleteOne({ _id: 'g1' }), 'none'],
+  ['a student removed from the class (the roster takes the grant alone)', { shareId: 'share1' }, () => db.projectAccess.deleteMany({ userId: 'person' }), 'none'],
+  ['removed from the team', { shareId: 'share5' }, () => db.users.updateOne({ _id: 'person' }, { $unset: { orgId: '' } }), 'none'],
+  ['the team no longer has the project', { shareId: 'share5' }, () => db.projectAccess.deleteOne({ _id: 'g2' }), 'none'],
+  ['the project deleted', { shareId: 'share1' }, async () => { await db.projects.deleteMany({ rootId: 'drive' }); await db.projectAccess.deleteMany({ projectId: 'drive' }) }, 'none'],
+  ['the class archived', { shareId: 'share1' }, () => db.projects.updateOne({ _id: 'drive' }, { $set: { lastTerm: true } }), 'read'],
+  ['the slate moved to another project', { shareId: 'share1' }, () => db.slates.updateOne({ _id: 's1' }, { $set: { projectId: 'other' } }), 'none'],
+  ['the slate taken out of its project', { shareId: 'share1' }, () => db.slates.updateOne({ _id: 's1' }, { $set: { projectId: null } }), 'none'],
+  ['the slate in the trash', { shareId: 'share1' }, () => db.slates.deleteOne({ _id: 's1' }), 'none'],
+  ['the slate made private', { shareId: 'share2', routeKey: 'key2' }, () => db.slates.updateOne({ _id: 's2' }, { $set: { 'options.isUnlisted': false, 'options.isPrivate': true } }), 'none'],
+  ['the link changed to view', { shareId: 'share2', routeKey: 'key2' }, () => db.slateAccess.updateOne({ _id: 'link' }, { $set: { slateAccessPermissionId: 'READ' } }), 'read'],
+  ['the link turned off', { shareId: 'share2', routeKey: 'key2' }, () => db.slateAccess.deleteOne({ _id: 'link' }), 'none'],
+  ['the link given a new address', { shareId: 'share2', routeKey: 'key2' }, () => db.slateAccess.updateOne({ _id: 'link' }, { $set: { accessKey: 'key2b' } }), 'none'],
+  ['the link given a password', { shareId: 'share2', routeKey: 'key2' }, () => db.slateAccess.updateOne({ _id: 'link' }, { $set: { guard: { passwordStamp: 'x' } } }), 'none'],
+  ['the invitation revoked', { shareId: 'share3' }, () => db.slateAccess.deleteOne({ _id: 'invite' }), 'none'],
+  ['the invitation changed to view', { shareId: 'share3' }, () => db.slateAccess.updateOne({ _id: 'invite' }, { $set: { slateAccessPermissionId: 'READ' } }), 'read'],
+  ['the account deleted', { shareId: 'share1' }, () => db.users.deleteOne({ _id: 'person' }), 'none'],
+  ['the account turned off', { shareId: 'share1' }, () => db.users.updateOne({ _id: 'person' }, { $set: { isDisabled: true } }), 'none'],
+  ['signed out everywhere', { shareId: 'share1' }, () => db.users.updateOne({ _id: 'person' }, { $set: { 'services.resume.loginTokens': [] } }), 'none'],
+  ['signed out here', { shareId: 'share1' }, () => db.users.updateOne({ _id: 'person' }, { $set: { 'services.resume.loginTokens': [{ hashedToken: 'another' }] } }), 'none'],
+]
+for (const [what, ask, change, left] of WAYS) {
+  test(`${what}: the next look tells the relay and the page`, async (t) => {
+    const details = await joins(ask)
+    assert.equal(details.relayRole, 'write')
+    const told = []
+    const seat = await meteor.subscribe('collaborators.seat', { userId: 'person', connection }, { id: 'visitor-1', ...ask })
+    const roleShown = () => seat.docs[0]?.role
+    t.after(() => seat.stop())
+    told.push(roleShown())
+    await look()
+    assert.deepEqual(ends(), [], 'nothing changed, nothing is sent')
+    await change()
+    await look()
+    const mine = ends().filter((end) => end.n === nonce(details))
+    assert.equal(mine.length, 1)
+    assert.equal(mine[0].role, left)
+    assert.equal(mine[0].room, verifyRoomToken(details.wsParams.token, { room: mine[0].room, secretFor: () => KEYS.secretKey }).room)
+    assert.ok(mine[0].until >= readRoomToken(details.wsParams.token).exp + 60, 'held for as long as the token could open anything')
+    told.push(roleShown())
+    assert.deepEqual(told, ['write', left])
+  })
+}
+
+test('an API token revoked: the seat it was given ends', async () => {
+  const { seatIssued } = await import('../web/app/server/common/relay-seats-meteor.js')
+  const { createRelayLive } = await import('../web/app/server/common/relay-live.mjs')
+  const { relayStores } = await import('../web/app/server/common/relay-seats-meteor.js')
+  await db.slateApiTokens.insertOne({ _id: 'tok', userId: 'person', revokedAt: null })
+  const live = createRelayLive({ stores: relayStores, loadUser: (id) => db.users.findOne({ _id: id }), settings: () => meteor.Meteor.settings, issued: seatIssued })
+  const seat = await live.live({ userId: 'person', shareId: 'share1', tokenId: 'tok' })
+  assert.equal(seat.exp, readRoomToken(seat.token).exp, 'its end is as documented: 15 minutes')
+  await look()
+  assert.deepEqual(ends(), [])
+  await db.slateApiTokens.updateOne({ _id: 'tok' }, { $set: { revokedAt: Date.now() } })
+  await look()
+  assert.deepEqual(ends().map(({ n, role }) => [n, role]), [[readRoomToken(seat.token).n, 'none']])
+})
+
+test('nobody else\'s seat is touched, and access given back is told to the page', async (t) => {
+  const owner = await joins({ shareId: 'share1' }, { userId: 'owner' })
+  const person = await joins({ shareId: 'share1' })
+  const seat = await meteor.subscribe('collaborators.seat', { userId: 'person', connection }, { id: 'visitor-1', shareId: 'share1' })
+  const shown = () => seat.docs[0]?.role
+  t.after(() => seat.stop())
+  await db.projectAccess.updateOne({ _id: 'g1' }, { $set: { role: 'viewer' } })
+  await look()
+  const here = [nonce(owner), nonce(person)]
+  assert.deepEqual(ends().map((end) => end.n).filter((n) => here.includes(n)), [nonce(person)])
+  await db.projectAccess.updateOne({ _id: 'g1' }, { $set: { role: 'editor' } })
+  await look()
+  assert.equal(shown(), 'write')
+  const again = await joins({ shareId: 'share1' })
+  await look()
+  assert.ok(!ends().some((end) => end.n === nonce(again)), 'the new token stands')
+})
+
+test('a renewal: the access rule is asked again, and the connection carries on only with a token of ours', async () => {
+  const first = await joins({ shareId: 'share1' })
+  const renew = (pass) => meteor.call('collaborators.refresh', { userId: 'person', connection }, { id: 'visitor-1', shareId: 'share1', pass })
+  const next = await renew(first.wsParams.token)
+  await new Promise((resolve) => setImmediate(resolve))
+  const renews = () => relay.sent.flatMap((message) => message.renews ?? [])
+  const claims = readRoomToken(next.wsParams.token)
+  assert.deepEqual(renews(), [{ n: nonce(first), room: 'room1', to: claims.n, role: 'write', s: claims.s, exp: claims.exp }])
+  assert.equal(next.wsParams.exp, claims.s, 'the page renews by the short limit')
+  assert.ok(claims.exp - claims.s >= 700 && claims.s - Date.now() / 1000 <= RELAY_TOKEN_SHORT_SECONDS)
+  for (const pass of [undefined, 'x.y', first.wsParams.token.slice(0, -2) + 'AA', (await joins({ shareId: 'share2', routeKey: 'key2' })).wsParams.token]) await renew(pass)
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(renews().length, 1)
+  await db.projectAccess.deleteOne({ _id: 'g1' })
+  assert.equal((await renew(first.wsParams.token)).wsParams, null)
+})
+
+test('a slate\'s picture keeps its token to the end', async () => {
+  const claims = readRoomToken((await joins({ shareId: 'share1', readOnly: true })).wsParams.token)
+  assert.equal(claims.s, undefined)
+  assert.equal(claims.role, 'read')
+})
+
+// ---------------------------------------------------------------- the ledger alone, on a clock
+const ledger = (over = {}) => {
+  const world = { at: 1_000_000_000_000, role: 'write', print: 'a', sent: [], answer: 'ok', checks: 0, ...over }
+  const seats = createRelaySeats({
+    now: () => world.at,
+    check: async (ask) => { world.checks += 1; if (world.role === 'broken' || (world.fails && ask.userId === world.fails)) throw new Error('away'); return world.role === 'none' ? { code: 'no-access' } : { code: 'ok', role: world.role, room: 'r', slateId: 's' } },
+    prints: async (list) => { if (world.print === 'broken') throw new Error('away'); return new Map(list.map((seat) => [seat, world.print])) },
+    post: async (message) => { world.sent.push(message); return world.answer },
+  })
+  const exp = world.at / 1000 + 900
+  seats.issued({ userId: 'u', shareId: 'x' }, { code: 'ok', role: 'write', room: 'r', slateId: 's' }, { n: 'n1', exp, soft: world.at / 1000 + 180 })
+  const said = () => world.sent.flatMap((message) => message.ends ?? [])
+  return { world, seats, said, exp }
+}
+
+test('a message that was not answered is sent again at the next look, then again until the token has run out', async () => {
+  const { world, seats, said, exp } = ledger({ answer: 'failed' })
+  await seats.look()
+  Object.assign(world, { role: 'none', print: 'b' })
+  for (let i = 0; i < 3; i += 1) { world.at += 1500; await seats.look() }
+  assert.equal(said().length, 3, 'every look until the relay answers')
+  world.answer = 'ok'
+  world.at += 1500; await seats.look()
+  world.at += 1500; await seats.look()
+  assert.equal(said().length, 4, 'answered')
+  world.at += REPEAT_MS; await seats.look()
+  assert.equal(said().length, 5, 'and again, for a relay that restarted')
+  world.at = (exp + 61) * 1000
+  await seats.look()
+  assert.equal(said().length, 5)
+  assert.deepEqual(seats.size(), { seats: 0, over: 0 })
+})
+
+test('a check that cannot be made ends nobody\'s access, and is made again', async () => {
+  const { world, seats, said } = ledger()
+  await seats.look()
+  Object.assign(world, { role: 'broken', print: 'b' })
+  world.at += 1500; await seats.look()
+  world.print = 'broken'
+  world.at += 1500; await seats.look()
+  assert.equal(said().length, 0)
+  Object.assign(world, { role: 'none', print: 'b' })
+  world.at += 1500; await seats.look()
+  assert.equal(said().length, 1)
+})
+
+test('a change the access fields do not show is seen within a minute', async () => {
+  const { world, seats, said } = ledger()
+  await seats.look()
+  world.role = 'read'
+  world.at += FULL_MS - 1000; await seats.look()
+  assert.equal(said().length, 0)
+  world.at += 1000; await seats.look()
+  assert.deepEqual(said().map((end) => end.role), ['read'])
+})
+
+test('a token issued on an answer older than the last look is asked about at the next', async () => {
+  const { world, seats, said, exp } = ledger()
+  await seats.look()
+  Object.assign(world, { role: 'none', print: 'b' })
+  world.at += 1500; await seats.look()
+  seats.issued({ userId: 'u', shareId: 'x' }, { code: 'ok', role: 'write', room: 'r', slateId: 's' }, { n: 'n2', exp, soft: null })
+  world.at += 1500; await seats.look()
+  assert.ok(said().some((end) => end.n === 'n2' && end.role === 'none'))
+})
+
+test('a page that cannot renew: this server carries its connection on while its person may stay, to the token\'s own end', async () => {
+  const { world, seats, said, exp } = ledger()
+  const kept = () => world.sent.flatMap((message) => message.renews ?? [])
+  const start = world.at
+  let soft = start / 1000 + 180
+  let least = Infinity
+  while (world.at < (exp - 1) * 1000) {
+    const before = kept().length
+    await seats.look()
+    if (kept().length > before) soft = kept().at(-1).s
+    if (soft < exp) least = Math.min(least, soft - world.at / 1000)
+    world.at += LOOK_MS
+  }
+  assert.ok(kept().length > 5 && kept().length < 12, String(kept().length))
+  assert.ok(least > 60, `never near its end: ${least}`)
+  assert.ok(kept().every((one) => one.n === 'n1' && one.to === 'n1' && one.role === 'write' && one.exp === exp && one.s <= exp))
+  assert.equal(said().length, 0)
+})
+
+test('a connection is carried on for nobody whose access ended, and not beyond three minutes from the last yes', async () => {
+  const { world, seats } = ledger({ answer: 'ok' })
+  const kept = () => world.sent.flatMap((message) => message.renews ?? [])
+  world.at += 100000; await seats.look()
+  assert.deepEqual(kept().map((one) => one.s), [Math.floor(world.at / 1000) + KEEP_SECONDS])
+  Object.assign(world, { role: 'none', print: 'b' })
+  for (let i = 0; i < 400; i += 1) { world.at += LOOK_MS; await seats.look() }
+  assert.equal(kept().length, 1)
+})
+
+test('a page that renews: nothing is carried on for it, and the token before is let go', async () => {
+  const { world, seats, exp } = ledger()
+  let n = 1
+  for (let i = 1; i <= 400; i += 1) {
+    world.at += LOOK_MS
+    if (i % 40 === 0) {
+      seats.issued({ userId: 'u', shareId: 'x' }, { code: 'ok', role: 'write', room: 'r', slateId: 's' }, { n: `n${n + 1}`, exp, soft: world.at / 1000 + 180 })
+      await seats.renewed({ from: `n${n}`, to: `n${n + 1}`, room: 'r', role: 'write', soft: world.at / 1000 + 180, exp })
+      n += 1
+    }
+    await seats.look()
+  }
+  assert.equal(world.sent.flatMap((message) => message.renews ?? []).filter((one) => one.n === one.to).length, 0)
+})
+
+test('a server that cannot check does not say it is there, and carries nobody on', async () => {
+  const { world, seats } = ledger()
+  await seats.look()
+  const { length } = world.sent
+  world.print = 'broken'
+  for (let i = 0; i < 100; i += 1) { world.at += LOOK_MS; await seats.look() }
+  assert.equal(world.sent.length, length)
+  Object.assign(world, { role: 'write', print: 'a' })
+  world.at += LOOK_MS; await seats.look()
+  assert.ok(world.sent.length > length)
+})
+
+test('one person who cannot be checked is not carried on; the others are, and the server says it is there', async () => {
+  const { world, seats } = ledger({ print: null })
+  seats.issued({ userId: 'v', shareId: 'x' }, { code: 'ok', role: 'write', room: 'r', slateId: 's' }, { n: 'n2', exp: world.at / 1000 + 900, soft: world.at / 1000 + 180 })
+  world.fails = 'v'
+  for (let i = 0; i < 100; i += 1) { world.at += LOOK_MS; await seats.look() }
+  assert.deepEqual([...new Set(world.sent.flatMap((message) => message.renews ?? []).map((one) => one.n))], ['n1'])
+  assert.ok(world.sent.some((message) => !message.ends && !message.renews))
+})
+
+test('nothing changed: the rule is not asked again, and the relay hears this server is there', async () => {
+  const { world, seats } = ledger()
+  await seats.look()
+  const { checks } = world
+  for (let i = 0; i < 20; i += 1) { world.at += 1500; await seats.look() }
+  assert.equal(world.checks, checks)
+  const here = world.sent.filter((message) => !message.ends && !message.renews).length
+  assert.ok(here >= 30000 / HERE_MS && here <= 5, String(here))
+})
+
+test('read-only first, then nothing: both are said, the later one last', async () => {
+  const { world, seats, said } = ledger()
+  await seats.look()
+  Object.assign(world, { role: 'read', print: 'b' }); world.at += 1500; await seats.look()
+  Object.assign(world, { role: 'none', print: 'c' }); world.at += 1500; await seats.look()
+  assert.deepEqual(said().map((end) => end.role), ['read', 'none'])
+})
+
+test('where the relay is reached, and what its answers mean', async () => {
+  assert.equal(controlUrl({ public: { wsUrl: 'wss://live.example.com/relay' } }), 'https://live.example.com/relay')
+  assert.equal(controlUrl({ public: { wsUrl: 'wss://live.example.com' }, relay: { controlUrl: 'http://127.0.0.1:7000' } }), 'http://127.0.0.1:7000')
+  assert.equal(controlUrl({}), null)
+  const settings = () => ({ slateboxAPI: KEYS, public: { wsUrl: 'ws://r' } })
+  const asked = async (status, text) => createRelayControl({ settings, fetchFn: async () => ({ status, text: async () => text }) })({ room: 'a/b' })
+  assert.equal(await asked(200, '{"ok":true,"control":1}'), 'ok')
+  assert.equal(await asked(200, 'SB Websocket Server Is Rocking'), 'old')
+  assert.equal(await asked(200, '<html>'), 'unknown')
+  assert.equal(await asked(401, '{"ok":false,"reason":"control_expired"}'), 'failed')
+  assert.equal(await asked(503, ''), 'failed')
+  assert.equal(await createRelayControl({ settings, fetchFn: async () => { throw new Error('no') } })({}), 'failed')
+  let url
+  await createRelayControl({ settings, fetchFn: async (to) => { url = to; return { status: 200, text: async () => '' } } })({ room: 'a/b' })
+  assert.equal(url, 'http://r/a%2Fb')
+})
+
+test('the relay accepts what this app signs, and a room token is no message', async (t) => {
+  const { createRequire } = await import('node:module')
+  const { existsSync } = await import('node:fs')
+  const path = process.env.RELAY_REPO && `${process.env.RELAY_REPO}/src/auth/accessControl.js`
+  // the relay is its own repository: checked against it where it is at hand, and against its published vector always
+  const message = signControlMessage({ ...KEYS, now: Date.now(), ends: [{ n: 'n', room: 'r', role: 'none', until: 1 }] })
+  const { createHmac, hkdfSync } = await import('node:crypto')
+  const [payload, signature] = message.split('.')
+  assert.equal(signature, createHmac('sha256', Buffer.from(hkdfSync('sha256', KEYS.secretKey, 'slatebox-relay', 'access-control-v1', 32))).update(payload).digest('base64url'))
+  if (path && existsSync(path)) {
+    const { verifyControlMessage } = createRequire(import.meta.url)(path)
+    assert.equal(verifyControlMessage(message, { secretKey: KEYS.secretKey }).ends[0].n, 'n')
+  } else t.diagnostic('RELAY_REPO is not set: the signature was checked against the format only')
+})
+
+test('a look reads by index: every collection by the field it asks for', async () => {
+  const { default: lists } = await import('../web/app/server/indexes/publications.mjs')
+  assert.ok(lists.some(([name, keys]) => name === 'permissions' && Object.keys(keys)[0] === 'userId'))
+})
+
+// Two servers on one database: each its own ledger, as two processes have.
+const { createSeatRecord, openAsk, sealAsk, BEAT_MS, GONE_MS } = await import('../web/app/server/common/relay-seat-record.mjs')
+function servers(names) {
+  const world = { at: Date.UTC(2026, 11, 21), role: 'write', print: 'a', sent: [] }
+  const raw = (name) => db[name]
+  const make = (id) => {
+    const record = createSeatRecord({ seats: raw('relaySeats'), servers: raw('relayServers'), secret: () => 'secret', id, now: () => world.at })
+    return createRelaySeats({
+      record, now: () => world.at,
+      check: async () => (world.role === 'none' ? { code: 'no-access' } : { code: 'ok', role: world.role, room: 'r', slateId: 's' }),
+      prints: async (asks) => new Map(asks.map((ask) => [ask, world.print])),
+      post: async (message) => { world.sent.push({ by: id, ...message }); return 'ok' },
+      onError: (error) => { throw error },
+    })
+  }
+  return { world, all: names.map(make), ends: () => world.sent.filter((message) => message.ends).map(({ by, ends }) => [by, ...ends.map((end) => `${end.n}:${end.role}`)]) }
+}
+const ASK = { userId: 'u', shareId: 'x', projectKey: 'link-key' }
+const give = (server, world, n = 'n1') => server.issued(ASK, { code: 'ok', role: 'write', room: 'r', slateId: 's' }, { n, exp: world.at / 1000 + 900, soft: world.at / 1000 + 180 })
+
+test('the server that issued a pass stops: another watches it, and a change ends it', async () => {
+  const { world, all: [a, b, c], ends } = servers(['a', 'b', 'c'])
+  give(a, world)
+  for (const one of [a, b, c]) await one.look()
+  assert.deepEqual([a, b, c].map((one) => one.size().seats), [1, 0, 0])
+  // a is gone; the change is made elsewhere
+  Object.assign(world, { role: 'none', print: 'b' })
+  const from = world.at
+  while (!ends().length && world.at - from < 60000) { world.at += LOOK_MS; await Promise.all([b.look(), c.look()]) }
+  assert.ok(world.at - from <= GONE_MS + BEAT_MS + LOOK_MS, `${world.at - from} ms`)
+  assert.equal(ends().length, 1, 'one of the two, not both')
+  assert.deepEqual(ends()[0].slice(1), ['n1:none'])
+})
+
+test('a pass taken over is carried on in time, and one that was renewed is let go', async () => {
+  const { world, all: [a, b] } = servers(['a', 'b'])
+  give(a, world); give(a, world, 'n2')
+  await a.look()
+  await a.renewed({ from: 'n1', fromEnd: world.at / 1000 + 180, to: 'n2', room: 'r', role: 'write', soft: world.at / 1000 + 180, exp: world.at / 1000 + 900 })
+  await a.look()
+  const end = world.at + 179000
+  while (world.at < end) { world.at += LOOK_MS; await b.look() }
+  const kept = world.sent.filter((message) => message.by === 'b').flatMap((message) => message.renews ?? [])
+  assert.deepEqual([...new Set(kept.map((one) => one.n))], ['n2'])
+  assert.equal(b.size().seats, 1)
+})
+
+test('a server that is only slow keeps its passes, and one that is there loses none', async () => {
+  const { world, all: [a, b] } = servers(['a', 'b'])
+  give(a, world)
+  for (let i = 0; i < 40; i += 1) { world.at += LOOK_MS; await a.look(); await b.look() }
+  assert.deepEqual([a.size().seats, b.size().seats], [1, 0])
+  Object.assign(world, { role: 'none', print: 'b' }); world.at += 30000
+  await b.look(); await a.look(); await b.look()
+  assert.ok(world.sent.some((message) => message.by === 'a' && message.ends))
+})
+
+test('the record holds no pass and no link key', async () => {
+  const { world, all: [a] } = servers(['a'])
+  give(a, world); await a.look()
+  const rows = await db.relaySeats.find({}).toArray()
+  assert.equal(rows.length, 1)
+  assert.ok(rows[0].expireAt instanceof Date)
+  assert.ok(!JSON.stringify(rows).includes('link-key'))
+  assert.deepEqual(openAsk(rows[0].ask, 'secret'), ASK)
+  assert.equal(openAsk(rows[0].ask, 'another'), null)
+  assert.notEqual(sealAsk(ASK, 'secret'), sealAsk(ASK, 'secret'))
+})
+
+test('on the real methods: a pass is on the record, sealed', async () => {
+  const wsParams = await meteor.call('collaborators.refresh', { userId: 'person', connection: { id: 'conn-person' } }, { id: 'v', shareId: 'share1', routeKey: 'share1' }).then((x) => x.wsParams)
+  await relaySeats.look()
+  const row = await db.relaySeats.findOne({ _id: readRoomToken(wsParams.token).n })
+  assert.equal(row?.room, 'room1')
+  assert.ok(!JSON.stringify(row).includes(hash))
+})
+
+test('the environment: in the pass and in the message, none for the main ones', async (t) => {
+  const { environmentOf, mintRoomToken } = await import('../web/app/server/common/relay-token.mjs')
+  assert.deepEqual(['prod', 'selfhost', undefined, 'test', 'dev box'].map((env) => environmentOf({ public: { env } })), [null, null, null, 'test', 'dev-box'])
+  const token = (env) => readRoomToken(mintRoomToken({ ...KEYS, room: 'r', role: 'write', env }).token).e
+  assert.deepEqual([token('test'), token(null)], ['test', undefined])
+  const was = meteor.Meteor.settings.public.env
+  t.after(() => { meteor.Meteor.settings.public.env = was })
+  meteor.Meteor.settings.public.env = 'test'
+  const { wsParams } = await meteor.call('collaborators.refresh', { userId: 'person', connection: { id: 'conn-person' } }, { id: 'v', shareId: 'share1', routeKey: 'share1' })
+  assert.equal(readRoomToken(wsParams.token).e, 'test')
+  let sent
+  await createRelayControl({ settings: () => meteor.Meteor.settings, fetchFn: async (to, options) => { sent = open(options.body); return { status: 200, text: async () => '' } } })({})
+  assert.equal(sent.e, 'test')
+})
+
+test('the relay out of this server\'s reach: the page is asked to carry its connection on itself', async () => {
+  const refresh = () => meteor.call('collaborators.refresh', { userId: 'person', connection: { id: 'conn-person' } }, { id: 'v', shareId: 'share1', routeKey: 'share1' })
+  const answers = async (answer) => { relay.answer = answer; const { wsParams } = await refresh(); await relaySeats.renewed({ from: 'x', to: readRoomToken(wsParams.token).n, room: 'room1', role: 'write', exp: 1 }); return (await refresh()).carry }
+  assert.equal(await answers(() => { throw new Error('no route') }), 'room1')
+  assert.equal(await answers(() => ({ status: 200, text: async () => '{"ok":true,"control":1}' })), undefined)
+  assert.equal(await answers(() => ({ status: 200, text: async () => 'SB Websocket Server Is Rocking' })), undefined)
+})

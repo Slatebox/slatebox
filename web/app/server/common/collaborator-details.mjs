@@ -13,7 +13,7 @@
 // RELAY_ALLOW_LEGACY=true), and then only to a person the access check gave write: a viewer, a
 // slate's picture (readOnly) or anyone refused never gets it.
 import { collabCredential } from './api-signature.mjs'
-import { mintRoomToken, RELAY_TOKEN_TTL_SECONDS } from './relay-token.mjs'
+import { environmentOf, mintRoomToken, RELAY_TOKEN_TTL_SECONDS } from './relay-token.mjs'
 import { personKeyFor } from './person-key.mjs'
 import { guestNameFor, personCursorColour } from '../../imports/api/common/guest-name.mjs'
 
@@ -21,16 +21,20 @@ const isKey = (value) => typeof value === 'string' && value.length > 0
 
 export const legacyRelayAllowed = (settings) => settings?.relay?.legacy === true
 
-/** The relay params for one room and role: { token, exp }, and with the override, for write, the legacy pair. */
-export function relayParams({ settings, access, now, legacy = legacyRelayAllowed(settings) }) {
+/**
+ * The relay params for one room and role: { token, exp }, and with the override, for write, the legacy pair.
+ * short: the token's short limit, in seconds; exp is then that limit, when the engine is to have renewed it.
+ */
+export function relayParams({ settings, access, now, legacy = legacyRelayAllowed(settings), short = null }) {
   const { publicKey, secretKey } = settings?.slateboxAPI ?? {}
   if (!isKey(publicKey) || !isKey(secretKey) || access?.code !== 'ok') return null
   // A token ends no later than the protected link it came through (access.until, relay-access.mjs).
   const at = now ? now.valueOf() : Date.now()
   const left = Number.isFinite(access.until) ? Math.floor((access.until - at) / 1000) : null
   if (left !== null && left <= 0) return null
-  const { token, exp } = mintRoomToken({ publicKey, secretKey, room: access.room, role: access.role,
-    ...(now ? { now: now.valueOf() } : {}), ...(left !== null && left < RELAY_TOKEN_TTL_SECONDS && { ttlSeconds: left }) })
+  const { token, exp: end, soft } = mintRoomToken({ publicKey, secretKey, room: access.room, role: access.role,
+    ...(now ? { now: now.valueOf() } : {}), ...(left !== null && left < RELAY_TOKEN_TTL_SECONDS && { ttlSeconds: left }), shortSeconds: short, env: environmentOf(settings) })
+  const exp = soft ?? end
   if (!legacy || access.role !== 'write') return { token, exp }
   // The legacy credential is signed with the Slatebox API key over a stamp that is never an ISO
   // instant, so it cannot be replayed as a signed HTTP hook request (api-signature.mjs).
@@ -38,10 +42,10 @@ export function relayParams({ settings, access, now, legacy = legacyRelayAllowed
   return { token, exp, bearer, timestamp }
 }
 
-export default function collaboratorDetails({ user, userId, id, shareId, settings, fallbackSecret, now, access }) {
+export default function collaboratorDetails({ user, userId, id, shareId, settings, fallbackSecret, now, access, short = null }) {
   const { publicKey, secretKey } = settings?.slateboxAPI ?? {}
   const relay = isKey(publicKey) && isKey(secretKey)
-  const wsParams = relay ? relayParams({ settings, access, now }) : null
+  const wsParams = relay ? relayParams({ settings, access, now, short }) : null
   // A visitor browsing an unlisted or public slate may have no user at all.
   const person = user || { _id: 'guest', isAnonymous: true }
   const { isAnonymous } = person

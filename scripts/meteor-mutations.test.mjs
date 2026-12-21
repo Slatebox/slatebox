@@ -22,9 +22,19 @@ const MUTATIONS = [
   ['meteor-slate-access', 'server/methods/slateAccess.js', '!await users.findOne(withMembers(orgId, { _id: memberId }), { projection: { _id: 1 }, session })', 'false'],
   ['meteor-slate-access', 'server/methods/slateAccess.js', 'const owner = { _id: slateId, userId }', 'const owner = { _id: slateId }'],
   // collaborators.js
-  ['meteor-collaborators', 'server/methods/collaborators.js', '    access,\n  })\n  arrived(user, access, details.personKey, readOnly)', "    access: { ...access, code: 'ok', role: 'write', room: access.room || 'room-private' },\n  })\n  arrived(user, access, details.personKey, readOnly)"],
+  ['meteor-collaborators', 'server/methods/collaborators.js', '    access,\n    short: shortFor(ask),\n  })', "    access: { ...access, code: 'ok', role: 'write', room: access.room || 'room-private' },\n    short: shortFor(ask),\n  })"],
   ['meteor-collaborators', 'server/methods/collaborators.js', 'readOnly: readOnly === true,', 'readOnly: false,'],
-  ['meteor-collaborators', 'server/methods/collaborators.js', 'const wsParams = relayParams({ settings: Meteor.settings, access, legacy: false })', "const wsParams = relayParams({ settings: Meteor.settings, access: { ...access, code: 'ok', role: 'write', room: access.room || 'room-edit' }, legacy: false })"],
+  ['meteor-collaborators', 'server/methods/collaborators.js', 'const wsParams = relayParams({ settings: Meteor.settings, access, legacy: false, short: shortFor(ask) })', "const wsParams = relayParams({ settings: Meteor.settings, access: { ...access, code: 'ok', role: 'write', room: access.room || 'room-edit' }, legacy: false, short: shortFor(ask) })"],
+  // relay-seats: each field a way of losing access shows in, and what is told when it does
+  ['relay-seats', 'server/common/relay-seat-prints.mjs', "find('projectAccess', 'projectId', roots, PROJECT_GRANT)", '[]'],
+  ['relay-seats', 'server/common/relay-seat-prints.mjs', "find('slateAccess', 'slateId', slateIds, GRANT)", '[]'],
+  ['relay-seats', 'server/common/relay-seat-prints.mjs', 'const signedIn = !login ||', 'const signedIn = true ||'],
+  ['relay-seats', 'server/common/relay-seats-meteor.js', "...(login && { 'services.resume.loginTokens.hashedToken': login })", ''],
+  ['relay-seats', 'server/common/relay-seats-meteor.js', 'isDisabled: { $ne: true }, ', ''],
+  ['relay-seats', 'server/common/relay-seats.mjs', "if (answer === 'failed') return", ''],
+  ['relay-seats', 'server/common/relay-seats.mjs', 'seat.print = null\n    },', '},'],
+  ['relay-seats', 'server/common/relay-seats.mjs', 'for (const page of seat.pages) page(role)', ''],
+  ['relay-seats', 'server/common/relay-seats-meteor.js', 'if (!held?.n || held.role !== next.role) return', ''],
   // publications.js
   ['meteor-publications', 'server/publications.js', 'if (!await canReadSlate(this.userId, slate)) return this.ready()', 'if (!slate) return this.ready()'],
   ['meteor-publications', 'server/publications.js', 'if (!slate || !await canReadSlate(this.userId, slate)) {', 'if (!slate) {'],

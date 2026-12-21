@@ -33,7 +33,7 @@ export default defineAction({
   tool: { name: 'watch_slate_live', title: 'Watch a slate live', description: 'Get a read-only seat in a slate\'s live room (relay address, room and a short-lived token) to follow edits as people make them.' },
   async handler(principal, _input, { deps, resource: slate }) {
     if (!deps.relayLive) throw problem(503, 'unavailable', 'This server has no live relay.')
-    const seat = await deps.relayLive.live({ userId: principal.userId || null, shareId: slate.shareId })
+    const seat = await deps.relayLive.live({ userId: principal.userId || null, shareId: slate.shareId, tokenId: principal.tokenId || null })
     if (seat.code === 'relay-off') throw problem(503, 'unavailable', 'This server has no live relay.')
     // Refused by the relay's own check: nothing, and nothing about why.
     if (seat.code !== 'ok') throw problem(404, 'not_found', 'Slate not found or unavailable.')
