@@ -37,8 +37,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ### Fixed
 
-- Live editing with others goes on for as long as a slate is open: a page opens its live connection again each time the
-  relay ends it, about every quarter of an hour.
+- **Live editing goes on for as long as a slate is open.** After about 15 minutes it could stop until the page was
+  reloaded. After a reload, some later changes to text, colors, positions or deleted notes could go back to an earlier
+  version. A page now opens its live connection again each time the relay ends it.
 - **The sign-in buttons stay put while the page loads.** On the sign-in and sign-up pages, Continue with Google, GitHub
   and Microsoft could vanish for a moment just after the page opened, then come back and push the form down.
 
