@@ -46,7 +46,7 @@ const GENERATED = /^(?:[ \t]*(?:\/\/|\/?\*+|#|--|<!--|;+)[^\n]*)(?:code generate
 const EMPTY = /^(?:src|source|sources|lib|libs|app|apps|main|java|kotlin|packages|pkg|internal|crates|modules|code|python|include|core|common|shared|utils?|impl|base|api|server|client|web|ui|backend|frontend|index)$/i
 
 // A folder that builds, checks, releases or shows the program, by its name: worth less room than what the program is.
-const SIDE = /^(?:docker|release|ci|dev|codemods?|eslint|pylint|stylelint|prettier|jmh|bench|benchmark(?:s|ing)?|legacy|deprecated|fixtures?|testing|tests?|xtask|playground|examples?|devenv|sandbox)$/
+const SIDE = /^(?:docker|release|ci|dev|codemods?|eslint|pylint|stylelint|prettier|jmh|bench|benchmark(?:s|ing)?|legacy|deprecated|fixtures?|testing|tests?|xtask|tooling|playground|examples?|devenv|sandbox)$/
 // A file that every other one leans on, or that only hands on names, and that says nothing of what the program does.
 const PLAIN = /^(?:types?|typing|constants?|consts?|exceptions?|errors?|utils?|version|_?compat|deprecated|legacy|testing|__\w+__)$/i
 export function isAside(path, passes = new Set()) {

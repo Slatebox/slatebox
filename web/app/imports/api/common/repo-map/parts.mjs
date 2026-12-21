@@ -89,7 +89,9 @@ export function partsOf(files, { owned = () => false, sizeOf = () => 1, useOf = 
       loose = [...loose, ...inner.loose]
     }
     // (a folder of a thousand small ones has no few to show: it stays one part beside its neighbors)
-    if (kids.length > 120 && whole.kids.length > 1) ({ kids, loose } = whole)
+    // (hundreds of packages that are most of the repository are the program: its largest say more than one closed box)
+    const program = next !== root && next.files.length >= total * 0.6 && kids.filter((k) => owned(k.dir)).length >= kids.length * 0.6
+    if (!program && kids.length > 120 && whole.kids.length > 1) ({ kids, loose } = whole)
     if (!kids.length) {
       closed.add(next)
       continue
@@ -122,7 +124,7 @@ export function partsOf(files, { owned = () => false, sizeOf = () => 1, useOf = 
     }
     // a box that holds most of an opened folder in "more" says less than the folder did
     const hidden = small.reduce((n, k) => n + k.files.length, 0)
-    if (!kept.length || (parts.length > 1 && hidden > next.files.length * 0.6)) {
+    if (!kept.length || (parts.length > 1 && !program && hidden > next.files.length * 0.6)) {
       closed.add(next)
       continue
     }

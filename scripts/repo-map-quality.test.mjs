@@ -216,3 +216,16 @@ test('a terminal interface or a client that depends on a web framework is not a 
   assert.notEqual(role['rpc-client'], 'server')
   assert.equal(role['gateway-app'], 'server')
 })
+
+test('hundreds of packages that are most of the repository are opened, a thousand add-ons are not', () => {
+  const crates = Array.from({ length: 200 }, (_, i) => `crates/c${i}`)
+  const files = [...crates.flatMap((d, i) => many(`${d}/src`, i < 8 ? 40 : 4, 'rs')), ...many('tooling/lints', 12, 'rs'), ...many('tooling/perf', 12, 'rs')]
+  const dirs = (owned) => partsOf(files, { owned, aside: isAside }).parts.filter((p) => p.kind === 'folder').map((p) => p.dir)
+  assert.ok(dirs((d) => crates.includes(d)).filter((d) => d.startsWith('crates/')).length >= 7)
+  assert.ok(dirs(() => false).includes('crates'))
+})
+
+test('an announcement or an instruction is not what a repository is', () => {
+  const says = (first) => mapOf({ 'README.md': `# Shop\n\n${first}\n\nShop is a store front for small sellers.\n`, 'src/a/x.js': "import '../b/y.js'\n", 'src/b/y.js': 'export const y = 1\n' }).about.text
+  for (const first of ['🚀 We’re launching Storefronts on Product Hunt!', "We're hiring people who like shops!", 'This project uses uv, so be sure to install it first.']) assert.match(says(first), /store front/, first)
+})
