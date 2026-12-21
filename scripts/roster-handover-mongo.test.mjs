@@ -188,3 +188,18 @@ test('a sync whose server stopped holds the next one only until its claim runs o
   assert.ok(Date.now() - start >= 600)
   assert.equal((await w.stores.connections.findOne({ _id: w.connectionId })).syncing, undefined)
 })
+
+test('300 students sign in at once while the roster syncs: nobody waits for the sync', { skip }, async (t) => {
+  const w = await world(t, { teacher: 't1' })
+  const who = { ...(await w.who('u1')), types: ['student'] }
+  const time = async (id) => { const start = performance.now(); await w.servers[0].signInRostered({ ...who, externalId: id }); return performance.now() - start }
+  const arrive = async () => (await Promise.all(Array.from({ length: 300 }, (_, i) => time(STUDENTS[i % STUDENTS.length])))).sort((a, b) => a - b)
+  await arrive() // the accounts' first sign-in, and warm connections
+  const alone = await arrive()
+  // a sync that holds the roster for the whole time
+  await w.stores.connections.updateOne({ _id: w.connectionId }, { $set: { syncing: { by: 'a long sync', until: new Date(Date.now() + 60_000) } } })
+  const during = await arrive()
+  t.diagnostic(`alone: median ${alone[150].toFixed(0)} ms, slowest ${alone.at(-1).toFixed(0)} ms; during a sync: median ${during[150].toFixed(0)} ms, slowest ${during.at(-1).toFixed(0)} ms`)
+  assert.ok(during.at(-1) < 5000, 'well under the ten seconds a sign-in may wait')
+  assert.equal((await w.stores.connections.findOne({ _id: w.connectionId })).syncing.by, 'a long sync')
+})

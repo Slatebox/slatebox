@@ -26,7 +26,7 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import AppPage from '../common/AppPage'
 import { qrSvg } from '../../api/common/qr-svg.mjs'
-import { LINK_KEY, classLine, copyTargets, itNote, linkQuestion, mayUseCode, noCodeNote, ownAccountNote, rosterStudentLine, schoolLink } from '../classes/school-signin.mjs'
+import { teachersFullNote, LINK_KEY, classLine, copyTargets, itNote, linkQuestion, mayUseCode, noCodeNote, ownAccountNote, rosterStudentLine, schoolLink } from '../classes/school-signin.mjs'
 import { secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
 const ATTEST = 'My school has authorized using Slatebox for my class.'
@@ -490,6 +490,7 @@ function RosterCard({ row, onChanged }) {
         {row.lastRun ? (row.lastRun.ok ? `Last sync ${new Date(row.lastRun.finishedAt).toLocaleString()}: ${counts?.classes ?? 0} ${(counts?.classes ?? 0) === 1 ? 'class' : 'classes'}, ${counts?.people ?? 0} ${(counts?.people ?? 0) === 1 ? 'person' : 'people'}, ${counts?.archived ?? 0} archived.` : `The last sync could not finish (${row.lastRun.error}). Nothing was archived.`) : 'Not synced yet.'}
         {row.status === 'disconnected' && row.deleteAfter ? ` Its students' data is deleted on ${new Date(row.deleteAfter).toLocaleDateString()}.` : ''}
       </Typography>
+      {row.status !== 'disconnected' && row.teachersFull?.length > 0 && <Alert severity="warning" sx={{ mt: 1 }} data-teachers-full="">{teachersFullNote(row.teachersFull)}</Alert>}
       {row.status === 'disconnected' ? <Box sx={{ mt: 1 }}>{studentsButton}</Box> : (
         <Box sx={{ display: 'flex', columnGap: 2, rowGap: 1, flexWrap: 'wrap', mt: 1, alignItems: 'center' }}>
           {row.source !== 'csv' && <Button size="small" variant="outlined" disabled={busy === 'sync'} onClick={() => act('sync', () => Meteor.callAsync('rosters.sync', { connectionId: row.connectionId }))}>{busy === 'sync' ? 'Syncing…' : 'Sync now'}</Button>}
@@ -572,6 +573,7 @@ export default function Classes() {
       )}
       {linked?.ok && <Alert severity="success" sx={{ mb: 2 }} onClose={() => setLinked(null)}>Your school is linked. Next time, sign in from your school portal.</Alert>}
       {linked?.problem && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setLinked(null)}>{linked.problem}</Alert>}
+      {data?.teamsFull && <Alert severity="warning" sx={{ mb: 2 }} data-teams-full="">{data.teamsFull}</Alert>}
       {!data && !failed && <CircularProgress size={24} />}
       {made && (
         <Alert severity="success" sx={{ mb: 2 }} onClose={() => setMade(null)}>

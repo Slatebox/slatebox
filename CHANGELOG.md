@@ -43,7 +43,15 @@ shipped early. The next release is 2.0.0, which is above both lines.
   class's team-wide sharing comes back.
 - **Teachers link their school portal once.** The first time, they sign in with their school address and say yes to the
   school by name. After that, ClassLink opens their account by itself. If the roster had their address wrong, the account
-  with the right address gets their classes, and the other account is kept with its slates.
+  with the right address gets their classes, and the other account is kept with its slates. Any confirmed address of the
+  account they already have will do, and someone who deleted their account and signed up again can link the new one.
+- **Signing in from the school portal never waits for a roster sync.** Only a teacher whose class is about to be made or
+  moved may wait a few seconds.
+- **A teacher in too many teams is told that a class waits**, and so is the school's admin, on the roster. The class comes
+  once the teacher leaves a team.
+- **A school's class is always in a team only its teacher runs.** A teacher whose classes team has other admins gets
+  another team for the school's classes.
+- **Disconnecting a roster is final.** A sync that was running or waiting brings nothing back.
 - **An emailed sign-in link works for every address on your account**, not only the first, and confirms the one it went to.
 - **Confirming your address on another device asks whether the account is yours.** Open the link in the browser you signed
   up in and nothing changes. On your phone, enter the password you chose, or use your passkey, Google, GitHub or

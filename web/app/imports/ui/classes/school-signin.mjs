@@ -105,3 +105,11 @@ export function classLine(cls) {
   if (cls.lastTerm) parts.push('Last term')
   return parts.join(' · ')
 }
+
+/** On the roster page, for the school's admin: the teachers whose classes wait because they are in the most teams one person can be in. */
+export function teachersFullNote(names) {
+  const listed = names.length > 5 ? `${names.slice(0, 5).join(', ')} and ${names.length - 5} more` : names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]
+  return names.length === 1
+    ? `${listed} is in too many teams to get their class. It comes once they leave one and this roster syncs.`
+    : `${listed} are in too many teams to get their classes. The classes come once they each leave one and this roster syncs.`
+}

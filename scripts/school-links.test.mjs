@@ -4,13 +4,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { CARDS_ONLY, createRosterService } from '../web/app/server/roster/service.mjs'
+import { CARDS_ONLY, createRosterService, TEAMS_FULL } from '../web/app/server/roster/service.mjs'
 import { createSchoolSignIn } from '../web/app/server/roster/school-signin.mjs'
 import { openState, sealState } from '../web/app/server/sso/oidc.mjs'
 import { readOneRosterZip } from '../web/app/server/roster/oneroster-csv.mjs'
 import { createProjectAccess } from '../web/app/server/projects/project-access.mjs'
 import { createProjectsCore } from '../web/app/server/projects/core.mjs'
-import { mayUseCode, NO_CODE_NOTE, noCodeNote, schoolLink } from '../web/app/imports/ui/classes/school-signin.mjs'
+import { mayUseCode, NO_CODE_NOTE, noCodeNote, schoolLink, teachersFullNote } from '../web/app/imports/ui/classes/school-signin.mjs'
 import { schoolsBand } from '../web/app/server/roster/age-band.mjs'
 import { describeEntry } from '../web/app/server/audit/events.mjs'
 import { accountWith, confirmsAddress } from '../web/app/server/common/sign-in-address.mjs'
@@ -547,4 +547,241 @@ test('a teacher made a co-teacher has that place at every step of the hand-over'
   assert.ok(seen.includes('owner') && seen.includes('editor') && seen.length > 5)
   assert.ok(seen.every((role) => role === 'owner' || role === 'editor'), seen.join(' '))
   assert.deepEqual([await w.role('t2'), await w.role('t1')], ['owner', 'editor'])
+})
+
+// ---------- who waits for a sync ----------
+
+const held = (w, ms = 60_000) => w.stores.connections.updateOne({ _id: w.connectionId }, { $set: { syncing: { by: 'another sync', until: new Date(Date.now() + ms) } } })
+
+test('while a sync runs, 300 students and a teacher with nothing waiting sign in without waiting for it', async () => {
+  const w = await district()
+  await w.link('t1')
+  await held(w)
+  const started = Date.now()
+  await Promise.all([w.sign('t1'), ...Array.from({ length: 300 }, (_, i) => w.sign(i % 2 ? 'u1' : 'u2', ['student']))])
+  assert.ok(Date.now() - started < 2000, `${Date.now() - started} ms`)
+  assert.equal((await w.stores.connections.findOne({ _id: w.connectionId })).syncing.by, 'another sync', 'and nobody took its place')
+})
+
+test('a teacher waits for a sync only while a class of theirs is waiting', async () => {
+  const w = await district()
+  await w.link('t1')
+  await w.import({ teacher: 't2' })
+  await w.link('t2')
+  await w.import({ teacher: 't1' })
+  await w.stores.classes.updateOne({ externalId: 'k-bio-3' }, { $set: { teacherUserId: (await w.row('t2')).userId, handingOver: [] } })
+  await held(w, 500)
+  const started = Date.now()
+  await w.sign('t1')
+  assert.ok(Date.now() - started >= 400)
+  assert.equal((await w.bio()).teacherUserId, (await w.row('t1')).userId)
+})
+
+// ---------- the account a row already has ----------
+
+test('a teacher the portal has an account for links with any confirmed address of it: none in the roster, a changed one, a removed one', async () => {
+  const cases = { none: [{ emails: false }, null], changed: [{}, { address: { t1: 'new@mvsd.example' } }], removed: [{}, { emails: false }] }
+  for (const [name, [first, next]] of Object.entries(cases)) {
+    const w = await district(first)
+    const { userId } = await w.row('t1')
+    if (next) await w.import(next)
+    await w.stores.users.updateOne({ _id: userId }, { $set: { emails: [{ address: 'jordan@home.example', verified: false }] } })
+    await assert.rejects(w.sign('t1'), { code: 'link_account' }, name)
+    await assert.rejects(w.service.linkAccount(as(userId), await w.who('t1')), { code: 'confirm_address' }, name)
+    await w.confirm('t1')
+    assert.equal((await w.service.linkAccount(as(userId), await w.who('t1'))).userId, userId, name)
+    assert.equal((await w.sign('t1')).userId, userId, name)
+    // someone else's confirmed address still links nothing to a row that has an account
+    await w.stores.users.insertOne({ _id: 'someone', profile: {}, emails: [{ address: 'someone@home.example', verified: true }] })
+    await w.stores.identities.updateOne({ externalId: 't1' }, { $unset: { linkedAt: '' } })
+    await assert.rejects(w.service.linkAccount(as('someone'), await w.who('t1')), { code: 'wrong_account' }, name)
+  }
+})
+
+test('two accounts link one row at the same moment: the first has it, the second is told', async () => {
+  const w = await district()
+  const made = (await w.row('t1')).userId
+  await w.stores.users.updateOne({ _id: made }, { $set: { emails: [{ address: 'old@mvsd.example', verified: true }] } })
+  await w.stores.users.insertOne({ _id: 'other', profile: {}, emails: [{ address: 't1@mvsd.example', verified: true }] })
+  const count = w.stores.classes.countDocuments
+  // the other account is past every check when the first one links
+  w.stores.classes.countDocuments = async (...args) => {
+    w.stores.classes.countDocuments = count
+    await w.service.linkAccount(as(made), await w.who('t1'))
+    return count(...args)
+  }
+  await assert.rejects(w.service.linkAccount(as('other'), await w.who('t1')), { code: 'linked' })
+  assert.equal((await w.row('t1')).userId, made)
+  assert.equal((await w.bio()).teacherUserId, made)
+  assert.equal((await w.row('t1')).takenFrom, undefined)
+})
+
+test('someone who deleted their account and signed up again links, and has their class again', async () => {
+  const w = await district()
+  await w.link('t1')
+  const before = (await w.row('t1')).userId
+  const { projectId } = await w.bio()
+  await w.stores.projects.deleteMany({ rootId: projectId })
+  await w.stores.users.deleteOne({ _id: before })
+  await w.import({})
+  assert.equal((await w.bio()).teacherUserId, before, 'a sync gives a deleted account no class')
+  await assert.rejects(w.sign('t1'), { code: 'link_account' })
+  await w.stores.users.insertOne({ _id: 'again', profile: { firstName: 'Jordan' }, emails: [{ address: 't1@mvsd.example', verified: false }] })
+  await assert.rejects(w.service.linkAccount(as('again'), await w.who('t1')), { code: 'confirm_address' })
+  await w.stores.users.updateOne({ _id: 'again' }, { $set: { 'emails.0.verified': true } })
+  await w.service.linkAccount(as('again'), await w.who('t1'))
+  const bio = await w.bio()
+  assert.equal(bio.teacherUserId, 'again')
+  assert.equal((await w.stores.projects.findOne({ _id: bio.projectId })).ownerId, 'again')
+  assert.equal(await w.role('u1'), 'viewer')
+  assert.equal((await w.sign('t1')).userId, 'again')
+})
+
+test('a class whose project its teacher deleted stays without one', async () => {
+  const w = await district()
+  await w.link('t1')
+  await w.stores.projects.deleteMany({ rootId: (await w.bio()).projectId })
+  await w.import({ grades: { u1: '09', u2: '10', u3: '11' } })
+  assert.equal((await w.stores.projects.all()).length, 0)
+})
+
+// ---------- disconnecting ----------
+
+test('disconnecting waits for a sync, and a sync that waited brings nothing back', async () => {
+  const w = await district()
+  await held(w, 700)
+  const started = Date.now()
+  await w.service.disconnect(admin, w.connectionId)
+  assert.ok(Date.now() - started >= 500)
+  assert.equal((await w.stores.connections.findOne({ _id: w.connectionId })).syncing, undefined)
+  const w2 = await district()
+  await held(w2, 700)
+  // the sync has read its file and waits; the roster is disconnected before it is let in
+  const sync = w2.import({ grades: { u1: '09', u2: '10', u3: '11' } })
+  await new Promise((resolve) => { setTimeout(resolve, 100) })
+  await w2.stores.connections.updateOne({ _id: w2.connectionId }, { $set: { status: 'disconnected' } })
+  await assert.rejects(sync, { code: 'disconnected' })
+  assert.equal((await w2.stores.connections.findOne({ _id: w2.connectionId })).status, 'disconnected')
+  assert.equal(await w2.row('u3'), null)
+  assert.ok((await w2.stores.runs.all()).every((run) => run.ok !== null))
+})
+
+test('Disconnect takes the same claim a sync does', async () => {
+  const w = await district()
+  let seen = null
+  const { find } = w.stores.identities
+  w.stores.identities.find = (...args) => { seen ||= w.stores.connections.all()[0].syncing; return find(...args) }
+  await w.service.disconnect(admin, w.connectionId)
+  assert.ok(seen?.by)
+})
+
+// ---------- the classes team ----------
+
+test('a crash after a teacher\'s team is made is repaired by the next sync, at every step', async () => {
+  for (const step of ['organizations.insertOne', 'users.updateOne', 'permissions.insertOne', 'classes.updateOne']) {
+    const w = await district({ emails: false })
+    await w.import({ emails: false, teacher: 't2' })
+    const [store, call] = step.split('.')
+    const real = w.stores[store][call]
+    let stopped = false
+    w.stores[store][call] = async (...args) => {
+      const join = store !== 'users' || args[1].$set?.teams || args[1].$push?.teams
+      const out = await real(...args)
+      if (join && !stopped) { stopped = true; throw new Error('the server stopped') }
+      return out
+    }
+    await w.sign('t2').catch(() => {})
+    w.stores[store][call] = real
+    assert.ok(stopped, step)
+    await w.import({ emails: false, teacher: 't2' })
+    const bio = await w.bio()
+    const teacher = await w.stores.users.findOne({ _id: (await w.row('t2')).userId })
+    assert.equal(bio.teacherUserId, teacher._id, step)
+    assert.ok(teacher.teams.some((team) => team.orgId === bio.orgId && team.owner), step)
+    assert.equal(await w.stores.permissions.countDocuments({ userId: teacher._id, orgId: bio.orgId }), 1, step)
+    assert.equal(await w.role('u1'), 'viewer', step)
+  }
+})
+
+test('a first sync that stops while it makes a class is finished by the next one, in one project', async () => {
+  for (const [store, call] of [['projects', 'insertOne'], ['projectAccess', 'updateOne'], ['organizations', 'insertOne']]) {
+    const w = await district({ grades: { u1: '09' }, teacher: 't1' })
+    for (const name of ['classes', 'projects', 'projectAccess', 'organizations', 'permissions']) w.stores[name].rows.clear()
+    await w.stores.users.updateMany({}, { $set: { teams: [], orgId: null } })
+    const real = w.stores[store][call]
+    w.stores[store][call] = async (...args) => { await real(...args); throw new Error('the server stopped') }
+    await assert.rejects(w.import({}))
+    w.stores[store][call] = real
+    await w.import({})
+    assert.equal(w.stores.projects.all().length, 1, store)
+    assert.equal((await w.bio()).seating, undefined)
+    assert.equal(await w.role('u1'), 'viewer', store)
+    assert.equal(await w.role('u2'), 'viewer', store)
+  }
+})
+
+test('a teacher who has a class but is not in its team is put back; a team someone else owns is left alone', async () => {
+  const w = await district()
+  await w.link('t1')
+  const { userId } = await w.row('t1')
+  const { orgId } = await w.bio()
+  await w.stores.users.updateOne({ _id: userId }, { $set: { teams: [], orgId: null, isOrgOwner: false } })
+  await w.import({})
+  assert.ok((await w.stores.users.findOne({ _id: userId })).teams.some((team) => team.orgId === orgId && team.owner))
+  await w.stores.users.updateOne({ _id: userId }, { $set: { teams: [], orgId: null, isOrgOwner: false } })
+  await w.stores.users.insertOne({ _id: 'boss', teams: [{ orgId, owner: true }], emails: [] })
+  await w.import({})
+  assert.equal((await w.stores.users.findOne({ _id: userId })).teams.length, 0)
+})
+
+test('a school\'s class never goes into a classes team that has another admin', async () => {
+  for (const other of ['owner', 'admin']) {
+    const w = await district()
+    await w.link('t1')
+    await w.stores.users.insertOne({ _id: 'robin', profile: { firstName: 'Robin' }, emails: [{ address: 't3@mvsd.example', verified: true }], orgId: 'shared', isOrgOwner: other === 'admin', teams: [{ orgId: 'shared', owner: other === 'admin' }] })
+    await w.stores.organizations.insertOne({ _id: 'shared', classroom: { teacherId: 'robin' } })
+    await w.stores.users.insertOne({ _id: 'guest', emails: [], orgId: 'shared', isOrgOwner: other === 'owner', teams: [{ orgId: 'shared', owner: other === 'owner' }] })
+    if (other === 'admin') await w.stores.permissions.insertOne({ _id: 'p-guest', userId: 'guest', orgId: 'shared', claimId: 'admin-claim' })
+    await w.import({ teacher: 't3' })
+    await w.service.linkAccount(as('robin'), await w.who('t3'))
+    const bio = await w.bio()
+    assert.equal(bio.teacherUserId, 'robin', other)
+    assert.notEqual(bio.orgId, 'shared', other)
+    assert.equal((await w.stores.organizations.findOne({ _id: bio.orgId })).classroom.teacherId, 'robin')
+    assert.equal(await w.access.roleFor(await w.stores.users.findOne({ _id: 'guest' }), bio.projectId), null)
+  }
+})
+
+// ---------- too many teams ----------
+
+test('a teacher in too many teams signs in, is told, and so is the school\'s admin; the class comes once they leave one', async () => {
+  for (const co of [false, true]) {
+    const w = await district()
+    await w.link('t1')
+    const full = Array.from({ length: 25 }, (_, i) => ({ orgId: `team${i}`, owner: false }))
+    await w.stores.users.insertOne({ _id: 'robin', profile: { firstName: 'Robin' }, emails: [{ address: 't3@mvsd.example', verified: true }], orgId: 'team0', teams: full })
+    const roster = co ? { co: ['t3'] } : { teacher: 't3' }
+    await w.import(roster)
+    assert.equal((await w.service.linkAccount(as('robin'), await w.who('t3'))).userId, 'robin')
+    if (co) await w.import({ ...roster, grades: { u1: '09' } })
+    if (co) await w.stores.identities.updateOne({ externalId: 't3' }, { $set: { teamsFull: true } })
+    assert.equal((await w.sign('t3')).userId, 'robin')
+    assert.equal((await w.service.listClasses(as('robin'))).teamsFull, TEAMS_FULL)
+    assert.deepEqual((await w.service.status(admin)).connections[0].teachersFull, ['Robin Lee'])
+    assert.notEqual((await w.bio()).teacherUserId, 'robin')
+    await w.stores.users.updateOne({ _id: 'robin' }, { $set: { teams: full.slice(1), orgId: 'team1' } })
+    await w.sign('t3')
+    assert.equal(await w.role('t3'), co ? 'editor' : 'owner')
+    assert.equal((await w.service.listClasses(as('robin'))).teamsFull, undefined)
+    assert.equal((await w.service.status(admin)).connections[0].teachersFull, undefined)
+  }
+})
+
+test('the notes about too many teams, on the Classes page and the roster', () => {
+  const page = app('imports/ui/pages/Classes.jsx')
+  assert.match(page, /data\?\.teamsFull && <Alert/)
+  assert.match(page, /teachersFullNote\(row\.teachersFull\)/)
+  assert.match(teachersFullNote(['Robin Lee']), /^Robin Lee is in too many teams to get their class\./)
+  assert.match(teachersFullNote(['A', 'B', 'C']), /^A, B and C are in/)
+  assert.match(teachersFullNote(['1', '2', '3', '4', '5', '6', '7']), /^1, 2, 3, 4, 5 and 2 more are in/)
 })

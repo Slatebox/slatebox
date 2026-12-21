@@ -32,7 +32,7 @@ import { CLASS_ACCOUNT_FIELDS, CONFIRM_ADDRESS, OWN_ACCOUNT_CARD, OWN_ACCOUNT_SI
 import { classLink, cardLink, hashOf, newClassCode, newSecret, normalizeCode, sameHash, showCode, validSecret } from './class-codes.mjs'
 import { classBand, schoolKey, schoolsBand, treatedAsUnder13 } from './age-band.mjs'
 import { peopleFromText, cleanPeople } from './photo.mjs'
-import { MAX_TEAMS, TEAM_LIMIT_MESSAGE, activeMemberships, joinUpdate, membershipDisabledUpdate, membershipsOf } from '../teams/memberships.mjs'
+import { MAX_TEAMS, TEAM_LIMIT_MESSAGE, activeMemberships, joinUpdate, membershipDisabledUpdate, membershipsOf, ownerSelector } from '../teams/memberships.mjs'
 import { educationActive } from '../../imports/api/education/entitlement.mjs'
 import { isStudentAccount } from '../../imports/api/common/classroom.mjs'
 
@@ -70,6 +70,8 @@ const COPY_FORWARD_MAX = 500
 const SYNC_CLAIM_MS = 60_000
 const SYNC_WAIT_MS = 90_000
 const SIGN_IN_WAIT_MS = 10_000
+/** What a teacher in the most teams one person can be in reads on the Classes page. */
+export const TEAMS_FULL = `Your school has a class for you, but you are in ${MAX_TEAMS} teams, the most one person can be in. Leave one, then sign in from your school portal again. The class also comes with your school's next sync.`
 const isId = (value) => typeof value === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(value)
 
 export function createRosterService({ stores, io }) {
@@ -93,6 +95,8 @@ export function createRosterService({ stores, io }) {
     return user
   }
 
+  /** Whether the classes are the ones a teacher typed or uploaded themselves: no roster gives them to anyone else. */
+  const ownRoster = (connection) => connection.source === 'manual' || connection.scope === 'teacher'
   /** Whether the person oversees this connection: its owner (who connected it) or a roster admin of it. */
   const oversees = (connection, userId) => Boolean(connection) && (connection.ownerUserId === userId || (connection.adminUserIds || []).includes(userId))
 
@@ -133,13 +137,43 @@ export function createRosterService({ stores, io }) {
 
   // ---------- teams and accounts ----------
 
+  /** Whether someone other than the teacher owns or administers the team. */
+  async function hasOtherAdmin(orgId, teacherId) {
+    if (await users.findOne({ $and: [ownerSelector(orgId), { _id: { $ne: teacherId } }] }, { projection: { _id: 1 } })) return true
+    return Boolean(permissions && await permissions.findOne({ orgId, claimId: io.adminClaim, userId: { $ne: teacherId } }))
+  }
+
+  /** Makes the teacher the owner and admin of their classes team, where they are not yet. */
+  async function ownTeam(userId, orgId) {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const user = await users.findOne({ _id: userId }, { projection: { orgId: 1, isOrgOwner: 1, teams: 1 } })
+      if (!user) refuse(404, 'not_found', 'There is no such teacher.')
+      const update = joinUpdate(user, { orgId, owner: true, via: 'roster', now: now() })
+      if (!update) break
+      if (activeMemberships(user).length >= MAX_TEAMS) refuse(409, 'team_limit', TEAM_LIMIT_MESSAGE)
+      if ((await users.updateOne(update.selector, update.modifier)).matchedCount) break
+    }
+    if (permissions && !(await permissions.findOne({ userId, orgId, claimId: io.adminClaim }))) await permissions.insertOne({ _id: io.newId(), userId, orgId, claimId: io.adminClaim })
+  }
+
   /**
-   * The teacher's team for classes: the team they own marked classroom.teacherId, made on first use.
-   * One per teacher; their classes are projects in it.
+   * The teacher's team for classes: a team they own marked classroom.teacherId, made on first use. Their classes are
+   * projects in it. alone: only a team nobody else administers, for a class a school's roster gives them: another one is
+   * made when theirs has other admins. A team whose making stopped half way is finished here.
    */
-  async function teacherTeam(userId, { name, connectionId = null, schoolIds = [] } = {}) {
-    const found = await organizations.findOne({ 'classroom.teacherId': userId })
+  async function teacherTeam(userId, { name, connectionId = null, schoolIds = [], alone = false } = {}) {
+    const user = await users.findOne({ _id: userId }, { projection: { orgId: 1, isOrgOwner: 1, teams: 1, profile: 1 } })
+    if (!user) refuse(404, 'not_found', 'There is no such teacher.')
+    let found = null
+    for (const team of await organizations.find({ 'classroom.teacherId': userId }).toArray()) {
+      const mine = membershipsOf(user).find((m) => m.orgId === team._id)
+      const shared = await hasOtherAdmin(team._id, userId)
+      if (alone ? shared || (mine && !mine.owner) : !mine && shared) continue
+      found = team
+      break
+    }
     if (found) {
+      await ownTeam(userId, found._id)
       const set = {}
       if (connectionId && !found.classroom?.districtConnectionId) set['classroom.districtConnectionId'] = connectionId
       const more = schoolIds.filter((id) => !(found.classroom?.schoolIds || []).includes(id))
@@ -147,8 +181,6 @@ export function createRosterService({ stores, io }) {
       if (Object.keys(set).length) await organizations.updateOne({ _id: found._id }, { $set: set })
       return found._id
     }
-    let user = await users.findOne({ _id: userId }, { projection: { orgId: 1, isOrgOwner: 1, teams: 1, profile: 1 } })
-    if (!user) refuse(404, 'not_found', 'There is no such teacher.')
     if (activeMemberships(user).length >= MAX_TEAMS) refuse(409, 'team_limit', TEAM_LIMIT_MESSAGE)
     const orgId = io.newId()
     const teacherName = [user.profile?.firstName, user.profile?.lastName].filter(Boolean).join(' ').trim()
@@ -160,16 +192,16 @@ export function createRosterService({ stores, io }) {
       isEducationInstitution: true,
       classroom: { teacherId: userId, districtConnectionId: connectionId, schoolIds, mode: 'strict' },
     })
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      const update = joinUpdate(user, { orgId, owner: true, via: 'roster', now: now() })
-      if (!update) break
-      if ((await users.updateOne(update.selector, update.modifier)).matchedCount) break
-      user = await users.findOne({ _id: userId }, { projection: { orgId: 1, isOrgOwner: 1, teams: 1, profile: 1 } })
-    }
-    if (permissions) await permissions.insertOne({ _id: io.newId(), userId, orgId, claimId: io.adminClaim })
+    await ownTeam(userId, orgId)
     await record({ action: 'team.created', orgId, actor: { kind: 'system' }, target: { type: 'team', id: orgId, name: 'Classes' }, details: { source: 'roster' } })
     return orgId
   }
+
+  /** What a teacher's team for this connection's classes is asked for with: a school's classes go to a team nobody else administers. */
+  const teamFor = (connection, row) => ({ connectionId: connection._id, schoolIds: row.schoolId ? [row.schoolId] : [], alone: !ownRoster(connection) })
+
+  /** A teacher in the most teams one person can be in gets no class until they leave one: written on their roster row, for them and the school's admin to see. */
+  const markTeamsFull = (connection, externalId) => identities.updateOne({ connectionId: connection._id, externalId }, { $set: { teamsFull: true } })
 
   /** Adds the account to the teacher's team with a narrow role (student or coteacher); turns a turned-off membership on again. */
   async function joinTeam(userId, orgId, role) {
@@ -192,6 +224,8 @@ export function createRosterService({ stores, io }) {
     }
     return false
   }
+
+  const teamsAreFull = async (userId) => activeMemberships(await users.findOne({ _id: userId }, { projection: { orgId: 1, isOrgOwner: 1, teams: 1 } })).length >= MAX_TEAMS
 
   /** Turns the account's membership of the teacher's team off (it keeps its place for a restore). rosterOnly: only one the roster gave. */
   async function leaveTeam(userId, orgId, { rosterOnly = false } = {}) {
@@ -268,7 +302,7 @@ export function createRosterService({ stores, io }) {
   /**
    * Runs fn while nothing else writes this connection's classes: a sync, a sign-in that moves classes, a link. The one
    * after waits (up to waitMs), then reads what the first left. A server that stopped in the middle is waited for only
-   * until its claim runs out; a long sync renews its claim. → fn's answer; refuses with 409 syncing when the wait ends.
+   * until its claim runs out; a long sync renews its claim. fn gets the connection as it is now. → fn's answer; refuses with 409 syncing when the wait ends.
    */
   async function oneAtATime(connection, fn, { waitMs = SYNC_WAIT_MS } = {}) {
     const mine = io.newId()
@@ -282,7 +316,7 @@ export function createRosterService({ stores, io }) {
     const renew = setInterval(() => { connections.updateOne({ _id: connection._id, 'syncing.by': mine }, { $set: { syncing: claim() } }).catch(() => {}) }, SYNC_CLAIM_MS / 3)
     renew.unref?.()
     try {
-      return await fn()
+      return await fn((await connections.findOne({ _id: connection._id })) || connection)
     } finally {
       clearInterval(renew)
       await connections.updateOne({ _id: connection._id, 'syncing.by': mine }, { $unset: { syncing: '' } }).catch(() => {}) // it runs out by itself
@@ -338,16 +372,21 @@ export function createRosterService({ stores, io }) {
 
   /** Makes (or finds) the class project in the primary teacher's team. Waits when the teacher has no account yet. */
   async function materializeClass(connection, row) {
-    if (row.projectId) return row.projectId
+    if (await hasProject(row)) return row.projectId
     const teacher = (await userIdsOf(connection, [row.primaryTeacherId])).get(row.primaryTeacherId)
     let teacherId = teacher?.userId || null
-    if (!teacherId && teacher) teacherId = await accountOf(connection, teacher)
+    // an account that was deleted: the class waits for its person to link another
+    if (teacherId && !(await users.findOne({ _id: teacherId }, { projection: { _id: 1 } }))) teacherId = null
+    else if (!teacherId && teacher) teacherId = await accountOf(connection, teacher)
     if (!teacherId) {
       await classes.updateOne({ _id: row._id }, { $set: { waiting: 'teacher' } })
       return null
     }
-    const orgId = await teacherTeam(teacherId, { connectionId: connection._id, schoolIds: row.schoolId ? [row.schoolId] : [] })
-    const projectId = io.newId()
+    const orgId = await teacherTeam(teacherId, teamFor(connection, row))
+    // the class names its project first, and is marked until its people are seated (openClass): one that stops half way
+    // is finished by the next sync, in the same project
+    const projectId = row.projectId || io.newId()
+    await classes.updateOne({ _id: row._id }, { $set: { projectId, orgId, teacherUserId: teacherId, seating: true }, $unset: { waiting: '' } })
     await projects.insertOne({
       _id: projectId, ownerId: teacherId, orgId, rootId: projectId, parentId: null, depth: 0,
       name: row.name, description: '', color: null, created: at(), lastSaved: at(), sharingRevision: 0, recipesPaused: false,
@@ -355,9 +394,38 @@ export function createRosterService({ stores, io }) {
       ...(row.term && { term: row.term }),
       ...(row.course && { course: row.course }),
     })
-    await classes.updateOne({ _id: row._id }, { $set: { projectId, orgId, teacherUserId: teacherId }, $unset: { waiting: '' } })
     await record({ action: 'class.created', orgId, actor: { kind: 'system' }, target: { type: 'project', id: projectId, name: row.name }, details: { source: connection.source } })
     return projectId
+  }
+  const hasProject = async (row) => Boolean(row.projectId && await projects.findOne({ _id: row.projectId }, { projection: { _id: 1 } }))
+
+  /** Makes a class and seats its people; it waits when its teacher has no account yet, or is in too many teams. → whether it is open */
+  async function openClass(connection, row) {
+    try {
+      if (!(await materializeClass(connection, row))) return false
+    } catch (error) {
+      if (error?.code !== 'team_limit') throw error
+      await markTeamsFull(connection, row.primaryTeacherId)
+      return false
+    }
+    const made = await classes.findOne({ _id: row._id })
+    await seatPeople(connection, made, { students: { add: made.studentIds || [], remove: [] }, coteachers: { add: made.coTeacherIds || [], remove: [] } })
+    await classes.updateOne({ _id: row._id }, { $unset: { seating: '' } })
+    return true
+  }
+
+  /**
+   * This term's classes that are not open yet, stopped half way, or whose project went with their teacher's deleted
+   * account. A class whose project its teacher deleted stays without one. teacher: only that person's.
+   */
+  async function unopened(connection, { teacher = null } = {}) {
+    // (never last term's: a class the rollover closed before its teacher came stays unopened)
+    const rows = await classes.find({ connectionId: connection._id, archivedAt: null, readOnly: { $ne: true }, ...(teacher && { primaryTeacherId: teacher }) }).toArray()
+    const ids = rows.map((row) => row.projectId).filter(Boolean)
+    const made = new Set((ids.length ? await projects.find({ _id: { $in: ids } }, { projection: { _id: 1 } }).toArray() : []).map((project) => project._id))
+    const lost = rows.filter((row) => row.projectId && row.seating !== true && !made.has(row.projectId))
+    const there = new Set((lost.length ? await users.find({ _id: { $in: lost.map((row) => row.teacherUserId) } }, { projection: { _id: 1 } }).toArray() : []).map((user) => user._id))
+    return rows.filter((row) => !row.projectId || row.seating === true || (lost.includes(row) && !there.has(row.teacherUserId)))
   }
 
   /** Whether another open class of the team has the person: a student, a co-teacher, or the teacher it will go to (handOverClasses). */
@@ -402,7 +470,10 @@ export function createRosterService({ stores, io }) {
       if (!identity || identity.archivedAt) continue
       const userId = await accountOf(connection, identity)
       if (!userId || userId === row.teacherUserId) continue
-      if (!(await joinTeam(userId, row.orgId, 'coteacher'))) continue
+      if (!(await joinTeam(userId, row.orgId, 'coteacher'))) {
+        if (await teamsAreFull(userId)) await markTeamsFull(connection, externalId)
+        continue
+      }
       await grant(row.projectId, userId, 'editor')
     }
   }
@@ -484,7 +555,7 @@ export function createRosterService({ stores, io }) {
     const project = io.handOverProject && row.projectId ? await projects.findOne({ _id: row.projectId }) : null
     if (!project) return false
     const people = await userIdsOf(connection, [row.primaryTeacherId, ...(row.studentIds || []), ...(row.coTeacherIds || [])])
-    const orgId = await teacherTeam(teacherId, { connectionId: connection._id, schoolIds: row.schoolId ? [row.schoolId] : [] })
+    const orgId = await teacherTeam(teacherId, teamFor(connection, row))
     const left = [...new Set([row.orgId, project.orgId, ...(row.handingOver || [])])].filter((id) => id && id !== orgId)
     await classes.updateOne({ _id: row._id }, { $set: { handingOver: left } })
     // a teacher who stays as a co-teacher has that place before the project leaves them, so they never lose the class
@@ -531,7 +602,33 @@ export function createRosterService({ stores, io }) {
       await leaveTeam(from, row.orgId, { rosterOnly: true })
       if (row.coTeacherIds?.includes(externalId)) await seatPeople(connection, row, { coteachers: { add: [externalId], remove: [] } })
     }
+    for (const row of await classes.find({ connectionId: connection._id, studentIds: externalId, archivedAt: null, projectId: { $ne: null } }).toArray()) {
+      await ungrant(row.projectId, from)
+      await seatPeople(connection, row, { students: { add: [externalId], remove: [] } })
+    }
     await identities.updateOne({ _id: identity._id }, { $unset: { takenFrom: '' } })
+  }
+
+  /** The teachers who have a class but are not in the classes team it is in, which nobody else owns: 'userId orgId'. */
+  async function missingOwners(rows) {
+    const pairs = new Map(rows.filter((row) => row.teacherUserId && row.orgId).map((row) => [`${row.teacherUserId} ${row.orgId}`, row]))
+    const people = new Map((pairs.size ? await users.find({ _id: { $in: [...pairs.values()].map((row) => row.teacherUserId) } }, { projection: { orgId: 1, isOrgOwner: 1, teams: 1 } }).toArray() : []).map((user) => [user._id, user]))
+    const out = new Set()
+    for (const [key, { teacherUserId, orgId }] of pairs) {
+      const user = people.get(teacherUserId)
+      if (!user || membershipsOf(user).some((m) => m.orgId === orgId)) continue
+      if (await organizations.findOne({ _id: orgId, 'classroom.teacherId': teacherUserId }) && !(await hasOtherAdmin(orgId, teacherUserId))) out.add(key)
+    }
+    return out
+  }
+
+  /** Whether something of this person's waits: a class to make or to move to them, or a place in one. */
+  async function classesWait(connection, identity) {
+    if (identity.takenFrom || identity.teamsFull) return true
+    if (identity.role === 'student') return false
+    const rows = await classes.find({ connectionId: connection._id, primaryTeacherId: identity.externalId, archivedAt: null, readOnly: { $ne: true } }).toArray()
+    if (rows.some((row) => row.teacherUserId !== identity.userId || row.handingOver)) return true
+    return (await unopened(connection, { teacher: identity.externalId })).length > 0
   }
 
   /**
@@ -542,30 +639,42 @@ export function createRosterService({ stores, io }) {
    */
   async function handOverClasses(connection, { teacher = null } = {}) {
     // a class a teacher typed or uploaded is theirs: no roster gives it to anyone else
-    if (connection.source === 'manual' || connection.scope === 'teacher') return
+    if (ownRoster(connection)) return
+    // a teacher who was in too many teams: their places as a co-teacher are tried again here, their own classes below
+    for (const identity of await identities.find({ connectionId: connection._id, teamsFull: true, ...(teacher && { externalId: teacher }) }).toArray()) {
+      if (!identity.userId || (await teamsAreFull(identity.userId))) continue
+      await identities.updateOne({ _id: identity._id }, { $unset: { teamsFull: '' } })
+      for (const row of await classes.find({ connectionId: connection._id, coTeacherIds: identity.externalId, archivedAt: null, projectId: { $ne: null } }).toArray()) await seatPeople(connection, row, { coteachers: { add: [identity.externalId], remove: [] } })
+    }
     for (const identity of await identities.find({ connectionId: connection._id, takenFrom: { $exists: true }, ...(teacher && { externalId: teacher }) }).toArray()) {
       try {
         await finishTakeOver(connection, identity)
       } catch (error) {
+        if (error?.code === 'team_limit') await markTeamsFull(connection, identity.externalId)
         io.log?.(`could not finish moving the classes of roster row ${identity._id}: ${error?.message || error}`)
       }
     }
     const rows = await classes.find({ connectionId: connection._id, projectId: { $ne: null }, ...(teacher && { primaryTeacherId: teacher }) }).toArray()
     const holders = await userIdsOf(connection, [...new Set(rows.map((row) => row.primaryTeacherId))])
     const owners = new Map((rows.length ? await projects.find({ _id: { $in: rows.map((row) => row.projectId) } }).toArray() : []).map((project) => [project._id, project.ownerId]))
+    const missing = await missingOwners(rows)
     for (const row of rows) {
       try {
         const named = holders.get(row.primaryTeacherId)
         const open = !row.archivedAt && row.readOnly !== true
         const teacherId = open && named?.userId !== row.teacherUserId && (await readyToTeach(named)) ? named.userId : row.teacherUserId
         if (teacherId === row.teacherUserId && !row.handingOver) {
-          if (!owners.has(row.projectId) || owners.get(row.projectId) === teacherId) continue
+          if (!owners.has(row.projectId) || owners.get(row.projectId) === teacherId) {
+            if (owners.has(row.projectId) && missing.has(`${teacherId} ${row.orgId}`)) await ownTeam(teacherId, row.orgId)
+            continue
+          }
           // a team that turned its teacher's account off gave their projects to someone else: those stay
           const user = await portalAccount(teacherId)
           if (!user || user.isDisabled === true) continue
         }
         await giveClass(connection, row, teacherId)
       } catch (error) {
+        if (error?.code === 'team_limit') await markTeamsFull(connection, row.primaryTeacherId)
         io.log?.(`could not give class ${row._id} to its teacher: ${error?.message || error}`)
       }
     }
@@ -581,10 +690,7 @@ export function createRosterService({ stores, io }) {
         projectId: null, orgId: null, groupWork: false, createdAt: runAt, archivedAt: null,
       }
       await classes.insertOne(row)
-      if (await materializeClass(connection, row)) {
-        const made = await classes.findOne({ _id: row._id })
-        await seatPeople(connection, made, { students: { add: cls.studentIds, remove: [] }, coteachers: { add: cls.coTeacherIds, remove: [] } })
-      }
+      await openClass(connection, row)
     }
     for (const planned of plan.classes.update) {
       let change = planned
@@ -603,10 +709,7 @@ export function createRosterService({ stores, io }) {
       if (!row.projectId) {
         // a closed class never opened (its teacher had not signed in before the term ended) stays unopened: no project, nobody seated
         if (closed) continue
-        if (await materializeClass(connection, row)) {
-          row = await classes.findOne({ _id: row._id })
-          await seatPeople(connection, row, { students: { add: row.studentIds, remove: [] }, coteachers: { add: row.coTeacherIds, remove: [] } })
-        }
+        await openClass(connection, row)
         continue
       }
       // a co-teacher the roster makes the teacher keeps their place until the class is theirs (handOverClasses); it goes
@@ -649,14 +752,19 @@ export function createRosterService({ stores, io }) {
     if (error) {
       const code = error instanceof RosterError ? error.code : 'roster_failed'
       await runs.updateOne({ _id: runId }, { $set: { ok: false, finishedAt: at(), error: code } })
-      await connections.updateOne({ _id: connection._id }, { $set: { lastRunAt: runAt, lastError: code, ...(code === 'clever_disconnected' && { status: 'lost' }) } })
+      await connections.updateOne({ _id: connection._id }, { $set: { lastRunAt: runAt, lastError: code } })
+      if (code === 'clever_disconnected') await connections.updateOne({ _id: connection._id, status: { $ne: 'disconnected' } }, { $set: { status: 'lost' } })
       await record({ action: 'roster.synced', actor, target: { type: 'connection', id: connection._id, name: connection.name || SOURCE_LABELS[connection.source] }, details: { source: connection.source, outcome: code } })
       return { runId, ok: false, error: code, changes: 0 }
     }
     try {
-      return await oneAtATime(connection, () => apply(connection, read, { runId, runAt, actor }))
+      return await oneAtATime(connection, (current) => {
+        // disconnected while this run read the source or waited: nothing comes back
+        if (current.status === 'disconnected') refuse(409, 'disconnected', 'This school connection is disconnected.')
+        return apply(current, read, { runId, runAt, actor })
+      })
     } catch (e) {
-      if (e?.code === 'syncing') await runs.updateOne({ _id: runId }, { $set: { ok: false, finishedAt: at(), error: e.code } })
+      if (['syncing', 'disconnected'].includes(e?.code)) await runs.updateOne({ _id: runId }, { $set: { ok: false, finishedAt: at(), error: e.code } })
       throw e
     }
   }
@@ -674,6 +782,7 @@ export function createRosterService({ stores, io }) {
     try {
       await applyPeople(connection, plan, mapped, runAt)
       await applyClasses(connection, plan, runAt)
+      for (const row of await unopened(connection)) await openClass(connection, row)
       await handOverClasses(connection)
     } finally {
       // a school set to under 13 while this ran is under 13 still, and even when a step above failed: a class code never
@@ -814,7 +923,8 @@ export function createRosterService({ stores, io }) {
     const out = []
     for (const row of rows) {
       const last = (await runs.find({ connectionId: row._id }).toArray()).sort((a, b) => new Date(b.startedAt) - new Date(a.startedAt))[0]
-      out.push(connectionView(row, last))
+      const full = await identities.find({ connectionId: row._id, teamsFull: true }).toArray()
+      out.push({ ...connectionView(row, last), ...(full.length && { teachersFull: full.map((p) => [p.first, p.last].filter(Boolean).join(' ')) }) })
     }
     return { connections: out }
   }
@@ -828,7 +938,9 @@ export function createRosterService({ stores, io }) {
     return disconnectConnection(connection, { kind: 'person', userId: principal.userId })
   }
 
-  async function disconnectConnection(connection, actor) {
+  const disconnectConnection = (connection, actor) => oneAtATime(connection, (current) => endConnection(current, actor))
+
+  async function endConnection(connection, actor) {
     if (connection.status === 'disconnected') return connectionView(connection, null)
     const when = at()
     await connections.updateOne({ _id: connection._id }, { $set: { status: 'disconnected', disconnectedAt: when }, $unset: { secret: '' } })
@@ -1072,7 +1184,8 @@ export function createRosterService({ stores, io }) {
     for (const row of [...teaching, ...coteaching]) out.push({ ...(await classView(row._id, user._id)), role: row.teacherUserId === user._id ? 'teacher' : 'coteacher' })
     for (const row of learning) out.push({ classId: row._id, projectId: row.projectId, name: row.name, sourceLabel: SOURCE_LABELS[row.source], role: 'student', lastTerm: row.readOnly === true })
     const seen = new Set()
-    return { classes: out.filter((c) => (seen.has(c.classId) ? false : seen.add(c.classId))), student: user.classroom?.student === true }
+    const teamsFull = mine.some((id) => id.teamsFull) && activeMemberships(user).length >= MAX_TEAMS
+    return { classes: out.filter((c) => (seen.has(c.classId) ? false : seen.add(c.classId))), student: user.classroom?.student === true, ...(teamsFull && { teamsFull: TEAMS_FULL }) }
   }
 
   async function rotateCodeOf(row) {
@@ -1309,8 +1422,10 @@ export function createRosterService({ stores, io }) {
     const identity = connection && await identities.findOne({ connectionId: connection._id, externalId: who.externalId })
     if (!identity || identity.archivedAt || identity.tombstone) return null
     const account = identity.userId ? await portalAccount(identity.userId) : null
-    if (identity.role === 'student' && (!account || classAccount(account))) return null
-    return { connection, identity, account }
+    // gone: the account the row was linked to was deleted, so its person may link another
+    const gone = Boolean(identity.userId) && !account
+    if (identity.role === 'student' && !(gone && identity.linkedAt) && (!account || classAccount(account))) return null
+    return { connection, identity, account, gone }
   }
 
   /** The name of the school a link hand-off is for, for the question the person answers; null when there is nothing to link. */
@@ -1321,15 +1436,9 @@ export function createRosterService({ stores, io }) {
 
   /** At a sign-in from the school portal: the person's classes that waited for them are made, and those that go to them come. */
   async function openClasses(connection, identity) {
-    // (never last term's: a class the rollover closed before its teacher came stays unopened)
-    for (const row of await classes.find({ connectionId: connection._id, primaryTeacherId: identity.externalId, projectId: null, archivedAt: null, readOnly: { $ne: true } }).toArray()) {
-      if (await materializeClass(connection, row)) {
-        const made = await classes.findOne({ _id: row._id })
-        await seatPeople(connection, made, { students: { add: made.studentIds || [], remove: [] }, coteachers: { add: made.coTeacherIds || [], remove: [] } })
-      }
-    }
+    for (const row of await unopened(connection, { teacher: identity.externalId })) await openClass(connection, row)
     // and one whose teacher they became comes to them
-    if (identity.role !== 'student') await handOverClasses(connection, { teacher: identity.externalId })
+    await handOverClasses(connection, { teacher: identity.externalId })
   }
 
   /**
@@ -1353,8 +1462,9 @@ export function createRosterService({ stores, io }) {
     const row = await identities.findOne({ _id: identity._id })
     if (row?.userId !== userId || !portalOpens(row, await portalAccount(userId))) refuse(409, 'link_account', CONFIRM_ADDRESS)
     if (!identity.claimedAt) await identities.updateOne({ _id: identity._id }, { $set: { claimedAt: at() } })
+    // only someone with a class to make or to move waits for a sync that is running: never a student, nor anyone else
     try {
-      await oneAtATime(connection, () => openClasses(connection, identity), { waitMs: SIGN_IN_WAIT_MS })
+      if (await classesWait(connection, row)) await oneAtATime(connection, (current) => current.status !== 'disconnected' && openClasses(connection, row), { waitMs: SIGN_IN_WAIT_MS })
     } catch (error) {
       // a sync that is running gives them their classes (handOverClasses), or their next sign-in does
       if (error?.code !== 'syncing') throw error
@@ -1368,22 +1478,26 @@ export function createRosterService({ stores, io }) {
    * launch carried in `who`) and is signed in to this account. For staff, only the account that holds the roster's school
    * address, confirmed. While nobody has linked the row, that account takes over from the one the roster made (the roster
    * may have corrected the address since): the row and its classes move, and the other account is kept with its slates.
-   * A person the roster lists as a student links the account their row already has.
+   * The account the row already has links with any confirmed address of its own, and so does a person the roster lists as a
+   * student. When the linked account was deleted, its person links another.
    */
   async function linkAccount(principal, who) {
     const user = await person(principal)
     if (user.classroom?.student) refuse(403, 'forbidden', 'Student accounts cannot link a school.')
     const found = await linkable(who)
     if (!found) refuse(404, 'not_found', 'There is no school roster to link.')
-    const { connection, identity, account } = found
+    const { connection, identity, account, gone } = found
     const other = Boolean(identity.userId) && identity.userId !== user._id
+    const own = identity.userId === user._id
     // a student's account (the roster now lists them as staff) is never left behind
-    if (other && (identity.linkedAt || identity.role === 'student' || classAccount(account))) refuse(409, 'linked', 'Another account is already linked to this roster.')
+    if (other && !gone && (identity.linkedAt || identity.role === 'student' || classAccount(account))) refuse(409, 'linked', 'Another account is already linked to this roster.')
     const emails = (user.emails || []).filter((e) => e?.address)
-    // only the account that holds the roster's school address: a hand-off opened by anyone else links nothing
-    const held = identity.role === 'student' ? emails.find((e) => e.verified === true) || emails[0] : emails.find((e) => e.address.toLowerCase() === String(identity.email || '').toLowerCase())
+    // the account the row already has: any confirmed address of it will do, whatever address the roster gives now. Another
+    // one must hold the roster's school address: a hand-off opened by anyone else links nothing
+    const school = emails.find((e) => e.address.toLowerCase() === String(identity.email || '').toLowerCase())
+    const held = own || identity.role === 'student' ? emails.find((e) => e.verified === true) || school || emails[0] : school
     if (!held) refuse(403, 'wrong_account', 'Sign in to the Slatebox account that uses your school address, then try again.')
-    if (held.verified !== true) refuse(403, 'confirm_address', 'Confirm your school address first: sign out, then sign in with the link we email you.')
+    if (held.verified !== true) refuse(403, 'confirm_address', 'Confirm your address first: sign out, then sign in with the link we email you.')
     const taken = other ? { takenFrom: identity.userId } : null
     const moving = taken ? await classes.countDocuments({ connectionId: connection._id, teacherUserId: identity.userId }) : 0
     // only while the row is as it was read: two people never link it at once
@@ -1415,8 +1529,14 @@ export function createRosterService({ stores, io }) {
     const out = []
     for (const row of await connections.find({ source, status: { $ne: 'disconnected' } }).toArray()) {
       if (keep.includes(row.districtId)) continue
-      await disconnectConnection(row, { kind: 'system' })
-      out.push(row._id)
+      try {
+        await disconnectConnection(row, { kind: 'system' })
+        out.push(row._id)
+      } catch (error) {
+        // a long sync has it: the next check disconnects it
+        if (error?.code !== 'syncing') throw error
+        io.log?.(`could not disconnect roster ${row._id} yet: a sync is running`)
+      }
     }
     return out
   }
