@@ -1,8 +1,12 @@
 // The disposable person a live check makes (disposable-account.mjs): never on PROD, deleted whatever happened, and never a
-// secret in what it throws. No network: a stand-in server answers the calls.
+// secret in what it throws. No network: a stand-in server answers the calls, or one on this machine that never answers.
 import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { createServer } from 'node:http'
 import { test } from 'node:test'
-import { disposableAccount, disposableAllowed } from './disposable-account.mjs'
+import { fileURLToPath } from 'node:url'
+import { ddp, disposableAccount, disposableAllowed } from './disposable-account.mjs'
 
 const TEST = 'https://test.slatebox.com'
 
@@ -76,4 +80,51 @@ test('nobody was made: nothing to delete; a person left behind is an error that 
     })
     assert.deepEqual(world.guards, [{ gone: false }], 'the guard still tries')
   }
+})
+
+/** A server on this machine that accepts a WebSocket and never says anything, not even to a close. asked: who asked to close. */
+async function silentServer(t) {
+  const sockets = []
+  const asked = []
+  const http = createServer()
+  http.on('upgrade', (request, socket) => {
+    sockets.push(socket)
+    socket.on('error', () => {})
+    asked.push(new Promise((resolve) => { socket.on('data', (frame) => { if (frame[0] === 0x88) resolve('close') }) })) // 0x88: a close frame
+    const accept = createHash('sha1').update(request.headers['sec-websocket-key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64')
+    socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`)
+  })
+  await new Promise((resolve) => { http.listen(0, '127.0.0.1', resolve) })
+  t.after(() => { for (const socket of sockets) socket.destroy(); http.close() })
+  return { port: http.address().port, sockets, asked }
+}
+
+/** The guard's own process, told of one person: how it ended, or 'still running' after ms. */
+async function runGuard(t, person, ms) {
+  const child = spawn(process.execPath, [fileURLToPath(new URL('./disposable-account.mjs', import.meta.url)), 'guard'], { stdio: ['pipe', 'ignore', 'ignore'], env: { PATH: process.env.PATH } })
+  t.after(() => child.kill('SIGKILL'))
+  child.stdin.end(`${JSON.stringify(person)}\n`)
+  let timer
+  const late = new Promise((resolve) => { timer = setTimeout(resolve, ms, 'still running') })
+  const code = await Promise.race([new Promise((resolve) => { child.once('exit', resolve) }), late])
+  clearTimeout(timer)
+  return code
+}
+
+test('a server that accepts and never answers: the connection is closed, and the guard tries three times and ends', async (t) => {
+  const silent = await silentServer(t)
+  const origin = `http://127.0.0.1:${silent.port}`
+  await assert.rejects(ddp(origin, { ms: 100 }), /connect: no answer in 100 ms/)
+  let timer
+  const late = new Promise((resolve) => { timer = setTimeout(resolve, 5000, 'left open') })
+  assert.equal(await Promise.race([silent.asked[0], late]), 'close')
+  clearTimeout(timer)
+  assert.equal(await runGuard(t, { origin, email: 'mcp-0@qa.slatebox.invalid', password: 'none', ms: 100 }, 20000), 0)
+  assert.equal(silent.sockets.length, 4)
+})
+
+test('the guard connects only where a disposable person may be made', async (t) => {
+  const silent = await silentServer(t)
+  assert.equal(await runGuard(t, { origin: `http://x@127.0.0.1:${silent.port}`, email: 'mcp-0@qa.slatebox.invalid', password: 'none', ms: 100 }, 20000), 0)
+  assert.equal(silent.sockets.length, 0)
 })

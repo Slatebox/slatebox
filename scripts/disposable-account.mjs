@@ -64,7 +64,8 @@ export async function ddp(origin, { ms = 20000 } = {}) {
       else waiting.get(message.id)?.resolve(message.result)
     }
   })
-  await answer('connect', 'connect')
+  // a server that accepts and never answers must not keep the process open
+  try { await answer('connect', 'connect') } catch (error) { socket.close(); throw error }
   return {
     call(method, ...params) {
       const key = String((id += 1))
@@ -104,10 +105,12 @@ function guard(person) {
 async function guardMain() {
   let text = ''
   for await (const chunk of process.stdin) text += chunk
-  const [person, said] = text.split('\n')
-  if (!person || said === 'gone') return
+  const [line, said] = text.split('\n')
+  if (!line || said === 'gone') return
+  const person = JSON.parse(line)
+  if (!disposableAllowed(person.origin)) return
   for (let left = 3; left > 0; left--) {
-    try { await erase(JSON.parse(person), ddp); return } catch { await new Promise((resolve) => { setTimeout(resolve, 2000) }) }
+    try { await erase(person, (origin) => ddp(origin, { ms: person.ms })); return } catch { await new Promise((resolve) => { setTimeout(resolve, 2000) }) }
   }
 }
 
@@ -142,4 +145,6 @@ export function disposableAccount(origin, name, { connect = ddp, watch = guard }
   }
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv[2] === 'guard') await guardMain()
+if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv[2] === 'guard') {
+  try { await guardMain() } finally { process.exit() } // a connection still closing never keeps it running
+}
