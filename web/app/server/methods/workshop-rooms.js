@@ -5,6 +5,7 @@ import { Permissions, SlateAccess, Slates } from '../../imports/api/common/model
 import CONSTANTS from '../../imports/api/common/constants'
 import { withMembers } from '../teams/memberships.mjs'
 import { canEditSlate, canReadSlate } from '../common/slate-access'
+import { PERSON_FIELDS } from '../sharing/named-access.mjs'
 
 const unavailable = () => new Meteor.Error('unavailable', 'This private workshop is unavailable to this account.')
 const validId = value => typeof value === 'string' && /^[a-f0-9]{10}$/.test(value)
@@ -16,7 +17,7 @@ async function accessTo(shareId, userId) {
   if (!userId || !validId(shareId)) return null
   const [room, user] = await Promise.all([
     WorkshopRooms.findOneAsync(shareId),
-    Meteor.users.findOneAsync(userId, { fields: { orgId: 1, isMasterUser: 1 } }),
+    Meteor.users.findOneAsync(userId, { fields: { ...PERSON_FIELDS, isMasterUser: 1 } }),
   ])
   if (!room || !user) return null
   const slate = await Slates.findOneAsync({ _id: room.slateId, shareId, userId: room.ownerId }, { fields: slateFields })
@@ -131,8 +132,8 @@ Meteor.publish('workshops.room', async function publishRoom(shareId) {
   const cursors = [
     WorkshopRooms.find(shareId, { fields: { revision: 1 } }),
     Slates.find(initial.slateId, { fields: slateFields }),
-    SlateAccess.find({ slateId: initial.slateId, userId, type: 'private' }, { fields: { slateAccessPermissionId: 1 } }),
-    Meteor.users.find(userId, { fields: { orgId: 1, isMasterUser: 1 } }),
+    SlateAccess.find({ slateId: initial.slateId, userId, type: 'private' }, { fields: { slateAccessPermissionId: 1, endedAt: 1 } }),
+    Meteor.users.find(userId, { fields: { ...PERSON_FIELDS, isMasterUser: 1 } }),
     Permissions.find({ userId, claimId: CONSTANTS.claims.admin._id }, { fields: { claimId: 1 } }),
   ]
   try {

@@ -74,8 +74,9 @@ const named = (role, slate = privateSlate, type = 'private') => ({ slateId: slat
 // [case, slate, user, grants, invitation, project role, expected]
 const MAX_TABLE = [
   ['a stranger who is a project viewer reads a private slate', privateSlate, { _id: 'zed' }, [], undefined, 'viewer', 'READ'],
-  ['a slate reader who is a project editor edits', privateSlate, { _id: 'ben' }, [named('READ')], undefined, 'editor', 'EDIT'],
-  ['a slate editor who is a project viewer still edits', privateSlate, { _id: 'ben' }, [named('EDIT')], undefined, 'viewer', 'EDIT'],
+  ['a slate reader who is a project editor edits', privateSlate, { _id: 'ben', orgId: 't1' }, [named('READ')], undefined, 'editor', 'EDIT'],
+  ['a slate editor who is a project viewer still edits', privateSlate, { _id: 'ben', orgId: 't1' }, [named('EDIT')], undefined, 'viewer', 'EDIT'],
+  ['a slate editor out of the slate\'s team has the project role only', privateSlate, { _id: 'ben', orgId: 't2' }, [named('EDIT')], undefined, 'viewer', 'READ'],
   ['no slate grant and no project role', privateSlate, { _id: 'zed' }, [], undefined, null, null],
   ['a wrong invitation is refused, but the project role still opens it', unlistedSlate, { _id: 'zed' }, [], 'nope', 'commenter', 'COMMENT'],
   ['the slate owner edits whatever their project role', privateSlate, { _id: 'ana' }, [], undefined, 'viewer', 'EDIT'],

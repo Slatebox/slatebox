@@ -61,11 +61,11 @@ const MUTATIONS = [
   // publications.js
   ['meteor-publications', 'server/publications.js', 'if (!await canReadSlate(this.userId, slate)) return this.ready()', 'if (!slate) return this.ready()'],
   ['meteor-publications', 'server/publications.js', 'if (!slate || !await canReadSlate(this.userId, slate)) {', 'if (!slate) {'],
-  ['meteor-publications', 'server/publications.js', 'if (await canReadSlate(this.userId, await findSlate({ shareId }), { architectureLink: true })) readable.push(shareId)', 'readable.push(shareId)'],
+  ['meteor-publications', 'server/publications.js', 'if (!await canReadSlate(this.userId, slate, { architectureLink: true })) continue', ''],
   ['meteor-publications', 'server/publications.js', 'if (!canEdit && !await canReadSlate(this.userId, slate, { architectureLink: true })) {', 'if (!slate) {'],
   ['meteor-publications', 'server/publications.js', '{ fields: runFields(canEdit) }', '{ fields: runFields(true) }'],
   ['meteor-publications', 'server/publications.js', 'if (slate && await canReadSlate(this.userId, slate)) {', 'if (slate) {'],
-  ['meteor-publications', 'server/publications.js', '$or: [{ userId: this.userId }, { owningUserId: this.userId }],', '$or: [{}],'],
+  ['meteor-publications', 'server/publications.js', '$or: [{ userId: this.userId, ...(former.length && { _id: { $nin: former } }) }, { owningUserId: this.userId }],', '$or: [{}],'],
   ['meteor-publications', 'server/publications.js', 'return Slates.find({ _id: slateId, userId: Meteor.userId() })', 'return Slates.find({ _id: slateId })'],
   ['meteor-publications', 'server/publications.js', '  ) {\n    msearch.userId = this.userId\n  } else if', '  ) {\n  } else if'],
   // aiContent (edges A3): an aid alone is not a key
@@ -147,6 +147,22 @@ const MUTATIONS = [
   ['meteor-owner-guards', 'server/methods/workshop-rooms.js', 'const slate = await Slates.findOneAsync({ shareId, userId: this.userId }, { fields: { ...slateFields, workshop: 1 } })', 'const slate = await Slates.findOneAsync({ shareId }, { fields: { ...slateFields, workshop: 1 } })'],
   ['meteor-owner-guards', 'server/methods/workshops.js', "const selector = { userId: this.userId, 'workshop.version': 1 }", "const selector = { 'workshop.version': 1 }"],
   ['meteor-owner-guards', 'server/voice/meteor.js', "if (!this.userId) return { available: false, code: 'sign-in' }", ''],
+  // sharing/named-access.mjs: a name on a slate lasts as long as the person is in its team
+  ['named-access', "server/sharing/named-access.mjs", "    if (row.endedAt) return false\n", ""],
+  ['named-access', "server/sharing/named-access.mjs", "if (team) return isMemberOf(user, team)", "if (team) return true"],
+  ['named-access', "server/sharing/named-access.mjs", "const byId = new Map([...trashed, ...here]", "const byId = new Map([...here]"],
+  ['named-access', "server/sharing/named-access.mjs", "    await askAgain(rows)\n    return rows.length\n  }\n\n  return", "    return rows.length\n  }\n\n  return"],
+  ['named-access', "server/teams/store.js", "  await namedAccess.membershipEnded(fromUserId, orgId, ENDED.left)\n", ""],
+  ['named-access', "server/teams/teams-core.mjs", "if (!joined) await io.membershipStarting?.(userId, row.orgId)", ""],
+  ['named-access', "server/methods/team-member-slates.js", "await namedAccess.membershipEnded(memberId, orgId, ENDED.removed)", ""],
+  ['named-access', "server/methods/account-rows.js", "await namedAccess.accountGone(userId)", ""],
+  ['named-access', "server/scim/service.mjs", "await store.endNamedAccess(orgId, user._id)", ""],
+  ['named-access', "server/scim/service.mjs", "await store.membershipStarting(orgId, existing._id)", "{}"],
+  ['named-access', "server/scim/meteor.js", "await namedAccess.membershipPaused(userId, orgId)", ""],
+  ['named-access', "server/roster/service.mjs", "await io.endNamedAccess(userId, orgId)", ""],
+  ['named-access', "server/methods/users.js", "standingGrants(slate, await SlateAccess", "((_s, rows) => rows)(slate, await SlateAccess"],
+  ['named-access', "server/publications.js", "...(former.length && { _id: { $nin: former } })", ""],
+  ['named-access', "server/methods/slateAccess.js", "$unset: { endedAt: '', endedWhy: '', endedRole: '' },", ""],
 ]
 
 // run each test file as a plain script (it exits non-zero when a test fails)

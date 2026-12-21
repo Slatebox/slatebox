@@ -24,6 +24,7 @@ function world({ start = Date.parse('2026-09-01T12:00:00Z') } = {}) {
   const stores = Object.fromEntries(['users', 'organizations', 'permissions', 'projects', 'projectAccess', 'slates', 'connections', 'identities', 'classes', 'runs'].map((name) => [name, memoryCollection()]))
   const audit = []
   const ended = []
+  const named = []
   const deleted = { accounts: [], projects: [] }
   const feed = []
   const serverAdmins = []
@@ -35,6 +36,8 @@ function world({ start = Date.parse('2026-09-01T12:00:00Z') } = {}) {
     codeKey: 'test-code-key',
     origin: () => 'https://app.example.test',
     endSessions: async (userId) => ended.push(userId),
+    endNamedAccess: async (userId, orgId) => { named.push(['ended', userId, orgId]) },
+    membershipStarting: async (userId, orgId) => { named.push(['starting', userId, orgId]) },
     seal: (owner, text) => ({ sealed: Buffer.from(String(text)).toString('base64'), owner: `${owner.ownerType}:${owner.ownerId}` }),
     open: (_owner, cipher) => Buffer.from(cipher.sealed, 'base64').toString(),
     async createAccount({ first, last, email, classroom }) {
@@ -68,7 +71,7 @@ function world({ start = Date.parse('2026-09-01T12:00:00Z') } = {}) {
   }
   const service = createRosterService({ stores, io })
   const access = createProjectAccess({ projects: stores.projects, projectAccess: stores.projectAccess, users: stores.users, isTeamAdmin: async (userId) => Boolean(await stores.permissions.findOne({ userId, claimId: 'admin-claim' })) })
-  return { stores, io, service, access, audit, ended, deleted, feed, serverAdmins, tick: (ms) => { clock += ms }, at: () => clock }
+  return { stores, io, service, access, audit, ended, named, deleted, feed, serverAdmins, tick: (ms) => { clock += ms }, at: () => clock }
 }
 
 const admin = { kind: 'person', userId: 'district-admin' }
@@ -160,6 +163,7 @@ test('a leaver loses access at once, comes back with their work; a tombstone blo
   assert.ok((await identity(w, 'u2')).archivedAt)
   assert.equal(await w.access.roleFor({ _id: noah }, bio.projectId), null, 'access gone at once')
   assert.ok(w.ended.includes(noah), 'signed out everywhere')
+  assert.deepEqual(w.named.filter(([, userId]) => userId === noah).at(-1), ['ended', noah, bio.orgId], 'and their names on the team\'s slates end')
   const copy = await w.stores.slates.findOne({ _id: 'noah-copy' })
   const folder = await w.stores.projects.findOne({ _id: copy.projectId })
   assert.equal(folder.name, 'Left the class')
@@ -169,6 +173,7 @@ test('a leaver loses access at once, comes back with their work; a tombstone blo
   await w.service.importCsv(admin, { bytes: sampleZip(), connectionId })
   assert.equal((await identity(w, 'u2')).archivedAt, undefined)
   assert.equal((await identity(w, 'u2')).userId, noah)
+  assert.deepEqual(w.named.filter(([, userId]) => userId === noah).at(-1), ['starting', noah, bio.orgId], 'names from before do not return with them')
   assert.equal(await w.access.roleFor({ _id: noah }, bio.projectId), 'viewer')
   // a district admin deletes Noah: the next upload never makes him again
   await w.service.deleteStudent(admin, connectionId, 'u2')

@@ -1,4 +1,5 @@
 import { resolveSlateRole, slateVisibility } from './slate-role.mjs'
+import { GRANT_FIELDS } from '../sharing/named-access.mjs'
 import { openGuardedRows } from '../link-protection/guard.mjs'
 import { hasWorkshop, workshopNamesSlate } from '../../imports/api/common/workshop-notes.mjs'
 import { holdsManyBoards, slateBoards } from '../../imports/api/common/slate-boards.mjs'
@@ -94,7 +95,7 @@ export async function canEditNativeSlate({ access, guestViews, isTeamAdmin, proj
   const admin = user?.isMasterUser === true ||
     Boolean(user?.orgId && user.orgId === board.orgId && await isTeamAdmin(user._id))
   const grants = await openGuardedRows(await access.find({ slateId: board._id, type: visibility }, {
-    projection: { slateId: 1, type: 1, userId: 1, accessKey: 1, slateAccessPermissionId: 1, guard: 1 },
+    projection: { ...GRANT_FIELDS, guard: 1 },
   }).toArray(), { user, now, isUnlocked: isLinkUnlocked })
   const invitation = routeKey !== board.shareId && routeKey !== board.options?.url_name ? routeKey : undefined
   // Older clients omit their URL. Existing unsigned admissions can use the

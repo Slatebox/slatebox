@@ -20,6 +20,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Security
+
+- Security fixes: update as soon as you can.
+
 ### Fixed
 
 - **A roster that arrives incomplete removes nobody.**

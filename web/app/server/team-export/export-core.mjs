@@ -202,7 +202,7 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
     for (const batch of chunks(shareIds))
       for await (const chat of db.presentationChats.find({ slateShareId: { $in: batch } })) yield* small('presentationChats', chat, skipped)
     for (const batch of chunks(ids))
-      for await (const grant of db.slateAccess.find({ slateId: { $in: batch } }))
+      for await (const grant of db.slateAccess.find({ slateId: { $in: batch }, endedAt: null }))
         yield* small('links', { _id: grant._id, slateId: grant.slateId, type: grant.type, userId: grant.userId ?? null, role: grant.slateAccessPermissionId }, skipped)
     for await (const setting of db.orgSettings.find({ orgId })) yield* small('settings', setting, skipped)
 

@@ -4,12 +4,14 @@
 // visitor's admission) only ever gives access, or is asked again within a minute (a recipe's public link: relay-seats-meteor.js).
 //
 // collections: raw MongoDB collections { slates, slateAccess, projects, projectAccess, users, permissions, apiTokens }.
+import { GRANT_FIELDS } from '../sharing/named-access.mjs'
+
 const SLATE = {
   userId: 1, orgId: 1, projectId: 1, shareId: 1, sharingRevision: 1, 'options.id': 1, 'options.url_name': 1,
   'options.isPublic': 1, 'options.isUnlisted': 1, 'options.isPrivate': 1, 'options.learn.compiled': 1, 'creative.model.kind': 1,
 }
 const DRIVE = { ownerId: 1, orgId: 1, rootId: 1, parentId: 1, sharingRevision: 1, lastTerm: 1, recipesPaused: 1 }
-const GRANT = { slateId: 1, type: 1, userId: 1, accessKey: 1, slateAccessPermissionId: 1, guard: 1 }
+const GRANT = { ...GRANT_FIELDS, guard: 1 }
 const PROJECT_GRANT = { projectId: 1, kind: 1, userId: 1, orgId: 1, role: 1, accessKey: 1 }
 const USER = { orgId: 1, teams: 1, isMasterUser: 1, isDisabled: 1, isAnonymous: 1, 'services.resume.loginTokens.hashedToken': 1 }
 

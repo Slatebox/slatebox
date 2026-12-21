@@ -16,6 +16,7 @@ import { removeAccountRows } from './account-rows'
 import { releaseUploadsOfSlates, removeUploadsOfAccount } from '../upload-removal'
 import { removeSuggestionsOfSlates } from '../agents/suggestions-removal'
 import { projectsCore } from '../projects/meteor'
+import { namedAccess, ENDED } from '../sharing/named-access-meteor'
 import { purgeTrashOf } from '../trash/meteor'
 import { deleteSlatesForGood } from '../deleted-slates/meteor'
 import { SlateApiTokens } from '../../imports/api/common/models'
@@ -112,6 +113,7 @@ Meteor.methods({
       await projectsCore.personLeftTeam(memberId, orgId)
       const leave = leaveUpdate(removed, orgId)
       await Meteor.users.rawCollection().updateOne({ _id: memberId }, leave.modifier)
+      await namedAccess.membershipEnded(memberId, orgId, ENDED.removed)
       membersChanged(orgId)
       return ids.length
     }

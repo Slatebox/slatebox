@@ -57,7 +57,7 @@ const newId = (prefix) => `${prefix}${String(++ids).padStart(6, '0')}`
 function memoryStore() {
   const db = {
     orgs: new Map(), users: new Map(), connections: [], groups: new Map(), permissions: [], slates: [],
-    credentialsEnded: [], membersChanged: [],
+    credentialsEnded: [], membersChanged: [], names: [],
   }
   const team = (orgId) => db.orgs.get(orgId) || null
   const inTeam = (orgId) => (user) => user.orgId === orgId && !user.isAnonymous && !user.scimRemovedAt
@@ -122,6 +122,8 @@ function memoryStore() {
       db.permissions = db.permissions.filter((p) => !(p.orgId === orgId && p.userId === userId && (p.claimId === 'admin' || (on && p.claimId.startsWith('can')))))
       if (on) db.permissions.push({ orgId, userId, claimId: 'admin' })
     },
+    endNamedAccess: async (orgId, userId) => { db.names.push(['ended', orgId, userId]) },
+    membershipStarting: async (orgId, userId) => { db.names.push(['starting', orgId, userId]) },
     deprovision: {
       async signOut(userId) {
         const user = db.users.get(userId)

@@ -67,6 +67,7 @@ import { clearSetupCookie, completeSetupWith, defaultTeamId, pendingSsoSetup } f
 import { audit } from '../audit/recorder.mjs'
 import { activeMemberships, asMemberOf, isMemberOf, memberSelector } from '../teams/memberships.mjs'
 import { hasOpenInvitation, joinInvitedTeam, setSwitchRefusal } from '../teams/store'
+import { namedAccess } from '../sharing/named-access-meteor'
 
 export const SsoConnections = new Mongo.Collection('ssoConnections')
 const SsoDomainClaims = new Mongo.Collection('ssoDomainClaims')
@@ -168,6 +169,8 @@ const gateFor = async (orgId) => teamSecurityOn({ settings: Meteor.settings, org
 async function joinDefaultTeam(user) {
   const orgId = teamToJoin(user, { defaultRole: sso.defaultRole, defaultTeamId: await defaultTeamId(sso) })
   if (!orgId) return
+  // back in a team they were in before: names from then do not return (sharing/named-access.mjs)
+  await namedAccess.membershipStarting(user._id, orgId)
   const { selector, modifier } = joinTeamUpdate(user._id, orgId)
   if (await Meteor.users.updateAsync(selector, modifier)) {
     log(`account ${user._id} joined the default team as a member`)
@@ -247,6 +250,8 @@ async function joinTeam(userId, orgId, { second = false } = {}) {
     log(`account ${userId} joined team ${orgId} as a second team at single sign-on (invited)`)
     return
   }
+  // back in a team they were in before: names from then do not return (sharing/named-access.mjs)
+  await namedAccess.membershipStarting(userId, orgId)
   const { selector, modifier } = joinTeamUpdate(userId, orgId)
   if (await Meteor.users.updateAsync(selector, modifier)) {
     log(`account ${userId} joined team ${orgId} as a member at single sign-on`)

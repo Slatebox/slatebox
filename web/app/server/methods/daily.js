@@ -8,6 +8,7 @@ import { CALL_COPY, CALL_LIMITS, admit, callRoomName, endCharge, roomRequest, st
 import { callClient, credentialsFor, meterOn, recordCallMinutes, refusalError, routeFor, usageFor, meterSettings, settingsForUser, userFields } from '../metering/meteor'
 import { videoRefusal } from '../metering/refusal-pay.mjs'
 import { canReadSlate, findSlate } from '../common/slate-access'
+import { keepSlateReadable } from '../link-protection/live-recheck-meteor'
 import { aiSettings } from './ai/ai-settings'
 
 // One Daily room per call. The person who starts a call pays for it from their included calls (Pro credits),
@@ -207,7 +208,9 @@ Meteor.methods({
 // notices), never who pays or how.
 Meteor.publish('meter.calls', async function (shareId) {
   check(shareId, String)
-  if (!await canReadSlate(this.userId, await findSlate({ shareId }))) return this.ready()
+  const slate = await findSlate({ shareId })
+  if (!await canReadSlate(this.userId, slate)) return this.ready()
+  await keepSlateReadable(this, slate)
   return HuddleCalls.find({ shareId, state: 'open' }, { fields: {
     shareId: 1, mode: 1, state: 1, roomName: 1, starterName: 1, starterId: 1, roomExpAt: 1, warning: 1, videoFallbackAt: 1, videoSwitches: 1,
   } })

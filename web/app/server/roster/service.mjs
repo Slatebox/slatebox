@@ -238,6 +238,8 @@ export function createRosterService({ stores, io }) {
       if (!user) return false
       const membership = membershipsOf(user).find((m) => m.orgId === orgId)
       if (membership && !membership.disabled) return true
+      // back in the team: names from before do not return (sharing/named-access.mjs)
+      if (attempt === 0) await io.membershipStarting(userId, orgId)
       if (membership?.disabled) {
         const update = membershipDisabledUpdate(user, orgId, false)
         if (update && (await users.updateOne(update.selector, update.modifier)).matchedCount) return true
@@ -262,6 +264,7 @@ export function createRosterService({ stores, io }) {
     if (!membership || membership.owner || membership.disabled || (rosterOnly && membership.via !== 'roster')) return
     const update = membershipDisabledUpdate(user, orgId, true)
     if (update) await users.updateOne(update.selector, update.modifier)
+    await io.endNamedAccess(userId, orgId)
     await io.membersChanged?.(orgId)
   }
 

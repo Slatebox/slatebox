@@ -63,6 +63,8 @@ import { membersChanged } from './business'
 import { emailLogoUrl } from '../email/setup'
 import { firstNameOf, loginLink as loginLinkEmail } from '../email/templates.mjs'
 import { removalHooks } from '../removal-hooks.mjs'
+import { namedAccess } from '../sharing/named-access-meteor'
+import { GRANT_FIELDS, PERSON_FIELDS, standingGrants } from '../sharing/named-access.mjs'
 import { purgeTrashOf } from '../trash/meteor'
 import { deleteSlatesForGood } from '../deleted-slates/meteor'
 import { waitingChange } from '../../imports/api/common/confirm-address.mjs'
@@ -127,15 +129,15 @@ method[CONSTANTS.methods.users.isMasterUser] = async () => {
 // sharing already lets in. A link key is never handed out here.
 method[CONSTANTS.methods.users.getSlateAccessUrl] = async function getSlateAccessUrl(opts) {
   check(opts, Match.ObjectIncluding({ slateId: String, nodeId: Match.Maybe(String) }))
-  const user = this.userId && await Meteor.users.findOneAsync(this.userId, { fields: { orgId: 1, isMasterUser: 1 } })
+  const user = this.userId && await Meteor.users.findOneAsync(this.userId, { fields: { ...PERSON_FIELDS, isMasterUser: 1 } })
   if (!user) return null
   const slate = await Slates.findOneAsync({ _id: opts.slateId }, { fields: { _id: 1, userId: 1, orgId: 1, shareId: 1, options: 1, projectId: 1 } })
   if (!slate) return null
   const isAdmin = Boolean(user.isMasterUser === true ||
     (user.orgId && user.orgId === slate.orgId && await AuthManager.userHasClaim(user._id, [CONSTANTS.claims.admin._id])))
-  const grants = slate.userId === user._id ? [] : await SlateAccess.find({ slateId: slate._id, type: slateVisibility(slate) }, {
-    fields: { slateId: 1, type: 1, userId: 1, accessKey: 1, slateAccessPermissionId: 1 },
-  }).fetchAsync()
+  const grants = slate.userId === user._id ? [] : standingGrants(slate, await SlateAccess.find({ slateId: slate._id, type: slateVisibility(slate) }, {
+    fields: GRANT_FIELDS,
+  }).fetchAsync(), user)
   // The slate rule decides, with the person's role in the slate's project. The slate's id alone is
   // still not its link: an unlisted slate's general link role is not handed to whoever knows its id,
   // only to the owner, a team admin, a person the sharing names, the slate's project's people, or
@@ -612,6 +614,8 @@ method[CONSTANTS.methods.users.delete] = async function removeOwnAccount() {
   await removePersonalData(user._id)
   // their passkeys (the devices keep theirs until the browser is told the account is gone)
   await removePasskeysOf(user._id)
+  // their names on other people's slates
+  await namedAccess.accountGone(user._id)
   // what enterprise code keeps of the account (Slatebox Live's calls) and the feedback they sent with its
   // pictures (feedback/meteor.js listens), as removeAccountRows does
   await removalHooks.accountRemoved(user._id)

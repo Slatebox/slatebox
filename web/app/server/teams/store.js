@@ -11,6 +11,7 @@ import { audit } from '../audit/recorder.mjs'
 import { createTeamsCore } from './teams-core.mjs'
 import { multiTeamOn, ownerSelector } from './memberships.mjs'
 import { projectsCore } from '../projects/meteor'
+import { namedAccess, ENDED } from '../sharing/named-access-meteor'
 
 const db = () => MongoInternals.defaultRemoteCollectionDriver().mongo.db
 
@@ -30,6 +31,7 @@ export const teamOwner = (orgId, projection = { _id: 1 }) => Meteor.users.rawCol
  * their grants on the team's drives end (projects core personLeftTeam).
  */
 async function handOverSlates(orgId, fromUserId) {
+  await namedAccess.membershipEnded(fromUserId, orgId, ENDED.left)
   const owner = await teamOwner(orgId)
   const moved = owner && owner._id !== fromUserId
     ? await Slates.updateAsync({ orgId, userId: fromUserId }, { $set: { userId: owner._id, formerOwnerId: fromUserId } }, { multi: true })
@@ -58,6 +60,7 @@ const coreNow = () => core || (core = createTeamsCore({
     audit: (entry) => audit.record(entry),
     membersChanged: async (orgId) => membersChanged(orgId),
     handOverSlates,
+    membershipStarting: namedAccess.membershipStarting,
     newId: () => Random.id(),
     now: () => Date.now(),
   },

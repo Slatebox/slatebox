@@ -38,6 +38,7 @@ function world() {
       origin: () => 'https://app.example.test',
       isServerAdmin: async (userId) => userId === admin.userId,
       endSessions: async (userId) => { ended.push(userId) },
+      endNamedAccess: async () => {}, membershipStarting: async () => {},
       async createAccount({ first, last, email, classroom }) {
         const _id = `acct${(ids += 1)}`
         await stores.users.insertOne({ _id, profile: { firstName: first, lastName: last }, emails: email ? [{ address: email, verified: false }] : [], createdByRoster: true, ...(classroom && { classroom }) })

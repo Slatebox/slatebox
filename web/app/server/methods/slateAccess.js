@@ -33,7 +33,7 @@ async function linkOwnerFor(slateId, userId) {
 method[CONSTANTS.methods.slateAccess.get] = async (opts) => {
   const user = await Meteor.userAsync()
   if (user && await linkOwnerFor(opts?.id, user._id)) {
-    const access = await SlateAccess.find({ slateId: opts.id }).fetchAsync()
+    const access = await SlateAccess.find({ slateId: opts.id, endedAt: null }).fetchAsync()
     return access
   }
   return []
@@ -148,8 +148,10 @@ method[CONSTANTS.methods.slateAccess.configureMember] = async function ({ slateI
     }
     const identity = { slateId, type: 'private', userId: memberId }
     await grants.updateOne(identity, {
-      $set: { slateAccessPermissionId: permission },
-      $setOnInsert: { _id: 'private_' + memberId + '_' + slateId, owningUserId: ownerId, orgId, accessKey: Random.id(8) },
+      // orgId: the team they are named through now; the name counts while they are in it (sharing/named-access.mjs)
+      $set: { slateAccessPermissionId: permission, orgId },
+      $unset: { endedAt: '', endedWhy: '', endedRole: '' },
+      $setOnInsert: { _id: 'private_' + memberId + '_' + slateId, owningUserId: ownerId, accessKey: Random.id(8) },
     }, { upsert: true, session })
   })
   if (permission !== 'NONE') growthStep(ownerId, 'share', 'dialog-member')

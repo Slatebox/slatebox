@@ -3,6 +3,7 @@ import { projectRoleToSlateRole } from './projects/project-role.mjs'
 /* eslint-disable no-underscore-dangle */
 import { createHash, randomBytes } from 'node:crypto'
 import { tokenTeamRefusal } from './teams/memberships.mjs'
+import { GRANT_FIELDS, PERSON_FIELDS, standingGrants } from './sharing/named-access.mjs'
 import { classroomRefusal } from '../imports/api/common/classroom.mjs'
 
 // A scope exists only while an action needs it; each package adds the scope with its action.
@@ -167,20 +168,19 @@ export function createApiTokenService({
     const slate = await slates.findOneAsync({ shareId })
     if (!slate) return { slate: null, authorized: false }
     const type = slateVisibility(slate)
-    const grants = await slateAccess
+    const rows = await slateAccess
       .find(
         { slateId: slate._id, type },
         {
-          fields: {
-            slateId: 1,
-            type: 1,
-            userId: 1,
-            accessKey: 1,
-            slateAccessPermissionId: 1,
-          },
+          fields: GRANT_FIELDS,
         }
       )
       .fetchAsync()
+    // named on it: the name counts while the account is in its team (sharing/named-access.mjs), so the account is read
+    const person = token.userId && rows.some((row) => row.userId === token.userId)
+      ? await users.findOneAsync({ _id: token.userId }, { fields: { _id: 1, ...PERSON_FIELDS } }) : null
+    const caller = token.userId ? { ...person, _id: token.userId } : null
+    const grants = standingGrants(slate, rows, caller)
     const general = grants.filter((grant) => !grant.userId)
     const linkRole = general.length === 1 && general[0].slateAccessPermissionId !== 'NONE'
       ? general[0].slateAccessPermissionId
@@ -193,8 +193,8 @@ export function createApiTokenService({
     if (isOwner) role = 'EDIT'
     // A bearer token identifies an account. It does not carry an unlisted invitation: only the
     // account's role in the slate's project counts then.
-    else if (!member && type !== 'public') role = resolveSlateRole(slate, token.userId ? { _id: token.userId } : null, false, [], undefined, projectRole)
-    else role = resolveSlateRole(slate, token.userId ? { _id: token.userId } : null, false, grants, undefined, projectRole)
+    else if (!member && type !== 'public') role = resolveSlateRole(slate, caller, false, [], undefined, projectRole)
+    else role = resolveSlateRole(slate, caller, false, grants, undefined, projectRole)
     // New workshop writes require an explicit collaborator (a grant, or an editor's role in the
     // slate's project); ordinary public canvases retain their established default role for a
     // signed-in account on the bare URL.

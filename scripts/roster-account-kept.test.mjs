@@ -70,6 +70,7 @@ async function district() {
       return _id
     },
     readers: { csv: (bytes) => readOneRosterZip(bytes) },
+    endNamedAccess: async () => {}, membershipStarting: async () => {},
     deleteAccount: removalOver(collection, { steps: w.steps, queued: w.queued, fail: (...args) => w.fail(...args) }),
   }
   await stores.users.insertOne({ _id: admin.userId, profile: { firstName: 'Pat', lastName: 'Morgan' }, emails: [] })

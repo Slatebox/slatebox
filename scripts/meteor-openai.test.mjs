@@ -27,8 +27,8 @@ beforeEach(async () => {
   reached.processConversation.length = 0
   await db.users.insertMany([
     { _id: 'owner', orgId: 'team1' },
-    { _id: 'editor' },
-    { _id: 'viewer' },
+    { _id: 'editor', orgId: 'team1' },
+    { _id: 'viewer', orgId: 'team1' },
     { _id: 'stranger', orgId: 'team2' },
   ])
   await db.slates.insertMany([

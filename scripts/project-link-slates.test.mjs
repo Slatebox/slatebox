@@ -128,12 +128,13 @@ test('each listed slate opens with the link at the link\'s role, or the slate\'s
       isTeamAdmin: async (userId) => w.claims.has(`${userId}:admin`),
       projectRoleOf: (board, user, { projectKey = null } = {}) => w.access.slateProjectRole(board, user, { linkKey: projectKey }),
     }
-    // the slate's own sharing gives fay edit on one slate
+    // the slate's own sharing gives fay edit on one slate, as a member of its team
+    const member = { ...fay, teams: [{ orgId: (await w.slates.findOne({ _id: 'bens' })).orgId }] }
     await slateAccess.insertOne({ _id: 'g1', slateId: 'bens', type: 'private', userId: 'fay', slateAccessPermissionId: 'EDIT' })
     const listed = await w.core.listSlates(w.person('fay'), drive.projectId, { linkKey: key })
     assert.equal(listed.length, 3, role)
     for (const row of listed) {
-      const opened = await openSlateRole(stores, row.shareId, fay, { projectKey: key })
+      const opened = await openSlateRole(stores, row.shareId, row._id === 'bens' ? member : fay, { projectKey: key })
       assert.ok(opened, `${row.shareId} opens for the link holder (${role})`)
       assert.equal(opened.accessLevel, row._id === 'bens' ? 'EDIT' : level, `${row.shareId} as ${role}`)
     }

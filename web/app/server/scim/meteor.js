@@ -29,6 +29,7 @@ import { mountScim } from './routes.mjs'
 import { audit, auditContext, withAuditContext } from '../audit/recorder.mjs'
 import { asMemberOf, memberSelector, membershipDisabledUpdate, ownerSelector } from '../teams/memberships.mjs'
 import { projectsCore } from '../projects/meteor'
+import { namedAccess, ENDED } from '../sharing/named-access-meteor'
 
 const db = () => MongoInternals.defaultRemoteCollectionDriver().mongo.db
 // Single sign-on connections (server/sso): read here for the team's verified domains, never written.
@@ -144,6 +145,8 @@ const store = {
       await Permissions.removeAsync({ orgId, userId, claimId: ADMIN })
     }
   },
+  endNamedAccess: (orgId, userId) => namedAccess.membershipEnded(userId, orgId, ENDED.directory),
+  membershipStarting: (orgId, userId) => namedAccess.membershipStarting(userId, orgId),
   deprovision: {
     async signOut(userId) {
       await users().updateOne({ _id: userId }, { $set: { 'services.resume.loginTokens': [] } })
@@ -160,6 +163,8 @@ const store = {
       const user = await users().findOne({ _id: userId }, { projection: { orgId: 1, isOrgOwner: 1, teams: 1 } })
       const update = user && membershipDisabledUpdate(user, orgId, true)
       if (update) await users().updateOne(update.selector, update.modifier)
+      // off, not out: their names on its slates wait with the membership, and what they have open asks again
+      await namedAccess.membershipPaused(userId, orgId)
       // tokens made in the team act for it no more
       await SlateApiTokens.rawCollection().updateMany({ userId, orgId, revokedAt: null }, { $set: { revokedAt: Date.now() } })
       // the team's drives they own go to its owner, their grants on its drives end (a drive's owner

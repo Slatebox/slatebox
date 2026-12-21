@@ -4,6 +4,7 @@ import { Random } from 'meteor/random'
 import { getSlatesForUser } from './slates'
 import { slateVisibility } from './slate-role.mjs'
 import { Slates, SlateAccess } from '../../imports/api/common/models'
+import { PERSON_FIELDS } from '../sharing/named-access.mjs'
 
 // History belongs to the recipient. A remembered URL never grants access by itself.
 export const JoinedSlates = new Mongo.Collection('joinedSlateHistory')
@@ -50,7 +51,7 @@ Meteor.publish('joinedSlates.rows', async function (revision) {
   if (!history) return this.ready()
   const links = history.links
   const ids = links.map(link => link.slateId)
-  const user = await Meteor.users.findOneAsync(this.userId, { fields: { orgId: 1, isMasterUser: 1 } })
+  const user = await Meteor.users.findOneAsync(this.userId, { fields: { ...PERSON_FIELDS, isMasterUser: 1 } })
   if (!user) return this.ready()
   const visible = new Map()
   const versions = new Map()

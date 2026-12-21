@@ -1,0 +1,295 @@
+// Someone named on a teammate's private slate, and what that name opens once they are no longer in the team. Named with the
+// real Share method, and out of the team by each real way out; then every door is tried as they would try it.
+// Run: node --import ./scripts/one-engine.mjs --import ./scripts/enterprise-resolve.mjs --test scripts/named-access.test.mjs
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { beforeEach, test } from 'node:test'
+import { meteor } from './meteor-stubs.mjs'
+
+process.env.SLATEBOX_MULTI_TEAM = '1'
+meteor.Meteor.settings.slateboxAPI = { publicKey: 'pk-test', secretKey: 'sk-test-relay-secret' }
+meteor.Meteor.settings.public = { ...meteor.Meteor.settings.public, wsUrl: 'ws://relay.invalid' }
+// the script runner finds its worker in the built app; no script runs here
+meteor.mock('server/exec/meteor', { createMeteorExec: () => ({}), ensureExecCollections() {}, execLimits: () => ({}), readSlateByShareId: async () => null, audienceOf: async () => null })
+// the Slates page's reader, on the in-memory database (which has find, sort and limit, and no count(query))
+meteor.mock('server/common/rawMongoSearch', { default: async (collection, query, op, sort, skip, limit) => {
+  const rows = await collection.rawCollection().find(query, { sort: typeof sort === 'string' ? { [sort]: -1 } : sort }).toArray()
+  return op === 'count' ? rows.length : rows.slice(skip || 0, limit ? (skip || 0) + limit : undefined)
+} })
+const relaySent = []
+const realFetch = globalThis.fetch
+globalThis.fetch = async (url, options) => {
+  if (!String(url).startsWith('http://relay.invalid')) return realFetch(url, options)
+  relaySent.push(JSON.parse(Buffer.from(options.body.split('.')[0], 'base64url').toString('utf8')))
+  return { status: 200, text: async () => '{"ok":true,"control":1}' }
+}
+
+await import('../web/app/server/methods/slateAccess.js')
+await import('../web/app/server/methods/collaborators.js')
+await import('../web/app/server/methods/team-member-slates.js')
+await import('../web/app/server/publications.js')
+const { teamsCore } = await import('../web/app/server/teams/store.js')
+const { scimService } = await import('../web/app/server/scim/meteor.js')
+const { rosters } = await import('../web/app/server/roster/meteor.js')
+const { relaySeats } = await import('../web/app/server/common/relay-seats-meteor.js')
+const { canReadSlate, canEditSlate, canCommentSlate } = await import('../web/app/server/common/slate-access.js')
+const { namedAccess } = await import('../web/app/server/sharing/named-access-meteor.js')
+const { resolveSlateRole } = await import('../web/app/server/methods/slate-role.mjs')
+const { deps } = await import('../web/app/server/actions/mount.js')
+const { default: tokens } = await import('../web/app/server/api-token-auth.mjs')
+relaySeats.stop()
+const { db } = meteor
+
+const team = (orgId, more = {}) => ({ orgId, owner: false, via: 'invite', ...more })
+const session = { resume: { loginTokens: [{ hashedToken: 'hash-person' }] } }
+meteor.loginToken('conn-person', 'hash-person')
+const person = { userId: 'person', connection: { id: 'conn-person', clientAddress: '127.0.0.1' } }
+const account = () => db.users.findOne({ _id: 'person' })
+
+beforeEach(async () => {
+  meteor.resetDb()
+  relaySent.length = 0
+  await db.organizations.insertMany([{ _id: 'A', name: 'Team A' }, { _id: 'B', name: 'Team B' }])
+  await db.users.insertMany([
+    { _id: 'owner', orgId: 'A', isOrgOwner: true, teams: [team('A', { owner: true })], emails: [{ address: 'owner@a.example', verified: true }], profile: {} },
+    { _id: 'person', orgId: 'A', isOrgOwner: false, teams: [team('A'), team('B')], emails: [{ address: 'person@a.example', verified: true }], profile: {}, services: session },
+  ])
+  await db.permissions.insertOne({ _id: 'p1', userId: 'owner', orgId: 'A', claimId: 'admin' })
+  await db.slates.insertOne({ _id: 's1', shareId: 'share1', userId: 'owner', orgId: 'A', nodes: [], options: { id: 'room1', name: 'Pay review', nameSearch: 'pay review', isPrivate: true } })
+  await db.comments.insertOne({ _id: 'c1', slateId: 's1', nodeId: 'n1', text: 'private words', timestamp: 1 })
+  await meteor.call('slateAccess.configureMember', { userId: 'owner' }, { slateId: 's1', memberId: 'person', permission: 'EDIT' })
+})
+
+const attempt = async (fn) => { try { return await fn() } catch (error) { return { error: error.error || error.message } } }
+/** What the person gets at each door. token: one they made while in the team, and one they make now in the team they are in. */
+async function doors(token) {
+  const slate = await db.slates.findOne({ _id: 's1' })
+  const user = await account()
+  const signedIn = Boolean(user && !user.isDisabled && user.services?.resume?.loginTokens?.length)
+  const callerOf = (secret) => secret && tokens.authenticateApiRequest({ headers: { authorization: `Bearer ${secret}` } })
+  const asToken = async (secret) => {
+    const found = await callerOf(secret)
+    return Boolean(found && (await tokens.authorizeTokenForSlate(found.token, 'share1', true)).authorized)
+  }
+  const page = signedIn && await attempt(() => meteor.call('slates.open', person, { shareId: 'share1' }))
+  const room = signedIn && await attempt(() => meteor.call('collaborators.init', person, { id: 'visitor-1', shareId: 'share1' }))
+  const fresh = signedIn && !user.classroom?.student ? (await tokens.createApiToken({ userId: 'person', name: 'now', scopes: ['slates:read', 'slates:write'] })).token : null
+  const list = signedIn && await attempt(() => meteor.call('slates.open', person, { type: 'team', private: true }))
+  if (list?.error) throw new Error(`the list could not be read: ${list.error}`)
+  const caller = await callerOf(token) || await callerOf(fresh)
+  const asked = caller && await deps.listSlates({ userId: 'person', orgId: user.orgId, scope: 'team', q: 'Pay', limit: 25, sort: 'updated' })
+  return {
+    page: Boolean(page?.slateBase),
+    room: Boolean(room?.wsParams?.token),
+    read: signedIn && await canReadSlate('person', slate), save: signedIn && await canEditSlate('person', slate), comment: signedIn && await canCommentSlate('person', slate),
+    comments: signedIn ? (await meteor.subscribe('comments', person, { slateId: 's1' })).docs.length > 0 : false,
+    oldToken: await asToken(token), newToken: await asToken(fresh),
+    listed: Boolean(list?.slates?.some((row) => row._id === 's1')),
+    searched: Boolean(asked?.some((row) => row.shareId === 'share1')),
+  }
+}
+const ALL = { page: true, room: true, read: true, save: true, comment: true, comments: true, oldToken: true, newToken: true, listed: true, searched: true }
+const NONE = Object.fromEntries(Object.keys(ALL).map((door) => [door, false]))
+
+const WAYS = {
+  'leaves the team': () => teamsCore.leave('person', 'A'),
+  'removed by an admin, account kept': () => meteor.call('organizations.removeMember', { userId: 'owner' }, 'person'),
+  'removed by an admin, account deleted': async () => {
+    await db.users.updateOne({ _id: 'person' }, { $set: { teams: [team('A')] } })
+    await meteor.call('organizations.removeMember', { userId: 'owner' }, 'person')
+  },
+  'taken out by the company directory, in another team too': () => scimOff(),
+  'taken out by the company directory, in no other team': async () => {
+    await db.users.updateOne({ _id: 'person' }, { $set: { teams: [team('A')] } })
+    await scimOff()
+  },
+  'turned off by the company directory, in another team too': () => scimOff('off'),
+  'removed from their class by the school': async () => {
+    await db.users.updateOne({ _id: 'person' }, { $set: { 'teams.0': team('A', { via: 'roster', role: 'coteacher' }) } })
+    await db.projects.insertOne({ _id: 'class', rootId: 'class', parentId: null, ownerId: 'owner', orgId: 'A', name: 'Biology' })
+    await db.rosterConnections.insertOne({ _id: 'conn', source: 'manual', ownerUserId: 'owner', createdBy: 'owner' })
+    await db.rosterIdentities.insertOne({ _id: 'i1', connectionId: 'conn', externalId: 'x1', role: 'student', userId: 'person' })
+    await db.rosterClasses.insertOne({ _id: 'k1', connectionId: 'conn', source: 'manual', orgId: 'A', projectId: 'class', teacherUserId: 'owner', name: 'Biology', studentIds: ['x1'], coTeacherIds: [], archivedAt: null })
+    await rosters.removeStudent({ kind: 'person', userId: 'owner' }, 'k1', 'x1')
+  },
+}
+// what becomes of the row: ended with this reason, gone with the account, or waiting (the company may turn the person on again)
+const ENDS = {
+  'leaves the team': 'left the team', 'removed by an admin, account kept': 'removed from the team', 'removed by an admin, account deleted': null,
+  'taken out by the company directory, in another team too': 'removed by the company directory', 'taken out by the company directory, in no other team': 'removed by the company directory',
+  'turned off by the company directory, in another team too': 'waits', 'removed from their class by the school': 'removed by the school roster',
+}
+async function scimOff(how = 'deleteUser') {
+  if (!await db.ssoConnections.findOne({ _id: 'sso-a' })) await db.ssoConnections.insertOne({ _id: 'sso-a', orgId: 'A', enabled: true, protocol: 'oidc', domains: [{ domain: 'a.example', verifiedAt: new Date() }] })
+  if (how === 'deleteUser') await scimService.deleteUser('A', 'person')
+  else await scimService.patchUser('A', 'person', { schemas: ['urn:ietf:params:scim:api:messages:2.0:PatchOp'], Operations: [{ op: 'replace', path: 'active', value: how === 'on' }] }, 'http://x')
+}
+
+test('before: the person named on the slate comes in at every door', async () => {
+  const { token } = await tokens.createApiToken({ userId: 'person', name: 'old', scopes: ['slates:read', 'slates:write'] })
+  assert.deepEqual(await doors(token), ALL)
+})
+for (const [way, happens] of Object.entries(WAYS)) {
+  test(`${way}: nothing of the slate is theirs any more`, async (t) => {
+    const { token } = await tokens.createApiToken({ userId: 'person', name: 'old', scopes: ['slates:read', 'slates:write'] })
+    // a page of theirs is open in the slate's live room, and its comments are on the screen
+    await meteor.call('collaborators.init', person, { id: 'visitor-1', shareId: 'share1' })
+    await relaySeats.look()
+    relaySent.length = 0
+    const revision = (await db.slates.findOne({ _id: 's1' })).sharingRevision
+    await happens()
+    const recheck = (await db.slates.findOne({ _id: 's1' })).sharingRevision > revision
+    await relaySeats.look()
+    const closed = relaySent.some((message) => message.ends?.length)
+    const [row] = await db.slateAccess.find({ slateId: 's1', userId: 'person' }).toArray()
+    const now = await doors(token)
+    t.diagnostic(`${way}: open doors [${Object.keys(now).filter((door) => now[door]).join(', ')}], the open page's room closed ${closed}, the row ${row ? row.endedWhy || 'waits' : 'gone'}, in team A ${JSON.stringify((await account())?.teams?.find((m) => m.orgId === 'A') ?? null)}`)
+    assert.deepEqual(now, NONE)
+    assert.equal(closed, true, 'the page that was open lost its live room')
+    assert.equal(recheck, true, 'comments, chat and agent runs on the open page ask again')
+    if (ENDS[way] === null) assert.equal(row, undefined)
+    else if (ENDS[way] === 'waits') assert.equal(row.endedAt, undefined)
+    else {
+      assert.equal(row.endedWhy, ENDS[way])
+      assert.ok(row.endedAt instanceof Date)
+      assert.deepEqual([row.slateAccessPermissionId, row.endedRole], ['NONE', 'EDIT'], 'what it was is kept, so it can be put back')
+    }
+  })
+}
+
+
+const slateNow = (id = 's1') => db.slates.findOne({ _id: id })
+const reads = async (id = 's1', userId = 'person') => canReadSlate(userId, await slateNow(id))
+const name = (memberId, slateId = 's1', by = 'owner') => meteor.call('slateAccess.configureMember', { userId: by }, { slateId, memberId, permission: 'READ' })
+const stands = async () => (await db.slateAccess.find({ userId: { $gt: '' }, endedAt: null }).toArray()).map((row) => `${row.userId} on ${row.slateId}`).sort()
+const invited = () => db.teamInvitations.insertOne({ _id: 'inv', orgId: 'A', userId: 'person', email: 'person@a.example', status: 'pending', expiresAt: new Date(Date.now() + 1e6) })
+/** As it was for someone who left before names ended with the membership: out of the team, the row untouched. */
+const leftBefore = () => db.users.updateOne({ _id: 'person' }, { $set: { orgId: 'B', teams: [team('B')] } })
+
+test('someone who left before this: closed at every door with their row untouched, and not sent to their browser', async () => {
+  const { token } = await tokens.createApiToken({ userId: 'person', name: 'old', scopes: ['slates:read', 'slates:write'] })
+  await leftBefore()
+  assert.deepEqual(await stands(), ['person on s1'])
+  assert.deepEqual(await doors(token), NONE)
+  assert.deepEqual((await meteor.subscribe('slateAccess', person)).docs, [])
+  assert.equal(await meteor.call('users.getSlateAccessUrl', person, { slateId: 's1' }), null)
+})
+
+for (const [how, before] of Object.entries({ 'after leaving': () => teamsCore.leave('person', 'A'), 'having left before this': leftBefore })) {
+  test(`joining again ${how} brings nothing back; the owner names them again`, async () => {
+    await before()
+    await invited()
+    await teamsCore.accept('person', 'inv')
+    await db.users.updateOne({ _id: 'person' }, { $set: { orgId: 'A' } })
+    assert.deepEqual(await doors(null), NONE)
+    assert.deepEqual(await stands(), [])
+    await name('person')
+    assert.equal(await reads(), true)
+    assert.equal(await canEditSlate('person', await slateNow()), false)
+    const [row] = await db.slateAccess.find({ slateId: 's1', userId: 'person' }).toArray()
+    assert.deepEqual([row.slateAccessPermissionId, row.endedAt, row.endedWhy, row.endedRole], ['READ', undefined, undefined, undefined])
+  })
+}
+
+test('turned off and on again by the company directory: what they had is theirs again, as the company decided', async () => {
+  await scimOff('off')
+  assert.equal(await reads(), false)
+  await scimOff('on')
+  assert.equal(await reads(), true)
+})
+
+test('taken out by the directory and provisioned again: nothing comes back, before this change included', async () => {
+  await db.users.updateOne({ _id: 'person' }, { $set: { teams: [team('A')], scimRemovedAt: new Date(), isDisabled: true, disabledBy: 'scim' } })
+  await db.ssoConnections.insertOne({ _id: 'sso-a', orgId: 'A', enabled: true, protocol: 'oidc', domains: [{ domain: 'a.example', verifiedAt: new Date() }] })
+  await scimService.createUser('A', { schemas: ['urn:ietf:params:scim:schemas:core:2.0:User'], userName: 'person@a.example', emails: [{ value: 'person@a.example', primary: true }], active: true }, 'http://x')
+  assert.notEqual((await account()).isDisabled, true)
+  assert.equal(await reads(), false)
+})
+
+test('a member switched to another of their teams keeps every door that asks the slate, and an account with no list of teams works', async () => {
+  await db.users.updateOne({ _id: 'person' }, { $set: { orgId: 'B' } })
+  const now = await doors(null)
+  assert.deepEqual(now, { ...ALL, oldToken: false, listed: false, searched: false }) // lists are of the team they are switched to
+  await db.users.updateOne({ _id: 'person' }, { $set: { orgId: 'A' }, $unset: { teams: '' } })
+  assert.equal(await reads(), true)
+  await db.users.updateOne({ _id: 'person' }, { $set: { orgId: 'B' }, $unset: { teams: '' } })
+  assert.equal(await reads(), false)
+})
+
+test('only their own name ends: other people, their other team and links stay', async () => {
+  await db.users.insertMany([{ _id: 'mate', orgId: 'A', teams: [team('A')], profile: {} }, { _id: 'bee', orgId: 'B', isOrgOwner: true, teams: [team('B', { owner: true })], profile: {} }])
+  await db.slates.insertMany([
+    { _id: 'b1', shareId: 'share-b1', userId: 'bee', orgId: 'B', options: { isPrivate: true } },
+    { _id: 'l1', shareId: 'share-l1', userId: 'owner', orgId: 'A', options: { isPrivate: true } },
+  ])
+  await name('mate'); await name('person', 'b1', 'bee')
+  await meteor.call('slateAccess.configureLink', { userId: 'owner' }, { slateId: 'l1', type: 'unlisted', permission: 'READ' })
+  await teamsCore.leave('person', 'A')
+  assert.deepEqual(await stands(), ['mate on s1', 'person on b1'])
+  assert.deepEqual([await reads('s1', 'mate'), await reads('b1'), await reads('l1')], [true, true, true], 'a link still opens for anyone who has it')
+})
+
+test('older rows kept with the link\'s kind: once ended, the person is anyone with the link, not shut out', async () => {
+  await db.slates.updateOne({ _id: 's1' }, { $set: { 'options.isPrivate': false, 'options.isUnlisted': true } })
+  await db.slateAccess.deleteMany({})
+  await db.slateAccess.insertMany([{ _id: 'g', slateId: 's1', type: 'unlisted', userId: null, slateAccessPermissionId: 'READ', accessKey: 'k-link' },
+    { _id: 'n', slateId: 's1', type: 'unlisted', userId: 'person', orgId: 'A', slateAccessPermissionId: 'EDIT', accessKey: 'k-name' }])
+  await teamsCore.leave('person', 'A')
+  assert.equal(await canEditSlate('person', await slateNow()), false)
+  assert.ok((await meteor.call('slates.open', person, { shareId: 'k-link' }))?.slateBase)
+  assert.equal((await meteor.call('slates.open', person, { shareId: 'k-name' }))?.slateBase, undefined)
+  // the address of a slate they hold no link to is not handed out for the old name
+  assert.equal(await meteor.call('users.getSlateAccessUrl', person, { slateId: 's1' }), null)
+  // back in the team: the ended name does not hold them below what the link gives everyone
+  await invited(); await teamsCore.accept('person', 'inv')
+  assert.equal((await meteor.call('slates.open', person, { shareId: 'k-link' }))?.accessLevel, 'READ')
+})
+
+test('a slate deleted while they were named does not come back with their name, even if they join again', async () => {
+  const { trash } = await import('../web/app/server/trash/meteor.js')
+  await trash.put(await slateNow(), { by: 'owner' })
+  await db.slateAccess.updateOne({ slateId: 's1', userId: 'person' }, { $unset: { orgId: '' } }) // the slate in the trash says the team
+  await teamsCore.leave('person', 'A')
+  await invited(); await teamsCore.accept('person', 'inv')
+  await trash.restore({ kind: 'person', userId: 'owner' }, 'share1')
+  assert.equal(await reads(), false)
+})
+
+test('a slate in no team: the name lasts with the team it was made through, and an unknown one stays as it was', async () => {
+  await db.slates.insertMany([{ _id: 'own', shareId: 'share-own', userId: 'owner', options: { isPrivate: true } }, { _id: 'old', shareId: 'share-old', userId: 'owner', options: { isPrivate: true } }])
+  await name('person', 'own')
+  await db.slateAccess.insertOne({ _id: 'o', type: 'private', slateId: 'old', userId: 'person', slateAccessPermissionId: 'READ', accessKey: 'k-old' })
+  assert.deepEqual([await reads('own'), await reads('old')], [true, true])
+  await teamsCore.leave('person', 'A')
+  assert.deepEqual([await reads('own'), await reads('old')], [false, true])
+})
+
+test('the Share dialog and the team export do not list an ended name', async () => {
+  await teamsCore.leave('person', 'A')
+  assert.deepEqual((await meteor.call('slateAccess.get', { userId: 'owner' }, { id: 's1' })).filter((row) => row.userId), [])
+  assert.deepEqual((await meteor.subscribe('slateAccess', { userId: 'owner' })).docs.filter((row) => row.userId), [])
+})
+
+test('who they are cannot be read: no', async () => {
+  const row = { slateId: 's1', type: 'private', userId: 'person', orgId: 'A', slateAccessPermissionId: 'EDIT' }
+  for (const user of [null, {}, { _id: 'person' }]) assert.equal(resolveSlateRole(await slateNow(), user, false, [row], undefined), null)
+  await db.users.deleteOne({ _id: 'person' })
+  assert.equal((await tokens.authorizeTokenForSlate({ userId: 'person' }, 'share1', true)).authorized, false)
+})
+
+test('no person, or no team, ends nothing', async () => {
+  for (const [userId, orgId] of [[undefined, 'A'], [null, 'A'], ['', 'A'], ['person', undefined], ['person', '']]) {
+    assert.equal(await namedAccess.membershipEnded(userId, orgId, 'x'), 0)
+    assert.equal(await namedAccess.membershipStarting(userId, orgId), 0)
+  }
+  for (const userId of [undefined, null, '', {}]) assert.equal(await namedAccess.accountGone(userId), 0)
+  assert.deepEqual(await stands(), ['person on s1'])
+})
+
+test('every other way of joining a team ends the old names first, and the Leave dialog says what they lose', () => {
+  const read = (path) => readFileSync(new URL(`../web/app/${path}`, import.meta.url), 'utf8')
+  const sso = read('server/sso/index.js')
+  assert.equal(sso.split('} = joinTeamUpdate(').length, sso.split('await namedAccess.membershipStarting(').length)
+  assert.match(read('server/roster/service.mjs'), /await io\.membershipStarting\(userId, orgId\)/)
+  assert.match(read('imports/ui/components/teams/ManageOrganization.jsx'), /You lose access to the slates people in \{org\?\.name\} shared with you\./)
+})

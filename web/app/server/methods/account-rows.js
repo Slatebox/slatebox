@@ -14,10 +14,13 @@ import {
 import { JoinedSlates } from './joined-slates'
 import { removePasskeysOf } from '../passkeys/meteor'
 import { removalHooks } from '../removal-hooks.mjs'
+import { namedAccess } from '../sharing/named-access-meteor'
 
 export async function removeAccountRows(userId) {
   const owner = { userId }
   await JoinedSlates.removeAsync(userId)
+  // their names on other people's slates
+  await namedAccess.accountGone(userId)
   await SlateApiTokens.removeAsync(owner)
   await SlateOperationRuns.removeAsync(owner)
   // every presentation they made (a deck keeps a copy of the slate and its pictures) and its chat

@@ -191,7 +191,7 @@ test('after its end date a link opens for nobody: the gate says it ended; the ow
   assert.deepEqual(await w.protection.gate('KEY12345', null), { gate: 'expired' })
   await assert.rejects(w.protection.unlock('KEY12345', { _id: 'gus' }, 'anything'), (error) => error.status === 410)
   assert.equal((await openSlateRole(w.stores, 'share1', { _id: 'ana' })).accessLevel, 'EDIT', 'the owner')
-  assert.equal((await openSlateRole(w.stores, 'KEY12345', { _id: 'nia' })).accessLevel, 'COMMENT', 'a person the sharing names, by the link too')
+  assert.equal((await openSlateRole(w.stores, 'KEY12345', { _id: 'nia', orgId: (await w.slates.findOne({ _id: 's1' })).orgId })).accessLevel, 'COMMENT', 'a person the sharing names, by the link too')
 })
 
 test('a guarded link saves edits only for whoever it is open to (the native save door)', async () => {
@@ -253,7 +253,7 @@ test('every door of the slate rule reads protected links through openGuardedRows
   // canReadSlate no longer opens every unlisted slate: only one whose link is unprotected.
   assert.match(access, /if \(!links\.some\(isGuarded\)\) return true/)
   const slates = await read('methods/slates.js')
-  assert.match(slates, /slateAccessPermissionId: 1, guard: 1/)
+  assert.match(slates, /fields: \{ \.\.\.GRANT_FIELDS, guard: 1 \}/)
   assert.match(slates, /isLinkUnlocked,/)
   // The guest admission and the team-names publication follow canReadSlate for unlisted slates.
   assert.match(await read('methods/organizations.js'), /slate\.options\.isUnlisted && !slate\.options\.isPublic && !await canReadSlate\(/)
@@ -373,11 +373,11 @@ test('an open subscription stops when the sharing changes so this person may not
   await watchSlateAccess({ observe: async () => ({ stop() {} }), nextEnd: async () => T0 + 400 * DAY, mayRead: async () => true, stop() {}, onStop() {},
     setTimer: (fn, ms) => far.push(ms), clearTimer() {}, now: () => T0 })
   assert.equal(far[0], RECHECK_MAX_DELAY_MS)
-  // the slate's subscriptions ask again: comments, chat, agent runs, transcripts, the names beside comments
+  // the slate's subscriptions ask again: comments, chat, agent runs, transcripts, the names beside comments, live edits
   const pubs = await readFile(new URL('../web/app/server/publications.js', import.meta.url), 'utf8')
-  assert.equal(pubs.match(/await keepSlateReadable\(this, slate(, \{ architectureLink: true \})?\)/g).length, 5)
-  // agent runs ask with the Living architecture link the publication let in; the team's own parts never do
-  assert.equal(pubs.match(/await keepSlateReadable\(this, slate, \{ architectureLink: true \}\)/g).length, 1)
+  assert.equal(pubs.match(/await keepSlateReadable\(this, slate(, \{ architectureLink: true \})?\)/g).length, 6)
+  // agent runs and live edits ask with the Living architecture link the publication let in; the team's own parts never do
+  assert.equal(pubs.match(/await keepSlateReadable\(this, slate, \{ architectureLink: true \}\)/g).length, 2)
   const wiring = await readFile(new URL('../web/app/server/link-protection/live-recheck-meteor.js', import.meta.url), 'utf8')
   assert.match(wiring, /Slates\.find\(\{ _id: slateId \}, \{ fields: \{ sharingRevision: 1 \} \}\)/)
   assert.match(wiring, /observeChangesAsync\(\{ changed: onChange, removed: onChange \}\)/)
@@ -397,5 +397,5 @@ test('a visitor on an edit link with an end date keeps their edits and is offere
   assert.match(await read('methods/kept-native-slate.js'), /if \(!link \|\| guardedRole\(link, \{ now: Date\.now\(\) \}\) !== 'EDIT'\) return null/)
   const creative = await read('methods/creative-slates.js')
   assert.match(creative, /canJoin = Boolean\(link && guardedRole\(link, \{ now: Date\.now\(\) \}\) === edit\)/)
-  assert.match(creative, /SlateAccess\.find\(\{ slateId: id \}, \{ fields: \{ userId: 1, type: 1, accessKey: 1, slateAccessPermissionId: 1, guard: 1 \} \}\)/)
+  assert.match(creative, /SlateAccess\.find\(\{ slateId: id \}, \{ fields: \{ userId: 1, type: 1, accessKey: 1, slateAccessPermissionId: 1, guard: 1, endedAt: 1 \} \}\)/)
 })

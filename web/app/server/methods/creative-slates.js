@@ -28,6 +28,7 @@ import { HOW_NOTE_ID, howItWorksText, rebuiltNoteLines } from '../first-slate-bo
 import { moverName } from '../../imports/api/common/mover-name.mjs'
 import { storeFile } from '../common/fileStore'
 import { MAIN_BOARD, boardIdPattern, boardRecordId, boardSaveWrite, boardRecords, boardsCounter, boardsCounterRecordId, slateAsBoard, slateAsCreative, slateBoards } from '../../imports/api/common/slate-boards.mjs'
+import { PERSON_FIELDS } from '../sharing/named-access.mjs'
 
 // The slate's picture store: the file store (the S3 bucket when one is set, else the database).
 const pictureStore = () => storeFile
@@ -61,7 +62,7 @@ const edit = CONSTANTS.slateAccessPermissions.edit.id
 // projectKey: a drive link's key the canvas was opened with (?p=<key>): a slate of a project shared by its
 // link opens for the link's holder at the link's role (server/common/slate-open-role.mjs).
 export async function resolvePresentationSlate(shareId, userId, includeNative = true, projectKey = null) {
-  const user = userId && await Meteor.users.findOneAsync(userId, { fields: { orgId: 1, isMasterUser: 1 } })
+  const user = userId && await Meteor.users.findOneAsync(userId, { fields: { ...PERSON_FIELDS, isMasterUser: 1 } })
   const key = typeof projectKey === 'string' && projectKey.length <= 128 ? projectKey : null
   const access = await getSlatesForUser({ shareId, ...(key && { projectKey: key }) }, user)
   if (!access?.slateBase || (!includeNative && !access.slateBase.creative) || !access.accessLevel) return null
@@ -455,8 +456,8 @@ async function publishPresentationState(shareId, native, opts = null) {
   // A native slate's state moves with its live session, its conversation, and a board added to it (or moved).
   const cursors = [Slates.find(id, { fields: { ...(native ? { livePresentation: 1, nativeConversationRevision: 1, 'creative.model.kind': 1, 'options.workshopOrigin': 1, boardSeq: 1 }
     : { creative: 1, boards: 1, boardsRevision: 1, 'options.workshopOrigin': 1 }), userId: 1, orgId: 1, 'options.isPrivate': 1, 'options.isUnlisted': 1, 'options.isPublic': 1 } }),
-    SlateAccess.find({ slateId: id }, { fields: { userId: 1, type: 1, accessKey: 1, slateAccessPermissionId: 1, guard: 1 } })]
-  if (userId) cursors.push(Meteor.users.find(userId, { fields: { orgId: 1, isMasterUser: 1 } }), Permissions.find({ userId }, { fields: { claimId: 1 } }))
+    SlateAccess.find({ slateId: id }, { fields: { userId: 1, type: 1, accessKey: 1, slateAccessPermissionId: 1, guard: 1, endedAt: 1 } })]
+  if (userId) cursors.push(Meteor.users.find(userId, { fields: { ...PERSON_FIELDS, isMasterUser: 1 } }), Permissions.find({ userId }, { fields: { claimId: 1 } }))
   try {
     for (const cursor of cursors) {
       if (stopped) return

@@ -44,7 +44,7 @@ function rosterWorld() {
   const deleted = []
   const io = {
     newId: () => `id${(ids += 1)}`, now: () => Date.UTC(2026, 11, 21), audit: async () => {}, adminClaim: 'admin-claim', codeKey: 'test-code-key',
-    origin: () => ORIGIN, endSessions: async () => {}, seal: (_owner, text) => ({ sealed: text }), open: (_owner, cipher) => cipher.sealed,
+    origin: () => ORIGIN, endSessions: async () => {}, endNamedAccess: async () => {}, membershipStarting: async () => {}, seal: (_owner, text) => ({ sealed: text }), open: (_owner, cipher) => cipher.sealed,
     async createAccount({ first, last, classroom }) {
       const _id = `acct${(ids += 1)}`
       await stores.users.insertOne({ _id, profile: { firstName: first, lastName: last }, emails: [], ...(classroom && { classroom }), createdByRoster: true })

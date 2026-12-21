@@ -23,6 +23,7 @@ import { OPEN_STATES, SLATEBOX_AGENT, createAgentTasks, publicTask } from './age
 import { createTeammate } from './teammate.mjs'
 import { createDailyCap, createRunQueue, runLimits } from './queue.mjs'
 import { selfHosted } from '../../imports/api/common/own-keys.mjs'
+import { keepSlateReadable } from '../link-protection/live-recheck-meteor'
 
 export const agentTasks = createAgentTasks({ collection: AgentTasks.rawCollection(), newId: () => Random.id() })
 
@@ -154,6 +155,7 @@ Meteor.publish('agentTasks.forSlate', async function (shareId) {
   if (typeof shareId !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(shareId)) return this.ready()
   const access = await resolvePresentationSlate(shareId, this.userId)
   if (!this.userId || !access?.canEdit || !access.slateBase?._id) return this.ready()
+  await keepSlateReadable(this, access.slateBase)
   const callerKey = this.userId ? 'user:' + this.userId : null
   const since = new Date(Date.now() - RECENT_MS)
   const shown = (doc) => {

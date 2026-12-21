@@ -22,6 +22,7 @@ import { createSlateReader } from '../slate-read.mjs'
 import { oembed } from '../oembed/meteor'
 import { createPrivateSlateOperation } from '../create-slate-api.mjs'
 import { createSlateInviteOperation } from '../slate-invite-api.mjs'
+import { PERSON_FIELDS } from '../sharing/named-access.mjs'
 import { deleteOwnedSlate, embedViewerOrigin, generateSlateShareId, slateOpenStores } from '../methods/slates'
 import { canCommentSlate } from '../common/slate-access'
 import { resolvePresentationSlate } from '../methods/creative-slates'
@@ -295,7 +296,7 @@ export const deps = {
         isAdmin = await AuthManager.userHasClaim(userId, [CONSTANTS.claims.admin._id])
         if (!isAdmin) {
           const grants = await SlateAccess.find({
-            userId, type: 'private', orgId,
+            userId, type: 'private', orgId, endedAt: null,
             slateAccessPermissionId: { $ne: CONSTANTS.slateAccessPermissions.none.id },
           }, { fields: { slateId: 1 } }).fetchAsync()
           grantedIds = grants.map((grant) => grant.slateId)
@@ -362,7 +363,7 @@ export const deps = {
       stores: { ...slateOpenStores, access: SlateAccess.rawCollection(), guestViews: GuestViews.rawCollection() },
       loadUser: (userId) => Meteor.users.findOneAsync(
         { _id: userId, isDisabled: { $ne: true } },
-        { fields: { _id: 1, orgId: 1, isMasterUser: 1, isAnonymous: 1 } }
+        { fields: { _id: 1, ...PERSON_FIELDS, isMasterUser: 1, isAnonymous: 1 } }
       ),
       settings: () => Meteor.settings,
       issued: seatIssued,

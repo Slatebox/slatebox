@@ -24,7 +24,8 @@ const deps = { slates, saveCore: createSlateSaveCore({ slates, events }), access
   denied: () => Error('save-denied'),
   isTeamAdmin: async id => id.startsWith('admin-') }
 const owner = { _id: 'owner', orgId: 'home' }
-const editor = { _id: 'editor', orgId: 'other' }
+// named on the slate as a member of its team, and switched to another of their teams
+const editor = { _id: 'editor', orgId: 'other', teams: [{ orgId: 'home' }, { orgId: 'other' }] }
 const initial = { userId: 'wrong', orgId: 'wrong', shareId: 'native-share', nodes: [],
   options: { id: 'native', name: 'First draft', isPrivate: true, isPublic: false, isUnlisted: false } }
 const save = (user, slate = initial, guestCollaboratorId) => saveNativeSlate(deps, user, { slate, guestCollaboratorId })

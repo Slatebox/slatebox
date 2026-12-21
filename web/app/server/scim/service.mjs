@@ -279,6 +279,8 @@ export function createScimService({ store, gate = () => true, onEvent = () => {}
       const set = { scim: scimLink({ orgId, input, now: at, created: true }) }
       if (input.givenName) set['profile.firstName'] = input.givenName
       if (input.familyName) set['profile.lastName'] = input.familyName
+      // back after they left or were removed: names from then do not return
+      if (existing.scimRemovedAt || !membershipsOf(existing).some((m) => m.orgId === orgId && !m.disabled)) await store.membershipStarting(orgId, existing._id)
       const joined = await store.attachUser(existing._id, orgId, { $set: set, $unset: { scimRemovedAt: '' } })
       if (!joined) throw new ScimError(409, 'This address already belongs to another Slatebox team.', 'uniqueness')
       userId = existing._id
@@ -359,6 +361,8 @@ export function createScimService({ store, gate = () => true, onEvent = () => {}
     const user = await visibleUser(orgId, id)
     if (user.isOrgOwner) throw new ScimError(400, 'The team owner cannot be removed over SCIM. Make someone else the owner first.', 'mutability')
     await turnOff(team, user)
+    // out of the team, not only off: names on its slates end (sharing/named-access.mjs)
+    await store.endNamedAccess(orgId, user._id)
     await store.removeFromGroups(orgId, user._id)
     await store.updateUser(user._id, { $unset: { scim: '' }, $set: { scimRemovedAt: new Date(now()) } })
     event({ action: 'scim.userRemoved', orgId, userId: user._id })

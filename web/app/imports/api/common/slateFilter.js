@@ -25,6 +25,7 @@ async function slateFilter(opts) {
           userId,
           type: 'private',
           orgId,
+          endedAt: null,
           slateAccessPermissionId: { $ne: CONSTANTS.slateAccessPermissions.none.id },
         }, { fields: { slateId: 1 } }).fetchAsync()
         const visibility = [

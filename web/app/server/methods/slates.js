@@ -37,6 +37,7 @@ import { slateSort, slatesByOwnerName } from '../projects/core.mjs'
 import { projectCan } from '../../imports/api/common/project-roles.mjs'
 import { withAuthorNames } from '../common/slate-authors.mjs'
 import { isLinkUnlocked } from '../link-protection/meteor'
+import { GRANT_FIELDS } from '../sharing/named-access.mjs'
 import { SlateTrash, trash } from '../trash/meteor'
 import { deletedSlates } from '../deleted-slates/meteor'
 import { createShareIdGenerator } from './share-id.mjs'
@@ -64,7 +65,7 @@ export const slateOpenStores = {
   findSlate: query => Slates.findOneAsync(query),
   findGrant: query => SlateAccess.findOneAsync(query),
   listGrants: query => SlateAccess.find(query, {
-    fields: { slateId: 1, type: 1, userId: 1, accessKey: 1, slateAccessPermissionId: 1, guard: 1 },
+    fields: { ...GRANT_FIELDS, guard: 1 },
   }).fetchAsync(),
   // A link with a password opens for whoever entered it (server/link-protection).
   isLinkUnlocked,

@@ -68,7 +68,7 @@ Meteor.publish('agentPresence.forSlate', async function (shareId) {
   send(first.records)
   const cursors = [
     AgentPresence.find({ slateId: first.slateId }, { fields: { _id: 1, updatedAt: 1, status: 1 } }),
-    Slates.find(first.slateId, { fields: { userId: 1, orgId: 1, 'options.isPrivate': 1, 'options.isUnlisted': 1, 'options.isPublic': 1 } }),
+    Slates.find(first.slateId, { fields: { userId: 1, orgId: 1, sharingRevision: 1, 'options.isPrivate': 1, 'options.isUnlisted': 1, 'options.isPublic': 1 } }),
     AgentSuggestions.find({ slateId: first.slateId }, { fields: { _id: 1, updatedAt: 1 } }),
   ]
   for (const cursor of cursors) {

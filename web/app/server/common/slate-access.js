@@ -6,6 +6,7 @@ import AuthManager from '../../imports/api/common/AuthManager'
 import CONSTANTS from '../../imports/api/common/constants'
 import { GuestViews, SlateAccess, Slates } from '../../imports/api/common/models'
 import { resolveSlateRole, slateVisibility } from '../methods/slate-role.mjs'
+import { GRANT_FIELDS, PERSON_FIELDS } from '../sharing/named-access.mjs'
 import { canEditNativeSlate } from '../methods/native-slate-save.mjs'
 import { slateInArchive, slateProjectRoleOf } from '../projects/access-meteor'
 import { isLinkUnlocked } from '../link-protection/meteor'
@@ -35,14 +36,14 @@ const projectRoleFor = async (slate, user, { publicView = false } = {}) => slate
 
 async function viewer(userId) {
   if (!isId(userId)) return null
-  return Meteor.users.findOneAsync(userId, { fields: { orgId: 1, isMasterUser: 1, isAnonymous: 1 } })
+  return Meteor.users.findOneAsync(userId, { fields: { ...PERSON_FIELDS, isMasterUser: 1, isAnonymous: 1 } })
 }
 
 // A slate is readable by its owner, by anyone when it is public or unlisted (the slate's own id
 // is what an unlisted link resolves to), and otherwise by whoever its sharing names.
 // An unlisted slate whose link has a password or an end date (server/link-protection) is read only
 // by whoever that link is open to now, and by whoever the sharing names: the same rule as the canvas.
-const grantFields = { slateId: 1, type: 1, userId: 1, accessKey: 1, slateAccessPermissionId: 1, guard: 1 }
+const grantFields = { ...GRANT_FIELDS, guard: 1 }
 const grantsFor = async (slate, user) => openGuardedRows(await SlateAccess.find({ slateId: slate._id, type: slateVisibility(slate) }, {
   fields: grantFields,
 }).fetchAsync(), { user, isUnlocked: isLinkUnlocked })

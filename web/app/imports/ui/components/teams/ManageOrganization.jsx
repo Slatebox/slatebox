@@ -387,7 +387,7 @@ export default function ManageOrganization() {
         <DialogTitle id="team-leave-title">Leave {org?.name}?</DialogTitle>
         <DialogContent>
           <DialogContentText>
-            The slates you made in {org?.name} stay with it: they go to its owner. Your other {nouns.team.toLowerCase()}s and your own slates stay as they are. To come back, ask an admin to invite you again.
+            The slates you made in {org?.name} stay with it: they go to its owner. Your other {nouns.team.toLowerCase()}s and your own slates stay as they are. You lose access to the slates people in {org?.name} shared with you. To come back, ask an admin to invite you again.
           </DialogContentText>
         </DialogContent>
         <DialogActions>

@@ -43,6 +43,7 @@ import { openState, sealState, bindingFor } from '../sso/oidc.mjs'
 import { createTicketStore, mongoTicketStorage } from '../sso/tickets.mjs'
 import { isInstanceAdmin } from '../permissions'
 import { createRosterService } from './service.mjs'
+import { namedAccess, ENDED } from '../sharing/named-access-meteor'
 import { createStudentRemoval } from './student-removal.mjs'
 import { readOneRosterZip } from './oneroster-csv.mjs'
 import { createOneRosterClient } from './oneroster-client.mjs'
@@ -174,6 +175,8 @@ export const rosters = createRosterService({
     now: () => Date.now(),
     audit: (entry) => audit.record(entry),
     membersChanged: (orgId) => { membersChanged(orgId) },
+    endNamedAccess: (userId, orgId) => namedAccess.membershipEnded(userId, orgId, ENDED.roster),
+    membershipStarting: (userId, orgId) => namedAccess.membershipStarting(userId, orgId),
     endSessions: (userId) => Meteor.users.updateAsync({ _id: userId }, { $set: { 'services.resume.loginTokens': [] } }),
     createAccount,
     adminClaim: CONSTANTS.claims.admin._id,

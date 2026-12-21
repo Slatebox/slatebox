@@ -128,6 +128,8 @@ export function createTeamsCore({ stores, io }) {
     let joined = isMemberOf(user, row.orgId)
     // the cap holds however a team is joined (made, accepted here, or at single sign-on through this)
     if (!joined && activeMemberships(user).length >= MAX_TEAMS) throw new TeamError('team-limit', TEAM_LIMIT_MESSAGE)
+    // back in a team they left: names from then do not return (sharing/named-access.mjs)
+    if (!joined) await io.membershipStarting?.(userId, row.orgId)
     for (let attempt = 0; !joined && attempt < 3; attempt++) {
       const update = joinUpdate(user, { orgId: row.orgId, via: 'invite', now: now() })
       if (update && (await users.updateOne(update.selector, update.modifier)).matchedCount) joined = true

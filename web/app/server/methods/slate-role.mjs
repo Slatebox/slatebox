@@ -1,4 +1,5 @@
 import { maxSlateRole, projectRoleToSlateRole } from '../projects/project-role.mjs'
+import { standingGrants } from '../sharing/named-access.mjs'
 
 const roles = ['NONE', 'READ', 'COMMENT', 'EDIT']
 const permitted = grant => roles.includes(grant?.slateAccessPermissionId) && grant.slateAccessPermissionId !== 'NONE'
@@ -10,6 +11,9 @@ export function slateVisibility(board) {
 
 // Native saves and the canvas reader use the same active grant rows. A bare
 // board URL cannot choose between two different invitations on older slates.
+//
+// A person's own name counts only while they are an active member of the team it was given through, and an ended one never
+// (sharing/named-access.mjs): user is read with PERSON_FIELDS, rows with GRANT_FIELDS, the slate with its orgId.
 //
 // projectRole: the person's role in the project (drive) the slate sits in, from
 // server/projects/project-access.mjs (null when the slate is in none, or the person has none). A
@@ -33,7 +37,7 @@ export function courseSlateCap(board, user, role) {
 function ownSlateRole(board, user, isAdmin, rows, invitation) {
   if (user?._id && user._id === board.userId) return 'EDIT'
   const type = slateVisibility(board)
-  const grants = rows.filter(row => row.slateId === board._id && row.type === type)
+  const grants = standingGrants(board, rows.filter(row => row.slateId === board._id && row.type === type), user)
   const named = user?._id && grants.find(row => row.userId === user._id)
   const exact = invitation === undefined ? null : grants.find(row => row.accessKey === invitation)
   if (invitation !== undefined && (!exact || (exact.userId && exact.userId !== user?._id && !isAdmin))) return null
