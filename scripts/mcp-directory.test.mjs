@@ -280,6 +280,9 @@ test("the profile's descriptions name each tool's side effects, and never ask fo
   // import_mermaid can delete and overwrite with sync: it says so, and its hints say destructive.
   assert.match(words("import_mermaid"), /With sync, .*notes the diagram drops are deleted/);
   assert.equal(listed.get("import_mermaid").annotations.destructiveHint, true);
+  assert.ok(listed.get("import_diagram").inputSchema.properties.url);
+  assert.match(words("import_diagram"), /public HTTPS URL/);
+  assert.equal(listed.get("import_diagram").annotations.openWorldHint, true);
   assert.equal(listed.get("import_mermaid").annotations.readOnlyHint, false);
   assert.match(words("add_comment"), /starts with "@Slatebox" asks the Slatebox agent to act on the slate/);
   assert.match(words("create_presentation"), /Counts toward the person's agent use; each call saves a new version/);

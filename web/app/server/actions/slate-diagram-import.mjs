@@ -334,6 +334,8 @@ export default defineAction({
   failure: { code: 'diagram_import_failed', message: 'The diagram could not be imported. Retry with the same key.' },
   tool: {
     name: 'import_diagram',
+    // A public URL makes the server fetch a document from a third-party host.
+    annotations: { openWorldHint: true },
     title: 'Import a diagram file, or a picture or document the agent reads',
     description: 'Turn a diagram file from another tool (draw.io, Visio, Lucidchart, PowerPoint, Excalidraw, tldraw, Graphviz, PlantUML, Mermaid, XMind, FreeMind, OPML, Markdown outline) into editable notes, lines and frames on a slate, keeping where its shapes were drawn, its pictures as photo notes. A whiteboard photo, sketch, screenshot, PDF or Word document is read by the agent (planOnly first for its plan and questions). Returns the slate link.',
   },

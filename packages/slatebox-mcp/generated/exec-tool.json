@@ -14962,7 +14962,7 @@
         "readOnlyHint": false,
         "destructiveHint": false,
         "idempotentHint": false,
-        "openWorldHint": false
+        "openWorldHint": true
       },
       "method": "slates.importDiagram",
       "kind": "write"

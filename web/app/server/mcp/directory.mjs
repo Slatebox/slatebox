@@ -33,7 +33,7 @@ export const DIRECTORY_TOOLS = Object.freeze([
   },
   {
     name: 'import_diagram',
-    description: 'Turn a diagram from another tool (draw.io, Visio, Lucidchart, Excalidraw, tldraw, Graphviz, PlantUML, Mermaid, XMind, FreeMind, OPML or a Markdown outline) into editable notes, lines and frames on a slate, keeping where its shapes were drawn. Send a text format as text, or a file as base64 data. Returns the slate link.',
+    description: 'Turn a diagram from another tool (draw.io, Visio, Lucidchart, Excalidraw, tldraw, Graphviz, PlantUML, Mermaid, XMind, FreeMind, OPML or a Markdown outline) into editable notes, lines and frames on a slate, keeping where its shapes were drawn. Send text or a base64 file. For a picture or document, you can also supply a public HTTPS URL for Slatebox to fetch. Returns the slate link.',
   },
   {
     name: 'export_mermaid',
