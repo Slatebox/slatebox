@@ -352,7 +352,8 @@ async function discoverVendorDistricts() {
     // Clever lists a district-app token for every district that added Slatebox
     const res = await rosterFetch('https://clever.com/oauth/tokens?owner_type=district', { method: 'GET', headers: { accept: 'application/json', authorization: `Basic ${Buffer.from(`${apps.clever.clientId}:${apps.clever.clientSecret}`).toString('base64')}` } })
     if (res.ok) {
-      const rows = (await res.json())?.data || []
+      const rows = (await res.json())?.data
+      if (!Array.isArray(rows)) throw new Error('Clever gave no list of districts')
       const keep = []
       for (const row of rows) {
         const districtId = row?.owner?.id

@@ -72,6 +72,8 @@ const SYNC_WAIT_MS = 90_000
 const SIGN_IN_WAIT_MS = 10_000
 // the project roles that may change what is in a class: lowered while its term is over
 const CHANGES = Object.freeze(['editor', 'manager'])
+// how long a district is missing from its vendor's list, each hour's, before it counts as gone
+const VENDOR_MISSING_MS = 3 * DAY_MS
 // How many people one sync writes at once: a district's first sync is minutes, not an hour, and sign-ins still get their turn.
 const AT_ONCE = 16
 /** fn over items, AT_ONCE at a time, in order. A failure stops it only after the ones beside it are done. */
@@ -1063,12 +1065,12 @@ export function createRosterService({ stores, io }) {
     return disconnectConnection(connection, { kind: 'person', userId: principal.userId })
   }
 
-  const disconnectConnection = (connection, actor) => oneAtATime(connection, (current) => endConnection(current, actor))
+  const disconnectConnection = (connection, actor, still) => oneAtATime(connection, (current) => (still && !still(current) ? null : endConnection(current, actor)))
 
   async function endConnection(connection, actor) {
     if (connection.status === 'disconnected') return connectionView(connection, null)
     const when = at()
-    await connections.updateOne({ _id: connection._id }, { $set: { status: 'disconnected', disconnectedAt: when }, $unset: { secret: '' } })
+    await connections.updateOne({ _id: connection._id }, { $set: { status: 'disconnected', disconnectedAt: when, disconnectedBy: actor.kind === 'person' ? 'person' : 'vendor' }, $unset: { secret: '' } })
     for (const row of await identityRows(connection._id)) {
       if (row.role === 'student' && row.userId) {
         if (await updateStudentAccount(row, { $set: { 'classroom.archivedAt': when } })) await io.endSessions?.(row.userId)
@@ -1681,7 +1683,8 @@ export function createRosterService({ stores, io }) {
     if (found) {
       if (token && io.seal) set.secret = io.seal({ ownerType: 'roster', ownerId: found._id, provider: source }, token)
       if (found.status === 'lost') set.status = 'active'
-      await connections.updateOne({ _id: found._id }, { $set: set })
+      await connections.updateOne({ _id: found._id }, { $set: set, $unset: { missingSince: '' } })
+      if (found.disconnectedBy === 'vendor' && ['disconnected', 'deleted'].includes(found.status)) await listedAgain(found)
       return found._id
     }
     const _id = io.newId()
@@ -1691,13 +1694,30 @@ export function createRosterService({ stores, io }) {
     return _id
   }
 
-  /** A district no longer listed by its vendor (it removed Slatebox): disconnected, as if its admin had. */
+  /** A district its vendor stopped listing, and lists again: connected, its people as they were, and a whole sync due. One its own admin disconnected stays so. */
+  async function listedAgain(found) {
+    await oneAtATime(found, async (connection) => {
+      if (connection.disconnectedBy !== 'vendor' || !['disconnected', 'deleted'].includes(connection.status)) return
+      for (const row of await identityRows(connection._id)) if (!row.archivedAt && !row.tombstone) await updateStudentAccount(row, { $unset: { 'classroom.archivedAt': '' } })
+      await connections.updateOne({ _id: connection._id }, { $set: { status: 'active' }, $unset: { disconnectedAt: '', disconnectedBy: '', deletedAt: '', lastRunAt: '', lastOkAt: '', lastFullSyncAt: '' } })
+      await record({ action: 'roster.connected', actor: { kind: 'system' }, target: { type: 'connection', id: connection._id, name: connection.name }, details: { source: connection.source } })
+    })
+  }
+
+  /**
+   * The districts their vendor does not list (keep: the ones it does). One missing from every list for VENDOR_MISSING_MS
+   * removed Slatebox: disconnected, as if its admin had. A list without a single district disconnects none: each
+   * district's own admin does.
+   */
   async function vendorDropped({ source, keep = [] }) {
     const out = []
-    for (const row of await connections.find({ source, status: { $ne: 'disconnected' } }).toArray()) {
-      if (keep.includes(row.districtId)) continue
+    const rows = (await connections.find({ source, status: { $nin: ['disconnected', 'deleted'] } }).toArray()).filter((row) => !keep.includes(row.districtId))
+    if (rows.length && !keep.length) io.log?.(`${source} lists no districts: ${rows.length} connected ones are left as they are`)
+    for (const row of rows) {
+      if (!row.missingSince) await connections.updateOne({ _id: row._id }, { $set: { missingSince: at() } })
+      if (!keep.length || !row.missingSince || new Date(row.missingSince).valueOf() + VENDOR_MISSING_MS > now()) continue
       try {
-        await disconnectConnection(row, { kind: 'system' })
+        if (!(await disconnectConnection(row, { kind: 'system' }, (current) => Boolean(current.missingSince)))) continue
         out.push(row._id)
       } catch (error) {
         // a long sync has it: the next check disconnects it
