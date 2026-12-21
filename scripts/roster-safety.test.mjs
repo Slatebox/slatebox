@@ -136,8 +136,8 @@ test('a student who is deleted leaves no trace of the role they had', async () =
   assert.deepEqual((await bioOf(w)).formerRoles, [])
 })
 
-/** The feed school as a district ClassLink lists, and one hour of ClassLink's lists. */
-async function listed() {
+/** The feed school as a district ClassLink lists (tenant-1), others beside it, and one hour of ClassLink's lists. */
+async function listed(others = ['tenant-2', 'tenant-3']) {
   const w = await feedWorld()
   await w.stores.connections.updateOne({ _id: w.connectionId }, { $set: { source: 'classlink', districtId: 'tenant-1' } })
   await w.stores.identities.updateMany({}, { $set: { source: 'classlink', districtId: 'tenant-1' } })
@@ -150,28 +150,55 @@ async function listed() {
       await w.service.vendorDropped({ source: 'classlink', keep: ids })
     }
   }
+  w.connected = async () => (await w.stores.connections.find({ status: { $ne: 'disconnected' } }).toArray()).map((row) => row.districtId).sort()
+  await w.lists(['tenant-1', ...others])
   return w
 }
 
-test('a vendor\'s list without a district disconnects it only after three days of them, and never every district at once', async () => {
+test('a vendor\'s list without a district disconnects it only after three days of them', async () => {
   const w = await listed()
-  await w.lists(['tenant-2'], 70)
+  await w.lists(['tenant-2', 'tenant-3'], 70)
   assert.equal((await w.connection()).status, 'active')
-  await w.lists(['tenant-1', 'tenant-2'])
+  await w.lists(['tenant-1', 'tenant-2', 'tenant-3'])
   assert.equal((await w.connection()).missingSince, undefined)
-  await w.lists(['tenant-2'], 71)
+  await w.lists(['tenant-2', 'tenant-3'], 71)
   assert.deepEqual([(await w.connection()).status, await away(w, all)], ['active', []], 'counted again from the start')
-  await w.lists([], 24 * 40)
-  assert.equal((await w.connection()).status, 'active', 'an empty list disconnects nobody, however long')
-  assert.deepEqual(w.deleted, { accounts: [], projects: [] })
-  assert.ok(w.logged.some((line) => /lists no districts/.test(line)))
-  await w.lists(['tenant-2'])
+  await w.lists(['tenant-2', 'tenant-3'], 2)
   assert.equal((await w.connection()).status, 'disconnected')
+})
+
+test('an empty or short list of districts disconnects nobody until the server\'s administrator confirms exactly those', async () => {
+  const names = Array.from({ length: 12 }, (_, i) => `tenant-${i + 2}`)
+  for (const [short, count] of [[[], 13], [names.slice(0, 9), 4]]) {
+    const w = await listed(names)
+    await w.lists(short, 24 * 2)
+    assert.deepEqual(await w.service.missingDistricts(ADMIN), [], 'not for two days')
+    await w.lists(short, 24 * 4)
+    assert.equal((await w.connected()).length, 13)
+    assert.deepEqual(await away(w, all), [])
+    assert.ok(w.logged.some((line) => /they wait for this server's administrator/.test(line)))
+    const [one] = await w.service.missingDistricts(ADMIN)
+    assert.deepEqual([one.source, one.count, one.of, one.names.length], ['classlink', count, 13, count])
+    const someone = { kind: 'person', userId: await accountOf(w, 't1') }
+    assert.deepEqual(await w.service.missingDistricts(someone), [])
+    await assert.rejects(w.service.confirmDistricts(someone, 'classlink', one.key), (e) => e.status === 404)
+    await assert.rejects(w.service.confirmDistricts(ADMIN, 'classlink', 'other'), (e) => e.code === 'roster_changed')
+    if (!short.length) {
+      // back on the list: nothing waits, nobody was out
+      await w.lists(['tenant-1', ...names])
+      assert.deepEqual(await w.service.missingDistricts(ADMIN), [])
+    } else {
+      assert.deepEqual(await w.service.confirmDistricts(ADMIN, 'classlink', one.key), { disconnected: 4 })
+      assert.deepEqual(await w.connected(), [...short].sort())
+      await w.lists(['tenant-1', ...short])
+      assert.equal((await w.connection()).status, 'active', 'listed again, connected again')
+    }
+  }
 })
 
 test('a district its vendor lists again is connected again, with everyone in it; one its admin disconnected stays disconnected', async () => {
   const w = await listed()
-  await w.lists(['tenant-2'], 80)
+  await w.lists(['tenant-2', 'tenant-3'], 80)
   assert.equal((await w.connection()).status, 'disconnected')
   assert.equal((await away(w, all)).length > 4, true)
   await w.lists(['tenant-1', 'tenant-2'])
@@ -527,5 +554,22 @@ test('a sweep that stops while it closes a class is finished by the next one', a
     assert.deepEqual([(await w.stores.projects.findOne({ _id: projectId })).lastTerm, await has(w, 'k-bio-3', 'a1')], [true, 'commenter'], at)
     await w.sync(rosterOf())
     assert.equal(await has(w, 'k-bio-3', 'a1'), 'manager', at)
+  }
+})
+
+test('what waits goes on waiting when only some of it comes back, however little is left', async () => {
+  const left = {
+    'one person of a class that was to go': [{ classes: (c) => c.externalId !== 'k-bio-3' }, { enrollments: (e) => e.userId !== 'u1', users: (u) => u.externalId !== 'u1' }],
+    'one of five people': [{ enrollments: (e) => !['u1', 'u2', 'u3', 'u4', 'a1'].includes(e.userId) }, { enrollments: (e) => e.userId !== 'u3' }],
+  }
+  for (const [name, [first, then]] of Object.entries(left)) {
+    const w = await feedWorld()
+    assert.equal((await w.sync(rosterOf(first))).error, 'roster_stopped', name)
+    for (let day = 0; day < 3; day += 1) assert.equal((await w.sync(rosterOf(then), { after: DAY })).error, 'roster_stopped', name)
+    const { stopped } = await w.connection()
+    assert.deepEqual([stopped.people, await away(w, all)], [1, []], name)
+    await w.service.confirmRemoval(ADMIN, w.connectionId, stopped.key)
+    assert.equal((await away(w, all)).length, 1, name)
+    assert.equal((await w.sync(rosterOf(then))).ok, true, name)
   }
 })

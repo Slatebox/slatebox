@@ -129,17 +129,27 @@ export function teachersFullNote(names) {
 }
 
 const howMany = (n, one, many) => `${n} ${n === 1 ? one : many}`
-/** What the card says while a sync waits because it would take many people out: { title, text, classes: [line], more }. */
+/** What the card says while a sync waits because it would take many people out: { title, text, after, classes: [line], more }. */
 export function stoppedNote({ people = 0, of = 0, classCount = 0, classes = [] }) {
   return {
-    title: `The last sync would take ${people} of ${of} people out${classCount ? ` of ${howMany(classCount, 'class', 'classes')}` : ' of this roster'}`,
-    text: 'Nobody was removed. New people and new classes still came in. If this is right, such as the end of a term, remove them here. If not, check the roster at your school: the next sync that lists them clears this.',
+    title: `Your roster no longer lists ${people} of ${howMany(of, 'person', 'people')}${classCount ? ` in ${howMany(classCount, 'class', 'classes')}` : ''}`,
+    text: 'This is normal at the end of a term. Everyone still has their place, and nothing is removed or deleted until you confirm. New people and classes still come in.',
+    after: 'When you confirm, they leave these classes at once. Students left with no class, and classes that are gone, are deleted with their work 30 days later, unless the roster lists them again. Teachers keep their accounts. If the term is not over, leave this: it clears when your roster lists them again.',
     classes: classes.map((cls) => `${cls.name}: ${howMany(cls.people, 'person', 'people')}`),
     more: Math.max(0, classCount - classes.length),
   }
 }
-export const removeStoppedLabel = (people) => `Remove ${howMany(people, 'person', 'people')}`
-export const REMOVE_STOPPED_QUESTION = 'Remove them now? Students who are in no class any more lose access at once. Their accounts and work, and any class that is gone, are deleted in 30 days unless the roster lists them again. Teacher accounts stay.'
+export const removeStoppedLabel = (people) => `Confirm for ${howMany(people, 'person', 'people')}`
+export const REMOVE_STOPPED_QUESTION = 'Confirm that your roster is right? They leave these classes now.'
+
+/** For this server's administrator: districts their vendor stopped listing, many at once. */
+export const missingNote = ({ sourceLabel, count, of, names = [] }) => ({
+  title: `${sourceLabel} no longer lists ${count} of ${howMany(of, 'district', 'districts')}`,
+  text: 'They are still connected. If they come back on the list, this clears by itself.',
+  after: 'When you confirm, they are disconnected: their students lose access now, and their accounts, classes and work are deleted in 30 days. Teachers keep their accounts.',
+  lines: names,
+  more: Math.max(0, count - names.length),
+})
 
 /** What the card of an uploaded roster says about whom it is about to delete: { title, lines, more }. */
 export function deletingNote({ from, studentCount = 0, students = [], classCount = 0, classes = [] }, dayOf = (on) => new Date(on).toLocaleDateString()) {

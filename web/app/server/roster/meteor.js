@@ -307,6 +307,14 @@ Meteor.methods({
     if (typeof connectionId !== 'string' || typeof key !== 'string') throw new Meteor.Error('invalid-request', 'Name a school connection.')
     return rosters.confirmRemoval(await signedIn(this.userId), connectionId, key).catch(notDone)
   },
+  /** For this server's administrator: the districts Clever or ClassLink stopped listing many at once, waiting for them. */
+  async 'rosters.missingDistricts'() {
+    return rosters.missingDistricts(await signedIn(this.userId)).catch(notDone)
+  },
+  async 'rosters.confirmDistricts'(source, key) {
+    if (typeof source !== 'string' || typeof key !== 'string') throw new Meteor.Error('invalid-request', 'Name the list.')
+    return rosters.confirmDistricts(await signedIn(this.userId), source, key).catch(notDone)
+  },
   /** Whoever oversees an uploaded roster keeps the people and classes its next days would delete. */
   async 'rosters.keepLeaving'(connectionId) {
     if (typeof connectionId !== 'string') throw new Meteor.Error('invalid-request', 'Name a school connection.')

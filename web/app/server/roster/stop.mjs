@@ -29,11 +29,26 @@ export function removalsOf(plan, classes = [], now = Date.now()) {
   return { people: [...plan.people.archive].sort(), classes: [...out.values()].sort((a, b) => (a.externalId < b.externalId ? -1 : 1)) }
 }
 
+/** Whether the plan takes away anything that already waits (the rows' leaving): it goes on waiting, however little is left of it. */
+function stillHeld(removals, identities, classes) {
+  const people = new Set(identities.filter((row) => row.leaving).map((row) => row.externalId))
+  if (removals.people.some((id) => people.has(id))) return true
+  const waits = new Map(classes.filter((row) => row.leaving).map((row) => [row.externalId, row]))
+  return removals.classes.some((one) => {
+    const row = waits.get(one.externalId)
+    if (!row) return false
+    // a class that was to go holds everyone in it
+    const held = row.leaving.archive ? [...(row.studentIds || []), ...(row.coTeacherIds || [])] : [...row.leaving.students, ...row.leaving.coteachers]
+    return Boolean(one.archive) || held.some((id) => one.students.includes(id) || one.coteachers.includes(id)) || Object.keys(one.set).some((field) => row.leaving.archive || row.leaving.set[field])
+  })
+}
+
 /**
  * Whether this plan stops, and what then waits.
  *   → null, or { key, people, of, classes: [{ externalId, name, people }], removals }
  * It stops when a team (a teacher's classes), a school or the whole roster would lose too many of its people, counted as
- * those left with no class in it, or when a school or the roster that had people would have none, or no admin.
+ * those left with no class in it, or when a school or the roster that had people would have none, or no admin. What already
+ * waits stops it too, until it is confirmed or listed again.
  * key names exactly this change: the same one tomorrow has the same key, any other has another.
  */
 export function stopOf({ plan, identities = [], classes = [], now = Date.now() }) {
@@ -88,7 +103,7 @@ export function stopOf({ plan, identities = [], classes = [], now = Date.now() }
     const ended = [...before].filter((id) => !after.has(id)).length
     return tooMany(ended, before.size) || (school && before.size > 0 && after.size === 0)
   })
-  if (!stops) return null
+  if (!stops && !stillHeld(removals, identities, classes)) return null
   const key = createHash('sha256').update(JSON.stringify(removals)).digest('base64url').slice(0, 24)
   return { key, people: lost.size, of: new Set([...people, ...lost]).size, classes: lines.sort((a, b) => b.people - a.people), removals }
 }

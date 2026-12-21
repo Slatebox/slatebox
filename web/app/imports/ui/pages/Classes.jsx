@@ -28,7 +28,7 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
 import AppPage from '../common/AppPage'
 import { qrSvg } from '../../api/common/qr-svg.mjs'
-import { REMOVE_STOPPED_QUESTION, deletingNote, removeStoppedLabel, stoppedNote, SCHOOL_AGES, movedNote, schoolAgesNote, teachersFullNote, LINK_KEY, classLine, copyTargets, itNote, linkQuestion, mayUseCode, noCodeNote, ownAccountNote, rosterStudentLine, schoolLink } from '../classes/school-signin.mjs'
+import { REMOVE_STOPPED_QUESTION, deletingNote, missingNote, removeStoppedLabel, stoppedNote, SCHOOL_AGES, movedNote, schoolAgesNote, teachersFullNote, LINK_KEY, classLine, copyTargets, itNote, linkQuestion, mayUseCode, noCodeNote, ownAccountNote, rosterStudentLine, schoolLink } from '../classes/school-signin.mjs'
 import { secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
 const ATTEST = 'My school has authorized using Slatebox for my class.'
@@ -506,15 +506,16 @@ function SchoolAges({ row, onChanged }) {
 }
 
 /** A question on the roster card, with its list and one button. */
-function RosterNotice({ note, lines, more, mark, children }) {
+function RosterNotice({ note, lines, more, mark, severity = 'info', children }) {
   const [all, setAll] = useState(false)
   const shown = all ? lines : lines.slice(0, 5)
   return (
-    <Alert severity="warning" sx={{ mt: 1, '& .MuiAlert-message': { flex: 1, minWidth: 0 } }} data-roster-notice={mark}>
+    <Alert severity={severity} sx={{ mt: 1, '& .MuiAlert-message': { flex: 1, minWidth: 0 } }} data-roster-notice={mark}>
       <Typography variant="subtitle2" component="p" sx={{ m: 0 }}>{note.title}</Typography>
       <Typography variant="body2">{note.text}</Typography>
       {shown.length > 0 && <Box component="ul" sx={{ my: 1, pl: 2.5 }}>{shown.map((line, i) => <li key={`${i}-${line}`}>{line}</li>)}</Box>}
-      {all && more > 0 && <Typography variant="body2">{`And ${more} more.`}</Typography>}
+      {all && more > 0 && <Typography variant="body2" sx={{ mb: 1 }}>{`And ${more} more.`}</Typography>}
+      {note.after && <Typography variant="body2">{note.after}</Typography>}
       <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mt: 1 }}>
         {children}
         {lines.length > 5 && <Button size="small" color="inherit" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show fewer' : 'Show all'}</Button>}
@@ -527,7 +528,7 @@ function RosterStopped({ stopped, busy, onRemove }) {
   const note = stoppedNote(stopped)
   return (
     <RosterNotice note={note} lines={note.classes} more={note.more} mark="stopped">
-      <Button size="small" variant="outlined" color="error" disabled={busy} onClick={() => { if (window.confirm(REMOVE_STOPPED_QUESTION)) onRemove() }}>{busy ? 'Removing…' : removeStoppedLabel(stopped.people)}</Button>
+      <Button size="small" variant="contained" disabled={busy} onClick={() => { if (window.confirm(REMOVE_STOPPED_QUESTION)) onRemove() }}>{busy ? 'Confirming…' : removeStoppedLabel(stopped.people)}</Button>
     </RosterNotice>
   )
 }
@@ -535,10 +536,41 @@ function RosterStopped({ stopped, busy, onRemove }) {
 function RosterDeleting({ deleting, busy, onKeep }) {
   const note = deletingNote(deleting)
   return (
-    <RosterNotice note={note} lines={note.lines} more={note.more} mark="deleting">
-      <Button size="small" variant="outlined" disabled={busy} onClick={onKeep}>{busy ? 'Keeping…' : 'Keep them'}</Button>
+    <RosterNotice note={note} lines={note.lines} more={note.more} mark="deleting" severity="warning">
+      <Button size="small" variant="contained" disabled={busy} onClick={onKeep}>{busy ? 'Keeping…' : 'Keep them'}</Button>
     </RosterNotice>
   )
+}
+/** For this server's administrator: the districts a school sign-in vendor stopped listing, many at once. */
+function MissingDistricts() {
+  const [waiting, setWaiting] = useState([])
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState('')
+  const load = () => Meteor.callAsync('rosters.missingDistricts').then(setWaiting, () => {})
+  useEffect(() => { load() }, [])
+  const confirm = async (one) => {
+    if (!window.confirm(`Disconnect ${one.count} ${one.count === 1 ? 'district' : 'districts'}?`)) return
+    setBusy(true)
+    setProblem('')
+    try {
+      await Meteor.callAsync('rosters.confirmDistricts', one.source, one.key)
+    } catch (error) {
+      setProblem(reasonOf(error, 'That did not work.'))
+    }
+    await load()
+    setBusy(false)
+  }
+  return waiting.map((one) => {
+    const note = missingNote(one)
+    return (
+      <Box key={one.source} sx={{ mb: 2 }}>
+        <RosterNotice note={note} lines={note.lines} more={note.more} mark="districts" severity="warning">
+          <Button size="small" variant="contained" disabled={busy} onClick={() => confirm(one)}>{busy ? 'Disconnecting…' : 'Confirm and disconnect'}</Button>
+        </RosterNotice>
+        {problem && <Alert severity="error" sx={{ mt: 1 }}>{problem}</Alert>}
+      </Box>
+    )
+  })
 }
 function RosterCard({ row, onChanged }) {
   const [listing, setListing] = useState(false)
@@ -701,6 +733,7 @@ export default function Classes() {
       {teaching.map((cls) => <ClassCard key={cls.classId} cls={cls} classes={teaching} onChanged={load} />)}
       {learning.map((cls) => <ClassCard key={cls.classId} cls={cls} onChanged={load} />)}
       {data && student && learning.length === 0 && <Typography color="text.secondary">You are not in a class yet. Ask your teacher.</Typography>}
+      <MissingDistricts />
       {rosters.filter((r) => r.source !== 'manual').length > 0 && (
         <Box sx={{ mt: 4 }}>
           <Typography variant="h6" sx={{ mb: 1 }}>School rosters</Typography>

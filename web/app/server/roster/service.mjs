@@ -27,7 +27,7 @@
 import { AGE_BANDS, RosterError, RETENTION_DAYS, DAY_MS, ROSTER_LIMITS, SOURCES, SOURCE_LABELS, cleanName, classProjectName, initialOf, studentName, titleOf } from './model.mjs'
 import { mapRoster } from './mapper.mjs'
 import { reconcile } from './reconcile.mjs'
-import { stopOf } from './stop.mjs'
+import { stopOf, tooMany } from './stop.mjs'
 import { deletesAt, keepsDays, pastDue, rolloverDue, sweepDue, termCurrent } from './retention.mjs'
 import { CLASS_ACCOUNT_FIELDS, CONFIRM_ADDRESS, OWN_ACCOUNT_CARD, OWN_ACCOUNT_SIGN_IN, classAccount } from './class-account.mjs'
 import { classLink, cardLink, hashOf, newClassCode, newSecret, normalizeCode, sameHash, showCode, validSecret } from './class-codes.mjs'
@@ -1162,12 +1162,12 @@ export function createRosterService({ stores, io }) {
     return disconnectConnection(connection, { kind: 'person', userId: principal.userId })
   }
 
-  const disconnectConnection = (connection, actor, still) => oneAtATime(connection, (current) => (still && !still(current) ? null : endConnection(current, actor)))
+  const disconnectConnection = (connection, actor, still, by) => oneAtATime(connection, (current) => (still && !still(current) ? null : endConnection(current, actor, by)))
 
-  async function endConnection(connection, actor) {
+  async function endConnection(connection, actor, by = actor.kind === 'person' ? 'person' : 'vendor') {
     if (connection.status === 'disconnected') return connectionView(connection, null)
     const when = at()
-    await connections.updateOne({ _id: connection._id }, { $set: { status: 'disconnected', disconnectedAt: when, disconnectedBy: actor.kind === 'person' ? 'person' : 'vendor' }, $unset: { secret: '', stopped: '' } })
+    await connections.updateOne({ _id: connection._id }, { $set: { status: 'disconnected', disconnectedAt: when, disconnectedBy: by }, $unset: { secret: '', stopped: '' } })
     for (const row of await identityRows(connection._id)) {
       if (row.role === 'student' && row.userId) {
         if (await updateStudentAccount(row, { $set: { 'classroom.archivedAt': when } })) await io.endSessions?.(row.userId)
@@ -1801,20 +1801,17 @@ export function createRosterService({ stores, io }) {
     })
   }
 
-  /**
-   * The districts their vendor does not list (keep: the ones it does). One missing from every list for VENDOR_MISSING_MS
-   * removed Slatebox: disconnected, as if its admin had. A list without a single district disconnects none: each
-   * district's own admin does.
-   */
-  async function vendorDropped({ source, keep = [] }) {
+  /** The districts a vendor has not listed for VENDOR_MISSING_MS, and whether a person confirms them first: too many at once, or every one. */
+  async function goneFrom(source) {
+    const rows = await connections.find({ source, status: { $nin: ['disconnected', 'deleted'] } }).toArray()
+    const lost = rows.filter((row) => row.missingSince && new Date(row.missingSince).valueOf() + VENDOR_MISSING_MS <= now()).sort((a, b) => (a._id < b._id ? -1 : 1))
+    return { lost, of: rows.length, waits: tooMany(lost.length, rows.length) || (lost.length > 0 && lost.length === rows.length), key: hashOf(io.codeKey, 'districts', lost.map((row) => row._id).join(' ')) }
+  }
+  async function dropDistricts(rows, actor) {
     const out = []
-    const rows = (await connections.find({ source, status: { $nin: ['disconnected', 'deleted'] } }).toArray()).filter((row) => !keep.includes(row.districtId))
-    if (rows.length && !keep.length) io.log?.(`${source} lists no districts: ${rows.length} connected ones are left as they are`)
     for (const row of rows) {
-      if (!row.missingSince) await connections.updateOne({ _id: row._id }, { $set: { missingSince: at() } })
-      if (!keep.length || !row.missingSince || new Date(row.missingSince).valueOf() + VENDOR_MISSING_MS > now()) continue
       try {
-        if (!(await disconnectConnection(row, { kind: 'system' }, (current) => Boolean(current.missingSince)))) continue
+        if (!(await disconnectConnection(row, actor, (current) => Boolean(current.missingSince), 'vendor'))) continue
         out.push(row._id)
       } catch (error) {
         // a long sync has it: the next check disconnects it
@@ -1823,6 +1820,38 @@ export function createRosterService({ stores, io }) {
       }
     }
     return out
+  }
+  /**
+   * The districts their vendor does not list (keep: the ones it does). One missing from every list for VENDOR_MISSING_MS
+   * removed Slatebox: disconnected, as if its admin had. Many at once, or every one of them, wait for this server's
+   * administrator (confirmDistricts), and an empty list disconnects none by itself.
+   */
+  async function vendorDropped({ source, keep = [] }) {
+    await connections.updateMany({ source, status: { $nin: ['disconnected', 'deleted'] }, districtId: { $nin: keep }, missingSince: { $exists: false } }, { $set: { missingSince: at() } })
+    const { lost, of, waits } = await goneFrom(source)
+    if (!lost.length) return []
+    if (waits || !keep.length) {
+      io.log?.(`${source} no longer lists ${lost.length} of ${of} districts: they wait for this server's administrator`)
+      return []
+    }
+    return dropDistricts(lost, { kind: 'system' })
+  }
+  /** For this server's administrator, on the Classes page: the districts that wait. Anyone else has none. */
+  async function missingDistricts(principal) {
+    if (!principal?.userId || !(await io.isServerAdmin?.(principal.userId))) return []
+    const out = []
+    for (const source of VENDOR_SOURCES) {
+      const { lost, of, waits, key } = await goneFrom(source)
+      if (waits) out.push({ source, sourceLabel: SOURCE_LABELS[source], key, of, count: lost.length, names: lost.slice(0, STOPPED_SHOWN).map((row) => row.name || row.districtId) })
+    }
+    return out
+  }
+  /** This server's administrator says those districts did leave: exactly the ones shown are disconnected. */
+  async function confirmDistricts(principal, source, key) {
+    if (!(await missingDistricts(principal)).some((one) => one.source === source)) refuse(404, 'nothing_waits', 'Nothing waits for you here any more.')
+    const { lost, key: same } = await goneFrom(source)
+    if (same !== key) refuse(409, 'roster_changed', 'The list has changed since. Read it again.')
+    return { disconnected: (await dropDistricts(lost, { kind: 'person', userId: principal.userId })).length }
   }
 
   // ---------- the daily jobs ----------
@@ -1956,7 +1985,7 @@ export function createRosterService({ stores, io }) {
 
   return Object.freeze({
     run, connectOneRoster, importCsv, syncNow, status, opensFromPortal, disconnect, setPolicy, setSchoolBand, studentsOf, deleteStudent, exportAll, deletionConfirmation,
-    createClass, readPhoto, listClasses, closeMoved, confirmRemoval, keepLeaving, rotateCode, cards, addStudents, removeStudent, setGroupWork, copyForward,
+    createClass, readPhoto, listClasses, closeMoved, confirmRemoval, keepLeaving, missingDistricts, confirmDistricts, rotateCode, cards, addStudents, removeStudent, setGroupWork, copyForward,
     lookupCode, claimSeat, signInWithCard, signInRostered, linkAccount, schoolOf, upsertVendorDistrict, vendorDropped,
     dueForSync, sweep, teacherTeam,
     classView: (principal, classId) => classOf(principal, classId).then((row) => classView(row._id, principal.userId)),
