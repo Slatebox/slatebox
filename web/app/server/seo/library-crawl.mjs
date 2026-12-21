@@ -283,6 +283,8 @@ export const SSR_STYLE = `<style>#sb-ssr{position:fixed;inset:0;z-index:2;overfl
   + '#sb-ssr a.sb-ssr-open{display:inline-block;margin:12px 0;padding:10px 18px;border-radius:8px;background:#223e32;color:#fff;text-decoration:none}'
   + '#sb-ssr a.sb-ssr-more{display:inline-block;margin:12px 0 12px 8px;padding:8px 16px;border-radius:8px;border:2px solid #223e32;text-decoration:none}'
   + '#sb-ssr.sb-dark a.sb-ssr-more{border-color:#bdcdbd}'
+  // the card of a page that broke (client/main.html) stays away while this page is there to read, its links working
+  + 'html:not(.sb-drawn) #sb-stopped{display:none}'
   + 'html.sb-drawn #sb-ssr{display:none}</style>'
   + '<noscript><style>#sb-boot{display:none}#sb-ssr{position:static;overflow:visible}</style></noscript>'
 

@@ -102,7 +102,7 @@
        window.sbPage: up() the app has started (client/main.jsx); stopped() the app is gone: the card; note(how, error, stack)
        a thing that broke, kept for imports/api/client/page-errors.js, which loads after the page and tells the server.
        The sign-in form the server painted says it in its own words (server/first-load/auth-shell.mjs), and a library page
-       the server painted stays readable, its links working. scripts/page-stopped.test.mjs -->
+       the server painted hides the card while it stays readable (server/seo/library-crawl.mjs). scripts/page-stopped.test.mjs -->
   <script>
     (function () {
       var d = document, w = window, started = false, timer = null, errors = []
@@ -131,7 +131,6 @@
       function stopped(loading) {
         var form = d.getElementById('sb-auth'), el = d.createElement('div'), card = d.createElement('div')
         if (form && form.style.display !== 'none') { if (loading && w.sbAuth) w.sbAuth.lost(); return }
-        if (d.getElementById('sb-ssr') && !d.documentElement.classList.contains('sb-drawn')) return
         if (d.getElementById('sb-stopped')) return
         function add(tag, words, id) {
           var part = card.appendChild(d.createElement(tag))

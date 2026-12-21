@@ -5,6 +5,7 @@ import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
+import { SSR_STYLE } from '../web/app/server/seo/library-crawl.mjs'
 import { authShellHtml } from '../web/app/server/first-load/auth-shell.mjs'
 
 const app = new URL('../web/app/', import.meta.url)
@@ -113,13 +114,13 @@ test('the sign-in form the server painted says it itself; put aside, the card do
   assert.ok(card())
 })
 
-test('a library page the server painted stays readable; once the app has drawn over it, the card comes', () => {
-  const { doc, page, card } = open('/library/launch-plan', { before: '<main id="sb-ssr"><h1>Launch plan</h1></main>' })
+test('a library page the server painted stays readable; once the app has drawn over it, the card shows', () => {
+  const { win, doc, page, card } = open('/library/launch-plan', { before: `${SSR_STYLE}<main id="sb-ssr"><h1>Launch plan</h1><a href="/library">Library</a></main>` })
   page.stopped()
-  assert.equal(card(), null)
+  assert.equal(win.getComputedStyle(card()).display, 'none')
+  assert.notEqual(win.getComputedStyle(doc.getElementById('sb-ssr')).display, 'none')
   doc.documentElement.classList.add('sb-drawn')
-  page.stopped()
-  assert.ok(card())
+  assert.equal(win.getComputedStyle(card()).display, 'flex')
 })
 
 test('what broke is kept until the app can tell the server: the app\'s own files, each error once, a few', () => {
