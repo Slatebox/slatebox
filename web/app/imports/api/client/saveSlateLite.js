@@ -5,6 +5,7 @@ import CONSTANTS from '../common/constants'
 import promisify from './promisify'
 import { newSaveName, saveBaseOf, savePatch } from '../common/slate-save-patch.mjs'
 import { trackSave } from './connectionWatch'
+import { letInAgain } from './letInAgain'
 
 // The slate as a save sends it: what the engine exports, with where its workshop sits.
 export function exportForSave(slate, json = slate.exportJSON()) {
@@ -103,6 +104,19 @@ function saveRequest({
   return { exportedSlate, request }
 }
 
+// A guest's save goes by their admission. Refused, the page asks to be let in again (letInAgain.js) and sends the save
+// once more; no longer let in, the refusal stands.
+async function sendSave(request) {
+  const send = () => Meteor.callAsync(CONSTANTS.methods.slates.update, request)
+  try {
+    return await send()
+  } catch (error) {
+    const { guestCollaboratorId, slate } = request
+    if (error?.error !== 'save-denied' || !await letInAgain({ slateId: slate.options.id, guestCollaboratorId })) throw error
+    return send()
+  }
+}
+
 // The key a slate's saves wait under in leave-save.mjs (one per slate the page holds).
 export const leaveKeyOf = slate => `slate:${slate?.options?.id ?? ''}`
 
@@ -137,7 +151,7 @@ const saveSlateLiteOnce = async (options) => {
   await engine.whenHeldSettled?.()
   const madeAt = Date.now()
   const { exportedSlate, request } = saveRequest(options)
-  const result = await Meteor.callAsync(CONSTANTS.methods.slates.update, request)
+  const result = await sendSave(request)
   rememberSaveBase(slate, exportedSlate)
   answered(slate, request)
   // The slate as this save stored it: the copy kept on this device follows it (offlineCanvas.js).

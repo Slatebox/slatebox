@@ -38,6 +38,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A slate that could not be saved always says so**, with its reason, a way to try again and a download. A new slate its
   project does not take is made in My slates, and the page tells you where it is. A project page offers what your role
   allows as soon as it changes.
+- **A guest on a shared slate is known only by their own browser.** Joining a board, saving, and keeping the slate they
+  edited work for the browser that opened it, and the slate's history names that guest. The others in the slate see a
+  name and a color, as before. Guests have nothing to do.
 - **Only a person can delete a slate for good or empty the trash, on the Trash page.** An agent can move a slate to the
   trash, where you can restore it for 30 days. Every API token is refused (403 `person_required`), whatever its
   permissions.

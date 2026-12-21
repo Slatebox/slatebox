@@ -3,6 +3,7 @@
 // none (settings.example.json had none), it threw, the canvas's collaboration setup stopped before
 // organizations.trackGuest recorded the visit, and every save by that visitor was refused
 // ("You do not have permission to save this slate"; e2e app-save-path "Ship by the guest").
+import { guestSecretFor, isGuestSecret } from '../web/app/imports/api/common/guest-secret.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
@@ -84,12 +85,15 @@ test('the canvas records a visit even when collaborators.init fails', () => {
 test('a visitor in a frame on another site, whose browser drops the cookie, is still admitted (embeds)', () => {
   // organizations.trackGuest refuses a visit with no visitor id (admitSlateGuest), and the canvas then
   // says "Slate is inaccessible". A cross-site frame keeps no SameSite=Lax cookie (and some browsers
-  // no third-party cookie at all), so the id falls back to the connection's own.
+  // no third-party cookie at all), so the visit has an id of its own.
   const canvas = app('imports/ui/pages/Canvas.jsx')
   const start = canvas.indexOf('onInitCollaboration: async (clientID) => {')
   const body = canvas.slice(start, canvas.indexOf('CONSTANTS.methods.organizations.trackGuest', start))
-  assert.match(body, /idx = Cookies\.get\(CONSTANTS\.guestCollaboratorCookieId\) \|\| clientID/)
-  assert.doesNotMatch(body, /idx = Cookies\.get\(CONSTANTS\.guestCollaboratorCookieId\)\s*\n/)
+  // Restated (guest identity, 2026-12-21): the id is the browser's secret (guest-secret.mjs), which a browser that keeps
+  // no cookie has for the page.
+  assert.match(body, /idx = guestSecretFor\(\{ cookies: Cookies, name: CONSTANTS\.guestCollaboratorCookieId,/)
+  const dropped = { get: () => undefined, set() {} }
+  assert.ok(isGuestSecret(guestSecretFor({ cookies: dropped, name: 'c', random: () => 'x'.repeat(43) })))
 })
 
 test('the example settings name the relay key pair, empty', () => {

@@ -37,9 +37,11 @@ import {
 } from '../../api/client/offlineCanvas'
 import { refusalOf } from '../../api/common/offline-slates.mjs'
 import { carryOn, followSeat } from '../../api/client/liveSeat'
+import { letInAgain, roomTokens } from '../../api/client/letInAgain'
 import { setWaitingCheck } from '../../api/client/connectionWatch'
 import { staysLive } from '../../api/client/liveReconnect'
 import { watchCanvasKeys } from '../../api/client/canvasKeys'
+import { guestSecretFor } from '../../api/common/guest-secret.mjs'
 import CONSTANTS from '../../api/common/constants'
 import utils from '../../api/common/utils'
 import {
@@ -477,6 +479,8 @@ export default function Canvas() {
   // this slate): { key, name }, for the arrival line and the viewer card
   const [sharer, setSharer] = React.useState(null)
   const nativeProof = React.useRef(null)
+  // what this page sends the server where it acts as its visitor (onInitCollaboration)
+  const visitor = React.useRef(null)
   function editProof(create = false) {
     if (nativeProof.current?.key === id) return nativeProof.current.value
     let value
@@ -790,7 +794,7 @@ export default function Canvas() {
       // The page's own save, not the person's edit: no save nudge, no Keep offer, nothing sent to the room.
       save: async () => {
         await saveSlateLite({ projectKey: projectKeyRef.current, routeKey: id, type: null, slate: slate.current,
-          guestCollaboratorId: collaborator.current?.instanceId })
+          guestCollaboratorId: visitor.current })
         rememberSaved(id, slate.current)
       },
     })
@@ -802,7 +806,7 @@ export default function Canvas() {
     unwatchLeave.current?.()
     unwatchLeave.current = watchLeave(leaveKeyOf(sBase), () => slate.current && !accessLevel.current?.isReadOnly && !accessLevel.current?.isCommentOnly && !offline && leaveSaveOf({
       projectKey: projectKeyRef.current, hasLocalEdit: Boolean(pendingEdit), routeKey: id, slate: slate.current,
-      guestCollaboratorId: collaborator.current?.instanceId,
+      guestCollaboratorId: visitor.current,
     }))
     // attach events and collaboration
     const events = {
@@ -849,9 +853,9 @@ export default function Canvas() {
             routeKey: id,
             type: pkg.type,
             slate: slate.current,
-            guestCollaboratorId: collaborator.current?.instanceId,
+            guestCollaboratorId: visitor.current,
           }).catch((error) => { if (!asEmbed) unsavedFailed(id, error); throw error })
-          if (result?.canKeep) setKeepOffer({ key:id, proof, slateId:slateBase.options.id, visitor:collaborator.current?.instanceId })
+          if (result?.canKeep) setKeepOffer({ key:id, proof, slateId:slateBase.options.id, visitor:visitor.current })
           // their own change saved, while they have no saved account: the joiner card counts it (JoinerKeepCard, joiner-keep.mjs)
           if (edit) markJoinerEdit(id, edit.type)
           // a change of theirs saved here: no Make your own slate on this board (OwnSlateCard, own-slate-step.mjs)
@@ -918,7 +922,7 @@ export default function Canvas() {
                 routeKey: id,
                 type: null,
                 slate: slate.current,
-                guestCollaboratorId: collaborator.current?.instanceId,
+                guestCollaboratorId: visitor.current,
               }).catch((error) => { if (!asEmbed) unsavedFailed(id, error); console.warn('This slate was not saved.', error?.error ?? error) })
               slate.current.savingTemplateImage = false
             })
@@ -951,18 +955,16 @@ export default function Canvas() {
         }
       },
       onInitCollaboration: async (clientID) => {
+        // What this page tells the server it is. A guest's is their browser's secret, kept for a day (guest-secret.mjs): it
+        // goes to the server only. The others in the room know the page by its number there (clientID).
         let idx = clientID
         if (isGuest) {
           setGuestEditLink(null)
-          if (!Cookies.get(CONSTANTS.guestCollaboratorCookieId)) {
-            Cookies.set(CONSTANTS.guestCollaboratorCookieId, clientID, {
-              expires: 1,
-            }) // always a one day expiration
-          }
           // In a frame on another site (an embed in Notion, a wiki, any oEmbed reader) the browser drops
-          // the cookie (SameSite, or all third-party cookies): the visit is this connection's own id.
-          idx = Cookies.get(CONSTANTS.guestCollaboratorCookieId) || clientID
+          // the cookie (SameSite, or all third-party cookies): the visit has a secret of its own.
+          idx = guestSecretFor({ cookies: Cookies, name: CONSTANTS.guestCollaboratorCookieId, random: () => Random.secret(), secure: window.location.protocol === 'https:' })
         }
+        visitor.current = idx
         // A guest's visit is recorded first: their admission is what lets the relay's room token
         // (the collaborators method below) carry the same edit rights their saves have.
         let trackGuest = null
@@ -1002,8 +1004,8 @@ export default function Canvas() {
 
         collaborator.current = {
           // const collaborator = JSON.parse(JSON.stringify(opts))
-          _id: idx,
-          instanceId: idx,
+          _id: clientID,
+          instanceId: clientID,
           shareId: slateBase.shareId,
           userId: Meteor.userId(),
           created: Date.now(),
@@ -1063,7 +1065,15 @@ export default function Canvas() {
         setSharer(isGuest && typeof trackGuest?.slateOwnerUserName === 'string' ? { key: id, name: trackGuest.slateOwnerUserName } : null)
 
         // The room token this page holds: the relay carries the open connection on with the next one.
-        let pass = collaboratorDetails.wsParams?.token ?? null
+        const nextToken = roomTokens({
+          role: collaboratorDetails.relayRole,
+          pass: collaboratorDetails.wsParams?.token ?? null,
+          refresh: (pass) => Meteor.callAsync(CONSTANTS.methods.collaborators.refresh, withProjectKey({
+            id: idx, shareId: slateBase.shareId, routeKey: id, ...(pass && { pass }),
+          })),
+          carry: async (fresh, pass) => { if (fresh?.carry && pass) await carryOn({ wsUrl: collaboratorDetails.wsUrl, room: fresh.carry, from: pass, to: fresh.wsParams.token }) },
+          again: async () => isGuest && letInAgain({ slateId: slateBase.options.id, guestCollaboratorId: idx }),
+        })
         // The server says at once when what this person may do here changes (liveSeat.js): the live room asks for a new
         // token (view only, or none), and the page stops or starts editing.
         seatStop.current?.()
@@ -1082,12 +1092,7 @@ export default function Canvas() {
           // its token runs out and when the relay refuses it. Resolves { token, exp } or null.
           refreshWebsocketParams: async () => {
             staysLive(slate.current?.v2?.collab)
-            const fresh = await Meteor.callAsync(CONSTANTS.methods.collaborators.refresh, withProjectKey({
-              id: idx, shareId: slateBase.shareId, routeKey: id, ...(pass && { pass }),
-            }))
-            if (fresh?.carry && pass) await carryOn({ wsUrl: collaboratorDetails.wsUrl, room: fresh.carry, from: pass, to: fresh.wsParams.token })
-            pass = fresh?.wsParams?.token ?? null
-            return fresh?.wsParams ?? null
+            return nextToken()
           },
           ...collaborator.current,
           x: 0,
@@ -1625,7 +1630,7 @@ export default function Canvas() {
     save: async () => {
       if (!slate.current.saveBase && firstSave.current) { await firstSave.current(); rememberSaved(id, slate.current); return }
       await saveSlateLite({ projectKey: projectKeyRef.current, hasLocalEdit: true, routeKey: id, type: null, slate: slate.current,
-        guestCollaboratorId: collaborator.current?.instanceId })
+        guestCollaboratorId: visitor.current })
       rememberSaved(id, slate.current)
     },
     look: () => Meteor.callAsync(CONSTANTS.methods.slates.open, withProjectKey({ shareId: id })),

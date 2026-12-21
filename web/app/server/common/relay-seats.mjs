@@ -37,10 +37,9 @@ export const KEEP_SECONDS = 180
 // One message carries at most this many tokens, and this much text (the relay takes 256 KB, signed and encoded).
 export const PART_ENTRIES = 500
 const PART_BYTES = 150000
-// Tokens the seat of one signed-in session holds at a time. A page that renews holds about five; past this the oldest
-// ends, at the relay too. Without a session (`login`) a seat may be more people than one, as a guest's visitor id is the
-// caller's word: there the limit is on what one connection to this server asked for in one room, whatever ids it gave,
-// and only that connection's own oldest token ends. Over REST (relay-live.mjs) there is no such connection, and no limit.
+// Tokens one signed-in session, or one connection with no session, holds in one room at a time, whatever visitor ids it
+// gave. A page that renews holds about five; past this its own oldest ends, at the relay too, and nobody else's.
+// Over REST (relay-live.mjs) there is neither, and no limit.
 export const SEAT_TOKENS = 200
 const CHECKS_AT_ONCE = 50
 // A new slate's first save comes soon: until then it is asked for at every look.
@@ -95,8 +94,14 @@ export function createRelaySeats({ check, prints, post, now = () => Date.now(), 
     }
     return seat
   }
-  // [connection, room] -> the tokens it asked for with no session: token -> its seat
+  // [session or connection, room] -> the tokens it asked for: token -> its seat
   const callers = new Map()
+  const heldBy = (who, room) => {
+    if (!who) return null
+    const key = JSON.stringify([who, room])
+    if (!callers.has(key)) callers.set(key, new Map())
+    return callers.get(key)
+  }
   const idle = (seat) => !seat.pages.size && !seat.tokens.size
 
   // What the slate rule just said for a seat.
@@ -171,6 +176,7 @@ export function createRelaySeats({ check, prints, post, now = () => Date.now(), 
   function adopt({ n, ask: asked, room, role, soft, exp, until, next }) {
     const seat = seatFor(asked)
     if (!seat.tokens.has(n)) seat.tokens.set(n, { room, role, exp: exp + 60, hard: exp, soft, next, watchUntil: until })
+    heldBy(asked.login, room)?.set(n, seat)
     seat.print = null
   }
 
@@ -231,11 +237,8 @@ export function createRelaySeats({ check, prints, post, now = () => Date.now(), 
         from.tokens.delete(first)
         if (token) over.set(first, { room: token.room, role: 'none', until: token.exp, sentAt: 0 })
       }
-      if (asked.login) while (seat.tokens.size >= SEAT_TOKENS) end(seat, seat.tokens.keys().next().value)
-      else if (caller) {
-        const key = JSON.stringify([caller, access.room])
-        if (!callers.has(key)) callers.set(key, new Map())
-        const own = callers.get(key)
+      const own = heldBy(asked.login ?? caller, access.room)
+      if (own) {
         for (const [held, from] of own) if (!from.tokens.has(held)) own.delete(held)
         while (own.size >= SEAT_TOKENS) {
           const [first, from] = own.entries().next().value

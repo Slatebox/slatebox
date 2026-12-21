@@ -11,6 +11,7 @@ import { relayAccess } from '../common/relay-access.mjs'
 import { pageCarries, relaySeats, relayStores, seatIssued, seatRenewed } from '../common/relay-seats-meteor'
 import { RELAY_TOKEN_SHORT_SECONDS } from '../common/relay-token.mjs'
 import { personKeyFor } from '../common/person-key.mjs'
+import { carryAdmission, guestIdOf } from '../common/guest-id.mjs'
 import { growthArrive } from '../growth/meteor'
 import { slateLive } from '../teams/from-slate-meteor'
 
@@ -26,7 +27,8 @@ const askOf = (connection, { id, shareId, routeKey, readOnly, projectKey } = {})
   login: (Meteor.userId() && connection && Accounts._getLoginToken?.(connection.id)) || null, // eslint-disable-line no-underscore-dangle
   shareId: text(shareId),
   routeKey: text(routeKey),
-  visitor: text(id),
+  // (a guest by their id, never what their browser sent)
+  visitor: guestIdOf(id) ?? undefined,
   readOnly: readOnly === true,
   // a drive link's key the canvas was opened with (?p=<key>; server/projects)
   projectKey: text(projectKey) || null,
@@ -53,16 +55,20 @@ function arrived(user, access, personKey, readOnly) {
 // as collaborator-details.mjs keys a person: the relay secret when the relay is set up, else this process's
 const keySecret = () => presenceSecret(Meteor.settings)
 
+// Before a guest's access is looked up: an admission a server of the version before wrote (guest-id.mjs).
+const admitted = async (id) => { if (!Meteor.userId()) await carryAdmission(relayStores.guestViews, id) }
+
 const method = {}
 // A token is a credential: neither method logs its answer.
 method[CONSTANTS.methods.collaborators.init] = async function init({ id, shareId, routeKey, readOnly, projectKey } = {}) {
+  await admitted(id)
   const ask = askOf(this?.connection, { id, shareId, routeKey, readOnly, projectKey })
   const user = await Meteor.userAsync()
   const access = await accessFor(user, ask)
   const details = collaboratorDetails({
     user,
     userId: Meteor.userId(),
-    id,
+    id: guestIdOf(id),
     shareId,
     settings: Meteor.settings,
     fallbackSecret: PROCESS_SECRET,
@@ -78,6 +84,7 @@ method[CONSTANTS.methods.collaborators.init] = async function init({ id, shareId
 // token runs out and when the relay refuses it). Only the token: no legacy credential. `pass`: the token the page
 // holds; its connection carries on with the new one.
 method[CONSTANTS.methods.collaborators.refresh] = async function refresh({ id, shareId, routeKey, readOnly, projectKey, pass } = {}) {
+  await admitted(id)
   const ask = askOf(this?.connection, { id, shareId, routeKey, readOnly, projectKey })
   const user = await Meteor.userAsync()
   const access = await accessFor(user, ask)
@@ -89,7 +96,7 @@ method[CONSTANTS.methods.collaborators.refresh] = async function refresh({ id, s
   // still on the slate: the same key collaborators.init gave this person (collaborator-details.mjs)
   arrived(user, access, personKeyFor({
     userId: Meteor.userId() || null,
-    visitorId: typeof id === 'string' ? id.slice(0, 64) : '',
+    visitorId: (guestIdOf(id) ?? '').slice(0, 64),
     slate: typeof shareId === 'string' ? shareId.slice(0, 64) : '',
   }, keySecret()), readOnly)
   return {
@@ -113,6 +120,7 @@ Meteor.publish(CONSTANTS.publications.collaborators.seat, async function seat(as
   let stopped = false
   let stop = null
   this.onStop(() => { stopped = true; stop?.() })
+  await admitted(id)
   stop = await relaySeats.page(askOf(this.connection, { id, shareId, routeKey, projectKey }), (role) => {
     if (stopped) return
     if (shown) this.changed('liveSeats', key, { role })

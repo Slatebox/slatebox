@@ -568,6 +568,11 @@ test('one seat holds so many tokens: past that the oldest ends, and the newest s
   // and once more, until they run out, as any other end
   world.at += REPEAT_MS; await seats.look()
   assert.equal(said().length, 20)
+  // a new visitor id each time is the same session's still, over any number of connections, and another room is counted on its own
+  const ids = ledger()
+  for (let i = 0; i < SEAT_TOKENS + 9; i += 1) ids.seats.issued({ ...ask, visitor: `v${i}` }, OK, { n: `t${i}`, exp, soft: world.at / 1000 + 180 }, `connection-${i}`)
+  for (let i = 0; i < SEAT_TOKENS; i += 1) ids.seats.issued({ ...ask, shareId: 'y' }, { ...OK, room: 'other' }, { n: `o${i}`, exp, soft: world.at / 1000 + 180 }, 'connection-1')
+  assert.equal(ids.seats.size().over, 9)
   // a seat many people share (REST): nobody on it is ended for the others, and an end reaches every one
   const shared = ledger()
   for (let i = 0; i < 2500; i += 1) shared.seats.issued({ shareId: 'x', readOnly: true }, { ...OK, role: 'read' }, { n: `t${i}`, exp: shared.exp })
