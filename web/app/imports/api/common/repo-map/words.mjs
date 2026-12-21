@@ -6,7 +6,7 @@
 // guessed: words that only repeat the name are no words, and a part nobody described gets none. Pure.
 import { dirname, joinPath } from '../architecture/extract/paths.mjs'
 import { isGuide, isReference, languageOf } from './select.mjs'
-import { docWords, firstWords, lineOf, readmeWords } from './read-code.mjs'
+import { classWords, docWords, firstWords, lineOf, readmeWords } from './read-code.mjs'
 
 const base = (p) => p.split('/').pop()
 export const WORDS_MAX = 170
@@ -24,7 +24,7 @@ export function tells(text, names = [], least = 2) {
   return new Set(tokens(text).filter((w) => w.length > 2 && !EMPTY.has(w) && !known.has(stem(w)) && !(w.length > 3 && glued.includes(w))).map(stem)).size >= least
 }
 // an instruction, a notice, a status or an address is not what a part is
-const NOT_WORDS = /^(?:(?:run|runs the following|install|usage|use|used by|see|add|adding|note|todo|fixme|warning|important|copy|create a|click|download|visit|check|make sure|don'?t|do not|never|always|when|if|you|we|i|our|please|before|after|first|then|to|for more|all rights|written by|author|maintained by|this (?:readme|document|file|page|section|guide)|internal use|work in progress|wip|deprecated|not|no|why|how|what|here|there|license|table of|contents|eslint|copyright|changelog|view (?:the |our |full )?(?:changelog|docs|documentation|demo|source|on|it))\b(?!-))|https?:|www\.|[{}<>]|\$\(|=>|%\w+%|\|\||::=|^\W*$/i
+const NOT_WORDS = /^(?:(?:run|runs the following|install|usage|use|used by|see|add|adding|note|todo|fixme|warning|important|copy|create a|click|download|visit|check|make sure|don'?t|do not|never|always|subclass|inherit|when|if|you|we|i|our|please|before|after|first|then|to|for more|all rights|written by|author|maintained by|this (?:readme|document|file|page|section|guide)|internal use|work in progress|wip|deprecated|not|no|why|how|what|here|there|license|table of|contents|eslint|copyright|changelog|view (?:the |our |full )?(?:changelog|docs|documentation|demo|source|on|it))\b(?!-))|https?:|www\.|[{}<>]|\$\(|=>|%\w+%|\|\||::=|^\W*$/i
 const sound = (text) => Boolean(text) && text.length >= 8 && !/\b(?:of|the|a|an|and|or|to|with|for|under|section|that|which|includes?|including|such as)$/i.test(text) && !NOT_WORDS.test(text) && !/\b(?:deprecated|no longer maintained|moved to|has moved|not (?:for|meant|intended)|do not use)\b/i.test(text)
 const lead = (text) => text.replace(/^The (?:package|module|crate|library|folder) that contains (?:the )?/i, '').replace(/^It (?=(?:provides|implements|contains|handles|defines|is|manages)\b)/, '').replace(/^(?:this|the) (?:package|module|crate|library|folder|directory|app|application|service|component|project) (?:is|contains|provides|implements|holds|defines|includes)(?: (?:a|an|the|all))? (?=\w)/i, '').replace(/^./, (c) => c.toUpperCase())
 // "Knowledge base — Astro — has its own AGENTS.md (see below)": what points elsewhere in the guide is not about the part
@@ -202,14 +202,14 @@ export function makeWords({ paths, texts, name, holds = () => true }) {
   const ok = (said, names, least) => Boolean(said && sound(said.text) && tells(said.text, names, least))
   const rank = (f) => (/(?:^|\/)(?:doc\.go|__init__\.py|(?:lib|mod|main)\.rs|package-info\.java)$/.test(f) ? 0 : 1)
 
-  return function wordsOf(part, { own = null, label = '' } = {}) {
+  const wordsOf = function wordsOf(part, { own = null, label = '' } = {}) {
     const { dir, files, kind, lead: only } = part
     // the folder around a "src" speaks for it only when the rest of it is not another part
     const around = /\/(?:src|lib|app)$/.test(dir || '') && dirname(dir) && holds(part, dirname(dir)) ? dirname(dir) : null
     const names = [label, kind === 'file' ? base(only).replace(/\.\w+$/, '') : base(dir || ''), name]
     const give = (said) => ({ text: lead(said.text), file: said.file, line: said.line || 1 })
     if (kind === 'file') {
-      const said = texts.has(only) ? docWords(only, texts.get(only)) : null
+      const said = texts.has(only) ? docWords(only, texts.get(only)) || classWords(only, texts.get(only)) : null
       return ok(said, names) ? give({ ...said, file: only }) : null
     }
     if (kind === 'files' && files.length > 1) return null
@@ -258,4 +258,7 @@ export function makeWords({ paths, texts, name, holds = () => true }) {
     }
     return null
   }
+  /** Whether the repository's guide says what a folder is. */
+  wordsOf.told = (dir) => guide.has(dir)
+  return wordsOf
 }

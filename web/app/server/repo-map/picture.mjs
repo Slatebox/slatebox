@@ -24,14 +24,16 @@ export function pictureSvg({ map, layouts }, faces = {}) {
   // six boxes of the map, its main path first: a whole map has no words left at the size a feed shows a picture
   const card = layouts?.card
   const drawn = card ? mapSvg(map, card, { theme: 'light', text: words, inner: true }) : null
-  const title = cut(map.repo, (t) => wide(t, 46, true) <= 920)
+  // a long name is said smaller before it is cut: the end of it is the repository
+  const size = [46, 40, 34].find((s) => wide(map.repo, s, true) <= 940) || 34
+  const title = cut(map.repo, (t) => wide(t, size, true) <= 940)
   const about = cut(map.about?.text || 'How this repository is put together', (t) => wide(t, 25) <= 1140)
   const h = card ? card.height + 2 * MAP_MARGIN : 0
   const room = { x: 0, y: 112, width: 1200, height: 476 }
   const more = card?.left > 0 ? `+ ${card.left.toLocaleString('en-US')} more ${card.left === 1 ? 'part' : 'parts'} on the map` : ''
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630"><title>${esc(map.repo)}</title><rect width="1200" height="630" fill="#ffffff"/>`,
-    say({ text: title, x: 24, y: 58, size: 46, weight: 800, fill: '#1d2b24' }),
+    say({ text: title, x: 24, y: 58, size, weight: 800, fill: '#1d2b24' }),
     say({ text: about, x: 24, y: 98, size: 25, fill: '#53685b' }),
     '<g fill="#f0a73a" transform="translate(1001 42) scale(.8)"><path d="M16.5 15.4H1.6v7.4h14.9ZM-1.6-18h-14.9v7.4h14.9ZM16.5-2.6H1.6v14.9h14.9ZM-1.6-7.4H-25v21.3h23.4ZM25-22.8H1.6v17H25Z"/></g>',
     say({ text: 'Slatebox', x: 1032, y: 54, size: 32, weight: 800, fill: '#1d2b24' }),

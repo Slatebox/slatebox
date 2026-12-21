@@ -20,6 +20,14 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Changed
+
+- **Maps of public GitHub repositories show the parts their maintainers would name.** Folders the repository's own guide
+  describes come first; benchmarks, release scripts and test suites no longer take their place. An agent's `tools` and a
+  bundler's `src/build` are read as code, Django's SQLite and Meteor's MongoDB are found, and a service that one file of
+  a large repository calls is no longer drawn as if the whole used it. The share picture has shorter, darker lines and
+  the whole name, and each map has a Copy link button. (Maps stay off until you turn them on.)
+
 ### Fixed
 
 - **The sign-in buttons stay put while the page loads.** On the sign-in and sign-up pages, Continue with Google, GitHub

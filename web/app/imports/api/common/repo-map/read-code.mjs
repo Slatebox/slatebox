@@ -172,7 +172,7 @@ const MARKUP = /<[^>]{0,300}>|!\[[^\]]{0,200}\]\([^)]{0,400}\)|\[!\[[^\n]{0,600}
 /** Words as a person reads them: no markup, one line, the first sentence, at most `max` characters, cut at a word. */
 export function firstWords(text, max = 170) {
   const plain = String(text || '').slice(0, 2000).replace(MARKUP, ' ').replace(/\[([^\]]{0,200})\]\([^)]{0,400}\)/g, '$1').replace(/\[([^\]]{0,200})\](?:\[[^\]]{0,80}\])?/g, '$1')
-    .replace(/[`*_]{1,3}(?=\S)|(?<=\S)[`*]{1,3}/g, '').replace(/\\(?=[A-Z]|[^\s\w])/g, '').replace(/&(?:nbsp|amp);/g, ' ').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]+/g, ' ').replace(/\s+/g, ' ').trim()
+    .replace(/:(?:py:)?(?:meth|class|func|mod|attr|data|exc|ref|doc|term|obj):(?=`)/g, '').replace(/[`*]{1,3}(?=\S)|(?<!\w)_{1,3}(?=\S)|(?<=\S)[`*]{1,3}/g, '').replace(/\\(?=[A-Z]|[^\s\w])/g, '').replace(/&(?:nbsp|amp);/g, ' ').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]+/g, ' ').replace(/\s+/g, ' ').trim()
   const one = plain.match(/^.{12,}?(?<!\b(?:e\.g|i\.e|etc|vs|Inc|approx|[A-Z]))[.!?](?=\s+[A-Z]|$)/)?.[0] || plain
   const tidy = one.replace(/[\s:;,-]+$/, '')
   if (tidy.length <= max) return tidy.replace(/\.$/, '')
@@ -224,6 +224,39 @@ function docstring(head) {
   const from = at + open[0].length
   const to = head.indexOf(open[1], from)
   return to < 0 ? null : head.slice(from, to)
+}
+
+/**
+ * A Python file with no words at its top is known by its class: the one that goes by the file's name (config.py's Config),
+ * or the only one others may use. Its docstring's first sentence, as { text, line }, or null.
+ */
+export function classWords(path, text) {
+  if (familyOf(path) !== 'python') return null
+  const lines = String(text || '').slice(0, 400000).split('\n', FILE_LINES)
+  const flat = (w) => w.toLowerCase().replace(/[^a-z0-9]/g, '').replace(/s$/, '')
+  const all = []
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].slice(0, LINE_CHARS).match(/^class\s+([A-Z]\w*)/)
+    if (m) all.push([m[1], i])
+  }
+  const own = all.find(([n]) => flat(n) === flat(path.split('/').pop().replace(/\.\w+$/, ''))) || (all.length === 1 ? all[0] : null)
+  if (!own) return null
+  let i = own[1]
+  while (i < own[1] + 30 && i < lines.length && !/:\s*(?:#.*)?$/.test(lines[i])) i += 1
+  for (i += 1; i < lines.length && !lines[i].trim();) i += 1
+  const open = lines[i]?.match(/^\s+[rRuU]?("""|''')(.*)$/)
+  if (!open) return null
+  const at = open[2].trim() ? i : i + 1
+  let said = ''
+  for (let j = i; j < Math.min(lines.length, i + 12); j++) {
+    const line = j === i ? open[2] : lines[j]
+    if (j > at && !line.trim()) break
+    const end = line.indexOf(open[1])
+    said += ` ${end < 0 ? line : line.slice(0, end)}`
+    if (end >= 0) break
+  }
+  const words = firstWords(said)
+  return words.length < 12 ? null : { text: words.replace(/^./, (c) => c.toUpperCase()), line: at + 1 }
 }
 
 /** What a file says of itself at its top (a Go package comment, a Rust //! line, a Python docstring): { text, line } or null. */

@@ -13,7 +13,8 @@ a{color:inherit;text-underline-offset:3px}h1,h2,p,ul{margin:0}ul{padding:0;list-
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .bar{display:flex;align-items:center;gap:20px;height:64px;padding:0 24px}
 .brand{display:flex;align-items:center;gap:10px;text-decoration:none;font-size:18px}.logo{width:28px;height:26px;fill:#f0a73a}
-.right{margin-left:auto}
+.right{margin-left:auto;display:flex;gap:10px}
+.second{height:40px;min-width:98px;padding:0 14px;border:1px solid var(--rule);border-radius:10px;background:var(--panel);color:inherit}.second:hover{background:var(--wash)}
 button,.primary{font:600 15px/1 M,system-ui,sans-serif;cursor:pointer}
 .primary{display:inline-flex;align-items:center;justify-content:center;height:40px;padding:0 18px;border-radius:10px;background:var(--go);color:var(--go-ink);text-decoration:none;white-space:nowrap}
 .ask{display:flex;flex:0 1 380px;height:40px;border:1px solid var(--rule);border-radius:10px;background:var(--panel);overflow:hidden}
@@ -45,7 +46,7 @@ svg.pick .rm-box,svg.pick .rm-line,svg.pick .rm-strip{opacity:.2}svg.pick .on{op
 .cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:24px 0}
 .panel{display:flex;flex-direction:column;gap:10px;padding:20px;border:1px solid var(--rule);border-radius:16px;background:var(--panel)}.panel p{color:var(--soft);font-size:15px}.panel img{display:block;margin-top:8px}.panel>:last-child{margin-top:auto}
 h2{font-size:18px;line-height:1.3;font-weight:700}
-.code{display:flex;height:40px;border:1px solid var(--rule);border-radius:10px;overflow:hidden}.code code{flex:1;min-width:0;padding:0 12px;font:13px/38px ui-monospace,SFMono-Regular,Menlo,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:var(--wash)}.code button{width:134px;border:0;border-left:1px solid var(--rule);background:none;color:inherit;font-size:14px}.code button:hover{background:var(--wash)}
+.code{display:flex;height:40px;border:1px solid var(--rule);border-radius:10px;overflow:hidden}.code code{flex:1;min-width:0;padding:0 12px;font:13px/38px ui-monospace,SFMono-Regular,Menlo,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:var(--wash)}.code button{width:134px;white-space:nowrap;border:0;border-left:1px solid var(--rule);background:none;color:inherit;font-size:14px}.code button:hover{background:var(--wash)}
 .plain{max-width:76ch;margin:32px 0}.plain p{margin-top:8px;color:var(--soft)}.plain code{font:14px ui-monospace,Menlo,monospace;background:var(--wash);padding:2px 6px;border-radius:6px}details{margin-top:16px}summary{cursor:pointer;font-weight:600}.list li{margin-top:8px;overflow-wrap:anywhere}.list span{color:var(--soft)}
 .foot{display:flex;flex-wrap:wrap;gap:8px 24px;padding:24px;border-top:1px solid var(--rule);color:var(--soft);font-size:14px}
 .say{display:flex;flex-direction:column;align-items:center;gap:12px;min-height:calc(100dvh - 140px);padding:12vh 24px 48px;text-align:center}.say p{max-width:56ch;color:var(--soft)}#wait{min-height:3em}.say .which{font-weight:700;color:var(--ink);overflow-wrap:anywhere}.say form{margin-top:16px}
@@ -59,7 +60,7 @@ h2{font-size:18px;line-height:1.3;font-weight:700}
 @media(max-width:699px){.wide{display:none}.tall{display:block}.bar{flex-wrap:wrap;height:auto;padding:12px 16px;gap:12px}.bar .ask{order:3;flex:1 0 100%}main{padding:0 16px}h1{font-size:22px}.stage{height:78dvh}
 .view{bottom:88px}.legend{left:12px;right:12px;bottom:12px;justify-content:center;gap:4px 12px;font-size:12px;padding:0 8px;height:32px}.zoom{bottom:50px;left:50%;transform:translateX(-50%)}
 .card{position:fixed;z-index:2;top:auto;left:8px;right:8px;bottom:8px;width:auto;max-height:60dvh}.home{padding-top:4vh}.home section{margin-top:40px}.foot{padding:24px 16px}.made span:first-of-type{display:none}}
-@media(max-width:519px){.shots{grid-template-columns:minmax(0,1fr)}.code button{width:118px}.ask.big button{padding:0 16px}}
+@media(max-width:519px){.shots{grid-template-columns:minmax(0,1fr)}.right .second{display:none}.ask.big button{padding:0 16px}}
 @media(prefers-reduced-motion:no-preference){
 .rm-frame,.rm-strip{animation:f .35s backwards}.rm-box{animation:p .4s cubic-bezier(.2,.8,.3,1) backwards;animation-delay:calc(var(--i)*28ms + 80ms)}.rm-strip{animation-delay:calc(var(--i)*28ms + 200ms)}
 .rm-line{animation:f .2s backwards;animation-delay:calc(var(--i)*28ms + 260ms)}.rm-ink[pathLength]{animation:d .5s ease-out backwards;animation-delay:calc(var(--i)*28ms + 260ms)}

@@ -85,7 +85,7 @@ export function mapSvg(map, layout, { theme = 'light', text = plainText, draw = 
   const turn = (i) => (draw ? ` style="--i:${i}"` : '')
   const big = layout.shape === 'card' ? 1.7 : 1
   const kinds = [...new Set(layout.lines.map((l) => (l.way ? 'way' : l.kind)))]
-  const arrow = (k) => (k === 'way' ? 17 * big : 12)
+  const arrow = (k) => (k === 'way' ? 17 * big : 12 * (big > 1 ? 1.6 : 1))
   out.push(`<defs>${kinds.map((k) => `<marker id="${id}-${k}" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="${n(arrow(k))}" markerHeight="${n(arrow(k))}" orient="auto-start-reverse"><path d="M0 1L9 5L0 9Z" fill="${t.line(k)}"/></marker>`).join('')}</defs>`)
   for (const f of [...layout.frames].sort((a, b) => b.width * b.height - a.width * a.height)) {
     out.push(`<g class="rm-frame"${turn(0)}><rect x="${n(f.x)}" y="${n(f.y)}" width="${n(f.width)}" height="${n(f.height)}" rx="16" fill="${t.frame}" stroke="${t.frameLine}" stroke-width="1.5"/></g>`)
@@ -95,9 +95,9 @@ export function mapSvg(map, layout, { theme = 'light', text = plainText, draw = 
   for (const [l, i] of drawn) {
     const d = roundedPath(l.points)
     const k = l.way ? 'way' : l.kind
-    const width = l.way ? 4 * big : l.kind === 'uses' ? Math.min(2.6, 1.3 + Math.log10(1 + l.weight) * 0.45) : 1.8
+    const width = l.way ? 4 * big : (l.kind === 'uses' ? Math.min(2.6, 1.3 + Math.log10(1 + l.weight) * 0.45) : 1.8) * big
     const attrs = `d="${d}" fill="none"`
-    out.push(`<g class="rm-line rm-${l.way ? 'way' : l.kind}"${pickable ? ` data-line="${i}" data-from="${esc(l.from)}" data-to="${esc(l.to)}"` : ''}${turn(Math.max(order.get(l.from) ?? 0, order.get(l.to) ?? 0))}>${pickable ? `<path class="rm-hit" ${attrs} stroke="transparent" stroke-width="18"/>` : ''}${l.way ? `<path class="rm-glow" ${attrs} stroke="${t.line('way')}" stroke-width="${n(12 * big)}" stroke-opacity=".16" stroke-linecap="round"/>` : ''}<path class="rm-ink" ${attrs} stroke="${t.line(k)}" stroke-width="${n(width)}" stroke-opacity="${l.way ? 1 : l.kind === 'uses' ? 0.5 : 0.7}"${l.kind === 'calls' && !l.way ? ' stroke-dasharray="7 5"' : ''}${draw && (l.way || l.kind !== 'calls') ? ' pathLength="1"' : ''} marker-end="url(#${id}-${k})"${l.both && !l.way ? ` marker-start="url(#${id}-${k})"` : ''}/></g>`)
+    out.push(`<g class="rm-line rm-${l.way ? 'way' : l.kind}"${pickable ? ` data-line="${i}" data-from="${esc(l.from)}" data-to="${esc(l.to)}"` : ''}${turn(Math.max(order.get(l.from) ?? 0, order.get(l.to) ?? 0))}>${pickable ? `<path class="rm-hit" ${attrs} stroke="transparent" stroke-width="18"/>` : ''}${l.way ? `<path class="rm-glow" ${attrs} stroke="${t.line('way')}" stroke-width="${n(12 * big)}" stroke-opacity=".16" stroke-linecap="round"/>` : ''}<path class="rm-ink" ${attrs} stroke="${t.line(k)}" stroke-width="${n(width)}" stroke-opacity="${l.way ? 1 : l.kind === 'uses' && big === 1 ? 0.5 : 0.7}"${l.kind === 'calls' && !l.way ? ' stroke-dasharray="7 5"' : ''}${draw && (l.way || l.kind !== 'calls') ? ' pathLength="1"' : ''} marker-end="url(#${id}-${k})"${l.both && !l.way ? ` marker-start="url(#${id}-${k})"` : ''}/></g>`)
   }
   // words over a line keep a rim of the paper around them, so both can be read
   const over = (o) => text({ ...o, halo: t.frame })

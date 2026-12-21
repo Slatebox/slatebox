@@ -129,6 +129,9 @@ function ranks(map) {
     inn.set(l.to, inn.get(l.to) + w)
   }
   const rank = new Map(map.boxes.map((b) => [b.id, out.get(b.id) + inn.get(b.id) ? inn.get(b.id) / (out.get(b.id) + inn.get(b.id)) : 0.5]))
+  // a part no line reaches comes last: at the top it would look like where to begin
+  const tied = new Set(map.lines.flatMap((l) => [l.from, l.to]))
+  for (const b of map.boxes) if (!tied.has(b.id)) rank.set(b.id, 1.01)
   const way = map.way || []
   way.forEach((id, i) => rank.set(id, 0.01 + (0.98 * i) / (way.length - 1)))
   return rank
@@ -412,16 +415,19 @@ export function cardOf(map) {
   const way = (map.way || []).filter((id) => of.has(id)).slice(0, 6)
   const tied = new Map()
   for (const l of map.lines) for (const id of [l.from, l.to]) tied.set(id, (tied.get(id) || 0) + 1)
-  const worth = (b) => (tied.get(b.id) || 0) * 2 + (b.users || 0) + (b.about ? 4 : 0) + (b.kind === 'part' && b.role !== 'library' ? 2 : 0) + (b.kind === 'part' ? 3 : b.kind === 'store' ? 2 : 0) - (b.loose ? 4 : 0)
+  const worth = (b) => (tied.get(b.id) || 0) * 2 + (b.users || 0) + (b.about ? 4 : 0) + (b.entry ? 4 : 0) + (b.kind === 'part' && b.role !== 'library' ? 2 : 0) + (b.kind === 'part' ? 3 : b.kind === 'store' ? 2 : 0) - (b.loose ? 4 : 0)
   const rest = map.boxes.filter((b) => b.kind !== 'more' && !way.includes(b.id)).sort((a, b) => worth(b) - worth(a) || cmp(a.id, b.id))
   const ids = [...way, ...rest.map((b) => b.id)].slice(0, 6)
   const words = new Map(ids.map((id) => [id, measure(of.get(id), g, true)]))
   const cell = Math.min(204, Math.max(178, ...[...words.values()].map((w) => w.height)))
   // the way turns back under itself, so each step is beside the one before
   const spots = ids.length > 3 && way.length > 3 ? [[0, 0], [1, 0], [2, 0], [2, 1], [1, 1], [0, 1]] : [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 1]]
-  const at = new Map(ids.map((id, i) => [id, [spots[i][0] * (g.box + g.gapX) + g.box / 2, spots[i][1] * (cell + g.gapY) + cell / 2]]))
+  const lines = shownOn(map.lines, ids, way)
+  const slots = ids.map((id, i) => ({ id, x: spots[i][0] * (g.box + g.gapX), y: spots[i][1] * (cell + g.gapY), home: way.includes(id) ? id : 'rest' }))
+  // the path keeps its order; the rest change places while that makes their lines shorter
+  const at = settle(slots, lines, cell, g)
   const size = { width: across(Math.min(3, ids.length), g), height: ids.length > 3 ? 2 * cell + g.gapY : cell }
   const parts = map.boxes.reduce((n, b) => n + (b.kind === 'more' ? b.inside.length : 1), 0)
-  const out = finish(map, { shape: 'card', g, best: { cell, words, scale: 1 }, put: { strips: [], frames: [] }, size, at, lines: shownOn(map.lines, ids, way) })
+  const out = finish(map, { shape: 'card', g, best: { cell, words, scale: 1 }, put: { strips: [], frames: [] }, size, at, lines })
   return { ...out, left: parts - ids.length }
 }

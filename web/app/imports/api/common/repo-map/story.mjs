@@ -19,8 +19,14 @@ const STARTS = [
 export function startLine(path, text) {
   if (!text) return 0
   for (const [file, re] of STARTS) if (file.test(path)) {
-    const at = text.slice(0, 400000).search(re)
-    if (at >= 0) return text.slice(0, at).split('\n').length
+    // (an example in a comment, "await app.listen(3000)", starts nothing)
+    const head = text.slice(0, 400000)
+    let tries = 0
+    for (const m of head.matchAll(new RegExp(re.source, `${re.flags}g`))) {
+      const from = head.lastIndexOf('\n', m.index - 1) + 1
+      if (!/^\s*(?:\*|\/[/*])/.test(head.slice(from, from + 200))) return head.slice(0, m.index).split('\n').length
+      if ((tries += 1) > 50) break
+    }
   }
   return 0
 }

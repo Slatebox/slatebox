@@ -109,7 +109,7 @@ export function makeFinder({ code, said, manifests, tsPaths = [] }) {
         }
       }
       const parts = spec.split('/')
-      const name = spec.startsWith('@') ? parts.slice(0, 2).join('/') : parts[0]
+      const name = spec.startsWith('@') || parts[0] === 'meteor' ? parts.slice(0, 2).join('/') : parts[0]
       if (npm.has(name)) {
         const dir = npm.get(name)
         const rest = spec.slice(name.length + 1)
@@ -146,9 +146,10 @@ export function makeFinder({ code, said, manifests, tsPaths = [] }) {
         const path = at(roots[0])
         return path ? { path } : null
       }
-      // an app's own folder is a root (backend/app/main.py says "from app.models import ..."), the nearest first
+      // an app's own folder is a root (backend/app/main.py says "from app.models import ..."), the nearest first; a
+      // package is not one: in django/db/backends/sqlite3, "import sqlite3" is Python's
       for (let d = dirname(from); ; d = dirname(d)) {
-        const path = at(d) || at(d ? `${d}/src` : 'src')
+        const path = d && files.has(`${d}/__init__.py`) ? null : at(d) || at(d ? `${d}/src` : 'src')
         if (path) return { path }
         if (!d) break
       }

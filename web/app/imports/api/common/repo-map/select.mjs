@@ -3,7 +3,7 @@
 // Which files of a repository a map is made from, decided from the list of paths alone: the program's own code, the
 // manifests that say how it is put together and what it needs, and the files that say how it runs. Tests, vendored code,
 // generated code, examples and docs are counted and named on the map ("Not drawn"), never drawn. Pure.
-import { dirname } from '../architecture/extract/paths.mjs'
+import { dirname, joinPath } from '../architecture/extract/paths.mjs'
 
 export const MAP_READ = Object.freeze({ files: 6000, perFolder: 400 })
 
@@ -22,13 +22,33 @@ const seg = (words) => new RegExp(`(?:^|/)(?:${words})(?:/|$)`, 'i')
 // What is left out, by the kind it is counted as, the first that fits. The kinds are the words the map says.
 const LEFT_OUT = [
   ['vendored', seg('node_modules|vendor|vendors|vendored|third[_-]?party|thirdparty|bower_components|Pods|\\.yarn|external[_-]libs|deps|flow-typed')],
-  ['generated', new RegExp(`${seg('dist|build|out|target|\\.next|coverage|generated|__generated__|compiled|precompiled|gen|_gen|zz_generated').source}|\\.(?:min|bundle|generated|gen|pb|g)\\.[a-z]+$|_pb2?(?:_grpc)?\\.(?:py|js|ts)$|\\.pb\\.(?:go|cc|h)$|zz_generated|_generated\\.`, 'i')],
+  ['generated', new RegExp(`${seg('dist|out|\\.next|coverage|generated|__generated__|compiled|precompiled|gen|_gen|zz_generated').source}|^(?:(?!src/)[^/]+/)*(?:build|target)/|\\.(?:min|bundle|generated|gen|pb|g)\\.[a-z]+$|_pb2?(?:_grpc)?\\.(?:py|js|ts)$|\\.pb\\.(?:go|cc|h)$|zz_generated|_generated\\.`, 'i')],
   ['migrations', /(?:^|\/)db\/(?:post_)?migrate\/|(?:^|\/)(?:migrations?|alembic\/versions)\/(?:[^/]+\/)*[^/]*\d{3,}[^/]*\.[a-z]+$/i],
   ['tests', new RegExp(`${seg('tests?|tests?[_-][\\w-]+|__tests__|testing|specs?|e2e|__mocks__|mocks?|fixtures?|testdata|test[_-]?(?:utils?|helpers?|support|data|fixtures|resources)|cypress|playwright|integration[_-]?tests?|[\\w.-]*[.-]tests?|[\\w.-]*[_-]spec|(?:unit|functional|api|ui|bench)[_-]?tests?|benchmarks?|bench(?:es)?|evals?|e2e[_-][\\w-]+|fuzz').source}|[._-](?:test|tests|spec|e2e|stories|bench|fixture|cy)\\.[a-z]+$|(?:^|/)test_[^/]*\\.py$|(?:^|/)(?:conftest\\.py|setup-?tests?\\.[a-z]+)$|[a-z0-9]Tests?\\.(?:java|kt|cs|swift|php|scala|groovy)$`, 'i')],
   ['examples', seg('examples?|samples?|demos?|playgrounds?|tutorials?|templates?/[^/]+-template|starters?|docs_src|boilerplates?')],
   ['docs', seg('docs?|documentation|website|www-docs|site-docs|dev-docs|docusaurus|changelogs?|\\.changeset|locales?|i18n|translations?')],
   ['tooling', new RegExp(`${seg('scripts?|tools?|hack|\\.github|\\.circleci|\\.husky|\\.vscode|\\.devcontainer|\\.storybook|ci|build-tools|buildSrc|devenv|\\.[a-z][\\w-]*').source}|(?:^|/)(?:\\.[\\w.-]+|[\\w.-]+\\.config|[\\w-]*\\.conf|gulpfile|gruntfile|jakefile|rakefile|setup|noxfile|tasks|fabfile|jest[\\w.-]*|babel[\\w.-]*|vitest[\\w.-]*|knip|rector|mockServiceWorker)\\.(?:[cm]?[jt]s|py|rb|php|exs)$|(?:^|/)build\\.(?:rs|zig)$|\\.gradle(?:\\.kts)?$`, 'i')],
 ]
+// "tools" beside a program's own code is part of it (an agent's tools, a server's): build tools are kept at the top, or
+// in a folder that holds no code of its own. At the top it is the program's when it is a good share of the code.
+const TOOLS = /(?:^|\/)tools?\//gi
+/** The "tools" folders that are the program's own. all: every path of code. */
+export function ownTools(all) {
+  if (!all.some((p) => /(?:^|\/)tools?\//i.test(p))) return new Set()
+  const direct = new Set(all.map(dirname))
+  const seen = new Map()
+  for (const p of all) for (const m of p.matchAll(TOOLS)) {
+    const dir = p.slice(0, m.index + m[0].length - 1)
+    seen.set(dir, (seen.get(dir) || 0) + 1)
+  }
+  const others = all.filter((p) => !leftOut(p)).length
+  return new Set([...seen].filter(([dir, n]) => (dir.includes('/') ? /(?:^|\/)src\//.test(dir) || direct.has(dirname(dir)) : n >= Math.max(10, others * 0.25))).map(([dir]) => dir))
+}
+/** A path without the "tools" that is its program's own, to be judged by the rest of it. */
+const past = (path, own) => {
+  for (const dir of own) if (path.startsWith(`${dir}/`)) return past(joinPath(dirname(dir), path.slice(dir.length + 1)), own)
+  return path
+}
 /** Why a path is not drawn (vendored, generated, tests, examples, docs, tooling), or null for the program's own. */
 export function leftOut(path, { keep = new Set() } = {}) {
   for (const [kind, re] of LEFT_OUT) if (!keep.has(kind) && re.test(path)) return kind
@@ -66,17 +86,22 @@ const depth = (path) => path.split('/').length
 export function choose(paths, { files = MAP_READ.files, perFolder = MAP_READ.perFolder } = {}) {
   const all = paths.filter((p) => languageOf(p))
   const keep = new Set()
-  let code = all.filter((p) => !leftOut(p))
+  const own = ownTools(all)
+  // "integration" at the top is a folder of tests when tests are in it (a framework's end-to-end apps)
+  const within = all.filter((p) => /^integration\//i.test(p))
+  const trials = within.length > 0 && within.filter((p) => leftOut(p) === 'tests').length >= within.length * 0.05
+  const why = (p) => (trials && /^integration\//i.test(p) && !keep.has('tests') ? 'tests' : leftOut(own.size ? past(p, own) : p, { keep }))
+  let code = all.filter((p) => !why(p))
   // tooling first (a command-line tool kept in tools/), then examples, then docs: never tests or somebody else's code
   for (const kind of ['tooling', 'examples', 'docs']) {
-    const aside = all.filter((p) => leftOut(p) === kind).length
+    const aside = all.filter((p) => why(p) === kind).length
     if (code.length >= 3 && code.length >= aside * (code.length >= 30 ? 0.02 : 0.1)) continue
     keep.add(kind)
-    code = all.filter((p) => !leftOut(p, { keep }))
+    code = all.filter((p) => !why(p))
   }
   const left = {}
   for (const p of all) {
-    const kind = leftOut(p, { keep })
+    const kind = why(p)
     if (kind) left[kind] = (left[kind] || 0) + 1
   }
   const aside = (p) => ['vendored', 'generated', 'tests', 'examples'].some((k) => leftOut(p) === k && !keep.has(k))

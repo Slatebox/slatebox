@@ -18,8 +18,8 @@ import { mainPath, startLine } from './story.mjs'
 import { makeWords } from './words.mjs'
 
 // v: bump when the same commit would be drawn differently; a kept map of an older version is made again
-export const MAP_VERSION = 3
-export const MAP_LIMITS = Object.freeze({ lines: 16, perPart: 4, stores: 4, services: 3, evidence: 5, name: 34 })
+export const MAP_VERSION = 4
+export const MAP_LIMITS = Object.freeze({ lines: 16, perPart: 4, stores: 4, services: 3, evidence: 5, name: 34, library: 120 })
 
 /** A folder's telling name: the one above when its own says only "source" (cartservice/src is cartservice). */
 const folderName = (dir) => (/(?:^|\/)(?:src|source|lib|app)$/i.test(dir) && dir.includes('/') ? base(dirname(dir)) : base(dir))
@@ -44,6 +44,28 @@ const GENERATED = /^(?:[ \t]*(?:\/\/|\/?\*+|#|--|<!--|;+)[^\n]*)(?:code generate
 
 // Folder names that say nothing without the folder above them ("src", "lib").
 const EMPTY = /^(?:src|source|sources|lib|libs|app|apps|main|java|kotlin|packages|pkg|internal|crates|modules|code|python|include|core|common|shared|utils?|impl|base|api|server|client|web|ui|backend|frontend|index)$/i
+
+// A folder that builds, checks, releases or shows the program, by its name: worth less room than what the program is.
+const SIDE = /^(?:docker|release|ci|dev|codemods?|eslint|pylint|stylelint|prettier|jmh|bench|benchmark(?:s|ing)?|legacy|deprecated|fixtures?|testing|tests?|xtask|playground|examples?|devenv|sandbox)$/
+// A file that every other one leans on, or that only hands on names, and that says nothing of what the program does.
+const PLAIN = /^(?:types?|typing|constants?|consts?|exceptions?|errors?|utils?|version|_?compat|deprecated|legacy|testing|__\w+__)$/i
+export function isAside(path, passes = new Set()) {
+  const name = base(path)
+  if (languageOf(path)) return passes.has(path) || PLAIN.test(name.replace(/\.\w+$/, ''))
+  const words = name.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
+  return words.some((w) => SIDE.test(w)) || (words.length > 1 && (words[0] === 'create' || /^tools?$/.test(words[words.length - 1])))
+}
+// A line that only hands on what another file has.
+const PASSES = /^(?:(?:export|import|from|module\.exports|exports\.|__all__|pub (?:use|mod)|use|mod)\b.*|['"]use \w+['"];?|[\w\s,.'"*{}()[\];]*)$/
+const MAKES = /=>|\b(?:function|class|def|fn|struct|impl|const|let|var)\b/
+/** Whether a file has nothing of its own: every line imports or exports. */
+export function onlyPasses(text) {
+  if (text.length > 20000) return false
+  const lines = text.replace(/\/\*[\s\S]{0,4000}?\*\//g, '').split('\n', 600).map((l) => l.replace(/\s*(?:\/\/|#(?!\[)).*$/, '').trim()).filter(Boolean)
+  return lines.length > 0 && lines.length < 600 && lines.every((l) => PASSES.test(l) && !MAKES.test(l)) && lines.some((l) => /^(?:export|import|from|module\.exports|pub (?:use|mod))\b/.test(l))
+}
+// one line that hands on a built file ("module.exports = require('../dist/lines.cjs')") is the package's door, not code
+const DOOR = /^(?:'use strict';?\s*)?(?:module\.exports\s*=\s*require\(|export\s*\*\s*from\s*)\s*['"]\.[^'"\n]*\/(?:dist|build|out|cjs|esm)\/[^'"\n]*['"]\)?;?\s*$/
 
 /** The scanner's read: which paths, then (with their texts) the map. → { read, finish(texts, more) } */
 export function planMap({ repo, sha, branch = null, paths: all }) {
@@ -72,7 +94,7 @@ function withoutSecrets(map) {
 
 export function mapOf({ repo, sha, branch = null, paths, chosen, texts, truncated = false }) {
   // a file that says at its top that a tool wrote it is nobody's design (a client made from a schema): counted, not drawn
-  const made = new Set(chosen.code.filter((p) => texts.has(p) && GENERATED.test(texts.get(p).slice(0, 1500))))
+  const made = new Set(chosen.code.filter((p) => texts.has(p) && (GENERATED.test(texts.get(p).slice(0, 1500)) || (texts.get(p).length < 400 && DOOR.test(texts.get(p).trim())))))
   const kept = made.size < chosen.code.length * 0.9 ? chosen.code.filter((p) => !made.has(p)) : chosen.code
   const code = kept
   const left = { ...chosen.left, ...(kept.length < chosen.code.length && { generated: (chosen.left.generated || 0) + made.size }) }
@@ -137,11 +159,14 @@ export function mapOf({ repo, sha, branch = null, paths, chosen, texts, truncate
   const settings = paths.filter((p) => texts.has(p) && isSetting(p))
   const self = [squash(name), squash(repo.split('/')[0]), ...rootManifests.filter((m) => m.name).map((m) => squash(m.name))]
   const found = findOutside({ outside, texts, code, settings, self })
-  const keeps = new Set(found.filter((f) => f.kind === 'store').slice(0, MAP_LIMITS.stores).flatMap((f) => f.at.map((a) => a.file)))
+  const keeps = new Set(found.filter((f) => f.kind === 'store' && f.files <= 3).slice(0, MAP_LIMITS.stores).flatMap((f) => f.at.map((a) => a.file)))
   const ownDirs = new Map()
   for (const m of manifests) if (m.dir && ownsFolder(m) && !m.workspaces?.length && !ownDirs.has(m.dir)) ownDirs.set(m.dir, m)
   ownDirs.root = rootManifests
-  const { parts, frames: opened } = partsOf(code, { owned: (dir) => ownDirs.has(dir), sizeOf: (f) => texts.get(f)?.length || 0, useOf: (f) => ties.get(f)?.size || 0, marked: (f) => keeps.has(f) || (starts.has(f) && f.split('/').length <= 2) })
+  const wordsOf = makeWords({ paths, texts, name, holds: (part, dir) => holds(part, dir) })
+  const passes = new Set(code.filter((f) => texts.has(f) && onlyPasses(texts.get(f))))
+  const aside = (p) => isAside(p, passes)
+  const { parts, frames: opened } = partsOf(code, { owned: (dir) => ownDirs.has(dir), sizeOf: (f) => texts.get(f)?.length || 0, useOf: (f) => ties.get(f)?.size || 0, marked: (f) => keeps.has(f) || (starts.has(f) && f.split('/').length <= 2 && !ASIDE.test(f)), told: (dir) => wordsOf.told(dir), aside })
 
   // a folder opened inside an opened folder is drawn as one frame, the outer one: frames in frames leave no room for words
   const frames = opened.filter((f) => f.parent === null || f.parent === undefined)
@@ -198,9 +223,14 @@ export function mapOf({ repo, sha, branch = null, paths, chosen, texts, truncate
   // ── boxes
   const pkgs = new Map()
   for (const [pkg, places] of outside) for (const a of places) (pkgs.get(a.file) || pkgs.set(a.file, []).get(a.file)).push({ name: pkg, line: a.line })
-  const wordsOf = makeWords({ paths, texts, name, holds })
   const boxes = parts.map((p) => boxOf(p, { texts, ownDirs, name, pkgs, wordsOf, usedBy, starts }))
   nameApart(boxes, parts)
+  // what is named together takes the folder above it when a box of the map has the name already
+  const taken = new Set(boxes.filter((b) => b.kind === 'part').map((b) => b.name.toLowerCase()))
+  for (const b of boxes) if (b.kind === 'more') {
+    b.names = alsoNames(b.inside.map((x) => x.dir ?? x.file), new Set(opened.map((f) => f.dir)), taken).slice(0, 40)
+    b.name = alsoText(b.names, 6)
+  }
   const boxById = new Map(boxes.map((b) => [b.id, b]))
 
   // ── what runs beside it (one compose file, or the Kubernetes manifests), joined to the parts it is built from
@@ -220,7 +250,8 @@ export function mapOf({ repo, sha, branch = null, paths, chosen, texts, truncate
 
   // ── stores and services
   const drawnStores = found.filter((f) => f.kind === 'store').slice(0, MAP_LIMITS.stores)
-  const drawnServices = found.filter((f) => f.kind === 'service').slice(0, MAP_LIMITS.services)
+  // (one file of a large repository that calls a service is a corner of it: said, not drawn)
+  const drawnServices = found.filter((f) => f.kind === 'service' && (f.files > 1 || code.length <= 200)).slice(0, MAP_LIMITS.services)
   const alsoUsed = found.filter((f) => !drawnStores.includes(f) && !drawnServices.includes(f)).map((f) => f.name)
   for (const f of [...drawnStores, ...drawnServices]) {
     const id = `${f.kind === 'store' ? 's' : 'x'}:${f.id}`
@@ -242,7 +273,8 @@ export function mapOf({ repo, sha, branch = null, paths, chosen, texts, truncate
       byService.set(s.name, twin.id)
       continue
     }
-    const wired = running.some((r) => byService.has(r.name) && r.refs.some((x) => x.to === s.name))
+    // (by a part: what only another store needs, Kafka's ZooKeeper, is that store's own)
+    const wired = running.some((r) => boxById.has(byService.get(r.name)) && r.refs.some((x) => x.to === s.name))
     if (!wired || boxes.filter((b) => b.kind === 'store').length >= MAP_LIMITS.stores) continue
     const id = `r:${squash(s.name)}`
     boxes.push({ id, kind: 'store', role: s.role, name: cleanName(s.title), words: s.title === s.name ? null : s.name, at: [{ file: s.file, line: s.line }], files: null, dir: null, frame: null })
@@ -256,15 +288,28 @@ export function mapOf({ repo, sha, branch = null, paths, chosen, texts, truncate
     if (!pairs.has(key)) pairs.set(key, { from, to, kind: 'connects', weight: 4, at: [{ file: s.file, line: r.line || s.line }] })
   }
 
-  // a small library is as much what it is built on: the outside packages its files name most
-  if (parts.length <= 8 && !boxes.some((b) => b.kind === 'store' || b.kind === 'service')) {
+  // a small library is as much what it is built on: the outside packages its files name most (on a map with many parts,
+  // the few that several files name)
+  const few = parts.length <= 8
+  if ((few || code.length <= MAP_LIMITS.library) && !boxes.some((b) => b.kind === 'store' || b.kind === 'service')) {
     const deps = new Set(manifests.flatMap((m) => m.deps.map((d) => d.name)))
-    const built = [...outside].filter(([pkg]) => deps.has(pkg) || deps.has(pkg.split('/').slice(0, pkg.startsWith('@') ? 2 : 1).join('/'))).sort((a, b) => b[1].length - a[1].length || cmp(a[0], b[0])).slice(0, 5)
+    // (what is imported of a package counts for the package: "starlette.requests" is starlette, "@scope/pkg/sub" is @scope/pkg)
+    const dep = (pkg) => [pkg, pkg.split('/').slice(0, pkg.startsWith('@') ? 2 : 1).join('/'), pkg.split('.')[0]].find((n) => deps.has(n))
+    const named = new Map()
+    for (const [pkg, at] of outside) if (dep(pkg)) named.set(dep(pkg), [...(named.get(dep(pkg)) || []), ...at])
+    const filesOf = (at) => new Set(at.map((a) => a.file)).size
+    const built = [...named].sort((a, b) => filesOf(b[1]) - filesOf(a[1]) || cmp(a[0], b[0])).filter(([, at]) => few || filesOf(at) >= Math.max(3, code.length * 0.1)).slice(0, few ? 5 : 3)
     for (const [pkg, at] of built) {
       const id = `o:${pkg}`
       boxes.push({ id, kind: 'package', role: 'package', name: cleanName(pkg), words: 'outside package', at: at.slice(0, MAP_LIMITS.evidence), files: null, dir: null, frame: null })
-      const part = partOfFile.get(at[0].file)
-      if (part) pairs.set(`${part.id}>${id}`, { from: part.id, to: id, kind: 'uses', weight: at.length, at })
+      // the line comes from the drawn part that names it most, with the places in that part that do
+      const by = new Map()
+      for (const a of at) {
+        const part = partOfFile.get(a.file)
+        if (part && part.kind !== 'more') (by.get(part.id) || by.set(part.id, []).get(part.id)).push(a)
+      }
+      const [from, seen] = [...by].sort((a, b) => b[1].length - a[1].length || cmp(a[0], b[0]))[0] || []
+      if (from) pairs.set(`${from}>${id}`, { from, to: id, kind: 'uses', weight: at.length, at: seen })
     }
   }
 
@@ -342,9 +387,7 @@ function boxOf(part, { texts, ownDirs, name, pkgs, wordsOf, usedBy, starts }) {
   const out = { id: part.id, kind: 'part', role: 'library', name: '', words: null, about: null, at: [], files: files.length, language: topLanguages(files)[0]?.name, dir, frame: part.frame !== null ? `f:${part.frame}` : null, whole: kind === 'folder' }
   if (kind === 'more') {
     out.inside = part.inside.slice(0, 80)
-    out.names = alsoNames(part.inside.map((x) => x.dir ?? x.file)).slice(0, 40)
     out.kind = 'more'
-    out.name = alsoText(out.names, 6)
     out.role = 'folder'
     out.at = [{ file: files[0], line: 1 }]
     return out
@@ -364,7 +407,7 @@ function boxOf(part, { texts, ownDirs, name, pkgs, wordsOf, usedBy, starts }) {
   } else out.name = cleanName(goesBy(own, dir, name) || (own ? folderName(dir) : base(dir || name)))
   const framework = own ? frameworkOf(own) : null
   out.about = wordsOf(part, { own, label: out.name })
-  Object.assign(out, roleFor({ part, own, framework, name, about: out.about, pkgs, language: out.language, served }))
+  Object.assign(out, roleFor({ part, own, framework, name, about: out.about, pkgs, language: out.language, served, loose: out.loose }))
   if (framework) out.with = { name: framework.name, file: own.file, line: framework.line }
   const entry = entryOf(part, { served, starts, texts, ownDirs, language: out.language })
   // what builds, checks, shows or ships a repository starts a program too, and is not what it is about
@@ -396,13 +439,17 @@ const LISTENS = /\b(?:app|server)\.listen\(/
 export const alsoText = (names, most) => `Also here: ${names.slice(0, most).join(', ')}${names.length > most ? ` and ${names.length - most} more` : ''}`
 
 /** Small folders and files by the name that tells them apart: below what they share, a package with its scope, a source with its header once. */
-function alsoNames(paths) {
+function alsoNames(paths, opened, taken) {
   let shared = dirname(paths[0])
   while (shared && !paths.every((p) => p.startsWith(`${shared}/`))) shared = dirname(shared)
   const all = new Set(paths)
   const names = paths.map((p) => {
     const rest = p.slice(shared ? shared.length + 1 : 0).split('/')
-    const name = rest.slice(0, rest[0].startsWith('@') ? 2 : 1).join('/')
+    // below a folder that was opened its own name is the opened one's: "runtime/task", not a second "runtime"
+    let first = rest[0].startsWith('@') ? 2 : 1
+    while (first < rest.length && opened.has([...(shared ? [shared] : []), ...rest.slice(0, first)].join('/'))) first += 1
+    let name = rest.slice(Math.max(0, first - 2), first).join('/')
+    if (shared && taken.has(name.toLowerCase())) name = `${shared.split('/').pop()}/${name}`
     return /\.(?:h|hpp|hh)$/.test(name) ? ['.c', '.cc', '.cpp', '.m'].map((e) => p.replace(/\.\w+$/, e)).find((x) => all.has(x))?.split('/').pop() || name : name
   })
   return [...new Set(names)].map((n) => cleanName(n, 28))
@@ -418,7 +465,7 @@ function goesBy(own, dir, repo = '') {
 }
 
 /** → { role, by: { words, file?, line? }, label? }: the role, and what showed it. A part nothing speaks for is a library. */
-function roleFor({ part, own, framework, name, about, pkgs, language, served }) {
+function roleFor({ part, own, framework, name, about, pkgs, language, served, loose = false }) {
   const { dir, files, kind, lead } = part
   const named = (words, role) => ({ role, by: { words } })
   const called = kind === 'file' ? base(lead) : dir ? (own ? folderName(dir) : base(dir)) : name
@@ -432,7 +479,8 @@ function roleFor({ part, own, framework, name, about, pkgs, language, served }) 
   // ("metrics" and "routes" among a web page's own files are the screens that show them)
   if (['observability', 'api', 'proxy', 'storage', 'worker', 'search'].includes(said) && byCode?.role === 'ui' && files.length > 2) return { role: 'ui', by: { words: byCode.words, file: byCode.file, line: byCode.line } }
   if (said) return { ...named('its name', said), ...(label && { label }) }
-  const byName = own?.name ? roleOfName(own.name, { language }) : null
+  // the repository's own name in a package's says nothing of that package ("langchain-text-splitters")
+  const byName = own?.name ? roleOfName(own.name.replace(/^@/, '').toLowerCase().startsWith(`${name.toLowerCase()}-`) ? own.name.replace(/^@/, '').slice(name.length + 1) : own.name, { language }) : null
   if (byName) return named('its package\'s name', byName)
   if (own?.bins?.length) return { role: 'interaction', by: { words: 'its package installs a command', file: own.file, line: own.bins[0].line } }
   const byWords = about ? roleOfWords(about.text) : null
@@ -440,6 +488,8 @@ function roleFor({ part, own, framework, name, about, pkgs, language, served }) 
   if (byCode) return { role: byCode.role, ...(byCode.label && { label: byCode.label }), by: { words: byCode.words, file: byCode.file, line: byCode.line } }
   // (a page's first line in a browser starts no program of the folder's)
   const main = served.find((f) => dirname(f) === dir)
+  const starting = kind === 'file' ? served.find((f) => f === lead) : kind === 'files' && !loose ? main : null
+  if (starting) return { role: 'interaction', label: 'Program', by: { words: 'the program starts in it', file: starting, line: 1 } }
   if (main && kind === 'folder') return { role: 'interaction', label: 'Program', by: { words: 'a program starts in it', file: main, line: 1 } }
   const parent = dir.split('/').slice(-2, -1)[0] || ''
   if (kind === 'folder') {
