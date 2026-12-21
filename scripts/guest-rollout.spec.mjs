@@ -92,7 +92,8 @@ for (const pages of ['new', 'old']) for (const socket of ['new', 'old']) {
     await page.waitForTimeout(200)
     await page.goto('about:blank')
     await has('two')
-    expect(at.seen.filter((one) => one.to === other[socket]).map((one) => one.status)).toContain(200)
+    // (the note is stored a moment before the answer comes back)
+    await expect.poll(() => at.seen, { timeout: 10000, message: 'the save sent as the page went' }).toContainEqual({ to: other[socket], status: 200 })
     // back on the other version of the page, and of the server
     Object.assign(at.to, { pages: other[pages], socket: other[socket], leave: socket })
     await opened(page, `${at.origin}/canvas/${owner.key}`)
