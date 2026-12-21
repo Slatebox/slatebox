@@ -29,7 +29,8 @@ const releaseCore = () => (ownCore ??= coreNames(defaultGenerated().tools.typed)
 export function listedTyped(generated, typed = DEFAULT_TYPED_TOOLS) {
   const mode = typedToolsMode(typed);
   if (!mode) throw new Error(`Typed tools are core, all or off, not ${String(typed).slice(0, 20)}.`);
-  const all = generated.tools.typed ?? [];
+  // a held tool (its method is in exec and describe) answers by name and is not listed yet
+  const all = (generated.tools.typed ?? []).filter((tool) => !tool.held);
   if (mode === "all") return all;
   if (mode === "off") return [];
   const marked = coreNames(all);

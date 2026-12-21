@@ -68,7 +68,7 @@ export function buildServerCard({ tools, version, appOrigin, resourceMetadata = 
     toolList: {
       listed: mode,
       typedListed: listed.length - 2,
-      typedInAll: tools.typed.length,
+      typedInAll: listedTools(tools, { typed: 'all' }).length - 2,
       full: `${origin}${MCP_PATH}?tools=all`,
       note: 'exec and describe are always listed; exec reaches every method and describe lists them. Every typed tool answers tools/call by name, listed or not. Connect to /mcp?tools=all to list them all (or ?tools=core, ?tools=off); a server sets its default with SLATEBOX_MCP_TYPED_TOOLS=core|all|off.',
     },

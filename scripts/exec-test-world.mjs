@@ -147,7 +147,7 @@ const note = (id, text, x = 100) => ({
   relationships: { associations: [] },
 });
 
-export function makeExecWorld({ limits = EXEC_LIMITS, rateLimits, nodePath = process.env.EXEC_RUNNER_NODE || process.execPath, grants = [], library: libraryOptions = {} } = {}) {
+export function makeExecWorld({ limits = EXEC_LIMITS, rateLimits, nodePath = process.env.EXEC_RUNNER_NODE || process.execPath, grants = [], library: libraryOptions = {}, extraActions = [] } = {}) {
   const users = memoryMeteorCollection("user");
   users.docs.push(
     { _id: "owner", profile: { firstName: "Ada" }, emails: [{ address: "ada@example.test" }] },
@@ -258,6 +258,7 @@ export function makeExecWorld({ limits = EXEC_LIMITS, rateLimits, nodePath = pro
   const idempotencyRows = memoryCollection();
   const idempotency = createIdempotencyStore({ collection: idempotencyRows, now: () => 2000 + clock });
   const registry = createAppRegistry({
+    extraActions,
     deps,
     now: () => 2000 + clock,
     idempotency,

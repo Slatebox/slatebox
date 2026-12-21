@@ -69,7 +69,8 @@ export const listedForEveryone = (method) => method.toolset !== ADMIN_TOOLSET
 // library item into a server, or the switch for it, is one step a person asks for, never part of a slate script; a line of
 // theirs would fold slates.*.
 export const TOOL_ONLY_TOOLSETS = Object.freeze(['feedback', 'organize', 'drafting', 'signoffs', 'presenting', 'team', 'embeds', 'facilitation', 'exports', 'safety', 'cards', 'infographics', 'learning', 'education', 'classes', 'packages'])
-const inExecDescription = (method) => listedForEveryone(method) && !TOOL_ONLY_TOOLSETS.includes(method.toolset)
+// heldTool: a method exec, describe, REST and the clients have, whose typed tool waits (no served tool list changes).
+const inExecDescription = (method) => listedForEveryone(method) && !method.heldTool && !TOOL_ONLY_TOOLSETS.includes(method.toolset)
 // The most a detailed describe answer (area, q or methods) is, in characters (about 10,000 tokens): past it, the methods
 // that do not fit are named in more, and the types are cut.
 export const DESCRIBE_BUDGET = 40000
@@ -453,6 +454,7 @@ export function buildClientManifest(registry) {
         // An administrator's method (AI control): a client method and in describe, but not a typed
         // MCP tool and not a line of the exec description, so nobody else's tools change.
         ...((action.toolset === ADMIN_TOOLSET || TOOL_ONLY_TOOLSETS.includes(action.toolset)) && { toolset: action.toolset }),
+        ...(action.heldTool && { heldTool: true }),
         types: rendered.types,
         dts: rendered.dts,
       }
@@ -533,7 +535,7 @@ const renderRank = (name) => {
 export function execDescription(manifest, budget = DESCRIPTION_BUDGET) {
   const head = `${EXEC_LEAD} ${manifest.rules} Methods (in braces: inputs in describe):`
   // A stable sort keeps the manifest's alphabetical order inside each rank.
-  const named = (method) => listedForEveryone(method) && ALWAYS_NAMED.includes(namespaceOf(method.name || ''))
+  const named = (method) => listedForEveryone(method) && !method.heldTool && ALWAYS_NAMED.includes(namespaceOf(method.name || ''))
   const methods = manifest.methods.filter((method) => inExecDescription(method) || named(method))
     .map((method, index) => ({ method, index }))
     .sort((a, b) => renderRank(a.method.name) - renderRank(b.method.name) || a.index - b.index)
@@ -610,7 +612,7 @@ export { MCP_INSTRUCTIONS }
 // names is SLATEBOX_MCP_TYPED_TOOLS (core by default, all, off: listedTools); every one answers tools/call.
 // instructions go with all, instructionsCore with core, instructionsExecOnly with off (instructionsFor).
 export function renderExecTool(manifest) {
-  const typed = manifest.methods.filter(listedForEveryone).map((method) => ({ ...method.tool, method: method.name, kind: method.kind }))
+  const typed = manifest.methods.filter(listedForEveryone).map((method) => ({ ...method.tool, method: method.name, kind: method.kind, ...(method.heldTool && { held: true }) }))
   return {
     server: { ...MCP_SERVER_INFO },
     instructions: MCP_INSTRUCTIONS,
@@ -665,10 +667,10 @@ export function listedManifest(manifest, turnedOn) {
 
 // What tools/list, prompts/list and resources/templates/list answer, from renderExecTool's output.
 // typed is the state (core, all or off; true and false say all and off), core by default.
-export function listedTools(tools, { typed = DEFAULT_TYPED_TOOLS } = {}) {
+export function listedTools(tools, { typed = DEFAULT_TYPED_TOOLS, held = false } = {}) {
   const mode = typedToolsMode(typed)
   if (!mode) throw new Error(`Typed tools are core, all or off, not ${String(typed).slice(0, 20)}`)
-  const shown = mode === 'all' ? tools.typed : mode === 'core' ? tools.typed.filter((tool) => tool.core) : []
+  const shown = mode === 'all' ? tools.typed.filter((tool) => held || !tool.held) : mode === 'core' ? tools.typed.filter((tool) => tool.core) : []
   return [tools.exec, tools.describe, ...shown.map(servedTool)]
 }
 // The instructions that go with a state: they name what that list shows and send the rest to exec and describe.

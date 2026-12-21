@@ -190,11 +190,14 @@ export function defineAction(definition) {
     if (Object.keys(rest).length) fail(id, `tool takes name, title, description, ui, annotations and core, not ${Object.keys(rest).join(', ')}`)
   }
 
+  if (definition.heldTool !== undefined && typeof definition.heldTool !== 'boolean') fail(id, 'heldTool is true or false')
+
   return Object.freeze({
     id,
     title,
     description,
     toolset,
+    heldTool: definition.heldTool === true,
     kind,
     readOnly: kind === 'read' || Boolean(definition.readOnly),
     changesNoSlate: kind === 'read' || Boolean(definition.readOnly) || Boolean(definition.changesNoSlate),
