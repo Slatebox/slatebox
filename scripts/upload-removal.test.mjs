@@ -1186,22 +1186,33 @@ async function rosterWorld() {
     },
   });
   const without = (name, userId) => { w.db[name] = w.db[name].filter((row) => row.userId !== userId); };
-  const stores = Object.fromEntries(["users", "organizations", "permissions", "projects", "projectAccess", "slates", "connections", "identities", "classes", "runs"].map((name) => [name, rosterCollection()]));
+  const stores = Object.fromEntries(["users", "organizations", "permissions", "projects", "projectAccess", "slates", "connections", "identities", "classes", "runs", "messages"].map((name) => [name, rosterCollection()]));
   await stores.users.insertOne({ _id: ALICE, createdAt: new Date(2026, 10, 18), createdByRoster: true, classroom: { student: true } });
   await stores.connections.insertOne({ _id: "conn", source: "csv", scope: "district", status: "active", adminUserIds: ["admin"], ownerUserId: "admin", name: "Example District" });
   await stores.identities.insertOne({ _id: "row", connectionId: "conn", externalId: "s1", role: "student", userId: ALICE, createdByRoster: true, first: "Ada", last: "L" });
+  // the chat of a classmate's slate they wrote in, their own notification, and one of the classmate's about them
+  for (const row of [
+    { _id: "own-line", userId: ALICE, type: "chat", slateShareId: "bobs" },
+    { _id: "own-notice", userId: ALICE, type: "system" },
+    { _id: "bobs-line", userId: BOB, type: "chat", slateShareId: "bobs" },
+    { _id: "agents-line", userId: "ai", type: "chat", slateShareId: "bobs" },
+    { _id: "bobs-notice", userId: BOB, type: "system", text: "[Cells] from Ada L: look" },
+  ]) await stores.messages.insertOne(row);
   const steps = [];
   const nothing = (name) => async () => { steps.push(name); };
   const deleteAccount = createStudentRemoval({
     findUser: (userId) => stores.users.findOne({ _id: userId }),
     releaseUploadsOfSlates: ({ userId }) => w.removal.released(w.db.slates.filter((slate) => slate.userId === userId).flatMap((slate) => uploadKeysIn(slate))),
+    removeIntegrationsOfAccount: nothing("integrations"),
     removeSuggestionsOfSlates: nothing("suggestions"),
     deleteSlatesForGood: async ({ userId }) => { steps.push("slates"); without("slates", userId); },
     removeSnapshots: async ({ userId }) => without("slateSnapshots", userId),
     personGone: nothing("projects"),
     purgeTrashOf: nothing("trash"),
+    removeMessages: async (owner) => { steps.push("messages"); await stores.messages.deleteMany(owner); },
     removePersonalData: nothing("personal"),
     removeAccountRows: nothing("rows"),
+    forgetGrowthOf: nothing("growth"),
     removeAttempts: nothing("attempts"),
     removeUser: async (userId) => { steps.push("account"); await stores.users.deleteOne({ _id: userId }); },
     removeUploadsOfAccount: async (user) => { steps.push("uploads"); await w.removal.accountRemoved({ userId: user._id, createdAt: user.createdAt }); },
@@ -1222,7 +1233,9 @@ for (const [name, remove] of [
     await remove(w);
     assert.equal(await w.stores.users.findOne({ _id: ALICE }), null);
     assert.ok(w.queue.rows.has(`account:${ALICE}`), "their uploads wait for the hourly removal");
-    assert.deepEqual(w.steps, ["suggestions", "slates", "projects", "trash", "personal", "rows", "attempts", "account", "uploads"]);
+    assert.deepEqual(w.steps, ["integrations", "suggestions", "slates", "projects", "trash", "messages", "personal", "rows", "growth", "attempts", "account", "uploads"]);
+    const left = (await w.stores.messages.find({}).toArray()).map((row) => row._id).sort();
+    assert.deepEqual(left, ["agents-line", "bobs-line", "bobs-notice"], "their own messages go; everyone else's, in the same chat too, stay");
     await w.removal.sweep();
     assert.deepEqual([...w.bucket.objects].sort(), [w.shared, w.classmates].sort());
     w.clock.t += GRACE_MS;
@@ -1236,6 +1249,26 @@ test("the roster's student removal is wired to the app's own steps, and used by 
   assert.match(text, /import \{ releaseUploadsOfSlates, removeUploadsOfAccount \} from '\.\.\/upload-removal'/);
   assert.match(text, /import \{ removeSuggestionsOfSlates \} from '\.\.\/agents\/suggestions-removal'/);
   const wired = text.slice(text.indexOf("const deleteAccount = createStudentRemoval({"), text.indexOf("/** Copy forward"));
-  for (const line of ["releaseUploadsOfSlates,", "removeSuggestionsOfSlates,", "SlateSnapshots.removeAsync(owner)", "removeUploadsOfAccount,", "fields: { _id: 1, createdAt: 1 }"]) assert.ok(wired.includes(line), line);
+  for (const line of ["releaseUploadsOfSlates,", "removeSuggestionsOfSlates,", "SlateSnapshots.removeAsync(owner)", "removeUploadsOfAccount,", "removeIntegrationsOfAccount,", "removeMessages: (owner) => Messages.removeAsync(owner),", "forgetGrowthOf,", "fields: { _id: 1, createdAt: 1 }"]) assert.ok(wired.includes(line), line);
   assert.equal((app("server/roster/service.mjs").match(/io\.deleteAccount\?\.\(/g) || []).length, 2);
+});
+
+test("the roster's student removal has every step an account's own delete has, or a reason not to", () => {
+  const users = app("server/methods/users.js");
+  const own = users.slice(users.indexOf("async function removeOwnAccount()"), users.indexOf("// The activity log's words for a team claim."));
+  const rows = app("server/methods/account-rows.js");
+  const steps = app("server/roster/student-removal.mjs");
+  const wired = app("server/roster/meteor.js");
+  const named = [...new Set([...own.matchAll(/await ([A-Za-z.]+)\(/g)].map((match) => match[1]))];
+  // a step under another name here, and the ones that have no part in it (student-removal.mjs says why)
+  const as = { "SlateSnapshots.removeAsync": "removeSnapshots", "Messages.removeAsync": "removeMessages", "projectsCore.personGone": "personGone", "Meteor.users.removeAsync": "removeUser" };
+  const notHere = ["Meteor.userAsync", "removeAccountAfterRefund", "this.setUserId", "audit.record"];
+  const missing = named.filter((name) => !notHere.includes(name) && !rows.includes(`await ${name}(`) && !steps.includes(`await ${as[name] || name}(`));
+  assert.deepEqual(missing, []);
+  assert.ok(named.length > 15, "the list was read");
+  assert.match(wired, /import \{ removeIntegrationsOfAccount \} from '\.\.\/integrations\/meteor'/);
+  assert.match(wired, /import \{ forgetGrowthOf \} from '\.\.\/growth\/meteor'/);
+  // why no refund: the server sells a student account nothing
+  assert.match(app("server/methods/wallet.js"), /classroomRefusal\(user, 'payments'\)/);
+  assert.match(app("server/methods/pro.js"), /classroomRefusal\([^)]*'payments'\)/);
 });

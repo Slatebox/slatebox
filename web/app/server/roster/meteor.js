@@ -13,7 +13,7 @@ import { MongoInternals } from 'meteor/mongo'
 import { Random } from 'meteor/random'
 import { WebApp } from 'meteor/webapp'
 import CONSTANTS from '../../imports/api/common/constants'
-import { Organizations, Permissions, ProjectAccess, Projects, SlateSnapshots, Slates } from '../../imports/api/common/models'
+import { Messages, Organizations, Permissions, ProjectAccess, Projects, SlateSnapshots, Slates } from '../../imports/api/common/models'
 import { createTrustedUser } from '../common/accounts'
 import { audit } from '../audit/recorder.mjs'
 import { loadMasterKey, open as openSecret, seal as sealSecret } from '../metering/vault.mjs'
@@ -31,6 +31,8 @@ import { copyDocument } from '../actions/slate-copy.mjs'
 import { purgeTrashOf } from '../trash/meteor'
 import { deleteSlatesForGood } from '../deleted-slates/meteor'
 import { removePersonalData } from '../profile/meteor'
+import { removeIntegrationsOfAccount } from '../integrations/meteor'
+import { forgetGrowthOf } from '../growth/meteor'
 import { removeAccountRows } from '../methods/account-rows'
 import { membersChanged } from '../methods/business'
 import { releaseUploadsOfSlates, removeUploadsOfAccount } from '../upload-removal'
@@ -93,14 +95,17 @@ async function createAccount({ first, last, email, classroom }) {
 /** A roster-made student account deleted (the sweep, a district admin's delete): the steps users.delete takes (student-removal.mjs). */
 const deleteAccount = createStudentRemoval({
   findUser: (userId) => Meteor.users.findOneAsync(userId, { fields: { _id: 1, createdAt: 1 } }),
+  removeIntegrationsOfAccount,
   releaseUploadsOfSlates,
   removeSuggestionsOfSlates,
   deleteSlatesForGood,
   removeSnapshots: (owner) => SlateSnapshots.removeAsync(owner),
   personGone: (userId) => projectsCore.personGone(userId),
   purgeTrashOf,
+  removeMessages: (owner) => Messages.removeAsync(owner),
   removePersonalData,
   removeAccountRows,
+  forgetGrowthOf,
   removeAttempts: (owner) => collection('learnAttempts').deleteMany(owner).catch(() => {}),
   removeUser: (userId) => Meteor.users.removeAsync({ _id: userId }),
   removeUploadsOfAccount,
