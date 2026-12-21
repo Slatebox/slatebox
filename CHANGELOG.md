@@ -20,7 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Changed
+## [2.70.0] - 2026-12-21
+
+### Highlights
+
+#### Changed
 
 - **Fast typing in the Integrations search keeps every letter.** Quick typing could drop letters, and a space at the end of a word.
 - **More cloud services get their own icons.** Diagrams now know BigQuery, Step Functions, EventBridge, Redshift, Route 53,
@@ -37,6 +41,22 @@ shipped early. The next release is 2.0.0, which is above both lines.
   slate…" as their board arrived, and stay there until they reloaded.
 - **Pictures and icons on notes keep their proportions.** A square icon on a square note was squeezed, and some wide
   drawings didn't show at all. A note also keeps its picture when you change its shape.
+
+### Added
+
+- **diagrams:** 46 more cloud services are drawn with their vendor's icon ([c27553d2](https://github.com/Slatebox/slatebox/commit/c27553d274dea89fad8f2379c0604f4f1609447a))
+
+### Fixed
+
+- **slatebox:** install the signed 2.69.0 image ([bb416fe6](https://github.com/Slatebox/slatebox/commit/bb416fe641caf0ba7e66a35e4f59aeab2adde1f5))
+- **integrations:** the search box keeps every letter typed fast ([3512b242](https://github.com/Slatebox/slatebox/commit/3512b242c7c8053bf2bd5262a9b9b07124c916cf))
+- **chat:** a file of the slate is downloaded when someone asks for one to take away, and only then ([98611829](https://github.com/Slatebox/slatebox/commit/98611829df26f50be9e0f6be6b83640b9839674e))
+- **chat:** "save a copy as PDF" downloads again; an image of the slate is the agent's to answer ([d793e593](https://github.com/Slatebox/slatebox/commit/d793e593900d6d792e59d028c726c6cf6400c54e))
+- **offline:** changes are kept on the device when the server stops answering, and when the browser closed its database ([bd584f40](https://github.com/Slatebox/slatebox/commit/bd584f404f2908ea264ca2761157aab2bd60ce5f))
+- **offline:** a note and a card halfway through trading places are not kept as the page is hidden ([93a6d19d](https://github.com/Slatebox/slatebox/commit/93a6d19d7c14c43ea2f09720eb488c609d3d2a4a))
+- **diagrams:** Databricks takes Azure's icon only in an Azure drawing ([04fb4e9a](https://github.com/Slatebox/slatebox/commit/04fb4e9a2596c6722743a4372d11029971cbc1d9))
+- **diagrams:** icons on a shared diagram's page keep their proportions, as on the canvas ([15d189ca](https://github.com/Slatebox/slatebox/commit/15d189ca5a943b82316e4b5d6ceef711cf54dad8))
+- **start:** "Build it" never takes the app off the page ([af3b077d](https://github.com/Slatebox/slatebox/commit/af3b077df4c4971a9c9f69e9df53b34755336977))
 
 ## [2.69.0] - 2026-12-21
 
@@ -5106,7 +5126,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.69.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.70.0...HEAD
+[2.70.0]: https://github.com/Slatebox/slatebox/compare/v2.69.0...v2.70.0
 [2.69.0]: https://github.com/Slatebox/slatebox/compare/v2.68.1...v2.69.0
 [2.68.1]: https://github.com/Slatebox/slatebox/compare/v2.68.0...v2.68.1
 [2.68.0]: https://github.com/Slatebox/slatebox/compare/v2.67.2...v2.68.0
