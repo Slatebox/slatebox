@@ -23,7 +23,8 @@ import { countAgentRequest, keepActionOpen, pinnedEngine, runAIAction } from '..
 import { refusalAnswer } from '../metering/refusal-pay.mjs'
 import { mayPostRefusal } from '../metering/refusal-notice.mjs'
 import { AGENT_LOW_NOTICE, agentLeftWords, agentUsedUpWords } from '../metering/agent-allowance.mjs'
-import { meterSettings } from '../metering/meteor'
+import { meterSettings, proSummaryFor } from '../metering/meteor'
+import { proPaused } from '../../imports/api/pro/buy-rule.mjs'
 import {
   pruneEmptyTemplateCatalog,
   resolveTemplateFromText,
@@ -103,7 +104,7 @@ async function agentLeftNotice(action, shareId) {
       author: 'Slatebox', timestamp: Date.now(), slateShareId: shareId, userId: 'ai', type: CONSTANTS.messageTypes.chat,
       // the address's count is the smaller one: the words say what is left is this network's (agentLeftWords)
       text: left > 0 || action.agentAllowance.network ? agentLeftWords(left, { network: action.agentAllowance.network === true })
-        : agentUsedUpWords(action.agentAllowance.tier, action.agentAllowance.perDay, await meterSettings()),
+        : agentUsedUpWords(action.agentAllowance.tier, action.agentAllowance.perDay, await meterSettings(), 0, { proPaused: proPaused(proSummaryFor(await Meteor.userAsync())) }),
     })
   } catch (error) {
     console.warn('free agent allowance notice not posted', error.message)

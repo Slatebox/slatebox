@@ -4,7 +4,9 @@
 // the pane shows for a meter.summary, and what each server answer means for the sheet
 // (sheet-machine.mjs). Tested in scripts/manage-pane.test.mjs. Never the processor's name.
 import { PRO_FIGURES, money } from './pay-copy.mjs'
-import { billingDate } from '../billing-date.mjs'
+import { billingDate, proStatusText } from '../billing-date.mjs'
+import { BILLING_CONTACT_URL } from '../../../../api/common/contact.mjs'
+import { proPaused } from '../../../../api/pro/buy-rule.mjs'
 import { proPriceWords, proPricesInWords } from '../../../../api/pro/prices.mjs'
 
 // Pro's prices in words, from the one place they are written (pro/prices.mjs)
@@ -90,7 +92,11 @@ export function manageView(summary, { preview, invoices } = {}) {
   }
   const amount = pro.interval === 'year' ? `yearly, ${YEAR.amount}` : `monthly, ${MONTH.amount}`
   const ending = Boolean(pro.active && pro.endsOn)
-  if (pro.pastDue) {
+  const paused = proPaused(pro)
+  if (paused) {
+    Object.assign(view.status, { title: 'Your Pro is paused', when: '', warn: true })
+    view.notices.push(`${proStatusText(pro)} Write to us at ${BILLING_CONTACT_URL}.`)
+  } else if (pro.pastDue) {
     Object.assign(view.status, { title: "Pro's last payment didn't go through", when: '', warn: true })
   } else if (ending) {
     Object.assign(view.status, { title: `Pro is on until ${longDate(pro.endsOn)}`, when: 'It will not renew.' })
@@ -104,7 +110,7 @@ export function manageView(summary, { preview, invoices } = {}) {
   }
 
   if (summary.proSwitchExpired) view.notices.push("Your switch to yearly didn't go through: the bank's confirmation wasn't finished. Nothing was charged, and Pro stays monthly.")
-  if (pro.onHold) view.notices.push('Your Pro credits are paused while a card dispute on a Pro payment is open.')
+  if (pro.onHold && !paused) view.notices.push('Your Pro credits are paused while a card dispute on a Pro payment is open.')
 
   if (summary.proActionNeeded) {
     view.pinned = { key: 'confirm', title: 'Confirm your card', sub: 'Your bank wants you to confirm the last Pro payment.', button: 'Confirm' }
@@ -113,7 +119,7 @@ export function manageView(summary, { preview, invoices } = {}) {
       const open = (invoices || []).find(i => i.status === 'open' && i.url)
       if (open) view.pinned.href = open.url
     }
-  } else if (pro.pastDue) {
+  } else if (pro.pastDue && !paused) {
     view.pinned = { key: 'past-due', title: 'Update your card', sub: 'Your Pro credits are paused. Add a card and we try the payment again at once.', button: 'Update card' }
   }
 
@@ -128,6 +134,10 @@ export function manageView(summary, { preview, invoices } = {}) {
 
   if (ending) {
     view.rows.push({ key: 'renewal', title: 'Keep Pro', sub: `Pro renews on ${longDate(pro.endsOn)} again, ${pro.interval === 'year' ? YEAR.label : MONTH.label} plus tax.`, button: 'Keep Pro', job: 'keep', confirm: null, disabled: false })
+  } else if (paused) {
+    // (no date is promised: what the renewal did is not known here yet)
+    view.rows.push({ key: 'renewal', title: 'Stop renewing', sub: 'Nothing more is charged.', button: 'Stop renewing', job: 'stop', disabled: false,
+      confirm: { text: 'Stop renewing? Pro will not renew again. Nothing more is charged.', yes: 'Stop renewing', no: 'Keep Pro' } })
   } else {
     const until = longDate(pro.renewsOn || pro.endsOn)
     const dropped = summary.proPending ? ' Your switch to monthly is dropped.' : ''

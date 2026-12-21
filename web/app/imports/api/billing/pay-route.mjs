@@ -11,9 +11,11 @@
 //     ownKeysAvailable: own keys are offered only where the server says they are on (own-keys.mjs:
 //     a vault key, and own AI not turned off by an administrator). The sheet's methods refuse if not.
 //   action: 'pro' (Pro pane) | 'topup' (Top-up pane, with wallet 'me' or 'team') | 'card' (update
-//     the card of a Pro whose payment failed) | 'manage' (Pro is already on) | 'verify' (confirm the
+//     the card of a Pro whose payment failed) | 'manage' (Pro is already theirs, on or paused) | 'verify' (confirm the
 //     email first) | 'sign-in' | 'own-key' (no payments taken here: use your own key) | 'help' (a
 //     team admin or the billing contact form) | 'none' (not about money)
+
+import { proHeld, proPaused } from '../pro/buy-rule.mjs'
 
 export const PAY_ACTIONS = Object.freeze(['pro', 'topup', 'card', 'manage', 'verify', 'sign-in', 'own-key', 'help', 'none'])
 
@@ -35,7 +37,7 @@ function topUp({ details, summary }) {
   // else the billing contact form.
   if (summary?.topUpsAvailable === false) {
     if (summary?.ownKeysAvailable === true) return answer('own-key')
-    if (summary?.proAvailable !== false && !summary?.proState?.active) return answer('pro')
+    if (summary?.proAvailable !== false && !proHeld(summary?.proState)) return answer('pro')
     return answer('help')
   }
   if (details?.wallet === 'team') return summary?.teamAdmin === true ? answer('topup', 'team') : answer('help')
@@ -49,14 +51,18 @@ export function payRoute({ code, details = {}, summary = null } = {}) {
   const paying = PRO_CODES.has(code) || TOP_UP_CODES.has(code) || code === 'pro-past-due' || code === 'presentations-today' || code === 'unverified'
   if (!paying) return answer('none')
   // an unconfirmed email confirms first: no payment is taken before it
-  if (code === 'unverified' || summary?.emailVerified === false) return answer('verify')
-  if (code === 'presentations-today') return summary ? topUp({ details, summary }) : answer('sign-in')
+  // (someone who holds Pro has paid already: their own Pro is not behind it)
   const pro = summary?.proState
+  const theirs = proHeld(pro) && (PRO_CODES.has(code) || code === 'pro-past-due')
+  if (code === 'unverified' || (summary?.emailVerified === false && !theirs)) return answer('verify')
+  if (code === 'presentations-today') return summary ? topUp({ details, summary }) : answer('sign-in')
   const payments = summary?.proAvailable !== false || summary?.topUpsAvailable !== false
+  // Pro is paused with no card to fix (a dispute, a late renewal): Your Pro says why
+  if (theirs && proPaused(pro)) return answer('manage')
   if (code === 'pro-past-due' || (PRO_CODES.has(code) && pro?.pastDue)) return payments ? answer('card') : answer('help')
   if (PRO_CODES.has(code)) {
-    // Pro is already on: never a second purchase
-    if (pro?.active) return answer('manage')
+    // Pro is theirs already, on or paused: never a second purchase
+    if (proHeld(pro)) return answer('manage')
     if (summary?.proAvailable !== false) return answer('pro')
     return topUp({ details, summary })
   }

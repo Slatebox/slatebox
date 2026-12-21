@@ -186,16 +186,13 @@ export function unbracketText(text, asked = '') {
   return String(text).replace(BRACKETED, (whole, inner) => (blanks.has(whole) ? unbracketBlank(inner) : whole))
 }
 
-/** A plan's operations with every note text in them (any `text` field, at any depth) said by `say`; the rest as it was. */
-export function sayOperations(operations, say) {
+/** A plan's operations with every note text in them unbracketed (any `text` field, at any depth); the rest as it was. */
+export function unbracketOperations(operations, asked = '') {
   const walk = (value, key) => {
-    if (typeof value === 'string') return key === 'text' ? say(value) : value
+    if (typeof value === 'string') return key === 'text' ? unbracketText(value, asked) : value
     if (Array.isArray(value)) return value.map((item) => walk(item, null))
     if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, walk(v, k)]))
     return value
   }
   return Array.isArray(operations) ? operations.map((op) => walk(op, null)) : operations
 }
-
-/** A plan's operations with every bracketed blank in their notes said in plain words. */
-export const unbracketOperations = (operations, asked = '') => sayOperations(operations, (text) => unbracketText(text, asked))

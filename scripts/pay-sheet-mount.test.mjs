@@ -140,7 +140,8 @@ const { default: Welcome } = await import('../web/app/imports/ui/components/bill
 const { default: ProPanel } = await import('../web/app/imports/ui/components/billing/ProPanel.jsx')
 const { useLiveReady } = await import('../web/app/imports/ui/components/billing/pay/useLiveStatus.js')
 const { liveIncluded, welcomeCopy, tryNow } = await import('../web/app/imports/ui/components/billing/pay/pay-copy.mjs')
-const { HELD_STATUSES, proBuyRefusal } = await import('../web/app/imports/api/pro/buy-rule.mjs')
+const { PRO_STATES } = await import('./pro-states.mjs')
+const { HELD_STATUSES, proBuyRefusal, proPaused } = await import('../web/app/imports/api/pro/buy-rule.mjs')
 const { liveLink, goalLink } = await import('../web/app/imports/api/common/first-slate-route.mjs')
 
 const h = React.createElement
@@ -729,26 +730,17 @@ const BUSINESS_PRICE = /\$7\.25 per member a month/
 
 test('Credits shows Get Pro to everyone the server\'s checkout accepts, an unconfirmed email included', async () => {
   world.reset(); world.summaryMs = 0; phone = false
-  const cases = [
-    { proAvailable: true, emailVerified: false },
-    { proAvailable: true, emailVerified: true },
-    { proAvailable: true, emailVerified: true, proState: { active: false, status: 'canceled' } },
-    { proAvailable: true, emailVerified: true, proState: { active: true, status: 'active', interval: 'month' } },
-    { proAvailable: true, emailVerified: true, proState: { active: false, status: 'active', interval: 'month' } },
-    { proAvailable: true, emailVerified: true, proState: { active: false, status: 'active', interval: 'month', onHold: true } },
-    { proAvailable: true, emailVerified: true, proState: { active: false, status: 'past_due', pastDue: true } },
-    { proAvailable: true, emailVerified: true, education: true },
-    { proAvailable: false, emailVerified: true },
-  ]
+  const cases = [{ proAvailable: true, emailVerified: false }, ...PRO_STATES.map(state => state.summary)]
   for (const summary of cases) {
     const app = await mountApp({ chat: () => h(ProPanel, { summary: { proState: null, ...summary } }) })
     const shown = [...document.querySelectorAll('button')].filter(b => /^Get Pro, /.test(b.textContent)).length
+    const mine = summary.proState
     const refused = proBuyRefusal({ held: HELD_STATUSES.has(summary.proState?.status), onSale: summary.proAvailable, educator: summary.education === true })
     assert.equal(shown, refused ? 0 : 2, JSON.stringify(summary))
     assert.doesNotMatch(document.body.textContent, /Confirm your email address to get Slatebox Pro/)
     // held but paused: it says why, and a person can sort it out
-    const held = summary.proState?.status === 'active' && !summary.proState.active
-    assert.equal(/paused/.test(document.querySelector('[data-pro-status]')?.textContent || ''), held || summary.proState?.pastDue === true, JSON.stringify(summary))
+    const held = proPaused(mine)
+    assert.equal(/paused/.test(document.querySelector('[data-pro-status]')?.textContent || ''), held || mine?.pastDue === true, JSON.stringify(summary))
     assert.equal(Boolean(document.querySelector('[data-pro-status] a[href*="contact"]')), held)
     if (held) assert.doesNotMatch(document.body.textContent, /Your Pro ends with it/)
     app.unmount()

@@ -17,3 +17,19 @@ export function proBuyRefusal({ held = false, onSale = false, educator = false }
   if (educator) return 'pro-education'
   return null
 }
+
+/**
+ * Whether Pro is already this person's, on or paused: then every place that would offer it opens Your Pro instead, and says
+ * the same thing (Credits, Your Pro, a refusal's words and buttons, the account menu, the links an agent hands on, Live).
+ * pro: meter.summary's proState (pro-billing.mjs proSummary) or users.pro itself.
+ */
+export const proHeld = (pro) => Boolean(pro && (pro.active || pro.pastDue || HELD_STATUSES.has(pro.status)))
+
+/** Held but not on, with no card of theirs to fix: a renewal Slatebox has not seen yet, or a card dispute. pro: a proState. */
+export const proPaused = (pro) => Boolean(proHeld(pro) && !pro.active && (pro.onHold || !pro.pastDue))
+
+/** The pay sheet's pane for this person's Pro: 'card' (a card to fix), 'manage' (Your Pro, on or paused) or 'pro' (not theirs yet). */
+export function proPane(pro) {
+  if (pro?.pastDue && !proPaused(pro)) return 'card'
+  return proHeld(pro) ? 'manage' : 'pro'
+}

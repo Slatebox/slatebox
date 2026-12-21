@@ -59,13 +59,14 @@ function AttestCard({ shared, busy, onStart }) {
 
 // Courses from your own posts are not open to this person: on Cloud, Get Pro (the pay sheet, a guest too) or save the
 // account for the free try; on self-host only the administrator's words, no plan named.
-function UpgradeCard({ upgrade, onGetPro }) {
+function UpgradeCard({ upgrade, onGetPro, onYourPro }) {
   return (
     <Box data-builder-upgrade="" sx={{ border: 1, borderColor: 'warning.main', borderRadius: 2, p: 1.5, bgcolor: 'background.paper' }}>
       <Typography variant="body2" sx={{ lineHeight: 1.5 }}>{upgrade.text}</Typography>
-      {(upgrade.getPro || upgrade.saveAccount) && (
+      {(upgrade.getPro || upgrade.yourPro || upgrade.saveAccount) && (
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1 }}>
           {upgrade.getPro && <Button variant="contained" disableElevation onClick={onGetPro} data-builder-get-pro="" sx={{ textTransform: 'none' }}>{RESOURCE_WORDS.getPro}</Button>}
+          {upgrade.yourPro && <Button variant="contained" disableElevation onClick={onYourPro} data-builder-your-pro="" sx={{ textTransform: 'none' }}>{RESOURCE_WORDS.yourPro}</Button>}
           {upgrade.saveAccount && <Button variant="outlined" href="/signup" data-builder-save-account="" sx={{ textTransform: 'none' }}>{RESOURCE_WORDS.saveAccount}</Button>}
         </Box>
       )}
@@ -251,7 +252,7 @@ function Checklist({ quality, budget, busy, onFix, onPublish }) {
  * published    the published course ({ url, title, visibility }), or null
  * onFocusSection(sectionId | null)  the author points at or tabs into a part's card (the live slate flies there)
  */
-export default function CourseBuilderTurns({ draft, shown = Infinity, picks = {}, busy = false, previewing = null, published = null, onPick, onSkip, onAction, onFix, onPublish, onRetry, onNew, onFocusSection = null, shared = null, said = [], upgrade = null, onStart = null, onGetPro = null, onImprove = null, onFixMyself = null }) {
+export default function CourseBuilderTurns({ draft, shown = Infinity, picks = {}, busy = false, previewing = null, published = null, onPick, onSkip, onAction, onFix, onPublish, onRetry, onNew, onFocusSection = null, shared = null, said = [], upgrade = null, onStart = null, onGetPro, onYourPro = null, onImprove = null, onFixMyself = null }) {
   const fromResources = draft?.from === 'resources'
   const budget = draft?.budget || null
   const money = draft?.stage === 'ready' ? budgetLine(budget) : null
@@ -270,7 +271,7 @@ export default function CourseBuilderTurns({ draft, shown = Infinity, picks = {}
           {shared.items.length > 0 && onStart && <AttestCard shared={shared} busy={busy} onStart={onStart} />}
         </ChatTurn>
       )}
-      {upgrade && <ChatTurn who="slatebox"><UpgradeCard upgrade={upgrade} onGetPro={onGetPro} /></ChatTurn>}
+      {upgrade && <ChatTurn who="slatebox"><UpgradeCard upgrade={upgrade} onGetPro={onGetPro} onYourPro={onYourPro} /></ChatTurn>}
       {fromResources && draft.talk?.reply && (
         <ChatTurn who="slatebox" data-builder-talk="">
           <Typography variant="body2" sx={{ lineHeight: 1.5 }}>{draft.talk.reply}</Typography>

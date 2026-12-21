@@ -2995,8 +2995,8 @@ export function createPublicCourseBuilder({
     if (!caps.resourceAccess) return { ok: true, via: 'tier' }
     const access = await caps.resourceAccess({ userId: person.userId })
     if (!access?.ok) {
-      const words = slate ? resourceUpgradeWords({ tier: access?.tier || 'guest', selfHost: access?.upgrade === false, slate: true }) : access?.words
-      throw problem(402, 'course_resource_upgrade', words || 'Making a course from your own posts and files is not open to you here.', { details: { upgrade: access?.upgrade !== false, tier: access?.tier || null } })
+      const words = slate ? resourceUpgradeWords({ tier: access?.tier || 'guest', selfHost: access?.upgrade === false, slate: true, paused: access?.paused === true }) : access?.words
+      throw problem(402, 'course_resource_upgrade', words || 'Making a course from your own posts and files is not open to you here.', { details: { upgrade: access?.upgrade !== false, tier: access?.tier || null, ...(access?.paused && { paused: true }) } })
     }
     return access
   }

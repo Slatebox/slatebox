@@ -72,6 +72,7 @@ export const RESOURCE_WORDS = Object.freeze({
   goNowHint: 'Say "go now" any time and I will build it straight away.',
   maxed: (n) => `A course takes up to ${n} resources.`,
   getPro: 'Get Slatebox Pro',
+  yourPro: 'Your Pro',
   saveAccount: 'Save your account for one free try',
   freeTry: 'This is your free try of courses from your own posts.',
 })
@@ -125,13 +126,14 @@ export function resourceChip(resource) {
   return `${resource.title || 'Your resource'}${by} · ${n.toLocaleString('en-US')} words`
 }
 
-/** A refusal that offers the upgrade (Cloud only: self-host never names a plan). → { text, getPro, saveAccount } | null */
+/** A refusal that offers the upgrade (Cloud only: self-host never names a plan). → { text, getPro, yourPro?, saveAccount } | null */
 export function upgradeCard(error) {
   const code = String(error?.error || error?.code || '')
   if (code !== 'course_resource_upgrade') return null
   const details = error?.details || {}
   const text = typeof error?.reason === 'string' && error.reason ? error.reason : String(error?.message || '')
   if (details.upgrade === false) return { text, getPro: false, saveAccount: false }
+  if (details.paused === true) return { text, getPro: false, yourPro: true, saveAccount: false }
   return { text, getPro: true, saveAccount: details.tier === 'guest' }
 }
 

@@ -3,6 +3,7 @@
 // or as { refusal } on a chat row, an abort answer or a plan. Pure; meteor.js supplies the flags.
 
 import { payRoute } from '../../imports/api/billing/pay-route.mjs'
+import { proHeld, proPaused } from '../../imports/api/pro/buy-rule.mjs'
 import { agentLimitOffers, nextStepLinks } from '../../imports/api/billing/next-step.mjs'
 
 /**
@@ -30,8 +31,8 @@ export const refusalPay = ({ code, details = {}, user = null, flags = {} } = {})
  * where top-ups are sold, Pro beside a balance for someone without Pro where it is on sale. null when there is none.
  */
 export function payAlso(pay, flags = {}) {
-  if (pay?.action === 'pro' && flags.topUpsAvailable === true) return 'topup'
-  if (pay?.action === 'topup' && pay.wallet === 'me' && flags.proAvailable === true && !flags.proState?.active && !flags.proState?.pastDue) return 'pro'
+  if ((pay?.action === 'pro' || (pay?.action === 'manage' && proPaused(flags.proState))) && flags.topUpsAvailable === true) return 'topup'
+  if (pay?.action === 'topup' && pay.wallet === 'me' && flags.proAvailable === true && !proHeld(flags.proState)) return 'pro'
   return null
 }
 

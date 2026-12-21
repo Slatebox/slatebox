@@ -4,6 +4,8 @@
 // the person is, so a date is never read in UTC in one place and locally in another. Pure.
 // Tested in scripts/billing-date.test.mjs.
 
+import { proHeld } from '../../../api/pro/buy-rule.mjs'
+
 const FORMATS = Object.freeze({
   long: { day: 'numeric', month: 'long', year: 'numeric' }, // December 22, 2026
   dayMonth: { day: 'numeric', month: 'long' }, // December 22
@@ -34,7 +36,7 @@ export function dayOfMonth(at) {
 
 /** Profile → Credits: the sentence about the person's Pro (proState from meter.summary), or null. */
 export function proStatusText(pro) {
-  if (pro?.onHold) return 'Your Pro credits are paused because of a card dispute on a Pro payment. Your balance still works.'
+  if (pro?.onHold && proHeld(pro)) return 'Your Pro credits are paused because of a card dispute on a Pro payment. Your balance still works.'
   if (pro?.pastDue) return "Your Pro payment didn't go through, so your credits are paused. Update your card to turn them back on."
   if (pro?.active && pro.endsOn) return `You have Slatebox Pro until ${billingDate(pro.endsOn)}. It will not renew.`
   if (pro?.active) return `You have Slatebox Pro (${pro.interval === 'year' ? 'yearly' : 'monthly'}). It renews on ${billingDate(pro.renewsOn)}.`

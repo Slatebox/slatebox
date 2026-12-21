@@ -14,6 +14,7 @@ import {
 import { currentAIAction, installMeter } from './context.mjs'
 import { auditContext, viaOf } from '../audit/recorder.mjs'
 import { COPY, HOLDS, allowanceSummary, budgetLevel, creditsForShare, dayKey, fullUseMicros, meteringEnabled, monthKey, proCreditsInWords, proNeeded, proSwitchValue, refundableCents, resolveMetering, route } from './policy.mjs'
+import { proPaused } from '../../imports/api/pro/buy-rule.mjs'
 import { proActive, proCreditShare, proExempt, proIncluded, proOnSale, proPastDue, proSummary } from '../pro-billing.mjs'
 import { creditsForEducation, educationOn, educatorFlags } from './education.mjs'
 import { planSource } from '../../imports/api/education/entitlement.mjs'
@@ -260,6 +261,7 @@ const personOf = (user, settings, now = Date.now(), pool = null) => {
     included: educator || proIncluded(user.pro, now, settings),
     pro: educator || proExempt(user.pro, now, settings),
     proPastDue: !educator && proPastDue(user.pro),
+    ...(!educator && proPaused(proSummary(user.pro, now)) && { proPaused: true }),
     // the month Pro starts in (or ends in, once it will not renew) gives only its share of credits
     creditShare: educator ? 1 : proCreditShare(user.pro, now, settings),
     ...(educator && { education: true }),
@@ -279,7 +281,7 @@ export async function courseCapsPersonFor(user, feature = 'course-public-build',
   const pool = await poolFor(user, now)
   const person = personOf(user, settings, now, pool)
   const scope = settings.ownKeys === true ? await ownAIScope(user, 'ai', feature) : null
-  return { anonymous: person.anonymous, emailVerified: person.emailVerified, pro: person.pro === true || Boolean(pool), ownKey: Boolean(scope) }
+  return { anonymous: person.anonymous, emailVerified: person.emailVerified, pro: person.pro === true || Boolean(pool), ownKey: Boolean(scope), ...(person.proPaused && { proPaused: true }) }
 }
 
 /** Whether free Slatebox Pro for education is this person's now, by the meter's own settings (account.get, checkout). */

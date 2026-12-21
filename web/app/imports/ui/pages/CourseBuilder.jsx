@@ -233,7 +233,8 @@ export default function CourseBuilder() {
             <CourseBuilderTurns draft={draft} shown={build.shown} picks={build.picks} busy={build.busy} previewing={build.previewing} published={build.published}
               onPick={build.pick} onSkip={build.skip} onAction={build.act} onFix={build.fix} onPublish={() => setPublishing(true)} onImprove={build.improve} onFixMyself={build.fixMyself} onRetry={build.retry} onNew={build.reset} onFocusSection={setHovered}
               shared={build.shared} said={build.said} upgrade={build.upgrade} onStart={build.startShared}
-              onGetPro={() => paySheet.open({ action: 'pro', reason: 'Make courses from your own posts and files.', from: 'profile', surface: 'course-builder' })} />
+              onGetPro={() => paySheet.open({ action: 'pro', reason: 'Make courses from your own posts and files.', from: 'profile', surface: 'course-builder' })}
+              onYourPro={() => paySheet.open({ action: 'manage', from: 'profile', surface: 'course-builder' })} />
           </ConversationPanel>
         )}
       </Box>

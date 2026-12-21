@@ -10,6 +10,7 @@
 // are bought by a person in the profile, never through a token (`links.pay` and `links.topUp` open
 // the in-app pay sheet there).
 
+import { proPane } from '../../imports/api/pro/buy-rule.mjs'
 import { educatorSummary, legacyEducationWord } from '../../imports/api/education/entitlement.mjs'
 
 export function displayName(user) {
@@ -26,12 +27,6 @@ function educatorOf(user, at, onHere, available) {
   const active = available && summary.active && onHere
   // allowance: 'pro' while it is on (Pro's amounts, or the education ones an administrator set), else null
   return { available, ...summary, active, allowance: active ? 'pro' : null }
-}
-
-// Which pane the account's pay link opens (imports/ui/components/billing/pay/pay-url.mjs reads it).
-const payAction = (pro) => {
-  if (pro?.pastDue) return 'card'
-  return pro?.active ? 'manage' : 'pro'
 }
 
 // The allowance counts by UTC day: it starts again at the next UTC midnight (resetsAt).
@@ -104,7 +99,7 @@ export function createAccounts({
         ...(metered && { credits: link('/profile?tab=credits') }),
         // a verified teacher or staff member pays nothing: their own key is on Credits, and no pay or top-up link
         ...(metered && !teaching && {
-          pay: link(`/profile?tab=credits&pay=${payAction(pro)}`),
+          pay: link(`/profile?tab=credits&pay=${proPane(pro)}`),
           topUp: link('/profile?tab=credits&pay=topup'),
         }),
         ...(!selfHosted && { education: link('/profile?tab=education') }),

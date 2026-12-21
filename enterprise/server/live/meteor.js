@@ -33,6 +33,7 @@ import { Mongo } from 'meteor/mongo'
 import { Random } from 'meteor/random'
 import WebSocket from 'ws'
 import { MeterTotals, Organizations, Slates, SystemSettings } from '/imports/api/common/models'
+import { proHeld } from '/imports/api/pro/buy-rule.mjs'
 import { businessActive } from '/imports/api/business/membership.mjs'
 import { MEMBER_FIELDS, billableMembers } from '/server/business-billing.mjs'
 import { aiControl, isAIControlAdmin } from '/server/ai-control/index.mjs'
@@ -270,8 +271,9 @@ export async function startLiveGating({ settings, cloud, log = console, api = nu
       const admin = user.orgId ? await AuthManager.userHasClaim(user._id, [CONSTANTS.claims.admin._id]).catch(() => false) : false
       // Pro is for sale here by the meter's own settings (Cloud's deploy metering.proRequiredFrom or the stored switch,
       // never the raw settings file, where free.proRequiredFrom is unset) and only where payments are taken: the same
-      // answer as meter.summary's proAvailable, so a free member gets the pay sheet, not "Talk to us about Slatebox Pro".
-      return { manager: mayManageBusiness({ user, admin }), onTeam: Boolean(user.orgId), proOnSale: paymentsOn() && proOnSale(await meterSettings()) }
+      // answer as meter.summary's proAvailable, so a free member gets the pay sheet, not "Talk to us about Slatebox Pro"
+      // (which is what someone whose Pro is paused gets: buy-rule.mjs proHeld).
+      return { manager: mayManageBusiness({ user, admin }), onTeam: Boolean(user.orgId), proOnSale: paymentsOn() && proOnSale(await meterSettings()) && !proHeld(user.pro) }
     },
   })
   const tickets = createListenTickets({ store: liveStore.ticketStore })

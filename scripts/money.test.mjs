@@ -34,7 +34,7 @@ test('Slatebox Pro on the profile opens the pay sheet: Get Pro, Your Pro, the ca
   const panel = read('imports/ui/components/billing/ProPanel.jsx')
   assert.match(panel, /usePaySheet\(\)/)
   assert.match(panel, /open\(\{ action: 'pro', choice: \{ interval \} \}\)/)
-  assert.match(panel, /open\(\{ action: pro\?\.pastDue \? 'card' : 'manage' \}\)/)
+  assert.match(panel, /open\(\{ action: proPane\(pro\) \}\)/)
   // no redirect from the profile any more, and no green "Pro is on" line (the Welcome says it)
   assert.doesNotMatch(panel, /window\.location\.assign/)
   assert.doesNotMatch(panel, /CONSTANTS\.methods\.pro\.(checkout|portal)/)

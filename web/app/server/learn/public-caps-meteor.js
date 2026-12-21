@@ -15,7 +15,7 @@
 import { Meteor } from 'meteor/meteor'
 import { MongoInternals } from 'meteor/mongo'
 import { Audit, SystemSettings } from '../../imports/api/common/models'
-import { capsForTier, checkPublicCourseCaps, DEFAULT_PUBLIC_COURSE_CAPS, publicCourseTier, resolvePublicCourseCaps } from '../../imports/api/common/learn/public-course-caps.mjs'
+import { capsForTier, checkPublicCourseCaps, DEFAULT_PUBLIC_COURSE_CAPS, publicCourseTier, resolvePublicCourseCaps, resourceUpgradeWords } from '../../imports/api/common/learn/public-course-caps.mjs'
 import { boundBuild, createPublicCourseLedger, LEDGER } from './public-caps.mjs'
 import { createRateLimiter, createWindowQuota } from '../actions/rate-limit.mjs'
 import { problem } from '../actions/errors.mjs'
@@ -58,7 +58,7 @@ async function tiersFor(userId) {
   const tier = publicCourseTier(person)
   // courses from resources are part of Pro: a Pro person who also added their own key is still Pro for them (their
   // tier for spending is ownKey, which outranks pro, so it alone would have taken the feature away)
-  return { tier, resourceTier: person?.pro === true && tier === 'ownKey' ? 'pro' : tier }
+  return { tier, proPaused: person?.proPaused === true, resourceTier: person?.pro === true && tier === 'ownKey' ? 'pro' : tier }
 }
 async function tierFor(userId) { return (await tiersFor(userId)).tier }
 
@@ -72,7 +72,9 @@ async function boundedBuild(current, userId, build) {
   return bounded
 }
 // courses from resources not open to this person: 402, with whether to offer the upgrade (Cloud) and the tier
-const resourceRefusal = (out) => problem(402, 'course_resource_upgrade', out.words, { details: { upgrade: out.upgrade !== false, tier: out.tier || null } })
+const resourceRefusal = (out) => problem(402, 'course_resource_upgrade', out.words, { details: { upgrade: out.upgrade !== false, tier: out.tier || null, ...(out.paused && { paused: true }) } })
+// someone whose Pro is paused is sent to Your Pro, not to buy it again (pro/buy-rule.mjs)
+const forPaused = (out, paused) => (paused && !out.ok && out.code === 'resource-pro' ? { ...out, paused: true, words: resourceUpgradeWords({ tier: out.tier, paused: true }) } : out)
 const refusal = (out) => (out.code === 'resource-pro' ? resourceRefusal(out) : problem(out.code === 'busy' ? 503 : 429, `course_${out.code.replace(/-/g, '_')}`, out.words, out.retryAfter ? { details: { retryAfter: out.retryAfter } } : undefined))
 
 export const publicCourseCaps = {
@@ -87,9 +89,9 @@ export const publicCourseCaps = {
 
   /** Starts a build (one of today's). → the build ({ buildId, tier, buildMicros, ... }), kept with the draft. Throws a problem when refused. */
   async startBuild({ userId, buildId, address, resources = false }) {
-    const { tier, resourceTier } = await tiersFor(userId)
+    const { tier, resourceTier, proPaused } = await tiersFor(userId)
     const out = await ledger.startBuild({ caps: await caps(), tier, resourceTier, userId, addressBucket: await placeOf(address), buildId, resources })
-    if (!out.ok) throw refusal(out)
+    if (!out.ok) throw refusal(forPaused(out, proPaused))
     return out.build
   },
 
@@ -102,7 +104,8 @@ export const publicCourseCaps = {
 
   /** Whether this person may make a course from resources now: { ok, via, triesLeft } or the upgrade refusal (not thrown). */
   async resourceAccess({ userId }) {
-    return ledger.resourceAccess({ caps: await caps(), tier: (await tiersFor(userId)).resourceTier, userId })
+    const { resourceTier, proPaused } = await tiersFor(userId)
+    return forPaused(await ledger.resourceAccess({ caps: await caps(), tier: resourceTier, userId }), proPaused)
   },
 
   /** One page read for a resource, a day per person and per address. Throws a problem when refused. */
@@ -115,8 +118,9 @@ export const publicCourseCaps = {
   /** The free try given back (the build failed before drafting), and taken again to try once more. */
   async giveBackResourceTry({ userId }) { return ledger.giveBackResourceTry({ userId }) },
   async takeResourceTry({ userId }) {
-    const out = await ledger.takeResourceTry({ caps: await caps(), tier: (await tiersFor(userId)).resourceTier, userId })
-    if (!out.ok) throw resourceRefusal(out)
+    const { resourceTier, proPaused } = await tiersFor(userId)
+    const out = await ledger.takeResourceTry({ caps: await caps(), tier: resourceTier, userId })
+    if (!out.ok) throw resourceRefusal(forPaused(out, proPaused))
     return true
   },
 

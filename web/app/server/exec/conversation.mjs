@@ -18,8 +18,7 @@ import { previewCanvasOf } from '../../imports/api/common/conversation-preview.m
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { deriveKey, newExecId as defaultExecId } from './keys.mjs'
 import { execChat } from '../methods/ai/exec-chat.mjs'
-import { bracketDrawing, bracketWhy, placeholderDrawing, placeholderWhy, sayOperations, unbracketText } from '../../imports/api/common/draft-placeholders.mjs'
-import { usSpelling } from '../../imports/api/common/us-spelling.mjs'
+import { bracketDrawing, bracketWhy, placeholderDrawing, placeholderWhy, unbracketOperations } from '../../imports/api/common/draft-placeholders.mjs'
 import { isCreditNote } from '../../imports/api/common/vendor-icons/legend.mjs'
 
 export const sessionPrincipal = (userId, connectionId) => ({
@@ -164,23 +163,11 @@ export function canvasOfWrites(board, writes, shareId) {
  * the plan Keep saves (input) and the operations the preview draws (body) alike. Writes to other slates or of other kinds
  * are left as they were.
  */
-export const unbracketWrites = (writes, shareId, message = '') => sayWrites(writes, shareId, (text) => unbracketText(text, message))
-
-/**
- * A drawing's writes as Slatebox says them, in the preview and in what Keep saves: US spelling ("help centre" → "help
- * center"). The words of the person, the talk so far and the slate's own notes (`given`) keep their spelling, wherever the
- * plan says them, so an edit that finds a note by its words still finds it.
- */
-export function sayDrafted(writes, shareId, given = []) {
-  const keep = given.join('\n')
-  return sayWrites(writes, shareId, (text) => usSpelling(text, { keep }))
-}
-
-function sayWrites(writes, shareId, say) {
+export function unbracketWrites(writes, shareId, message = '') {
   return (writes || []).map((write) => {
     if (write?.method !== 'slates.applyOperations' || write.input?.shareId !== shareId) return write
-    const input = write.input?.plan ? { ...write.input, plan: { ...write.input.plan, operations: sayOperations(write.input.plan.operations, say) } } : write.input
-    const body = Array.isArray(write.body?.operations) ? { ...write.body, operations: sayOperations(write.body.operations, say) } : write.body
+    const input = write.input?.plan ? { ...write.input, plan: { ...write.input.plan, operations: unbracketOperations(write.input.plan.operations, message) } } : write.input
+    const body = Array.isArray(write.body?.operations) ? { ...write.body, operations: unbracketOperations(write.body.operations, message) } : write.body
     return { ...write, input, body }
   })
 }
@@ -204,9 +191,6 @@ export function infographicPicker(writes, shareId) {
   }
   return null
 }
-
-// The words on the slate's notes, as they stand.
-const noteTexts = (board) => (Array.isArray(board?.nodes) ? board.nodes : []).map((node) => String(node?.options?.text ?? ''))
 
 export function createCanvasConversation({ registry, gate, service, manifest, tool, newExecId = defaultExecId, presence = null }) {
   // The reasons a script run would be held for, as warnings. The program's reads carry over:
@@ -261,7 +245,7 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
           service.run({ principal, surface: 'app', intent, code, mode: 'preview', writableShareIds: [shareId], ...(options?.wallMs && { wallMs: options.wallMs }) }),
       })
       if (outcome.reply) return { id, mode: 'draw', format: 'drawing', provider: 'ai', reply: outcome.reply, labels: [], links: 0, changes: [], removed: [], warnings: [], calls: [], writes: [] }
-      writes = sayDrafted(outcome.writes, shareId, [message, ...history.map((turn) => turn.message), ...noteTexts(board)])
+      writes = outcome.writes
       execId = outcome.result.execId
       readRank = outcome.result.context?.minReadRank ?? null
       calls = outcome.result.calls

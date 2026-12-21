@@ -9,7 +9,7 @@ import { BILLING_CONTACT_URL, PRICING_URL } from '../../../api/common/contact.mj
 import { AccountActions, AccountNote, AccountSection, FinePrint, SPACE } from '../../common/AccountLayout'
 import { prefetchPaySheet, usePaySheet } from './pay/PaySheetHost'
 import { billingDate, proStatusText } from './billing-date.mjs'
-import { HELD_STATUSES, proBuyRefusal } from '../../../api/pro/buy-rule.mjs'
+import { proBuyRefusal, proHeld, proPane, proPaused } from '../../../api/pro/buy-rule.mjs'
 import { proPriceWords, proPricesInWords } from '../../../api/pro/prices.mjs'
 import { businessMoveLabel, creditsSentence } from './pay/pay-copy.mjs'
 
@@ -37,20 +37,21 @@ export default function ProPanel({ summary, onChange = noop }) {
   const getPro = interval => open({ action: 'pro', choice: { interval } })
   // Business for a team, on the same interval as the person's Pro; their live Pro ends with it unless they untick it
   const getBusiness = () => open({ action: 'business', choice: { interval: pro?.interval === 'year' ? 'year' : 'month', endPro: true } })
-  const manage = () => open({ action: pro?.pastDue ? 'card' : 'manage' })
+  const manage = () => open({ action: proPane(pro) })
 
   // the same date the pay sheet's Your Pro shows (billing-date.mjs)
   const status = proStatusText(pro)
 
-  const holding = Boolean(pro && (pro.active || HELD_STATUSES.has(pro.status)))
+  const holding = proHeld(pro)
   // held but not on, and no card of theirs to fix: the words above say why, and a person can sort it out
-  const paused = holding && !pro.active && (pro.onHold || !pro.pastDue)
+  const paused = proPaused(pro)
   // Pro that Business would end and pay back (business.checkout's endPro)
-  const ending = Boolean(pro && (pro.active || pro.pastDue))
+  const ending = Boolean(pro && !paused && (pro.active || pro.pastDue))
   // the server's own rule for its checkout: an email not confirmed yet is no reason to hide the buttons
   const mayBuy = proBuyRefusal({ held: holding, onSale: summary.proAvailable === true, educator: Boolean(summary.education) }) === null
   let manageLabel = 'Pro invoices'
-  if (pro?.pastDue) manageLabel = 'Update your card'
+  if (paused) manageLabel = 'Your Pro (card, receipts)'
+  else if (pro?.pastDue) manageLabel = 'Update your card'
   else if (holding) manageLabel = 'Your Pro (card, monthly or yearly, renewal, receipts)'
   return (
     <AccountSection title="Slatebox Pro">

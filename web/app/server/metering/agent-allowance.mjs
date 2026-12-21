@@ -224,14 +224,14 @@ export function agentLeftWords(left, { network = false } = {}) {
  * The way on past the allowance, by tier: what is free next, then Pro, a balance or an own key (where own
  * keys are on). The "N more" is worked out at the shared budget's stage now (level), as the allowance is.
  */
-function wayOn(tier, settings, level = 0) {
+function wayOn(tier, settings, level = 0, paused = false) {
   if (tier === 'guest') {
     const more = agentPerDay('unconfirmed', settings, level) - agentPerDay('guest', settings, level)
     return more > 0
       ? `Save your work to get ${more} more today, or come back tomorrow.`
       : 'They come back tomorrow. Save your work to keep your slate.'
   }
-  const pay = payWords(settings)
+  const pay = payWords(settings, paused)
   if (tier === 'unconfirmed') {
     const more = agentPerDay('member', settings, level) - agentPerDay('unconfirmed', settings, level)
     return more > 0
@@ -240,11 +240,11 @@ function wayOn(tier, settings, level = 0) {
   }
   return `They come back tomorrow, or keep going now with ${pay}.`
 }
-const payWords = settings => `Slatebox Pro, ${PRO_MONTH}, or a balance${settings?.ownKeys === true ? ', or your own key' : ''}`
+const payWords = (settings, paused) => `${paused ? 'a balance' : `Slatebox Pro, ${PRO_MONTH}, or a balance`}${settings?.ownKeys === true ? ', or your own key' : ''}`
 
 /** What a person reads when today's free agent requests are used up (by tier). */
-export function agentUsedUpWords(tier, perDay, settings, level = 0) {
-  return `You've used today's ${requests(perDay)}. ${wayOn(tier, settings, level)}`
+export function agentUsedUpWords(tier, perDay, settings, level = 0, { proPaused = false } = {}) {
+  return `You've used today's ${requests(perDay)}. ${wayOn(tier, settings, level, proPaused)}`
 }
 
 /**
@@ -441,7 +441,7 @@ export function agentAllowanceSummary({ person, usage = {}, settings, level = 0,
   const own = perDay - (usage.agentToday?.uses || 0)
   // a guest is told what saving brings (GuestSaveNudge after a Keep: "N agent requests a day instead of M"), at today's stage
   const saving = tier === 'guest' ? { savedPerDay: agentPerDay('unconfirmed', settings, level) } : {}
-  if (own <= 0) return { tier, perDay, ...saving, left: 0, low: true, words: agentUsedUpWords(tier, perDay, settings, level) }
+  if (own <= 0) return { tier, perDay, ...saving, left: 0, low: true, words: agentUsedUpWords(tier, perDay, settings, level, { proPaused: person.proPaused === true }) }
   const perAddress = agentPerAddress(tier, settings)
   if (guestShare && !(perAddress > 0)) return none('address')
   const placeUses = place ? perAddress - (place.uses || 0) : null

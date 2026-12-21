@@ -126,6 +126,8 @@ export const DEFAULT_METERING = Object.freeze({
 
 export const HOLDS = Object.freeze({ 'video-to-voice': 70, 'smaller-ai': 90, 'pause-calls': 100, 'pause-ai': 110 })
 
+const PRO_PAUSED = 'Your Slatebox Pro is paused, so its credits are too. See why under Your Pro in your profile.'
+
 // The meter's words where own keys are off (no vault key, or an administrator turned own AI off):
 // AI and calls come with Slatebox Pro credits and a balance pays after them. Where own keys are on
 // (settings.ownKeys, own-keys.mjs) the same words name them too (OWN_KEY_COPY).
@@ -157,6 +159,8 @@ export const COPY = Object.freeze({
   // talking with the agent by voice (server/voice) is never in a free amount: Pro credits or a balance
   getProVoice: `Talking with the agent comes with Slatebox Pro, ${PRO_MONTH}, or a balance. Get Pro or top up in your profile.`,
   proPastDue: "Your Pro payment didn't go through, so your credits are paused. Update your card in your profile. Your balance still works.",
+  // Pro held but paused (a late renewal, a card dispute): Your Pro says why; nothing here says to buy it again
+  proPaused: `${PRO_PAUSED} Your balance still works.`,
   proAiToday: "You have used today's Pro credits for the agent. Top up in your profile.",
   proAiMonth: "You have used this month's Pro credits for the agent. Top up in your profile.",
   proCallsToday: "You have used today's Pro credits for starting calls. Top up in your profile.",
@@ -188,6 +192,7 @@ export const OWN_KEY_COPY = Object.freeze({
   getProCalls: `Starting a call comes with Slatebox Pro, ${PRO_MONTH}, or a balance, or use your own call key: it spends no Slatebox credits. Anyone can join a call that's already running.`,
   getProVoice: `Talking with the agent comes with Slatebox Pro, ${PRO_MONTH}, or a balance, or use your own voice key: it spends no Slatebox credits.`,
   proPastDue: "Your Pro payment didn't go through, so your credits are paused. Update your card in your profile. Your own keys and your balance still work.",
+  proPaused: `${PRO_PAUSED} Your own keys and your balance still work.`,
   proAiToday: "You have used today's Pro credits for the agent. Add your own key or top up in your profile.",
   proAiMonth: "You have used this month's Pro credits for the agent. Add your own key or top up in your profile.",
   proCallsToday: "You have used today's Pro credits for starting calls. Add a Daily key or top up in your profile.",
@@ -474,34 +479,8 @@ function planRoute(input) {
 }
 export const isPlanPaid = input => input?.planPaid === true && (PLAN_PAID_FEATURES.includes(input.feature) || SPONSORED_FEATURES.includes(input.feature))
 
-/**
- * route({ kind: 'ai'|'imageSearch'|'imageGeneration'|'voice'|'video', person, teamId, keys, usage, wallets, global,
- *         estimateMicros, minutes, running, countsAsDraft, feature, settings, now, allowanceTaken?, planPaid? })
- * planPaid: true only from server code that checked the person's plan (PLAN_PAID_FEATURES): route plan.
- * usage.allowanceToday: { feature: uses today } (allowance.mjs allowanceUsage). allowanceTaken: the
- *   allowance's hold was refused ('used-up' | 'paused', meter-core.mjs), so the meter decides.
- * person: { id, anonymous, emailVerified, freeStopped, included?, pro?, proPastDue?, creditShare?, pool?, education? }
- *   staff: Slatebox staff (staff.mjs isStaff): AI, image search and image generation take the staff route
- *   (usage.staffMonthMicros: all staff's spend and holds this month), unless their own key pays.
- *   education: a verified teacher or staff member (education.mjs): settings given are already theirs
- *   (creditsForEducation), and an ok free decision carries it for the hold.
- *   pool: a Slatebox Business team's shared pool ({ id, members }, pool.mjs); settings and the month's
- *   usage given are then the team's (meteor.js routeFor), and an ok free decision carries it.
- *   included: whether the monthly amount is theirs (Slatebox Pro, or anyone before
- *   settings.free.proRequiredFrom; left out means included). pro: on Slatebox Pro, so the shared
- *   budget's stages do not apply. proPastDue: Pro whose last payment failed. creditShare: the
- *   part of this month Pro covers (monthShare), when less than all of it: the month's allowances
- *   are cut to it, and an ok decision carries it for the hold (meter-core.mjs).
- * → { ok: true, route: 'plan'|'byok'|'staff'|'allowance'|'free'|'balance', payer, kind, keyOwner?, fellBackToVoice?, notice?,
- *     guest?, draftsPerDay?, perAddressPerDay?, pro?, creditShare?, allowance? }  (guest… on the guest route: see guestRoute)
- * → { ok: false, code, message, allowance?: 'used-up', limit?: 'agent' | 'personal' }
- *   limit: which free allowance ran out: the free agent requests (agent) or a personalization allowance (personal)
- * Order: the plan route (planPaid, its features only), the guest allowance (the start page's features), own key,
- * the personalization allowance (its features only), the free agent allowance (agent features, for a guest or a
- * person without the included amount: agent-allowance.mjs), the included amount (Pro credits), balance. Video
- * that cannot run falls back to voice. usage.agentToday: { uses, micros } (agent-allowance.mjs agentUsage).
- */
-export function route(input) {
+// route's own decision, before the words for paused Pro.
+function decide(input) {
   if (isPlanPaid(input)) return planRoute(input)
   const { kind, person, teamId = null, keys = {}, settings } = input
   // The guest allowance (allowance.mjs): a guest's turn of the start page's interview, or the build of its tile. A
@@ -551,6 +530,46 @@ export function route(input) {
   }
   if (!decision.ok && agent) return agentRefusal(agent, decision, settings)
   return decision
+}
+
+// The refusals whose words offer Pro, or a card to fix for it.
+const PRO_NEEDED = new Set(['pro', 'pro-calls', 'pro-images', 'pro-voice', 'pro-past-due'])
+
+/**
+ * route({ kind: 'ai'|'imageSearch'|'imageGeneration'|'voice'|'video', person, teamId, keys, usage, wallets, global,
+ *         estimateMicros, minutes, running, countsAsDraft, feature, settings, now, allowanceTaken?, planPaid? })
+ * planPaid: true only from server code that checked the person's plan (PLAN_PAID_FEATURES): route plan.
+ * usage.allowanceToday: { feature: uses today } (allowance.mjs allowanceUsage). allowanceTaken: the
+ *   allowance's hold was refused ('used-up' | 'paused', meter-core.mjs), so the meter decides.
+ * person: { id, anonymous, emailVerified, freeStopped, included?, pro?, proPastDue?, creditShare?, pool?, education? }
+ *   staff: Slatebox staff (staff.mjs isStaff): AI, image search and image generation take the staff route
+ *   (usage.staffMonthMicros: all staff's spend and holds this month), unless their own key pays.
+ *   education: a verified teacher or staff member (education.mjs): settings given are already theirs
+ *   (creditsForEducation), and an ok free decision carries it for the hold.
+ *   pool: a Slatebox Business team's shared pool ({ id, members }, pool.mjs); settings and the month's
+ *   usage given are then the team's (meteor.js routeFor), and an ok free decision carries it.
+ *   included: whether the monthly amount is theirs (Slatebox Pro, or anyone before
+ *   settings.free.proRequiredFrom; left out means included). pro: on Slatebox Pro, so the shared
+ *   budget's stages do not apply. proPastDue: Pro whose last payment failed. creditShare: the
+ *   part of this month Pro covers (monthShare), when less than all of it: the month's allowances
+ *   are cut to it, and an ok decision carries it for the hold (meter-core.mjs).
+ * → { ok: true, route: 'plan'|'byok'|'staff'|'allowance'|'free'|'balance', payer, kind, keyOwner?, fellBackToVoice?, notice?,
+ *     guest?, draftsPerDay?, perAddressPerDay?, pro?, creditShare?, allowance? }  (guest… on the guest route: see guestRoute)
+ * → { ok: false, code, message, allowance?: 'used-up', limit?: 'agent' | 'personal' }
+ *   limit: which free allowance ran out: the free agent requests (agent) or a personalization allowance (personal)
+ * Order: the plan route (planPaid, its features only), the guest allowance (the start page's features), own key,
+ * the personalization allowance (its features only), the free agent allowance (agent features, for a guest or a
+ * person without the included amount: agent-allowance.mjs), the included amount (Pro credits), balance. Video
+ * that cannot run falls back to voice. usage.agentToday: { uses, micros } (agent-allowance.mjs agentUsage).
+ */
+export function route(input) {
+  const decision = decide(input)
+  // someone whose Pro is paused is never told to get it: the words send them to Your Pro
+  if (decision.ok || !input.person?.proPaused || !PRO_NEEDED.has(decision.code)) return decision
+  const usedUp = decision.allowance === 'used-up' ? "You've used today's free agent requests. " : ''
+  const copy = copyFor(input.settings)
+  const low = decision.message.endsWith(copy.balanceTooLow) ? ` ${copy.balanceTooLow}` : ''
+  return { ...decision, message: usedUp + (low ? PRO_PAUSED + low : copy.proPaused) }
 }
 
 // The meter's refusal for a person whose free agent requests are used up (or not given today): what

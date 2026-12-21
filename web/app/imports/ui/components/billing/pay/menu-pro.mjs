@@ -7,6 +7,8 @@
 // here is no row; an unread summary is no row yet (never "Get Slatebox Pro" flashed at someone who has it). A guest's
 // row follows meter.proOffer (null where Pro is not sold).
 
+import { proHeld } from '../../../../api/pro/buy-rule.mjs'
+
 /**
  * here: paymentsHere(); metered: public.metered; guest: an anonymous account
  * summary: the member's meter.summary (the allowance atom), or null while unread
@@ -22,7 +24,7 @@ export function menuProItem({ here = false, metered = false, guest = false, summ
   }
   if (guest) return offer ? { action: 'pro', label: 'Get Slatebox Pro', hint: hint(offer.credits) } : null
   if (!summary || summary.metered === false) return null
-  if (summary.proState?.active || summary.proState?.pastDue) return { action: 'manage', label: 'Your Pro', hint: null }
+  if (proHeld(summary.proState)) return { action: 'manage', label: 'Your Pro', hint: null }
   // a verified teacher or staff member has Pro free (server/metering/education.mjs): nothing to buy
   if (summary.education) return null
   if (summary.proAvailable !== true) return null

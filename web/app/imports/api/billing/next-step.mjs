@@ -10,6 +10,8 @@
 //                             'topup'    (a balance, where top-ups are sold)
 //                             'own-key'  (where own keys are on)
 
+import { proHeld, proPaused } from '../pro/buy-rule.mjs'
+
 export const NEXT_STEP_OFFERS = Object.freeze(['sign-up', 'verify', 'pro', 'topup', 'own-key'])
 // As links an agent hands on. 'sign-up' says Sign up: opened in the guest's own browser it saves their work (SignUp.jsx
 // turns the guest into an account, as the chat's Save your work does), but opened anywhere else it starts a new account.
@@ -41,8 +43,9 @@ export function agentLimitOffers({ pay = null, guest = false, flags = {} } = {})
   if (guest || pay?.action === 'sign-in') return ['sign-up']
   const own = flags?.ownKeysAvailable === true
   if (pay?.action === 'verify') return ['verify', ...(own ? ['own-key'] : [])]
-  if (!['pro', 'topup', 'own-key'].includes(pay?.action)) return []
-  const proOn = Boolean(flags?.proState?.active || flags?.proState?.pastDue)
+  // (their Pro is paused: Your Pro says why, and the other ways on still work)
+  if (!['pro', 'topup', 'own-key'].includes(pay?.action) && !(pay?.action === 'manage' && proPaused(flags?.proState))) return []
+  const proOn = proHeld(flags?.proState)
   return [
     ...(flags?.proAvailable !== false && !proOn ? ['pro'] : []),
     ...(flags?.topUpsAvailable !== false ? ['topup'] : []),

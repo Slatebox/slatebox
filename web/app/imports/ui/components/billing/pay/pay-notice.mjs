@@ -4,6 +4,7 @@
 // worked out here from its code and the person's own meter.summary.
 
 import { PAY_ACTIONS, payRoute } from '../../../../api/billing/pay-route.mjs'
+import { proHeld, proPaused } from '../../../../api/pro/buy-rule.mjs'
 import { proPriceWords } from '../../../../api/pro/prices.mjs'
 
 export const PAY_LABELS = Object.freeze({
@@ -50,6 +51,7 @@ export function refusalAction(refusal, { summary = null, metered = true, ownKeys
   if (pay.action === 'none') return null
   // Pro came on since this was refused (the sheet, another tab): the surface just tries again
   if (pay.action === 'pro' && summary?.proState?.active) return { action: 'again', wallet: null, label: 'Pro is on. Try again' }
+  if (pay.action === 'pro' && proHeld(summary?.proState)) pay = { action: 'manage', wallet: null }
   return { ...pay, label: labelOf(pay) }
 }
 
@@ -88,9 +90,13 @@ export function inlinePayActions(refusal, options = {}) {
   const ownKeyItem = { action: 'own-key', wallet: null, choice: null, label: INLINE_LABELS.ownKey, href: OWN_KEY_HREF }
   // Confirm the email first (nothing is bought before it); an own key needs no confirmed email, so it is offered beside it.
   if (one.action === 'verify') return [{ ...one, choice: null }, ...(own ? [ownKeyItem] : [])]
-  if ((one.action !== 'pro' && one.action !== 'topup') || one.wallet === 'team') return [{ ...one, choice: null }]
   const also = (refusal.pay ?? refusal.details?.pay)?.also
-  const proOn = Boolean(summary?.proState?.active || summary?.proState?.pastDue)
+  // a paused Pro: Your Pro says why, with the ways on that still work beside it
+  if (one.action === 'manage' && (proPaused(summary?.proState) || also === 'topup')) {
+    return [{ ...one, choice: null }, ...((summary ? summary.topUpsAvailable !== false : also === 'topup') ? [{ action: 'topup', wallet: 'me', choice: null, label: INLINE_LABELS.topup }] : []), ...(own ? [ownKeyItem] : [])]
+  }
+  if ((one.action !== 'pro' && one.action !== 'topup') || one.wallet === 'team') return [{ ...one, choice: null }]
+  const proOn = proHeld(summary?.proState)
   // Pro beside a balance: the server or a loaded meter says it is for sale and not theirs yet.
   const pro = one.action === 'pro' || (!proOn && (summary ? summary.proAvailable !== false : also === 'pro'))
   const topup = one.action === 'topup' || (summary ? summary.topUpsAvailable !== false : also === 'topup')

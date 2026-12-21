@@ -180,7 +180,7 @@ export default function ManagePane({ state, summary = null, pay, dispatch, onOpe
           <Box role="status" sx={theme => ({ borderRadius: '10px', px: 1.5, py: 1.25, my: 1.5, fontSize: 13.5, bgcolor: sheetTone.offset(theme) })} data-pay-notice=""><ContactLinkText text={state.notice} /></Box>
         )}
         {view.notices.map(text => (
-          <Box key={text} sx={theme => ({ borderRadius: '10px', px: 1.5, py: 1.25, my: 1, fontSize: 13.5, bgcolor: sheetTone.offset(theme) })}>{text}</Box>
+          <Box key={text} sx={theme => ({ borderRadius: '10px', px: 1.5, py: 1.25, my: 1, fontSize: 13.5, bgcolor: sheetTone.offset(theme) })}><ContactLinkText text={text} /></Box>
         ))}
 
         {pinned && (
