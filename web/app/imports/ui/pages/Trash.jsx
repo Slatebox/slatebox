@@ -1,7 +1,8 @@
 // /trash — deleted slates, kept 30 days (server/trash), free for everyone. Your own, and those in
 // projects you own. Restore puts a slate back with its sharing and comments; Delete for good ends it,
 // and Delete all for good (up top, owner 2026-12-02) empties the trash after one confirm.
-// The page calls trash.list, trash.restore, trash.purge and trash.purgeAll, the actions an agent calls too.
+// The page calls trash.list, trash.restore, trash.purge and trash.purgeAll. An agent may call the
+// first two; only a person deletes for good.
 import React, { useCallback, useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { Link as RouterLink } from '../router'

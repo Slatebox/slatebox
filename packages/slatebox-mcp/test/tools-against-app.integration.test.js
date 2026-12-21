@@ -915,13 +915,16 @@ return slatebox.presence.step({ shareId: "canvas", index: 0, status: "done" })`)
   assert.equal((await stored("copied")).options.name, "Probe copy");
   await confirmed(`return slatebox.slates.delete({ shareId: "copied" })`, ["removes"]);
   assert.deepEqual(deletedSlates, ["copied"]);
-  // Sharing safety: the trash lists it, restores it, deletes it for good (held); a password and an end date on a link (held).
+  // Sharing safety: the trash lists it, restores it; a password and an end date on a link (held).
   assert.deepEqual((await ok(`return slatebox.trash.list({})`)).slates.map((row) => row.shareId), ["copied"]);
   assert.deepEqual(await ok(`return slatebox.trash.restore({ shareId: "copied" })`), { shareId: "copied", restored: true, projectId: null, mode: "save" });
   assert.deepEqual(deletedSlates, []);
-  await confirmed(`return slatebox.trash.purge({ shareId: "copied" })`, ["removes"]);
-  // Empty the trash: held for the person to agree, like Delete for good.
-  assert.equal((await confirmed(`return slatebox.trash.purgeAll({})`, ["removes"])).more, false);
+  // Delete for good and Empty the trash are a person's, in Slatebox (2026-12-21): refused at once, never held.
+  for (const script of [`return slatebox.trash.purge({ shareId: "copied" })`, `return slatebox.trash.purgeAll({})`]) {
+    const refused = await exec(script);
+    assert.deepEqual([refused.status, refused.error?.status, refused.error?.code], ["failed", 403, "person_required"], JSON.stringify(refused).slice(0, 300));
+    assert.match(refused.error.message, /^Only a person can /);
+  }
   const guarded = await confirmed(`return slatebox.invites.protect({ shareId: "canvas", password: "open sesame", expiresAt: "2030-01-01T00:00:00.000Z" })`, ["widens_access"]);
   assert.deepEqual([guarded.passwordProtected, guarded.expiresAt], [true, "2030-01-01T00:00:00.000Z"]);
   assert.equal(protections.length, 1);

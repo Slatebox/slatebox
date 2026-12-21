@@ -1,7 +1,7 @@
 // Sharing safety (gap W1.4, 2026-11-30): the trash, free for everyone (server/trash). Delete moves a
 // slate out of the slates collection into the trash for 30 days; its owner, or the owner of its
-// project, and their agents list it, restore it or delete it for good (trash.list, trash.restore,
-// trash.purge); the hourly sweep deletes what is older.
+// project, and their agents list it and restore it (trash.list, trash.restore); only the person deletes
+// for good (trash.purge, trash.purgeAll; trash-person-only.test.mjs); the hourly sweep deletes what is older.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
@@ -41,8 +41,9 @@ function world({ projectRoles = {}, projects = ['p1'] } = {}) {
   })
   const registry = createAppRegistry({ deps: { trash: bin }, now: () => now })
   const agent = (userId, scopes = ['slates:read', 'slates:write', 'slates:delete']) => ({ kind: 'agent', userId, tokenId: `t-${userId}`, tokenName: 'Agent', scopes })
+  const person = (userId) => principalFromUser({ _id: userId }, API_TOKEN_SCOPES)
   const del = async (id) => bin.put(await slates.findOne({ _id: id }), { by: 'ana' })
-  return { slates, trash, bin, events, registry, agent, del, later: (ms) => { now += ms } }
+  return { slates, trash, bin, events, registry, agent, person, del, later: (ms) => { now += ms } }
 }
 
 test('Delete moves a slate into the trash for 30 days: no door that reads slates finds it', async () => {
@@ -91,9 +92,11 @@ test('permission denied: someone else, a project editor, a token without slates:
   const w = world({ projectRoles: { ana: 'owner', cy: 'editor' } })
   await w.del('s2')
   for (const action of ['trash.restore', 'trash.purge']) {
-    await assert.rejects(w.registry.run(w.agent('eve'), action, { shareId: 'share2' }), (error) => error.status === 403 && error.code === 'forbidden', action)
-    await assert.rejects(w.registry.run(w.agent('cy'), action, { shareId: 'share2' }), (error) => error.status === 403, action)
-    await assert.rejects(w.registry.run(w.agent('ben', ['slates:read', 'slates:write']), action, { shareId: 'share2' }), (error) => error.code === 'insufficient_scope', action)
+    // Restated (2026-12-21): only a person deletes for good, so the rule of who may is asked of people there
+    const as = action === 'trash.purge' ? w.person : w.agent
+    await assert.rejects(w.registry.run(as('eve'), action, { shareId: 'share2' }), (error) => error.status === 403 && error.code === 'forbidden', action)
+    await assert.rejects(w.registry.run(as('cy'), action, { shareId: 'share2' }), (error) => error.status === 403 && error.code === 'forbidden', action)
+    await assert.rejects(w.registry.run(w.agent('ben', ['slates:read', 'slates:write']), action, { shareId: 'share2' }), (error) => error.code === (action === 'trash.purge' ? 'person_required' : 'insufficient_scope'), action)
   }
   assert.ok(await w.trash.findOne({ shareId: 'share2' }), 'still in the trash')
   assert.deepEqual(w.events.purged, [])
@@ -106,7 +109,7 @@ test('permission denied: someone else, a project editor, a token without slates:
 test('delete for good runs the removal and leaves nothing to restore', async () => {
   const w = world()
   await w.del('s1')
-  assert.deepEqual(body(await w.registry.run(w.agent('ana'), 'trash.purge', { shareId: 'share1' })), { shareId: 'share1', purged: true })
+  assert.deepEqual(body(await w.registry.run(w.person('ana'), 'trash.purge', { shareId: 'share1' })), { shareId: 'share1', purged: true })
   assert.deepEqual(w.events.purged, ['share1'])
   assert.equal(await w.trash.findOne({ shareId: 'share1' }), null)
   await assert.rejects(w.registry.run(w.agent('ana'), 'trash.restore', { shareId: 'share1' }), (error) => error.status === 404)
@@ -289,19 +292,20 @@ test('empty the trash: deletes for good what you could delete one by one, never 
   assert.equal(body(await w.registry.run(w.agent('eve'), 'trash.list', {})).total, 1)
   assert.equal(body(await w.registry.run(w.agent('cy'), 'trash.list', {})).total, 1, 'a project editor: only her own')
   // an editor of the project empties hers only: Ben's slate in the project stays
-  assert.deepEqual(body(await w.registry.run(w.agent('cy'), 'trash.purgeAll', {})), { purged: 1, failed: 0, more: false })
+  assert.deepEqual(body(await w.registry.run(w.person('cy'), 'trash.purgeAll', {})), { purged: 1, failed: 0, more: false })
   assert.deepEqual(w.events.purged, ['share6'])
   // Ana: her own and Ben's in the project she owns; never Eve's
-  assert.deepEqual(body(await w.registry.run(w.agent('ana'), 'trash.purgeAll', {})), { purged: 3, failed: 0, more: false })
+  assert.deepEqual(body(await w.registry.run(w.person('ana'), 'trash.purgeAll', {})), { purged: 3, failed: 0, more: false })
   assert.deepEqual(w.events.purged.slice(1).sort(), ['share1', 'share2', 'share3'], 'each removed and logged once (onPurge)')
   assert.deepEqual(w.trash.docs().map((row) => row.shareId), ['share5'], 'Eve\'s stays in her trash')
   assert.equal(body(await w.registry.run(w.agent('ana'), 'trash.list', {})).total, 0)
   // again: nothing left, nothing removed twice
-  assert.deepEqual(body(await w.registry.run(w.agent('ana'), 'trash.purgeAll', {})), { purged: 0, failed: 0, more: false })
+  assert.deepEqual(body(await w.registry.run(w.person('ana'), 'trash.purgeAll', {})), { purged: 0, failed: 0, more: false })
   assert.equal(w.events.purged.length, 4)
-  // a token without slates:delete may not; nor may a call with fields it does not declare
-  await assert.rejects(w.registry.run(w.agent('eve', ['slates:read', 'slates:write']), 'trash.purgeAll', {}), (error) => error.code === 'insufficient_scope')
-  await assert.rejects(w.registry.run(w.agent('eve'), 'trash.purgeAll', { userId: 'ana' }), (error) => error.status === 400)
+  // no token may, whatever its permissions; nor may a call with fields it does not declare
+  for (const scopes of [['slates:read', 'slates:write'], API_TOKEN_SCOPES])
+    await assert.rejects(w.registry.run(w.agent('eve', scopes), 'trash.purgeAll', {}), (error) => error.status === 403 && error.code === 'person_required')
+  await assert.rejects(w.registry.run(w.person('eve'), 'trash.purgeAll', { userId: 'ana' }), (error) => error.status === 400)
   assert.ok(await w.trash.findOne({ shareId: 'share5' }))
   const action = w.registry.get('trash.purgeAll')
   assert.equal(action.destructive, true)

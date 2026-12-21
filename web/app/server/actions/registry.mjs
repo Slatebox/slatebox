@@ -87,6 +87,11 @@ export function defineAction(definition) {
   // precheck(principal, input): a refusal the handler would make that depends only on who calls
   // and what they ask (a permission), run before a change is held, so it is refused at once.
   if (definition.precheck != null && typeof definition.precheck !== 'function') fail(id, 'precheck is a function')
+  // personOnly: the words an agent is refused with (403 person_required), for something only a person does in
+  // Slatebox. Checked for who calls alone (admit), before permissions, input or a hold, so no token, permission or
+  // confirmation reaches it, on any surface. The action stays an agent's to see: what is served does not change.
+  if (definition.personOnly != null && (typeof definition.personOnly !== 'string' || !definition.personOnly || !principals.includes('person')))
+    fail(id, 'personOnly is the refusal an agent reads, on an action a person may call')
   // removes(input): for a destructive action whose calls do not all remove something, which do.
   // The exec gate names "removes" as the reason to hold only for those (destructive stays the hint).
   if (definition.removes != null && (typeof definition.removes !== 'function' || !definition.destructive))
@@ -208,6 +213,7 @@ export function defineAction(definition) {
     output,
     load: definition.load || null,
     precheck: definition.precheck || null,
+    personOnly: definition.personOnly || null,
     removes: definition.removes || null,
     peek: definition.peek || null,
     handler,
@@ -339,6 +345,8 @@ export function createRegistry({
     // A sign-in made for one purpose (a move's device sign-in, the viewer app) reaches that purpose's actions only.
     if (principal.onlyActions && !principal.onlyActions.includes(action.id))
       throw problem(403, 'token_not_for_this', principal.onlyRefusal || 'This sign-in was made only to move a team. Use an access token from Profile → Developer for anything else.')
+    // Before permissions: a token that lacks one must not be sent to ask for it, only to be refused again.
+    if (action.personOnly && principal.kind === 'agent') throw problem(403, 'person_required', action.personOnly)
     // A visitor carries no scopes: what it may read is decided per resource (a public slate).
     if (action.scope && principal.kind !== 'visitor' && !holdsScope(principal, action.scope))
       throw problem(

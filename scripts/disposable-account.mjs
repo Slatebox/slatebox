@@ -129,6 +129,8 @@ export function disposableAccount(origin, name, { connect = ddp, watch = guard }
     },
     /** One more token for the same person. */
     token: mint,
+    /** A Meteor method called as the person themselves, signed in: what the app's own buttons call. */
+    call: (method, ...params) => connection.call(method, ...params),
     async remove() {
       connection?.close()
       if (!watching) return null

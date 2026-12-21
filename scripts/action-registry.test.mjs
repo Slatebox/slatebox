@@ -521,9 +521,9 @@ test("the Developer tab and the API run one handler for list, create and revoke"
   // through votes.* and timer.set, the actions tokens call (get_votes, cast_vote and the rest).
   // Restated (sharing safety): the Share dialog puts a password or an end date on the link through
   // invites.protect, and the Trash page lists, restores and deletes for good through trash.list,
-  // trash.restore and trash.purge, the actions tokens call.
-  // Restated (empty the trash, 2026-12-02): Delete all for good on the Trash page calls trash.purgeAll, the action
-  // an agent's empty_trash calls.
+  // trash.restore and trash.purge (tokens call the first two; only a person deletes for good).
+  // Restated (empty the trash, 2026-12-02): Delete all for good on the Trash page calls trash.purgeAll, which
+  // refuses an agent (empty_trash) as trash.purge does.
   // Restated (private ideas): the ideas bar starts, adds to, reveals, groups and clears a private round through ideas.*,
   // the actions tokens call (start_private_round, reveal_private_round and the rest).
   // Restated (walkthroughs, 2026-12-01): the recorder starts, adds audio to and saves a walkthrough, and the player

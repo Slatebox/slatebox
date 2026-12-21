@@ -84,13 +84,13 @@ from your project gives it back to them.
 | --- | --- | --- | --- |
 | `list_trash` | `slatebox.trash.list({})` | `GET /api/v1/trash` | `slates:read` |
 | `restore_slate` | `slatebox.trash.restore({ shareId })` | `POST /api/v1/trash/{shareId}/restore` | `slates:delete` |
-| `delete_slate_for_good` | `slatebox.trash.purge({ shareId })` | `DELETE /api/v1/trash/{shareId}` | `slates:delete` |
-| `empty_trash` | `slatebox.trash.purgeAll({})` | `DELETE /api/v1/trash` | `slates:delete` |
+| `delete_slate_for_good` | `slatebox.trash.purge({ shareId })` | `DELETE /api/v1/trash/{shareId}` | Refused: a person only |
+| `empty_trash` | `slatebox.trash.purgeAll({})` | `DELETE /api/v1/trash` | Refused: a person only |
 
-`delete_slate_for_good` and `empty_trash` are held in an exec script until they are confirmed; an agent is told to ask you first. `empty_trash`
-deletes only the slates you could delete for good one by one (your own, and those in projects you own), at most
-1,000 a call (`more: true`: call again), and answers how many it deleted. `list_trash` answers `total`, the
-count it would delete.
+Only a person can delete a slate for good or empty the trash, on the Trash page. `delete_slate_for_good` and
+`empty_trash` are still listed, but every token gets 403 `person_required`, whatever its permissions and with or
+without a confirmation: over MCP, exec, the API and the command line. An agent can move a slate to the trash
+(`delete_slate`) and bring it back (`restore_slate`). `list_trash` answers `total`, how many slates are in the trash.
 
 ## How it works (for developers)
 

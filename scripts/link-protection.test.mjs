@@ -238,7 +238,7 @@ test('boot binding: invites.protect and the trash are bound into exec with idemp
   assert.deepEqual(await reasons('invites.protect', { shareId: 'share1', password: null }), ['widens_access'])
   assert.deepEqual(await reasons('trash.purge', { shareId: 'share1' }), ['removes'])
   assert.deepEqual(await reasons('trash.restore', { shareId: 'share1' }), [])
-  // Empty the trash is held for the person to agree, like Delete for good
+  // An agent is refused both deletes for good before the gate is asked (trash-person-only.test.mjs)
   assert.deepEqual(await reasons('trash.purgeAll', {}), ['removes'])
 })
 

@@ -225,6 +225,53 @@ test('removing notes, deleting a slate and turning on an invitation are held for
   assert.deepEqual([slate.revision, slate.nodeCount, slate.access.visibility, slate.access.linkRole], [revision, 3, 'private', null])
 })
 
+// Only a person deletes for good (trash-person-only.test.mjs). Each call is sent once, without a confirmation.
+test('only the person deletes a slate for good or empties the trash: a token with slates:delete is refused everywhere, and the slate can still be restored', saves, async () => {
+  const shareId = await drawPlan()
+  const held = await call('delete_slate', { shareId })
+  assert.equal(held.structuredContent.status, 'confirmation_required')
+  await done('delete_slate', { shareId, confirm: held.structuredContent.confirmation.id, idempotencyKey: held.structuredContent.idempotencyKey })
+  const inTrash = async () => (await person.call('trash.list', {})).slates.map((slate) => slate.shareId)
+  assert.ok((await inTrash()).includes(shareId), 'an agent may still move a slate to the trash')
+  const wrong = (where, got) => `${where}: expected 403 person_required, got ${JSON.stringify(got).slice(0, 200)}`
+  const refusals = []
+  for (const [name, args] of [
+    ['delete_slate_for_good', { shareId }],
+    ['empty_trash', {}],
+    ['exec', { intent: 'Delete one slate for good.', code: `return await slatebox.trash.purge({ shareId: ${JSON.stringify(shareId)} })` }],
+    ['exec', { intent: 'Empty the trash.', code: 'return await slatebox.trash.purgeAll({})' }],
+  ]) {
+    for (const query of name === 'exec' ? [''] : ['', '?tools=all']) {
+      const { structuredContent: answer } = await call(name, args, { query })
+      refusals.push([`/mcp${query} ${args.code ?? name}`, answer.error?.status, answer.error?.code, answer.error?.message, { status: answer.status, error: answer.error?.code }])
+    }
+  }
+  for (const path of [`/api/v1/trash/${shareId}`, '/api/v1/trash']) {
+    const response = await fetch(origin + path, { method: 'DELETE', headers: { authorization: `Bearer ${own}` } })
+    const { error } = await response.json()
+    refusals.push([`DELETE ${path}`, response.status, error?.code, error?.message, { status: response.status, error: error?.code }])
+  }
+  // every surface is asked before any is judged, so a failure names all that are open
+  const open = refusals.filter(([, status, code]) => status !== 403 || code !== 'person_required')
+  assert.deepEqual(open.map(([where, , , , got]) => wrong(where, got)), [])
+  for (const [where, , , message] of refusals) assert.match(message, /^Only a person can .*Trash page\.$/, where)
+  for (const name of ['delete_slate_for_good', 'empty_trash'])
+    assert.equal((await call(name, name === 'empty_trash' ? {} : { shareId }, { path: '/mcp/apps' })).isError, true, `/mcp/apps ${name}`)
+  // the person gets it back, whole; then deletes it for good themselves, and empties the trash
+  assert.ok((await inTrash()).includes(shareId))
+  assert.equal((await person.call('trash.restore', { shareId })).restored, true)
+  assert.equal((await read(shareId)).nodeCount, 3)
+  const toTrash = async (id) => {
+    const { structuredContent: ask } = await call('delete_slate', { shareId: id })
+    await done('delete_slate', { shareId: id, confirm: ask.confirmation.id, idempotencyKey: ask.idempotencyKey })
+  }
+  await toTrash(shareId)
+  assert.equal((await person.call('trash.purge', { shareId })).purged, true)
+  await toTrash(await drawPlan())
+  assert.equal((await person.call('trash.purgeAll', {})).purged, 1)
+  assert.deepEqual(await inTrash(), [])
+})
+
 test('a comment goes on the note under the person\'s name', saves, async () => {
   const shareId = await drawPlan()
   const { result } = await done('add_comment', { shareId, noteId: 'A', text: 'From the probe' })

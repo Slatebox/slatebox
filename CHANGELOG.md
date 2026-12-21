@@ -26,6 +26,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 #### Changed
 
+- **Only a person can delete a slate for good or empty the trash, on the Trash page.** An agent can move a slate to the
+  trash, where you can restore it for 30 days. Every API token is refused (403 `person_required`), whatever its
+  permissions.
 - **Maps of public GitHub repositories show the parts their maintainers would name.** (Maps stay off until you turn
   them on.)
   - Folders that the repository's own guide describes come first, and benchmarks, release scripts and tests no longer

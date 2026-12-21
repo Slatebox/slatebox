@@ -1,7 +1,7 @@
 // The Meteor side of the trash (core.mjs): its collection, the service on the real stores, what
 // goes when a slate is deleted for good, and the hourly sweep that deletes slates kept 30 days.
 // Delete (deleteOwnedSlate, methods/slates.js) puts a slate here; trash.list, trash.restore,
-// trash.purge and trash.purgeAll (actions/slate-trash.mjs) are the Trash page's and an agent's doors.
+// trash.purge and trash.purgeAll (actions/slate-trash.mjs) are the Trash page's doors; an agent has the first two.
 import { Meteor } from 'meteor/meteor'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import { Mongo, MongoInternals } from 'meteor/mongo'

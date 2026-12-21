@@ -1,8 +1,14 @@
 // The trash (server/trash), free for everyone: a deleted slate is kept 30 days. The Trash page and
-// an agent list it, restore a slate, delete one for good or empty it, by the rule of Delete: the
-// slate's owner, or the owner of the project it was in.
+// an agent list it and restore a slate, by the rule of Delete: the slate's owner, or the owner of the
+// project it was in. Only a person deletes one for good or empties it (personOnly):
+// nothing brings a slate back after this.
 import { defineAction } from './registry.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
+
+const PURGE_IS_A_PERSONS =
+  'Only a person can delete a slate for good, in Slatebox. An agent can move a slate to the trash (delete_slate), where it is kept 30 days; the person can delete it for good on the Trash page.'
+const EMPTY_IS_A_PERSONS =
+  'Only a person can empty the trash, in Slatebox. An agent can move a slate to the trash (delete_slate), where it is kept 30 days; the person can delete slates for good on the Trash page.'
 
 const trashed = {
   type: 'object',
@@ -86,6 +92,7 @@ export const slatesPurge = defineAction({
     required: ['shareId', 'purged'],
   },
   tool: { name: 'delete_slate_for_good', title: 'Delete a slate for good', description: 'Delete a slate in the trash for good. This cannot be undone.' },
+  personOnly: PURGE_IS_A_PERSONS,
   handler: (principal, input, { deps }) => deps.trash.purge(principal, input.shareId),
 })
 
@@ -115,6 +122,7 @@ export const slatesPurgeAll = defineAction({
     required: ['purged', 'failed', 'more'],
   },
   tool: { name: 'empty_trash', title: 'Empty the trash', description: 'Delete every slate in the trash for good (list_trash shows them). This cannot be undone.' },
+  personOnly: EMPTY_IS_A_PERSONS,
   // A slate whose removals failed is counted, never named in the log.
   handler: (principal, _input, { deps }) =>
     deps.trash.purgeAll(principal, { onFailure: (error) => console.log('[trash] a slate could not be deleted for good', { name: error?.name }) }), // eslint-disable-line no-console
