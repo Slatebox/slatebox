@@ -20,7 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Changed
+## [2.69.0] - 2026-12-21
+
+### Highlights
+
+#### Changed
 
 - **Buying is open to everyone who can buy.** Credits offers Slatebox Pro to new members before they confirm
   their email, as checkout already did. Slatebox Business says what it costs before it asks you to sign in or name a team.
@@ -86,6 +90,25 @@ shipped early. The next release is 2.0.0, which is above both lines.
   confirmed their own address, change it themselves.
 - **A server administrator can take an unconfirmed address off an account** in Admin tools, by searching for it. This is
   for servers where people sign in only through their company.
+
+### Added
+
+- **accounts:** an emailed link asks whose account it confirms ([2ffca194](https://github.com/Slatebox/slatebox/commit/2ffca1941dc2d37e5e3db39995f26f1b3abc9f0d))
+- **accounts:** confirm a new address over directory sync, docs and changelog ([557e173b](https://github.com/Slatebox/slatebox/commit/557e173b5a92a22a9f4933571285fdcb71a24dae))
+- **accounts:** an emailed link to any address of an account asks the same question ([80127e5c](https://github.com/Slatebox/slatebox/commit/80127e5c17b6137239c5f0d4c5ccee25d5ee9087))
+- **accounts:** a waiting change of address ends by itself, and its person hears when the other mailbox says no ([250c462b](https://github.com/Slatebox/slatebox/commit/250c462bdead0b882652d4fbec4d1806d2f76805))
+- **classes:** a roster class follows its roster, and staff link their school portal once ([854d85e1](https://github.com/Slatebox/slatebox/commit/854d85e14d204b98b6f4725a6b2f1d613b737bb2))
+
+### Fixed
+
+- **slatebox:** install the signed 2.68.1 image ([9934eff7](https://github.com/Slatebox/slatebox/commit/9934eff74e56d2d91aae8384d89543dbff07cbaa))
+- **classes:** a school portal opens an account only its person linked, and a class waits for its new teacher ([87619c70](https://github.com/Slatebox/slatebox/commit/87619c70e8d0be27aa4af8ef17b0ce1f323c7fd4))
+- **classes:** a co-teacher and a teacher who change places keep the class, and one sync of a roster runs at a time ([8818cc6c](https://github.com/Slatebox/slatebox/commit/8818cc6ca4afca144587711fd404e242bad586a5))
+- **classes:** a portal sign-in waits for no sync, and a school's class goes only to a team its teacher runs ([7bab793f](https://github.com/Slatebox/slatebox/commit/7bab793fdfcb79bf5363a6c55051fac39fb18844))
+- **classes:** an account set up again for its address keeps its roster row, linked once more by its person ([3c5e8b99](https://github.com/Slatebox/slatebox/commit/3c5e8b998dc4bddcc890345cd7b0c82370fe30a1))
+- **ui:** two overlaps, and plainer words in Credits and team settings ([829c45ed](https://github.com/Slatebox/slatebox/commit/829c45eda04009396e3a5325c1165d56ad4c2c21))
+- **agent:** asks for figures instead of making them up, promises only what a board holds, US spelling in drawings ([42d7d253](https://github.com/Slatebox/slatebox/commit/42d7d253faf6eec76cca291f963882976c0a0fe3))
+- **roster:** a past-term class is kept at least 30 days after it closes ([b64327ec](https://github.com/Slatebox/slatebox/commit/b64327eca7535c38106109dd334f46c2a7d52808))
 
 ## [2.68.1] - 2026-12-21
 
@@ -5065,7 +5088,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.68.1...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.69.0...HEAD
+[2.69.0]: https://github.com/Slatebox/slatebox/compare/v2.68.1...v2.69.0
 [2.68.1]: https://github.com/Slatebox/slatebox/compare/v2.68.0...v2.68.1
 [2.68.0]: https://github.com/Slatebox/slatebox/compare/v2.67.2...v2.68.0
 [2.67.2]: https://github.com/Slatebox/slatebox/compare/v2.67.1...v2.67.2
