@@ -60,8 +60,10 @@ export function confirmedGone(row, connection) {
   const since = goneSince(row, connection)
   if (!since) return false
   if (connection?.status === 'disconnected' || connection?.source === 'manual' || row.source === 'manual') return true
-  if (connection?.stopped || connection?.lastError) return false
-  return row.gone?.by === 'person' || Boolean(connection?.lastFullSyncAt && new Date(connection.lastFullSyncAt) > new Date(since))
+  const person = row.gone?.by === 'person'
+  // a feed that never comes whole still brings back whoever it lists: a person's word is enough there
+  if (connection?.stopped || (connection?.lastError && !(person && connection.lastError === 'roster_partial'))) return false
+  return person || Boolean(connection?.lastFullSyncAt && new Date(connection.lastFullSyncAt) > new Date(since))
 }
 
 /** When a person or class would be deleted, in ms, or null. */

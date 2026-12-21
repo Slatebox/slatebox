@@ -121,7 +121,7 @@ for (const [name, leave] of [
     const without = nowStudent('guardian')
     await w.service.importCsv(admin, { bytes: without, connectionId: w.connectionId })
     assert.ok((await w.row('t1')).archivedAt, 'archived')
-    await w.service.confirmGone(admin, w.connectionId, (await w.service.status(admin)).connections[0].waiting.key)
+    await w.service.confirmGone(admin, w.connectionId, (await w.service.status(admin)).connections[0].waiting[0].key)
   }],
   ['the district disconnects', (w) => w.service.disconnect(admin, w.connectionId)],
 ])

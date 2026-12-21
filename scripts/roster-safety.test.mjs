@@ -405,14 +405,14 @@ test('an uploaded file deletes nobody until its admin confirms; then 30 days lat
   const w = await feedWorld({ source: 'csv' })
   assert.deepEqual([(await card(w)).waiting, (await card(w)).deleting], [undefined, undefined])
   assert.equal((await upload(w, cut(['u1']))).ok, true)
-  const { waiting } = await card(w)
+  const [waiting] = (await card(w)).waiting ?? []
   assert.deepEqual([waiting.on, waiting.peopleCount, waiting.people, waiting.classCount], [new Date(w.at()).toISOString(), 1, ['Maya R'], 0])
   await w.sweeps(60, DAY)
   assert.deepEqual([w.deleted.accounts, await away(w, all)], [[], ['u1']])
   await assert.rejects(w.service.confirmGone({ kind: 'person', userId: await accountOf(w, 't1') }, w.connectionId, waiting.key), (e) => e.status === 404)
   await assert.rejects(w.service.confirmGone(ADMIN, w.connectionId, 'other'), (e) => e.code === 'roster_changed')
   await w.service.confirmGone(ADMIN, w.connectionId, waiting.key)
-  const { deleting } = await card(w)
+  const [deleting] = (await card(w)).deleting ?? []
   assert.deepEqual([(await card(w)).waiting, deleting.on, deleting.people], [undefined, new Date(w.at() + 30 * DAY).toISOString(), ['Maya R']])
   await w.sweeps(29, DAY)
   assert.equal(w.deleted.accounts.length, 0)
@@ -423,7 +423,7 @@ test('an uploaded file deletes nobody until its admin confirms; then 30 days lat
   assert.equal((await upload(w, cut(['u1']))).error, 'roster_stopped')
   assert.equal((await upload(w, sampleZip())).ok, true)
   assert.equal((await upload(w, cut(['u1']))).ok, true)
-  await w.service.confirmGone(ADMIN, w.connectionId, (await card(w)).waiting.key)
+  await w.service.confirmGone(ADMIN, w.connectionId, (await card(w)).waiting[0].key)
   await w.sweeps(30, DAY)
   assert.equal(w.deleted.accounts.length, 1)
 })
@@ -540,7 +540,7 @@ test('a class closed long ago keeps 30 days from the day its dates first make it
   await w.sweeps(1, DAY)
   await w.sweeps(60, DAY)
   assert.equal(w.deleted.projects.length, 0)
-  const { waiting } = await card(w)
+  const [waiting] = (await card(w)).waiting ?? []
   assert.equal(waiting.classCount, 2, 'an uploaded file waits for its admin')
   await w.service.confirmGone(ADMIN, w.connectionId, waiting.key)
   await w.sweeps(30, DAY)
@@ -609,7 +609,7 @@ test('people and classes archived with no word of who said so are never deleted 
       await w.service.sweep()
     }
     assert.deepEqual([w.deleted.accounts, w.deleted.projects], [[], []], 'an empty list proves nothing')
-    const { waiting } = await card(w)
+    const [waiting] = (await card(w)).waiting ?? []
     assert.deepEqual([waiting.classCount, (await away(w, all)).length], [2, all.length - 2])
     await w.service.putBack(ADMIN, w.connectionId, waiting.key)
     assert.deepEqual([await away(w, all), (await card(w)).waiting], [[], undefined])
@@ -623,7 +623,7 @@ test('people and classes archived with no word of who said so are never deleted 
   }
   const sure = await feedWorld()
   await emptiedBefore(sure)
-  await sure.service.confirmGone(ADMIN, sure.connectionId, (await card(sure)).waiting.key)
+  await sure.service.confirmGone(ADMIN, sure.connectionId, (await card(sure)).waiting[0].key)
   await sure.sweeps(29, DAY)
   assert.deepEqual([sure.deleted.accounts, sure.deleted.projects], [[], []])
   await sure.sweeps(1, DAY)
@@ -724,14 +724,14 @@ async function cuttable(options = {}) {
 test('whatever is cut off half way, at any write, is finished: a confirmation, a small change, a return, a put-back', async () => {
   const noBio = () => rosterOf({ classes: (c) => c.externalId !== 'k-bio-3' })
   const confirm = async (w) => { const { stopped } = await w.connection(); return stopped && w.service.confirmRemoval(ADMIN, w.connectionId, stopped.key) }
-  const back = async (w) => { const { deleting } = await card(w); return deleting && w.service.putBack(ADMIN, w.connectionId, deleting.key) }
+  const back = async (w) => { const [deleting] = (await card(w)).deleting ?? []; return deleting && w.service.putBack(ADMIN, w.connectionId, deleting.key) }
   const cases = {
     'a confirmation, pressed again': [(w) => w.sync(noBio()), confirm, confirm],
     'a confirmation, and the daily sweep': [(w) => w.sync(noBio()), confirm, async (w) => { await w.service.sweep(); assert.equal((await w.connection()).stopped?.confirmed, undefined); await confirm(w) }],
     'a small change, then listed again': [() => {}, (w) => w.sync(without('u1', 'a1')), (w) => w.sync(rosterOf())],
     'a small change, synced again': [() => {}, (w) => w.sync(without('u1', 'a1')), (w) => w.sync(without('u1', 'a1'))],
     'a return, synced again': [async (w) => { await w.sync(noBio()); await confirm(w) }, (w) => w.sync(rosterOf()), (w) => w.sync(rosterOf())],
-    'a put-back of people archived with no word, and the daily sweep between': [async (w) => { await emptiedBefore(w) }, async (w) => { const { waiting } = await card(w); return waiting && w.service.putBack(ADMIN, w.connectionId, waiting.key) }, async (w) => { await w.service.sweep(); const { waiting } = await card(w); if (waiting) await w.service.putBack(ADMIN, w.connectionId, waiting.key); await w.service.sweep() }],
+    'a put-back of people archived with no word, and the daily sweep between': [async (w) => { await emptiedBefore(w) }, async (w) => { const [waiting] = (await card(w)).waiting ?? []; return waiting && w.service.putBack(ADMIN, w.connectionId, waiting.key) }, async (w) => { await w.service.sweep(); const [waiting] = (await card(w)).waiting ?? []; if (waiting) await w.service.putBack(ADMIN, w.connectionId, waiting.key); await w.service.sweep() }],
     'a put-back, pressed again': [async (w) => { await w.sync(noBio()); await confirm(w) }, back, async (w) => { await back(w); await w.service.sweep() }],
   }
   for (const [name, [before, step, again]] of Object.entries(cases)) {
@@ -777,7 +777,7 @@ test('a vendor district disconnected with no word of who did it is kept until so
     await w.stores.connections.updateOne({ _id: w.connectionId }, { $unset: { disconnectedBy: '' } })
     await w.sweeps(60, DAY)
     assert.deepEqual([w.deleted.accounts, w.deleted.projects], [[], []])
-    await w.service[answer](ADMIN, w.connectionId, (await card(w)).waiting.key)
+    await w.service[answer](ADMIN, w.connectionId, (await card(w)).waiting[0].key)
     if (answer === 'putBack') assert.deepEqual([(await w.connection()).status, await away(w, all)], ['active', []])
     await w.sweeps(30, DAY)
     assert.equal(w.deleted.accounts.length, answer === 'putBack' ? 0 : 4)
@@ -801,7 +801,7 @@ test('put back from a class list that was emptied first: a teacher\'s only class
     await w.stores.classes.updateMany({}, { $set: { studentIds: [] } })
     const { orgId, connectionId, primaryTeacherId } = await bioOf(w)
     if (two) await w.stores.classes.insertOne({ _id: 'second', connectionId, externalId: 'k-bio-4', name: 'Biology 2', orgId, primaryTeacherId, studentIds: [], coTeacherIds: [], projectId: null, archivedAt: new Date(w.at()) })
-    const { unplaced } = await w.service.putBack(ADMIN, w.connectionId, (await card(w)).waiting.key)
+    const { unplaced } = await w.service.putBack(ADMIN, w.connectionId, (await card(w)).waiting[0].key)
     assert.deepEqual([await away(w, all), unplaced.length], two ? [['u1', 'u2'], 2] : [[], 0])
     if (two) assert.equal((await w.sync(without('u1'))).error, 'roster_stopped', 'someone put back is not taken out by one list')
     assert.equal((await w.sync(rosterOf())).ok, !two, 'a class the roster does not list waits, put back')
@@ -813,10 +813,94 @@ test('someone put back is not taken out again by one list, whatever happened to 
   const w = await feedWorld()
   await w.sync(without('u1'))
   await w.stores.identities.updateMany({ externalId: 'u1' }, { $unset: { gone: '' } })
-  await w.service.putBack(ADMIN, w.connectionId, (await card(w)).waiting.key)
+  await w.service.putBack(ADMIN, w.connectionId, (await card(w)).waiting[0].key)
   await w.stores.classes.updateMany({}, { $unset: { putBack: '' } })
   assert.equal((await w.sync(without('u1'))).error, 'roster_stopped')
   assert.deepEqual(await away(w, all), [])
   assert.equal((await w.sync(rosterOf())).ok, true)
   assert.equal((await w.sync(without('u1'))).ok, true, 'listed since: an ordinary change')
+})
+
+test('putting someone back gives nobody else a place their teacher took away', async () => {
+  const taken = async (w) => { const { projectId } = await bioOf(w); await w.stores.projectAccess.deleteOne({ projectId, userId: await accountOf(w, 'u1') }) }
+  const unmarked = (w) => w.stores.identities.updateMany({}, { $unset: { gone: '' } })
+  // u2 goes and is put back; u1, whose place was taken away in the sharing, stays without it
+  const w = await feedWorld()
+  await taken(w)
+  await w.sync(without('u2'))
+  await unmarked(w)
+  await w.service.putBack(ADMIN, w.connectionId, (await card(w)).waiting[0].key)
+  await w.service.sweep()
+  assert.deepEqual(await away(w, all), ['u1'])
+  // u1 goes and is put back: on the list again, with no more than before
+  const own = await feedWorld()
+  await taken(own)
+  await own.sync(without('u1'))
+  await unmarked(own)
+  await own.service.putBack(ADMIN, own.connectionId, (await card(own)).waiting[0].key)
+  assert.deepEqual([(await bioOf(own)).studentIds.sort(), await away(own, all)], [['u1', 'u2'], ['u1']])
+  // the whole class goes and comes back, by a person or by the roster
+  for (const back of [(one) => one.sync(rosterOf()), async (one) => one.service.putBack(ADMIN, one.connectionId, (await card(one)).deleting[0].key)]) {
+    const one = await feedWorld()
+    await taken(one)
+    await one.sync(rosterOf({ classes: (c) => c.externalId !== 'k-bio-3' }))
+    await one.service.confirmRemoval(ADMIN, one.connectionId, (await one.connection()).stopped.key)
+    await back(one)
+    assert.deepEqual(await away(one, all), ['u1'])
+  }
+})
+
+test('a sync that stops half way gives nobody but its own people a place when it is finished', async () => {
+  const writes = async (stop) => {
+    const w = await cuttable()
+    await w.stores.projectAccess.deleteOne({ projectId: (await bioOf(w)).projectId, userId: await accountOf(w, 'u1') })
+    const n = await w.cut(stop, () => w.sync(without('u2')))
+    await w.sync(rosterOf())
+    assert.deepEqual(await away(w, all), ['u1'], `cut at ${stop}`)
+    return n
+  }
+  const total = await writes(Infinity)
+  for (let n = 1; n <= total; n += 1) await writes(n)
+})
+
+test('who went on another day is another group, with its own answer', async () => {
+  const w = await feedWorld({ source: 'csv' })
+  await w.service.importCsv(ADMIN, { bytes: sampleZip({ overrides: { 'enrollments.csv': ENROLLMENTS.split('\r\n').filter((line) => !line.includes(',u1,')).join('\r\n') } }), connectionId: w.connectionId })
+  const left = new Date(w.at())
+  w.tick(40 * DAY)
+  await emptiedBefore(w)
+  await w.stores.identities.updateMany({ externalId: 'u1' }, { $set: { archivedAt: left } })
+  const { waiting } = await card(w)
+  assert.deepEqual(waiting.map((group) => [group.on, group.people.length > 1, group.classCount]), [[left.toISOString(), false, 0], [new Date(w.at()).toISOString(), true, 2]])
+  await w.service.putBack(ADMIN, w.connectionId, waiting[1].key)
+  assert.deepEqual([await away(w, all), (await card(w)).waiting.map((group) => group.people)], [['u1'], [['Maya R']]])
+  await w.service.confirmGone(ADMIN, w.connectionId, waiting[0].key)
+  assert.deepEqual(w.audit.slice(-2).map((entry) => entry.details.mode), ['putBack', 'confirmed'])
+  await w.sweeps(30, DAY)
+  assert.equal(w.deleted.accounts.length, 1)
+})
+
+test('a district put back brings back who went with it, and asks about who had gone before', async () => {
+  const w = await listed()
+  await w.sync(without('u1'))
+  await w.stores.identities.updateMany({}, { $unset: { gone: '' } })
+  await w.service.disconnect(ADMIN, w.connectionId)
+  await w.stores.connections.updateOne({ _id: w.connectionId }, { $unset: { disconnectedBy: '' } })
+  const { waiting } = await card(w)
+  assert.deepEqual([waiting.length, waiting[0].people.includes('Maya R')], [1, false])
+  await w.service.putBack(ADMIN, w.connectionId, waiting[0].key)
+  assert.deepEqual([await away(w, all), (await card(w)).waiting.map((group) => group.people)], [['u1'], [['Maya R']]])
+})
+
+test('a person\'s word is enough on a feed that never comes whole, unless it lists them again', async () => {
+  for (const again of [false, true]) {
+    const w = await feedWorld()
+    await emptiedBefore(w)
+    await w.service.confirmGone(ADMIN, w.connectionId, (await card(w)).waiting[0].key)
+    for (let day = 0; day < 31; day += 1) {
+      await w.sync({ ...(again ? rosterOf() : EMPTY), skipped: 1 }, { after: DAY })
+      await w.service.sweep()
+    }
+    assert.equal(w.deleted.accounts.length, again ? 0 : 4)
+  }
 })

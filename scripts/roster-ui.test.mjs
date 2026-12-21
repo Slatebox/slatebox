@@ -216,7 +216,7 @@ test('people who are out: the card says they are kept until someone confirms, wh
   assert.match(waitingNote(waiting, { disconnected: true }, day).title, /^This roster is disconnected/)
   assert.equal(deletingNote({ ...waiting, classCount: 0, classes: [] }, day).title, 'To be deleted from 2026-12-04: 3 people')
   const page = read('web/app/imports/ui/pages/Classes.jsx')
-  assert.match(page, /window\.confirm\(CONFIRM_GONE_QUESTION\)\) send\('gone', 'rosters\.confirmGone', waiting\.key\)/)
+  assert.match(page, /window\.confirm\(CONFIRM_GONE_QUESTION\)\) send\(`gone \$\{group\.key\}`, 'rosters\.confirmGone', group\.key\)/)
   assert.match(page, /'rosters\.putBack', key/)
 })
 

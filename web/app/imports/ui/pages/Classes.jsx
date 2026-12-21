@@ -536,21 +536,25 @@ function RosterStopped({ stopped, busy, onRemove }) {
 const Unplaced = ({ names }) => (names.length > 0 ? <Alert severity="info" sx={{ my: 1 }} data-roster-notice="unplaced">{unplacedNote(names)}</Alert> : null)
 /** Everything on a roster's card that waits for an answer, or says why nobody is removed. */
 function RosterAnswers({ row, busy, act, onUnplaced }) {
-  const { waiting, deleting } = row
+  const { waiting = [], deleting = [] } = row
   const send = (name, method, key) => act(name, async () => { onUnplaced((await Meteor.callAsync(method, row.connectionId, key))?.unplaced || []) })
-  const back = (key, variant) => <Button size="small" variant={variant} disabled={Boolean(busy)} onClick={() => send('back', 'rosters.putBack', key)}>{busy === 'back' ? 'Putting them back…' : 'Put them back'}</Button>
-  const gone = waiting && waitingNote(waiting, { disconnected: row.status === 'disconnected' })
-  const going = deleting && deletingNote(deleting)
+  const back = (key, variant) => <Button size="small" variant={variant} disabled={Boolean(busy)} onClick={() => send(`back ${key}`, 'rosters.putBack', key)}>{busy === `back ${key}` ? 'Putting them back…' : 'Put them back'}</Button>
   return (
     <>
       {row.stopped && <RosterStopped stopped={row.stopped} busy={busy === 'remove'} onRemove={() => send('remove', 'rosters.confirmRemoval', row.stopped.key)} />}
-      {gone && (
-        <RosterNotice note={gone} lines={gone.lines} more={gone.more} mark="waiting" severity="warning">
-          <Button size="small" variant="contained" disabled={Boolean(busy)} onClick={() => { if (window.confirm(CONFIRM_GONE_QUESTION)) send('gone', 'rosters.confirmGone', waiting.key) }}>{busy === 'gone' ? 'Confirming…' : 'Confirm they left'}</Button>
-          {back(waiting.key, 'outlined')}
-        </RosterNotice>
-      )}
-      {going && <RosterNotice note={going} lines={going.lines} more={going.more} mark="deleting">{back(deleting.key, 'contained')}</RosterNotice>}
+      {waiting.map((group) => {
+        const note = waitingNote(group, { disconnected: row.status === 'disconnected' })
+        return (
+          <RosterNotice key={group.key} note={note} lines={note.lines} more={note.more} mark="waiting" severity="warning">
+            <Button size="small" variant="contained" disabled={Boolean(busy)} onClick={() => { if (window.confirm(CONFIRM_GONE_QUESTION)) send(`gone ${group.key}`, 'rosters.confirmGone', group.key) }}>{busy === `gone ${group.key}` ? 'Confirming…' : 'Confirm they left'}</Button>
+            {back(group.key, 'outlined')}
+          </RosterNotice>
+        )
+      })}
+      {deleting.map((group) => {
+        const note = deletingNote(group)
+        return <RosterNotice key={group.key} note={note} lines={note.lines} more={note.more} mark="deleting">{back(group.key, 'contained')}</RosterNotice>
+      })}
       {row.partialSince && !row.stopped && <RosterNotice note={partialNote({ since: row.partialSince, file: row.source === 'csv' })} lines={[]} more={0} mark="partial" severity="warning" />}
     </>
   )
