@@ -8,6 +8,9 @@ import { measure, textPath } from '../learn/course-og.mjs'
 
 export const PICTURE = Object.freeze({ width: 1200, height: 630 })
 
+// the app's fonts have no pictures among their letters: an emoji would be an empty box
+const letters = (text) => String(text ?? '').replace(/[\u2600-\u27bf\u2b00-\u2bff\ufe0f\u200d\u{1f000}-\u{1faff}\u{e0020}-\u{e007f}]+/gu, ' ').replace(/\s+/g, ' ').trim()
+
 const cut = (text, fits) => {
   if (fits(text)) return text
   let words = text
@@ -20,14 +23,14 @@ export function pictureSvg({ map, layouts }, faces = {}) {
   const say = (o) => textPath(o.weight >= 600 ? faces.strong || faces.text : faces.text, { family: 'Inter, Helvetica, Arial, sans-serif', ...o, text: String(o.text) })
   const wide = (text, size, strong) => measure(strong ? faces.strong || faces.text : faces.text, text, size)
   // on the map, each line of words keeps its place: the middle is measured, not asked of the renderer
-  const words = ({ text, x, y, size, weight, fill, anchor }) => say({ text, x: anchor === 'middle' ? x - wide(text, size, weight >= 600) / 2 : x, y, size, weight: weight || 400, fill })
+  const words = ({ text: said, x, y, size, weight, fill, anchor }) => { const text = letters(said); return say({ text, x: anchor === 'middle' ? x - wide(text, size, weight >= 600) / 2 : x, y, size, weight: weight || 400, fill }) }
   // six boxes of the map, its main path first: a whole map has no words left at the size a feed shows a picture
   const card = layouts?.card
   const drawn = card ? mapSvg(map, card, { theme: 'light', text: words, inner: true }) : null
   // a long name is said smaller before it is cut: the end of it is the repository
   const size = [46, 40, 34].find((s) => wide(map.repo, s, true) <= 940) || 34
   const title = cut(map.repo, (t) => wide(t, size, true) <= 940)
-  const about = cut(map.about?.text || 'How this repository is put together', (t) => wide(t, 25) <= 1140)
+  const about = cut(letters(map.about?.text) || 'How this repository is put together', (t) => wide(t, 25) <= 1140)
   const h = card ? card.height + 2 * MAP_MARGIN : 0
   const room = { x: 0, y: 112, width: 1200, height: 476 }
   const more = card?.left > 0 ? `+ ${card.left.toLocaleString('en-US')} more ${card.left === 1 ? 'part' : 'parts'} on the map` : ''

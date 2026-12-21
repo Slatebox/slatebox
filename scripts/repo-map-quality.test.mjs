@@ -10,6 +10,7 @@ import { classWords, firstWords } from '../web/app/imports/api/common/repo-map/r
 import { cardOf, layoutOf } from '../web/app/imports/api/common/repo-map/layout.mjs'
 import { startLine } from '../web/app/imports/api/common/repo-map/story.mjs'
 import { factsOf, mapPage } from '../web/app/server/repo-map/page.mjs'
+import { pictureSvg } from '../web/app/server/repo-map/picture.mjs'
 
 const mapOf = (files) => {
   const all = new Map(Object.entries(files))
@@ -348,4 +349,60 @@ test('MongoDB is found by the package Meteor reads it through', () => {
   const files = { 'package.json': '{"name":"shop"}' }
   for (const d of ['orders', 'people', 'pages']) for (const p of many(`imports/${d}`, 5, 'js')) files[p] = d === 'orders' ? "import { Mongo } from 'meteor/mongo'\nimport { Meteor } from 'meteor/meteor'\n" : "import '../orders/f1.js'\n"
   assert.deepEqual(mapOf(files).boxes.filter((b) => b.kind === 'store').map((b) => b.name), ['MongoDB'])
+})
+
+const project = (...refs) => `<Project Sdk="Microsoft.NET.Sdk">\n${refs.map((r) => `  <ProjectReference Include="..\\${r}\\${r}.csproj" />\n`).join('')}</Project>\n`
+test('a C# project uses only what it refers to: a property of the same name is no use of another project', () => {
+  const files = { 'src/Domain/Domain.csproj': project(), 'src/Api/Api.csproj': project('Infra'), 'src/Infra/Infra.csproj': project('Domain'), 'src/Client/Client.csproj': project() }
+  for (const d of ['Domain', 'Api', 'Infra', 'Client']) for (let i = 0; i < 5; i++) files[`src/${d}/${d}${i}.cs`] = `namespace Shop.${d};\npublic class ${d}Thing${i} { }\n`
+  files['src/Domain/OrderStatus.cs'] = 'namespace Shop.Domain;\npublic enum OrderStatus { Paid }\n'
+  files['src/Client/Order.cs'] = 'namespace Shop.Client;\npublic class Order\n{\n  public string OrderStatus { get; set; }\n}\n'
+  files['src/Api/Orders.cs'] = 'namespace Shop.Api;\npublic class Orders\n{\n  OrderStatus last;\n}\n'
+  const map = mapOf(files)
+  const to = map.lines.filter((l) => l.to === partAt(map, 'src/Domain').id).map((l) => map.boxes.find((b) => b.id === l.from).name).sort()
+  assert.deepEqual(to, ['Api', 'Infra'], 'through what it refers to, and not the client')
+})
+
+test('a Swift module\'s types are not another module\'s without its import', () => {
+  const files = {}
+  for (const d of ['Core', 'App', 'Net', 'Log']) for (let i = 0; i < 5; i++) files[`Sources/${d}/${d}${i}.swift`] = `struct ${d}Thing${i} {}\n`
+  files['Sources/Core/Session.swift'] = 'final class Session {}\n'
+  files['Sources/App/Use.swift'] = 'let Session = 1\n'
+  assert.deepEqual(mapOf(files).lines, [])
+})
+
+test('a byte order mark hides no start', () => {
+  const files = { 'src/Api/Api.csproj': '<Project Sdk="Microsoft.NET.Sdk.Web">\n</Project>\n', 'src/Api/Program.cs': '\ufeffvar builder = WebApplication.CreateBuilder(args);\n' }
+  for (const d of ['Api', 'Web', 'Jobs']) for (let i = 0; i < 6; i++) files[`src/${d}/${d}${i}.cs`] = `namespace ${d};\npublic class ${d}${i} { }\n`
+  assert.deepEqual(startOf(partAt(mapOf(files), 'src/Api')), ['src/Api/Program.cs'])
+})
+
+test('a README titled for one matter of a part does not say what the part is', () => {
+  const files = { 'tools/app-server/README.md': '# Managed checkpoints\n\nManaged prefix rules with a prompt are stable in the interactive Shop CLI.\n' }
+  for (const d of ['tools/app-server', 'tools/tui', 'tools/exec', 'a', 'b', 'c', 'd', 'e']) for (const p of many(d, 6, 'rs')) files[p] = 'pub fn a() {}\n'
+  assert.equal(partAt(mapOf(files), 'tools/app-server').about, null)
+  files['tools/app-server/README.md'] = files['tools/app-server/README.md'].replace('Managed checkpoints', 'App server')
+  assert.match(partAt(mapOf(files), 'tools/app-server').about.text, /^Managed prefix rules/)
+})
+
+test('a setting for each of two databases says neither holds the data', () => {
+  const one = new Map([['mysql', new Set(['src/main/resources/application-mysql.properties'])]])
+  const at = [{ file: 'src/main/resources/application-mysql.properties', line: 3, setting: true }]
+  assert.equal(keepsIn({ files: 5 }, at, one, 'mysql'), true)
+  assert.equal(keepsIn({ files: 5 }, at, new Map([...one, ['postgres', new Set(['src/main/resources/application-postgres.properties'])]]), 'mysql'), false)
+})
+
+test('a wire is shown at the setting that names the other service, not at a message about it', () => {
+  const run = (name, more = '') => `apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: ${name}\nspec:\n  template:\n    metadata:\n      labels:\n        app: ${name}\n    spec:\n      containers:\n      - name: main\n        image: ${name}\n${more}---\napiVersion: v1\nkind: Service\nmetadata:\n  name: ${name}\nspec:\n  selector:\n    app: ${name}\n`
+  const files = { 'kubernetes-manifests/load.yaml': run('load', '        command: ["echo", "Pinging web: now"]\n        env:\n        - name: WEB\n          value: "web:80"\n'), 'kubernetes-manifests/web.yaml': run('web') }
+  for (const d of ['src/load', 'src/web', 'src/cart', 'src/ads', 'src/mail', 'src/tax', 'src/geo', 'src/img']) for (const p of many(d, 4, 'py')) files[p] = 'x = 1\n'
+  const line = mapOf(files).lines.find((l) => l.kind === 'connects')
+  assert.equal(files[line.at[0].file].split('\n')[line.at[0].line - 1].trim(), 'value: "web:80"')
+})
+
+test('the picture to share draws no emoji: its fonts have none', () => {
+  const map = { ...mapOf({ 'package.json': '{"name":"shop"}', 'src/a.js': "import './b.js'\n", 'src/b.js': 'x\n', 'src/c.js': 'x\n' }), about: { text: '\u{1f50d} A fast search \u2728 engine \u26a1\ufe0f' } }
+  const svg = pictureSvg({ map, layouts: {} }, {})
+  assert.ok(svg.includes('>A fast search engine<'), 'the words stay')
+  assert.doesNotMatch(svg, /[\u2600-\u27bf\ufe0f]|[\u{1f000}-\u{1faff}]/u)
 })

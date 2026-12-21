@@ -84,7 +84,11 @@ const isDoor = (text) => text.length < 400 && /\/(?:dist|build|out|cjs|esm)\//.t
 export function planMap({ repo, sha, branch = null, paths: all }) {
   const paths = all.filter((p) => !pathHoldsSecret(p))
   const chosen = choose(paths)
-  return { read: chosen.read, chosen, finish: (texts, more = {}) => withoutSecrets(mapOf({ repo, sha, branch, paths, chosen, texts, ...more })) }
+  return { read: chosen.read, chosen, finish: (texts, more = {}) => {
+    // a byte order mark is no part of a file's first line ("\ufeffvar builder = ..." starts a program all the same)
+    const clean = new Map([...texts].map(([p, t]) => [p, typeof t === 'string' && t.charCodeAt(0) === 0xfeff ? t.slice(1) : t]))
+    return withoutSecrets(mapOf({ repo, sha, branch, paths, chosen, texts: clean, ...more }))
+  } }
 }
 
 /**
@@ -277,7 +281,7 @@ export function mapOf({ repo, sha, branch = null, paths, chosen, texts, truncate
   // which databases each part has a client for, and in how many files
   const databases = new Map()
   for (const f of found) if (f.role === 'database') for (const a of f.at) {
-    const part = partOfFile.get(a.file)
+    const part = partOfFile.get(a.file) || dataPart(parts, boxById)
     if (part) {
       const of = databases.get(part.id) || databases.set(part.id, new Map()).get(part.id)
       ;(of.get(f.id) || of.set(f.id, new Set()).get(f.id)).add(a.file)
@@ -375,7 +379,8 @@ export function mapOf({ repo, sha, branch = null, paths, chosen, texts, truncate
  * plugins, keeps nothing in any. clients: Map<database, Set<file>> of the part.
  */
 export function keepsIn(box, at, clients = new Map(), id = null) {
-  if (at.some((a) => a.setting)) return true
+  // (a setting for each of two is one or the other, as whoever runs it likes)
+  if (at.some((a) => a.setting)) return ![...clients].some(([other, files]) => other !== id && [...files].some(isSetting))
   if (clients.size > 2 || box?.role === 'plugin') return false
   // (an address in the code is as often an example of one as the program's own)
   const n = new Set(at.filter((a) => !a.address).map((a) => a.file)).size
@@ -705,7 +710,11 @@ function servicesOf({ paths, texts }) {
     const from = text.split('\n').slice(0, line).join('\n').length
     return {
       ...s, line, product: known?.[0] || null, title: known?.[2] || s.name, role: known?.[3] || (s.kind === 'queue' ? 'queue' : 'store'), kind: known ? (/^(?:queue|stream)$/.test(known[3]) ? 'queue' : 'store') : s.kind,
-      refs: s.refs.map((r) => ({ to: r.to, line: lineOf(text, new RegExp(`[:@/"'\\s-]${r.to.replace(/[^\w-]/g, '.')}(?:[:"'/.\\s]|$)`), from + 1) })),
+      refs: s.refs.map((r) => {
+        const to = `[:@/"'\\s-]${r.to.replace(/[^\w-]/g, '.')}(?:[:"'/.\\s]|$)`
+        // (the setting that names it, before a message that does)
+        return { to: r.to, line: lineOf(text, new RegExp(`^[ \\t]*value:[^\\n]{0,300}?${to}`, 'm'), from + 1) || lineOf(text, new RegExp(to), from + 1) }
+      }),
     }
   })
 }

@@ -332,7 +332,7 @@ export function readGraph({ code, texts, manifests, tsPaths }) {
       } else if (to.path !== from) uses.push({ from, path: to.path ?? null, dir: to.dir ?? null, line, times })
     }
   }
-  uses.push(...mentions(code, texts, said), ...exported(code, texts))
+  uses.push(...mentions(code, texts, said, manifests), ...exported(code, texts))
   return { said, uses, outside }
 }
 
@@ -347,33 +347,80 @@ const DECLARES = {
 }
 export const MENTION_FILES = 3000
 
-export function mentions(code, texts, said) {
-  const reach = (p, family) => (family === 'jvm' ? `jvm:${said.get(p)?.name || dirname(p)}` : family === 'go' ? `go:${dirname(p)}` : family)
+/**
+ * A C# file names only what its own project holds and what that project refers to (<ProjectReference>, theirs too): a
+ * page's own "string OrderStatus" is not another project's enum of that name. → (file) → project folder or null, and
+ * (project) → Set<project folder>; null where the repository says no reference at all.
+ */
+function projectsOf(manifests) {
+  const refs = new Map(manifests.filter((m) => m.kind === 'dotnet').map((m) => [m.dir, m.refs.map((r) => r.dir)]))
+  if (![...refs.values()].some((r) => r.length)) return null
+  const seen = new Map()
+  const at = (p) => {
+    for (let d = dirname(p); ; d = dirname(d)) {
+      if (refs.has(d)) return d
+      if (!d) return null
+    }
+  }
+  const sees = (project) => {
+    if (seen.has(project)) return seen.get(project)
+    const all = new Set([project])
+    for (const d of all) for (const r of refs.get(d) || []) all.add(r)
+    seen.set(project, all)
+    return all
+  }
+  return { at, sees }
+}
+
+export function mentions(code, texts, said, manifests = []) {
+  const module = (p) => p.match(/^(?:.*\/)?(?:Sources|Tests)\/[^/]+(?=\/)/)?.[0] || ''
+  const reach = (p, family) => (family === 'jvm' ? `jvm:${said.get(p)?.name || dirname(p)}` : family === 'go' ? `go:${dirname(p)}` : family === 'swift' ? `swift:${module(p)}` : family)
+  const projects = projectsOf(manifests)
+  const project = new Map()
   const files = code.filter((p) => DECLARES[familyOf(p)] && texts.has(p))
   if (!files.length || files.length > MENTION_FILES) return []
   const declared = new Map()
   for (const p of files) {
     const family = familyOf(p)
+    if (family === 'dotnet' && projects) project.set(p, projects.at(p))
     const key = reach(p, family)
     const names = declared.get(key) || declared.set(key, new Map()).get(key)
     for (const line of texts.get(p).split('\n', 20000)) {
       if (line.length > 400) continue
       const m = line.match(DECLARES[family])
       const name = m && (m[1] || m[2])
-      if (name && !(family === 'go' && /^(?:main|init|Test\w*)$/.test(name))) names.set(name, names.has(name) && names.get(name) !== p ? null : p)
+      if (name && !(family === 'go' && /^(?:main|init|Test\w*)$/.test(name))) {
+        // (a C# name is looked for among the projects a file can see: every place that declares it is kept, to a limit)
+        if (family === 'dotnet' && projects) put(names, name, p)
+        else names.set(name, names.has(name) && names.get(name) !== p ? null : p)
+      }
     }
+  }
+  const known = new Map()
+  const seenFrom = (names, home) => (w) => {
+    const list = names.get(w)
+    if (!list) return null
+    const key = `${home}>${w}`
+    if (!known.has(key)) {
+      const sees = home === null ? null : projects.sees(home)
+      const own = list.filter((q) => project.get(q) === home)
+      const fits = new Set(own.length ? own : sees ? list.filter((q) => sees.has(project.get(q))) : [])
+      known.set(key, fits.size === 1 ? [...fits][0] : null)
+    }
+    return known.get(key)
   }
   const out = []
   for (const p of files) {
     const names = declared.get(reach(p, familyOf(p)))
     if (!names || names.size < 2) continue
+    const find = project.has(p) ? seenFrom(names, project.get(p)) : (w) => names.get(w)
     const seen = new Set([p])
     const lines = texts.get(p).split('\n', 20000)
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i]
       if (line.length > 600 || /^\s*(?:\/\/|\/?\*|#|import\b|using\b|package\b|namespace\b)/.test(line)) continue
       for (const w of line.replace(/"(?:[^"\\]|\\.)*"/g, '""').replace(/\/\/.*$/, '').match(/[A-Za-z_]\w{2,}/g) || []) {
-        const to = names.get(w)
+        const to = find(w)
         if (!to || seen.has(to)) continue
         seen.add(to)
         out.push({ from: p, path: to, dir: null, line: i + 1 })

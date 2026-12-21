@@ -233,7 +233,14 @@ export function makeWords({ paths, texts, name, holds = () => true }) {
         const at = around ? [dir, around] : [dir]
         const f = at.flatMap((d) => ['README.md', 'readme.md', 'README.rst', 'README.mdx', 'README.txt', 'README'].map((r) => joinPath(d, r))).find((p) => dir && texts.has(p))
         const said = f ? readmeWords(texts.get(f), { strict: true }) : null
-        return said ? { ...said, file: f } : null
+        if (!said) return null
+        // a page titled for one matter of the part ("Managed human command checkpoints" in app-server) is not about the part
+        const title = texts.get(f).slice(0, 20000).split('\n', said.line - 1).map((l) => l.slice(0, 300).match(/^#\s+(\S.*)$/)?.[1]).find(Boolean)
+        // (the repository's own name is on every page of it, and tells no part from another)
+        const all = tokens([label, own?.name || '', base(around || dir)].join(' '))
+        const called = all.some((w) => !tokens(name).includes(w)) ? all.filter((w) => !tokens(name).includes(w)) : all
+        const about = (s) => { const glued = tokens(s).join(''); return called.some((w) => tokens(s).some((x) => stem(x) === stem(w)) || (w.length > 2 && glued.includes(w))) }
+        return title && !about(title) && !about(said.text) ? null : { ...said, file: f }
       },
       () => {
         // the module that goes by the folder's name beside it (runtime.rs for runtime)
