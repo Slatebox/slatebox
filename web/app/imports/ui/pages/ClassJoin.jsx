@@ -9,6 +9,7 @@
 import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
+import { signOutHere } from '../../api/client/signOut'
 import { useNavigate } from '../router'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
@@ -23,7 +24,7 @@ const reasonOf = (error, fallback) => error?.reason || error?.message || fallbac
 // Whoever was signed in on this device first goes; then the student signs in.
 function signInAs(slateboxClass, done) {
   const go = () => Accounts.callLoginMethod({ methodArguments: [{ slateboxClass }], userCallback: done })
-  if (Meteor.userId()) Meteor.logout(go)
+  if (Meteor.userId()) signOutHere().then(go)
   else go()
 }
 

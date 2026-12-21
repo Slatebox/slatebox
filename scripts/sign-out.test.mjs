@@ -91,7 +91,7 @@ test('after a session ends: a member goes to sign in, a page load that failed to
   assert.deepEqual(afterLogout({ quiet: true, memberInPage: true, path: '/login-link/t' }), none, 'a page that logs out on purpose goes on by itself')
   assert.deepEqual(afterLogout({ staying: true, memberInPage: true, memberStored: true, path: '/verify-email/t' }), { mark: true, clear: true, go: null }, 'the page stays, and nothing of that account does')
   assert.match(app('imports/api/client/signOut.js'), /if \(error\) await Accounts\.makeClientLoggedOut\(\)/, 'signed out here even when the server did not answer')
-  for (const page of ['pages/ConfirmAddress.jsx', 'lti/lti.jsx']) assert.doesNotMatch(readFileSync(new URL(`../web/app/imports/ui/${page}`, import.meta.url), 'utf8'), /Meteor\.logout\(/, page)
+  for (const page of ['pages/ConfirmAddress.jsx', 'pages/ClassJoin.jsx', 'lti/lti.jsx']) assert.doesNotMatch(readFileSync(new URL(`../web/app/imports/ui/${page}`, import.meta.url), 'utf8'), /Meteor\.logout\(/, page)
   assert.deepEqual(afterLogout({ path: '/canvas/x' }), none, 'a guest whose session ended')
   assert.deepEqual(afterLogout({ memberInPage: true, path: '/canvas/x' }), { mark: true, clear: true, go: '/login' }, 'signed out in another tab, or the token was revoked')
   assert.deepEqual(afterLogout({ memberInPage: true, memberStored: true, path: '/login' }), { mark: true, clear: true, go: null }, 'already on the sign-in page')
