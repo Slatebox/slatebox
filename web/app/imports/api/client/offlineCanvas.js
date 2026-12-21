@@ -302,10 +302,15 @@ export function keepWhileOffline(key, getSlate) {
     await keep(true)
     if (!owes && place.owes) place.connected?.()
   }
-  // the page may not come back (a phone ends a tab without a word): what is not on the server yet is kept here as it goes
-  const onHide = () => { if (place.access && Meteor.status().connected) keepUnanswered(); else keep() }
-  // (a save the server answers in time costs nothing here)
   const isLate = () => unansweredFor(getSlate()) >= ANSWER_LATE_MS
+  // the page may not come back (a phone ends a tab without a word): what is not on the server yet is kept here as it goes
+  // (not a note and a card halfway through trading places, which the server may still refuse: saveSlateLite.js leaveSaveOf)
+  const onHide = () => {
+    const slate = getSlate()
+    const held = !isLate() && navigator.onLine !== false && (slate?.v2 ?? slate)?.hasHeldChanges?.()
+    if (place.access && Meteor.status().connected && !held) keepUnanswered(); else keep()
+  }
+  // (a save the server answers in time costs nothing here)
   const late = setInterval(() => { if (Meteor.status().connected && (navigator.onLine === false || isLate())) keepUnanswered() }, KEEP_EVERY_MS)
   const watch = Tracker.autorun(() => {
     const { connected } = Meteor.status()

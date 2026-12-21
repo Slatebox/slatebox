@@ -167,6 +167,19 @@ test('hidden with a save unanswered, or closed inside the app on a dead connecti
   assert.equal(await q.kept(), 'and more')
 })
 
+test('hidden halfway through a trade of a note and a card: not kept while the server may refuse it, kept once its answer is late', async () => {
+  answer = () => new Promise(() => {})
+  const p = await page()
+  p.slate.hasHeldChanges = () => true
+  p.type('half a trade')
+  await hide()
+  assert.equal(await p.kept(), null)
+  p.save()
+  await pass(6100)
+  assert.equal(await p.kept(), 'half a trade')
+  p.close()
+})
+
 test('while the server answers, nothing extra is written on the device', async () => {
   answer = () => new Promise((resolve) => { setTimeout(resolve, 200, true) })
   const p = await page()
