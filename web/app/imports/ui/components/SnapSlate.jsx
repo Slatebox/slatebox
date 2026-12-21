@@ -7,6 +7,7 @@ import { Slatebox } from 'slateboxjs'
 import CONSTANTS from '../../api/common/constants'
 import { Collaboration } from '../../api/common/models'
 import promisify from '../../api/client/promisify'
+import { staysLive } from '../../api/client/liveReconnect'
 import { drawSlateBoards } from './workshop/boardRender'
 import { cardsPredateLook } from '../../api/common/workshop-look.mjs'
 import useCanvasTheme from '../common/useCanvasTheme'
@@ -98,8 +99,10 @@ export default function SnapSlate({
             websocketUrl: collaboratorDetails.wsUrl,
             websocketParams: collaboratorDetails.wsParams,
             websocketRole: collaboratorDetails.relayRole ?? null,
-            refreshWebsocketParams: async () =>
-              (await Meteor.callAsync(CONSTANTS.methods.collaborators.refresh, room))?.wsParams ?? null,
+            refreshWebsocketParams: async () => {
+              staysLive((snap?.v2 ?? snap)?.collab)
+              return (await Meteor.callAsync(CONSTANTS.methods.collaborators.refresh, room))?.wsParams ?? null
+            },
             color: collaboratorDetails.color,
             userName: collaboratorDetails.userName,
             personKey: collaboratorDetails.personKey,

@@ -36,6 +36,7 @@ import {
   unsavedDrawn, unsavedFailed, unsavedNotice, waitsHere,
 } from '../../api/client/offlineCanvas'
 import { setWaitingCheck } from '../../api/client/connectionWatch'
+import { staysLive } from '../../api/client/liveReconnect'
 import { watchCanvasKeys } from '../../api/client/canvasKeys'
 import CONSTANTS from '../../api/common/constants'
 import utils from '../../api/common/utils'
@@ -1056,6 +1057,7 @@ export default function Canvas() {
           // A new room token for this slate, the access check run again: the engine asks before
           // its token runs out and when the relay refuses it. Resolves { token, exp } or null.
           refreshWebsocketParams: async () => {
+            staysLive(slate.current?.v2?.collab)
             const fresh = await Meteor.callAsync(CONSTANTS.methods.collaborators.refresh, withProjectKey({
               id: idx, shareId: slateBase.shareId, routeKey: id,
             }))
