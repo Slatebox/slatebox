@@ -14,7 +14,7 @@ import { ADMIN, DAY, feedWorld, rosterOf } from './fixtures/roster/school.mjs'
 const without = (...ids) => rosterOf({ users: (u) => !ids.includes(u.externalId), enrollments: (e) => !ids.includes(e.userId) })
 
 /** Min (a1) helps in Biology, and has beside it: a share made by hand, a name on a slate, and a project with a folder of their own. */
-async function world({ roles = { share: 'manager', name: 'EDIT' } } = {}) {
+async function world({ roles = { share: 'manager', name: 'EDIT' }, takenOver = false } = {}) {
   const w = await feedWorld({ collection: (name) => createMemoryCollection(name) })
   const { stores } = w
   stores.slateAccess = createMemoryCollection('slateAccess')
@@ -28,7 +28,7 @@ async function world({ roles = { share: 'manager', name: 'EDIT' } } = {}) {
   const { orgId, teacherUserId: teacher } = bio
   const min = (await stores.identities.findOne({ externalId: 'a1' })).userId
   Object.assign(w.io, {
-    leftTeam: (userId, team, { until }) => core.personLeftTeam(userId, team, { handOverTo: teacher, keepDrives: true, keepUntil: until }),
+    leftTeam: (userId, team, { until }) => core.personLeftTeam(userId, team, { ...(takenOver && { handOverTo: teacher }), keepDrives: true, keepUntil: until }),
     endNamedAccess: (userId, team, { until }) => named.membershipEnded(userId, team, ENDED.roster, { until }),
     membershipStarting: named.membershipStarting,
     forgetLeft: named.forgetLeft,
@@ -61,14 +61,15 @@ async function world({ roles = { share: 'manager', name: 'EDIT' } } = {}) {
   return Object.assign(w, { core, named, orgId, teacher, min, holds, waits, bio })
 }
 const ALL = { team: true, share: 'manager', name: 'EDIT', owns: 2, on: null, place: true, teacher: 'viewer' }
-const NOTHING = { team: false, share: null, name: null, owns: 0, on: null, place: false, teacher: null }
+// the project they made, and what it is shared with, stays as it is all along
+const NOTHING = { team: false, share: null, name: null, owns: 2, on: null, place: false, teacher: 'viewer' }
 const LATE = { ...NOTHING, team: true, place: true }
 
 test('off the roster everything is off at once; on it again within 30 days everything is back, once', async () => {
   const w = await world()
   assert.deepEqual(await w.holds(), ALL)
   await w.sync(without('a1'))
-  assert.deepEqual([await w.holds(), await w.waits()], [NOTHING, 3])
+  assert.deepEqual([await w.holds(), await w.waits()], [NOTHING, 2])
   await w.sync(without('a1'), { after: 28 * DAY })
   await w.sync(rosterOf(), { after: DAY / 2 })
   assert.deepEqual([await w.holds(), await w.waits()], [ALL, 0])
@@ -120,14 +121,14 @@ test('someone who waits for a confirmation keeps everything; then it is ended fo
   assert.equal((await w.sync(gone)).error, 'roster_stopped')
   assert.deepEqual([await w.holds(), await w.waits()], [ALL, 0])
   await w.service.confirmRemoval(ADMIN, w.connectionId, (await w.connection()).stopped.key)
-  assert.deepEqual([await w.holds(), await w.waits()], [NOTHING, 3])
+  assert.deepEqual([await w.holds(), await w.waits()], [NOTHING, 2])
   await w.sync(rosterOf())
   assert.deepEqual(await w.holds(), ALL)
 })
 
 test('any decision about them by hand ends what waits, for good', async () => {
   const cases = {
-    'they leave, or a person removes them': async (w) => { await w.core.personLeftTeam(w.min, w.orgId, { handOverTo: w.teacher }); await w.named.membershipEnded(w.min, w.orgId, ENDED.left) },
+    'they leave, or a person removes them': async (w) => { await w.core.personLeftTeam(w.min, w.orgId, { keepDrives: true }); await w.named.membershipEnded(w.min, w.orgId, ENDED.left) },
     'their membership ends by hand': (w) => w.named.membershipEnded(w.min, w.orgId, ENDED.removed),
     'a company directory turns them off, or on': (w) => w.named.forgetLeft(w.min, w.orgId),
     'an invitation takes them in': async (w) => {
@@ -150,7 +151,7 @@ test('any decision about them by hand ends what waits, for good', async () => {
   const w = await world()
   await w.sync(without('a1'))
   await w.named.membershipEnded(w.min, 'another-team', ENDED.left)
-  assert.equal(await w.waits(), 3)
+  assert.equal(await w.waits(), 2)
 })
 
 test('what someone changes on a project or a slate meanwhile is what counts', async () => {
@@ -161,29 +162,55 @@ test('what someone changes on a project or a slate meanwhile is what counts', as
   await less.core.share({ ...owner, userId: less.teacher }, 'shared', { userId: less.min, role: 'viewer' })
   await less.sync(rosterOf())
   assert.equal((await less.holds()).share, 'viewer')
-  for (const project of ['shared', 'theirs']) {
-    const none = await off()
-    for (const role of ['viewer', 'none']) await none.core.share({ ...owner, userId: none.teacher }, project, { userId: none.min, role })
-    await none.sync(rosterOf())
-    const { share, on, owns } = await none.holds()
-    assert.deepEqual(project === 'shared' ? share : [on, owns], project === 'shared' ? null : [null, 0])
-  }
-  // the project has another owner by then: they edit it. In another team, or deleted: nothing
-  const other = await off()
-  await other.stores.projects.updateMany({ rootId: 'theirs' }, { $set: { ownerId: 'someone-new' } })
-  await other.sync(rosterOf())
-  assert.deepEqual([(await other.holds()).owns, (await other.holds()).on], [0, 'editor'])
+  const none = await off()
+  for (const role of ['viewer', 'none']) await none.core.share({ ...owner, userId: none.teacher }, 'shared', { userId: none.min, role })
+  await none.sync(rosterOf())
+  assert.equal((await none.holds()).share, null)
+  // in another team, or deleted: nothing
   const moved = await off()
   await moved.stores.projects.updateMany({}, { $set: { orgId: 'another-team' } })
   await moved.stores.slates.updateMany({}, { $set: { orgId: 'another-team' } })
   await moved.sync(rosterOf())
-  assert.deepEqual([(await moved.holds()).share, (await moved.holds()).name, (await moved.holds()).owns, (await moved.holds()).on], [null, null, 0, null])
+  assert.deepEqual([(await moved.holds()).share, (await moved.holds()).name], [null, null])
   // last term's class is not changed by anyone: their role waits there
   const past = await off()
   await past.stores.projects.updateOne({ _id: 'shared' }, { $set: { lastTerm: true } })
   await past.sync(rosterOf())
   const row = await past.stores.projectAccess.findOne({ projectId: 'shared', userId: past.min })
   assert.deepEqual([row.role, row.roleBefore], ['commenter', 'manager'])
+})
+
+test('a project someone made is never the teacher\'s: off the roster, taken off a list, for good or back again', async () => {
+  const w = await world()
+  const theirs = () => w.stores.projects.find({ rootId: 'theirs' }).toArray()
+  const same = async (when) => {
+    for (const row of await theirs()) assert.deepEqual([row.ownerId, row.formerOwnerId, row.leftShares], [w.min, undefined, undefined], when)
+    await assert.rejects(w.core.remove({ kind: 'person', userId: w.teacher }, 'theirs'), { code: 'forbidden' }, when)
+  }
+  await w.sync(without('a1'))
+  await same('left')
+  w.tick(31 * DAY)
+  await w.service.sweep()
+  await same('for good')
+  await w.sync(rosterOf())
+  await same('back')
+})
+
+test('the project core gives a project back that went to the team\'s owner', async () => {
+  const off = async () => { const w = await world({ takenOver: true }); await w.sync(without('a1')); return w }
+  const w = await off()
+  assert.deepEqual([(await w.holds()).owns, (await w.holds()).teacher, await w.waits()], [0, null, 3])
+  await w.sync(rosterOf())
+  assert.deepEqual([await w.holds(), await w.waits()], [ALL, 0])
+  const none = await off()
+  for (const role of ['viewer', 'none']) await none.core.share({ kind: 'person', userId: none.teacher }, 'theirs', { userId: none.min, role })
+  await none.sync(rosterOf())
+  assert.deepEqual([(await none.holds()).on, (await none.holds()).owns], [null, 0])
+  // the project has another owner by then: they edit it
+  const other = await off()
+  await other.stores.projects.updateMany({ rootId: 'theirs' }, { $set: { ownerId: 'someone-new' } })
+  await other.sync(rosterOf())
+  assert.deepEqual([(await other.holds()).owns, (await other.holds()).on], [0, 'editor'])
 })
 
 /** Each write to these stores counted, and the nth one refused. */

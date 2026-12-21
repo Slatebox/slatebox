@@ -145,7 +145,7 @@ test('every way out of a team hands the trash over: leaving, removal by an admin
   const scim = read('server/scim/meteor.js')
   assert.match(scim.slice(scim.indexOf('async moveSlates('), scim.indexOf('const gate = ')), /handOverTrash\(orgId, from, to\)/)
   const roster = read('server/roster/meteor.js')
-  assert.match(roster.slice(roster.indexOf('async leftTeam(')), /projectsCore\.personLeftTeam\(userId, orgId, \{ handOverTo: .*keepDrives: true, keepUntil: until \}\)/)
+  assert.match(roster.slice(roster.indexOf('async leftTeam(')), /projectsCore\.personLeftTeam\(userId, orgId, \{ keepDrives: true, keepUntil: until \}\)/, 'a roster never gives their projects away')
 })
 
 // ---------- comments ----------

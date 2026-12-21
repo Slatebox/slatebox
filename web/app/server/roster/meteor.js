@@ -27,7 +27,6 @@ import { refusalDetails } from '../metering/refusal-pay.mjs'
 import { problem } from '../actions/errors.mjs'
 import { projectsCore } from '../projects/meteor'
 import { expireLeft, extendLeft } from '../projects/left-shares.mjs'
-import { ownerSelector } from '../teams/memberships.mjs'
 import { generateSlateShareId } from '../methods/slates'
 import { slateSaveCore } from '../slate-save'
 import { copyDocument } from '../actions/slate-copy.mjs'
@@ -194,11 +193,10 @@ export const rosters = createRosterService({
       await namedAccess.expireLeft()
     },
     keepPublished: keepPublishedDecks,
-    // as leaving does (teams/store.js): the team's drives they own go to its owner, their grants on its drives end
+    // their grants on the team's drives end. The drives they made stay theirs: a student who changes class or teacher, or
+    // whom a teacher takes off a list, never loses their own work to the team's owner
     async leftTeam(userId, orgId, { until = null } = {}) {
-      const owner = await Meteor.users.rawCollection().findOne(ownerSelector(orgId), { projection: { _id: 1 } })
-      const { kept } = await projectsCore.personLeftTeam(userId, orgId, { handOverTo: owner && owner._id !== userId ? owner._id : null, keepDrives: true, keepUntil: until })
-      if (kept) console.info(`[roster] a team with no owner: ${kept} projects of someone who left it stay as they are`) // eslint-disable-line no-console
+      await projectsCore.personLeftTeam(userId, orgId, { keepDrives: true, keepUntil: until })
     },
     endSessions: (userId) => Meteor.users.updateAsync({ _id: userId }, { $set: { 'services.resume.loginTokens': [] } }),
     createAccount,
