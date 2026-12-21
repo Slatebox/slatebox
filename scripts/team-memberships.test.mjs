@@ -182,6 +182,7 @@ function world({ multi = true, switchRefusal = null } = {}) {
       switchRefusal: async (user, orgId, context) => (switchRefusal ? switchRefusal(user, orgId, context) : null),
       audit: async (entry) => { log.audit.push(entry) },
       membersChanged: async (orgId) => { log.seats.push(orgId) },
+      membershipStarting: async (userId, orgId) => { log.starting = [...(log.starting || []), [userId, orgId]] },
       handOverSlates: async (orgId, from) => { log.handed.push([orgId, from]); return 2 },
       newId: () => `inv-${++n}`,
       now: () => NOW,
@@ -202,6 +203,7 @@ test('an existing account is invited, not taken: it joins only when it accepts, 
   assert.deepEqual(mine.teams, [{ orgId: 'A', name: 'Alpha', owner: true, current: true }])
   assert.deepEqual(mine.invitations.map((row) => [row._id, row.teamName, row.invitedBy]), [['inv-1', 'Beta', 'Bea']])
   assert.deepEqual(await core.accept('ann', 'inv-1'), { orgId: 'B', current: false })
+  assert.deepEqual(log.starting, [['ann', 'B']], 'what they were named on there before ends first')
   const after = await users.findOne({ _id: 'ann' })
   assert.equal(after.orgId, 'A', 'the current team stays')
   assert.equal(after.isOrgOwner, true)

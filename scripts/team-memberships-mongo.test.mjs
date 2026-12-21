@@ -142,7 +142,7 @@ test('the teams core and the migration on a real server', { skip }, async (t) =>
   let n = 0
   const core = createTeamsCore({
     stores: { users, organizations, invitations: db.collection('teamInvitations'), apiTokens, permissions: db.collection('permissions') },
-    io: { multi: () => true, switchRefusal: async () => null, audit: async () => {}, membersChanged: async () => {}, handOverSlates: async () => 0, newId: () => `inv-${++n}` },
+    io: { multi: () => true, switchRefusal: async () => null, audit: async () => {}, membersChanged: async () => {}, membershipStarting: async () => 0, handOverSlates: async () => 0, newId: () => `inv-${++n}` },
   })
   const { invitationId } = await core.invite({ orgId: 'B', user: await users.findOne({ _id: 'legacy-a' }), invitedBy: 'only-b' })
   assert.deepEqual(await core.accept('legacy-a', invitationId), { orgId: 'B', current: false })

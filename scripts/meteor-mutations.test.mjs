@@ -153,7 +153,7 @@ const MUTATIONS = [
   ['named-access', "server/sharing/named-access.mjs", "const byId = new Map([...trashed, ...here]", "const byId = new Map([...here]"],
   ['named-access', "server/sharing/named-access.mjs", "    await askAgain(rows)\n    return rows.length\n  }\n\n  return", "    return rows.length\n  }\n\n  return"],
   ['named-access', "server/teams/store.js", "  await namedAccess.membershipEnded(fromUserId, orgId, ENDED.left)\n", ""],
-  ['named-access', "server/teams/teams-core.mjs", "if (!joined) await io.membershipStarting?.(userId, row.orgId)", ""],
+  ['named-access', "server/teams/teams-core.mjs", "if (!joined) await io.membershipStarting(userId, row.orgId)", ""],
   ['named-access', "server/methods/team-member-slates.js", "await namedAccess.membershipEnded(memberId, orgId, ENDED.removed)", ""],
   ['named-access', "server/methods/account-rows.js", "await namedAccess.accountGone(userId)", ""],
   ['named-access', "server/scim/service.mjs", "await store.endNamedAccess(orgId, user._id)", ""],

@@ -35,6 +35,7 @@ const { relaySeats } = await import('../web/app/server/common/relay-seats-meteor
 const { canReadSlate, canEditSlate, canCommentSlate } = await import('../web/app/server/common/slate-access.js')
 const { namedAccess } = await import('../web/app/server/sharing/named-access-meteor.js')
 const { namedAsEditor, resolveSlateRole } = await import('../web/app/server/methods/slate-role.mjs')
+const { membershipsOf } = await import('../web/app/server/teams/memberships.mjs')
 const { deps } = await import('../web/app/server/actions/mount.js')
 const { default: tokens } = await import('../web/app/server/api-token-auth.mjs')
 relaySeats.stop()
@@ -199,6 +200,48 @@ test('joining again by an approved request, or by the team\'s default sign-in, b
   assert.equal((await account()).orgId, 'A')
   assert.equal(await reads(), false)
   assert.deepEqual(await stands(), [])
+})
+
+test('a join that stops after the old names ended: still out, and trying again brings nothing back', async () => {
+  await leftBefore()
+  await invited()
+  const write = db.users.updateOne
+  db.users.updateOne = async () => { throw new Error('the server stopped') }
+  try { await assert.rejects(teamsCore.accept('person', 'inv'), /the server stopped/) } finally { db.users.updateOne = write }
+  assert.deepEqual([await stands(), await reads()], [[], false])
+  assert.equal((await db.teamInvitations.findOne({ _id: 'inv' })).status, 'pending')
+  await teamsCore.accept('person', 'inv')
+  assert.deepEqual([await stands(), await reads()], [[], false])
+  await name('person')
+  assert.equal(await reads(), true)
+})
+
+test('a join whose old names could not be ended does not happen', async () => {
+  await leftBefore()
+  await invited()
+  const write = db.slateAccess.bulkWrite
+  db.slateAccess.bulkWrite = async () => { throw new Error('no database') }
+  try { await assert.rejects(teamsCore.accept('person', 'inv'), /no database/) } finally { db.slateAccess.bulkWrite = write }
+  assert.equal((await account()).teams.some((one) => one.orgId === 'A'), false)
+  assert.equal(await reads(), false)
+})
+
+test('two joins at once: in the team once, with nothing from before; a name given after stays', async () => {
+  const { joinRequests } = await import('../web/app/server/join-requests/meteor.js')
+  for (const second of [() => teamsCore.accept('person', 'inv'), () => joinRequests.decide('owner', 'req', 'approve')]) {
+    await db.users.updateOne({ _id: 'person' }, { $set: { orgId: null, teams: [] } })
+    await db.slateAccess.updateMany({ userId: 'person' }, { $set: { slateAccessPermissionId: 'EDIT' }, $unset: { endedAt: '', endedWhy: '', endedRole: '' } })
+    await db.teamInvitations.deleteMany({})
+    await invited()
+    await db.teamJoinRequests.deleteMany({})
+    await db.teamJoinRequests.insertOne({ _id: 'req', orgId: 'A', userId: 'person', status: 'pending', name: 'Pat' })
+    const done = await Promise.allSettled([teamsCore.accept('person', 'inv'), second()])
+    assert.ok(done.some((one) => one.status === 'fulfilled'))
+    assert.equal(membershipsOf(await account()).filter((one) => one.orgId === 'A' && !one.disabled).length, 1)
+    assert.deepEqual([await stands(), await reads()], [[], false])
+    await name('person')
+    assert.equal(await reads(), true)
+  }
 })
 
 test('nobody is named before they join, so a first join ends nothing they were given', async () => {
