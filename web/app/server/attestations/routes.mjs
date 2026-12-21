@@ -18,7 +18,7 @@
 import { randomBytes } from 'node:crypto'
 import { principalFromVisitor } from '../actions/principal.mjs'
 import { noteRefusal } from '../limit-refusals.mjs'
-import { notFoundPage, verifyHeaders, verifyPage } from './verify-page.mjs'
+import { expiredDownloadPage, notFoundPage, verifyHeaders, verifyPage } from './verify-page.mjs'
 import { badgeSvg } from '../learn/certificate-render.mjs'
 import { bakePng, bakeSvg } from '../credentials/bake.mjs'
 import { createShareCards, liveBadgeSvg } from '../learn/badge-images.mjs'
@@ -221,6 +221,11 @@ export function mountAttestationRoutes(app, deps) {
     } catch (error) {
       const status = [403, 404, 409, 410].includes(error?.status) ? error.status : 500
       if (status === 500) log('[attestations] download failed', error?.message)
+      // a browser gets a page with the way back; a program, the words
+      if (status === 403 && /\btext\/html\b/.test(String(req.headers?.accept || ''))) {
+        res.set(verifyHeaders(nonceOf()))
+        return res.status(403).send(expiredDownloadPage(req.params.id))
+      }
       return res.status(status).type('text/plain').send(status === 500 ? 'The file could not be made. Try again shortly.' : error.message)
     }
   })

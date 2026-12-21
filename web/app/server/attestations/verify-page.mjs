@@ -137,6 +137,11 @@ export function notFoundPage({ appName = 'Slatebox' } = {}) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Not found · ${esc(appName)}</title><style>${STYLE}</style></head><body><main><h1>No certificate or signed-off version here</h1><p class="lead">Check that the whole address was copied. Nothing at this address can be verified: no course certificate and no signed-off slate version has it. The record of a signed-off version is kept for at least 24 months after it was made.</p></main></body></html>`
 }
 
+/** A download address past its hour, opened in a browser: the way back to the version. It names nothing about the slate. */
+export function expiredDownloadPage(id, { appName = 'Slatebox' } = {}) {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Download expired · ${esc(appName)}</title><style>${STYLE}</style></head><body><main><h1>This download address has expired</h1><p class="lead">A download address works for an hour. Open the version again to get a new one.</p><p><a href="/verify/${esc(encodeURIComponent(id))}">Open the version</a></p></main></body></html>`
+}
+
 // A course certificate (Slatebox Learn): the badge, who earned it, the course and the version they took, the score,
 // when it was issued and when it lapses, whether the course's chain of certificates checks out, and what to do with it
 // (download the badge, copy the address, add it to LinkedIn, share it). The page's one script copies: the address, each

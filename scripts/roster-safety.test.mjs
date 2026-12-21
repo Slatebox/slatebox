@@ -406,3 +406,47 @@ test('a student the school deletes, and a disconnected roster, go as they always
   await w.sweeps(31, DAY)
   assert.deepEqual([w.deleted.accounts.length, w.deleted.projects.length], [4, 2])
 })
+
+// ---------- who a complete-looking list may leave out by mistake ----------
+
+test('a teacher with no class yet: one is an ordinary change and nothing of theirs is deleted; many at once wait', async () => {
+  // Ada's class has another teacher for now, and she is on the roster with no class
+  const w = await feedWorld()
+  const unassigned = () => {
+    const roster = rosterOf({ enrollments: (e) => e.userId !== 't2' })
+    roster.enrollments.push({ externalId: 'e60', classId: 'k-sci7-1', userId: 't1', role: 'teacher', primary: true, status: 'active' })
+    return roster
+  }
+  const ada = await accountOf(w, 't2')
+  for (let day = 0; day < 3; day += 1) assert.equal((await w.sync(unassigned(), { after: DAY })).ok, true)
+  assert.deepEqual(await away(w, ['t1', 'a1', 'u1', 'u2', 'u3', 'u4']), [])
+  await w.sweeps(33, DAY)
+  assert.ok(await w.stores.users.findOne({ _id: ada }), 'her account stays')
+  assert.deepEqual(w.deleted, { accounts: [], projects: [] })
+  // every teacher of a school of eleven classes without one: its classes would go
+  const v = await feedWorld({ first: big(40, 4) })
+  const none = big(40, 4)
+  assert.equal((await v.sync({ ...none, enrollments: none.enrollments.filter((e) => !/^bte/.test(e.externalId)) })).error, 'roster_stopped')
+})
+
+test('a school admin needs no class, and goes on overseeing the roster through a list that is short', async () => {
+  const w = await feedWorld()
+  await w.stores.identities.updateOne({ externalId: 'adm' }, { $set: { userId: 'the-admin' } })
+  await w.sync(rosterOf())
+  assert.deepEqual((await w.connection()).adminUserIds, ['the-admin'])
+  await w.sync(rosterOf({ users: (u) => u.role !== 'admin' }, { skipped: 1 }))
+  await w.sync(rosterOf({ users: () => false }))
+  assert.deepEqual((await w.connection()).adminUserIds, ['the-admin'])
+})
+
+test('the weeks between two terms, every class empty: nobody is out, nothing is deleted, and the next term goes on', async () => {
+  const w = await feedWorld({ first: big(40, 4) })
+  const empty = () => { const roster = big(40, 4); return { ...roster, enrollments: roster.enrollments.filter((e) => e.role !== 'student') } }
+  for (let day = 0; day < 40; day += 1) {
+    await w.sync(empty(), { after: DAY })
+    await w.service.sweep()
+  }
+  assert.deepEqual([await w.stores.identities.countDocuments({ archivedAt: { $exists: true } }), w.deleted.accounts], [0, []])
+  assert.equal((await w.sync(big(40, 4))).ok, true)
+  assert.equal((await w.connection()).stopped, undefined)
+})

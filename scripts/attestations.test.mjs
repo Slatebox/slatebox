@@ -958,3 +958,27 @@ test('/verify/<id> with no record says so for a course certificate too (one rout
   assert.match(page, /no course certificate and no signed-off slate version has it/)
   assert.match(page, /name="robots" content="noindex"/)
 })
+
+test('an old download address opened in a browser gives a page with a link back to the version, and says nothing about the slate', async () => {
+  const w = makeWorld()
+  const { attestation } = await w.core.attest(person('ben'), { shareId: 'plan', note: 'One.' })
+  const url = new URL(attestation.downloads['slate.json'])
+  const routes = new Map()
+  mountAttestationRoutes({ get: (path, fn) => routes.set(path, fn) }, { attestations: w.core, addressOf: () => '1.2.3.4', budget: createBudget(), nonce: () => 'n0nce' })
+  const ask = async (id, accept) => {
+    const res = { headers: {}, setHeader(k, v) { this.headers[k] = v }, set(h) { Object.assign(this.headers, h) }, status(n) { this.code = n; return this }, type(t) { this.headers['Content-Type'] = t; return this }, send(body) { this.body = String(body); return this } }
+    await routes.get('/attestations/:id/:file')({ params: { id, file: 'slate.json' }, query: { expires: '1', sig: url.searchParams.get('sig') }, headers: { accept } }, res)
+    return res
+  }
+  const page = await ask(attestation.attestationId, 'text/html,*/*')
+  assert.equal(page.code, 403)
+  assert.match(page.headers['Content-Type'], /text\/html/)
+  assert.match(page.headers['Content-Security-Policy'], /default-src 'none'/)
+  assert.ok(page.body.includes(`href="/verify/${attestation.attestationId}"`))
+  // the same page whether or not there is such a version
+  const other = await ask('A'.repeat(20), 'text/html')
+  assert.equal(other.body.replaceAll('A'.repeat(20), attestation.attestationId), page.body)
+  assert.doesNotMatch((await ask('"><script>x</script>', 'text/html')).body, /<script>/)
+  const text = await ask(attestation.attestationId, '*/*')
+  assert.deepEqual([text.code, text.headers['Content-Type'], text.body], [403, 'text/plain', 'This download address has expired. Open the version again for a new one.'])
+})
