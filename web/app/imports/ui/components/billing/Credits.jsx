@@ -88,7 +88,7 @@ function CreditsPanel() {
               Calls you start: {callsLeftText({ voice: summary.voiceHoursLeft, video: summary.videoHoursLeft })}.
             </Typography>
           </Box>
-          <FinePrint>Joining someone else’s call uses nothing of yours. {summary.pro ? 'Pro credits' : 'Free amounts'} start again on {summary.resetsOn} and don’t carry over.</FinePrint>
+          <FinePrint>{summary.partMonth ? 'This month’s amounts are for the days you have Slatebox Pro this month. ' : ''}Joining someone else’s call uses nothing of yours. {summary.pro ? 'Pro credits' : 'Free amounts'} start again on {summary.resetsOn} and don’t carry over.</FinePrint>
           {summary.stageNote && <FinePrint>{summary.stageNote}</FinePrint>}
         </>)}
       </AccountSection>

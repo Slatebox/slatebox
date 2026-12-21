@@ -728,6 +728,7 @@ export function allowanceSummary({ person, usage = {}, wallets = {}, global = {}
   const included = person?.included !== false
   // what Pro includes in a whole month, for the words; this month's allowances may be a share of it
   const wholeMonth = settings.free
+  const partMonth = included && typeof person?.creditShare === 'number' && person.creditShare < 1
   settings = creditsForShare(settings, included ? person?.creditShare : null)
   const { level } = pro ? { level: 0 } : budgetLevel({ ...global, budget: settings.budget })
   const perDay = aiActionsPerDay(settings, level)
@@ -754,6 +755,8 @@ export function allowanceSummary({ person, usage = {}, wallets = {}, global = {}
     stageNote,
     included,
     pro,
+    // the month Pro starts or ends in: what is left is counted from its share of the month
+    ...(partMonth && { partMonth: true }),
     needsPro: proNeeded(settings, now) && !pro,
     // a Business team's shared pool (pool.mjs): the month's amounts above are the team's
     ...(person?.pool && { teamPool: { members: person.pool.members } }),

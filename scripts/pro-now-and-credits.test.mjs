@@ -236,6 +236,10 @@ test('monthly Pro bought on the 30th gets two days of that month\'s credits, not
   const summary = allowanceSummary({ person, usage: {}, wallets: {}, global: {}, settings, now: T(11, 30, 12) })
   assert.equal(summary.voiceHoursLeft, Math.floor(voiceShare / 4 / 60 * 2) / 2)
   assert.match(summary.credits.sentence, /about 180 AI drafts/)
+  // … and Credits says why it is less than a month's: only then
+  assert.equal(summary.partMonth, true)
+  assert.ok(!('partMonth' in allowanceSummary({ person: { ...person, creditShare: 1 }, usage: {}, wallets: {}, global: {}, settings, now: T(11, 30, 12) })))
+  assert.match(readFileSync(new URL('../web/app/imports/ui/components/billing/Credits.jsx', import.meta.url), 'utf8'), /summary\.partMonth \? 'This month’s amounts are for the days you have Slatebox Pro this month\. '/)
 })
 
 test('a year of Pro brings at most twelve months of credits: the start month and, once it will not renew, the end month are shares', () => {
