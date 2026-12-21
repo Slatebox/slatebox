@@ -1,6 +1,6 @@
 // Made by scripts/draw-page.mjs (that script says what these are). Do not edit by hand: node scripts/draw-page.mjs --write
 export const DRAW_FILES = Object.freeze({
-  'page': '/draw-link/page.2deda9f8a3.js',
+  'page': '/draw-link/page.20cd2500fa.js',
   'layout': '/draw-link/layout.3d5bde106a.js',
   'code': '/draw-link/code.a8802747fb.js',
 })
@@ -11,7 +11,7 @@ export const DRAW_SOURCES = Object.freeze({
   'imports/api/client/draw-page/count.mjs': '7084c044b737',
   'imports/api/client/draw-page/layout.entry.mjs': 'c1ec605818ab',
   'imports/api/client/draw-page/page.entry.mjs': '0cbac50d6264',
-  'imports/api/client/draw-page/paint.mjs': '8e57cd2d5aad',
+  'imports/api/client/draw-page/paint.mjs': '1f16b9c56d20',
   'imports/api/client/draw-page/picture.mjs': '290087cd2264',
   'imports/api/client/draw-page/wrap-words.mjs': 'ff6afee70627',
   'imports/api/common/architecture-look.mjs': '7af4be250e58',

@@ -51,13 +51,25 @@ function arrow(doc, defs, arrows, { color, width }, end) {
   return arrows.get(key)
 }
 
-function picture(doc, defs, { src, width, height, cover }, k) {
-  const longer = Math.max(width, height)
-  const [w, h] = [width / longer, height / longer]
-  const aspect = cover ? 'xMidYMid slice' : 'xMidYMid meet'
+/**
+ * Where a note's picture lies in its pattern, as the engine lays it (slateboxjs core/Images.ts fit): the pattern's box has the
+ * note's proportions, its longer side 64, and the picture covers it or lies whole inside it, at its own proportions. Fitted to
+ * the shape's outline instead (a rectangle's is 100 x 60, stretched to the note) a square icon was cut and stretched.
+ */
+export function pictureBox({ width, height, cover }, note) {
+  const units = (w, h) => { const longer = Math.max(w, h); return [(w / longer) * 64, (h / longer) * 64] }
+  const box = units(note.width, note.height)
+  const [w, h] = units(width, height)
+  const scale = (cover ? Math.max : Math.min)(box[0] / w, box[1] / h)
+  return { box, x: (box[0] - w * scale) / 2, y: (box[1] - h * scale) / 2, width: w * scale, height: h * scale }
+}
+
+function picture(doc, defs, note, k) {
+  const { src, cover } = note.image
+  const { box, ...at } = pictureBox(note.image, note)
   const id = `sb-draw-picture-${k}`
-  const pattern = el(doc, 'pattern', { id, patternUnits: 'objectBoundingBox', viewBox: `0 0 ${w} ${h}`, preserveAspectRatio: aspect, width: '100%', height: '100%' }, defs)
-  el(doc, 'image', { href: src, width: w, height: h, preserveAspectRatio: aspect }, pattern)
+  const pattern = el(doc, 'pattern', { id, patternUnits: 'objectBoundingBox', viewBox: `0 0 ${box[0]} ${box[1]}`, preserveAspectRatio: 'none', width: '100%', height: '100%' }, defs)
+  el(doc, 'image', { href: src, ...at, preserveAspectRatio: cover ? 'xMidYMid slice' : 'xMidYMid meet' }, pattern)
   return `url(#${id})`
 }
 
@@ -119,7 +131,7 @@ function paintNote(doc, root, defs, note, k, context) {
   const group = el(doc, 'g', { 'data-node-id': note.id, transform: `translate(${note.x} ${note.y})` }, root)
   const filter = shadow(doc, defs, note.shadow)
   const look = {
-    fill: note.image ? picture(doc, defs, note.image, k) : note.fill, stroke: note.stroke, 'stroke-width': note.strokeWidth, 'stroke-opacity': note.strokeOpacity,
+    fill: note.image ? picture(doc, defs, note, k) : note.fill, stroke: note.stroke, 'stroke-width': note.strokeWidth, 'stroke-opacity': note.strokeOpacity,
     'stroke-dasharray': note.dash, opacity: note.opacity, 'data-node-background-path': 1,
   }
   if (note.d) {

@@ -14,6 +14,7 @@ import { BOOT_PATHS, DRAW_BUDGET, DRAW_PATH, SERVER_PAGES, budgetFor, overBudget
 import { readDrawLink } from '../web/app/imports/api/common/draw-link/read.mjs'
 import { slateOfDraw } from '../web/app/imports/api/common/draw-link/slate.mjs'
 import { LINE_OPTIONS, NOTE_OPTIONS, pictureOf } from '../web/app/imports/api/client/draw-page/picture.mjs'
+import { pictureBox } from '../web/app/imports/api/client/draw-page/paint.mjs'
 import { frame, zoomAt } from '../web/app/imports/api/client/draw-page/camera.mjs'
 import { DRAW_PAGE_ID, START, WAITS, dropFirstPage, firstPage, startApp, visitCounted } from '../web/app/imports/api/common/draw-hand-off.mjs'
 import { countOpen } from '../web/app/imports/api/client/draw-page/count.mjs'
@@ -215,6 +216,16 @@ test('the built layout holds a hostile link to the same limits, in the same word
   for (const src of ['https://evil.example/x.png', '//evil.example/x.png', 'javascript:alert(1)', '/sbimages/icons/../../x.svg', 'data:image/svg+xml,<svg/>']) {
     assert.ok(!pictureOf({ nodes: [{ options: { ...slate.nodes[0].options, image: src } }] }).notes[0].image, src)
   }
+})
+
+test('an icon keeps its proportions on its note, whole or covering it, as the engine lays a picture', () => {
+  // a square icon on a square note fills it; nothing is cut or stretched
+  for (const cover of [true, false]) assert.deepEqual(pictureBox({ width: 40, height: 40, cover }, { width: 40, height: 40 }), { box: [64, 64], x: 0, y: 0, width: 64, height: 64 })
+  // on a wide note: whole and centered, or covering it with the top and bottom outside
+  assert.deepEqual(pictureBox({ width: 10, height: 10, cover: false }, { width: 200, height: 100 }), { box: [64, 32], x: 16, y: 0, width: 32, height: 32 })
+  assert.deepEqual(pictureBox({ width: 10, height: 10, cover: true }, { width: 200, height: 100 }), { box: [64, 32], x: 0, y: -16, width: 64, height: 64 })
+  // the pattern's box is stretched onto the outline, which the outline's own stretch undoes
+  assert.match(read('imports/api/client/draw-page/paint.mjs'), /patternUnits: 'objectBoundingBox', viewBox: `0 0 \$\{box\[0\]\} \$\{box\[1\]\}`, preserveAspectRatio: 'none'/)
 })
 
 test('a shape\'s shadow is on a group inside its svg, as the engine wears it: on the svg itself Firefox cut every shape off, around it the shadow has another size', () => {
