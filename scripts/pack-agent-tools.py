@@ -24,6 +24,7 @@ PUBLIC_FILES = {
     "src/mcp.js": 0o644,
     "src/server.js": 0o644,
     "src/http-server.js": 0o644,
+    "src/describe-find.js": 0o644,
     "src/describe.js": 0o644,
     "src/typed-tools.js": 0o644,
     "src/apps.js": 0o644,

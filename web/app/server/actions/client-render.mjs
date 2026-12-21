@@ -9,6 +9,8 @@ import { MAKES, listedMakes } from '../../imports/api/common/start-goals.mjs'
 import { httpLayout, modeDescription } from './openapi.mjs'
 import { inlineRefs, resolveRef } from './schema.mjs'
 import { checkBinding } from './exec-binding.mjs'
+import { findMethods } from './describe-find.mjs'
+import { FIND_WORDS } from './find-words.mjs'
 import { describeInput, describeOutput, execOutput, execToolInput } from './exec-schemas.mjs'
 import { EXEC_LIMITS, publicLimits } from '../exec/limits.mjs'
 import {
@@ -455,6 +457,8 @@ export function buildClientManifest(registry) {
         // MCP tool and not a line of the exec description, so nobody else's tools change.
         ...((action.toolset === ADMIN_TOOLSET || TOOL_ONLY_TOOLSETS.includes(action.toolset)) && { toolset: action.toolset }),
         ...(action.heldTool && { heldTool: true }),
+        // The words people ask for it in: describe's search reads them; no listing or description does.
+        ...((action.words ?? FIND_WORDS[action.id]) && { words: action.words ?? FIND_WORDS[action.id] }),
         types: rendered.types,
         dts: rendered.dts,
       }
@@ -760,16 +764,15 @@ function describeDetail(manifest, chosen, extra = {}) {
   return out
 }
 
-const matchesWords = (method, words) => {
-  const hay = `${method.name} ${method.title} ${method.summary}`.toLowerCase()
-  return words.some((word) => hay.includes(word))
-}
+// Nothing found is said, with what to do next: an empty list alone reads as "Slatebox can't".
+const FOUND_NOTHING = 'No method has those words. Try other words, or describe({}) for every area and its methods.'
+const foundOr = (chosen) => (chosen.length ? {} : { next: FOUND_NOTHING })
 
 /**
  * describe, the same on every surface (the local package carries a copy, test/describe-parity.test.js).
  *   {}                  the index: areas, their method names and titles, rules, limits, recipes (DESCRIBE_INDEX_BUDGET)
  *   { area, q? }        an area's methods whole (with q, those of them the words find); area "instance" adds the instance
- *   { q } or { query }  the methods the words find (at most 12), whole
+ *   { q } or { query }  the methods the words find (at most 12, best first: describe-find.mjs), whole
  *   { methods }         the named methods, whole
  *   include ["instance"] adds the instance descriptor (the caller reads it only when wantsInstance says so)
  * A detailed answer stays within DESCRIBE_BUDGET: see describeDetail.
@@ -777,7 +780,7 @@ const matchesWords = (method, words) => {
 export function describeClient(manifest, input = {}, { instance } = {}) {
   const { methods: names, area } = input || {}
   const q = typeof input?.q === 'string' && input.q.trim() ? input.q : input?.query
-  const words = typeof q === 'string' ? q.toLowerCase().split(/\s+/).filter(Boolean) : []
+  const asked = typeof q === 'string' && q.trim().length > 0
   const withInstance = wantsInstance(input) && instance ? { instance } : {}
   let out
   if (Array.isArray(names) && names.length) {
@@ -786,11 +789,12 @@ export function describeClient(manifest, input = {}, { instance } = {}) {
   } else if (typeof area === 'string' && area.trim()) {
     const prefix = area.trim()
     const inArea = manifest.methods.filter((method) => method.name === prefix || method.name.startsWith(prefix + '.'))
-    const chosen = words.length ? inArea.filter((method) => matchesWords(method, words)) : inArea
-    const known = inArea.length ? {} : { next: `There is no area ${prefix.slice(0, 40)}. Areas: ${Object.keys(manifest.areas ?? {}).join(', ')}.` }
+    const chosen = asked ? findMethods(inArea, q) : inArea
+    const known = inArea.length ? foundOr(chosen) : { next: `There is no area ${prefix.slice(0, 40)}. Areas: ${Object.keys(manifest.areas ?? {}).join(', ')}.` }
     out = describeDetail(manifest, chosen, { ...known, ...withInstance })
-  } else if (words.length) {
-    out = describeDetail(manifest, manifest.methods.filter((method) => matchesWords(method, words)).slice(0, 12), withInstance)
+  } else if (asked) {
+    const chosen = findMethods(manifest.methods, q).slice(0, 12)
+    out = describeDetail(manifest, chosen, { ...foundOr(chosen), ...withInstance })
   } else {
     out = { ...describeIndex(manifest), ...withInstance }
   }

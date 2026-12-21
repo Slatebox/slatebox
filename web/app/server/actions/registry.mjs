@@ -190,7 +190,11 @@ export function defineAction(definition) {
     if (Object.keys(rest).length) fail(id, `tool takes name, title, description, ui, annotations and core, not ${Object.keys(rest).join(', ')}`)
   }
 
+  // heldTool: exec, describe, REST and the clients have the method; its typed tool answers by name and is not listed yet.
   if (definition.heldTool !== undefined && typeof definition.heldTool !== 'boolean') fail(id, 'heldTool is true or false')
+  // words: what people call this when they ask for it ("poster", "download as a PDF"), for describe({ q }) alone.
+  if (definition.words != null && (typeof definition.words !== 'string' || !definition.words.trim() || definition.words.length > 400))
+    fail(id, 'words is text of at most 400 characters')
 
   return Object.freeze({
     id,
@@ -198,6 +202,7 @@ export function defineAction(definition) {
     description,
     toolset,
     heldTool: definition.heldTool === true,
+    words: definition.words || null,
     kind,
     readOnly: kind === 'read' || Boolean(definition.readOnly),
     changesNoSlate: kind === 'read' || Boolean(definition.readOnly) || Boolean(definition.changesNoSlate),
