@@ -339,7 +339,15 @@ export function createRosterService({ stores, io }) {
 
   // ---------- applying a plan ----------
 
-  async function applyPeople(connection, plan, mapped, runAt) {
+  /** The schools and terms a read names; one that is not the whole roster adds to the ones there are. */
+  function named(before = [], after = [], whole) {
+    if (whole) return after
+    const there = new Map((before || []).map((one) => [one.externalId, one]))
+    for (const one of after) there.set(one.externalId, one)
+    return [...there.values()]
+  }
+
+  async function applyPeople(connection, plan, mapped, runAt, { whole = true } = {}) {
     const byExternal = new Map(mapped.people.map((p) => [p.externalId, p]))
     await inGroups(plan.people.create, async (person) => {
       await identities.insertOne({
@@ -374,7 +382,7 @@ export function createRosterService({ stores, io }) {
     for (const row of await identityRows(connection._id)) {
       if (row.role === 'admin' && row.userId && !row.archivedAt) adminIds.push(row.userId)
     }
-    await connections.updateOne({ _id: connection._id }, { $set: { adminUserIds: [...new Set(adminIds)], schools: mapped.schools, terms: mapped.terms } })
+    await connections.updateOne({ _id: connection._id }, { $set: { adminUserIds: [...new Set(adminIds)], schools: named(connection.schools, mapped.schools, whole), terms: named(connection.terms, mapped.terms, whole) } })
     const seen = [...byExternal.keys()]
     for (let i = 0; i < seen.length; i += 1000) await identities.updateMany({ connectionId: connection._id, externalId: { $in: seen.slice(i, i + 1000) } }, { $set: { lastSeenSyncAt: runAt } })
   }
@@ -832,12 +840,12 @@ export function createRosterService({ stores, io }) {
     const schoolBands = (await connections.findOne({ _id: connection._id }))?.schoolBands || {}
     const mapped = mapRoster(read, { districtId: connection.districtId, schoolBands, fullNames: connection.fullNames === true })
     if (connection.scope === 'teacher') ownClasses(mapped, connection)
-    // a read that skipped part of the source (a list the vendor answered 404 for) is partial: it adds and
-    // changes, but archives nobody and is not a full sync (one missing list would otherwise archive everyone in it)
+    // a read that did not get a whole list of the source (its end never came, or the vendor answered 404) is partial: it adds
+    // and changes, but removes nobody and is not a full sync. The next sync reads from the last one that was whole.
     const partial = Number(read.skipped) > 0
     const plan = reconcile({ mapped, identities: await identityRows(connection._id), classes: await classes.find({ connectionId: connection._id }).toArray(), ok: !partial })
     try {
-      await applyPeople(connection, plan, mapped, runAt)
+      await applyPeople(connection, plan, mapped, runAt, { whole: !partial && mapped.mode !== 'delta' })
       await applyClasses(connection, plan, runAt)
       for (const row of await unopened(connection)) await openClass(connection, row)
       await handOverClasses(connection)
@@ -853,7 +861,7 @@ export function createRosterService({ stores, io }) {
       restored: plan.people.restore.length + plan.classes.restore.length, blocked: plan.people.blocked.length, noTeacher: mapped.skipped.noTeacher, dropped: mapped.skipped.guardians,
     }
     await runs.updateOne({ _id: runId }, { $set: { ok: true, finishedAt: at(), counts, mode: partial ? 'partial' : mapped.mode } })
-    await connections.updateOne({ _id: connection._id }, { $set: { lastRunAt: runAt, lastOkAt: runAt, lastError: partial ? 'roster_partial' : null, ...(mapped.mode !== 'delta' && !partial && { lastFullSyncAt: runAt }), status: 'active' } })
+    await connections.updateOne({ _id: connection._id }, { $set: { lastRunAt: runAt, ...(!partial && { lastOkAt: runAt }), lastError: partial ? 'roster_partial' : null, ...(mapped.mode !== 'delta' && !partial && { lastFullSyncAt: runAt }), status: 'active' } })
     await record({ action: 'roster.synced', actor, target: { type: 'connection', id: connection._id, name: connection.name || SOURCE_LABELS[connection.source] }, details: { source: connection.source, mode: mapped.mode, count: plan.changes, outcome: 'ok' } })
     return { runId, ok: true, changes: plan.changes, counts }
   }

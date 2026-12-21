@@ -3,12 +3,15 @@
 //
 // Rules (every source):
 // - Every write is keyed by the external id. The same input twice plans nothing the second time.
-// - After a successful FULL sync, people and classes not seen are archived. A failed run, or a
-//   delta, archives only what the source marked deleted (tobedeleted).
+// - After a successful FULL sync, people and classes not seen are archived. A read that did not come
+//   whole, or a delta, archives only what the source marked deleted (tobedeleted): it takes nobody
+//   out of a class, clears nothing, and names another teacher only when it says who that is.
 // - An archived person seen again is restored (their work was kept), as Clever requires.
 // - A tombstoned person (a district admin deleted them) is never made again: blocked.
 // - A dropped enrollment removes the grant; the class keeps the student's copies in a hidden
 //   "Left the class" folder (service.mjs).
+
+import { classProjectName } from './model.mjs'
 
 const PERSON_FIELDS = ['role', 'first', 'last', 'email', 'grade', 'ageBand', 'schoolIds']
 const CLASS_FIELDS = ['title', 'name', 'period', 'term', 'course', 'schoolId', 'primaryTeacherId']
@@ -50,6 +53,11 @@ export function reconcile({ mapped, identities = [], classes = [], ok = true }) 
     }
     if (row.archivedAt) people.restore.push(person.externalId)
     const set = diff(row, person, PERSON_FIELDS)
+    if (!full) {
+      for (const field of Object.keys(set)) if (set[field] === null) delete set[field]
+      // a missing list says nothing of their schools
+      if (!ok) delete set.schoolIds
+    }
     if (Object.keys(set).length) people.update.push({ externalId: person.externalId, set })
   }
   const removedPeople = new Set(mapped.removed?.people || [])
@@ -71,6 +79,15 @@ export function reconcile({ mapped, identities = [], classes = [], ok = true }) 
       continue
     }
     if (row.archivedAt) out.restore.push(cls.externalId)
+    const holds = !full && next.primaryTeacherId !== row.primaryTeacherId && !next.primarySure
+    if (!full) {
+      // what the read does not say stays as it is; someone it lists where the teacher is missing teaches beside them
+      if (holds) next.coTeacherIds = [...next.coTeacherIds, next.primaryTeacherId].sort()
+      for (const field of ['period', 'term', 'course', 'schoolId']) next[field] = next[field] ?? row[field] ?? null
+      if (holds) next.primaryTeacherId = row.primaryTeacherId
+      next.coTeacherIds = next.coTeacherIds.filter((id) => id !== next.primaryTeacherId)
+      next.name = classProjectName({ title: next.title, period: next.period, term: next.term?.title })
+    }
     const set = diff(row, next, CLASS_FIELDS)
     // a delta names the class's enrollments that changed only: it adds, and removes what it marks deleted
     const studentsNow = full ? next.studentIds : [...new Set([...(row.studentIds || []), ...next.studentIds])]
@@ -114,7 +131,7 @@ export function reconcile({ mapped, identities = [], classes = [], ok = true }) 
   const leaving = new Set([...people.archive, ...people.blocked])
   if (leaving.size) {
     for (const row of classes) {
-      if (row.archivedAt || seenClasses.has(row.externalId)) continue
+      if (row.archivedAt || (full && seenClasses.has(row.externalId))) continue
       const gone = (row.studentIds || []).filter((id) => leaving.has(id))
       if (!gone.length) continue
       const existing = out.update.find((u) => u.externalId === row.externalId)

@@ -122,11 +122,14 @@ export function createCleverClient({ token, fetch, sleep = (ms) => new Promise((
   }
 
   // Clever pages with `links: [{ rel: 'next', uri }]`; a 404 on a page (an unshared record) ends that list, not the run.
+  // So does a next page that cannot be followed or was read before. A list that ended early is counted in skipped.
   async function all(path, budget) {
     const out = []
     let next = `${path}${path.includes('?') ? '&' : '?'}limit=${PAGE}`
     let skipped = 0
+    const read = new Set()
     while (next) {
+      read.add(next)
       const res = await get(next)
       if (res.status === 404) {
         skipped += 1
@@ -134,13 +137,20 @@ export function createCleverClient({ token, fetch, sleep = (ms) => new Promise((
       }
       if (res.status === 401) throw fail('clever_disconnected', 'Clever no longer accepts this district\'s token: the district removed Slatebox.', 409)
       if (!res.ok) throw fail('clever_unreachable', `Clever answered ${res.status}.`)
-      const json = await res.json()
-      const rows = Array.isArray(json?.data) ? json.data : []
+      const json = await res.json().catch(() => null)
+      if (!Array.isArray(json?.data)) throw fail('clever_unreachable', 'Clever gave no list.')
+      const rows = json.data
       budget.left -= rows.length
       if (budget.left < 0) throw fail('roster_too_large', `The roster holds more than ${maxRecords} records.`, 413)
       out.push(...rows)
-      const link = (json.links || []).find((l) => l?.rel === 'next')?.uri
-      next = typeof link === 'string' && link.startsWith(`/${CLEVER_VERSION}/`) ? link.slice(CLEVER_VERSION.length + 1) : null
+      const link = (Array.isArray(json.links) ? json.links : []).find((l) => l?.rel === 'next')
+      if (!link) break
+      const uri = typeof link.uri === 'string' && link.uri.startsWith(`${api}/`) ? link.uri.slice(api.length) : link.uri
+      next = typeof uri === 'string' && uri.startsWith(`/${CLEVER_VERSION}/`) ? uri.slice(CLEVER_VERSION.length + 1) : null
+      if (!next || read.has(next)) {
+        skipped += 1
+        break
+      }
     }
     return { rows: out, skipped }
   }

@@ -82,7 +82,8 @@ export function createClassLinkProxy({ apiKey, fetch, endpoints = CLASSLINK_ENDP
   return {
     async districts() {
       const json = await get('/applications')
-      const rows = Array.isArray(json) ? json : Array.isArray(json?.applications) ? json.applications : []
+      const rows = Array.isArray(json) ? json : json?.applications
+      if (!Array.isArray(rows)) throw fail('classlink_unreachable', 'ClassLink gave no list of districts.')
       return rows.map((row) => ({
         districtId: externalIdOf(row.tenant_id ?? row.tenantId),
         name: titleOf(row.tenant_name ?? row.tenantName) || 'District',

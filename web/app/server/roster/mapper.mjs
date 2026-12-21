@@ -96,6 +96,8 @@ export function mapRoster(roster, { districtId = null, schoolBands = {}, fullNam
       course,
       schoolId,
       primaryTeacherId: primary,
+      // whether the roster itself names them the teacher: a list that is not whole may only miss the one who is (reconcile.mjs)
+      primarySure: sorted[0].role === 'teacher' && sorted[0].primary === true,
       coTeacherIds,
       studentIds,
     })

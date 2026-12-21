@@ -3,8 +3,8 @@
 // ClassLink Roster Server. Pure apart from the injected fetch.
 //
 // Auth: OAuth 2 client credentials asking for the roster-core.readonly scope only (never roster or
-// demographics), or OAuth 1.0a HMAC-SHA256 for Aeries and older servers. Pages of 100 (limit and
-// offset), deltas with filter=dateLastModified>'...', back-off on 429 (Retry-After), and a cap on
+// demographics), or OAuth 1.0a HMAC-SHA256 for Aeries and older servers. Asks for pages of 100 (limit and
+// offset) and reads on until the server's list ends, whatever page size it gives; deltas with filter=dateLastModified>'...', back-off on 429 (Retry-After), and a cap on
 // what one run reads. The fetch passed in is the SSRF-safe one (common/public-fetch.mjs): https
 // only, public addresses only, no redirects followed.
 import { createHmac, randomBytes } from 'node:crypto'
@@ -154,33 +154,79 @@ export function createOneRosterClient({ baseUrl, clientId, clientSecret, auth = 
     throw fail('roster_unreachable', 'No OneRoster 1.1 or 1.2 server answered at that address.', 400)
   }
 
-  /** Every record of a collection (pages of 100), changed since `since` when given. */
-  async function all(collection, { since = null, budget = { left: maxRecords } } = {}) {
+  /** The address the server's Link header gives for the next page: { said (there is a Link header), next }. */
+  function linkOf(res, url) {
+    const header = res.headers?.get?.('link')
+    if (!header) return { said: false, next: null }
+    const found = /<([^>]*)>\s*;[^,]*\brel="?next"?/i.exec(header)
+    if (!found) return { said: true, next: null }
+    try {
+      const next = new URL(found[1], url)
+      const here = new URL(url)
+      // the district's token goes to the same list on the same server, nowhere else
+      if (next.origin === here.origin && next.pathname === here.pathname && next.href !== here.href) return { said: true, next: next.href }
+    } catch {
+      // not an address
+    }
+    return { said: true, next: null, lost: true }
+  }
+
+  /**
+   * A collection to its end, by what the server says: its total (x-total-count), its Link header, or else an empty page.
+   * The next page starts after the records received, however many were asked for. complete is false when the end was
+   * never reached: no such list (404), fewer records than the total, a page seen before, a next page that cannot be asked for.
+   * → { rows, complete }
+   */
+  async function list(collection, { since = null, budget = { left: maxRecords } } = {}) {
     if (!COLLECTIONS.includes(collection)) throw new Error(`unknown collection ${collection}`)
-    const out = []
-    for (let offset = 0; ; offset += PAGE_SIZE) {
+    const address = (offset) => {
       const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(offset) })
       if (since) params.set('filter', deltaFilter(since))
-      const res = await get(`${base.origin}${base.prefix}${PATHS[version]}/${collection}?${params}`)
-      if (res.status === 404 && offset === 0) return out
+      return `${base.origin}${base.prefix}${PATHS[version]}/${collection}?${params}`
+    }
+    const rows = []
+    const seen = new Set()
+    const done = (complete) => ({ rows, complete })
+    for (let url = address(0), received = 0; ;) {
+      const res = await get(url)
+      if (res.status === 404) return done(false)
       if (!res.ok) throw fail('roster_unreachable', `The OneRoster server answered ${res.status} for ${collection}.`)
-      const json = await res.json()
-      const rows = Array.isArray(json?.[collection]) ? json[collection] : []
-      budget.left -= rows.length
+      const page = (await res.json().catch(() => null))?.[collection]
+      if (!Array.isArray(page)) throw fail('roster_unreachable', `The OneRoster server gave no list of ${collection}.`)
+      budget.left -= page.length
       if (budget.left < 0) throw fail('roster_too_large', `The roster holds more than ${maxRecords} records. Ask Slatebox to raise the limit for your district.`, 413)
-      out.push(...rows)
-      const total = Number(res.headers?.get?.('x-total-count'))
-      if (rows.length < PAGE_SIZE || (Number.isFinite(total) && offset + rows.length >= total)) return out
+      const fresh = page.filter((row) => !row?.sourcedId || !seen.has(String(row.sourcedId)))
+      for (const row of fresh) if (row?.sourcedId) seen.add(String(row.sourcedId))
+      rows.push(...fresh)
+      received += page.length
+      const said = res.headers?.get?.('x-total-count')
+      const total = typeof said === 'string' && /^\d+$/.test(said.trim()) ? Number(said) : null
+      const { said: linked, next, lost } = linkOf(res, url)
+      // a total smaller than what came is no total
+      const counted = total !== null && total >= rows.length
+      if (counted && rows.length === total) return done(true)
+      if (!page.length) return done(!counted && !next && !lost)
+      if (!fresh.length || lost) return done(false)
+      if (linked && !next && !counted) return done(true)
+      url = next || address(received)
     }
   }
 
-  /** The whole roster (or what changed since `since`), canonical. */
+  /** Every record of a collection, changed since `since` when given. */
+  const all = async (collection, options) => (await list(collection, options)).rows
+
+  /** The whole roster (or what changed since `since`), canonical. skipped: how many of its lists did not come whole. */
   async function read({ since = null } = {}) {
     await probe()
     const budget = { left: maxRecords }
     const raw = {}
-    for (const collection of COLLECTIONS) raw[collection] = await all(collection, { since, budget })
-    return canonicalFromOneRoster(raw, { source: 'oneroster', version, mode: since ? 'delta' : 'bulk' })
+    let skipped = 0
+    for (const collection of COLLECTIONS) {
+      const { rows, complete } = await list(collection, { since, budget })
+      raw[collection] = rows
+      if (!complete) skipped += 1
+    }
+    return { ...canonicalFromOneRoster(raw, { source: 'oneroster', version, mode: since ? 'delta' : 'bulk' }), skipped }
   }
 
   return { probe, read, all, version: () => version, scope: () => SCOPES[version || '1.2'] }

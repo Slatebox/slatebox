@@ -12,7 +12,7 @@ import { ROSTER_LIMITS, RosterError } from './model.mjs'
 export const CSV_FILES = Object.freeze(['manifest.csv', 'orgs.csv', 'academicSessions.csv', 'courses.csv', 'classes.csv', 'users.csv', 'enrollments.csv', 'roles.csv'])
 const ZIP_LIMITS = Object.freeze({ entries: 200, totalBytes: ROSTER_LIMITS.csvBytes, entryBytes: ROSTER_LIMITS.csvBytes, ratio: 400 })
 
-/** RFC 4180 CSV → rows of strings (quoted fields, doubled quotes, CRLF or LF, a BOM). */
+/** RFC 4180 CSV → rows of strings (quoted fields, doubled quotes, CRLF or LF, a BOM). A text that ends inside a quoted field was cut off: refused. */
 export function parseCsv(text) {
   const source = String(text).replace(/^﻿/, '')
   const rows = []
@@ -40,6 +40,7 @@ export function parseCsv(text) {
       field = ''
     } else field += c
   }
+  if (quoted) throw badFile('A file in the zip is cut off. Export it again.')
   if (field !== '' || row.length) {
     row.push(field)
     if (row.length > 1 || row[0] !== '') rows.push(row)
@@ -56,6 +57,13 @@ export function csvRecords(text) {
 }
 
 const badFile = (message) => new RosterError(400, 'roster_file', message)
+
+/** Whether a CSV's last line stops part way: no line break after it, and fewer fields than the header. */
+function cutShort(text) {
+  if (/[\r\n]\s*$/.test(text)) return false
+  const rows = parseCsv(text)
+  return rows.length > 1 && rows.at(-1).length < rows[0].length
+}
 
 /**
  * A OneRoster CSV zip → the canonical roster.
@@ -101,7 +109,10 @@ export function readOneRosterZip(bytes) {
     users,
     enrollments: read('enrollments.csv'),
   }
+  // a list the manifest says is here and is not, or a last line cut short: the export did not come whole
+  const LISTS = { orgs: 'orgs.csv', academicSessions: 'academicSessions.csv', courses: 'courses.csv', classes: 'classes.csv', users: 'users.csv', enrollments: 'enrollments.csv', roles: 'roles.csv' }
+  const skipped = Object.entries(LISTS).filter(([key, name]) => (byName.has(name) ? cutShort(byName.get(name)().toString('utf8')) : ['bulk', 'delta'].includes(String(manifest[`file.${key}`] || '').toLowerCase()))).length
   const total = Object.values(raw).reduce((n, rows) => n + rows.length, 0)
   if (total > ROSTER_LIMITS.recordsPerRun) throw badFile(`The roster holds more than ${ROSTER_LIMITS.recordsPerRun} records. Upload one school at a time.`)
-  return { roster: canonicalFromOneRoster(raw, { source: 'csv', version, mode }), version, mode, files: [...byName.keys()].sort() }
+  return { roster: { ...canonicalFromOneRoster(raw, { source: 'csv', version, mode }), skipped }, version, mode, files: [...byName.keys()].sort() }
 }
