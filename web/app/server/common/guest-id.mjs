@@ -5,7 +5,8 @@
 //
 // A page or a browser of an earlier release sends an id of its own (its canvas's number in the live room, kept for a day
 // at most) and no secret: taken as it is, so whoever is on a slate goes on as they were. It never names a guest who has a
-// secret. A server of an earlier release takes the id alone, so an admission or an offer it wrote is this guest's here too.
+// secret. To be refused from 2027-01-15, when no server or cookie of that release is left (the last line of guestIdOf, and
+// `earlier` in guest-secret.mjs). A server of an earlier release takes the id alone, so an admission or an offer it wrote is this guest's here too.
 import { createHash } from 'node:crypto'
 import { guestIdFrom, isGuestSecret } from '../../imports/api/common/guest-secret.mjs'
 
