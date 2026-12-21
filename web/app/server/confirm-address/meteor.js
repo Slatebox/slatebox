@@ -8,12 +8,11 @@ import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import { Email } from 'meteor/email'
 import { MongoInternals } from 'meteor/mongo'
 import { Random } from 'meteor/random'
-import { APILinks, LoginLinks, SlateApiTokens } from '../../imports/api/common/models'
+import { APILinks, Audit, LoginLinks, SlateApiTokens } from '../../imports/api/common/models'
 import { CONFIRM_METHODS, CONFIRM_REFUSALS, KINDS, PASSWORD_MIN, PASSWORD_TRIES } from '../../imports/api/common/confirm-address.mjs'
 import { SOCIAL_SERVICES } from '../../imports/api/common/social-signin.mjs'
 import { createWindowQuota } from '../actions/rate-limit.mjs'
 import { accountReview } from '../account-review/meteor'
-import { audit } from '../audit/recorder.mjs'
 import { addressChanging, addressConfirmed as confirmedMail, firstNameOf } from '../email/templates.mjs'
 import { emailLogoUrl } from '../email/setup'
 import { verificationMailAvailable } from '../instance/meteor'
@@ -99,10 +98,7 @@ const core = createConfirmAddress({
     const fresh = await users.findOne({ _id: user._id })
     await send(address, confirmedMail({ firstName: firstNameOf(fresh), ways: await waysOf(fresh), url: `${base()}/profile?tab=sign-in`, logoUrl: emailLogoUrl() }))
   },
-  audit: ({ action, user, how }) => audit.record({
-    action, actor: { kind: 'person', userId: user._id }, target: { type: 'person', id: user._id },
-    details: { method: { session: 'signed in already', password: 'password', passkey: 'passkey', provider: 'connected sign-in', cleared: 'set up again', reset: 'new password', vouched: 'sign-in provider' }[how] || how },
-  }).catch((error) => log(`activity log: ${error?.message}`)),
+  audit: ({ user, how }) => Audit.insertAsync({ type: 'address-confirmed', userId: user._id, how, created: Date.now() }).catch((error) => log(`audit: ${error?.message}`)),
   log,
 })
 

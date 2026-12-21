@@ -782,6 +782,18 @@ test('SCIM manages only the team\'s people at its verified domains: a contractor
   assert.match(meteor, /if \(query\.domains !== undefined\) and\.push\(\{ 'emails\.0\.address': new RegExp\(`@\(\$\{query\.domains\.map\(escape\)\.join\('\|'\)\}\)\$`, 'i'\) \}\)/)
 })
 
+test('a new address over SCIM: when nobody confirmed the old one, what opened the account before stops first', async () => {
+  const { db, service } = acme()
+  const person = (id, verified) => ({ _id: id, orgId: 'acme', emails: [{ address: `${id}@acme.test`, verified }], profile: {}, services: { password: { bcrypt: 'y' } } })
+  db.users.set('una', person('una', false))
+  db.users.set('vic', person('vic', true))
+  for (const id of ['una', 'vic']) {
+    await service.putUser('acme', id, userBody({ userName: `${id}.new@acme.test`, emails: [{ value: `${id}.new@acme.test`, primary: true }] }), BASE)
+    assert.deepEqual(db.users.get(id).emails[0], { address: `${id}.new@acme.test`, verified: true })
+  }
+  assert.deepEqual(db.credentialsEnded, ['una'])
+})
+
 test('the owner\'s address is never rewritten over SCIM', async () => {
   const { db, service } = acme()
   await assert.rejects(service.patchUser('acme', 'olive', { Operations: [{ op: 'replace', path: 'emails[type eq "work"].value', value: 'it@acme.test' }] }, BASE), refusal(400, 'mutability'))

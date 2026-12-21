@@ -71,7 +71,7 @@ export function clearedServices({ verification = null, password = null } = {}) {
  *   issueSession(userId, extra) → token
  *   confirmed(userId)                    after an address is confirmed (invitations to it, passkeys kept)
  *   tellKept(user, address)              the email after everything was kept
- *   audit(entry)  log(line)  now()
+ *   audit({ user, how })  log(line)  now()
  * }
  */
 export function createConfirmAddress(deps) {
@@ -187,7 +187,7 @@ export function createConfirmAddress(deps) {
     if (!done) fail('gone')
     await dropLinks(found)
     await confirmed(user._id, { kept: true })
-    await audit({ action: 'signin.addressConfirmed', user, how })
+    await audit({ user, how })
     const purchase = await finishPurchase(found)
     if (how === 'session') return { state: 'confirmed', kept: true, change: found.pending, ...purchase }
     await tellKept(user, found.address).catch((error) => log(`the summary for ${user._id} was not sent: ${error?.message}`))
@@ -233,7 +233,7 @@ export function createConfirmAddress(deps) {
     await dropLinks(found)
     const review = await settle(user._id, address)
     await confirmed(user._id, { kept: false })
-    await audit({ action: 'signin.addressConfirmed', user, how: 'cleared' })
+    await audit({ user, how: 'cleared' })
     log(`account ${user._id}: address confirmed, every earlier way in ended`)
     const purchase = await finishPurchase(found)
     return { state: 'confirmed', kept: false, review, token: await issueSession(user._id, { emailedTo: address, chooses: 'password' }), ...purchase }
@@ -308,7 +308,7 @@ export function createConfirmAddress(deps) {
     await loginLinks.deleteMany({ userId, mergeFrom: { $exists: false } })
     await settle(userId, address)
     await confirmed(userId, { kept: false })
-    await audit({ action: 'signin.addressConfirmed', user, how: 'vouched' })
+    await audit({ user, how: 'vouched' })
     return true
   }
 
@@ -353,7 +353,7 @@ export function createConfirmAddress(deps) {
     if (!started.clearing) return
     await settle(user._id, started.address)
     await confirmed(user._id, { kept: false })
-    await audit({ action: 'signin.addressConfirmed', user, how: 'reset' })
+    await audit({ user, how: 'reset' })
   }
 
   return { look, confirm, signInWithLink, open, beforeReset, afterReset, vouched, endWaysIn }
