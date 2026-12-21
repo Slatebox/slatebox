@@ -191,6 +191,33 @@ for (const [how, before] of Object.entries({ 'after leaving': () => teamsCore.le
   })
 }
 
+test('joining again by an approved request, or by the team\'s default sign-in, brings nothing back', async () => {
+  const { joinRequests } = await import('../web/app/server/join-requests/meteor.js')
+  await db.users.updateOne({ _id: 'person' }, { $set: { orgId: null, teams: [] } }) // left before this: the row stands
+  await db.teamJoinRequests.insertOne({ _id: 'req', orgId: 'A', userId: 'person', status: 'pending', name: 'Pat' })
+  assert.deepEqual(await joinRequests.decide('owner', 'req', 'approve'), { status: 'approved' })
+  assert.equal((await account()).orgId, 'A')
+  assert.equal(await reads(), false)
+  assert.deepEqual(await stands(), [])
+})
+
+test('nobody is named before they join, so a first join ends nothing they were given', async () => {
+  await db.users.insertOne({ _id: 'soon', orgId: 'B', teams: [team('B')], profile: {} })
+  await db.teamInvitations.insertOne({ _id: 'inv2', orgId: 'A', userId: 'soon', email: 's@a.example', status: 'pending', expiresAt: new Date(Date.now() + 1e6) })
+  await assert.rejects(name('soon'), { error: 'unavailable' })
+  await teamsCore.accept('soon', 'inv2')
+  await name('soon')
+  assert.equal(await reads('s1', 'soon'), true)
+})
+
+test('added by this team\'s directory while a member, after another team\'s directory removed them: they keep their names', async () => {
+  await db.users.updateOne({ _id: 'person' }, { $set: { scimRemovedAt: new Date() } })
+  await db.ssoConnections.insertOne({ _id: 'sso-a', orgId: 'A', enabled: true, protocol: 'oidc', domains: [{ domain: 'a.example', verifiedAt: new Date() }] })
+  await scimService.createUser('A', { schemas: ['urn:ietf:params:scim:schemas:core:2.0:User'], userName: 'person@a.example', emails: [{ value: 'person@a.example', primary: true }], active: true }, 'http://x')
+  assert.ok((await account()).scim)
+  assert.equal(await reads(), true)
+})
+
 test('turned off and on again by the company directory: what they had is theirs again, as the company decided', async () => {
   await scimOff('off')
   assert.equal(await reads(), false)

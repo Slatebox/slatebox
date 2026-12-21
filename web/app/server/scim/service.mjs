@@ -280,7 +280,7 @@ export function createScimService({ store, gate = () => true, onEvent = () => {}
       if (input.givenName) set['profile.firstName'] = input.givenName
       if (input.familyName) set['profile.lastName'] = input.familyName
       // back after they left or were removed: names from then do not return
-      if (existing.scimRemovedAt || !membershipsOf(existing).some((m) => m.orgId === orgId && !m.disabled)) await store.membershipStarting(orgId, existing._id)
+      if ((existing.scimRemovedAt && existing.isDisabled) || !membershipsOf(existing).some((m) => m.orgId === orgId && !m.disabled)) await store.membershipStarting(orgId, existing._id)
       const joined = await store.attachUser(existing._id, orgId, { $set: set, $unset: { scimRemovedAt: '' } })
       if (!joined) throw new ScimError(409, 'This address already belongs to another Slatebox team.', 'uniqueness')
       userId = existing._id

@@ -69,10 +69,12 @@ function server(name, origin, files) {
       validateBoard: validateWorkshop,
       teamClaims: CLAIMS,
       aiProviders: ['openai-compatible', 'deepinfra'],
+      joining: async (userId, orgId) => { joined.push({ userId, orgId, names: await db.slateAccess.countDocuments({ userId }) }) },
       ...overrides,
     })
   const exporter = createTeamExporter({ db, cloudUrl: `${origin}/files`, readFile: async (key) => store.get(key) ?? null })
   const invites = []
+  const joined = []
   const transfer = (overrides = {}) =>
     createTeamTransfer({
       exporter,
@@ -88,7 +90,7 @@ function server(name, origin, files) {
   const put = (rows) => {
     for (const [collection, list] of Object.entries(rows)) for (const row of list) db[collection].rows.set(row._id, structuredClone(row))
   }
-  return { name, origin, db, files: store, importer, exporter, transfer, invites, put }
+  return { joined, name, origin, db, files: store, importer, exporter, transfer, invites, put }
 }
 
 // The self-hosted server: team Acme (alice owns it, bob is in it), with a picture on a slate, a
@@ -577,10 +579,15 @@ test('invitations later: the mover invites everyone not invited yet; an existing
   await assert.rejects(transfer.joinMoved(bobCloud, 'x'.repeat(43)), { status: 404, code: 'invitation_invalid' })
   assert.equal((await sky.db.users.findOne({ _id: bobCloud })).orgId, undefined)
 
+  // a name from when bob was in the team before, and one the moved team gives him (its seat's)
+  await sky.db.slateAccess.insertOne({ _id: 'moved-name', slateId: 'x', type: 'private', userId: bobSeat._id, slateAccessPermissionId: 'EDIT', teamImportId: result.importId })
+  sky.joined.length = 0
   // bob accepts: he joins the team with his roles, and his slate and comment are his.
   const joined = await transfer.joinMoved(bobCloud, token)
   assert.deepEqual([joined.teamId, joined.teamName], [confirmed.teamId, 'Acme'])
   assert.equal((await sky.db.users.findOne({ _id: bobCloud })).orgId, confirmed.teamId)
+  assert.deepEqual(sky.joined, [{ userId: bobCloud, orgId: confirmed.teamId, names: 0 }], 'old names end before the seat is his')
+  assert.equal((await sky.db.slateAccess.findOne({ _id: 'moved-name' })).userId, bobCloud, 'and the seat\'s names are his')
   assert.equal(sky.db.slates.docs().find((slate) => slate.options.name === 'Notes').userId, bobCloud)
   assert.equal(sky.db.comments.docs()[0].createdByUserId, bobCloud)
   assert.deepEqual(sky.db.permissions.docs().filter((row) => row.userId === bobCloud).map((row) => row.claimId), ['canViewUsers'])

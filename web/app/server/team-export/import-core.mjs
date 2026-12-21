@@ -130,6 +130,8 @@ export function createTeamImporter({
   limits: defaultLimits = LIMITS,
   hashToken = (token) => createHash('sha256').update(String(token)).digest('hex'),
   recordDeleted = async () => {},
+  // someone in no team is about to join one: names on its slates from an earlier membership end (sharing/named-access.mjs)
+  joining = async () => {},
   now = Date.now,
 }) {
   const TAGGED = ['organizations', 'users', 'permissions', 'slates', 'snapshots', 'comments', 'presentations', 'presentationChats', 'slateAccess', 'orgSettings', 'providerKeys', 'aiChoices', ...(db.libraryItems ? ['libraryItems'] : [])]
@@ -941,6 +943,8 @@ export function createTeamImporter({
     const user = await db.users.findOne({ _id: userId })
     if (!user || user.isAnonymous) throw new ImportError(403, 'forbidden', 'Sign in to accept.')
     if (user.orgId && user.orgId !== team) throw new ImportError(409, 'in_another_team', 'You are in another team on this server. Leave it first, then open the invitation again.')
+    // before the seat is theirs, so the names that come with the seat stay
+    if (!user.orgId) await joining(userId, team)
     await takeSeat(importId, placeholder._id, userId, { keepRoles: !user.orgId })
     if (!user.orgId) await db.users.updateOne({ _id: userId }, { $set: { orgId: team } })
     const email = placeholder.importPlaceholder.email

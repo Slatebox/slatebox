@@ -24,6 +24,7 @@ import { SsoConnections } from '../sso'
 import { projectAccess } from '../projects/access-meteor'
 import { growth } from '../growth/meteor'
 import { JoinRequestError, createJoinRequests } from './core.mjs'
+import { namedAccess } from '../sharing/named-access-meteor'
 
 const db = () => MongoInternals.defaultRemoteCollectionDriver().mongo.db
 const requestsCollection = () => db().collection('teamJoinRequests')
@@ -56,6 +57,10 @@ export const joinRequests = createJoinRequests({
     requiresSso: async (orgId) => Boolean(await SsoConnections.findOneAsync({ orgId, enabled: true, 'policy.requireSso': true }, { fields: { _id: 1 } })),
     // joining a first team: the account had none and now has this one (an account in another team never moves)
     admit: async (person, orgId) => {
+      // back in a team they were in before: names from then do not return (sharing/named-access.mjs)
+      const now = await Meteor.users.rawCollection().findOne({ _id: person._id }, { projection: { orgId: 1 } })
+      if (!now || now.orgId) return false
+      await namedAccess.membershipStarting(person._id, orgId)
       const done = await Meteor.users.rawCollection().updateOne(
         { _id: person._id, $or: [{ orgId: { $exists: false } }, { orgId: null }, { orgId: '' }] },
         { $set: { orgId, isOrgOwner: false } },
