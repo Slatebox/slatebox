@@ -41,6 +41,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
   working and you choose a new password. Slates and projects stay.
   - If your address was never confirmed, you see this question the next time you open an emailed link on a device where you
     are not signed in. Nothing is deleted, whichever answer you give.
+  - Adding the first address to an account your school opens asks you to confirm that the account is yours.
   - An account your school's learning system opens says so first. If you choose a new password there, sign in once more
     when you next open Slatebox from that system, and it opens the same account again.
 - **One page shows what was on the account already.** After that, you see its teams, shared slates and projects, recipes,

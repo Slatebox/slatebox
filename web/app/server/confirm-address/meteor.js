@@ -17,6 +17,7 @@ import { addressChanging, addressDeclined, addressConfirmed as confirmedMail, fi
 import { emailLogoUrl } from '../email/setup'
 import { verificationMailAvailable } from '../instance/meteor'
 import { mergePurchase } from '../methods/pro'
+import { VIEWER_CLIENT_ID, viewerClient } from '../oauth/viewer.mjs'
 import { OAuthCodes, OAuthDeviceGrants, OAuthRefreshFamily } from '../oauth/meteor'
 import { Passkeys, passkeys } from '../passkeys/meteor'
 import { mergeLinkLive } from '../pro-claim.mjs'
@@ -58,23 +59,41 @@ async function launchedFrom(user) {
   return ids.map((id) => platforms.find((row) => row._id === id)?.name || 'your school')
 }
 
+/** The school portals (Clever, ClassLink) whose roster row opens this staff account and does not have this address. */
+async function portalsOf(user, address) {
+  const rows = (await raw('rosterIdentities').find({ userId: user._id, role: { $ne: 'student' } }, { projection: { email: 1, connectionId: 1 } }).toArray()).filter((row) => lower(row.email) !== lower(address))
+  if (!rows.length) return []
+  const named = await raw('rosterConnections').find({ _id: { $in: rows.map((row) => row.connectionId) } }, { projection: { name: 1 } }).toArray()
+  return rows.map((row) => named.find((one) => one._id === row.connectionId)?.name || 'your school')
+}
+
 async function issueSession(userId, extra = {}) {
   const stamped = { ...Accounts._generateStampedLoginToken(), ...extra }
   await Accounts._insertLoginToken(userId, stamped)
   return stamped.token
 }
 
+// the phone app's sign-ins (server/mobile)
+const phoneClient = () => viewerClient(Meteor.settings)?.clientId || VIEWER_CLIENT_ID
+
 /** What can sign in to the account now, for the email after everything was kept. */
 async function waysOf(user) {
-  const [keys, tokens] = await Promise.all([Passkeys.find({ userId: user._id }).countAsync(), SlateApiTokens.find({ userId: user._id, revokedAt: null }).countAsync()])
+  const live = { userId: user._id, revokedAt: null }
+  const [keys, tokens, phones, schools] = await Promise.all([
+    Passkeys.find({ userId: user._id }).countAsync(), SlateApiTokens.find({ ...live, clientId: { $ne: phoneClient() } }).countAsync(),
+    SlateApiTokens.find({ ...live, clientId: phoneClient() }).countAsync(), launchedFrom(user).then(async (lms) => [...new Set([...lms, ...await portalsOf(user, null)])]),
+  ])
   const sessions = user.services?.resume?.loginTokens?.length || 0
   const names = { google: 'Google', github: 'GitHub', microsoft: 'Microsoft' }
   return [
     hasPassword(user) && 'A password',
     keys && `${keys} ${keys === 1 ? 'passkey' : 'passkeys'}`,
     ...SOCIAL_SERVICES.filter((service) => user.services?.[service]?.id).map((service) => names[service] || service),
+    ...schools.map((name) => `${name} (your school)`.replace('your school (your school)', 'your school')),
+    user.services?.sso && 'Your company\'s sign-on',
     sessions && `${sessions} ${sessions === 1 ? 'browser' : 'browsers'} already signed in`,
     tokens && `${tokens} API ${tokens === 1 ? 'token or connected agent' : 'tokens or connected agents'}`,
+    phones && `${phones} ${phones === 1 ? 'phone' : 'phones'}`,
   ].filter(Boolean)
 }
 
@@ -99,6 +118,7 @@ const core = createConfirmAddress({
   mayHold: verificationMailAvailable,
   findReview: (userId) => accountReview.actsAlone(userId),
   schoolsOf: launchedFrom,
+  portalsOf,
   issueSession,
   async confirmed(userId) {
     const user = await Meteor.users.findOneAsync({ _id: userId }, { fields: { emails: 1, isAnonymous: 1 } })

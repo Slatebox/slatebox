@@ -635,3 +635,35 @@ test('an account a school opens names the school first, and keeps what it needs 
   const user = await get()
   assert.deepEqual([user.services.lti, user.launchesEnded], [undefined, ['canvas|7']])
 })
+
+test('the first address of an account a school opens is asked about in every browser, and named by the school', { skip }, async () => {
+  const schoolMade = (over) => made({ ...NOTHING, lti: { ids: ['canvas|7'] }, resume: { loginTokens: [{ hashedToken: 'laptop' }] }, ...over })
+  const named = (over) => core({ schoolsOf: async (user) => (user.services.lti ? ['Lincoln High Canvas'] : []), ...over })
+  await schoolMade()
+  const page = await named().look(laptop, verify())
+  assert.deepEqual([page.state, page.current, page.schools, page.prove], ['question', null, ['Lincoln High Canvas'], false])
+  await assert.rejects(named().confirm(laptop, { ...verify(), proof: { session: true } }), refused('prove'))
+  await assert.rejects(named().confirm(phone, { ...verify(), proof: { mine: true } }), refused('prove'))
+  assert.equal((await get()).emails[0].verified, false)
+  await named().confirm(laptop, { ...verify(), proof: { mine: true } })
+  assert.deepEqual([(await get()).emails[0].verified, calls.at(-1)], [true, ['mail', 'pat@example.test']])
+  // a session an emailed link made proves with what the account has
+  await users.deleteMany({})
+  await schoolMade({ password: { bcrypt: 'h:theirs' }, resume: { loginTokens: [{ hashedToken: 'mail', emailedTo: 'pat@example.test' }] } })
+  await assert.rejects(named().confirm({ userId: 'pat', tokenHash: 'mail' }, { ...verify(), proof: { mine: true } }), refused('prove'))
+  // the school's portal counts the same
+  await users.deleteMany({})
+  await made(NOTHING)
+  assert.equal((await core({ portalsOf: async () => ['Example District'] }).look(laptop, verify())).state, 'question')
+})
+
+test('"This isn\'t my account" there takes the address off again, for one account after another', { skip }, async () => {
+  await users.createIndex({ 'services.email.verificationTokens.token': 1 }, { unique: true, sparse: true })
+  const named = core({ schoolsOf: async () => ['Canvas'] })
+  for (const _id of ['one', 'two']) {
+    await users.insertOne({ _id, emails: [{ address: 'pat@example.test', verified: false }], services: { lti: { ids: [`c|${_id}`] }, resume: { loginTokens: [{ hashedToken: 'laptop' }] }, email: { verificationTokens: [entry(`v${_id}`)] } } })
+    assert.deepEqual(await named.confirm({ userId: _id, tokenHash: 'laptop' }, { ...verify(`v${_id}`), proof: { decline: true } }), { state: 'declined', signOut: true })
+    const user = await users.findOne({ _id })
+    assert.deepEqual([user.emails, user.services.lti.ids], [[], [`c|${_id}`]])
+  }
+})

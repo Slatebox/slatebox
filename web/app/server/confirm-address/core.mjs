@@ -14,6 +14,9 @@
 // not signed in needs proof. The old address still signs in, so nobody needs a way around it, and a mistyped address
 // gives nobody the account. An email lists what can sign in after every one of them.
 //
+// An account a school opens (its LMS or its portal) has no address at first, and the browser one is typed in may be
+// signed in to someone else's account. So its first address asks the same question, and names the school instead.
+//
 // An account that a school's LMS opens (services.lti) keeps the ids it had when its ways in end (launchesEnded): the
 // next launch asks its person to sign in and join again (server/lti), and never makes an empty second account.
 //
@@ -90,6 +93,7 @@ export function clearedServices({ verification = null, password = null } = {}) {
  *   mayHold() → bool                     whether what acts by itself waits for a look (never where the server sends no mail)
  *   findReview(userId) → bool            whether anything on the account can act by itself
  *   schoolsOf(user) → [name]             the school systems (LMS) that open the account
+ *   portalsOf(user, address) → [name]    the school portals that open it for another address than this one, or for none
  *   issueSession(userId, extra) → token
  *   confirmed(userId)                    after an address is confirmed (invitations to it, passkeys kept)
  *   tellKept(user, address)              the email of what can sign in, after everything was kept
@@ -100,7 +104,7 @@ export function clearedServices({ verification = null, password = null } = {}) {
 export function createConfirmAddress(deps) {
   const {
     users, loginLinks, verificationMs, purchaseLive, movePurchase, checkPassword, checkPasskey, checkProvider, passkeyCount,
-    takeTry = async () => null, endOtherWaysIn, mayHold = () => true, findReview = async () => false, schoolsOf = async () => [], issueSession,
+    takeTry = async () => null, endOtherWaysIn, mayHold = () => true, findReview = async () => false, schoolsOf = async () => [], portalsOf = async () => [], issueSession,
     confirmed = async () => {}, tellKept = async () => {}, tellDeclined = async () => {}, audit = async () => {}, log = () => {}, now = Date.now,
   } = deps
 
@@ -154,6 +158,8 @@ export function createConfirmAddress(deps) {
   const mayClear = (found) => !found.extra && !(found.pending && (addressConfirmed(found.user) || otherConfirmed(found.user, 0)))
 
   const isChange = (found) => found.pending || found.extra
+  /** The schools that open an account whose first address is being confirmed: its question names them. */
+  const openedBy = async (found) => (isChange(found) ? [] : [...new Set([...await schoolsOf(found.user), ...await portalsOf(found.user, found.address)])])
   /** This browser is where the change that is waiting was asked for. */
   const askedHere = (ctx, found) => found.pending && signedInTo(ctx, found.user) && found.user.pendingEmail.askedBy === ctx.tokenHash
   const offersOf = async (user) => ({ password: hasPassword(user), passkey: (await passkeyCount(user._id)) > 0, providers: providersOf(user) })
@@ -169,8 +175,11 @@ export function createConfirmAddress(deps) {
     if (found.confirmed) return found.kind === 'verify' ? { state: 'done', address } : { state: purchase ? 'purchase' : 'ready', address }
     if (user.addressClearing) return { state: 'finish', address, purchase }
     const change = isChange(found)
-    if (!change && ownSession(ctx, user, address)) return { state: 'yours', address, purchase }
+    const own = ownSession(ctx, user, address)
+    const opened = await openedBy(found)
+    if (!change && own && !opened.length) return { state: 'yours', address, purchase }
     const offers = await offersOf(user)
+    if (opened.length && signedInTo(ctx, user)) return { state: 'question', address, purchase, replaces: false, current: null, schools: opened, offers, prove: !own && canProve(offers) }
     if (change && signedInTo(ctx, user)) {
       // signed in here: the page may say which account it is, which this browser shows already
       return { state: 'question', address, purchase, replaces: Boolean(found.pending), current: currentAddress(user), offers, prove: !askedHere(ctx, found) && canProve(offers) }
@@ -302,7 +311,7 @@ export function createConfirmAddress(deps) {
 
   /**
    * proof: { session: true } (a first address, in the browser its account was made in)
-   *        | { mine: true } (the plain yes to a change of address, in a browser that is signed in)
+   *        | { mine: true } (the plain yes to a change of address or a school account's first one, in a browser that is signed in)
    *        | { password } | { passkey } | { provider: { token, secret } }
    *        | { clear: true } | { decline: true } (a change of address, or a second one: "This isn't my account")
    */
@@ -316,7 +325,7 @@ export function createConfirmAddress(deps) {
     if (proof.decline === true) {
       // a browser that is signed in to an account that is not its person's signs out of it
       const out = { state: 'declined', ...(signedInTo(ctx, user) && { signOut: true }) }
-      if (found.extra) {
+      if (found.extra || (!found.pending && signedInTo(ctx, user) && (await openedBy(found)).length)) {
         await declined(found, { $pull: { emails: { address: user.emails[found.index].address } }, $unset: { 'services.email.verificationTokens': '' } })
         await dropLinks(found)
         return out
@@ -326,12 +335,13 @@ export function createConfirmAddress(deps) {
       return out
     }
     if (proof.session === true) {
-      if (isChange(found) || !ownSession(ctx, user, address)) fail('prove')
+      if (isChange(found) || !ownSession(ctx, user, address) || (await openedBy(found)).length) fail('prove')
       return keep(ctx, found, 'session')
     }
     if (proof.mine === true) {
-      if (!isChange(found) || !signedInTo(ctx, user)) fail('prove')
-      if (!askedHere(ctx, found) && canProve(await offersOf(user))) fail('prove')
+      if (!signedInTo(ctx, user) || !(isChange(found) || (await openedBy(found)).length)) fail('prove')
+      const here = isChange(found) ? askedHere(ctx, found) : ownSession(ctx, user, address)
+      if (!here && canProve(await offersOf(user))) fail('prove')
       return keep(ctx, found, 'answer')
     }
     const wait = await takeTry(found.link, user._id)

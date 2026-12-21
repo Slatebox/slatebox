@@ -48,6 +48,7 @@ for (const [, specifier] of main.matchAll(/^import\s+(?:[^'"]+\s+from\s+)?['"](\
 const models = await import('../web/app/imports/api/common/models.js')
 const { Passkeys } = await import('../web/app/server/passkeys/meteor.js')
 const { confirmAddress } = await import('../web/app/server/confirm-address/host.mjs')
+const { VIEWER_CLIENT_ID } = await import('../web/app/server/oauth/viewer.mjs')
 const { CONSTANTS } = { CONSTANTS: (await import('../web/app/imports/api/common/constants.js')).default }
 
 const call = (name, userId, session, ...args) => {
@@ -301,4 +302,34 @@ test('a new link stops the older ones, and holds no session until it is used', a
   const second = (await models.LoginLinks.findOneAsync({ userId: 'pat' }))._id
   assert.match(await call('users.attemptLoginWithLink', null, null, { token: second }), /^t\d+$/)
   assert.equal((await get()).services.resume.loginTokens.at(-1).emailedTo, address)
+})
+
+test('an account a school opens: its first address asks at the server\'s own methods, and the email names the school, the company and the phones', async () => {
+  const school = async (services = {}) => {
+    meteor.resetDb()
+    mails.length = 0
+    await db.ltiPlatforms.insertOne({ _id: 'canvas', name: 'Lincoln High Canvas' })
+    await made({ services: { lti: { ids: ['canvas|7'] }, resume: { loginTokens: [{ hashedToken: 'laptop', when: new Date() }] }, email: { verificationTokens: [{ token: 'v1', address, when: new Date() }] }, ...services } })
+    await Passkeys.removeAsync({ _id: 'key' })
+  }
+  const opened = { kind: 'verify', token: 'v1' }
+  await school({ sso: { ids: ['c:1'] } })
+  await models.SlateApiTokens.insertAsync({ _id: 'ph', userId: 'pat', kind: 'oauth', clientId: VIEWER_CLIENT_ID, revokedAt: null })
+  assert.deepEqual((await call('confirmAddress.look', 'pat', 'laptop', opened)).schools, ['Lincoln High Canvas'])
+  await assert.rejects(call('verifyEmail', 'pat', 'laptop', 'v1'), (e) => e.error === 'confirm-first')
+  await assert.rejects(confirmIn('laptop', opened, { session: true }), asked)
+  await confirmIn('laptop', opened, { mine: true })
+  assert.equal((await get()).emails[0].verified, true)
+  assert.match(mails[0].text, /Lincoln High Canvas \(your school\), Your company's sign-on, 1 browser already signed in, 1 API token or connected agent, 1 phone/)
+  await school()
+  await confirmIn('laptop', opened, { decline: true })
+  assert.deepEqual((await get()).emails, [])
+  // a school portal's staff account: asked, unless the roster has this address for it
+  for (const [email, state] of [[null, 'question'], ['other@example.test', 'question'], [address, 'yours']]) {
+    meteor.resetDb()
+    await made()
+    await db.rosterConnections.insertOne({ _id: 'r', name: 'Example District' })
+    await db.rosterIdentities.insertOne({ _id: 'i', userId: 'pat', role: 'teacher', email, connectionId: 'r' })
+    assert.equal((await call('confirmAddress.look', 'pat', 'laptop', opened)).state, state)
+  }
 })

@@ -93,6 +93,7 @@ export function LtiRejoin() {
             : <Button variant="contained" disabled={busy} onClick={signIn} sx={choice} data-lti-sign-in="">Sign in to that account</Button>}
           <Button variant="outlined" disabled={busy} onClick={() => answer('new')} sx={choice} data-lti-new="">Start with a new account</Button>
         </Box>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>If you start with a new account, your earlier slates stay in the other account.</Typography>
       </>}
     </Box>
   )

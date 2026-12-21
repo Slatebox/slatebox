@@ -173,9 +173,9 @@ function Question({ page, busy, proof, onMine, onDecline }) {
   const choice = { minHeight: 48, justifyContent: 'center', flex: 1 }
   return (
     <>
-      <Typography>You are signed in to the account that uses</Typography>
-      <Typography variant="h5" component="p" sx={{ fontWeight: 700, overflowWrap: 'anywhere' }} data-confirm-current="">{page.current}</Typography>
-      <Typography>{page.replaces ? <>If you confirm, it uses <strong>{page.address}</strong> instead.</> : <>If you confirm, it uses <strong>{page.address}</strong> too.</>} Anyone who can sign in to this account now will still be able to.</Typography>
+      <Typography>{page.current ? 'You are signed in to the account that uses' : 'You are signed in to an account that opens from'}</Typography>
+      <Typography variant="h5" component="p" sx={{ fontWeight: 700, overflowWrap: 'anywhere' }} data-confirm-current="">{page.current || page.schools.join(' and ')}</Typography>
+      <Typography>{page.replaces ? <>If you confirm, it uses <strong>{page.address}</strong> instead.</> : <>If you confirm, it uses <strong>{page.address}</strong>{page.current ? ' too' : ''}.</>} Anyone who can sign in to this account now will still be able to.</Typography>
       {page.prove && proof}
       {page.prove && page.replaces && <Typography variant="body2" color="text.secondary">Open this link in the browser where you asked for the change, and you only have to say yes.</Typography>}
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>

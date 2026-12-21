@@ -79,6 +79,11 @@ account leaves only the one that was confirmed.
 
 ## An account a school's LMS opens
 
+Its first address asks "Is this your account?" too, in the browser where it was typed, because that browser may be signed
+in to someone else's account. The page names the school, since there is no address yet. "This isn't my account" takes the
+address off again and signs the browser out. An email lists what can sign in, the school included. A staff account that a
+school portal opens follows the same rule, unless the roster has that same address for it.
+
 The page names the school's system before anything is pressed, and says to open the link where the person is signed in.
 When its ways in end anyway, the account keeps the ids it had there (`launchesEnded`). The next launch asks the person to
 sign in to that account once (`/lti/rejoin`), then opens it again. They can choose a new account instead.
