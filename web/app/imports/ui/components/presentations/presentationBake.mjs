@@ -778,7 +778,10 @@ export function cameraDeck(slateJSON, viewpoints = []) {
   const steps = (Array.isArray(viewpoints) ? viewpoints : []).filter((point) => point && typeof point === 'object').map((point) => {
     const ids = [point.nodeIds ?? []].flat().map(String).filter((id) => boxes.has(id))
     const box = union(ids.map((id) => boxes.get(id))) || whole
-    return box ? { layout: point.layout || 'group', box, lit: ids.length ? ids : 'all', own: [], hide: [], camera: { fill: 0.86, roll: 0 }, reveal: 'fade', duration: point.duration || 3200, kicker: point.kicker || '', narrative: point.narrative || point.caption || '', nodeIds: ids } : null
+    // A composed scene can request the same whole-frame phone treatment as
+    // infographic steps. Keep the frame tied to the current, editable notes.
+    const camera = { fill: 0.86, roll: 0, ...(point.camera?.fitFrame === true && { fitFrame: true }) }
+    return box ? { layout: point.layout || 'group', box, lit: ids.length ? ids : 'all', own: [], hide: [], camera, reveal: 'fade', duration: point.duration || 3200, kicker: point.kicker || '', narrative: point.narrative || point.caption || '', nodeIds: ids } : null
   }).filter(Boolean)
   if (!steps.length && whole) steps.push({ layout: 'overview', box: whole, lit: 'all', own: [], hide: [], camera: { fill: 0.92, roll: 0 }, reveal: 'fade', duration: 3600, kicker: '', narrative: '', nodeIds: all })
   return { version: BAKED_DECK_VERSION, style: wornStyle(doc), decor: [], steps }

@@ -117,3 +117,23 @@ test('a rising staircase follows the lesson from Remember to Create and follows 
   assert.ok(changed && changed.nodeIds.includes(label.id))
   assert.notDeepEqual(changed.box, first.box)
 })
+
+test('an authored whole-frame camera keeps the chart and labels together on phones', () => {
+  const nodes = [
+    { id: 'panel', xPos: 0, yPos: 0, width: 1280, height: 976 },
+    { id: 'title', xPos: 90, yPos: 68, width: 920, height: 61, text: 'Fourteen observations', fontSize: 50 },
+    { id: 'left', xPos: 58, yPos: 394, width: 93, height: 50, text: '0.01', fontSize: 26 },
+    { id: 'right', xPos: 1130, yPos: 394, width: 100, height: 50, text: '0.05', fontSize: 26 },
+  ].map(options => ({ options }))
+  const boxes = slateNoteBoxes(nodes)
+  const nodeIds = nodes.map(n => n.options.id)
+  const viewpoints = [{ nodeIds, camera: { fitFrame: true } }, { nodeIds }]
+  const row = libraryPlayRow({ kind: 'presentation', slate: { nodes }, deck: { viewpoints } })
+  const [scene, ordinary] = publishedLook(row).deck.steps
+  assert.equal(ordinary.camera.fitFrame, undefined)
+  assert.equal(scene.camera.fitFrame, true)
+  for (const [w,h] of [[324,480], [360,800], [390,844]]) {
+    const visible = litOnScreen(scene, { w, h }, boxes, { inset: 60 })
+    assert.deepEqual(visible.lit, nodeIds)
+  }
+})
