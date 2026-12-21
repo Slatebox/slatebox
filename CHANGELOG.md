@@ -51,6 +51,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
   account in their classes.
 - **A sign-in card or class code on a shared computer signs the next student in**, also when someone else is still signed
   in there.
+- **"Not you?" in the Zoom panel goes back to the code box**, ready for the next person.
 - **Signing in from the school portal never waits for a roster sync.** Only a teacher whose class is about to be made or
   moved may wait a few seconds.
 - **A teacher in too many teams is told that a class waits**, and so is the school's admin, on the roster. The class comes

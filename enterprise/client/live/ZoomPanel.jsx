@@ -15,6 +15,7 @@ import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
 import { useTracker } from 'meteor/react-meteor-data'
+import { signOutHere } from '/imports/api/client/signOut'
 import { useNavigate } from '/imports/ui/router'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -83,10 +84,9 @@ export default function ZoomPanel() {
   }
   async function notMe() {
     setCodeState({ busy: true, message: null })
-    const logout = () => new Promise((resolve) => { Meteor.logout(() => resolve()) })
     await zoomClient()
-      .then(({ sdk }) => forgetThisZoom({ sdk, call: (method, input) => Meteor.callAsync(method, input), logout }))
-      .catch(logout)
+      .then(({ sdk }) => forgetThisZoom({ sdk, call: (method, input) => Meteor.callAsync(method, input), logout: signOutHere }))
+      .catch(signOutHere)
     // forgotten: never signed straight back in by Zoom
     setSilent('failed')
     setFlags(null)
