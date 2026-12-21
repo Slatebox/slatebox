@@ -172,7 +172,7 @@ test('the numbers and dates the badge checks grade are the sources\' own', () =>
   assert.match(facts['ag-f17'].check, /Nov 25, 2024/)
   // the least-agency check grades OWASP's crafted-email case now, not a publication date (2026-12-10 learner replay)
   assert.match(facts['ag-f40'].check, /maliciously-crafted incoming email/)
-  assert.match(facts['ag-f24'].check, /103,000 tokens/)
+  assert.match(facts['ag-f24'].check, /well over 100,000 tokens/)
   assert.match(facts['ob-f1'].check, /only 12%/)
   assert.match(facts['ob-f2'].check, /50% in the first 18 months/)
   assert.match(facts['ob-f30'].check, /September 2024/)

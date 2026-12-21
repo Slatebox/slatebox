@@ -81,7 +81,7 @@ const steps = [
     { id: 'ag-f21', text: 'To discover the tools a server offers, a client sends a tools/list request.', source: S.mcpTools, check: 'To discover available tools, clients send a tools/list request' },
     { id: 'ag-f22', text: 'Tools are model-controlled: the model can discover and call them from context and the person\'s prompts. Each tool has a unique name and an input schema that says what it takes.', source: S.mcpTools, check: 'Tools in MCP are designed to be model-controlled' },
     { id: 'ag-f23', text: 'To connect an assistant to Slatebox, add https://app.slatebox.com/mcp as a remote MCP server; you sign in and choose what it may do.', source: S.sbMcp, check: 'It sends you to Slatebox to sign in and choose what it may do' },
-    { id: 'ag-f24', text: 'Slatebox lists about ten core tools by default: listing every tool would take about 103,000 tokens of the assistant\'s context, the default list about 7,000.', source: S.sbMcp, check: 'Listing every typed tool would take about 103,000 tokens' },
+    { id: 'ag-f24', text: 'Slatebox lists about ten core tools by default: listing every tool would take well over 100,000 tokens of the assistant\'s context, the default list about 9,000.', source: S.sbMcp, check: 'Listing every typed tool would take well over 100,000 tokens' },
   ]),
   check('check-mcp-plug', 'Badge check: MCP', [
     { type: 'single', prompt: 'How does a client learn which tools a server offers?', choices: ['It sends a tools/list request', 'It reads the server\'s home page', 'The person types them in', 'It guesses from the server\'s name'], answer: 'It sends a tools/list request', explain: 'Clients discover tools with tools/list; each tool comes with a name and a schema.', factId: 'ag-f21' },
@@ -107,7 +107,7 @@ const steps = [
     { type: 'truefalse', prompt: 'In Slatebox, an assistant\'s edits are saved the moment it makes them.', answer: false, explain: 'They appear as ghost notes; nothing is saved until someone who can edit keeps it.', factId: 'ag-f30' },
     estimateQuestion('A Slatebox script that rewrites the text of more than how many existing notes is held for confirmation?', {
       range: [0, 50], unit: 'number', format: 'count', answer: 10, tolerance: { kind: 'abs', full: 0, half: 3 },
-      explain: 'More than 10 notes rewritten in all, across the whole script, and the save waits for a person.', factId: 'ag-f33',
+      explain: 'More than 10 notes rewritten in all, across the whole script, and the save is held until it is confirmed.', factId: 'ag-f33',
     }),
   ]),
   lesson('least-agency', 'Least agency: what to switch off', [

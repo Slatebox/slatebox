@@ -197,8 +197,8 @@ export function agentsScript(path) {
       factId: 'ag-f20', title: 'Practice: assemble the flow',
     }), hint: 'A client cannot list tools before it is connected, and the model cannot call a tool it has not seen.' },
     { ...estimate('q-guess-context', 'mcp-plug', 'mcp', 'Listing every Slatebox tool would take about how many tokens of an assistant\'s context?', {
-      scale: 'log', range: [1000, 1000000], unit: 'number', format: 'count', answer: 103000, tolerance: { kind: 'ratio', full: 0.25, half: 1 },
-      reveal: 'About 103,000 tokens, before you type a word. So Slatebox lists about ten core tools (about 7,000 tokens) and every other tool still answers by name.', factId: 'ag-f24', title: 'Your guess',
+      scale: 'log', range: [1000, 1000000], unit: 'number', format: 'count', answer: 100000, tolerance: { kind: 'ratio', full: 0.5, half: 1 },
+      reveal: 'Well over 100,000 tokens, before you type a word. So Slatebox lists about ten core tools (about 9,000 tokens) and every other tool still answers by name.', factId: 'ag-f24', title: 'Your guess',
     }), hint: 'Each tool carries a name, a description and a full input schema. Think thousands of tokens for ten tools, then scale up.' },
     X.slatebox,
     eraCheck('mcp', 'check-mcp-plug', 'Badge check: MCP'),

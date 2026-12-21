@@ -778,7 +778,7 @@ test("the server card's serverInfo.version is the slatebox-mcp package version, 
 // about four times that. Measured here (characters over 4, about a token each), and every place that states the
 // figure stays within a quarter of it: the root README, the slatebox-mcp README and the Put an agent on your canvas
 // course fact that slatebox.com/llms/courses.txt carries (ag-f24). The full list is longer on a server with the
-// enterprise code (about 149,000 on TEST, 2026-12-21), so the READMEs say "well over 100,000", true of both builds.
+// enterprise code (about 149,000 on TEST, 2026-12-21), so all three say "well over 100,000", true of both builds.
 test("the token figures the READMEs and the llms course fact state are within 25% of what tools/list measures", async () => {
   const tools = renderExecTool(buildClientManifest(createAppRegistry()));
   const tokens = (list) => JSON.stringify({ tools: list }).length / 4;
@@ -799,8 +799,8 @@ test("the token figures the READMEs and the llms course fact state are within 25
   over(number(pkgSays[1]), all, "slatebox-mcp README every tool");
   near(number(pkgSays[2]), core, "slatebox-mcp README default");
   const course = await readFile(new URL("../web/app/imports/api/common/learn/library-courses/agents-on-your-canvas.mjs", import.meta.url), "utf8");
-  const fact = course.split("\n").find((line) => line.includes("id: 'ag-f24'"))?.match(/about ([\d,]+) tokens.*?about ([\d,]+)\./);
+  const fact = course.split("\n").find((line) => line.includes("id: 'ag-f24'"))?.match(/well over ([\d,]+) tokens.*?about ([\d,]+)\./);
   assert.ok(fact, "the ag-f24 fact states both figures");
-  near(number(fact[1]), all, "course fact ag-f24 every tool");
+  over(number(fact[1]), all, "course fact ag-f24 every tool");
   near(number(fact[2]), core, "course fact ag-f24 default");
 });
