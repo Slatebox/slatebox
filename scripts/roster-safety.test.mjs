@@ -431,12 +431,18 @@ test('a teacher with no class yet: one is an ordinary change and nothing of thei
 
 test('a school admin needs no class, and goes on overseeing the roster through a list that is short', async () => {
   const w = await feedWorld()
+  await w.stores.users.insertOne({ _id: 'the-admin', profile: {} })
   await w.stores.identities.updateOne({ externalId: 'adm' }, { $set: { userId: 'the-admin' } })
   await w.sync(rosterOf())
   assert.deepEqual((await w.connection()).adminUserIds, ['the-admin'])
   await w.sync(rosterOf({ users: (u) => u.role !== 'admin' }, { skipped: 1 }))
   await w.sync(rosterOf({ users: () => false }))
   assert.deepEqual((await w.connection()).adminUserIds, ['the-admin'])
+  // the only one, off a list that calls itself whole: it waits for them
+  assert.equal((await w.sync(rosterOf({ users: (u) => u.role !== 'admin' }))).error, 'roster_stopped')
+  assert.deepEqual((await w.connection()).adminUserIds, ['the-admin'])
+  await w.service.confirmRemoval({ kind: 'person', userId: 'the-admin' }, w.connectionId, (await w.connection()).stopped.key)
+  assert.deepEqual((await w.connection()).adminUserIds, [])
 })
 
 test('the weeks between two terms, every class empty: nobody is out, nothing is deleted, and the next term goes on', async () => {

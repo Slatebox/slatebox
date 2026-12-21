@@ -33,7 +33,7 @@ export function removalsOf(plan, classes = [], now = Date.now()) {
  * Whether this plan stops, and what then waits.
  *   → null, or { key, people, of, classes: [{ externalId, name, people }], removals }
  * It stops when a team (a teacher's classes), a school or the whole roster would lose too many of its people, counted as
- * those left with no class in it, or when a school or the roster that had people would have none.
+ * those left with no class in it, or when a school or the roster that had people would have none, or no admin.
  * key names exactly this change: the same one tomorrow has the same key, any other has another.
  */
 export function stopOf({ plan, identities = [], classes = [], now = Date.now() }) {
@@ -81,6 +81,9 @@ export function stopOf({ plan, identities = [], classes = [], now = Date.now() }
   }
   const all = [...new Set([...people, ...inClass.before])]
   groups.set('roster', { school: true, before: new Set(all), after: new Set(all.filter((id) => !gone.has(id) && (inClass.after.has(id) || !inClass.before.has(id)))) })
+  // the school admins who can answer here: a sync never takes the last of them away by itself, or nobody would see it wait
+  const admins = identities.filter((row) => row.role === 'admin' && row.userId && !row.archivedAt && !row.tombstone).map((row) => row.externalId)
+  groups.set('admins', { school: true, before: new Set(admins), after: new Set(admins.filter((id) => !gone.has(id))) })
   const stops = [...groups.values()].some(({ school, before, after }) => {
     const ended = [...before].filter((id) => !after.has(id)).length
     return tooMany(ended, before.size) || (school && before.size > 0 && after.size === 0)

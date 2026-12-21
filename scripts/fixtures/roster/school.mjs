@@ -33,11 +33,11 @@ export function big(students, size) {
   return roster
 }
 
-/** A connected school on a feed. first: the roster of its first sync; stores: other stores to run on. */
-export async function feedWorld({ first = rosterOf(), start = Date.parse('2026-09-01T12:00:00Z'), source = null } = {}) {
+/** A connected school on a feed. first: the roster of its first sync; collection(name): other stores to run on. */
+export async function feedWorld({ first = rosterOf(), start = Date.parse('2026-09-01T12:00:00Z'), source = null, collection = () => memoryCollection() } = {}) {
   let clock = start
   let ids = 0
-  const stores = Object.fromEntries(['users', 'organizations', 'permissions', 'projects', 'projectAccess', 'slates', 'connections', 'identities', 'classes', 'runs', 'held'].map((name) => [name, memoryCollection()]))
+  const stores = Object.fromEntries(['users', 'organizations', 'permissions', 'projects', 'projectAccess', 'slates', 'connections', 'identities', 'classes', 'runs', 'held'].map((name) => [name, collection(name)]))
   const deleted = { accounts: [], projects: [] }
   const audit = []
   const logged = []
