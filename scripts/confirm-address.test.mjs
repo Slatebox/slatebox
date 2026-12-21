@@ -4,7 +4,7 @@
 import test, { after, before, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { openReplicaSet, replicaSetUnavailable } from './mongo-replset.mjs'
-import { adminAddressRefusal, createAddressChange, createConfirmAddress, linkHash } from '../web/app/server/confirm-address/core.mjs'
+import { adminAddressRefusal, createAddressChange, createConfirmAddress, linkHash, secondAddress } from '../web/app/server/confirm-address/core.mjs'
 
 const NOW = Date.UTC(2026, 11, 21, 12)
 const DAY = 86_400_000
@@ -292,6 +292,56 @@ test('a provider that vouches ends the ways in of an address nobody confirmed, o
   assert.deepEqual([user.services.github, user.emails[0].verified, Boolean(user.accountHold), user.orgId], [undefined, true, true, 'team'])
   assert.equal(await core().vouched('pat', 'pat@example.test'), false)
   assert.equal(await core().vouched('pat', 'other@example.test'), false)
+})
+
+// ---- a second address ----
+const two = (first) => ({ emails: [{ address: 'home@example.test', verified: first }, { address: 'pat@example.test', verified: false }] })
+
+test('a second address beside a confirmed one: proof keeps everything, and nothing about the link alone opens the account', { skip }, async () => {
+  await made({}, two(true))
+  await links.insertOne({ _id: 'l1', userId: 'pat', email: 'pat@example.test' })
+  for (const link of [verify(), { kind: 'link', token: 'l1' }]) {
+    const page = await core().look(phone, link)
+    assert.deepEqual([page.state, page.change, page.clear], ['ask', true, false])
+    await assert.rejects(core().confirm(phone, { ...link, proof: { clear: true } }), refused('prove'))
+  }
+  await assert.rejects(core().signInWithLink('l1'), refused('confirm-first'))
+  await core().confirm(phone, { kind: 'link', token: 'l1', proof: { password: 'theirs' } })
+  const user = await get()
+  assert.deepEqual(user.emails, [{ address: 'home@example.test', verified: true }, { address: 'pat@example.test', verified: true }])
+  assert.ok(user.services.password)
+})
+
+test('"This is not my account" takes the second address off it, and its links stop', { skip }, async () => {
+  await made({}, two(true))
+  await links.insertOne({ _id: 'l1', userId: 'pat', email: 'pat@example.test' })
+  assert.deepEqual(await core().confirm(phone, { kind: 'link', token: 'l1', proof: { decline: true } }), { state: 'declined' })
+  const user = await get()
+  assert.deepEqual(user.emails, [{ address: 'home@example.test', verified: true }])
+  assert.ok(user.services.password)
+  assert.equal(await links.countDocuments(), 0)
+})
+
+test('when nobody confirmed either address, clearing leaves only the confirmed one', { skip }, async () => {
+  const only = [{ address: 'pat@example.test', verified: true }]
+  await made({}, two(false))
+  await core().confirm(phone, { ...verify(), proof: { clear: true } })
+  assert.deepEqual((await get()).emails, only)
+  await users.deleteMany({})
+  await made({}, two(false))
+  assert.equal(await core().vouched('pat', 'pat@example.test'), true)
+  assert.deepEqual((await get()).emails, only)
+})
+
+test('a provider or a password reset for a second address ends nothing and opens nothing', { skip }, async () => {
+  const reset = { token: 'r1', email: 'pat@example.test', when: new Date(NOW - 1000) }
+  await made({ password: { bcrypt: 'h:theirs', reset } }, two(true))
+  await assert.rejects(core().vouched('pat', 'pat@example.test'), refused('second-address'))
+  await assert.rejects(core().beforeReset('r1', { resetMs: () => DAY, enrollMs: () => DAY }), refused('second-address'))
+  const user = await get()
+  assert.deepEqual([user.services.password.bcrypt, user.services.resume.loginTokens.length, user.emails[1].verified], ['h:theirs', 1, false])
+  assert.equal(secondAddress(user, 'PAT@example.test'), true)
+  assert.equal(secondAddress(user, 'home@example.test'), false)
 })
 
 // ---- changing the address ----

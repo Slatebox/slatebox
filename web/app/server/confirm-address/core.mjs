@@ -8,7 +8,7 @@
 //   - they did not make it, or cannot prove it: every way in ends first (clear), then the address is
 //     confirmed, this browser is signed in and they choose a new password. Slates and projects stay.
 //     What can act by itself waits until they have looked (server/account-review).
-// A change of an address that was confirmed is only ever confirmed by the first two: the old address
+// A change of an address that was confirmed, or a second address beside a confirmed one, is only ever confirmed by the first two: the old address
 // still signs in, so nobody needs a way around the proof, and a mistyped address gives nobody the account.
 //
 // Clearing is claimed on the account in the same write that ends its password, sessions and providers
@@ -34,6 +34,14 @@ const has = (value) => value !== undefined && value !== null && value !== ''
 export const hasPassword = (user) => Boolean(user?.services?.password?.bcrypt || user?.services?.password?.argon2)
 export const providersOf = (user) => SOCIAL.filter((service) => has(user?.services?.[service]?.id))
 export const addressConfirmed = (user) => user?.emails?.[0]?.verified === true
+/** Whether the account has another address that its person confirmed: then this one alone never opens it. */
+const otherConfirmed = (user, index) => (user?.emails || []).some((entry, i) => i !== index && entry?.verified === true)
+
+/** Whether this is an unconfirmed address of an account whose person confirmed another one. */
+export function secondAddress(user, value) {
+  const index = (user?.emails || []).findIndex((entry) => lower(entry?.address) === lower(value))
+  return index >= 0 && user.emails[index].verified !== true && otherConfirmed(user, index)
+}
 
 /**
  * Whether the running session proves the account is this person's: signed in to it, by a session that did
@@ -104,8 +112,12 @@ export function createConfirmAddress(deps) {
   function place(found, value, { pendingToo = true } = {}) {
     const address = lower(value)
     const emails = found.user.emails || []
-    if (lower(emails[0]?.address) === address) return { ...found, address, index: 0, pending: false, confirmed: emails[0].verified === true }
-    if (pendingToo && lower(found.user.pendingEmail?.address) === address) return { ...found, address, index: 0, pending: true, confirmed: false }
+    const index = emails.findIndex((entry) => lower(entry?.address) === address)
+    if (index >= 0) {
+      const confirmedHere = emails[index].verified === true
+      return { ...found, address, index, pending: false, confirmed: confirmedHere, extra: !confirmedHere && otherConfirmed(found.user, index) }
+    }
+    if (pendingToo && lower(found.user.pendingEmail?.address) === address) return { ...found, address, index: 0, pending: true, confirmed: false, extra: false }
     return null
   }
 
@@ -114,17 +126,17 @@ export function createConfirmAddress(deps) {
     _id: found.user._id,
     ...(found.pending
       ? { 'pendingEmail.address': found.user.pendingEmail.address, 'emails.0.address': found.user.emails?.[0]?.address ?? null }
-      : { 'emails.0.address': found.user.emails[0].address, 'emails.0.verified': { $ne: true } }),
+      : { [`emails.${found.index}.address`]: found.user.emails[found.index].address, [`emails.${found.index}.verified`]: { $ne: true } }),
     ...(found.kind === 'verify' && { 'services.email.verificationTokens.token': found.token }),
   })
 
   const confirmedFields = (found) => ({
-    'emails.0.verified': true,
+    [`emails.${found.index}.verified`]: true,
     ...(found.pending && { 'emails.0.address': found.user.pendingEmail.address, addressChangedAt: new Date(now()) }),
   })
 
   /** Whether "I didn't create it, or I forgot the password" is offered (see the head of this file). */
-  const mayClear = (found) => !(found.pending && addressConfirmed(found.user))
+  const mayClear = (found) => !found.extra && !(found.pending && (addressConfirmed(found.user) || otherConfirmed(found.user, 0)))
 
   /** What the page shows. Changes nothing. */
   async function look(ctx, { kind, token } = {}) {
@@ -134,12 +146,12 @@ export function createConfirmAddress(deps) {
     const purchase = Boolean(found.row?.mergeFrom)
     if (found.confirmed) return found.kind === 'verify' ? { state: 'done', address } : { state: purchase ? 'purchase' : 'ready', address }
     if (user.addressClearing) return { state: 'finish', address, purchase }
-    if (ownSession(ctx, user, address)) return { state: 'yours', address, purchase, change: found.pending }
+    if (ownSession(ctx, user, address)) return { state: 'yours', address, purchase, change: found.pending || found.extra }
     return {
       state: 'ask',
       address,
       purchase,
-      change: found.pending,
+      change: found.pending || found.extra,
       clear: mayClear(found),
       createdAt: user.createdAt || null,
       changedAt: (found.pending ? user.pendingEmail.requestedAt : user.addressChangedAt) || null,
@@ -226,7 +238,12 @@ export function createConfirmAddress(deps) {
     const { user, address } = found
     await beginClearing(user, asOpened(found), { address, link: found.link, verification: found.record || null, keepLink: found.row?._id || null })
     const done = await write({ ...asOpened(found), addressClearing: { $exists: true } }, {
-      $set: { ...confirmedFields(found), services: clearedServices() },
+      // the one address its person confirmed is all that is left: another, confirmed by nobody, would open the account too
+      $set: {
+        emails: [{ address: found.pending ? user.pendingEmail.address : user.emails[found.index].address, verified: true }],
+        ...(found.pending && { addressChangedAt: new Date(now()) }),
+        services: clearedServices(),
+      },
       $unset: { addressClearing: '', pendingEmail: '', signInMethods: '' },
     })
     if (!done) fail('gone')
@@ -241,7 +258,7 @@ export function createConfirmAddress(deps) {
 
   /**
    * proof: { session: true } | { password } | { passkey } | { provider: { token, secret } }
-   *        | { clear: true } | { decline: true } (a change of address nobody here asked for)
+   *        | { clear: true } | { decline: true } (a change of address, or a second one, nobody here asked for)
    */
   async function confirm(ctx, { kind, token, proof = {} } = {}) {
     const found = await open(kind, token)
@@ -251,6 +268,11 @@ export function createConfirmAddress(deps) {
     if (proof.clear === true) return clear(found)
     if (user.addressClearing) fail('clearing')
     if (proof.decline === true) {
+      if (found.extra) {
+        await write(asOpened(found), { $pull: { emails: { address: user.emails[found.index].address } }, $unset: { 'services.email.verificationTokens': '' } })
+        await dropLinks(found)
+        return { state: 'declined' }
+      }
       if (!found.pending) fail('gone')
       await write(asOpened(found), { $unset: { pendingEmail: '', 'services.email.verificationTokens': '' } })
       return { state: 'declined' }
@@ -293,17 +315,19 @@ export function createConfirmAddress(deps) {
 
   /**
    * A sign-in provider (Google, GitHub, Microsoft, a company's or a team's single sign-on) vouches for an address
-   * the account has: when it was not confirmed, every earlier way in ends, then it is. → whether that happened
+   * the account has: when it was not confirmed, every earlier way in ends, then it is. Refused for a second address
+   * beside one its person confirmed: the emailed link to it asks whose account it is. → whether that happened
    */
   async function vouched(userId, value) {
     const user = await users.findOne({ _id: userId })
     const address = lower(value)
     const index = (user?.emails || []).findIndex((entry) => lower(entry?.address) === address)
     if (index < 0 || (user.emails[index].verified === true && !user.addressClearing)) return false
+    if (otherConfirmed(user, index)) fail('second-address')
     const filter = { _id: userId, [`emails.${index}.address`]: user.emails[index].address }
     await beginClearing(user, filter, { address, link: 'provider' })
     await write({ ...filter, addressClearing: { $exists: true } }, {
-      $set: { [`emails.${index}.verified`]: true, services: clearedServices() }, $unset: { addressClearing: '', pendingEmail: '', signInMethods: '' },
+      $set: { emails: [{ address: user.emails[index].address, verified: true }], services: clearedServices() }, $unset: { addressClearing: '', pendingEmail: '', signInMethods: '' },
     })
     await loginLinks.deleteMany({ userId, mergeFrom: { $exists: false } })
     await settle(userId, address)
@@ -337,6 +361,7 @@ export function createConfirmAddress(deps) {
     if (index < 0) return null
     const address = lower(record.email)
     if (user.emails[index].verified === true) return { userId: user._id, address, index, clearing: false }
+    if (otherConfirmed(user, index)) fail('second-address')
     await beginClearing(user, { _id: user._id, [`emails.${index}.address`]: record.email, [`emails.${index}.verified`]: { $ne: true }, [`services.password.${field}.token`]: token },
       { address, link: linkHash('reset', token), password: { [field]: record } })
     return { userId: user._id, address, index, clearing: true }
@@ -351,6 +376,7 @@ export function createConfirmAddress(deps) {
     await users.updateOne({ _id: user._id }, { $unset: { pendingEmail: '', addressClearing: '', 'services.email.verificationTokens': '' } })
     await loginLinks.deleteMany({ userId: user._id, mergeFrom: { $exists: false } })
     if (!started.clearing) return
+    await users.updateOne({ _id: user._id }, { $set: { emails: [user.emails[started.index]] } })
     await settle(user._id, started.address)
     await confirmed(user._id, { kept: false })
     await audit({ user, how: 'reset' })

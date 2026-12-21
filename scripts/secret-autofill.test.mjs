@@ -22,6 +22,7 @@ const SIGN_IN_FILES = new Set([
   'web/app/imports/ui/pages/Login.jsx',
   'web/app/imports/ui/common/Register.jsx',
   'web/app/imports/ui/pages/ResetPassword.jsx',
+  'web/app/imports/ui/pages/ConfirmAddress.jsx',
   'web/app/imports/ui/pages/Profile.jsx',
   'web/app/imports/ui/components/recipes/InstallAccount.jsx',
   'web/app/imports/ui/components/billing/pay/ClaimStep.jsx',

@@ -19,6 +19,7 @@
 
 /** The client router's paths, from client/main.jsx and imports/ui/SBRoutes.jsx (catch-alls left out). */
 export const KNOWN_ROUTES = Object.freeze([
+  '/account-review',
   // client/main.jsx
   '/workshops', '/present/:slateShareId', '/library/:slug/play', '/start', '/canvas/new', '/new/:creativeKind', '/new', '/draw',
   '/login/:email?', '/oauth/consent', '/device', '/team-move/join', '/sso/done', '/lti/done', '/lti/pick/:launchId',
@@ -74,7 +75,7 @@ export const isKnownAppPath = (path) => {
 /** Pages that are never content: personal, settings, drafts and sign-in steps (each path and everything under it). */
 export const NOINDEX_PREFIXES = Object.freeze([
   '/recipes/install', '/recipes/new', '/profile', '/settings', '/teach', '/courses/new', '/courses/mine', '/library/mine',
-  '/admin', '/team', '/trash', '/projects', '/credits', '/link', '/login-link', '/reset-password', '/verify-email',
+  '/admin', '/team', '/trash', '/projects', '/credits', '/link', '/login-link', '/reset-password', '/verify-email', '/account-review',
   '/enroll-account', '/simulate', '/canvas/new',
   // a diagram carried in its link: the page has no content of its own
   '/draw',

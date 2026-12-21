@@ -195,6 +195,7 @@ function Ask({ page, busy, password, setPassword, onPassword, onPasskey, onProvi
           <Typography variant="body2" color="text.secondary">Still signed in on another device? Open this link there and nothing changes.</Typography>
         </Stack>
       )}
+      {!any && !clear && <Typography variant="body2">Is it yours? Sign in to that account with its other address, then open this link in the same browser.</Typography>}
       {any && <Divider>or</Divider>}
       {clear && (
         <Stack spacing={1.5}>

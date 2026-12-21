@@ -31,7 +31,13 @@ export function createSocialHooks({ findUserByEmail, credentialCounts, signInRef
       // single sign-on's rules for this account before it is linked (beforeLogin checks them again)
       const refusal = await signInRefusal(byEmail)
       if (refusal) throw refuse(refusal)
-      if (await vouched(byEmail._id, identity.email)) log(`the address of ${byEmail._id} was not confirmed: its earlier ways in ended`)
+      let ended
+      try {
+        ended = await vouched(byEmail._id, identity.email)
+      } catch (error) {
+        throw error?.code === 'second-address' ? refuse(error.message) : error
+      }
+      if (ended) log(`the address of ${byEmail._id} was not confirmed: its earlier ways in ended`)
       log(`${serviceName} linked to account ${decision.userId}`)
       return (await findUserByEmail(identity.email)) || byEmail
     }

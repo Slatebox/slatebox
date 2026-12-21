@@ -50,6 +50,13 @@ A team's admin may change only the address of someone who has not confirmed thei
 may change the address of someone who is not the owner, from one of the team's verified domains to another that has single
 sign-on connected.
 
+## A second address
+
+An account may have more than one address, and an emailed sign-in link works for each. Beside an address its person
+confirmed, the link to an unconfirmed one gives no access by itself: the page takes proof, or takes the address off the
+account. A provider or a password reset for such an address is refused. When nobody confirmed any address, clearing the
+account leaves only the one that was confirmed.
+
 ## Limits
 
 Ten tries of a proof per link in 15 minutes, and 20 per account in an hour. A wrong try uses up nothing.

@@ -26,6 +26,8 @@
 // (a refused refresh at the provider signs the account out everywhere), the session length of
 // each team connection, and the daily DNS check of every verified domain.
 import { confirmAddress } from '../confirm-address/host.mjs'
+import { secondAddress } from '../confirm-address/core.mjs'
+import { CONFIRM_REFUSALS } from '../../imports/api/common/confirm-address.mjs'
 import { Meteor } from 'meteor/meteor'
 import { WebApp } from 'meteor/webapp'
 import { Accounts } from 'meteor/accounts-base'
@@ -199,6 +201,7 @@ async function managedAccountFor(claims, refreshToken) {
     return userId
   }
   if (decision.action === 'link') {
+    if (secondAddress(byEmail, identity.email)) throw new SsoError('account', CONFIRM_REFUSALS['second-address'])
     // From here on the account signs in with SSO only: no password, no earlier session, no
     // earlier API token, sign-in link or passkey.
     await confirmAddress.vouched(byEmail._id, identity.email)
@@ -262,6 +265,7 @@ async function teamAccountFor(connection, claims, refreshToken) {
     return userId
   }
   if (decision.action === 'link') {
+    if (secondAddress(byEmail, identity.email)) throw new SsoError('account', CONFIRM_REFUSALS['second-address'])
     // a second team (server/teams): join through the invitation first, so an invitation that ended
     // meanwhile refuses before the account's password, sessions and tokens end at the link
     if (decision.join && decision.second) await joinTeam(byEmail._id, connection.orgId, { second: true })

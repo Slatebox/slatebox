@@ -345,7 +345,7 @@ export async function createApiLoginLink({ userId, promptHash, prompt } = {}) {
 
 async function issueLoginToken(opts) {
   if (!opts.email && !opts.userId) return null
-  const user = await Meteor.users.findOneAsync(opts.userId ? { _id: opts.userId } : { 'emails.0.address': opts.email })
+  const user = await Meteor.users.findOneAsync(opts.userId ? { _id: opts.userId } : { 'emails.address': opts.email })
   if (!user) return null
   const llId = opts.asEmail ? Random.secret(32) : Random.id()
   if (opts.asEmail) {
