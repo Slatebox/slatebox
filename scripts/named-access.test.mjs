@@ -268,6 +268,19 @@ test('turned off and on again by the company directory: what they had is theirs 
   assert.equal(await reads(), true)
 })
 
+test('their only team turned off by the company directory: the account is off, so nobody comes in as them, and on again it is as before', async () => {
+  await db.users.updateOne({ _id: 'person' }, { $set: { teams: [team('A')] } })
+  const { token } = await tokens.createApiToken({ userId: 'person', name: 'old', scopes: ['slates:read', 'slates:write'] })
+  await scimOff('off')
+  const off = await account()
+  assert.deepEqual([off.isDisabled, off.services.resume.loginTokens], [true, []])
+  const now = await doors(token)
+  assert.deepEqual([now.page, now.room, now.comments, now.oldToken, now.newToken], [false, false, false, false, false])
+  await scimOff('on')
+  assert.notEqual((await account()).isDisabled, true)
+  assert.equal(await reads(), true)
+})
+
 test('taken out by the directory and provisioned again: nothing comes back, before this change included', async () => {
   await db.users.updateOne({ _id: 'person' }, { $set: { teams: [team('A')], scimRemovedAt: new Date(), isDisabled: true, disabledBy: 'scim' } })
   await db.ssoConnections.insertOne({ _id: 'sso-a', orgId: 'A', enabled: true, protocol: 'oidc', domains: [{ domain: 'a.example', verifiedAt: new Date() }] })
