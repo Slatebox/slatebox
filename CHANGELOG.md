@@ -29,9 +29,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A roster that arrives incomplete removes nobody.**
 - **Self-hosted: a district disconnected before this version is kept until someone confirms** on the Classes page. Nothing of it
   is deleted before that.
-- **A team's work stays with the team when someone leaves.** Their team slates in the trash go to the team's owner, and a
-  presentation they published stays up until someone who can edit the slate takes it down (Present, then the version
-  menu).
+- **A team's work stays with the team when someone leaves.** Their team slates in the trash go to the team's owner, except
+  in a school's classes, where people keep what they deleted. A presentation they published stays up until someone who can
+  edit the slate takes it down (Present, then the version menu).
 
 ## [2.70.0] - 2026-12-21
 

@@ -65,8 +65,8 @@ export const trash = createTrash({
     return Boolean(user) && user.isDisabled !== true && isMemberOf(user, orgId)
   },
   teamExists: async (orgId) => Boolean(await Organizations.findOneAsync({ _id: orgId }, { fields: { _id: 1 } })),
-  // made for a teacher's classes by the roster, or the team a school's LMS opens Slatebox for (server/lti): its students
-  // are members like anyone else, so the whole team counts
+  // made for a teacher's classes by the roster, or a team with a school's LMS connected (server/lti). Only teachers and
+  // LMS admins join through an LMS today; the team counts so that a student never could lose work this way
   classesTeam: async (orgId) => Boolean(await Organizations.findOneAsync({ _id: orgId, 'classroom.teacherId': { $exists: true } }, { fields: { _id: 1 } })) ||
     Boolean(await Organizations.rawDatabase().collection('ltiPlatforms').findOne({ orgId }, { projection: { _id: 1 } })),
   async teamsOwnedBy(userId) {
