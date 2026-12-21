@@ -15,6 +15,8 @@ const HOLDINGS = [
   { name: 'on, will not renew', pro: stored({ status: 'active', cancelAtPeriodEnd: true }), held: true, paused: false },
   { name: 'renewal not seen yet', pro: stored({ status: 'active', currentPeriodEnd: late }), held: true, paused: true },
   { name: 'on, card dispute', pro: stored({ status: 'active', hold: 'dispute' }), held: true, paused: true },
+  { name: 'will not renew, card dispute', pro: stored({ status: 'active', cancelAtPeriodEnd: true, hold: 'dispute' }), held: true, paused: true },
+  { name: 'unpaid', pro: stored({ status: 'unpaid' }), held: true, paused: false },
   { name: 'payment failed', pro: stored({ status: 'past_due' }), held: true, paused: false },
   { name: 'payment failed, card dispute', pro: stored({ status: 'past_due', hold: 'dispute' }), held: true, paused: true },
   { name: 'ended', pro: stored({ status: 'canceled', currentPeriodEnd: late }), held: false, paused: false },
@@ -26,7 +28,7 @@ const PLACES = [
   { where: 'a verified teacher', onSale: true, educator: true },
 ]
 
-/** 27 states: [{ name, pro (users.pro), held, paused, onSale, educator, summary (the part of meter.summary the page reads) }] */
+/** 33 states: [{ name, pro (users.pro), held, paused, onSale, educator, summary (the part of meter.summary the page reads) }] */
 export const PRO_STATES = HOLDINGS.flatMap(h => PLACES.map(p => ({
   ...h, ...p, name: `${h.name}, ${p.where}`,
   summary: {

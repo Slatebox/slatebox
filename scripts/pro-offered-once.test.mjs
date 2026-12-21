@@ -1,7 +1,7 @@
 // Pro is offered to someone only when the server's checkout would sell it to them, in every place that offers it, and someone
 // whose Pro is paused (a renewal not seen yet, a card dispute) reads that instead (review of 2026-12-21: Credits said paused while
 // Your Pro, a refusal's button, the agent's links and the account menu still led to Get Pro). One rule: api/pro/buy-rule.mjs.
-// Credits itself is mounted over the same 27 states in pay-sheet-mount.test.mjs.
+// Credits itself is mounted over the same 33 states in pay-sheet-mount.test.mjs.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -44,8 +44,8 @@ function offers({ summary, held }) {
   return out
 }
 
-test('27 states: every place offers Pro exactly when checkout would sell it', () => {
-  assert.equal(PRO_STATES.length, 27)
+test('33 states: every place offers Pro exactly when checkout would sell it', () => {
+  assert.equal(PRO_STATES.length, 33)
   const wrong = []
   for (const state of PRO_STATES) {
     assert.equal(proHeld(state.summary.proState), state.held, state.name)
@@ -62,7 +62,7 @@ test('27 states: every place offers Pro exactly when checkout would sell it', ()
 
 test('paused Pro reads the same everywhere: why, whom to write to, and the ways on that still work', () => {
   const paused = PRO_STATES.filter(s => s.paused && s.onSale && !s.educator)
-  assert.equal(paused.length, 3)
+  assert.equal(paused.length, 4)
   assert.equal(proPane({ status: 'past_due', pastDue: true }), 'card', 'a card to fix is still that')
   for (const { name, summary } of paused) {
     const view = manageView(summary, {})
@@ -137,4 +137,12 @@ test('a page never prints the contact form\'s address: "Contact us about it" is 
   assert.equal(said(`On hold. Write to us at ${BILLING_CONTACT_URL}.`).replace(/<[^>]*>/g, ''), 'On hold. Contact us about it.')
   assert.equal(said(`If your card was charged, write to us at ${BILLING_CONTACT_URL}.`).replace(/<[^>]*>/g, ''), 'If your card was charged, contact us about it.')
   assert.equal(said('Nothing to link'), 'Nothing to link')
+})
+
+test('a paused Pro that will not renew is not asked to stop renewing', async () => {
+  const { manageView: view } = await import('../web/app/imports/ui/components/billing/pay/manage-view.mjs')
+  const row = (name) => view(PRO_STATES.find((s) => s.name === `${name}, Pro sold here`).summary, { invoices: [] }).rows.find((r) => r.key === 'renewal')
+  assert.equal(row('will not renew, card dispute').title, 'It will not renew')
+  assert.equal(row('will not renew, card dispute').button, null)
+  assert.equal(row('on, card dispute').button, 'Stop renewing')
 })

@@ -134,6 +134,8 @@ export function manageView(summary, { preview, invoices } = {}) {
 
   if (ending) {
     view.rows.push({ key: 'renewal', title: 'Keep Pro', sub: `Pro renews on ${longDate(pro.endsOn)} again, ${pro.interval === 'year' ? YEAR.label : MONTH.label} plus tax.`, button: 'Keep Pro', job: 'keep', confirm: null, disabled: false })
+  } else if (paused && pro.cancelAtPeriodEnd) {
+    view.rows.push({ key: 'renewal', title: 'It will not renew', sub: 'Nothing more is charged.', button: null, job: null, confirm: null, disabled: false })
   } else if (paused) {
     // (no date is promised: what the renewal did is not known here yet)
     view.rows.push({ key: 'renewal', title: 'Stop renewing', sub: 'Nothing more is charged.', button: 'Stop renewing', job: 'stop', disabled: false,
