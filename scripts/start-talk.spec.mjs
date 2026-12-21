@@ -232,6 +232,8 @@ test('F: a job card opens its working board at once, with the agent beside it, a
 
 test('G: Build it and Keep land in place: one navigation entry, the mark survives', async ({ page }) => {
   test.skip(prod)
+  const crashes = []
+  page.on('pageerror', (error) => crashes.push(String(error?.message ?? error)))
   const shareId = await start(page, 'Our weekly team standup')
   try {
     await page.evaluate(() => { window.__sbMark = 'before-build' })
@@ -243,7 +245,8 @@ test('G: Build it and Keep land in place: one navigation entry, the mark survive
     ])
     if (ended === 'plan') {
       // the agent may already have built it by itself: then its button is off and there is nothing left to press
-      const state = async () => (await slateOf(page, shareId))?.options?.startTalk?.state
+      // (a guest past the day's free builds gets the job board their words name instead: talk-build.mjs guestBoard)
+      const state = async () => { const talk = (await slateOf(page, shareId))?.options?.startTalk; return talk?.fallback ? 'built' : talk?.state }
       const build = plan.locator('[data-start-talk-build]')
       await expect.poll(async () => await state() === 'built' || await build.isEnabled({ timeout: 500 }).catch(() => false), { timeout: 30000 }).toBe(true)
       if (await state() !== 'built') await build.click()
@@ -252,9 +255,12 @@ test('G: Build it and Keep land in place: one navigation entry, the mark survive
       if (await keep.isVisible({ timeout: 60000 }).catch(() => false)) await keep.click()
     }
     // the slate holds more than their words, drawn on this page as it is
+    // an error that takes the app off the page leaves the first loading screen up for good (AgentStarters.jsx, 2026-12-21)
+    expect(crashes).toEqual([])
     await expect.poll(async () => page.locator('g[data-node-id]').count(), { timeout: 60000 }).toBeGreaterThan(1)
     await expect(page.getByText('A teammate updated this drawing.')).toHaveCount(0)
     await samePage(page, 'before-build')
+    expect(crashes).toEqual([])
   } finally {
     await remove(page)
   }

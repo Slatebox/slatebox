@@ -244,8 +244,11 @@ export default function AgentStarters({ shareId = null, slate = null, available 
     {choices}
     <Button size="small" data-agent-starters-later="" sx={{ mt: .5, textTransform: 'none' }} onClick={dismiss}>{STARTER_COPY.later}</Button>
   </>
-  // Inside Ask Slatebox, under its heading (ConversationPanel's intro slot): never drawn over it.
+  // Inside Ask Slatebox, under its heading (ConversationPanel's intro slot): never drawn over it. The slot is gone for a
+  // moment while one conversation takes another's place ("Build it" ends in one): a portal into nothing throws, and React
+  // then takes the whole app off the page.
   if (place === 'panel') {
+    if (!slot) return null
     return createPortal(<Box role="region" aria-label={STARTER_COPY.heading} data-agent-starters="panel"
       sx={{ my: 1, p: 1.5, border: 1, borderColor: 'divider', borderRadius: 2 }}>{body}</Box>, slot)
   }

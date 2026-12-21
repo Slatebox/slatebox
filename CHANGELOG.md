@@ -33,6 +33,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
   or draw.io file when you ask for one to take away. It used to open the import window for some of these.
 - **Words typed offline are kept on your device within a couple of seconds.** Before, they could stay in the page
   alone for the first 15 seconds or so of a dropped connection, and were lost if the page ended abruptly.
+- **"Build it" always shows what it built.** For some people without an account, the page could fall back to "Opening your
+  slate…" as their board arrived, and stay there until they reloaded.
 - **Pictures and icons on notes keep their proportions.** A square icon on a square note was squeezed, and some wide
   drawings didn't show at all. A note also keeps its picture when you change its shape.
 

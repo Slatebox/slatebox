@@ -202,6 +202,16 @@ test('where they show: inside Ask Slatebox when it is open, near its button when
   assert.equal(starterPlace({ conversationOpen: true, minimised: true }), null)
 })
 
+// 2026-12-21: "Build it" swaps one conversation for another, and for a moment there is no intro slot. Drawing into it
+// then threw (React error 299) and React took the whole app off the page: "Opening your slate…" for good, 3 of 20 guests.
+test('no intro slot for a moment draws nothing: never a portal into nothing', () => {
+  const page = read('web/app/imports/ui/components/AgentStarters.jsx')
+  const portals = page.split('createPortal(').length - 1
+  assert.equal(portals, 2, 'a new portal here needs its own check that the slot is there')
+  assert.match(page, /place === 'panel' && slot\) \{[^]*?return createPortal\(<Box role="status"/)
+  assert.match(page, /if \(place === 'panel'\) \{\s*if \(!slot\) return null\s*return createPortal\(<Box role="region"/)
+})
+
 test('the words say "agent", never "AI", and promise nothing past the free allowance', () => {
   assert.deepEqual(STARTER_COPY, { heading: 'Try the agent on this slate', body: 'Pick one and the agent does it here. Free to try.', later: 'Not now', close: 'Close',
     autoHeading: 'The agent is trying this on your board', autoBody: 'Nothing changes until you press Keep changes. Discard puts the board back.',
@@ -231,7 +241,7 @@ test('the page: guest only, once per slate (marked as shown), dismissible, insid
   assert.match(page, /const listening = \(\) => Boolean\(document\.querySelector\('\[data-live-bar\],\[data-live-badge\]'\)\)/)
   assert.match(page, /matches\('\(max-width: 600px\)'\)/)
   // inside Ask Slatebox (its intro slot) while open; a card while closed
-  assert.match(page, /if \(place === 'panel'\) \{\n\s*return createPortal\(/)
+  assert.match(page, /if \(place === 'panel'\) \{\n\s*if \(!slot\) return null\n\s*return createPortal\(/)
   assert.match(page, /data-agent-starters="chip"/)
   // × and Not now
   assert.match(page, /aria-label=\{STARTER_COPY\.close\} data-agent-starters-close="" onClick=\{dismiss\}/)
