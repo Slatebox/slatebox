@@ -242,8 +242,12 @@ test('G: Build it and Keep land in place: one navigation entry, the mark survive
       expect.poll(async () => Boolean((await slateOf(page, shareId))?.creative), { timeout: 90000 }).toBe(true).then(() => 'board'),
     ])
     if (ended === 'plan') {
-      await plan.locator('[data-start-talk-build]').click()
-      await expect.poll(async () => (await slateOf(page, shareId))?.options?.startTalk?.state, { timeout: 120000 }).toBe('built')
+      // the agent may already have built it by itself: then its button is off and there is nothing left to press
+      const state = async () => (await slateOf(page, shareId))?.options?.startTalk?.state
+      const build = plan.locator('[data-start-talk-build]')
+      await expect.poll(async () => await state() === 'built' || await build.isEnabled({ timeout: 500 }).catch(() => false), { timeout: 30000 }).toBe(true)
+      if (await state() !== 'built') await build.click()
+      await expect.poll(state, { timeout: 120000 }).toBe('built')
       const keep = page.getByRole('button', { name: 'Keep changes' })
       if (await keep.isVisible({ timeout: 60000 }).catch(() => false)) await keep.click()
     }
