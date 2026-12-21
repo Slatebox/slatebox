@@ -87,7 +87,7 @@ from your project gives it back to them.
 | `delete_slate_for_good` | `slatebox.trash.purge({ shareId })` | `DELETE /api/v1/trash/{shareId}` | `slates:delete` |
 | `empty_trash` | `slatebox.trash.purgeAll({})` | `DELETE /api/v1/trash` | `slates:delete` |
 
-`delete_slate_for_good` and `empty_trash` are held in an exec script for the person to agree. `empty_trash`
+`delete_slate_for_good` and `empty_trash` are held in an exec script until they are confirmed; an agent is told to ask you first. `empty_trash`
 deletes only the slates you could delete for good one by one (your own, and those in projects you own), at most
 1,000 a call (`more: true`: call again), and answers how many it deleted. `list_trash` answers `total`, the
 count it would delete.

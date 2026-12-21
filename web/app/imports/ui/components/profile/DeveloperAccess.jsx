@@ -255,7 +255,7 @@ export default function DeveloperAccess() {
             “{agentLabel(firstNameOf(Meteor.user()))}” move to what it changed. A script can show its plan
             with <code>slatebox.presence.plan</code> and tick steps with <code>slatebox.presence.step</code>.
             On a workshop, <code>workshop_edits</code> makes the same edits people make, by the same rules;
-            removing anything waits for your yes.
+            an agent is told to ask you before it removes anything.
           </Typography>
           </AccountSection>
 

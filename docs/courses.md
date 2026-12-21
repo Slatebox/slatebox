@@ -213,7 +213,7 @@ API and exec. The agent only proposes; the author keeps or discards each part, a
   address it comes from. A fact with no address is kept and marked. Proposing changes nothing in the project.
 - **Keep or discard** (`learn.build.apply`, `apply_course_suggestion`): keep all of it or some steps (by ref). Keeping it
   makes the course (a new project when the outline named none), an empty slate per step in the project, and keeps each
-  lesson's facts for the drafts and the review. `keep: []` discards it. A script or agent waits for a person's yes.
+  lesson's facts for the drafts and the review. `keep: []` discards it. A script or agent is told to ask the person first.
 - **Draft a step** (`learn.build.draftStep`, `draft_course_step`) and **change it** (`learn.build.revise`,
   `revise_course_step`, in the author's words):
   - a lesson: its notes, and a few moments worth a closer look, each a slate of its own linked from the lesson with a

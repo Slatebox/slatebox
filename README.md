@@ -66,7 +66,7 @@ In Claude, add the Slatebox connector from [Claude's connector directory](https:
 | **Your own Slatebox** | `npx slatebox install`, then use your address in place of `app.slatebox.com` ([self-host](#self-host-in-one-command)) |
 | **The canvas engine, in your app** | `npm install slateboxjs` ([SlateboxJS](https://github.com/Slatebox/slateboxjs)) |
 
-The server is exec-first: `exec` runs a short JavaScript or TypeScript script against a typed client generated from one action contract, `describe` lists its methods, and a few core typed tools sit beside them. That keeps the tool list to about 9,000 tokens instead of about 116,000 for every action as its own typed tool. The command line and the HTTP API run the same client. Agent edits land as suggestions a person keeps or discards, and scripts that delete, rewrite more than 10 notes or widen sharing wait for confirmation.
+The server is exec-first: `exec` runs a short JavaScript or TypeScript script against a typed client generated from one action contract, `describe` lists its methods, and a few core typed tools sit beside them. That keeps the tool list to about 9,000 tokens instead of well over 100,000 for every action as its own typed tool. The command line and the HTTP API run the same client. Agent edits land as suggestions a person keeps or discards, and scripts that delete, rewrite more than 10 notes or widen sharing wait for confirmation.
 
 ### Run the MCP server on your machine
 
@@ -88,7 +88,7 @@ To point it at your own Slatebox, add `"SLATEBOX_BASE_URL": "https://boards.exam
 
 ## What agents can do
 
-Every row is a tool on the Slatebox MCP server. Every typed tool answers by name on `/mcp` (`/mcp?tools=all` lists them all), and Claude's directory connector lists all of these but `exec`. An agent's edits are checked as if a person had made them, and removing anything waits for a person's yes.
+Every row is a tool on the Slatebox MCP server. Every typed tool answers by name on `/mcp` (`/mcp?tools=all` lists them all), and Claude's directory connector lists all of these but `exec`. An agent's edits are checked as if a person had made them, and the agent is told to ask you before it removes anything.
 
 | Tool | What it does |
 | --- | --- |
@@ -97,7 +97,7 @@ Every row is a tool on the Slatebox MCP server. Every typed tool answers by name
 | `import_diagram` | Brings in draw.io, Visio, Lucidchart, Excalidraw, tldraw, Graphviz and PlantUML files as notes you can edit |
 | `get_slate` | Reads a slate back: its notes, lines, boards, comments and revision |
 | `edit_slate` | Adds, moves, restyles and connects notes, with a preview that saves nothing |
-| `undo_my_edit` | Takes back the agent's own newest edit, never a person's |
+| `undo_my_edit` | On a self-hosted Slatebox whose admin turns on direct edits, and once a person lets that agent edit directly: takes back the agent's own newest edit, never a person's |
 | `export_mermaid` | Writes any slate as Mermaid text |
 | `create_presentation` | Makes a presentation from a slate, a topic or an outline |
 | `add_comment` | Comments on a note under your name, where the team sees it live |
@@ -116,7 +116,7 @@ Every row is a tool on the Slatebox MCP server. Every typed tool answers by name
 
 - **Open source, all of it.** The app, the live collaboration relay, the installer, the MCP server and the [SlateboxJS](https://github.com/Slatebox/slateboxjs) canvas engine are MIT licensed and in the open. The one exception, the `enterprise/` directory, is source-available and free to run on any install.
 - **Self-host with one command.** `npx slatebox install`, or one `docker run`: the app, the relay and MongoDB in a single container, with daily backups, signed updates and single sign-on (bundled Keycloak, off until you turn it on).
-- **Agents are teammates, over MCP.** Claude, ChatGPT, Cursor, a coding agent or your own script connects over MCP, the command line or the API and joins the slate as a named cursor. Its edits are checked as if you had made them, and removing anything waits for a person's yes.
+- **Agents are teammates, over MCP.** Claude, ChatGPT, Cursor, a coding agent or your own script connects over MCP, the command line or the API and joins the slate as a named cursor. Its edits are checked as if you had made them, and the agent is told to ask you before it removes anything.
 - **Real-time by default.** Share a link and people edit together with live cursors, guests included. Changes sync instantly over [Yjs](https://yjs.dev).
 
 ## Whiteboard MCP server
@@ -201,7 +201,7 @@ The app is a [Meteor](https://www.meteor.com) 3 and React application in [`web/a
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <strong>People and agents, live.</strong> Share a link and people join with named cursors. Claude, ChatGPT, Cursor, a coding agent or your own script connects over MCP, the command line or the API and shows up as a named cursor too. An agent's edits are checked as if you had made them, and removing anything waits for a person's yes.
+      <strong>People and agents, live.</strong> Share a link and people join with named cursors. Claude, ChatGPT, Cursor, a coding agent or your own script connects over MCP, the command line or the API and shows up as a named cursor too. An agent's edits are checked as if you had made them, and the agent is told to ask you before it removes anything.
     </td>
     <td width="50%" valign="top">
       <img src=".github/assets/readme/invite-agent.png" width="420" alt="The 'Invite an agent' dialog with an MCP address marked 'Reached · connected' and a gallery of Linear, Exa, GitHub, Hugging Face, DeepWiki and Context7.">
