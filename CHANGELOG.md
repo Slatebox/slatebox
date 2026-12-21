@@ -45,6 +45,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
   school by name. After that, ClassLink opens their account by itself. If the roster had their address wrong, the account
   with the right address gets their classes, and the other account is kept with its slates. Any confirmed address of the
   account they already have will do, and someone who deleted their account and signed up again can link the new one.
+- **A co-teacher gets their place in the class as soon as they link their account**, with an account made before or after
+  the class. Anyone still missing from a class gets their place at the next sync or sign-in.
+- **A student whose account is gone is told to ask their teacher for a new sign-in card**, and the new card opens a new
+  account in their classes.
 - **Signing in from the school portal never waits for a roster sync.** Only a teacher whose class is about to be made or
   moved may wait a few seconds.
 - **A teacher in too many teams is told that a class waits**, and so is the school's admin, on the roster. The class comes

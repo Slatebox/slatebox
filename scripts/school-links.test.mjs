@@ -4,7 +4,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { CARDS_ONLY, createRosterService, TEAMS_FULL } from '../web/app/server/roster/service.mjs'
+import { ACCOUNT_GONE, CARDS_ONLY, createRosterService, TEAMS_FULL } from '../web/app/server/roster/service.mjs'
 import { createSchoolSignIn } from '../web/app/server/roster/school-signin.mjs'
 import { openState, sealState } from '../web/app/server/sso/oidc.mjs'
 import { readOneRosterZip } from '../web/app/server/roster/oneroster-csv.mjs'
@@ -851,4 +851,94 @@ test('each sync marks everyone its file names as seen, and nobody else', async (
   assert.ok(new Date(await seen('t1')) > old)
   assert.ok(new Date(await seen('u1')) > old)
   assert.deepEqual((await w.stores.identities.findOne({ _id: 'elsewhere' })).lastSeenSyncAt, old)
+})
+
+// ---------- co-teachers with an account of their own ----------
+
+const withSam = async (w) => w.stores.users.insertOne({ _id: 'sam', profile: { firstName: 'Sam' }, emails: [{ address: 't2@mvsd.example', verified: true }] })
+const seated = async (w, userId = 'sam') => w.access.roleFor(await w.stores.users.findOne({ _id: userId }), (await w.bio()).projectId)
+
+test('a co-teacher who already had an account is in the class as soon as they link', async () => {
+  const w = await district()
+  await withSam(w)
+  await w.import({ co: ['t2'] })
+  await assert.rejects(w.sign('t2'), { code: 'link_account' })
+  assert.equal(await seated(w), null)
+  await w.service.linkAccount(as('sam'), await w.who('t2'))
+  assert.equal(await seated(w), 'editor')
+  assert.deepEqual((await w.service.listClasses(as('sam'))).classes.map((c) => c.role), ['coteacher'])
+})
+
+test('one who linked before has the place after the next sync, or at the next sign-in; a place taken away by hand stays away', async () => {
+  for (const repair of [(w) => w.import({ co: ['t2'] }), (w) => w.sign('t2')]) {
+    const w = await district()
+    await withSam(w)
+    await w.import({ co: ['t2'] })
+    await w.stores.identities.updateOne({ externalId: 't2' }, { $set: { userId: 'sam', linkedAt: new Date(), createdByRoster: false } })
+    await repair(w)
+    assert.equal(await seated(w), 'editor')
+    await w.stores.projectAccess.deleteOne({ userId: 'sam', projectId: (await w.bio()).projectId })
+    await repair(w)
+    assert.equal(await seated(w) === 'editor', false)
+  }
+})
+
+test('a place that could not be given is tried again at the next sync', async () => {
+  const w = await district()
+  await withSam(w)
+  await w.import({ co: ['t2'] })
+  await w.stores.identities.updateOne({ externalId: 't2' }, { $set: { userId: 'sam', linkedAt: new Date() } })
+  const { insertOne, updateOne } = w.stores.projectAccess
+  w.stores.projectAccess.insertOne = async () => { throw new Error('down') }
+  w.stores.projectAccess.updateOne = async () => { throw new Error('down') }
+  await w.import({ co: ['t2'] })
+  assert.equal((await w.row('t2')).placed, undefined)
+  Object.assign(w.stores.projectAccess, { insertOne, updateOne })
+  await w.import({ co: ['t2'] })
+  assert.equal(await seated(w), 'editor')
+})
+
+test('a teacher whose class was never opened waits for a sync, then has it', async () => {
+  const w = await district()
+  await w.link('t1')
+  // theirs by its row, with no project made yet
+  await w.stores.classes.updateOne({ externalId: 'k-bio-3' }, { $set: { projectId: null } })
+  await w.sign('t1')
+  const bio = await w.bio()
+  assert.ok(bio.projectId)
+  assert.equal((await w.stores.projects.findOne({ _id: bio.projectId })).ownerId, (await w.row('t1')).userId)
+})
+
+test('someone the roster lists as a student who linked their own account, deleted it and signed up again links once more', async () => {
+  const w = await district()
+  await w.link('t1')
+  await w.import({ teacher: 't2', listed: ['t1'] })
+  assert.equal((await w.row('t1')).role, 'student')
+  await w.stores.users.deleteOne({ _id: (await w.row('t1')).userId })
+  await assert.rejects(w.sign('t1', ['student']), { code: 'link_account' })
+  await w.stores.users.insertOne({ _id: 'again', profile: {}, emails: [{ address: 't1@mvsd.example', verified: true }] })
+  await w.service.linkAccount(as('again'), await w.who('t1'))
+  assert.equal((await w.row('t1')).userId, 'again')
+  assert.equal((await w.sign('t1', ['student'])).userId, 'again')
+})
+
+test('a student whose account is gone is told to ask for a new card, and the new card opens a new account in their class', async () => {
+  const w = await district()
+  await w.link('t1')
+  const teacher = as((await w.row('t1')).userId)
+  const { _id: classId } = await w.bio()
+  const card = async () => { const { cards } = await w.service.cards(teacher, classId, { studentId: 'u1' }); return { cardId: (await w.row('u1'))._id, secret: cards[0].link.split(/[:/#.?=&]/).at(-1) } }
+  const old = await card()
+  const before = (await w.service.signInWithCard(old)).userId
+  await w.stores.users.deleteOne({ _id: before })
+  const gone = { code: 'account_gone', message: ACCOUNT_GONE }
+  assert.match(ACCOUNT_GONE, /Ask your teacher for a new sign-in card\.$/)
+  await assert.rejects(w.sign('u1', ['student']), gone)
+  await assert.rejects(w.service.signInWithCard(old), gone)
+  const fresh = await card()
+  await assert.rejects(w.service.signInWithCard(old), { code: 'not_found' })
+  const { userId } = await w.service.signInWithCard(fresh)
+  assert.notEqual(userId, before)
+  assert.equal(await w.role('u1'), 'viewer')
+  assert.equal((await w.sign('u1', ['student'])).userId, userId)
 })
