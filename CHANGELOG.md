@@ -20,6 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Highlights
+
+- **Download works when a slate you changed offline was deleted for good.** The notice that says your changes could
+  not be saved now opens on its own, with its Download button ready, instead of behind a dialog that hid it.
+
 ## [2.67.0] - 2026-12-21
 
 ### Highlights

@@ -1377,17 +1377,21 @@ export default function Canvas() {
   // A slate this person may not open, on arrival or because access was taken away while it
   // was open: leave the page, so nothing of the slate stays on screen, and say why.
   // Changes this person made here offline and can no longer save: they are told, and can download them.
+  // Answers whether they were told. Signed in, leaveWithoutAccess then shows no dialog: a dialog hides the rest of the
+  // page from assistive technology and clicks, so the notice's Download could not be pressed, and OK closes the notice.
   async function tellUnsavedGone() {
     const unsaved = asEmbed ? [] : await keptForGone(id)
     if (unsaved.length) setGlobalMessage(unsavedNotice('refused', { key: id, entries: unsaved, why: 'gone' }))
+    return unsaved.length > 0
   }
   // Signed out (or a guest), signing in comes back here (noAccessFor: an agent's link opened in another browser).
   async function leaveWithoutAccess() {
     settleName(id, null)
-    tellUnsavedGone()
+    const keptHere = tellUnsavedGone()
     // by its id (the account's row can arrive a moment after the login): a guest's row says isAnonymous
     const told = noAccessFor({ signedIn: Boolean(Meteor.userId() && !Meteor.user()?.isAnonymous), shareId: id })
     history(told.place)
+    if (told.action === 'OK' && await keptHere) return // (tellUnsavedGone)
     await confirmService.show({
       theme,
       title: told.title,
@@ -1445,7 +1449,8 @@ export default function Canvas() {
         // A slate made here (/new, a blank slate) opens editing on a phone too, with the simple tools (phoneView.mjs).
         if (onPhoneRef.current) { setPhoneEditing(true); phoneViewRef.current = false }
         isNew = true
-        // (the address of a slate deleted for good is free again: what waited for that one is not this one's)
+        // (an address whose slate went before deleted slates were recorded can be free again: what waited for that one
+        // is not this one's. One deleted for good since stays deleted: slates.open answers null, leaveWithoutAccess)
         tellUnsavedGone()
         slateBase = {
           name: 'Untitled slate',

@@ -399,7 +399,9 @@ test('a slate moved to the trash meanwhile: the page says the changes wait, and 
   await context.close()
 })
 
-test('a slate deleted for good, its address now a new one: the person is told, can download their changes, and the new slate does not get them', async ({ browser }) => {
+// Restated (2026-12-20, deleted slates stay deleted): the address of a slate deleted for good no longer becomes a new
+// slate. The person is still told and can still download their changes; nothing is made or saved there.
+test('a slate deleted for good: the person is told, can download their changes, and its address stays deleted', async ({ browser }) => {
   const { context, page, key, server, relay } = await start(browser)
   await offline(page, { server, relay }, () => add(page, 'note-off', 'Written offline'), 'Written offline')
   await page.goto(`${ORIGIN}/`)
@@ -412,12 +414,21 @@ test('a slate deleted for good, its address now a new one: the person is told, c
   await expect(toast(page)).toContainText('it was deleted, or is no longer shared with you', { timeout: 60000 })
   const [file] = await Promise.all([page.waitForEvent('download'), toast(page).getByRole('button', { name: 'Download' }).click()])
   expect(await readFile(await file.path(), 'utf8')).toContain('- Written offline')
-  await ready(page)
-  await add(page, 'note-new', 'Another slate')
-  await expect.poll(() => stored(page, key), { timeout: 30000 }).toEqual({ 'note-new': 'Another slate' })
-  await open(page, key)
-  await page.waitForTimeout(4000)
-  expect(await stored(page, key)).toEqual({ 'note-new': 'Another slate' })
+  // the page left the address, and no dialog covered the notice
+  expect(new URL(page.url()).pathname.startsWith('/canvas/')).toBe(false)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  // nothing is there, and a save there makes nothing: under the deleted slate's id, or under a new one
+  expect(await call(page, 'slates.open', { shareId: key })).toBeNull()
+  const note = { options: { id: 'note-new', text: 'Another slate' } }
+  for (const id of [slateBase.options.id, `fresh${Date.now()}`]) {
+    await expect(call(page, 'slates.update', { slate: { shareId: key, options: { id }, nodes: [note] } })).rejects.toThrow(/save-denied/)
+  }
+  expect(await call(page, 'slates.open', { shareId: key })).toBeNull()
+  // opened again (its changes downloaded, nothing waits): the ordinary state of a slate that is not there
+  await page.goto(`${ORIGIN}/canvas/${key}`)
+  await expect(page.getByRole('dialog', { name: 'This slate is private' })).toBeVisible({ timeout: 60000 })
+  await expect(toast(page)).not.toContainText('it was deleted, or is no longer shared with you')
+  expect(await call(page, 'slates.open', { shareId: key })).toBeNull()
   await context.close()
 })
 
