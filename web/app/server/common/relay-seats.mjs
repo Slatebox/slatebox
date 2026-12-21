@@ -38,9 +38,9 @@ export const KEEP_SECONDS = 180
 export const PART_ENTRIES = 500
 const PART_BYTES = 150000
 // Tokens the seat of one signed-in session holds at a time. A page that renews holds about five; past this the oldest
-// ends, at the relay too. Without a session (`login`) a seat may be more people than one: a guest's visitor id is the
-// caller's word, and over REST (relay-live.mjs) many share one public slate or one API token. Nobody there is ended for
-// what others ask, and all of them are watched.
+// ends, at the relay too. Without a session (`login`) a seat may be more people than one, as a guest's visitor id is the
+// caller's word: there the limit is on what one connection to this server asked for in one room, whatever ids it gave,
+// and only that connection's own oldest token ends. Over REST (relay-live.mjs) there is no such connection, and no limit.
 export const SEAT_TOKENS = 200
 const CHECKS_AT_ONCE = 50
 // A new slate's first save comes soon: until then it is asked for at every look.
@@ -95,6 +95,8 @@ export function createRelaySeats({ check, prints, post, now = () => Date.now(), 
     }
     return seat
   }
+  // [connection, room] -> the tokens it asked for with no session: token -> its seat
+  const callers = new Map()
   const idle = (seat) => !seat.pages.size && !seat.tokens.size
 
   // What the slate rule just said for a seat.
@@ -180,6 +182,10 @@ export function createRelaySeats({ check, prints, post, now = () => Date.now(), 
       for (const [n, token] of seat.tokens) if (token.watchUntil * 1000 <= at) seat.tokens.delete(n)
       if (idle(seat)) seats.delete(seat.key)
     }
+    for (const [key, own] of callers) {
+      for (const [n, seat] of own) if (!seat.tokens.has(n)) own.delete(n)
+      if (!own.size) callers.delete(key)
+    }
     const watched = all.filter((seat) => !idle(seat))
     const asks = new Set(watched.filter((seat) => ((!seat.ask.readOnly || seat.recheck) && at - seat.checkedAt >= FULL_MS) || (seat.role === 'new' && at - seat.madeAt < NEW_MS) || (seat.until !== null && seat.until <= at)))
     const hereDue = at - hereAt >= HERE_MS
@@ -216,14 +222,27 @@ export function createRelaySeats({ check, prints, post, now = () => Date.now(), 
   return {
     /**
      * A room token was issued: watched until it can open nothing. ask: who asked, for what.
-     * access: relayAccess's answer it was issued on. token: { n, exp, soft }.
+     * access: relayAccess's answer it was issued on. token: { n, exp, soft }. caller: the connection that asked.
      */
-    issued(asked, access, { n, exp, soft = null }) {
+    issued(asked, access, { n, exp, soft = null }, caller = null) {
       const seat = seatFor(asked)
-      while (asked.login && seat.tokens.size >= SEAT_TOKENS) {
-        const [first, token] = seat.tokens.entries().next().value
-        seat.tokens.delete(first)
-        over.set(first, { room: token.room, role: 'none', until: token.exp, sentAt: 0 })
+      const end = (from, first) => {
+        const token = from.tokens.get(first)
+        from.tokens.delete(first)
+        if (token) over.set(first, { room: token.room, role: 'none', until: token.exp, sentAt: 0 })
+      }
+      if (asked.login) while (seat.tokens.size >= SEAT_TOKENS) end(seat, seat.tokens.keys().next().value)
+      else if (caller) {
+        const key = JSON.stringify([caller, access.room])
+        if (!callers.has(key)) callers.set(key, new Map())
+        const own = callers.get(key)
+        for (const [held, from] of own) if (!from.tokens.has(held)) own.delete(held)
+        while (own.size >= SEAT_TOKENS) {
+          const [first, from] = own.entries().next().value
+          own.delete(first)
+          end(from, first)
+        }
+        own.set(n, seat)
       }
       // (a question asked before this token was given out says nothing about it)
       seat.asked = (seat.asked ?? 0) + 1
@@ -257,5 +276,6 @@ export function createRelaySeats({ check, prints, post, now = () => Date.now(), 
     start() { timer ??= setTimer(run, LOOK_MS) },
     stop() { clearTimer(timer); timer = null },
     size: () => ({ seats: seats.size, over: over.size }),
+    callers: () => callers.size,
   }
 }

@@ -568,13 +568,6 @@ test('one seat holds so many tokens: past that the oldest ends, and the newest s
   // and once more, until they run out, as any other end
   world.at += REPEAT_MS; await seats.look()
   assert.equal(said().length, 20)
-  // a guest's visitor id is the caller's word: a stranger who asks with it any number of times ends nobody
-  const guest = ledger()
-  const visitor = { userId: null, login: null, visitor: 'visitor-1', shareId: 'x' }
-  guest.seats.issued(visitor, OK, { n: 'guest', exp: guest.exp, soft: guest.world.at / 1000 + 180 })
-  for (let i = 0; i < SEAT_TOKENS + 9; i += 1) guest.seats.issued(visitor, OK, { n: `t${i}`, exp: guest.exp, soft: guest.world.at / 1000 + 180 })
-  await guest.seats.look()
-  assert.deepEqual(guest.said(), [])
   // a seat many people share (REST): nobody on it is ended for the others, and an end reaches every one
   const shared = ledger()
   for (let i = 0; i < 2500; i += 1) shared.seats.issued({ shareId: 'x', readOnly: true }, { ...OK, role: 'read' }, { n: `t${i}`, exp: shared.exp })
@@ -583,6 +576,42 @@ test('one seat holds so many tokens: past that the oldest ends, and the newest s
   Object.assign(shared.world, { role: 'none', print: 'b' }); shared.world.at += LOOK_MS
   await shared.seats.look()
   assert.equal(new Set(shared.said().map((end) => end.n)).size, 2501)
+})
+
+test('a guest\'s visitor id is the caller\'s word: a stranger who asks with it ends their own passes, never the guest\'s', async () => {
+  const { SEAT_TOKENS } = await import('../web/app/server/common/relay-seats.mjs')
+  const { world, seats, said, exp } = ledger()
+  const soft = world.at / 1000 + 180
+  const visitor = { userId: null, login: null, visitor: 'visitor-1', shareId: 'x' }
+  seats.issued(visitor, OK, { n: 'guest', exp, soft }, 'connection-guest')
+  for (let i = 0; i < SEAT_TOKENS + 9; i += 1) seats.issued(visitor, OK, { n: `t${i}`, exp, soft }, 'connection-stranger')
+  await seats.look()
+  assert.deepEqual(said().map((end) => end.n), Array.from({ length: 9 }, (_, i) => `t${i}`))
+  // another visitor id for every ask is the same connection's still, and another room is counted on its own
+  const many = ledger()
+  for (let i = 0; i < SEAT_TOKENS + 9; i += 1) many.seats.issued({ ...visitor, visitor: `v${i}` }, OK, { n: `t${i}`, exp, soft }, 'connection-stranger')
+  for (let i = 0; i < SEAT_TOKENS; i += 1) many.seats.issued({ ...visitor, shareId: 'y' }, { ...OK, room: 'other' }, { n: `o${i}`, exp, soft }, 'connection-stranger')
+  assert.equal(many.seats.size().over, 9)
+  await many.seats.look()
+  assert.deepEqual(many.said().map((end) => end.n).filter((n) => n.startsWith('t')), Array.from({ length: 9 }, (_, i) => `t${i}`))
+  assert.ok(many.seats.callers() > 0)
+  // and nothing of it is kept once its tokens have run out
+  many.world.at = (exp + 61) * 1000
+  await many.seats.look()
+  assert.equal(many.seats.callers(), 0)
+})
+
+test('the methods count a guest\'s passes by the connection that asked', async () => {
+  const { SEAT_TOKENS } = await import('../web/app/server/common/relay-seats.mjs')
+  await db.slates.updateOne({ shareId: 'share1' }, { $set: { 'options.isPublic': true, 'options.isPrivate': false } })
+  const pass = async (id) => readRoomToken((await joins({ shareId: 'share1' }, { userId: null, connection: { id } })).wsParams.token).n
+  const guest = await pass('guest-connection')
+  const strangers = []
+  for (let i = 0; i <= SEAT_TOKENS; i += 1) strangers.push(await pass('stranger-connection')) // eslint-disable-line no-await-in-loop
+  await look()
+  const ended = new Set(ends().map((end) => end.n))
+  assert.equal(ended.has(guest), false)
+  assert.deepEqual(strangers.filter((n) => ended.has(n)), [strangers[0]])
 })
 
 test('an older question answered after access was given back does not end the new token, and the seat is asked again', async () => {

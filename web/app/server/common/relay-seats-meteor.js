@@ -87,10 +87,10 @@ export const relaySeats = createRelaySeats({
   onError: (error) => console.warn('Live seats could not be checked; they are checked again.', error?.message ?? error), // eslint-disable-line no-console
 })
 
-/** A room token was issued (relayParams' token): its seat is watched until it can open nothing. */
-export function seatIssued(ask, access, token) {
+/** A room token was issued (relayParams' token): its seat is watched until it can open nothing. caller: the connection's id. */
+export function seatIssued(ask, access, token, caller = null) {
   const claims = readRoomToken(token)
-  if (claims?.n) relaySeats.issued(ask, access, { n: claims.n, exp: claims.exp, soft: claims.s ?? null })
+  if (claims?.n) relaySeats.issued(ask, access, { n: claims.n, exp: claims.exp, soft: claims.s ?? null }, caller)
 }
 
 /**

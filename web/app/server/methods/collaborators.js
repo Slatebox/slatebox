@@ -69,7 +69,7 @@ method[CONSTANTS.methods.collaborators.init] = async function init({ id, shareId
     access,
     short: shortFor(ask),
   })
-  if (details.wsParams) seatIssued(ask, access, details.wsParams.token)
+  if (details.wsParams) seatIssued(ask, access, details.wsParams.token, this?.connection?.id)
   arrived(user, access, details.personKey, readOnly)
   return details
 }
@@ -83,7 +83,7 @@ method[CONSTANTS.methods.collaborators.refresh] = async function refresh({ id, s
   const access = await accessFor(user, ask)
   const wsParams = relayParams({ settings: Meteor.settings, access, legacy: false, short: shortFor(ask) })
   if (wsParams) {
-    seatIssued(ask, access, wsParams.token)
+    seatIssued(ask, access, wsParams.token, this?.connection?.id)
     seatRenewed(pass, wsParams.token)
   }
   // still on the slate: the same key collaborators.init gave this person (collaborator-details.mjs)
