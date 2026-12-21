@@ -309,9 +309,12 @@ test('no slate document is removed anywhere else: every delete for good goes thr
   assert.match(readFileSync(join(REPO, 'web/app/server/team-export/meteor.js'), 'utf8'), /recordDeleted: \(rows\) => deletedSlates\.record\(rows\),/)
   // the paths that used to remove slates directly now delete them through the record
   const read = (path) => readFileSync(join(REPO, 'web/app/server', path), 'utf8')
-  for (const [path, calls] of [['methods/team-member-slates.js', 1], ['methods/organizations.js', 2], ['methods/users.js', 1], ['roster/meteor.js', 1]]) {
+  for (const [path, calls] of [['methods/team-member-slates.js', 1], ['methods/organizations.js', 2], ['methods/users.js', 1], ['roster/student-removal.mjs', 1]]) {
     assert.equal(read(path).match(/await deleteSlatesForGood\(/g)?.length, calls, path)
   }
+  // a roster account's removal is handed the record's own (roster/student-removal.mjs)
+  assert.match(read('roster/meteor.js'), /import \{ deleteSlatesForGood \} from '\.\.\/deleted-slates\/meteor'/)
+  assert.match(read('roster/meteor.js'), /const deleteAccount = createStudentRemoval\(\{[\s\S]*?\n {2}deleteSlatesForGood,\n[\s\S]*?\n\}\)/)
   // the trash's delete for good is wired to the record, and the first save and opening an address ask it
   assert.match(read('trash/meteor.js'), /recordDeleted: \(rows\) => deletedSlates\.record\(rows\),/)
   const slates = read('methods/slates.js')

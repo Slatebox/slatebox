@@ -253,7 +253,7 @@ test("privacy: removed with the account, never published, not in a team export",
   // And the empty account a provider made by mistake, removed when its sign-in is connected to the person's
   // real account (server/social-signin/connect.js).
   // And a roster-made student account deleted by its district or the 30-day sweep (server/roster/meteor.js, 2026-12-03).
-  const removals = { "server/methods/organizations.js": "user._id", "server/methods/team-member-slates.js": "memberId", "server/social-signin/connect.js": "userId", "server/roster/meteor.js": "userId" };
+  const removals = { "server/methods/organizations.js": "user._id", "server/methods/team-member-slates.js": "memberId", "server/social-signin/connect.js": "userId" };
   for (const [file, id] of Object.entries(removals)) {
     const text = app(file);
     assert.match(text, /import \{ removePersonalData \} from '\.\.\/profile\/meteor'/, file);
@@ -261,6 +261,12 @@ test("privacy: removed with the account, never published, not in a team export",
     const cleanup = text.indexOf(`await removePersonalData(${id})`);
     assert.ok(cleanup > 0 && cleanup < removal, `${file}: About you is removed before the account`);
   }
+  // (the roster's steps, in order, are student-removal.mjs's; meteor.js hands it the real ones)
+  const roster = app("server/roster/meteor.js");
+  assert.match(roster, /import \{ removePersonalData \} from '\.\.\/profile\/meteor'/);
+  assert.match(roster, /createStudentRemoval\(\{[\s\S]*?\n {2}removePersonalData,\n[\s\S]*?\n {2}removeUser: \(userId\) => Meteor\.users\.removeAsync\(\{ _id: userId \}\),/);
+  const steps = app("server/roster/student-removal.mjs");
+  assert.ok(steps.indexOf("await removePersonalData(userId)") > 0 && steps.indexOf("await removePersonalData(userId)") < steps.indexOf("await removeUser(userId)"), "the roster: About you is removed before the account");
   const server = new URL("../web/app/server/", import.meta.url);
   const removers = readdirSync(server, { recursive: true })
     .filter((file) => /\.(m?js)$/.test(file) && !file.includes("generated"))

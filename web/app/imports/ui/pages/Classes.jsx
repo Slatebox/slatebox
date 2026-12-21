@@ -426,7 +426,7 @@ function DeleteStudentDialog({ connectionId, student, onClose, onDeleted }) {
       <DialogTitle>Delete {student.name}?</DialogTitle>
       <DialogContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{rosterStudentLine(student)}</Typography>
-        <Typography variant="body2" sx={{ mb: 1 }}>{student.name} loses access now, and their Slatebox class account, slates and answers are deleted. This can&apos;t be undone.</Typography>
+        <Typography variant="body2" sx={{ mb: 1 }}>{student.name} loses access now, and their Slatebox class account, slates and answers are deleted. Certificates they earned are kept. This can&apos;t be undone.</Typography>
         <Typography variant="body2">The next sync does not add them again, even if your roster still lists them.</Typography>
         {problem && <Alert severity="error" sx={{ mt: 2 }}>{problem}</Alert>}
       </DialogContent>

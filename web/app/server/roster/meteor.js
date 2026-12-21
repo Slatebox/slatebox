@@ -13,7 +13,7 @@ import { MongoInternals } from 'meteor/mongo'
 import { Random } from 'meteor/random'
 import { WebApp } from 'meteor/webapp'
 import CONSTANTS from '../../imports/api/common/constants'
-import { Organizations, Permissions, ProjectAccess, Projects, Slates } from '../../imports/api/common/models'
+import { Organizations, Permissions, ProjectAccess, Projects, SlateSnapshots, Slates } from '../../imports/api/common/models'
 import { createTrustedUser } from '../common/accounts'
 import { audit } from '../audit/recorder.mjs'
 import { loadMasterKey, open as openSecret, seal as sealSecret } from '../metering/vault.mjs'
@@ -33,11 +33,14 @@ import { deleteSlatesForGood } from '../deleted-slates/meteor'
 import { removePersonalData } from '../profile/meteor'
 import { removeAccountRows } from '../methods/account-rows'
 import { membersChanged } from '../methods/business'
+import { releaseUploadsOfSlates, removeUploadsOfAccount } from '../upload-removal'
+import { removeSuggestionsOfSlates } from '../agents/suggestions-removal'
 import { takeLease } from '../sso/lease.mjs'
 import { openState, sealState, bindingFor } from '../sso/oidc.mjs'
 import { createTicketStore, mongoTicketStorage } from '../sso/tickets.mjs'
 import { isInstanceAdmin } from '../permissions'
 import { createRosterService } from './service.mjs'
+import { createStudentRemoval } from './student-removal.mjs'
 import { readOneRosterZip } from './oneroster-csv.mjs'
 import { createOneRosterClient } from './oneroster-client.mjs'
 import { createCleverClient } from './clever.mjs'
@@ -87,16 +90,21 @@ async function createAccount({ first, last, email, classroom }) {
   return userId
 }
 
-/** A roster-made student account deleted (the sweep, a district admin's delete): the paths users.delete takes. */
-async function deleteAccount(userId) {
-  await deleteSlatesForGood({ userId })
-  await projectsCore.personGone(userId)
-  await purgeTrashOf(userId)
-  await removePersonalData(userId)
-  await removeAccountRows(userId)
-  await collection('learnAttempts').deleteMany({ userId }).catch(() => {})
-  await Meteor.users.removeAsync({ _id: userId })
-}
+/** A roster-made student account deleted (the sweep, a district admin's delete): the steps users.delete takes (student-removal.mjs). */
+const deleteAccount = createStudentRemoval({
+  findUser: (userId) => Meteor.users.findOneAsync(userId, { fields: { _id: 1, createdAt: 1 } }),
+  releaseUploadsOfSlates,
+  removeSuggestionsOfSlates,
+  deleteSlatesForGood,
+  removeSnapshots: (owner) => SlateSnapshots.removeAsync(owner),
+  personGone: (userId) => projectsCore.personGone(userId),
+  purgeTrashOf,
+  removePersonalData,
+  removeAccountRows,
+  removeAttempts: (owner) => collection('learnAttempts').deleteMany(owner).catch(() => {}),
+  removeUser: (userId) => Meteor.users.removeAsync({ _id: userId }),
+  removeUploadsOfAccount,
+})
 
 /** Copy forward (rosters.copyForward): one slate copied into the new term's class, as the teacher's, through the save core. */
 async function copySlate({ source, owner, projectId, orgId }) {

@@ -172,3 +172,12 @@ test('Copy forward is offered only into the teacher\'s own current classes, and 
   // the district's switch for students' Google or Microsoft sign-in shows only on a district roster
   assert.match(page, /\{row\.scope === 'district' && <FormControlLabel[^\n]*studentSignIn: e\.target\.checked/)
 })
+
+test('the delete question says what goes and what stays: certificates are kept', () => {
+  const page = read('web/app/imports/ui/pages/Classes.jsx')
+  const dialog = page.slice(page.indexOf('function DeleteStudentDialog'))
+  assert.match(dialog, /slates and answers are deleted\. Certificates they earned are kept\. This can&apos;t be undone\./)
+  // the steps of the removal name no certificate store
+  assert.doesNotMatch(read('web/app/server/roster/student-removal.mjs').replace(/^\/\/.*$/gm, ''), /certificate/i)
+  assert.doesNotMatch(read('web/app/server/methods/account-rows.js'), /certificate/i)
+})

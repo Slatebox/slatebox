@@ -36,6 +36,9 @@ import { memoryCollection } from "./exec-test-world.mjs";
 import { cdnDistributionOf, cdnPathOf, createCdnInvalidator, PATHS_PER_INVALIDATION, UPLOAD_CACHE_CONTROL } from "../web/app/server/common/cdn-invalidation.mjs";
 import { createSlateSaveCore } from "../web/app/server/slate-save-core.mjs";
 import { memoryMongo } from "./memory-mongo.mjs";
+import { createRosterService } from "../web/app/server/roster/service.mjs";
+import { createStudentRemoval } from "../web/app/server/roster/student-removal.mjs";
+import { memoryCollection as rosterCollection } from "./fixtures/roster/memory-store.mjs";
 
 const ALICE = "A1111111111111111";
 const BOB = "B2222222222222222";
@@ -1162,4 +1165,77 @@ test("the backfill paces itself: a pause after every batch and a progress line, 
   for (let i = 0; i < 5; i += 1) await small.tick();
   assert.deepEqual(p2, [5, 5]);
   assert.equal(small.count, 5);
+});
+
+// ---- a roster's student ---------------------------------------------------------------------------
+
+// A school roster with one student who uploaded two pictures: one on their own slate (and its snapshot), one a
+// classmate's slate shows too. The roster service, the student removal and the upload queue are the app's own.
+async function rosterWorld() {
+  const own = key(ALICE, 1);
+  const shared = key(ALICE, 2);
+  const classmates = key(BOB, 3);
+  const w = world({
+    bucketKeys: [own, shared, classmates],
+    docs: {
+      slates: [
+        { _id: "alices", userId: ALICE, nodes: [photoNote("a", own), photoNote("b", shared)] },
+        { _id: "bobs", userId: BOB, nodes: [photoNote("c", shared), photoNote("d", classmates)] },
+      ],
+      slateSnapshots: [{ _id: "snap", userId: ALICE, slateId: "alices", nodes: [photoNote("a", own)] }],
+    },
+  });
+  const without = (name, userId) => { w.db[name] = w.db[name].filter((row) => row.userId !== userId); };
+  const stores = Object.fromEntries(["users", "organizations", "permissions", "projects", "projectAccess", "slates", "connections", "identities", "classes", "runs"].map((name) => [name, rosterCollection()]));
+  await stores.users.insertOne({ _id: ALICE, createdAt: new Date(2026, 10, 18), createdByRoster: true, classroom: { student: true } });
+  await stores.connections.insertOne({ _id: "conn", source: "csv", scope: "district", status: "active", adminUserIds: ["admin"], ownerUserId: "admin", name: "Example District" });
+  await stores.identities.insertOne({ _id: "row", connectionId: "conn", externalId: "s1", role: "student", userId: ALICE, createdByRoster: true, first: "Ada", last: "L" });
+  const steps = [];
+  const nothing = (name) => async () => { steps.push(name); };
+  const deleteAccount = createStudentRemoval({
+    findUser: (userId) => stores.users.findOne({ _id: userId }),
+    releaseUploadsOfSlates: ({ userId }) => w.removal.released(w.db.slates.filter((slate) => slate.userId === userId).flatMap((slate) => uploadKeysIn(slate))),
+    removeSuggestionsOfSlates: nothing("suggestions"),
+    deleteSlatesForGood: async ({ userId }) => { steps.push("slates"); without("slates", userId); },
+    removeSnapshots: async ({ userId }) => without("slateSnapshots", userId),
+    personGone: nothing("projects"),
+    purgeTrashOf: nothing("trash"),
+    removePersonalData: nothing("personal"),
+    removeAccountRows: nothing("rows"),
+    removeAttempts: nothing("attempts"),
+    removeUser: async (userId) => { steps.push("account"); await stores.users.deleteOne({ _id: userId }); },
+    removeUploadsOfAccount: async (user) => { steps.push("uploads"); await w.removal.accountRemoved({ userId: user._id, createdAt: user.createdAt }); },
+  });
+  const service = createRosterService({ stores, io: { newId: () => "new", now: () => w.clock.t, audit: async () => {}, deleteAccount } });
+  return { ...w, stores, service, steps, own, shared, classmates };
+}
+
+for (const [name, remove] of [
+  ["deleted on the Classes page", (w) => w.service.deleteStudent({ kind: "person", userId: "admin" }, "conn", "s1")],
+  ["deleted by the 30-day sweep", async (w) => {
+    await w.stores.identities.updateOne({ _id: "row" }, { $set: { archivedAt: new Date(w.clock.t - 31 * 24 * 60 * 60 * 1000) } });
+    assert.equal((await w.service.sweep()).deletedAccounts, 1);
+  }],
+])
+  test(`a roster's student ${name} takes their uploaded pictures with them; one a classmate's slate shows stays`, async () => {
+    const w = await rosterWorld();
+    await remove(w);
+    assert.equal(await w.stores.users.findOne({ _id: ALICE }), null);
+    assert.ok(w.queue.rows.has(`account:${ALICE}`), "their uploads wait for the hourly removal");
+    assert.deepEqual(w.steps, ["suggestions", "slates", "projects", "trash", "personal", "rows", "attempts", "account", "uploads"]);
+    await w.removal.sweep();
+    assert.deepEqual([...w.bucket.objects].sort(), [w.shared, w.classmates].sort());
+    w.clock.t += GRACE_MS;
+    w.db.slates.length = 0;
+    await w.removal.sweep();
+    assert.deepEqual([...w.bucket.objects], [w.classmates], "gone once no slate shows it; a classmate's own stays");
+  });
+
+test("the roster's student removal is wired to the app's own steps, and used by both deletes", () => {
+  const text = app("server/roster/meteor.js");
+  assert.match(text, /import \{ releaseUploadsOfSlates, removeUploadsOfAccount \} from '\.\.\/upload-removal'/);
+  assert.match(text, /import \{ removeSuggestionsOfSlates \} from '\.\.\/agents\/suggestions-removal'/);
+  const wired = text.slice(text.indexOf("const deleteAccount = createStudentRemoval({"), text.indexOf("/** Copy forward"));
+  for (const line of ["releaseUploadsOfSlates,", "removeSuggestionsOfSlates,", "SlateSnapshots.removeAsync(owner)", "removeUploadsOfAccount,", "fields: { _id: 1, createdAt: 1 }"]) assert.ok(wired.includes(line), line);
+  assert.equal((app("server/roster/service.mjs").match(/io\.deleteAccount\?\.\(/g) || []).length, 2);
 });
