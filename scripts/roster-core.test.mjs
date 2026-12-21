@@ -160,6 +160,13 @@ test('rollover and the sweep: last term read-only; leavers and a disconnected di
   assert.deepEqual(gone.finished, ['c1'])
   const early = sweepDue({ identities, classes: [{ projectId: 'p1' }], connection: { _id: 'c1', status: 'disconnected', disconnectedAt: new Date(now - 29 * DAY) }, now })
   assert.deepEqual(early.deleteClasses, [])
+  // a past-term class: the dates and our own 30 days must both be over
+  const old = { externalId: 'k9', projectId: 'p9', readOnly: true, term: { externalId: 'f24', start: '2024-08-20', end: '2024-12-20' } }
+  const past = (row) => sweepDue({ classes: [{ ...old, ...row }], connection: { _id: 'c1', status: 'active' }, now }).deleteClasses
+  assert.deepEqual(past({}), [])
+  assert.deepEqual(past({ readOnlyAt: new Date(now - 29 * DAY) }), [])
+  assert.deepEqual(past({ readOnlyAt: new Date(now - 30 * DAY) }), ['p9'])
+  assert.deepEqual(past({ readOnlyAt: new Date(now - 30 * DAY), term }), [], 'the term dates still count')
 })
 
 // a fake OneRoster server: answers like a district's feed (fetch-shaped)

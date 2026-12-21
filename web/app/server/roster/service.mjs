@@ -1690,10 +1690,12 @@ export function createRosterService({ stores, io }) {
   }
   async function sweepRows(connection, out) {
     await setClassBands(connection)
+    // a class that turned read-only before the date was kept: its 30 days start now
+    await classes.updateMany({ connectionId: connection._id, readOnly: true, readOnlyAt: null }, { $set: { readOnlyAt: at() } })
     const rows = await classes.find({ connectionId: connection._id }).toArray()
     for (const externalId of rolloverDue(rows, now())) {
       const row = rows.find((r) => r.externalId === externalId)
-      await classes.updateOne({ _id: row._id }, { $set: { readOnly: true } })
+      await classes.updateOne({ _id: row._id }, { $set: { readOnly: true, readOnlyAt: at() } })
       if (row.projectId) {
         await projects.updateOne({ _id: row.projectId }, { $set: { lastTerm: true } })
         // last term's class: co-teachers and students may open it, no longer change it

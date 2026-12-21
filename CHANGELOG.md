@@ -61,6 +61,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
   another team for the school's classes.
 - **A teacher whose class goes to someone else is told so** on the Classes page, with links to their own slates from it.
 - **A school's admin can set the ages at each school** on the roster: by grade, under 13, or 13 and over.
+- **A past-term class is kept for at least 30 days after it closes**, whatever dates the school's roster gives.
 - **Disconnecting a roster is final.** A sync that was running or waiting brings nothing back.
 - **An emailed sign-in link works for every address on your account**, not only the first, and confirms the one it went to.
 - **Confirming your address on another device asks whether the account is yours.** Open the link in the browser you signed

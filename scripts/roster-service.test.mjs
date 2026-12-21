@@ -289,6 +289,44 @@ test('disconnect: students lose access at once; 30 days later the sweep deletes 
   assert.ok(w.audit.some((e) => e.action === 'roster.deleted'))
 })
 
+test('one roster with old term dates deletes no class: a past-term class waits 30 days from the day we closed it', async () => {
+  const w = world()
+  await seedSchoolAdmin(w)
+  await w.service.importCsv(admin, { bytes: sampleZip(), scope: 'district' })
+  const bio = await classRow(w, 'k-bio-3')
+  // last year's dates on a class in use, long past every retention date
+  const old = { ...bio.term, start: '2024-08-20', end: '2024-12-20' }
+  await w.stores.classes.updateMany({}, { $set: { term: old } })
+  await w.stores.connections.updateMany({}, { $set: { terms: [old] } })
+  assert.equal((await w.service.sweep()).rolledOver, 2)
+  w.tick(60 * 60 * 1000)
+  assert.equal((await w.service.sweep()).deletedClasses, 0, 'not at the next sweep')
+  assert.ok(await classRow(w, 'k-bio-3'))
+  w.tick(28 * DAY)
+  assert.equal((await w.service.sweep()).deletedClasses, 0, 'not on day 28')
+  w.tick(2 * DAY)
+  assert.equal((await w.service.sweep()).deletedClasses, 2, 'the promised deletion still comes')
+  assert.ok(w.deleted.projects.includes(bio.projectId))
+})
+
+test('a class closed before the closing day was kept starts its 30 days at the next sweep', async () => {
+  const w = world()
+  await seedSchoolAdmin(w)
+  await w.service.importCsv(admin, { bytes: sampleZip(), scope: 'district' })
+  const bio = await classRow(w, 'k-bio-3')
+  const old = { ...bio.term, start: '2024-08-20', end: '2024-12-20' }
+  await w.stores.classes.updateMany({}, { $set: { term: old, readOnly: true } })
+  await w.stores.connections.updateMany({}, { $set: { terms: [old] } })
+  assert.equal((await w.service.sweep()).deletedClasses, 0)
+  const first = (await classRow(w, 'k-bio-3')).readOnlyAt
+  assert.ok(first)
+  w.tick(10 * DAY)
+  await w.service.sweep()
+  assert.deepEqual((await classRow(w, 'k-bio-3')).readOnlyAt, first, 'the day is written once')
+  w.tick(21 * DAY)
+  assert.equal((await w.service.sweep()).deletedClasses, 2)
+})
+
 test('rollover: an ended term turns the class read-only for co-teachers', async () => {
   const w = world()
   await seedSchoolAdmin(w)

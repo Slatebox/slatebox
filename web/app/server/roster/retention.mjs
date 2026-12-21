@@ -3,7 +3,9 @@
 // - Rollover: once a class's term has ended, its project turns read-only with a "Last term" badge;
 //   the teacher copies items forward to the new term's class in one click.
 // - Last-term projects are deleted after the district's retention: by default 30 days after the
-//   following term ends (a year after the term ended when no following term is known).
+//   following term ends (a year after the term ended when no following term is known), and never
+//   sooner than 30 days after we turned it read-only: the term dates come from the roster, and one
+//   roster with old dates must not delete a class before anyone can put it right.
 // - Leavers (archived identities) lose access at once; after 30 days their roster-made account,
 //   slates and attempts are deleted. A teacher or admin is unlinked, never deleted (an account
 //   that existed before the roster linked it, or one the roster made, keeps the person's own work).
@@ -33,7 +35,7 @@ export function classDeleteAfter(row, terms = [], retentionDays = RETENTION_DAYS
 /**
  * What the daily sweep deletes now.
  *   identities   rosterIdentities rows ({ externalId, userId, archivedAt, createdByRoster, connectionId })
- *   classes      rosterClasses rows ({ externalId, projectId, readOnly, archivedAt, term })
+ *   classes      rosterClasses rows ({ externalId, projectId, readOnly, readOnlyAt, archivedAt, term })
  *   connections  rosterConnections rows ({ _id, status, disconnectedAt, retentionDays })
  *   terms        the connection's terms (for "the following term")
  * → { deleteAccounts: [userId], unlink: [{ userId, externalId }], deleteIdentities: [externalId], deleteClasses: [projectId], finished: [connectionId] }
@@ -64,7 +66,8 @@ export function sweepDue({ identities = [], classes = [], connection = null, ter
       deleteClasses.push(row.projectId)
       continue
     }
-    const after = row.readOnly ? classDeleteAfter(row, terms, days) : null
+    // readOnlyAt is ours, not the roster's; without it the class waits (the sweep writes it first)
+    const after = row.readOnly && graceOver(row.readOnlyAt) ? classDeleteAfter(row, terms, days) : null
     if (after && after <= now) deleteClasses.push(row.projectId)
   }
   return { deleteAccounts, unlink, deleteIdentities, deleteClasses, finished: disconnectedOver ? [connection._id] : [] }
