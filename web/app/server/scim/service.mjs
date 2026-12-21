@@ -318,8 +318,11 @@ export function createScimService({ store, gate = () => true, onEvent = () => {}
       await checkAddress(orgId, input.email)
       const other = await store.userByEmail(input.email)
       if (other && other._id !== user._id) throw new ScimError(409, 'Another account already has this address.', 'uniqueness')
+      // an address nobody confirmed proves nothing: whatever opened the account before stops working first
+      if (user.emails?.[0]?.verified !== true) await store.endCredentials(user._id)
       set['emails.0.address'] = input.email
       set['emails.0.verified'] = true
+      unset.pendingEmail = ''
     }
     if (!user.scim) {
       set['scim.orgId'] = orgId

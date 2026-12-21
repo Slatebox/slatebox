@@ -204,3 +204,6 @@ import './roster/meteor'
 import './passkeys/meteor'
 // Continue with Google / GitHub / Microsoft (server/social-signin): off until Admin > Sign-in providers sets a client
 import './social-signin/meteor'
+// the one look at what was on an account already, and confirming an address (server/account-review, server/confirm-address)
+import './account-review/meteor'
+import './confirm-address/meteor'

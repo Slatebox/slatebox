@@ -490,6 +490,21 @@ const CONSTANTS = {
       disconnect: 'signInMethods.disconnect',
       confirm: 'signInMethods.confirm',
     },
+    // Confirming an address, and what was on the account before (imports/api/common/confirm-address.mjs).
+    confirmAddress: {
+      look: 'confirmAddress.look',
+      confirm: 'confirmAddress.confirm',
+      passkeyOptions: 'confirmAddress.passkeyOptions',
+      startProvider: 'confirmAddress.startProvider',
+      setPassword: 'confirmAddress.setPassword',
+      resendChange: 'confirmAddress.resendChange',
+      cancelChange: 'confirmAddress.cancelChange',
+    },
+    accountReview: {
+      list: 'accountReview.list',
+      decide: 'accountReview.decide',
+      keepAll: 'accountReview.keepAll',
+    },
     images: {
       getColors: 'images.getColors',
       removeImage: 'images.removeImage',

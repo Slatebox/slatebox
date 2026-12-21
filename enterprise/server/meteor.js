@@ -13,6 +13,8 @@
 /* eslint-disable no-console */
 import { Meteor } from 'meteor/meteor'
 import { singleton } from '/server/singleton'
+import { accountHeld } from '/server/account-review/hold'
+import { addReviewSource } from '/server/account-review/meteor'
 import { pagedById } from './paged-rows.mjs'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import { Mongo } from 'meteor/mongo'
@@ -50,7 +52,7 @@ import { cardFor, retiredFor } from '../common/gallery.mjs'
 import { PLACE_PICK_SHAPES, pickStateOf } from '../common/places.mjs'
 import { communityCard, liveGallery } from './gallery-admin.mjs'
 import { CLOUD_LIBRARY_LIMITS, CLOUD_ORIGIN, cloudLibraryOn, createCloudCatalog } from './cloud-library.mjs'
-import { createVault } from './credentials.mjs'
+import { createVault, HELD, SignInNeeded } from './credentials.mjs'
 import { connectGrantHooks, connectRefresher } from './connect/refresh.mjs'
 import { connectHost } from '/server/cloud-connect/host.mjs'
 import { installConnectOn } from '/imports/api/common/connect-protocol.mjs'
@@ -532,6 +534,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     return { clever: apps.clever || null, classlink: apps.classlink || null }
   })
   const vault = createVault({
+    held: accountHeld,
     store: credentialsStore,
     master,
     fetch: signInFetch,
@@ -814,7 +817,11 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
   const nativeSession = (address) => (address === GOOGLE_ADDRESS ? googleService.driveSession : address === SLACK_ADDRESS ? slackService.slackSession : null)
   const session = {
     discover: (address, f, options) => (nativeSession(address) ? nativeSession(address).discover(address, f, options) : discover(address, f, options)),
-    callTool: (address, f, call, options) => (nativeSession(address) ? nativeSession(address).callTool(address, f, call, options) : callTool(address, f, call, options)),
+    // an agent with no sign-in of its own has no token to refuse: its calls wait here with the rest
+    callTool: async (address, f, call, options) => {
+      if (await accountHeld(options?.ownerId)) throw new SignInNeeded('held', HELD)
+      return (nativeSession(address) ? nativeSession(address).callTool(address, f, call, options) : callTool(address, f, call, options))
+    },
   }
   const service = createConnectorService({
     // the person's team's agent policy (enterprise/server/agent-policy, through the app's hook)
@@ -923,6 +930,14 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
   // disconnected and each sign-in revoked at its vendor, whether or not enterprise code is unlocked
   // (a privacy promise); the app then removes every row the person owns (server/integrations). The
   // Slack workspaces it installed no longer name it (their bot token is the workspace's).
+  addReviewSource({
+    kind: 'integration',
+    async list(userId) {
+      const rows = await integrationsStore.find({ ownerId: userId })
+      return rows.map((row) => ({ id: row._id, title: row.name || row.host || 'An integration', detail: row.host ? `Connected to ${row.host}` : null, waits: true }))
+    },
+    remove: (userId, id) => service.integrationDisconnect({ kind: 'person', userId }, { integrationId: id }),
+  })
   setAccountIntegrations({
     forgetPerson: (userId) => service.forgetPerson(userId, {
       credentialRows: (id) => McpCredentials.find({ ownerId: id }, { fields: { ownerId: 1, address: 1 } }).fetchAsync(),

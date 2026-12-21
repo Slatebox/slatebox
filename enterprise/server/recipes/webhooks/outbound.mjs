@@ -31,11 +31,13 @@ export class EventRefused extends Error {
   }
 }
 
+const HELD_MS = 10 * 60_000
+
 /**
  * deps: { store, clock, fetch (createMcpFetch), sealer: { open(hookId, sealed) }, randomId, notify(ownerId, message), log,
  *         hookAllowed(hook, instance) → boolean (authority.mjs) }
  */
-export function createOutbound({ store, clock = Date.now, fetch, sealer, randomId, notify = async () => {}, log = () => {}, limits = DELIVERY_LIMITS, hookAllowed = async () => true }) {
+export function createOutbound({ store, clock = Date.now, fetch, sealer, randomId, notify = async () => {}, log = () => {}, limits = DELIVERY_LIMITS, hookAllowed = async () => true, held = async () => false }) {
   const { hooks, deliveries } = store
   const newId = randomId || (() => Math.random().toString(36).slice(2, 14))
 
@@ -94,6 +96,11 @@ export function createOutbound({ store, clock = Date.now, fetch, sealer, randomI
     if (!hook || hook.state !== 'active' || !hook.url) {
       await deliveries.updateOne({ _id: delivery._id }, { $set: { state: 'dead', leaseUntil: null, responseCode: null } })
       return { ok: false, status: null }
+    }
+    // its person has yet to look at what is on the account: the delivery stays, untried, and is looked at again later
+    if (await held(hook.ownerId)) {
+      await deliveries.updateOne({ _id: delivery._id }, { $set: { leaseUntil: null, nextAt: new Date(now + HELD_MS) } })
+      return { ok: false, status: null, held: true }
     }
     const secrets = liveSecrets(hook.secrets, now).map((s) => ({ plain: sealer.open(hook._id, s.sealed) })).filter((s) => s.plain)
     const started = clock()

@@ -65,14 +65,23 @@ const closed = (popup) => new Promise((resolve) => {
  * Resolves the server's answer ({ status: 'connected' | 'already' | 'merge-offer', ... , token }) or
  * { status: 'closed' } when the window closed first.
  */
-export async function connectProvider(provider, { phone = false } = {}) {
+export const connectProvider = (provider, { phone = false } = {}) => askProvider(provider, {
+  phone,
+  start: (service, style) => Meteor.callAsync(M.start, { service, style }),
+  back: CONNECT_RETURN,
+  remember: (entry) => rememberConnect(session(), entry),
+  finish: (token, secret) => Meteor.callAsync(M.finish, { token, secret }),
+})
+
+// The provider's own sign-in for a request of ours: started by `start`, answered to `finish`; a redirect comes back to `back`.
+async function askProvider(provider, { phone = false, start, back, remember, finish }) {
   const service = provider?.service
   if (!isSocialService(service)) throw new Error('unknown provider')
   const style = chooseLoginStyle(provider.loginStyle, { phone: phone || touchPhone(), standalone: standalone(), inAppBrowser: inAppBrowser(navigator.userAgent) })
   const popup = style === 'popup' ? openPopup(service) : null
   let token
   try {
-    ({ token } = await Meteor.callAsync(M.start, { service, style }))
+    ({ token } = await start(service, style))
   } catch (error) {
     popup?.close()
     throw error
@@ -83,12 +92,12 @@ export async function connectProvider(provider, { phone = false } = {}) {
     throw new Meteor.Error('not-configured', 'That sign-in method is not set up on this server.')
   }
   /* eslint-disable no-underscore-dangle */
-  const state = OAuth._stateParam(style, token, style === 'redirect' ? Meteor.absoluteUrl(CONNECT_RETURN.slice(1)) : undefined)
+  const state = OAuth._stateParam(style, token, style === 'redirect' ? Meteor.absoluteUrl(back.slice(1)) : undefined)
   const url = authorizeUrlFor(service, { clientId: config.clientId, redirectUri: OAuth._redirectUri(service, config), state })
   if (style === 'redirect') {
-    rememberConnect(session(), { service, token })
+    remember({ service, token })
     window.location.assign(url)
-    // the page leaves; Profile › Sign-in finishes on its return
+    // the page leaves; the one it comes back to finishes
     return new Promise(() => {})
   }
   popup.location.href = url
@@ -96,19 +105,46 @@ export async function connectProvider(provider, { phone = false } = {}) {
   const secret = OAuth._retrieveCredentialSecret(token)
   /* eslint-enable no-underscore-dangle */
   if (!secret) return { status: 'closed', service }
-  return { ...(await Meteor.callAsync(M.finish, { token, secret })), token }
+  return { ...(await finish(token, secret)), token }
+}
+
+const PROOF_KEY = 'slatebox.addressProof'
+const proveLink = (link, token, secret) => Meteor.callAsync(CONSTANTS.methods.confirmAddress.confirm, { ...link, proof: { provider: { token, secret } } })
+
+/** On the page of an emailed link ({ kind, token }): a provider that is on its account shows the account is yours. */
+export const proveWithProvider = (service, link, back) => askProvider(ServiceConfiguration.configurations.findOne({ service }) || { service }, {
+  start: (name, style) => Meteor.callAsync(CONSTANTS.methods.confirmAddress.startProvider, { ...link, service: name, style }),
+  back,
+  remember: ({ token }) => { try { session()?.setItem(PROOF_KEY, JSON.stringify({ token, link })) } catch { /* storage blocked: the page asks again */ } },
+  finish: (token, secret) => proveLink(link, token, secret),
+})
+
+/** Back on that page from a provider by redirect: the answer to give for this link, or null when there is none. */
+export async function finishProofAfterRedirect(link) {
+  let pending = null
+  try {
+    pending = JSON.parse(session()?.getItem(PROOF_KEY) || 'null')
+    session()?.removeItem(PROOF_KEY)
+  } catch { return null }
+  if (!pending?.token || pending.link?.token !== link.token) return null
+  const secret = takeSecret(pending.token)
+  return secret ? proveLink(link, pending.token, secret) : null
+}
+
+function takeSecret(token) {
+  try {
+    const key = OAuth._storageTokenPrefix + token // eslint-disable-line no-underscore-dangle
+    const secret = window.sessionStorage.getItem(key)
+    window.sessionStorage.removeItem(key)
+    return secret
+  } catch { return null }
 }
 
 /** Back from a provider by redirect: finish the connection this tab started, or null when there is none. */
 export async function finishConnectAfterRedirect() {
   const pending = takeConnect(session())
   if (!pending) return null
-  let secret = null
-  try {
-    const key = OAuth._storageTokenPrefix + pending.token // eslint-disable-line no-underscore-dangle
-    secret = window.sessionStorage.getItem(key)
-    window.sessionStorage.removeItem(key)
-  } catch { /* storage blocked */ }
+  const secret = takeSecret(pending.token)
   if (!secret) return { status: 'closed', service: pending.service }
   return { ...(await Meteor.callAsync(M.finish, { token: pending.token, secret })), token: pending.token, service: pending.service }
 }

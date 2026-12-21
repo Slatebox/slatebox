@@ -27,7 +27,7 @@ import { browserHasPasskeys, confirmWithPasskey } from '../../passkeys/passkeys'
 import { browserErrorText } from '../../passkeys/passkey-copy.mjs'
 import { isGesture } from '../../passkeys/passkey-request.mjs'
 
-function ConfirmDialog({ open, state, email, onClose, onConfirmed, say }) {
+export function ConfirmDialog({ open, state, email, onClose, onConfirmed, say }) {
   const [password, setPassword] = React.useState('')
   const [problem, setProblem] = React.useState('')
   const [busy, setBusy] = React.useState(false)

@@ -1,0 +1,45 @@
+// Confirming an address: the words and limits both sides share (no Meteor import).
+// The rules: server/confirm-address/core.mjs. The page: imports/ui/pages/ConfirmAddress.jsx.
+
+export const KINDS = Object.freeze(['verify', 'link'])
+
+export const CONFIRM_METHODS = Object.freeze({
+  look: 'confirmAddress.look',
+  confirm: 'confirmAddress.confirm',
+  passkeyOptions: 'confirmAddress.passkeyOptions',
+  startProvider: 'confirmAddress.startProvider',
+  setPassword: 'confirmAddress.setPassword',
+  resendChange: 'confirmAddress.resendChange',
+  cancelChange: 'confirmAddress.cancelChange',
+})
+export const REVIEW_METHODS = Object.freeze({
+  list: 'accountReview.list',
+  decide: 'accountReview.decide',
+  keepAll: 'accountReview.keepAll',
+})
+
+// Tries of a proof: per link and per account, whichever browser they come from.
+export const PASSWORD_TRIES = Object.freeze({
+  link: Object.freeze([{ count: 10, seconds: 15 * 60 }]),
+  account: Object.freeze([{ count: 20, seconds: 60 * 60 }]),
+})
+export const PASSWORD_MIN = 8
+
+export const CONFIRM_REFUSALS = Object.freeze({
+  gone: 'This link does not work any more. Ask for a new one.',
+  done: 'This address is already confirmed. Sign in to open your account.',
+  prove: 'Show that this account is yours first.',
+  clearing: 'This account is being set up again for its address. Open the newest link in your email to finish.',
+  'confirm-first': 'Confirm this address first. Reload this page to do that.',
+  'wrong-password': 'That did not work. Check your password and try again.',
+  'not-proven': 'That sign-in does not open this account. Try another way.',
+  'too-many': 'Too many tries. Wait a few minutes, then try again.',
+  taken: 'Another account uses that address. Choose a different one.',
+  'email-invalid': 'Enter a valid email address.',
+  'merge-failed': 'We could not move Slatebox Pro just now. Open the link again in a minute.',
+  'weak-password': `Choose a password of at least ${PASSWORD_MIN} characters.`,
+  'not-now': 'Set or change your password from your profile.',
+  'admin-owner': 'Only the team owner can change their own address.',
+  'admin-confirmed': 'This person confirmed their own address, so only they can change it.',
+  held: 'This waits until you have looked at what is on your account.',
+})

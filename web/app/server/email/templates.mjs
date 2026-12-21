@@ -305,6 +305,36 @@ export function passkeyAdded({ firstName, passkeyName, url, logoUrl }) {
   })
 }
 
+/** An address was confirmed in a browser that was not signed in, and everything on the account was kept. ways: string[] */
+export function addressConfirmed({ firstName, ways, url, logoUrl }) {
+  return renderEmail({
+    subject: 'Your Slatebox address is confirmed',
+    preheader: 'Here is what can sign in to your account.',
+    headline: 'Your address is confirmed',
+    firstName,
+    paragraphs: [`These can sign in to your account now: ${ways.join(', ')}.`],
+    cta: { label: 'See or remove them', url, textLabel: 'See or remove them' },
+    after: ["If you don't recognize one of them, remove it on that page and set a new password."],
+    reason: 'You got this email because your address was confirmed in a browser that was not signed in to Slatebox.',
+    logoUrl,
+  })
+}
+
+/** To an account's current address: someone signed in to it asked to change the address. */
+export function addressChanging({ firstName, address, url, logoUrl }) {
+  return renderEmail({
+    subject: 'Your Slatebox address is about to change',
+    preheader: 'This address keeps working until the new one is confirmed.',
+    headline: 'Your address is about to change',
+    firstName,
+    paragraphs: [`Your account asked to use ${address} from now on. This address keeps working until the new one is confirmed.`],
+    cta: { label: 'Open my sign-in settings', url, textLabel: 'Open your sign-in settings' },
+    after: ["If you didn't ask for this, open your sign-in settings, cancel the change and set a new password."],
+    reason: 'You got this email because this is the address of a Slatebox account.',
+    logoUrl,
+  })
+}
+
 /** The Pro move link: Pro bought by a guest with an address that already has an account. */
 export function proMergeLink({ firstName, url, days, logoUrl }) {
   return renderEmail({

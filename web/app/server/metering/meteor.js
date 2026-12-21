@@ -298,7 +298,7 @@ export const settingsForUser = (user, settings, now = Date.now(), pool = null) =
   if (pool || educatorNow(user, settings, now)) return meterSettingsFor(user, settings, now, pool)
   return creditsForShare(settings, user ? proCreditShare(user.pro, now, settings) : 1)
 }
-export const userFields = { fields: { isAnonymous: 1, emails: 1, orgId: 1, profile: 1, freeStopped: 1, pro: 1, education: 1, isDisabled: 1, classroom: 1 } }
+export const userFields = { fields: { isAnonymous: 1, emails: 1, orgId: 1, profile: 1, freeStopped: 1, pro: 1, education: 1, isDisabled: 1, accountHold: 1, classroom: 1 } }
 
 // Slatebox Business's shared pool (pool.mjs): the team and how many members it pays for, read
 // per request (one document); the joined members of a staff-written contract are counted at most
@@ -332,8 +332,8 @@ export async function routeFor({ user, kind, feature, estimateMicros, minutes, r
   const [usage, global, personalKeys, teamKeys, personal, team] = await Promise.all([
     user ? usageFor(user._id, now, pool) : {},
     globalTotals(now),
-    user ? keyAvailability('user', user._id, aiScope, settings.ownKeys) : {},
-    user?.orgId ? keyAvailability('org', user.orgId, aiScope, settings.ownKeys) : {},
+    user && !user.accountHold ? keyAvailability('user', user._id, aiScope, settings.ownKeys) : {},
+    user?.orgId && !user.accountHold ? keyAvailability('org', user.orgId, aiScope, settings.ownKeys) : {},
     user ? walletState('user:' + user._id, now, settings) : null,
     user?.orgId ? walletState('org:' + user.orgId, now, settings) : null,
   ])

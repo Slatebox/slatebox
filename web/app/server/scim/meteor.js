@@ -3,6 +3,7 @@
 // tokens.mjs and admin.mjs, the /scim/v2 routes on the app's Express app, and the one sign-in
 // rule SCIM adds (a disabled account signs in no way at all). Everything it calls is a plain
 // module, unit-tested in scripts/scim.test.mjs.
+import { confirmAddress } from '../confirm-address/host.mjs'
 import express from 'express'
 import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
@@ -118,8 +119,7 @@ const store = {
     return result.matchedCount === 1
   },
   async endCredentials(userId) {
-    await users().updateOne({ _id: userId }, { $set: { 'services.resume.loginTokens': [] }, $unset: { 'services.password': '' } })
-    await revokeCredentials(credentials, userId)
+    await confirmAddress.endWaysIn(userId)
   },
   membersChanged: async (orgId) => membersChanged(orgId),
   groupsOf: (orgId, userId) => ScimGroups.rawCollection().find({ orgId, members: userId }).toArray(),

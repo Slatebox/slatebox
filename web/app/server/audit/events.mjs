@@ -137,6 +137,7 @@ export const AUDIT_ACTIONS = Object.freeze({
   // Connected sign-ins (Profile › Sign-in, server/social-signin/connect.js): {method} is Google, GitHub or Microsoft
   'signin.methodConnected': { group: 'signin', text: 'connected {method} sign-in to their account' },
   'signin.methodRemoved': { group: 'signin', text: 'removed {method} sign-in from their account' },
+  'signin.addressConfirmed': { group: 'signin', text: 'confirmed their email address ({method})' },
   // Single sign-on (server/sso calls audit.record with these)
   'sso.connectionSaved': { group: 'sso', text: 'saved the sign-in connection {target}' },
   'sso.connectionRemoved': { group: 'sso', text: 'removed the sign-in connection {target}' },

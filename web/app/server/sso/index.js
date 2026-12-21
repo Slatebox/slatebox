@@ -25,6 +25,7 @@
 // Background jobs, each under a lease so one server process does it at a time: the session check
 // (a refused refresh at the provider signs the account out everywhere), the session length of
 // each team connection, and the daily DNS check of every verified domain.
+import { confirmAddress } from '../confirm-address/host.mjs'
 import { Meteor } from 'meteor/meteor'
 import { WebApp } from 'meteor/webapp'
 import { Accounts } from 'meteor/accounts-base'
@@ -200,6 +201,7 @@ async function managedAccountFor(claims, refreshToken) {
   if (decision.action === 'link') {
     // From here on the account signs in with SSO only: no password, no earlier session, no
     // earlier API token, sign-in link or passkey.
+    await confirmAddress.vouched(byEmail._id, identity.email)
     await Meteor.users.updateAsync({ _id: byEmail._id }, linkModifier(byEmail, identity, refreshToken))
     await revokeCredentials(credentials, byEmail._id)
     log(`account ${byEmail._id} linked to its single sign-on identity; its password, sessions, API tokens and passkeys ended`)
@@ -264,6 +266,7 @@ async function teamAccountFor(connection, claims, refreshToken) {
     // meanwhile refuses before the account's password, sessions and tokens end at the link
     if (decision.join && decision.second) await joinTeam(byEmail._id, connection.orgId, { second: true })
     const keep = isBreakGlass(byEmail, connection)
+    await confirmAddress.vouched(byEmail._id, identity.email)
     await Meteor.users.updateAsync({ _id: byEmail._id }, linkModifier(byEmail, identity, refreshToken, Date.now(), { keepPassword: keep }))
     await revokeCredentials(credentials, byEmail._id, Date.now(), { keepPasskeys: keep })
     log(`account ${byEmail._id} linked to connection ${connection._id}${keep ? ' (break-glass: its password and passkeys stay)' : '; its password, sessions, API tokens and passkeys ended'}`)

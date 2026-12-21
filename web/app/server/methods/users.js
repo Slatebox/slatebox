@@ -13,8 +13,7 @@ import { Meteor } from 'meteor/meteor'
 import { Email } from 'meteor/email'
 import { refundBalance } from './wallet'
 import { removeAccountAfterRefund } from '../wallet-stripe.mjs'
-import { endProForRemoval, PRO_END_FAILED, mergePurchase } from './pro'
-import { mergeLinkLive } from '../pro-claim.mjs'
+import { endProForRemoval, PRO_END_FAILED } from './pro'
 import { Accounts } from 'meteor/accounts-base'
 import { check, Match } from 'meteor/check'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
@@ -36,7 +35,7 @@ import { roleChangeRefusal, clearedByAdmin } from '../team-guard.mjs'
 import { readCreditName } from '../../imports/api/common/library-model.mjs'
 import { removePersonalData } from '../profile/meteor'
 import { removeIntegrationsOfAccount } from '../integrations/meteor'
-import { removePasskeysAddedUnverified, removePasskeysOf } from '../passkeys/meteor'
+import { removePasskeysOf } from '../passkeys/meteor'
 import { releaseUploadsOfSlates, removeUploadsOfAccount } from '../upload-removal'
 import { removeSuggestionsOfSlates } from '../agents/suggestions-removal'
 
@@ -66,14 +65,17 @@ import { removalHooks } from '../removal-hooks.mjs'
 import { purgeTrashOf } from '../trash/meteor'
 import { deleteSlatesForGood } from '../deleted-slates/meteor'
 import { ADDRESS_TAKEN, ADDRESS_TAKEN_REASON, addressTaken } from '../common/address-taken.mjs'
-import { activeMemberships, withMembers } from '../teams/memberships.mjs'
+import { activeMemberships, ownsTeam, withMembers } from '../teams/memberships.mjs'
 import { multiTeam, teamsCore } from '../teams/store'
+import { adminAddressRefusal } from '../confirm-address/core.mjs'
+import { confirmAddress } from '../confirm-address/host.mjs'
 import { UNVERIFIED_REFUSALS, teamAllows } from '../../imports/ui/components/teams/team-verify.mjs'
 
 
 async function sendVerification(userId) {
   if (!verificationMailAvailable()) return { verificationEmailSent: false }
   try {
+    await confirmAddress.cancelLinks(userId)
     await Accounts.sendVerificationEmail(userId)
   } catch {
     throw new Meteor.Error('verification-delivery', 'Your account is saved. Email delivery failed. Request a new verification email from your profile.')
@@ -88,6 +90,7 @@ method[CONSTANTS.methods.users.verificationMailAvailable] = verificationMailAvai
 method[CONSTANTS.methods.users.sendVerification] = async function resendVerification() {
   const user = await Meteor.userAsync()
   if (!user || user.isAnonymous) throw new Meteor.Error('sign-in', 'Sign in to confirm your email address.')
+  if (user.pendingEmail) return confirmAddress.resendChange(user)
   if (user.emails?.[0]?.verified) return { alreadyConfirmed: true }
   const sent = await sendVerification(user._id)
   return sent === true ? { sent: true, address: user.emails?.[0]?.address ?? null } : { sent: false }
@@ -166,7 +169,7 @@ export async function getSharerName(userId) {
 
 // Names an account. A guest becomes a registered account here, and only by choosing its own
 // password in the same call (sent over the app's TLS connection like any sign-up form).
-method[CONSTANTS.methods.users.identify] = async (opts) => {
+method[CONSTANTS.methods.users.identify] = async function identify(opts) {
   check(opts, Match.ObjectIncluding({
     firstName: Match.Maybe(String), lastName: Match.Maybe(String), email: Match.Maybe(String),
     password: Match.Maybe(String),
@@ -200,6 +203,14 @@ method[CONSTANTS.methods.users.identify] = async (opts) => {
     }
     if (opts.lastName) {
       updateUser.profile.lastName = opts.lastName
+    }
+    if (!user.isAnonymous) {
+      // a member's own names; a different address is a change of address (server/confirm-address)
+      const names = Object.fromEntries(['firstName', 'lastName'].filter((key) => opts[key]).map((key) => [`profile.${key}`, opts[key]]))
+      if (Object.keys(names).length) await Meteor.users.updateAsync({ _id: user._id }, { $set: names })
+      const current = user.emails?.[0]?.address
+      if (opts.email && opts.email.trim().toLowerCase() !== String(current || '').toLowerCase()) return changeAddress(this, user, opts.email)
+      return user.emails?.[0]?.verified === true ? true : sendVerification(user._id)
     }
     if (opts.email) {
       updateUser['emails.0.address'] = opts.email
@@ -245,6 +256,7 @@ method[CONSTANTS.methods.users.resetPassword] = async (opts) => {
       'emails.0.address': opts.email,
     }, { fields: { _id: 1 } })
     if (user) {
+      await confirmAddress.cancelLinks(user._id)
       await Accounts.sendResetPasswordEmail(user._id, opts.email)
       return true
     }
@@ -332,95 +344,45 @@ export async function createApiLoginLink({ userId, promptHash, prompt } = {}) {
 }
 
 async function issueLoginToken(opts) {
-  if (opts.email || opts.userId) {
-    const query = opts.userId
-      ? { _id: opts.userId }
-      : { 'emails.0.address': opts.email }
-    const user = await Meteor.users.findOneAsync(query)
-    if (user) {
-      // create the login token
-      // Creates a stamped login token
-      const loginToken = Accounts._generateStampedLoginToken()
-
-      /**
-       * Hashes the stamped login token and inserts the stamped login token
-       * to the user with the id specified, adds it to the field
-       * services.resume.loginTokens.$.hashedToken.
-       * (you can use Accounts._hashLoginToken(stampedLoginToken.token)
-       * to get the same token that gets inserted)
-       */
-      await Accounts._insertLoginToken(user._id, loginToken)
-      const llId = Random.id()
-      if (opts.asEmail) {
-        await LoginLinks.insertAsync({
-          _id: llId,
-          userId: user._id,
-          // the link goes to this mailbox, so opening it confirms the address
-          email: opts.email,
-          createdAt: new Date(),
-          token: loginToken.token,
-        })
-        const mail = loginLinkEmail({ firstName: firstNameOf(user), url: `${Meteor.settings.public.baseUrl}/login-link/${llId}`, logoUrl: emailLogoUrl() })
-        await Email.sendAsync({
-          from: Meteor.settings.mailFrom || 'no-reply@slatebox.com',
-          to: opts.email,
-          subject: mail.subject,
-          text: mail.text,
-          html: mail.html,
-        })
-        return true
-      }
-      // everything else is an embed or API
-      await APILinks.insertAsync({
-        _id: llId,
-        userId: user._id,
-        created: Date.now(),
-        token: loginToken.token,
-        promptHash: opts.promptHash,
-        prompt: opts.prompt,
-        imageUrl: null,
-      })
-      return llId
-    }
+  if (!opts.email && !opts.userId) return null
+  const user = await Meteor.users.findOneAsync(opts.userId ? { _id: opts.userId } : { 'emails.0.address': opts.email })
+  if (!user) return null
+  const llId = opts.asEmail ? Random.secret(32) : Random.id()
+  if (opts.asEmail) {
+    // The newest link is the one that works. It holds no session: one is made when it is used (server/confirm-address).
+    await confirmAddress.cancelLinks(user._id)
+    await LoginLinks.insertAsync({ _id: llId, userId: user._id, email: opts.email, createdAt: new Date() })
+    const mail = loginLinkEmail({ firstName: firstNameOf(user), url: `${Meteor.settings.public.baseUrl}/login-link/${llId}`, logoUrl: emailLogoUrl() })
+    await Email.sendAsync({
+      from: Meteor.settings.mailFrom || 'no-reply@slatebox.com',
+      to: opts.email,
+      subject: mail.subject,
+      text: mail.text,
+      html: mail.html,
+    })
+    return true
   }
-  return null
+  // everything else is an embed or API
+  const loginToken = Accounts._generateStampedLoginToken()
+  await Accounts._insertLoginToken(user._id, loginToken)
+  await APILinks.insertAsync({
+    _id: llId,
+    userId: user._id,
+    created: Date.now(),
+    token: loginToken.token,
+    promptHash: opts.promptHash,
+    prompt: opts.prompt,
+    imageUrl: null,
+  })
+  return llId
 }
 
+// An emailed sign-in link, or a guest's Pro purchase with an address that already had an account (pro-claim.mjs):
+// signs in to an address its account confirmed. For any other the page asks first (confirmAddress.look / .confirm),
+// and this answers 'confirm-first'. null: the link is used, too old, or not to the account's address any more.
 method[CONSTANTS.methods.users.attemptLoginWithLink] = async (opts) => {
-  if (opts.token) {
-    if (typeof opts.token !== 'string') return null
-    const ll = await LoginLinks.findOneAsync({ _id: opts.token })
-    // A guest's Pro purchase with an address that already had an account (pro-claim.mjs): the link
-    // went only to that address, so opening it signs its owner in and moves the Pro there. Once.
-    if (ll?.mergeFrom) {
-      const removed = await LoginLinks.rawCollection().deleteOne({ _id: ll._id })
-      if (removed.deletedCount !== 1 || !mergeLinkLive(ll, Date.now())) return null
-      try {
-        await mergePurchase({ guestId: ll.mergeFrom, targetId: ll.userId })
-      } catch (error) {
-        // Stripe could not be reached: the link stays usable, nothing was moved halfway that a retry would not finish
-        await LoginLinks.rawCollection().insertOne(ll).catch(() => {})
-        throw new Meteor.Error('merge-failed', 'We could not move Slatebox Pro just now. Open the link again in a minute.')
-      }
-      await Meteor.users.updateAsync({ _id: ll.userId, 'emails.address': ll.email }, { $set: { 'emails.$.verified': true } })
-      // the address is proven: passkeys added before it was confirmed go (passkeys/core.mjs)
-      await removePasskeysAddedUnverified(ll.userId, 'sign-in-link')
-      const stamped = Accounts._generateStampedLoginToken()
-      await Accounts._insertLoginToken(ll.userId, stamped)
-      return stamped.token
-    }
-    if (ll) {
-      await LoginLinks.removeAsync({ _id: opts.token })
-      // The emailed link reached that mailbox: the address is confirmed, if it is still the account's.
-      if (ll.email) {
-        await Meteor.users.updateAsync({ _id: ll.userId, 'emails.0.address': ll.email }, { $set: { 'emails.0.verified': true } })
-        // and passkeys added before it was confirmed go, as a password reset removes them (passkeys/core.mjs)
-        await removePasskeysAddedUnverified(ll.userId, 'sign-in-link')
-      }
-      return ll.token
-    }
-  }
-  return null
+  if (typeof opts?.token !== 'string' || !opts.token) return null
+  return (await confirmAddress.signInWithLink(opts.token))?.token ?? null
 }
 
 method[CONSTANTS.methods.users.extractUserAndOrgNamesByResetToken] = async (
@@ -468,6 +430,8 @@ method[CONSTANTS.methods.users.update] = async function updateUser(opts) {
     // (server/team-export/invite.mjs, which checks the address against every account here).
     if (!user.emails?.[0]?.address) return 'This person has not been invited yet. Invite them from the team import.'
     if (user.emails[0].address === opts.email) return "The user's email is unchanged."
+    const refusal = adminAddressRefusal(user, { owner: ownsTeam(user, actor.orgId) })
+    if (refusal) return refusal
     await Accounts.addEmailAsync(user._id, opts.email, false)
     if (user.emails[0].address.toLowerCase() !== opts.email.toLowerCase()) await Accounts.removeEmail(user._id, user.emails[0].address)
     const sent = await sendVerification(user._id)
@@ -574,15 +538,16 @@ async function inviteTeam(opts = {}, resend) {
 method[CONSTANTS.methods.users.invite] = opts => inviteTeam(opts, false)
 method[CONSTANTS.methods.users.resendEnrollment] = opts => inviteTeam(opts, true)
 
-method[CONSTANTS.methods.users.changeEmail] = async (opts) => {
+// → true: a confirmation email went to the new address, and the current one stays in use until it is opened.
+async function changeAddress(invocation, user, address) {
+  const result = await confirmAddress.requestChange(invocation, user, address)
+  return result.state === 'saved' ? { verificationEmailSent: false } : true
+}
+method[CONSTANTS.methods.users.changeEmail] = async function changeEmail(opts) {
+  check(opts, Match.ObjectIncluding({ email: String }))
   const user = await Meteor.userAsync()
-  if (user && !user.isAnonymous) {
-    // an account an LMS launch made has no address yet (server/lti/accounts.mjs): this adds its first
-    const previousEmail = user.emails?.[0]?.address
-    await Accounts.addEmailAsync(user._id, opts.email)
-    if (previousEmail && previousEmail.toLowerCase() !== opts.email.toLowerCase()) await Accounts.removeEmail(user._id, previousEmail)
-    return sendVerification(user._id)
-  }
+  if (!user || user.isAnonymous) return undefined
+  return changeAddress(this, user, opts.email)
 }
 
 method[CONSTANTS.methods.users.delete] = async function removeOwnAccount() {

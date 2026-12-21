@@ -54,7 +54,7 @@ export const aiSettings = createAISettings({
   master: loadMasterKey(process.env),
   settings: Meteor.settings,
   hosted,
-  loadUser: (id) => Meteor.users.findOneAsync(id, { fields: { orgId: 1, isAnonymous: 1 } }),
+  loadUser: (id) => Meteor.users.findOneAsync(id, { fields: { orgId: 1, isAnonymous: 1, accountHold: 1 } }),
   isAdmin: isServerAdmin,
   isTeamAdmin: async (user) => Boolean(user?.orgId && await Permissions.findOneAsync({ userId: user._id, orgId: user.orgId, claimId: CONSTANTS.claims.admin._id }, { fields: { _id: 1 } })),
   // a voice connection is tested by its socket's setup (server/voice/check.mjs), looked up with its level's rules

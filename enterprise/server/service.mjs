@@ -456,7 +456,7 @@ export function createConnectorService({
   }
 
   const fromSignIn = (error) => {
-    if (error instanceof SignInNeeded) return new ConnectorRefused(401, error.code === 'busy' ? 'busy' : 'needs_sign_in', error.message)
+    if (error instanceof SignInNeeded) return new ConnectorRefused(error.code === 'held' ? 409 : 401, ['busy', 'held'].includes(error.code) ? error.code : 'needs_sign_in', error.message)
     if (error instanceof SignInProblem) return new ConnectorRefused(422, error.code, error.message)
     return fromProblem(error)
   }

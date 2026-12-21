@@ -408,12 +408,15 @@ test("someone who saves a guest with another person's address keeps no way in on
   w.users.set('una', { _id: 'una', emails: [{ address: 'una@example.com', verified: false }], profile: {}, services: { password: { bcrypt: 'h' } } })
   await w.addPasskey('una', { on: createAuthenticator({ origin: ORIGIN }) })
   assert.equal([...w.passkeys.values()].find((doc) => doc.userId === 'una').addedUnverified, true)
-  // The wiring: a password reset and both kinds of emailed sign-in link call it.
+  // The wiring: a password reset calls it.
   const meteor = read('server/passkeys/meteor.js')
   assert.match(meteor, /Accounts\.onLogin\(async \(attempt\) => \{\n\s+if \(attempt\?\.methodName === 'resetPassword' && attempt\.user\?\._id\) await removePasskeysAddedUnverified\(attempt\.user\._id, 'password-reset'\)/)
+  // Both kinds of emailed sign-in link go through server/confirm-address, whose clearing step ends every passkey.
   const users = read('server/methods/users.js')
   const link = users.slice(users.indexOf('CONSTANTS.methods.users.attemptLoginWithLink'), users.indexOf('CONSTANTS.methods.users.extractUserAndOrgNamesByResetToken'))
-  assert.equal(link.match(/await removePasskeysAddedUnverified\(ll\.userId, 'sign-in-link'\)/g)?.length, 2, 'the plain link and the Pro-move link')
+  assert.match(link, /await confirmAddress\.signInWithLink\(opts\.token\)/)
+  const confirm = read('server/confirm-address/meteor.js')
+  assert.match(confirm.slice(confirm.indexOf('async function endOtherWaysIn'), confirm.indexOf('async function issueSession')), /passkeys: Passkeys/)
 })
 
 test('saving a guest with a passkey never leaves an account with no way in: the passkey goes back if the save fails', async () => {

@@ -11,7 +11,7 @@ const consent = await read("imports/ui/pages/OAuthConsent.jsx");
 const developer = await read("imports/ui/components/profile/DeveloperAccess.jsx");
 const routes = await read("client/main.jsx");
 const login = await read("imports/ui/pages/Login.jsx");
-const loginLink = await read("imports/ui/pages/LoginLink.jsx");
+const loginLink = await read("imports/ui/pages/ConfirmAddress.jsx");
 const oauthMethods = await read("server/oauth/meteor.js");
 const profile = await read("imports/ui/pages/Profile.jsx");
 
@@ -71,7 +71,7 @@ test("after signing in, a person waiting on consent goes back to it", () => {
   storage.setItem("slatebox.workshopLogin", "https://evil.example|1000");
   assert.equal(recalledLoginReturn(storage, 2000), "/");
   assert.match(login, /loginDestination\(query\)/);
-  assert.match(loginLink, /recalledLoginReturn\(localStorage/);
+  assert.match(loginLink, /recalledLoginReturn\(window\.localStorage/);
 });
 
 test("each permission is explained in plain words on the consent page and the token form", async () => {

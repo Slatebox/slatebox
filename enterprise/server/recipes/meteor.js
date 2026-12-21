@@ -15,6 +15,8 @@
 /* eslint-disable no-console */
 import { Meteor } from 'meteor/meteor'
 import { singleton } from '/server/singleton'
+import { accountHeld } from '/server/account-review/hold'
+import { addReviewSource } from '/server/account-review/meteor'
 import { ensureDeclaredIndexes } from '/server/indexes/meteor'
 import RECIPE_INDEXES from '../indexes/recipes.mjs'
 import { Email } from 'meteor/email'
@@ -249,7 +251,11 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
       installCache = { at: 0, value: null }
     },
     orgRecipesOff: async (orgId) => Boolean((await Organizations.findOneAsync({ _id: orgId }, { fields: { recipesOff: 1 } }))?.recipesOff),
-    ownerPaused: async (userId) => Boolean((await Meteor.users.findOneAsync({ _id: userId }, { fields: { 'profile.recipesPaused': 1 } }))?.profile?.recipesPaused),
+    // paused by the person, or waiting until they have looked at what is on the account (server/account-review)
+    async ownerPaused(userId) {
+      const user = await Meteor.users.findOneAsync({ _id: userId }, { fields: { 'profile.recipesPaused': 1, accountHold: 1 } })
+      return Boolean(user?.profile?.recipesPaused || user?.accountHold)
+    },
     isMember: async (userId, orgId) => (await Meteor.users.findOneAsync({ _id: userId }, { fields: { orgId: 1 } }))?.orgId === orgId,
     isTeamAdmin: async (userId) => Boolean(await AuthManager.userHasClaim(userId, [CONSTANTS.claims.admin._id])),
     setOwnerPaused: (userId, paused) => Meteor.users.updateAsync({ _id: userId }, { $set: { 'profile.recipesPaused': Boolean(paused) } }),
@@ -309,8 +315,8 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
   })
   const queue = createRecipeQueue({ store, clock, worker, onOverLimit: (instance, { limit }) => tellOwner(instance, 'budget', { limit, integration: recipeFor(instance)?.manifest?.integration ?? null }) })
   const scheduler = createScheduler({ store, clock, queue })
-  const hookAllowed = createHookAuthority({ projects })
-  const outbound = createOutbound({ store, clock, fetch: hookFetch, sealer, notify, hookAllowed, log: (level, code, msg) => log({ kind: 'delivery', level, code, msg }) })
+  const hookAllowed = createHookAuthority({ projects, held: accountHeld })
+  const outbound = createOutbound({ store, clock, fetch: hookFetch, sealer, notify, hookAllowed, held: accountHeld, log: (level, code, msg) => log({ kind: 'delivery', level, code, msg }) })
   const intercepts = createIntercepts({ store, clock, fetch: hookFetch, sealer, hookAllowed, log: (level, code, msg) => log({ kind: 'intercept', level, code, msg }) })
   const vendors = new Map()
   const trigger = async (selector, event, { debounceMs = 0 } = {}) => {
@@ -493,6 +499,30 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     isServerAdmin: async (userId) => Boolean(await deps.aiControlAdmin?.(userId)),
     audit,
     notify,
+  })
+  addReviewSource({
+    kind: 'recipe',
+    async list(userId) {
+      const rows = await store.instances.find({ ownerId: userId }).toArray()
+      return rows.map((row) => ({ id: row._id, title: row.name || row.recipeId || 'A recipe', detail: 'A recipe that runs for you.', waits: true }))
+    },
+    remove: (userId, id) => service.remove({ kind: 'person', userId }, id),
+  })
+  addReviewSource({
+    kind: 'webhook',
+    async list(userId) {
+      const rows = await store.hooks.find({ ownerId: userId }).toArray()
+      return rows.map((row) => {
+        let host = null
+        try { host = row.url && new URL(row.url).host } catch { /* shown without its host */ }
+        return { id: row._id, title: host || 'A webhook', detail: row.direction === 'inbound' ? 'Lets another service start a recipe.' : 'Sends what your recipes do to this address.', waits: true }
+      })
+    },
+    // its person may always end their own, whatever their role in the project is now
+    async remove(userId, id) {
+      const gone = await store.hooks.deleteOne({ _id: id, ownerId: userId })
+      if (gone.deletedCount) await store.deliveries.deleteMany({ hookId: id, state: 'pending' })
+    },
   })
   // The install wizard (/recipes/install/:key): one setup per person, made into a project and a draft at
   // Preview, turned on through the service as any recipe is (install.mjs).

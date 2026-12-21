@@ -91,6 +91,9 @@ export async function confirmWithPasskey({ gesture = false } = {}) {
   return Meteor.callAsync(CONSTANTS.methods.signInMethods.confirm, { passkey: response })
 }
 
+/** On the page of an emailed link ({ kind, token }): the passkey answer that shows its account is yours. */
+export const passkeyForLink = async (link, { gesture = false } = {}) => askDevice(await Meteor.callAsync(CONSTANTS.methods.confirmAddress.passkeyOptions, link), { gesture })
+
 export const listPasskeys = () => Meteor.callAsync(M.list)
 export const renamePasskey = (id, name) => Meteor.callAsync(M.rename, { id, name })
 

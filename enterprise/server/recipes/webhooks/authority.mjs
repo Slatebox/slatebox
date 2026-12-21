@@ -8,12 +8,13 @@
 // used (an event written, an intercept called, an inbound call taken), so no removal is missed.
 const RANK = Object.freeze({ none: 0, viewer: 1, commenter: 2, editor: 3, manager: 4, owner: 5 })
 
-/** projects: { roleFor(userId, projectId) } (context.projects). → allowed(hook, instance) → boolean */
-export function createHookAuthority({ projects }) {
+/** projects: { roleFor(userId, projectId) } (context.projects). held(userId): its person has yet to look at what is on
+ *  the account (server/account-review), so its hooks wait. → allowed(hook, instance) → boolean */
+export function createHookAuthority({ projects, held = async () => false }) {
   return async function allowed(hook, instance) {
     if (!hook?.ownerId) return false
     const projectId = hook.scope?.projectId || instance?.projectId
-    if (!projectId) return false
+    if (!projectId || await held(hook.ownerId)) return false
     const role = await projects.roleFor(hook.ownerId, projectId)
     if (hook.scope?.instanceId) {
       if (!instance || hook.scope.instanceId !== instance._id) return false

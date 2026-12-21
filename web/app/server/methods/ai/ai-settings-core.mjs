@@ -138,7 +138,8 @@ export function createAISettings({
   }
 
   async function holders(user, server) {
-    const allowed = server.ownProviders && user && !user.isAnonymous
+    // an own connection waits until its person has looked at what is on the account (server/account-review)
+    const allowed = server.ownProviders && user && !user.isAnonymous && !user.accountHold
     const meOwner = allowed ? ownerFor('me', user) : null
     const teamOwner = allowed ? ownerFor('team', user) : null
     const [meConnections, meUse, teamConnections, teamUse] = await Promise.all([

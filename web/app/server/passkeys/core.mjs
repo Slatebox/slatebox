@@ -20,7 +20,7 @@ export const CEREMONY_TIMEOUT_MS = 4 * 60 * 1000
 export const MAX_PASSKEYS = 20
 export const NAME_MAX = 60
 // confirm: "Confirm it's you" before changing how the account signs in (server/social-signin/connect-core.mjs)
-export const PURPOSES = Object.freeze(['register', 'login', 'claim', 'confirm'])
+export const PURPOSES = Object.freeze(['register', 'login', 'claim', 'confirm', 'address'])
 
 // Parents that several installs or deployments share: never a relying party ID, even by override.
 export const SHARED_PARENTS = Object.freeze(['slatebox.com', 'slatebox.team'])
@@ -162,7 +162,7 @@ export const newChallenge = (random = randomBytes) => Buffer.from(random(32)).to
 export const challengeKey = (challenge) => createHash('sha256').update(String(challenge)).digest('base64url')
 
 /** The stored record: the challenge's hash only, who and what it is for, and when it expires. */
-export function challengeRecord({ challenge, purpose, userId = null, connectionId = null, email = null, now = Date.now(), ttlMs = CHALLENGE_TTL_MS }) {
+export function challengeRecord({ challenge, purpose, userId = null, connectionId = null, email = null, link = null, now = Date.now(), ttlMs = CHALLENGE_TTL_MS }) {
   if (!PURPOSES.includes(purpose)) throw new Error(`unknown passkey purpose ${purpose}`)
   return {
     _id: challengeKey(challenge),
@@ -170,6 +170,7 @@ export function challengeRecord({ challenge, purpose, userId = null, connectionI
     userId,
     connectionId,
     ...(email ? { email } : {}),
+    ...(link ? { link } : {}),
     createdAt: new Date(now),
     expiresAt: new Date(now + ttlMs),
   }
@@ -188,11 +189,12 @@ export function challengeOf(response) {
 }
 
 /** Whether a taken (already deleted) record is the one this ceremony needs. */
-export function challengeFits(record, { purpose, userId = null, connectionId = null, email = null, now = Date.now() }) {
+export function challengeFits(record, { purpose, userId = null, connectionId = null, email = null, link = null, now = Date.now() }) {
   if (!record || record.purpose !== purpose) return false
   if (!(record.expiresAt instanceof Date) || record.expiresAt.getTime() <= now) return false
   if ((record.connectionId || null) !== (connectionId || null)) return false
   if ((record.userId || null) !== (userId || null)) return false
+  if ((record.link || null) !== (link || null)) return false
   if (purpose === 'claim' && (record.email || null) !== (email || null)) return false
   return true
 }
@@ -324,12 +326,12 @@ export function createPasskeys(deps) {
     return users.setHandle(user._id, Buffer.from(random(32)).toString('base64url'))
   }
 
-  async function issue({ purpose, userId = null, connectionId = null, email = null, make }) {
+  async function issue({ purpose, userId = null, connectionId = null, email = null, link = null, make }) {
     const challenge = newChallenge(random)
     // The library takes the challenge as bytes and sends their base64url: the same string as ours.
     const options = await make(Buffer.from(challenge, 'base64url'))
     if (options.challenge !== challenge) throw new Error('passkey options carry another challenge')
-    await challenges.insert(challengeRecord({ challenge, purpose, userId, connectionId, email, now: now() }))
+    await challenges.insert(challengeRecord({ challenge, purpose, userId, connectionId, email, link, now: now() }))
     return options
   }
 
@@ -500,6 +502,35 @@ export function createPasskeys(deps) {
       if (!doc || doc.userId !== user._id) fail('not-found')
       await checkAssertion(rpValue, response, doc, challenge)
       await audit({ type: 'passkey-confirmed', userId: user._id, passkeyId: doc._id })
+      return user._id
+    },
+
+    /**
+     * Options for proving, on the page of an emailed link, that its account is this person's (confirm-address/core.mjs).
+     * Any passkey of this server may answer: which ones the account has is not said.
+     */
+    async addressOptions({ connectionId } = {}, link) {
+      const rpValue = party()
+      if (ssoOnly()) fail('sso-only')
+      if (typeof link !== 'string' || !link) fail('challenge')
+      return issue({
+        purpose: 'address',
+        connectionId,
+        link,
+        make: (challenge) => generateAuthenticationOptions({ rpID: rpValue.rpId, allowCredentials: [], userVerification: 'required', challenge, timeout: CEREMONY_TIMEOUT_MS }),
+      })
+    },
+
+    /** The account whose passkey answered for this link: its id, or throws. */
+    async addressProof({ connectionId } = {}, link, response) {
+      const rpValue = party()
+      if (ssoOnly()) fail('sso-only')
+      const challenge = await take(response, { purpose: 'address', connectionId, link })
+      const credentialId = typeof response?.id === 'string' ? response.id : ''
+      const doc = credentialId && await passkeys.byCredentialId(credentialId)
+      if (!doc) fail('unknown-passkey')
+      const user = await account(doc.userId)
+      await checkAssertion(rpValue, response, doc, challenge)
       return user._id
     },
 

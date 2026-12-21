@@ -156,4 +156,13 @@ method[CONSTANTS.methods.slateAccess.configureMember] = async function ({ slateI
   await logSharing(slateId, { action: 'sharing.memberChanged', details: { role: ACCESS[permission] || String(permission).toLowerCase() } })
 }
 
+/** The owner makes their slate private: its link goes, and so does everyone it was shared with (server/account-review). */
+export async function makeSlatePrivate(slateId, ownerId) {
+  await changeSharing(slateId, ownerId, async store => {
+    await configureGeneralLink(store, { type: 'private', permission: 'READ', generateKey: () => Random.id(8) })
+    await store.grants.deleteMany({ slateId, type: 'private', userId: { $nin: [null, ownerId] } }, { session: store.session })
+  })
+  await logSharing(slateId, { action: 'sharing.linkChanged', details: { mode: 'private', role: CAN.READ } })
+}
+
 Meteor.methods(method)

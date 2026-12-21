@@ -35,6 +35,7 @@ import { createSocialHooks } from './hooks.mjs'
 import './microsoft'
 import './school-answers'
 import { captureConnect } from './connect'
+import { confirmAddress } from '../confirm-address/host.mjs'
 
 const SignInProviders = new Mongo.Collection('signInProviders')
 const log = (line) => console.log(`[sign-in-providers] ${line}`) // eslint-disable-line no-console
@@ -118,6 +119,7 @@ const hooks = createSocialHooks({
   }),
   signInRefusal: socialSignInRefusal,
   newAccountRefusal: socialNewAccountRefusal,
+  vouched: (userId, email) => confirmAddress.vouched(userId, email),
   refuse: (message) => new Meteor.Error(403, message),
   log,
 })

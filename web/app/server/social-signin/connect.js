@@ -129,7 +129,7 @@ export const connectCore = createConnectCore({
 export const captureConnect = (key, credential, secret) => connectCore.capture(key, credential, secret)
 
 // The running session: the account, the connection, the hash of the login token on it and when it was made.
-async function sessionOf(invocation) {
+export async function sessionOf(invocation) {
   const connectionId = invocation.connection?.id || null
   const tokenHash = connectionId ? Accounts._getLoginToken(connectionId) : null // eslint-disable-line no-underscore-dangle
   let tokenWhen = null

@@ -58,10 +58,11 @@ export default function ResetPassword({ asEnroll = false }) {
         setSubmitting(false)
         if (failure.used) setUnfinished(failure.text)
         else setSubmitError(failure.text)
-        return
+        return undefined
       }
       // a reset begun from somewhere that asked to come back (a recipe setup's Forgot password?): back there
-      navigate(Meteor.userId() ? (asEnroll ? '/team/slates' : recalledLoginReturn(globalThis.localStorage, Date.now())) : '/login', { replace: true })
+      if (Meteor.user()?.accountHold) return navigate('/account-review', { replace: true })
+      return navigate(Meteor.userId() ? (asEnroll ? '/team/slates' : recalledLoginReturn(globalThis.localStorage, Date.now())) : '/login', { replace: true })
     })
   }
 

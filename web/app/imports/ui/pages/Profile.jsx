@@ -30,6 +30,8 @@ import PhoneDevices from '../components/profile/PhoneDevices'
 import AISettings from '../components/profile/AISettings'
 import AboutYou from '../components/profile/AboutYou'
 import SignInSettings from '../components/profile/SignInSettings'
+import { ConfirmDialog } from '../components/profile/ConnectedSignIns'
+import { listSignInMethods } from '../../api/client/connect-signin'
 import EducationPane from '../components/profile/EducationPane'
 import Chip from '@mui/material/Chip'
 import { educationActive } from '../../api/education/entitlement.mjs'
@@ -65,6 +67,8 @@ export default function Profile() {
   const [email, setEmail] = React.useState(
     Meteor.user()?.emails?.[0]?.address ?? ''
   )
+  const [confirmState, setConfirmState] = React.useState(null)
+  const pending = useTracker(() => Meteor.user()?.pendingEmail?.address || '', [])
   const videoElement = useRef(undefined)
 
   const [searchParams, setSearchParams] = useSearchParams()
@@ -116,6 +120,32 @@ export default function Profile() {
     })
   }
 
+  // The current address stays in use until the new one is confirmed; a session signed in long ago confirms it's you first.
+  const changeEmail = async () => {
+    try {
+      const sent = await Meteor.callAsync(CONSTANTS.methods.users.changeEmail, { email })
+      setMessage({
+        visible: true,
+        text: sent === true ? `Email sent to ${email}. Until you open its link, keep using the address you have.` : 'Your email address was updated. Ask your administrator to configure email delivery for verification.',
+        severity: 'info',
+        autoHide: 60000,
+      })
+    } catch (error) {
+      if (error?.error === 'confirm-first') setConfirmState(await listSignInMethods().catch(() => ({ password: true })))
+      else setMessage({ visible: true, text: error?.reason || 'Your address was not changed. Try again.', severity: 'error', autoHide: 60000 })
+    }
+  }
+
+  const answerChange = async (name, text) => {
+    try {
+      await Meteor.callAsync(name)
+      setMessage({ visible: true, text, severity: 'info', autoHide: 10000 })
+      if (name === CONSTANTS.methods.confirmAddress.cancelChange) setEmail(Meteor.user()?.emails?.[0]?.address ?? '')
+    } catch (error) {
+      setMessage({ visible: true, text: error?.reason || 'That did not work. Try again.', severity: 'error', autoHide: 10000 })
+    }
+  }
+
   const handleNewEmail = async () => {
     if (email.indexOf('@') > -1) {
       if (email === Meteor.user().emails[0].address) {
@@ -130,23 +160,13 @@ export default function Profile() {
       const result = await confirmService.show({
         theme,
         title: `Confirm Email Change`,
-        message: <>You are changing your email to <strong>{email}</strong>. Your new address will need verification.</>,
+        message: <>You are changing your email to <strong>{email}</strong>. We send a link to it, and your current address stays in use until you open that link.</>,
         actionItems: [
           { label: 'Change email', return: true },
           { label: 'Cancel', return: false },
         ],
       })
-      if (result) {
-        const sent = await Meteor.callAsync(CONSTANTS.methods.users.changeEmail, {
-          email,
-        })
-        setMessage({
-          visible: true,
-          text: sent === true ? `Email sent to ${email}. Please verify.` : 'Your email address was updated. Ask your administrator to configure email delivery for verification.',
-          severity: 'info',
-          autoHide: 60000,
-        })
-      }
+      if (result) await changeEmail()
     } else {
       setMessage({
         visible: true,
@@ -279,6 +299,11 @@ export default function Profile() {
   }
   return (
     <AppPage title={user ? t('profile.header') : null} actions={educationChip}>
+      {user?.accountHold && (
+        <Alert severity="info" variant="outlined" sx={{ mb: SPACE.block }}>
+          Some things on this account wait until you have looked at them. <Link component={RouterLink} to="/account-review">Look at them now</Link>
+        </Alert>
+      )}
       {user && (
         <>
           <AccountTabs value={tabValue} onChange={changeTab}>
@@ -329,7 +354,23 @@ export default function Profile() {
                     },
                   }}
                 />
-                <FinePrint>{t('profile.reVerificationNote')}</FinePrint>
+                {pending ? (
+                  <Alert severity="info" variant="outlined" sx={{ mt: SPACE.tight }} data-email-change-pending="">
+                    Waiting for you to open the link we sent to <strong>{pending}</strong>. You sign in with {user?.emails?.[0]?.address} until then.
+                    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1 }}>
+                      <Button size="small" color="inherit" variant="outlined" onClick={() => answerChange(CONSTANTS.methods.confirmAddress.resendChange, `Email sent to ${pending}.`)}>Send it again</Button>
+                      <Button size="small" color="inherit" onClick={() => answerChange(CONSTANTS.methods.confirmAddress.cancelChange, 'Your address stays as it was.')}>Cancel the change</Button>
+                    </Box>
+                  </Alert>
+                ) : <FinePrint>{t('profile.reVerificationNote')}</FinePrint>}
+                <ConfirmDialog
+                  open={Boolean(confirmState)}
+                  state={confirmState}
+                  email={user?.emails?.[0]?.address || ''}
+                  say={(text, severity) => setMessage({ visible: true, text, severity, autoHide: 10000 })}
+                  onClose={() => setConfirmState(null)}
+                  onConfirmed={() => { setConfirmState(null); changeEmail() }}
+                />
               </AccountSection>
 
 

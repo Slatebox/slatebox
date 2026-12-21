@@ -579,9 +579,11 @@ test('the browser never signs in to connect: no Meteor login, no OAuth.launchLog
   const code = client.replace(/^\s*\/\/.*$/gm, '')
   assert.doesNotMatch(code, /loginWith|launchLogin|saveDataForRedirect|callLoginMethod|loginWithToken/)
   assert.match(code, /window\.open\('about:blank'/, 'the window opens on the click, before anything is awaited')
-  assert.ok(code.indexOf("openPopup(service)") < code.indexOf('await Meteor.callAsync(M.start'), 'popup first, then the request')
+  assert.ok(code.indexOf("openPopup(service)") < code.indexOf('await start(service, style)'), 'popup first, then the request')
   assert.match(code, /OAuth\._retrieveCredentialSecret\(token\)/)
-  assert.match(code, /rememberConnect\(session\(\), \{ service, token \}\)/)
+  assert.match(code, /start: \(service, style\) => Meteor\.callAsync\(M\.start, \{ service, style \}\)/)
+  assert.match(code, /remember: \(entry\) => rememberConnect\(session\(\), entry\)/)
+  assert.match(code, /remember\(\{ service, token \}\)/)
 })
 
 test('the card: nothing under SSO only, for single sign-on accounts, or with no provider set up (no dead controls)', () => {

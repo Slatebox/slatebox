@@ -35,6 +35,9 @@ export class SignInNeeded extends Error {
   }
 }
 
+/** Its person has yet to look at what is on the account (server/account-review). */
+export const HELD = 'This waits until you have looked at what is on your account.'
+
 /** The row id for a person and an address (stable; not a secret). */
 const hostOf = (url) => {
   try {
@@ -74,7 +77,7 @@ const CONNECT_REVOKE_DONE = new Set(['grant_not_found', 'install_revoked', 'not_
 // A scope compared plainly: a resource's address prefix dropped (https://graph.microsoft.com/Files.Read.All), lowercase.
 const bareScope = (scope) => String(scope || '').trim().replace(/^https?:\/\/[^/\s]+\//i, '').toLowerCase().slice(0, 200)
 
-export function createVault({ store, master, fetch, secretFor = () => null, log = () => {}, now = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), leaseMs = VAULT_LIMITS.leaseMs, connect = null, pendingRevokes = null }) {
+export function createVault({ store, master, fetch, secretFor = () => null, log = () => {}, now = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), leaseMs = VAULT_LIMITS.leaseMs, connect = null, pendingRevokes = null, held = async () => false }) {
   const available = () => Boolean(master)
   const sealField = (doc, field, value) => (value ? seal({ master, owner: ownerOf(doc, field), plaintext: value }) : null)
   // A value sealed under another master key, or moved to another row, does not open: sign in again.
@@ -246,6 +249,7 @@ export function createVault({ store, master, fetch, secretFor = () => null, log 
     if (!master) return null
     const doc = await store.get(credentialId(userId, address))
     if (!doc || doc.address !== address || doc.ownerId !== userId) return null
+    if (await held(userId)) throw new SignInNeeded('held', HELD)
     if (doc.status === 'needs_sign_in') throw new SignInNeeded('needs_sign_in', 'Sign in again to keep using this agent.')
     if (doc.kind === 'key') {
       if (force) return needsSignIn(doc)

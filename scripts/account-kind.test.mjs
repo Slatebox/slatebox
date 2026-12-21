@@ -37,7 +37,9 @@ test('the sign-in pages send on a member only, never a guest or an account still
   assert.match(login, /useTracker\(\(\) => accountKind\(\{ userId: Meteor\.userId\(\), loggingIn: Meteor\.loggingIn\(\), user: Meteor\.user\(\) \}\)/)
   assert.match(login, /if \(kind === 'member'\) return <Navigate replace to=\{destination\} \/>/)
   assert.doesNotMatch(login, /!Meteor\.user\(\)\.isAnonymous/)
-  const link = app('imports/ui/pages/LoginLink.jsx')
-  assert.match(link, /if \(isMember\(Meteor\.user\(\)\)\)/)
+  // an emailed link's page goes on only after the link's own sign-in; whoever was here before never sends it on
+  const link = app('imports/ui/pages/ConfirmAddress.jsx')
+  assert.match(link, /await signIn\(session\)[\s\S]{0,420}return onward\(\)/)
+  assert.match(link, /if \(proof\.clear && isMember\(Meteor\.user\(\)\)\) await signOutHere\(\)/)
   assert.doesNotMatch(link, /!Meteor\.user\(\)\.isAnonymous/)
 })

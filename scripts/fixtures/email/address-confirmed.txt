@@ -1,0 +1,16 @@
+Subject: Your Slatebox address is confirmed
+Preheader: Here is what can sign in to your account.
+
+Hi Ada,
+
+Your address is confirmed
+
+These can sign in to your account now: A password, 1 passkey, 2 browsers already signed in.
+
+See or remove them: https://app.slatebox.com/profile?tab=sign-in
+
+If you don't recognize one of them, remove it on that page and set a new password.
+
+-- 
+You got this email because your address was confirmed in a browser that was not signed in to Slatebox.
+Slatebox LLC · Privacy: https://slatebox.com/privacy/

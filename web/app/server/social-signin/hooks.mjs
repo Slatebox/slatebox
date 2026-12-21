@@ -15,11 +15,12 @@ import { studentSignInRefusal } from '../../imports/api/common/classroom.mjs'
  *   credentialCounts(userId) → { apiTokens, passkeys }
  *   signInRefusal(account) → message or null       (sso/index.js socialSignInRefusal)
  *   newAccountRefusal(email) → message or null     (sso/index.js socialNewAccountRefusal)
+ *   vouched(userId, email)                         (confirm-address: ends the earlier ways in of an address nobody confirmed)
  *   refuse(message) → an error to throw            (Meteor.Error(403, message))
  *   log?(line)
  * }
  */
-export function createSocialHooks({ findUserByEmail, credentialCounts, signInRefusal, newAccountRefusal, refuse, log = () => {} }) {
+export function createSocialHooks({ findUserByEmail, credentialCounts, signInRefusal, newAccountRefusal, vouched = async () => {}, refuse, log = () => {} }) {
   async function findUser({ serviceName, serviceData }) {
     if (!isSocialService(serviceName)) return undefined
     const identity = socialIdentity(serviceName, serviceData)
@@ -30,8 +31,9 @@ export function createSocialHooks({ findUserByEmail, credentialCounts, signInRef
       // single sign-on's rules for this account before it is linked (beforeLogin checks them again)
       const refusal = await signInRefusal(byEmail)
       if (refusal) throw refuse(refusal)
+      if (await vouched(byEmail._id, identity.email)) log(`the address of ${byEmail._id} was not confirmed: its earlier ways in ended`)
       log(`${serviceName} linked to account ${decision.userId}`)
-      return byEmail
+      return (await findUserByEmail(identity.email)) || byEmail
     }
     return undefined
   }

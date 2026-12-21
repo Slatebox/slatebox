@@ -41,8 +41,8 @@ const Profile = lazy(() => import('./pages/Profile'))
 const GetPro = lazy(() => import('./pages/GetPro'))
 const RecoverPassword = lazy(() => import('./pages/RecoverPassword'))
 const ResetPassword = lazy(() => import('./pages/ResetPassword'))
-const VerifyEmail = lazy(() => import('./pages/VerifyEmail'))
-const LoginLink = lazy(() => import('./pages/LoginLink'))
+const ConfirmAddress = lazy(() => import('./pages/ConfirmAddress'))
+const AccountReview = lazy(() => import('./pages/AccountReview'))
 const Schools = lazy(() => import('./pages/Schools'))
 const SignUp = lazy(() => slicedImport(module, './pages/SignUp', () => import('./pages/SignUp')))
 const InstallRecipe = lazy(() => import('./pages/InstallRecipe'))
@@ -251,6 +251,21 @@ function GetBusiness() {
   return <Navigate replace to={signedOut ? businessLoginPath(params) : businessSheetPath(params)} />
 }
 
+// What is on the account waits for a look (server/account-review): that page opens once by itself in a browser; the
+// profile keeps a link to it. Never over a slate or an emailed link's own page.
+function AccountHold() {
+  const since = useTracker(() => { const user = Meteor.user(); return user?.accountHold?.since ? `${user._id}:${+user.accountHold.since}` : '' }, [])
+  const { pathname } = useLocation()
+  const away = /^\/(account-review|verify-email|login-link|reset-password|enroll-account|canvas)(\/|$)/.test(pathname)
+  let shown = true
+  try { shown = !since || window.localStorage.getItem('slatebox.accountReview') === since } catch { /* storage blocked: the profile's link */ }
+  const go = Boolean(since) && !away && !shown
+  useEffect(() => {
+    if (since && pathname === '/account-review') try { window.localStorage.setItem('slatebox.accountReview', since) } catch { /* storage blocked */ }
+  }, [since, pathname])
+  return go ? <Navigate to="/account-review" /> : null
+}
+
 export default function SBRoutes() {
   return (
     <Suspense fallback={<RouteLoading />}>
@@ -361,8 +376,9 @@ export default function SBRoutes() {
       <Route path="/library/:slug/results" element={<PrivateRoute><CourseResults /></PrivateRoute>} />
       <Route path="/canvas/:id?/:nodeId?/:asEmbed?" element={<CanvasForSlate />} />
       <Route path="/ai/:prompt?" element={<SlateCreateRoute />} />
-      <Route path="/verify-email/:token" element={<VerifyEmail />} />
-      <Route path="/login-link/:token" element={<LoginLink />} />
+      <Route path="/verify-email/:token" element={<ConfirmAddress kind="verify" />} />
+      <Route path="/login-link/:token" element={<ConfirmAddress kind="link" />} />
+      <Route path="/account-review" element={<PrivateRoute><AccountReview /></PrivateRoute>} />
       <Route
         path="/enroll-account/:token"
         element={<ResetPassword asEnroll={true} />}
@@ -378,6 +394,7 @@ export default function SBRoutes() {
       )}
       <Route path="*" element={<NotFound />} />
     </Routes>
+    <AccountHold />
     </Suspense>
   )
 }

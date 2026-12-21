@@ -143,6 +143,9 @@ Meteor.publish(CONSTANTS.publications.users.me, function () {
     {
       fields: {
         isAnonymous: 1,
+        // a new address waiting to be confirmed, and that what is on the account waits for a look
+        'pendingEmail.address': 1,
+        'accountHold.since': 1,
         clientId: 1,
         orgId: 1,
         isOrgOwner: 1,

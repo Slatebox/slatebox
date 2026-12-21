@@ -117,6 +117,13 @@ export const METHODS_CLOSED_UNDER_SSO_ONLY = [
   'signInMethods.start',
   'signInMethods.finish',
   'signInMethods.merge',
+  // Confirming an address (server/confirm-address): single sign-on does it.
+  'verifyEmail',
+  'confirmAddress.look',
+  'confirmAddress.confirm',
+  'confirmAddress.passkeyOptions',
+  'confirmAddress.startProvider',
+  'confirmAddress.setPassword',
 ]
 
 /** Pages the server answers without a session: closed under SSO only (the API keeps its tokens). */

@@ -103,7 +103,7 @@ export function createConnectCore(deps) {
 
   /** The intent this session opened, still within its time, or null. */
   function fits(intent, user, ctx) {
-    if (!intent || intent.userId !== user._id) return false
+    if (!intent || intent.purpose || intent.userId !== user._id) return false
     if (!sameText(intent.tokenHash, ctx.tokenHash)) return false
     return ageOf(intent.createdAt, now()) <= CONNECT_MS
   }
@@ -292,6 +292,42 @@ export function createConnectCore(deps) {
       await audit({ action: 'signin.methodRemoved', userId: user._id, orgId: user.orgId || null, service })
       log(`${service} removed from account ${user._id}`)
       return { status: 'removed', service }
+    },
+
+    /** Throws 'confirm-first' unless this session signed in, or confirmed it's you, within RECENT_MS. */
+    async requireRecent(ctx) {
+      const user = await member(ctx)
+      if (await recent(ctx, user)) return
+      // an account whose only way in is the session it has (a guest who bought Pro, an LMS account): nothing to confirm with
+      const current = await ways(user)
+      if (!current.password && !current.passkeys && !current.emailLink && !current.sso && !current.providers.length) return
+      fail('confirm-first')
+    },
+
+    /**
+     * A provider's sign-in as proof on the page of an emailed link (confirm-address/core.mjs): { token }, the OAuth
+     * state. It is tied to that link and connects nothing. Only a provider that is on the account already is asked for.
+     */
+    async startProof({ link, user, service, style = 'popup' }) {
+      if (!isSocialService(service) || ssoOnly() || !connectedProviders(user).includes(service) || !(await configured(service))) fail('not-configured')
+      const token = random()
+      await intents.insert({
+        _id: hashToken(token), purpose: 'address', link, userId: user._id, tokenHash: null, service,
+        style: style === 'redirect' ? 'redirect' : 'popup', createdAt: new Date(now()),
+      })
+      return { token }
+    },
+
+    /** Whether the provider's answer names the identity that is on this account. Used once. */
+    async proved({ link, user, token, secret }) {
+      if (typeof token !== 'string' || !token || typeof secret !== 'string' || !secret) return false
+      const id = hashToken(token)
+      const intent = await intents.get(id)
+      if (!intent || intent.purpose !== 'address' || !sameText(intent.link, link) || intent.userId !== user._id) return false
+      if (intent.usedAt || !intent.returnedAt || intent.error || ageOf(intent.createdAt, now()) > CONNECT_MS) return false
+      if (!sameText(intent.secretHash, hashToken(secret))) return false
+      if (!(await intents.claim(id))) return false
+      return sameId(user.services?.[intent.service]?.id, intent.identity?.id)
     },
 
     /** "Confirm it's you": a password or a passkey; this session counts as recent for RECENT_MS. */

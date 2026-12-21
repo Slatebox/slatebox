@@ -1,0 +1,16 @@
+Subject: Your Slatebox address is about to change
+Preheader: This address keeps working until the new one is confirmed.
+
+Hi Ada,
+
+Your address is about to change
+
+Your account asked to use ada@new.example from now on. This address keeps working until the new one is confirmed.
+
+Open your sign-in settings: https://app.slatebox.com/profile?tab=sign-in
+
+If you didn't ask for this, open your sign-in settings, cancel the change and set a new password.
+
+-- 
+You got this email because this is the address of a Slatebox account.
+Slatebox LLC · Privacy: https://slatebox.com/privacy/
