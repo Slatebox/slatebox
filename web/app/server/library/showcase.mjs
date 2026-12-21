@@ -58,13 +58,29 @@ export function showcaseContent(entry) {
  * deps: items, versions, events (collections), newId, now (ms), presentations (defaults to the bundled six).
  */
 export async function seedShowcase({ items, versions, events, newId, now = Date.now, presentations = showcasePresentations }) {
+  const entries = presentations.map(entry => ({ ...entry, _id: SHOWCASE_PREFIX + entry.slug, content: showcaseContent(entry) }))
+  const report = await seedPresentationEntries({ items, versions, events, newId, now }, entries)
+  const ids = new Set(entries.map(entry => entry._id))
+  const at = () => new Date(now())
+  // Presentations the list no longer has: unpublished, with an event (copies stay with their owners). Only this list's
+  // own (builtin-presentation-*): other built-in presentations (the catalog decks, catalog-decks.mjs) are not its.
+  const stale = await items.find({ origin: 'builtin', kind: 'presentation', status: 'published' }).toArray()
+  for (const item of stale) {
+    if (ids.has(item._id) || !String(item._id).startsWith(SHOWCASE_PREFIX)) continue
+    await items.updateOne({ _id: item._id }, { $set: { status: 'unpublished', updatedAt: at() } })
+    await events.insertOne({ _id: newId(), itemId: item._id, at: at(), actor: SYSTEM, type: 'unpublished', message: 'No longer part of Slatebox.' })
+    report.unpublished.push(item._id)
+  }
+  return report
+}
+
+// Also used by Cloud's daily briefs. Only the complete bundled list above
+// retires missing titles. An incremental publication never unpublishes a deck.
+export async function seedPresentationEntries({ items, versions, events, newId, now = Date.now }, presentations) {
   const report = { created: [], updated: [], unchanged: [], unpublished: [], skipped: [] }
   const at = () => new Date(now())
-  const ids = new Set()
   for (const [index, entry] of presentations.entries()) {
-    const _id = SHOWCASE_PREFIX + entry.slug
-    ids.add(_id)
-    const content = showcaseContent(entry)
+    const { _id, content } = entry
     const sizeBytes = checkSize(content)
     const hash = contentHash(content)
     const meta = { title: entry.title, summary: entry.summary, synonyms: [] }
@@ -85,7 +101,7 @@ export async function seedShowcase({ items, versions, events, newId, now = Date.
     }
     if (!existing) {
       // The first of the list is the newest, so "New" lists them in the site's order.
-      const publishedAt = new Date(now() - index * 1000)
+      const publishedAt = entry.publishedAt ?? new Date(now() - index * 1000)
       if (!(await insertOnce(items, {
         _id, ...fields, provenance: {}, versionCount: 1, publishedVersion: 1, publishedAt, counts: { copies: 0, adds: 0, branches: 0 },
         popularity: 0, createdAt: at(), updatedAt: at(),
@@ -114,15 +130,6 @@ export async function seedShowcase({ items, versions, events, newId, now = Date.
     }
     await items.updateOne({ _id }, { $set: set })
     report.updated.push(_id)
-  }
-  // Presentations the list no longer has: unpublished, with an event (copies stay with their owners). Only this list's
-  // own (builtin-presentation-*): other built-in presentations (the catalog decks, catalog-decks.mjs) are not its.
-  const stale = await items.find({ origin: 'builtin', kind: 'presentation', status: 'published' }).toArray()
-  for (const item of stale) {
-    if (ids.has(item._id) || !String(item._id).startsWith(SHOWCASE_PREFIX)) continue
-    await items.updateOne({ _id: item._id }, { $set: { status: 'unpublished', updatedAt: at() } })
-    await events.insertOne({ _id: newId(), itemId: item._id, at: at(), actor: SYSTEM, type: 'unpublished', message: 'No longer part of Slatebox.' })
-    report.unpublished.push(item._id)
   }
   return report
 }

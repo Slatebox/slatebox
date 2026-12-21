@@ -11,6 +11,9 @@ import CONSTANTS from '../../imports/api/common/constants'
 import { catalogSamples } from 'slateboxjs/workshops/samples'
 import { createLibraryCore } from './core.mjs'
 import { seedBuiltins, seedRecipeBuiltins } from './builtins.mjs'
+import { isCloudEdition } from '../../imports/api/common/edition.mjs'
+import { seedOnce } from '../startup-lease.mjs'
+import { syncBriefs } from './briefs.mjs'
 import { seedShowcase } from './showcase.mjs'
 import { seedCatalogDecks } from './catalog-decks.mjs'
 import { pinLatestHere, seedInfographicShowcase } from './infographic-showcase.mjs'
@@ -163,6 +166,24 @@ export function seedLibraryBuiltins() {
 /** The recipes Slatebox puts in the library, where recipes run (enterprise/server/recipes/meteor.js calls it once its hooks are set). */
 export function seedLibraryRecipes(check) {
   return seedRecipeBuiltins({ items: raw(LibraryItems), versions: raw(LibraryVersions), events: raw(LibraryEvents), newId: () => Random.id(), check })
+}
+
+// The editorial list changes independently of an app release. One Cloud
+// replica checks per minute, off the startup and player request paths.
+export function startBriefPublisher(lease) {
+  if (!isCloudEdition(Meteor.settings) || String(Meteor.settings.public.baseUrl || Meteor.absoluteUrl()).replace(/\/+$/, '') !== 'https://app.slatebox.com') return
+  const stores = { items: raw(LibraryItems), versions: raw(LibraryVersions), events: nudgingEvents(raw(LibraryEvents)), newId: () => Random.id() }
+  const tick = async () => {
+    try {
+      await seedOnce({ lease, name: 'brief-presentations', build: String(Math.floor(Date.now() / 60000)),
+        seed: () => syncBriefs(stores), giveUpMs: 0 }).settled
+    } catch (error) {
+      console.error('[library] brief presentations', error.message)
+    } finally {
+      Meteor.setTimeout(tick, 60000)
+    }
+  }
+  void tick()
 }
 
 /** The presentations Slatebox built (the site's six) as published library items, refreshed at every start. */
