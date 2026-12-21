@@ -2,7 +2,6 @@
 // Never the processor's name, and none of the words the no-plans and no-conversion guards ban.
 import { billingDate } from '../billing-date.mjs'
 import { proPriceWords } from '../../../../api/pro/prices.mjs'
-import { START_EXTRAS } from '../../../../api/common/first-slate-route.mjs'
 
 // The Pro choices, said from the one place Pro's prices are written (pro/prices.mjs; the server
 // sells only a Stripe price equal to it). scripts/pay-sheet.test.mjs checks them against the catalogue.
@@ -136,7 +135,7 @@ export function welcomeCopy({ kind = 'pro', from = 'profile', firstPro = false, 
 // about it). Slatebox Live needs a screen wide enough to listen on (first-slate-route.mjs), so a phone leaves it out.
 const TRIES = Object.freeze({
   live: Object.freeze({ id: 'live', label: 'Listen to a call', to: '/new?live=start' }),
-  presentation: Object.freeze({ id: 'presentation', label: START_EXTRAS.present.title, to: START_EXTRAS.present.to }),
+  presentation: Object.freeze({ id: 'presentation', label: 'Make a presentation', to: '/new?empty=1&goal=presentation' }),
   course: Object.freeze({ id: 'course', label: 'Build a course', to: '/new?empty=1&goal=course' }),
 })
 

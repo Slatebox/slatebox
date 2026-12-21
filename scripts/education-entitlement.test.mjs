@@ -13,6 +13,7 @@ import { DEFAULT_EDUCATION, creditsForEducation, educationOn, educatorFlags, res
 import { DEFAULT_METERING, resolveMetering, route, sizeCredits } from '../web/app/server/metering/policy.mjs'
 import { teamPool } from '../web/app/server/metering/pool.mjs'
 import { billableMember, billableMembers } from '../web/app/server/business-billing.mjs'
+import { proBuyRefusal } from '../web/app/imports/api/pro/buy-rule.mjs'
 import { PRO_COPY, proActive } from '../web/app/server/pro-billing.mjs'
 import { payRoute } from '../web/app/imports/api/billing/pay-route.mjs'
 import { agentLimitOffers } from '../web/app/imports/api/billing/next-step.mjs'
@@ -166,7 +167,11 @@ test('Live: an educator listens on their own month, Pro\'s unless set; paid Pro 
 test('checkout refuses an educator with its own words; refusals offer their own key only, never a payment', () => {
   assert.match(PRO_COPY.education, /nothing to pay/)
   const pro = read('web/app/server/methods/pro.js')
-  assert.match(pro, /if \(educatorNow\(user, settings, Date\.now\(\)\)\) throw new Meteor\.Error\('pro-education', PRO_COPY\.education\)/)
+  // the rule the Credits page and the checkout share (pro/buy-rule.mjs), given the server's own answer on who is an educator
+  assert.equal(proBuyRefusal({ onSale: true, educator: true }), 'pro-education')
+  assert.equal(proBuyRefusal({ onSale: true, educator: false }), null)
+  assert.match(pro, /proBuyRefusal\(\{[^\n]*educator: Boolean\(educatorNow\(user, settings, Date\.now\(\)\)\) \}\)/)
+  assert.match(pro, /'pro-education': PRO_COPY\.education/)
   const base = { proState: null, proAvailable: true, topUpsAvailable: true, ownKeysAvailable: true }
   const flags = educatorFlags(base)
   assert.deepEqual(flags, { ...base, proAvailable: false, topUpsAvailable: false, educator: true })

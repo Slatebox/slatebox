@@ -6,6 +6,7 @@
 // Pro is a switch on the meter's monthly amount (policy.mjs), not money in a wallet: a webhook
 // only records the subscription's state, read fresh from Stripe, so a retried or late event can
 // never grant twice. A stale read never overwrites a newer one (store.writePro's fetchedAt guard).
+import { HELD_STATUSES } from '../imports/api/pro/buy-rule.mjs'
 import { PRO_SWITCH, monthShare, proNeeded } from './metering/policy.mjs'
 import { PRO_PRODUCT, intervalOfLookupKey } from '../imports/api/pro/catalog.mjs'
 import { SHEET_INTEGRATION, attemptPart, checkUi, checkoutMinute, sessionAnswer, sessionUi } from './pay-attempt.mjs'
@@ -18,7 +19,7 @@ const LIVE_STATUSES = new Set(['active', 'trialing'])
 // a status in which the person still holds a subscription they would pay for again. 'unpaid' is
 // held too: if Stripe's failed-payment setting leaves a subscription unpaid instead of cancelling
 // it, a second checkout must not start (pro.checkout) and a second subscription is still a duplicate.
-export const HELD_STATUSES = new Set(['active', 'trialing', 'past_due', 'unpaid'])
+export { HELD_STATUSES }
 
 export const PRO_COPY = Object.freeze({
   already: 'You already have Slatebox Pro. Manage it in your profile.',

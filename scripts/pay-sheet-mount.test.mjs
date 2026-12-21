@@ -96,6 +96,7 @@ globalThis.__paySheetTest = {
       return { ui: 'elements', clientSecret: `cs_test_${n}_secret`, sessionId: `cs_test_${n}` }
     }
     // a team's Slatebox Business: the amounts are whatever the server read from Stripe
+    if (name === 'live.status') { world.liveAsks = (world.liveAsks || 0) + 1; return world.live ?? null }
     if (name.endsWith('business.offer')) return world.offer
     // Business's prices for anyone (a guest, someone with no team): Stripe's amounts, nothing about a team
     if (name.endsWith('business.prices')) return { prices: [{ interval: 'month', unitAmount: 725, currency: 'usd' }, { interval: 'year', unitAmount: 7250, currency: 'usd' }] }
@@ -137,8 +138,9 @@ const { default: PayNotice } = await import('../web/app/imports/ui/components/Pa
 
 const { default: Welcome } = await import('../web/app/imports/ui/components/billing/pay/Welcome.jsx')
 const { default: ProPanel } = await import('../web/app/imports/ui/components/billing/ProPanel.jsx')
-const { welcomeCopy, tryNow } = await import('../web/app/imports/ui/components/billing/pay/pay-copy.mjs')
-const { proBuyRefusal } = await import('../web/app/imports/api/pro/buy-rule.mjs')
+const { useLiveReady } = await import('../web/app/imports/ui/components/billing/pay/useLiveStatus.js')
+const { liveIncluded, welcomeCopy, tryNow } = await import('../web/app/imports/ui/components/billing/pay/pay-copy.mjs')
+const { HELD_STATUSES, proBuyRefusal } = await import('../web/app/imports/api/pro/buy-rule.mjs')
 const { liveLink, goalLink } = await import('../web/app/imports/api/common/first-slate-route.mjs')
 
 const h = React.createElement
@@ -732,15 +734,23 @@ test('Credits shows Get Pro to everyone the server\'s checkout accepts, an uncon
     { proAvailable: true, emailVerified: true },
     { proAvailable: true, emailVerified: true, proState: { active: false, status: 'canceled' } },
     { proAvailable: true, emailVerified: true, proState: { active: true, status: 'active', interval: 'month' } },
+    { proAvailable: true, emailVerified: true, proState: { active: false, status: 'active', interval: 'month' } },
+    { proAvailable: true, emailVerified: true, proState: { active: false, status: 'active', interval: 'month', onHold: true } },
+    { proAvailable: true, emailVerified: true, proState: { active: false, status: 'past_due', pastDue: true } },
     { proAvailable: true, emailVerified: true, education: true },
     { proAvailable: false, emailVerified: true },
   ]
   for (const summary of cases) {
     const app = await mountApp({ chat: () => h(ProPanel, { summary: { proState: null, ...summary } }) })
     const shown = [...document.querySelectorAll('button')].filter(b => /^Get Pro, /.test(b.textContent)).length
-    const refused = proBuyRefusal({ held: summary.proState?.active === true, onSale: summary.proAvailable, educator: summary.education === true })
+    const refused = proBuyRefusal({ held: HELD_STATUSES.has(summary.proState?.status), onSale: summary.proAvailable, educator: summary.education === true })
     assert.equal(shown, refused ? 0 : 2, JSON.stringify(summary))
     assert.doesNotMatch(document.body.textContent, /Confirm your email address to get Slatebox Pro/)
+    // held but paused: it says why, and a person can sort it out
+    const held = summary.proState?.status === 'active' && !summary.proState.active
+    assert.equal(/paused/.test(document.querySelector('[data-pro-status]')?.textContent || ''), held || summary.proState?.pastDue === true, JSON.stringify(summary))
+    assert.equal(Boolean(document.querySelector('[data-pro-status] a[href*="contact"]')), held)
+    if (held) assert.doesNotMatch(document.body.textContent, /Your Pro ends with it/)
     app.unmount()
   }
   // the server refuses by the same rule, so the page cannot drift from it
@@ -782,4 +792,26 @@ test('Welcome lists Slatebox Live and offers things to try that open the thing i
   assert.deepEqual(tryNow({ from: 'draft', live: true }), [], 'someone in the middle of something goes back to it')
   assert.deepEqual(tryNow({ kind: 'topup' }), [])
   assert.deepEqual(tryNow({ variant: 'processing' }), [])
+})
+
+test('Welcome offers "Listen to a call" only to someone who may start it, asked once the payment is on their account', async () => {
+  world.reset()
+  const seen = []
+  const Ready = ({ paid }) => { seen.push(useLiveReady(paid)); return null }
+  const cases = [[{ available: true, plan: 'pro' }, true], ...['team-off', 'person-off', 'not-starter', 'turned-off', 'allowance-used'].map(code => [{ available: false, code, plan: 'pro' }, false]), [null, false]]
+  for (const [answer, expected] of cases) {
+    world.live = answer
+    world.liveAsks = 0
+    seen.length = 0
+    const app = await mountApp({ chat: () => h('div', null, h(Ready, { paid: false }), h(Ready, { paid: true })) })
+    await wait(60)
+    assert.equal(world.liveAsks, 1, 'not asked before the payment is there')
+    assert.equal(seen.includes(true), expected, JSON.stringify(answer))
+    app.unmount()
+  }
+  world.live = undefined
+  assert.equal(liveIncluded({ available: false, code: 'team-off', plan: 'pro' }), true, 'the plan still says it includes Slatebox Live')
+  const sheet = readFileSync(new URL('../web/app/imports/ui/components/billing/pay/PaySheet.jsx', import.meta.url), 'utf8')
+  assert.match(sheet, /useLiveReady\(state\.stage === 'welcome' && state\.confirmed === true\)/)
+  assert.match(sheet, /tryNow\(\{[^\n]*live: liveReady, phone \}\)/)
 })

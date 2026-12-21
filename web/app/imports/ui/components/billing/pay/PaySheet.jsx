@@ -26,7 +26,7 @@ import VerifyStep from './VerifyStep'
 import Welcome from './Welcome'
 import ClaimStep from './ClaimStep'
 import AccountStep from './AccountStep'
-import useLiveStatus from './useLiveStatus'
+import useLiveStatus, { useLiveReady } from './useLiveStatus'
 import { dropPendingPay, rememberPendingPay } from './account-first.mjs'
 
 // The pay sheet (design §5, §6): a centred dialog on a wide screen, a bottom drawer on a phone, one
@@ -53,6 +53,7 @@ export default function PaySheet({ state, dispatch }) {
   // a guest signs in from the sheet before paying (the account step); the teacher's line and Your Pro are a member's
   const guest = useTracker(() => Meteor.user()?.isAnonymous === true, [])
   const liveOn = liveIncluded(useLiveStatus())
+  const liveReady = useLiveReady(state.stage === 'welcome' && state.confirmed === true)
   const navigate = useNavigate()
   const paperRef = useRef(null)
   const [announcement, setAnnouncement] = useState('')
@@ -255,7 +256,7 @@ export default function PaySheet({ state, dispatch }) {
           leadId={LEAD_ID}
           onPrimary={() => dispatch({ type: 'close' })}
           live={liveOn}
-          tries={state.detail?.claim ? [] : tryNow({ kind: state.paid?.kind || state.request?.action, from: state.request?.from, variant: state.variant, live: liveOn, phone })}
+          tries={state.detail?.claim ? [] : tryNow({ kind: state.paid?.kind || state.request?.action, from: state.request?.from, variant: state.variant, live: liveReady, phone })}
           onTry={to => { dispatch({ type: 'close' }); navigate(to) }}
           onSeePro={guest ? null : seePro}
           after={state.confirmed && state.detail?.claim ? <ClaimStep claim={state.detail.claim} /> : null}

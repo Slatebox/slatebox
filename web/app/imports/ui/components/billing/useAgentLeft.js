@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
+import { agentCountNote } from './agent-count.mjs'
 import CONSTANTS from '../../../api/common/constants'
 
 // The free agent allowance's line in a conversation (server/metering/agent-allowance.mjs): after an agent
@@ -13,7 +14,7 @@ export default function useAgentLeft() {
   const check = useCallback(() => {
     if (Meteor.settings.public?.metered !== true) return
     Meteor.callAsync(CONSTANTS.methods.meter.agentAllowance)
-      .then(summary => { if (alive.current) setWords(summary?.low ? summary.words : null) })
+      .then(summary => { if (alive.current) setWords(summary?.low ? [summary.words, agentCountNote(summary)].filter(Boolean).join(' ') : null) })
       .catch(() => {})
   }, [])
   return [words, check]

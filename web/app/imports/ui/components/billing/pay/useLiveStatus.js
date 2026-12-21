@@ -17,3 +17,19 @@ export default function useLiveStatus(needed = true) {
   }, [needed])
   return status
 }
+
+/**
+ * Whether this person may start listening to a call right now, for the Welcome's "Listen to a call": asked again once the
+ * payment is on their account (asked: true), so it is the server's answer for the plan they just bought, with their team's
+ * and their own switches. false until it says yes.
+ */
+export function useLiveReady(asked) {
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
+    if (!asked || !paymentsHere()) { setReady(false); return undefined }
+    let mounted = true
+    Promise.resolve().then(() => Meteor.callAsync('live.status', {})).then(next => { if (mounted) setReady(next?.available === true) }).catch(() => {})
+    return () => { mounted = false }
+  }, [asked])
+  return ready
+}

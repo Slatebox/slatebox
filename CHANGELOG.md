@@ -104,6 +104,12 @@ shipped early. The next release is 2.0.0, which is above both lines.
   checkout already did. Slatebox Business says what it costs before it asks you to sign in or name a team.
 - **After you pay, start right away.** The welcome lists Slatebox Live with the rest of what you got, and offers a call to
   listen to, a presentation and a course to begin.
+- **The agent asks for figures instead of making them up.** When a drawing or a card needs a percentage or an amount you did not
+  give, it is told to leave it out and ask you for it. Drawings are also in US spelling.
+- **Clearer about free requests and paused Pro.** Credits says that a big request, like an infographic, can use several of the
+  day's free requests. When Pro is paused, it says why and what to do instead of offering Pro again.
+- **Tidier words and cards.** Long names stay inside their card on Integrations, Keep changes no longer covers the message
+  box's label, and Credits and team settings say "agent" and "models" where they said "AI".
 - **A slate follows your access while it is open.** When a role, a project, a link or an account changes, the page says within
   seconds what you may do now: view only, view and comment, or no access. Words you had not saved can go to a new slate in
   My slates or be downloaded, and editing comes back with no reload when your access does. Self-hosted: update the image,

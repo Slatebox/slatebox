@@ -34,9 +34,10 @@ export function dayOfMonth(at) {
 
 /** Profile → Credits: the sentence about the person's Pro (proState from meter.summary), or null. */
 export function proStatusText(pro) {
-  if (pro?.onHold) return 'Your Pro credits are paused while a card dispute on a Pro payment is open. Your balance still works.'
+  if (pro?.onHold) return 'Your Pro credits are paused because of a card dispute on a Pro payment. Your balance still works.'
   if (pro?.pastDue) return "Your Pro payment didn't go through, so your credits are paused. Update your card to turn them back on."
   if (pro?.active && pro.endsOn) return `You have Slatebox Pro until ${billingDate(pro.endsOn)}. It will not renew.`
   if (pro?.active) return `You have Slatebox Pro (${pro.interval === 'year' ? 'yearly' : 'monthly'}). It renews on ${billingDate(pro.renewsOn)}.`
+  if (['active', 'trialing'].includes(pro?.status)) return 'Your Pro is paused: we have not seen its latest renewal yet. We are checking now, so there is nothing to buy again. Look again in a few minutes.'
   return null
 }

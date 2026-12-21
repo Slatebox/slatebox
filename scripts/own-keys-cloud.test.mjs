@@ -452,7 +452,7 @@ test('team settings: the team\'s own key is an option on Cloud; self-host words 
 test('Credits: "Use your own key" where own keys are on, and its words say no Slatebox credits are spent', () => {
   const credits = app('imports/ui/components/billing/Credits.jsx')
   assert.match(credits, /\{summary\.ownKeysAvailable && \(\n\s+<AccountSection title="Use your own key">/)
-  assert.match(credits, /Or use your own AI and call keys: optional, free to use, and they spend no Slatebox credits\./)
+  assert.match(credits, /Or use your own model and call keys: optional, free to use, and they spend no Slatebox credits\./)
   assert.doesNotMatch(credits, /always free/)
 })
 

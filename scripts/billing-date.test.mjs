@@ -74,6 +74,9 @@ test('the helper: formats, epoch ms and Dates, ordinals, and nothing for no date
     assert.equal(dayOfMonth(none), '')
   }
   assert.equal(proStatusText(null), null)
+  assert.match(proStatusText({ active: false, status: 'active' }), /paused: we have not seen its latest renewal yet.*nothing to buy again/)
+  assert.match(proStatusText({ active: false, status: 'active', onHold: true }), /paused because of a card dispute/)
+  assert.equal(proStatusText({ active: false, status: 'canceled' }), null)
 })
 
 test('no Pro or billing component formats a date itself', () => {

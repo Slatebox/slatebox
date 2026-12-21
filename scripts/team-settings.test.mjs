@@ -132,7 +132,7 @@ test('the page keeps the same server paths and checks, and links the pages it do
 
 test('the intro names only the sections this person sees', () => {
   const admin = teamSettingsSections({ inTeam: true, admin: true, owner: true, billing: true })
-  assert.equal(settingsIntro(admin, 'SBTEST'), 'Everything about SBTEST in one place: its name, people, sign-in, plan, AI, brand kit, data and activity log.')
+  assert.equal(settingsIntro(admin, 'SBTEST'), 'Everything about SBTEST in one place: its name, people, sign-in, plan, agents and models, brand kit, data and activity log.')
   const member = teamSettingsSections({ inTeam: true, admin: false, owner: false, billing: false })
   assert.equal(settingsIntro(member, 'SBTEST'), 'Everything about SBTEST in one place: its name, people and brand kit.')
   assert.equal(settingsIntro(member, ''), null)

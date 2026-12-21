@@ -5,11 +5,11 @@ import Typography from '@mui/material/Typography'
 import Link from '@mui/material/Link'
 import CONSTANTS from '../../../api/common/constants'
 import { BUSINESS } from '../../../api/business/catalog.mjs'
-import { PRICING_URL } from '../../../api/common/contact.mjs'
+import { BILLING_CONTACT_URL, PRICING_URL } from '../../../api/common/contact.mjs'
 import { AccountActions, AccountNote, AccountSection, FinePrint, SPACE } from '../../common/AccountLayout'
 import { prefetchPaySheet, usePaySheet } from './pay/PaySheetHost'
 import { billingDate, proStatusText } from './billing-date.mjs'
-import { proBuyRefusal } from '../../../api/pro/buy-rule.mjs'
+import { HELD_STATUSES, proBuyRefusal } from '../../../api/pro/buy-rule.mjs'
 import { proPriceWords, proPricesInWords } from '../../../api/pro/prices.mjs'
 import { businessMoveLabel, creditsSentence } from './pay/pay-copy.mjs'
 
@@ -42,7 +42,11 @@ export default function ProPanel({ summary, onChange = noop }) {
   // the same date the pay sheet's Your Pro shows (billing-date.mjs)
   const status = proStatusText(pro)
 
-  const holding = Boolean(pro && (pro.active || pro.pastDue))
+  const holding = Boolean(pro && (pro.active || HELD_STATUSES.has(pro.status)))
+  // held but not on, and no card of theirs to fix: the words above say why, and a person can sort it out
+  const paused = holding && !pro.active && (pro.onHold || !pro.pastDue)
+  // Pro that Business would end and pay back (business.checkout's endPro)
+  const ending = Boolean(pro && (pro.active || pro.pastDue))
   // the server's own rule for its checkout: an email not confirmed yet is no reason to hide the buttons
   const mayBuy = proBuyRefusal({ held: holding, onSale: summary.proAvailable === true, educator: Boolean(summary.education) }) === null
   let manageLabel = 'Pro invoices'
@@ -50,7 +54,11 @@ export default function ProPanel({ summary, onChange = noop }) {
   else if (holding) manageLabel = 'Your Pro (card, monthly or yearly, renewal, receipts)'
   return (
     <AccountSection title="Slatebox Pro">
-      {status && <Typography>{status}</Typography>}
+      {status && (
+        <Typography data-pro-status="">
+          {status}{paused && <>{' '}<Link href={BILLING_CONTACT_URL} target="_blank" rel="noopener noreferrer">Contact us about it</Link>.</>}
+        </Typography>
+      )}
       {summary.education && (
         <Typography data-education-pro="">
           Free Slatebox Pro for educators{summary.educationRenewsBy ? `, renews ${billingDate(summary.educationRenewsBy)}` : ''}.
@@ -80,12 +88,12 @@ export default function ProPanel({ summary, onChange = noop }) {
       )}
       {/* Slatebox Business: one path from here into the sheet (team step, end Pro, pay); amounts on the pricing page */}
       <FinePrint sx={{ mt: SPACE.text }}>
-        For a team: {BUSINESS.name}, paid per member, with a shared agent and call pool.{holding ? ' Your Pro ends with it, and its unused time comes off the team\'s next payment.' : ''}{' '}
+        For a team: {BUSINESS.name}, paid per member, with a shared agent and call pool.{ending ? ' Your Pro ends with it, and its unused time comes off the team\'s next payment.' : ''}{' '}
         <Link href={PRICING_URL} target="_blank" rel="noopener noreferrer">See pricing</Link>
       </FinePrint>
       {(summary.businessAvailable ?? summary.proAvailable) && (
         <AccountActions>
-          <Button variant="outlined" onPointerEnter={prefetchPaySheet} onClick={getBusiness} data-move-business="">{businessMoveLabel({ holding })}</Button>
+          <Button variant="outlined" onPointerEnter={prefetchPaySheet} onClick={getBusiness} data-move-business="">{businessMoveLabel({ holding: ending })}</Button>
         </AccountActions>
       )}
     </AccountSection>

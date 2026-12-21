@@ -1,3 +1,4 @@
+import { agentCountNote } from './agent-count.mjs'
 import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useAtom } from 'jotai'
@@ -75,7 +76,7 @@ function CreditsPanel() {
           {/* the free agent allowance (server/metering/agent-allowance.mjs): what is free today and what is left */}
           {summary.agentAllowance && (
             <Typography data-agent-allowance="">
-              Free every day: {summary.agentAllowance.perDay} agent requests on Slatebox’s own models. {summary.agentAllowance.words}
+              Free every day: {summary.agentAllowance.perDay} agent requests on Slatebox’s own models. {summary.agentAllowance.words} {agentCountNote(summary.agentAllowance)}
             </Typography>
           )}
           <Typography>

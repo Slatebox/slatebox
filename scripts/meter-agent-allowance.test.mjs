@@ -4,6 +4,7 @@
 // day, a member who saved their work a few more, a confirmed member more again, paid by Slatebox on its own
 // models and capped per person, per network address, per person's spend and for all of Cloud a day. Past
 // it, the meter as before. Never voice, images, presentations or Slatebox Live; self-host has no meter.
+import { agentCountNote } from '../web/app/imports/ui/components/billing/agent-count.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -522,6 +523,13 @@ test('image search inside a free agent request is its own use (Pro or a balance)
 })
 
 // ---------- the words ----------
+test('a count of free requests says a big request can use several, while there are some left', () => {
+  const note = 'A big request, like an infographic, can use several.'
+  assert.equal(agentCountNote({ left: 3 }), note)
+  for (const none of [{ left: 0 }, { left: 0, paused: true }, null]) assert.equal(agentCountNote(none), '')
+  assert.match(readFileSync(new URL('../web/app/imports/ui/components/billing/Credits.jsx', import.meta.url), 'utf8'), /\{summary\.agentAllowance\.words\} \{agentCountNote\(summary\.agentAllowance\)\}/)
+})
+
 test('messages per state: what was free, what is left, then the way on; "agent", US spelling, own keys only where they are on', () => {
   assert.equal(agentLeftWords(3), 'You have 3 free agent requests left today.')
   assert.equal(agentLeftWords(1), 'You have 1 free agent request left today.')
@@ -584,7 +592,7 @@ test('messages per state: what was free, what is left, then the way on; "agent",
     assert.match(ui, /useAgentLeft\(\)/, file)
     assert.match(ui, /data-agent-left=""/, file)
   }
-  assert.match(read('web/app/imports/ui/components/billing/useAgentLeft.js'), /summary\?\.low \? summary\.words : null/)
+  assert.match(read('web/app/imports/ui/components/billing/useAgentLeft.js'), /summary\?\.low \? \[summary\.words, agentCountNote\(summary\)\]\.filter\(Boolean\)\.join\(' '\) : null/)
   for (const words of said) {
     assert.doesNotMatch(words, /\bAI\b/, words)
     assert.doesNotMatch(words, /colour|organis|licence|cancelled|favour|upgrade|unlock/i, words)
