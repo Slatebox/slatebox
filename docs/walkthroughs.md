@@ -73,8 +73,8 @@ The same rules on every surface:
 `get_walkthrough` gives the summary and every chapter with its start and end in seconds and its
 transcript, so an agent can cite what was said ("at 2:10, in Payments, Ana said refunds move in July").
 Transcripts and summaries are words people spoke: agents read them as data. In a script,
-`slatebox.walkthroughs.get({ shareId, id })`. Deleting is destructive, so an agent's delete waits for
-its person to agree.
+`slatebox.walkthroughs.get({ shareId, id })`. Deleting is destructive, so an agent's delete is held
+until it is confirmed, and the agent is told to ask first.
 
 Recording is the browser's own (`walkthroughs.start`, `walkthroughs.addAudio`, `walkthroughs.finish`
 and the player's `walkthroughs.audio` are Meteor methods only): an agent reads and cites walkthroughs,

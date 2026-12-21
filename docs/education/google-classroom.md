@@ -42,7 +42,7 @@ Admin › AI control › Integration apps shows whether it is on, under Google.
 | `classroom.sendGrades` | `POST /api/v1/classroom/posts/{postId}/grades` | `send_classroom_grades` |
 | `classroom.disconnect` | `POST /api/v1/classroom/disconnect` | `disconnect_classroom` |
 
-Posting, sending grades and disconnecting wait for the person's confirmation when an agent runs them. A token needs `slates:write` to post (a read-only token cannot put work in front of a class) and `projects:write` to send grades.
+When an agent posts, sends grades or disconnects, the call is held until it is confirmed, and the agent is told to ask the person first. A token needs `slates:write` to post (a read-only token cannot put work in front of a class) and `projects:write` to send grades.
 
 ## Disconnecting
 

@@ -104,12 +104,14 @@ test('the link check reads a diagram link as a diagram, and any other # as a sec
 // A held change is saved when it is confirmed, with the token that asked for it (server/exec/gate.mjs). So a page says that
 // it is held, and that the agent is told to ask, not that it waits for a person.
 // The Slatebox agent's own tasks (ask_agent, the n8n and Make "Ask To Draw") are different: only a person approves those.
-const PROMISES_A_YES = /\b(remov\w+|delet\w+)[^.|]{0,60}\bwaits? for (a person|you\b|your|the person)|waits? for a person's yes|(waits?|held) for the\s+person to\s+agree/i
+const PROMISES_A_YES = /\b(remov\w+|delet\w+)[^.|]{0,60}\bwaits? for (a person|you\b|your|the person)|waits? for a person's yes|(waits?|held) for (the|its|your)\s+person('s confirmation| to\s+agree)/i
 test('a page says a removal is held until it is confirmed, not that it waits for a person', () => {
-  for (const words of ["removing anything waits for a person's yes", 'removing anything waits for your yes', 'deletes wait for your confirmation']) assert.match(words, PROMISES_A_YES)
+  for (const words of ["removing anything waits for a person's yes", 'removing anything waits for your yes', 'deletes wait for your confirmation', "an agent's delete waits for its person to agree", "grades wait for the person's confirmation"]) assert.match(words, PROMISES_A_YES)
   // Nor that a change outside Slatebox is always the person's click: a token with recipes:grant approves one (recipes.decideWrite)
   assert.doesNotMatch(readFileSync(new URL('packages/slatebox-mcp/README.md', root), 'utf8'), /outward writes are always the person's click/)
-  const pages = ['README.md', 'packages/slatebox-mcp/README.md', 'docs/conversation.md', 'docs/courses.md', 'docs/feedback.md', 'docs/private-ideas.md', 'docs/projects.md', 'docs/sharing-safety.md', 'docs/voting.md', 'web/app/imports/ui/components/profile/DeveloperAccess.jsx']
+  assert.doesNotMatch(readFileSync(new URL('docs/agent-tools-cloud.md', root), 'utf8').replace(/\s+/g, ' '), /outward writes are always the person's click/)
+  assert.doesNotMatch(readFileSync(new URL('docs/conversation.md', root), 'utf8'), /Nothing leaves until you click/)
+  const pages = ['README.md', 'packages/slatebox-mcp/README.md', 'docs/conversation.md', 'docs/courses.md', 'docs/feedback.md', 'docs/private-ideas.md', 'docs/projects.md', 'docs/sharing-safety.md', 'docs/voting.md', 'docs/walkthroughs.md', 'docs/education/google-classroom.md', 'docs/agent-tools-cloud.md', 'web/app/imports/ui/components/profile/DeveloperAccess.jsx']
   for (const page of pages) assert.doesNotMatch(readFileSync(new URL(page, root), 'utf8').replace(/\s+/g, ' '), PROMISES_A_YES, page)
   assert.equal(readme.split('the agent is told to ask you before it removes anything').length - 1, 3)
 })

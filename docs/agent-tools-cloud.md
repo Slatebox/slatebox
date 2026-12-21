@@ -8,8 +8,9 @@ ones wherever the enterprise module runs: Slatebox Cloud, and self-hosted instal
 MCP client lists them too. `slatebox describe --served` lists them from the command line. Their full input
 schemas come from the server that runs them.
 
-Integration work is conversational: ask for a connect link and the person approves. Sign-in, consent and
-outward writes are always the person's click on a card. See [Do everything by conversation](conversation.md).
+Integration work is conversational: ask for a connect link and the person approves. Sign-in and consent are
+always the person's click. A change outside Slatebox is approved by the person on its card, or by an agent they
+gave that permission. See [Do everything by conversation](conversation.md).
 
 Edition: `cloud|enterprise`. 105 tools.
 
