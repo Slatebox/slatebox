@@ -1233,7 +1233,7 @@ for (const [name, remove] of [
     await remove(w);
     assert.equal(await w.stores.users.findOne({ _id: ALICE }), null);
     assert.ok(w.queue.rows.has(`account:${ALICE}`), "their uploads wait for the hourly removal");
-    assert.deepEqual(w.steps, ["integrations", "suggestions", "slates", "projects", "trash", "messages", "personal", "rows", "growth", "attempts", "account", "uploads"]);
+    assert.deepEqual(w.steps, ["integrations", "suggestions", "slates", "projects", "trash", "messages", "personal", "rows", "growth", "attempts", "uploads", "account"]);
     const left = (await w.stores.messages.find({}).toArray()).map((row) => row._id).sort();
     assert.deepEqual(left, ["agents-line", "bobs-line", "bobs-notice"], "their own messages go; everyone else's, in the same chat too, stay");
     await w.removal.sweep();
@@ -1246,10 +1246,10 @@ for (const [name, remove] of [
 
 test("the roster's student removal is wired to the app's own steps, and used by both deletes", () => {
   const text = app("server/roster/meteor.js");
-  assert.match(text, /import \{ releaseUploadsOfSlates, removeUploadsOfAccount \} from '\.\.\/upload-removal'/);
+  assert.match(text, /import \{ releaseUploadsOfSlates, uploadRemoval \} from '\.\.\/upload-removal'/);
   assert.match(text, /import \{ removeSuggestionsOfSlates \} from '\.\.\/agents\/suggestions-removal'/);
   const wired = text.slice(text.indexOf("const deleteAccount = createStudentRemoval({"), text.indexOf("/** Copy forward"));
-  for (const line of ["releaseUploadsOfSlates,", "removeSuggestionsOfSlates,", "SlateSnapshots.removeAsync(owner)", "removeUploadsOfAccount,", "removeIntegrationsOfAccount,", "removeMessages: (owner) => Messages.removeAsync(owner),", "forgetGrowthOf,", "fields: { _id: 1, createdAt: 1 }"]) assert.ok(wired.includes(line), line);
+  for (const line of ["releaseUploadsOfSlates,", "removeSuggestionsOfSlates,", "SlateSnapshots.removeAsync(owner)", "removeUploadsOfAccount: (user) => uploadRemoval.accountRemoved({ userId: user._id, createdAt: user.createdAt }),", "removeAttempts: (owner) => collection('learnAttempts').deleteMany(owner),", "removeIntegrationsOfAccount,", "removeMessages: (owner) => Messages.removeAsync(owner),", "forgetGrowthOf,", "fields: { _id: 1, createdAt: 1, classroom: 1 }"]) assert.ok(wired.includes(line), line);
   assert.equal((app("server/roster/service.mjs").match(/io\.deleteAccount\?\.\(/g) || []).length, 2);
 });
 

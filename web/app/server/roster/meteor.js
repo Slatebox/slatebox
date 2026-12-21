@@ -35,7 +35,7 @@ import { removeIntegrationsOfAccount } from '../integrations/meteor'
 import { forgetGrowthOf } from '../growth/meteor'
 import { removeAccountRows } from '../methods/account-rows'
 import { membersChanged } from '../methods/business'
-import { releaseUploadsOfSlates, removeUploadsOfAccount } from '../upload-removal'
+import { releaseUploadsOfSlates, uploadRemoval } from '../upload-removal'
 import { removeSuggestionsOfSlates } from '../agents/suggestions-removal'
 import { takeLease } from '../sso/lease.mjs'
 import { openState, sealState, bindingFor } from '../sso/oidc.mjs'
@@ -94,7 +94,7 @@ async function createAccount({ first, last, email, classroom }) {
 
 /** A roster-made student account deleted (the sweep, a district admin's delete): the steps users.delete takes (student-removal.mjs). */
 const deleteAccount = createStudentRemoval({
-  findUser: (userId) => Meteor.users.findOneAsync(userId, { fields: { _id: 1, createdAt: 1 } }),
+  findUser: (userId) => Meteor.users.findOneAsync(userId, { fields: { _id: 1, createdAt: 1, classroom: 1 } }),
   removeIntegrationsOfAccount,
   releaseUploadsOfSlates,
   removeSuggestionsOfSlates,
@@ -106,9 +106,10 @@ const deleteAccount = createStudentRemoval({
   removePersonalData,
   removeAccountRows,
   forgetGrowthOf,
-  removeAttempts: (owner) => collection('learnAttempts').deleteMany(owner).catch(() => {}),
+  removeAttempts: (owner) => collection('learnAttempts').deleteMany(owner),
   removeUser: (userId) => Meteor.users.removeAsync({ _id: userId }),
-  removeUploadsOfAccount,
+  // a failure to queue them is thrown: the account stays, and the next try queues them
+  removeUploadsOfAccount: (user) => uploadRemoval.accountRemoved({ userId: user._id, createdAt: user.createdAt }),
 })
 
 /** Copy forward (rosters.copyForward): one slate copied into the new term's class, as the teacher's, through the save core. */
@@ -182,6 +183,7 @@ export const rosters = createRosterService({
     readers,
     readPhoto,
     deleteAccount,
+    log,
     deleteProject,
     copySlate,
     origin,
@@ -361,7 +363,7 @@ async function daily() {
       log(`synced ${connection._id}: ${out.ok ? `${out.changes} changes` : out.error}`)
     }
     const swept = await rosters.sweep()
-    if (swept.rolledOver || swept.deletedAccounts || swept.deletedClasses) log(`sweep ${JSON.stringify(swept)}`)
+    if (swept.rolledOver || swept.deletedAccounts || swept.deletedClasses || swept.failed) log(`sweep ${JSON.stringify(swept)}`)
   } catch (error) {
     log(`daily job failed: ${error.message}`)
   }

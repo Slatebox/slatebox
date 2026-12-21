@@ -49,7 +49,8 @@ export function sweepDue({ identities = [], classes = [], connection = null, ter
     if (row.tombstone && !disconnectedOver) continue
     if (!(disconnectedOver || graceOver(row.archivedAt))) continue
     if (row.userId) {
-      // a roster-made student account goes; a teacher or admin keeps theirs (their own work is theirs)
+      // a roster-made student account goes; a teacher or admin keeps theirs (their own work is theirs), and so does
+      // anyone listed as a student whose account is not a student's (service.mjs sweep reads the account)
       if (row.createdByRoster && row.role === 'student') deleteAccounts.push(row.userId)
       else unlink.push({ userId: row.userId, externalId: row.externalId })
     }

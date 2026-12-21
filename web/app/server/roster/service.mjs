@@ -19,7 +19,8 @@
 //   readers: { oneroster(connection, secret) → { read({ since }) }, clever(connection, token) → { read() },
 //              classlink(connection) → { read({ since }) }, csv(bytes) → { roster } }
 //   readPhoto(principal, bytes) → { className, period, people }   (photo.mjs through the meter)
-//   deleteAccount(userId), deleteProject(projectId)    the sweep's deletes (the app's own paths)
+//   deleteAccount(userId) → 'deleted' | 'kept' | 'gone' (student-removal.mjs), deleteProject(projectId)    the app's own deletes
+//   log(line)    the server's log, for a sweep's delete that failed
 //   origin()
 import { RosterError, RETENTION_DAYS, DAY_MS, ROSTER_LIMITS, SOURCES, SOURCE_LABELS, cleanName, classProjectName, initialOf, studentName, titleOf } from './model.mjs'
 import { mapRoster } from './mapper.mjs'
@@ -30,9 +31,11 @@ import { treatedAsUnder13 } from './age-band.mjs'
 import { peopleFromText, cleanPeople } from './photo.mjs'
 import { MAX_TEAMS, TEAM_LIMIT_MESSAGE, activeMemberships, joinUpdate, membershipDisabledUpdate, membershipsOf } from '../teams/memberships.mjs'
 import { educationActive } from '../../imports/api/education/entitlement.mjs'
+import { isStudentAccount } from '../../imports/api/common/classroom.mjs'
 
 export const PAST_TERM_REFUSAL = 'This class is from a past term. Copy it forward to add students.'
 export const PAST_TERM_JOIN_REFUSAL = 'This class is from a past term. Ask your teacher for this term\'s class code.'
+export const ACCOUNT_KEPT = 'This person has their own Slatebox account, and it is kept. Your roster decides which classes they are in.'
 export const ATTESTATION_VERSION = '2026-12-03'
 export const ATTESTATION_TEXT = 'My school has authorized using Slatebox for my class.'
 export const NOT_SET_UP = Object.freeze({
@@ -218,6 +221,13 @@ export function createRosterService({ stores, io }) {
     await identities.updateOne({ connectionId: connection._id, externalId: identity.externalId }, { $set: { userId, createdByRoster: true } })
     return userId
   }
+
+  /**
+   * Whether the account behind a roster row is its person's own, so the roster never deletes it: every account but a
+   * student account the roster made (accountOf). The account says so, not the row's role.
+   */
+  const ownAccount = (row, user) => Boolean(user) && !(row.createdByRoster && isStudentAccount(user))
+  const keepsAccount = async (row) => Boolean(row.userId) && ownAccount(row, await users.findOne({ _id: row.userId }, { projection: { classroom: 1 } }))
 
   async function identityRows(connectionId) {
     return identities.find({ connectionId }).toArray()
@@ -630,13 +640,20 @@ export function createRosterService({ stores, io }) {
     return { schoolId, band }
   }
 
-  /** The roster's students for whoever oversees it, by name: the first 50 that match q, and how many match. */
+  /**
+   * The roster's students for whoever oversees it, by name: the first 50 that match q, and how many match. A person
+   * listed as a student whose account is their own (ownAccount) is left out: there is nothing here to delete.
+   */
   async function studentsOf(principal, connectionId, { q = '' } = {}) {
     const connection = await connectionFor(principal, connectionId)
     const wanted = String(q).trim().toLowerCase()
-    const found = (await identities.find({ connectionId: connection._id, role: 'student', tombstone: { $ne: true } }).toArray())
+    const named = (await identities.find({ connectionId: connection._id, role: 'student', tombstone: { $ne: true } }).toArray())
       .map((row) => ({ row, name: studentName(row) }))
       .filter(({ name }) => name.toLowerCase().includes(wanted))
+    const ids = named.map(({ row }) => row.userId).filter(Boolean)
+    const accounts = new Map((ids.length ? await users.find({ _id: { $in: ids } }, { projection: { classroom: 1 } }).toArray() : []).map((user) => [user._id, user]))
+    const found = named
+      .filter(({ row }) => !ownAccount(row, accounts.get(row.userId)))
       .sort((a, b) => a.name.localeCompare(b.name) || String(a.row.externalId).localeCompare(String(b.row.externalId)))
     const shown = found.slice(0, STUDENTS_SHOWN)
     const list = shown.length ? await classes.find({ connectionId: connection._id, studentIds: { $in: shown.map(({ row }) => row.externalId) } }).toArray() : []
@@ -649,19 +666,21 @@ export function createRosterService({ stores, io }) {
     }
   }
 
-  /** A district admin deletes one student now; a tombstone stops the next sync from making them again. */
+  /** A district admin deletes one student now; a tombstone stops the next sync from making them again. A person's own account is refused, and nothing changes. */
   async function deleteStudent(principal, connectionId, externalId) {
     const connection = await connectionFor(principal, connectionId)
     const row = await identities.findOne({ connectionId: connection._id, externalId })
     if (!row || row.role !== 'student') refuse(404, 'not_found', 'There is no such student.')
     // pressed twice, or a list read before: nothing is left to do, and the activity log already says it
     if (row.tombstone) return { deleted: false, alreadyDeleted: true }
+    if (await keepsAccount(row)) refuse(409, 'account_kept', ACCOUNT_KEPT)
     for (const cls of await classes.find({ connectionId: connection._id, studentIds: externalId }).toArray()) {
       await classes.updateOne({ _id: cls._id }, { $set: { studentIds: (cls.studentIds || []).filter((id) => id !== externalId) } })
       if (cls.projectId && row.userId) await ungrant(cls.projectId, row.userId)
     }
-    if (row.userId && row.createdByRoster) await io.deleteAccount?.(row.userId)
-    // two at once: the one that marks the row records it, the other found it already deleted
+    if (row.userId && (await io.deleteAccount?.(row.userId)) === 'kept') refuse(409, 'account_kept', ACCOUNT_KEPT)
+    // two at once: the one that marks the row records it, the other found it already deleted. Marked first, then
+    // recorded, so there is never a second entry for one student; the marked row itself keeps when it was done
     const marked = await identities.updateOne({ _id: row._id, tombstone: { $ne: true } }, { $set: { tombstone: true, archivedAt: at(), userId: null, first: '', last: '', email: null }, $unset: { cardHash: '' } })
     if (!marked.matchedCount) return { deleted: false, alreadyDeleted: true }
     await record({ action: 'roster.studentDeleted', actor: { kind: 'person', userId: principal.userId }, target: { type: 'connection', id: connection._id, name: connection.name }, details: { count: 1 } })
@@ -1090,9 +1109,32 @@ export function createRosterService({ stores, io }) {
     return rows.filter((row) => !row.lastRunAt || new Date(row.lastRunAt).valueOf() + every <= now())
   }
 
-  /** Rollover (last term's classes turn read-only) and the 30-day deletes. */
+  /**
+   * One roster row whose 30 days are over, read again now: the student may have come back, or been deleted, since the
+   * sweep began. The account goes first and the row after it, so a row that failed is tried again tomorrow.
+   * → 'deleted' (a student's account), 'unlinked' (an account that is kept), or null
+   */
+  async function sweepIdentity(connectionId, rowId) {
+    const row = await identities.findOne({ _id: rowId })
+    const connection = await connections.findOne({ _id: connectionId })
+    if (!row || !connection) return null
+    const due = sweepDue({ identities: [row], connection, now: now() })
+    if (!due.deleteIdentities.length) return null
+    const kept = !due.deleteAccounts.length || (await keepsAccount(row)) || (await io.deleteAccount?.(row.userId)) === 'kept'
+    const removed = await identities.deleteOne({ _id: row._id })
+    // a row already gone was recorded by whoever took it, and a tombstone's student when they were deleted
+    if (!removed.deletedCount || row.tombstone || !row.userId) return null
+    if (kept) return 'unlinked'
+    await record({ action: 'roster.studentDeleted', actor: { kind: 'system' }, target: { type: 'connection', id: connection._id, name: connection.name || SOURCE_LABELS[connection.source] }, details: { count: 1 } })
+    return 'deleted'
+  }
+
+  /**
+   * Rollover (last term's classes turn read-only) and the 30-day deletes. A delete that fails is counted and logged,
+   * the others go on, and the next run tries it again; a disconnected connection is finished once none is left.
+   */
   async function sweep() {
-    const out = { rolledOver: 0, deletedAccounts: 0, deletedClasses: 0, unlinked: 0, finished: 0 }
+    const out = { rolledOver: 0, deletedAccounts: 0, deletedClasses: 0, unlinked: 0, finished: 0, failed: 0 }
     for (const connection of await connections.find({}).toArray()) {
       const rows = await classes.find({ connectionId: connection._id }).toArray()
       for (const externalId of rolloverDue(rows, now())) {
@@ -1105,28 +1147,41 @@ export function createRosterService({ stores, io }) {
         }
         out.rolledOver += 1
       }
-      const due = sweepDue({ identities: await identityRows(connection._id), classes: rows, connection, terms: connection.terms || [], now: now() })
+      const people = await identityRows(connection._id)
+      const due = sweepDue({ identities: people, classes: rows, connection, terms: connection.terms || [], now: now() })
+      const before = { ...out }
+      const attempt = async (what, id, step) => {
+        try {
+          await step()
+        } catch (error) {
+          out.failed += 1
+          io.log?.(`could not delete ${what} ${id}: ${error?.message || error}`)
+        }
+      }
       for (const projectId of due.deleteClasses) {
-        await io.deleteProject?.(projectId)
-        await classes.deleteMany({ projectId })
-        out.deletedClasses += 1
+        await attempt('class project', projectId, async () => {
+          await io.deleteProject?.(projectId)
+          await classes.deleteMany({ projectId })
+          out.deletedClasses += 1
+        })
       }
-      for (const userId of due.deleteAccounts) {
-        await io.deleteAccount?.(userId)
-        out.deletedAccounts += 1
+      for (const row of people.filter((p) => due.deleteIdentities.includes(p.externalId))) {
+        await attempt('roster row', row._id, async () => {
+          const done = await sweepIdentity(connection._id, row._id)
+          if (done === 'deleted') out.deletedAccounts += 1
+          if (done === 'unlinked') out.unlinked += 1
+        })
       }
-      for (const { userId, externalId } of due.unlink) {
-        await identities.updateOne({ connectionId: connection._id, externalId }, { $set: { userId: null } })
-        if (userId) out.unlinked += 1
-      }
-      if (due.deleteIdentities.length) await identities.deleteMany({ connectionId: connection._id, externalId: { $in: due.deleteIdentities } })
-      if (due.finished.length) {
+      const finished = due.finished.length > 0 && out.failed === before.failed
+      if (finished) {
         await classes.deleteMany({ connectionId: connection._id })
         await connections.updateOne({ _id: connection._id }, { $set: { status: 'deleted', deletedAt: at() } })
         out.finished += 1
       }
-      if (due.deleteAccounts.length || due.deleteClasses.length || due.finished.length) {
-        await record({ action: 'roster.deleted', actor: { kind: 'system' }, target: { type: 'connection', id: connection._id, name: connection.name || SOURCE_LABELS[connection.source] }, details: { count: due.deleteAccounts.length + due.deleteClasses.length, retentionDays: RETENTION_DAYS } })
+      // the run's total for the connection; each student has an entry of their own (sweepIdentity)
+      const count = out.deletedAccounts - before.deletedAccounts + out.deletedClasses - before.deletedClasses
+      if (count || finished) {
+        await record({ action: 'roster.deleted', actor: { kind: 'system' }, target: { type: 'connection', id: connection._id, name: connection.name || SOURCE_LABELS[connection.source] }, details: { count, retentionDays: RETENTION_DAYS } })
       }
     }
     return out

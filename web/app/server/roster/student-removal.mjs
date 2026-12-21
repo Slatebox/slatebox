@@ -1,21 +1,31 @@
 // A roster-made student account deleted: whoever oversees the roster deletes one student now (service.mjs
 // deleteStudent), or the 30-day sweep does (service.mjs sweep). The same steps as an account's own delete
 // (methods/users.js), in the same order: their integrations, the files their slates show released and the slates'
-// suggestions and snapshots with them, then everything kept for the account, the account itself, and last their
-// uploaded files, queued for removal (upload-removal.js: a file someone else's slate still shows is kept).
+// suggestions and snapshots with them, then everything kept for the account, their uploaded files queued for removal
+// (upload-removal.js: a file someone else's slate still shows is kept), and last the account itself. The account goes
+// last so that a run that stops part way is finished by the next one, which reads it again.
+// Only a student's account is deleted: one the roster made as a student's, which carries classroom.student from the
+// start (service.mjs accountOf, the only place that sets it). Anyone else's is kept, with everything in it.
 // Of the messages, only the account's own rows go (their notifications and the lines they wrote): a slate's chat stays
 // for the others, with what they and the agent wrote.
 // Two of users.delete's steps have no part here: a student account buys nothing (methods/pro.js, methods/wallet.js), so
 // there is no balance to refund and no Pro to end; and the roster's own activity log entry says who deleted it.
 // Certificates they earned stay (learn/meteor.js): a certificate is a record its holder still checks.
+import { isStudentAccount } from '../../imports/api/common/classroom.mjs'
+
+/** → deleteAccount(userId): 'deleted', 'kept' (not a student's account) or 'gone' (there is no such account any more). */
 export function createStudentRemoval({
   findUser, removeIntegrationsOfAccount, releaseUploadsOfSlates, removeSuggestionsOfSlates, deleteSlatesForGood, removeSnapshots, personGone,
   purgeTrashOf, removeMessages, removePersonalData, removeAccountRows, forgetGrowthOf, removeAttempts, removeUser,
   removeUploadsOfAccount,
 }) {
   return async function deleteAccount(userId) {
-    // read before it goes: the upload removal looks from the day the account was made
+    // every step below selects by this id, so it is one account's id or nothing runs
+    if (typeof userId !== 'string' || !userId) throw new TypeError('deleteAccount needs the id of one account.')
     const user = await findUser(userId)
+    // the account goes last (below), so with no account every other step is already done
+    if (!user) return 'gone'
+    if (!isStudentAccount(user)) return 'kept'
     const owner = { userId }
     // while their slates still exist, so their agents' suggestions are withdrawn
     await removeIntegrationsOfAccount(userId)
@@ -30,7 +40,10 @@ export function createStudentRemoval({
     await removeAccountRows(userId)
     await forgetGrowthOf(userId)
     await removeAttempts(owner)
+    // queued while the account can still be read (the removal looks from the day it was made); a failure here keeps the
+    // account, so the next try queues them
+    await removeUploadsOfAccount(user)
     await removeUser(userId)
-    if (user) await removeUploadsOfAccount(user)
+    return 'deleted'
   }
 }
