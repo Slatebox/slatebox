@@ -228,7 +228,7 @@ test('C: a declined card leaves Pro and the team as they were; a guest\'s link o
     const context = await browser.newContext({ userAgent })
     guest = await context.newPage()
     await guest.goto(`${ORIGIN}/new?probe=1`)
-    await guest.waitForFunction(() => Boolean(window.Meteor?.userId()), null, { timeout: 90000 })
+    // (a visitor has no guest account until they do something, so there may be nobody signed in at all)
     await guest.goto(`${ORIGIN}/team?pay=business`)
     await guest.waitForTimeout(6000)
     await expect(sheet(guest)).toHaveCount(0)
@@ -237,7 +237,7 @@ test('C: a declined card leaves Pro and the team as they were; a guest\'s link o
     expect(refused.error).toBe('sign-in')
   } finally {
     await cleanup(member)
-    if (guest) { await call(guest, 'users.delete', {}); await guest.context().close().catch(() => {}) }
+    if (guest) { if (await guest.evaluate(() => Boolean(window.Meteor?.userId())).catch(() => false)) await call(guest, 'users.delete', {}); await guest.context().close().catch(() => {}) }
     await browser.close()
   }
 })
