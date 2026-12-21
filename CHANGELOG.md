@@ -20,11 +20,15 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Security
+## [2.68.0] - 2026-12-21
+
+### Highlights
+
+#### Security
 
 - Security fixes: update as soon as you can.
 
-### Changed
+#### Changed
 
 - **A slate follows your access while it is open.** When a role, a project, a link or an account changes, the page says within
   seconds what you may do now: view only, view and comment, or no access. Words you had not saved can go to a new slate in
@@ -37,6 +41,28 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Only a person can delete a slate for good or empty the trash, on the Trash page.** An agent can move a slate to the
   trash, where you can restore it for 30 days. Every API token is refused (403 `person_required`), whatever its
   permissions.
+
+### Added
+
+- **trash:** only a person deletes a slate for good or empties the trash ([56e785dc](https://github.com/Slatebox/slatebox/commit/56e785dc1ea297f5b25822fb298d5a8c95d53796))
+- **classes:** class sign-in cards are made by a person, and a roster's students are listed with Delete ([5f6c52d1](https://github.com/Slatebox/slatebox/commit/5f6c52d1f40c0722a56e743d2b945a2539b1d746))
+- **canvas:** a slate follows its person's access while it is open ([e73f4093](https://github.com/Slatebox/slatebox/commit/e73f4093f60899837fd77812a6f5fb21de106e8b))
+
+### Fixed
+
+- **course:** what the full tool list costs, and what holds a big rewrite (Put an agent on your canvas) ([7a965455](https://github.com/Slatebox/slatebox/commit/7a965455f8397fd2903e0aa138d3bef64986fc6f))
+- **scripts:** the disposable person's guard always ends ([ab093c75](https://github.com/Slatebox/slatebox/commit/ab093c75226231551e17051c6a81f1b0f2f4b73a))
+- **permissions:** each permission says what it allows, and the roster card's row is even ([20532c4b](https://github.com/Slatebox/slatebox/commit/20532c4be13aae78cfa7fbd5046abd9c911dcf5e))
+- **roster:** a deleted student's uploaded files go with the account ([674b65ae](https://github.com/Slatebox/slatebox/commit/674b65aea81eab2520dc61187c9911944d6f8540))
+- **roster:** deleting an already deleted student changes nothing ([439f9d16](https://github.com/Slatebox/slatebox/commit/439f9d1637687a88552a4fa34d687e7a38e1876c))
+- **api:** an address or body that cannot be read answers a 4xx on every route ([d93edd62](https://github.com/Slatebox/slatebox/commit/d93edd62a27e0f6796aa610d97d484ceea42a514))
+- **roster:** a deleted student's messages, integrations and visit records go with the account ([69719c69](https://github.com/Slatebox/slatebox/commit/69719c69c266ad22b085ea97c975ed04f2c1ee5e))
+- **roster:** only a student account the roster made is deleted; everyone else's is kept ([b6281320](https://github.com/Slatebox/slatebox/commit/b62813201da907ef3efb10164f6b40b74d7c1073))
+- **classes:** a sign-in card or class code opens only a student account the roster made ([979fce24](https://github.com/Slatebox/slatebox/commit/979fce249e698365eaab5d511afa9eb5615a30a1))
+- **canvas:** access that ends, under load and in trouble ([761cd9d6](https://github.com/Slatebox/slatebox/commit/761cd9d6f418b4f99a71be0dc457acfdca413911))
+- **canvas:** a picture's connection ends with access too ([482ff61d](https://github.com/Slatebox/slatebox/commit/482ff61deb4976f0f11d4db84f1da4f90266489d))
+- **canvas:** the limit on live passes is for signed-in sessions ([cbb23459](https://github.com/Slatebox/slatebox/commit/cbb23459e5117c77936df2e3a01fb086df6b1ea5))
+- **canvas:** a guest's live passes are limited by the asking connection ([3b1ccd2b](https://github.com/Slatebox/slatebox/commit/3b1ccd2b11d99a51d2ea1d95738c2b2007324eeb))
 
 ## [2.67.2] - 2026-12-21
 
@@ -4951,7 +4977,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.67.2...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.68.0...HEAD
+[2.68.0]: https://github.com/Slatebox/slatebox/compare/v2.67.2...v2.68.0
 [2.67.2]: https://github.com/Slatebox/slatebox/compare/v2.67.1...v2.67.2
 [2.67.1]: https://github.com/Slatebox/slatebox/compare/v2.67.0...v2.67.1
 [2.67.0]: https://github.com/Slatebox/slatebox/compare/v2.66.0...v2.67.0
