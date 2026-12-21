@@ -20,11 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-## [2.67.2] - 2026-12-21
+### Security
 
-### Highlights
+- Security fixes: update as soon as you can.
 
-#### Changed
+### Changed
 
 - **A slate follows your access while it is open.** When a role, a project, a link or an account changes, the page says within
   seconds what you may do now: view only, view and comment, or no access. Words you had not saved can go to a new slate in
@@ -37,6 +37,13 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Only a person can delete a slate for good or empty the trash, on the Trash page.** An agent can move a slate to the
   trash, where you can restore it for 30 days. Every API token is refused (403 `person_required`), whatever its
   permissions.
+
+## [2.67.2] - 2026-12-21
+
+### Highlights
+
+#### Changed
+
 - **Maps of public GitHub repositories show the parts their maintainers would name.** (Maps stay off until you turn
   them on.)
   - Folders that the repository's own guide describes come first, and benchmarks, release scripts and tests no longer
