@@ -513,3 +513,38 @@ test('an emailed sign-in link confirms the address it went to: the first or a se
   assert.match(methods, /: accountWith\(opts\.email\)\n\s+const user = await Meteor\.users\.findOneAsync\(query\)/)
   assert.equal(methods.match(/Meteor\.users\.updateAsync\(\.\.\.confirmsAddress\(ll\.userId, ll\.email\)\)/g)?.length, 2)
 })
+
+test('a co-teacher made the teacher keeps their place in the class until it is theirs, and loses it only when the roster names someone else', async () => {
+  const w = await district({ teacher: 't1', co: ['t2'] })
+  const before = await w.bio()
+  const inTeam = async () => (await w.stores.users.findOne({ _id: (await w.row('t2')).userId })).teams.some((m) => m.orgId === before.orgId && !m.disabled)
+  for (let sync = 0; sync < 2; sync += 1) {
+    await w.import({ teacher: 't2', co: ['t1'] })
+    assert.deepEqual([(await w.bio()).teacherUserId, await w.role('t2'), await w.role('t1'), await inTeam()], [before.teacherUserId, 'editor', 'owner', true])
+  }
+  // someone else before they linked: their place goes
+  await w.import({ teacher: 't3', co: ['t1'] })
+  assert.deepEqual([await w.role('t2'), await w.role('t1'), await inTeam()], [null, 'owner', false])
+  // the teacher again: linked, it is theirs
+  await w.import({ teacher: 't1', co: ['t2'] })
+  await w.import({ teacher: 't2' })
+  assert.equal(await w.role('t2'), 'editor')
+  await w.link('t2')
+  assert.deepEqual([await w.role('t2'), await w.role('t1')], ['owner', null])
+})
+
+test('a teacher made a co-teacher has that place at every step of the hand-over', async () => {
+  const w = await district({ teacher: 't1', co: ['t2'] })
+  await w.link('t2')
+  const seen = []
+  const watch = (store, name) => { const real = w.stores[store][name]; w.stores[store][name] = async (...args) => { const out = await real(...args); if (w.watching) seen.push(await w.role('t1')); return out } }
+  watch('projects', 'updateMany')
+  watch('users', 'updateOne')
+  watch('classes', 'updateOne')
+  w.watching = true
+  await w.import({ teacher: 't2', co: ['t1'] })
+  w.watching = false
+  assert.ok(seen.includes('owner') && seen.includes('editor') && seen.length > 5)
+  assert.ok(seen.every((role) => role === 'owner' || role === 'editor'), seen.join(' '))
+  assert.deepEqual([await w.role('t2'), await w.role('t1')], ['owner', 'editor'])
+})
