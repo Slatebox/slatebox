@@ -532,17 +532,17 @@ function RosterStopped({ stopped, busy, onRemove }) {
     </RosterNotice>
   )
 }
+/** After Put them back: the students whose class nothing here says. */
+const Unplaced = ({ names }) => (names.length > 0 ? <Alert severity="info" sx={{ my: 1 }} data-roster-notice="unplaced">{unplacedNote(names)}</Alert> : null)
 /** Everything on a roster's card that waits for an answer, or says why nobody is removed. */
-function RosterAnswers({ row, busy, act }) {
+function RosterAnswers({ row, busy, act, onUnplaced }) {
   const { waiting, deleting } = row
-  const [unplaced, setUnplaced] = useState([])
-  const send = (name, method, key) => act(name, async () => { setUnplaced((await Meteor.callAsync(method, row.connectionId, key))?.unplaced || []) })
+  const send = (name, method, key) => act(name, async () => { onUnplaced((await Meteor.callAsync(method, row.connectionId, key))?.unplaced || []) })
   const back = (key, variant) => <Button size="small" variant={variant} disabled={Boolean(busy)} onClick={() => send('back', 'rosters.putBack', key)}>{busy === 'back' ? 'Putting them back…' : 'Put them back'}</Button>
   const gone = waiting && waitingNote(waiting, { disconnected: row.status === 'disconnected' })
   const going = deleting && deletingNote(deleting)
   return (
     <>
-      {unplaced.length > 0 && <Alert severity="info" sx={{ mt: 1 }} data-roster-notice="unplaced">{unplacedNote(unplaced)}</Alert>}
       {row.stopped && <RosterStopped stopped={row.stopped} busy={busy === 'remove'} onRemove={() => send('remove', 'rosters.confirmRemoval', row.stopped.key)} />}
       {gone && (
         <RosterNotice note={gone} lines={gone.lines} more={gone.more} mark="waiting" severity="warning">
@@ -558,6 +558,8 @@ function RosterAnswers({ row, busy, act }) {
 /** For this server's administrator: rosters that nobody oversees, where something waits. */
 function UnattendedRosters() {
   const [rows, setRows] = useState([])
+  // the card goes once it is answered; this stays
+  const [unplaced, setUnplaced] = useState([])
   const [busy, setBusy] = useState('')
   const [problem, setProblem] = useState('')
   const load = () => Meteor.callAsync('rosters.unattended').then(setRows, () => {})
@@ -573,14 +575,19 @@ function UnattendedRosters() {
     await load()
     setBusy('')
   }
-  return rows.map((row) => (
-    <Box key={row.connectionId} sx={{ ...card, mb: 2 }} data-unattended={row.connectionId}>
-      <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>{row.name}</Typography>
-      <Typography variant="body2" color="text.secondary">Nobody from this school has signed in to Slatebox, so its answers are yours.</Typography>
-      <RosterAnswers row={row} busy={busy} act={act} />
-      {problem && <Alert severity="error" sx={{ mt: 1 }}>{problem}</Alert>}
-    </Box>
-  ))
+  return (
+    <>
+      <Unplaced names={unplaced} />
+      {rows.map((row) => (
+        <Box key={row.connectionId} sx={{ ...card, mb: 2 }} data-unattended={row.connectionId}>
+          <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>{row.name}</Typography>
+          <Typography variant="body2" color="text.secondary">Nobody from this school has signed in to Slatebox, so its answers are yours.</Typography>
+          <RosterAnswers row={row} busy={busy} act={act} onUnplaced={setUnplaced} />
+        </Box>
+      ))}
+      {problem && <Alert severity="error" sx={{ my: 1 }}>{problem}</Alert>}
+    </>
+  )
 }
 /** For this server's administrator: the districts a school sign-in vendor stopped listing, many at once. */
 function MissingDistricts() {
@@ -614,6 +621,7 @@ function MissingDistricts() {
   })
 }
 function RosterCard({ row, onChanged }) {
+  const [unplaced, setUnplaced] = useState([])
   const [listing, setListing] = useState(false)
   const [ages, setAges] = useState(false)
   const [problem, setProblem] = useState('')
@@ -653,7 +661,8 @@ function RosterCard({ row, onChanged }) {
         {row.status === 'disconnected' && row.deleteAfter ? ` Its students' data is deleted on ${new Date(row.deleteAfter).toLocaleDateString()}.` : ''}
       </Typography>
       {row.status !== 'disconnected' && row.teachersFull?.length > 0 && <Alert severity="warning" sx={{ mt: 1 }} data-teachers-full="">{teachersFullNote(row.teachersFull)}</Alert>}
-      <RosterAnswers row={row} busy={busy} act={act} />
+      <Unplaced names={unplaced} />
+      <RosterAnswers row={row} busy={busy} act={act} onUnplaced={setUnplaced} />
       {row.status === 'disconnected' ? <Box sx={{ mt: 1 }}>{studentsButton}</Box> : (
         <Box sx={{ display: 'flex', columnGap: 2, rowGap: 1, flexWrap: 'wrap', mt: 1, alignItems: 'center' }}>
           {row.source !== 'csv' && <Button size="small" variant="outlined" disabled={busy === 'sync'} onClick={() => act('sync', () => Meteor.callAsync('rosters.sync', { connectionId: row.connectionId }))}>{busy === 'sync' ? 'Syncing…' : 'Sync now'}</Button>}

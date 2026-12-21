@@ -664,8 +664,21 @@ test('a confirmation takes out exactly the people shown: with anyone else in the
   const { key } = (await w.connection()).stopped
   // an incomplete list has the class again, with someone new: the class waits no longer
   await w.sync(plus(rosterOf(), { skipped: 1 }))
+  assert.equal((await w.connection()).stopped, undefined)
   await assert.rejects(w.service.confirmRemoval(ADMIN, w.connectionId, key), (e) => e.status === 409)
   assert.deepEqual([await away(w, all), await has(w, 'k-bio-3', 'u5')], [[], 'viewer'])
+  // one that lists only some of them again: the others still wait, and one that says nothing changes nothing
+  const some = await feedWorld()
+  await some.sync(rosterOf({ enrollments: () => false }))
+  const before = (await some.connection()).stopped
+  await some.sync({ ...rosterOf({ users: () => false, classes: () => false, enrollments: () => false }), mode: 'delta' })
+  assert.equal((await some.connection()).stopped.key, before.key)
+  assert.equal((await some.sync(rosterOf({ classes: (c) => c.externalId === 'k-bio-3', enrollments: (e) => e.classId === 'k-bio-3' }, { skipped: 1 }))).error, 'roster_stopped')
+  const rest = (await some.connection()).stopped
+  assert.ok(rest.people < before.people)
+  await some.service.confirmRemoval(ADMIN, some.connectionId, rest.key)
+  assert.deepEqual((await away(some, all)).filter((id) => ['a1', 'u1', 'u2'].includes(id)), [])
+  assert.deepEqual((await away(some, all)).sort(), ['u3', 'u4'])
   // someone comes into the class while its closing waits, by hand of another path
   const other = await feedWorld()
   await other.sync(rosterOf(noBio))
@@ -714,7 +727,8 @@ test('whatever is cut off half way, at any write, is finished: a confirmation, a
   const back = async (w) => { const { deleting } = await card(w); return deleting && w.service.putBack(ADMIN, w.connectionId, deleting.key) }
   const cases = {
     'a confirmation, pressed again': [(w) => w.sync(noBio()), confirm, confirm],
-    'a confirmation, and the daily sweep': [(w) => w.sync(noBio()), confirm, async (w) => { await w.service.sweep(); await confirm(w) }],
+    'a confirmation, and the daily sweep': [(w) => w.sync(noBio()), confirm, async (w) => { await w.service.sweep(); assert.equal((await w.connection()).stopped?.confirmed, undefined); await confirm(w) }],
+    'a small change, then listed again': [() => {}, (w) => w.sync(without('u1', 'a1')), (w) => w.sync(rosterOf())],
     'a small change, synced again': [() => {}, (w) => w.sync(without('u1', 'a1')), (w) => w.sync(without('u1', 'a1'))],
     'a return, synced again': [async (w) => { await w.sync(noBio()); await confirm(w) }, (w) => w.sync(rosterOf()), (w) => w.sync(rosterOf())],
     'a put-back of people archived with no word, and the daily sweep between': [async (w) => { await emptiedBefore(w) }, async (w) => { const { waiting } = await card(w); return waiting && w.service.putBack(ADMIN, w.connectionId, waiting.key) }, async (w) => { await w.service.sweep(); const { waiting } = await card(w); if (waiting) await w.service.putBack(ADMIN, w.connectionId, waiting.key); await w.service.sweep() }],
@@ -724,6 +738,7 @@ test('whatever is cut off half way, at any write, is finished: a confirmation, a
     const whole = await cuttable()
     await before(whole)
     const writes = await whole.cut(Infinity, () => step(whole))
+    await again(whole)
     const want = await whole.places()
     assert.ok(writes > 5, name)
     for (let n = 1; n <= writes; n += 1) {
@@ -788,6 +803,7 @@ test('put back from a class list that was emptied first: a teacher\'s only class
     if (two) await w.stores.classes.insertOne({ _id: 'second', connectionId, externalId: 'k-bio-4', name: 'Biology 2', orgId, primaryTeacherId, studentIds: [], coTeacherIds: [], projectId: null, archivedAt: new Date(w.at()) })
     const { unplaced } = await w.service.putBack(ADMIN, w.connectionId, (await card(w)).waiting.key)
     assert.deepEqual([await away(w, all), unplaced.length], two ? [['u1', 'u2'], 2] : [[], 0])
+    if (two) assert.equal((await w.sync(without('u1'))).error, 'roster_stopped', 'someone put back is not taken out by one list')
     assert.equal((await w.sync(rosterOf())).ok, !two, 'a class the roster does not list waits, put back')
     assert.deepEqual(await away(w, all), [])
   }
