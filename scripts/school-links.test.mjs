@@ -13,7 +13,6 @@ import { createProjectsCore } from '../web/app/server/projects/core.mjs'
 import { mayUseCode, NO_CODE_NOTE, noCodeNote, schoolLink, teachersFullNote } from '../web/app/imports/ui/classes/school-signin.mjs'
 import { schoolsBand } from '../web/app/server/roster/age-band.mjs'
 import { describeEntry } from '../web/app/server/audit/events.mjs'
-import { accountWith, confirmsAddress } from '../web/app/server/common/sign-in-address.mjs'
 import { memoryCollection } from './fixtures/roster/memory-store.mjs'
 import { CLASSES, csv, sampleZip } from './fixtures/roster/oneroster-sample.mjs'
 
@@ -503,15 +502,17 @@ test('a school set to under 13 wins over a student\'s other school, and an id wi
   assert.equal(schoolsBand('adult', ['a.1'], bands, 'teacher'), 'adult')
 })
 
-test('an emailed sign-in link confirms the address it went to: the first or a second one', async () => {
-  const users = memoryCollection([{ _id: 'u', emails: [{ address: 'home@example.test', verified: false }, { address: 'school@mvsd.example', verified: false }] }])
-  assert.equal((await users.findOne(accountWith('school@mvsd.example')))._id, 'u')
-  await users.updateOne(...confirmsAddress('u', 'school@mvsd.example'))
-  assert.deepEqual((await users.findOne({ _id: 'u' })).emails.map((e) => e.verified), [false, true])
-  assert.equal((await users.updateOne(...confirmsAddress('u', 'gone@mvsd.example'))).matchedCount, 0)
-  const methods = app('server/methods/users.js')
-  assert.match(methods, /: accountWith\(opts\.email\)\n\s+const user = await Meteor\.users\.findOneAsync\(query\)/)
-  assert.equal(methods.match(/Meteor\.users\.updateAsync\(\.\.\.confirmsAddress\(ll\.userId, ll\.email\)\)/g)?.length, 2)
+test('an account whose earlier ways in ended keeps its roster row: the portal opens it once its person links again', async () => {
+  // (server/confirm-address/meteor.js: the row stays, its link goes)
+  assert.match(app('server/confirm-address/meteor.js'), /raw\('rosterIdentities'\)\.updateMany\(\{ _id: \{ \$in: others \}, userId \}, \{ \$unset: \{ linkedAt: '' \} \}\)/)
+  const w = await district()
+  await w.link('t1')
+  const { userId } = await w.row('t1')
+  await w.stores.users.updateOne({ _id: userId }, { $set: { emails: [{ address: 'jordan@home.example', verified: true }] } })
+  await w.stores.identities.updateOne({ externalId: 't1' }, { $unset: { linkedAt: '' } })
+  await assert.rejects(w.sign('t1'), { code: 'link_account' })
+  assert.equal((await w.service.linkAccount(as(userId), await w.who('t1'))).userId, userId)
+  assert.equal((await w.sign('t1')).userId, userId)
 })
 
 test('a co-teacher made the teacher keeps their place in the class until it is theirs, and loses it only when the roster names someone else', async () => {

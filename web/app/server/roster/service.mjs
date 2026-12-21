@@ -313,6 +313,7 @@ export function createRosterService({ stores, io }) {
       if (Date.now() - start >= waitMs) refuse(409, 'syncing', 'This school roster is syncing now. Try again in a minute.')
       await new Promise((resolve) => { setTimeout(resolve, 200) })
     }
+    // per-pod: only the server that holds the claim renews it, while its own work runs
     const renew = setInterval(() => { connections.updateOne({ _id: connection._id, 'syncing.by': mine }, { $set: { syncing: claim() } }).catch(() => {}) }, SYNC_CLAIM_MS / 3)
     renew.unref?.()
     try {

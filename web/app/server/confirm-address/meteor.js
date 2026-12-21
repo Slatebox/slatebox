@@ -59,7 +59,7 @@ async function endOtherWaysIn(userId, { address, keepLink }) {
   // a school's portal opens the account only through the address being confirmed
   const rows = await raw('rosterIdentities').find({ userId, role: { $ne: 'student' } }, { projection: { email: 1 } }).toArray()
   const others = rows.filter((row) => lower(row.email) !== lower(address)).map((row) => row._id)
-  if (others.length) await raw('rosterIdentities').updateMany({ _id: { $in: others }, userId }, { $set: { userId: null }, $unset: { linkedAt: '' } })
+  if (others.length) await raw('rosterIdentities').updateMany({ _id: { $in: others }, userId }, { $unset: { linkedAt: '' } })
 }
 
 /** The school systems (LMS) that open this account, by name (server/lti). */
