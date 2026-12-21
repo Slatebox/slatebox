@@ -3,6 +3,7 @@
 // the account is theirs.
 import test, { after, before, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { openReplicaSet, replicaSetUnavailable } from './mongo-replset.mjs'
 import { adminAddressRefusal, createAddressChange, createConfirmAddress, linkHash, secondAddress } from '../web/app/server/confirm-address/core.mjs'
 
@@ -342,6 +343,27 @@ test('a provider or a password reset for a second address ends nothing and opens
   assert.deepEqual([user.services.password.bcrypt, user.services.resume.loginTokens.length, user.emails[1].verified], ['h:theirs', 1, false])
   assert.equal(secondAddress(user, 'PAT@example.test'), true)
   assert.equal(secondAddress(user, 'home@example.test'), false)
+})
+
+test('a password reset that sets the account up again leaves only the address it went to', { skip }, async () => {
+  const reset = { token: 'r1', email: 'pat@example.test', when: new Date(NOW) }
+  await made({ password: { bcrypt: 'h:theirs', reset } }, two(false))
+  const started = await core().beforeReset('r1', { resetMs: () => DAY, enrollMs: () => DAY })
+  await users.updateOne({ _id: 'pat' }, { $set: { 'emails.1.verified': true, 'services.password': { bcrypt: 'h:new' } } })
+  await core().afterReset(started)
+  assert.deepEqual((await get()).emails, [{ address: 'pat@example.test', verified: true }])
+})
+
+test('company and team sign-on refuse a second address before they join a team or link anything', () => {
+  const sso = readFileSync(new URL('../web/app/server/sso/index.js', import.meta.url), 'utf8')
+  const links = sso.split("if (decision.action === 'link') {").slice(1)
+  assert.equal(links.length, 2)
+  for (const code of links) {
+    const at = (text) => code.indexOf(text)
+    const refusal = at("if (secondAddress(byEmail, identity.email)) throw new SsoError('account', CONFIRM_REFUSALS['second-address'])")
+    assert.ok(refusal >= 0 && refusal < at('confirmAddress.vouched(') && refusal < at('linkModifier('))
+    if (at('joinTeam(byEmail') >= 0) assert.ok(refusal < at('joinTeam(byEmail'))
+  }
 })
 
 // ---- changing the address ----

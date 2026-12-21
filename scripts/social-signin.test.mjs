@@ -114,13 +114,14 @@ async function updateOrCreate(world, serviceName, serviceData, options = {}) {
   return { type: serviceName, userId: made._id }
 }
 
-function world({ users = [], requireSsoDomains = [], requireSsoMembers = [], ssoOnly = false } = {}) {
+function world({ users = [], requireSsoDomains = [], requireSsoMembers = [], ssoOnly = false, vouched } = {}) {
   const w = { users, log: [] }
   w.hooks = createSocialHooks({
     findUserByEmail: async (email) => users.find((u) => (u.emails || []).some((e) => e.address.toLowerCase() === email.toLowerCase())) || null,
     credentialCounts: async () => ({ apiTokens: 0, passkeys: 0 }),
     signInRefusal: async (user) => (ssoOnly ? 'SSO only' : requireSsoMembers.includes(user._id) ? 'Your company signs in with single sign-on.' : null),
     newAccountRefusal: async (email) => (ssoOnly ? 'SSO only' : requireSsoDomains.includes(email.split('@')[1]) ? 'Your company signs in with single sign-on.' : null),
+    ...(vouched && { vouched }),
     refuse: (message) => Object.assign(new Error(message), { error: 403, reason: message }),
     log: (line) => w.log.push(line),
   })
@@ -465,4 +466,13 @@ test('login handler: a student signs in with a linked Google or Microsoft only w
   // under 13, never, whatever the district says
   const young = { _id: 's2', isAnonymous: false, classroom: { student: true, ageBand: 'under13', signIn: true }, services: { microsoft: { id: 'm-s2' } } }
   await assert.rejects(updateOrCreate(world({ users: [young] }), 'microsoft', { id: 'm-s2', mail: 'kid@school.example' }), /Students under 13/)
+})
+
+test('login handler: an address waiting on an account whose person confirmed another is refused in plain words, and nothing is linked', async () => {
+  const words = 'ask for an emailed link'
+  const users = [{ _id: 'u1', emails: [{ address: 'home@example.com', verified: true }, { address: 'ann@example.com', verified: false }], services: {} }]
+  const w = world({ users, vouched: async () => { throw Object.assign(new Error(words), { code: 'second-address' }) } })
+  await assert.rejects(updateOrCreate(w, 'google', googleData()), { error: 403, reason: words })
+  assert.deepEqual(users[0].services, {})
+  assert.equal(users.length, 1)
 })
