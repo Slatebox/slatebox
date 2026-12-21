@@ -479,7 +479,9 @@ function roleFor({ part, own, framework, name, about, pkgs, language, served, st
   if (own?.web) return said ? named('its name', said) : { role: 'server', by: { words: 'it is a web project', file: own.file, line: 1 } }
   if (/^(?:java|type)script$|^js$/i.test(base(dir)) && /(?:^|\/)(?:app|resources|assets|static)\/[^/]+$/.test(dir)) return named('its folder holds the browser\'s code', 'ui')
   // a folder that is an app by what it depends on and what it starts (a library that supports React is not one)
-  if (framework && !own.published && (own.start || own.kind !== 'npm' || !said || said === 'storage')) return { role: framework.role, by: { words: `it is built with ${framework.name}`, file: own.file, line: framework.line } }
+  // (a crate called tui, cli or client that needs a web server for a part of its work is still what it is called)
+  const calledElse = framework?.role === 'server' && own.kind !== 'npm' && (said === 'ui' || said === 'interaction' || /(?:^|[-_])(?:cli|client)$/i.test(called || ''))
+  if (framework && !calledElse && !own.published && (own.start || own.kind !== 'npm' || !said || said === 'storage')) return { role: framework.role, by: { words: `it is built with ${framework.name}`, file: own.file, line: framework.line } }
   const byCode = roleOfCode(files, pkgs, { language })
   // ("metrics" and "routes" among a web page's own files are the screens that show them)
   if (['observability', 'api', 'proxy', 'storage', 'worker', 'search'].includes(said) && byCode?.role === 'ui' && files.length > 2) return { role: 'ui', by: { words: byCode.words, file: byCode.file, line: byCode.line } }

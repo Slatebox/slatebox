@@ -207,3 +207,12 @@ test('two boxes of one name are told apart on the share picture', () => {
   const card = cardOf({ boxes: [box('lib'), box('app/lib')], frames: [], way: [], lines: [] })
   assert.deepEqual(card.boxes.map((b) => b.title.lines.join('')).sort(), ['app/lib', 'lib'])
 })
+
+test('a terminal interface or a client that depends on a web framework is not a server', () => {
+  const files = { 'Cargo.toml': '[workspace]\nmembers = ["crates/*"]\n' }
+  for (const d of ['tui', 'rpc-client', 'gateway-app']) { files[`crates/${d}/Cargo.toml`] = `[package]\nname = "${d}"\n\n[dependencies]\naxum = "0.8"\n`; for (const p of many(`crates/${d}/src`, 25, 'rs')) files[p] = 'pub fn a() {}\n' }
+  const role = Object.fromEntries(mapOf(files).boxes.map((b) => [b.name, b.role]))
+  assert.equal(role.tui, 'ui')
+  assert.notEqual(role['rpc-client'], 'server')
+  assert.equal(role['gateway-app'], 'server')
+})
