@@ -1,19 +1,14 @@
 import assert from 'node:assert/strict'
-import { createRequire } from 'node:module'
-import { randomUUID } from 'node:crypto'
-import { resolveSlateRole } from '../server/methods/slate-role.mjs'
-import { saveNativeSlate, sharedSaveConditions } from '../server/methods/native-slate-save.mjs'
-import { createSlateSaveCore } from '../server/slate-save-core.mjs'
-import { searchFieldsOf } from '../server/slate-search-fields.mjs'
+import { test } from 'node:test'
+import { mongoUnavailable, openDatabase } from './rooms-mongo.mjs'
+import { resolveSlateRole } from '../web/app/server/methods/slate-role.mjs'
+import { saveNativeSlate, sharedSaveConditions } from '../web/app/server/methods/native-slate-save.mjs'
+import { createSlateSaveCore } from '../web/app/server/slate-save-core.mjs'
+import { searchFieldsOf } from '../web/app/server/slate-search-fields.mjs'
 
-const require = createRequire(import.meta.url)
-const { MongoClient } = require(process.env.MONGODB_DRIVER || 'mongodb')
-const endpoint = process.env.NATIVE_SAVE_TEST_MONGO
-if (!endpoint || !['localhost', '127.0.0.1'].includes(new URL(endpoint).hostname)) {
-  throw new Error('Set NATIVE_SAVE_TEST_MONGO to an isolated local test MongoDB.')
-}
-const client = new MongoClient(endpoint)
-const db = client.db('slatebox_native_save_test_' + randomUUID().replaceAll('-', ''))
+const unavailable = mongoUnavailable()
+test('native saves on a real MongoDB: who may save, retries, stale copies, grants and guests', { skip: unavailable }, async () => {
+const { db, close } = await openDatabase('slatebox_native_save_')
 const slates = db.collection('slates')
 const access = db.collection('access')
 const guestViews = db.collection('guests')
@@ -53,9 +48,10 @@ try {
   const stale = { ...initial, shareId: 'changed', workshop: null, options: { ...initial.options, url_name: 'other-url', allowCollaboration: true, name: 'Revised' } }
   await save(owner, stale)
   const stored = await slates.findOne({ _id: 'native' })
+  // Restated (2026-12-21): a save clears the undo marker (collabBaseline, native-slate-save.mjs).
   // Restated (P05a): the server now also stores the search fields, built from what it saved.
   const { searchName, searchDescription, searchText, ...settings } = stored.options
-  assert.deepEqual(settings, { ...initial.options, isPrivate: false, isUnlisted: true, name: 'Revised' })
+  assert.deepEqual(settings, { ...initial.options, isPrivate: false, isUnlisted: true, name: 'Revised', collabBaseline: null })
   assert.deepEqual({ searchName, searchDescription, searchText }, searchFieldsOf(stored))
   assert.equal(stored.shareId, 'native-share')
   assert.equal(stored.created, created.created)
@@ -200,6 +196,6 @@ try {
   await saveNativeSlate(deps,owner,{slate:initial,nativeConversationRevision:1})
   assert.equal((await slates.findOne({_id:'native'})).nativeConversationRevision,1)
 } finally {
-  await db.dropDatabase()
-  await client.close()
+  await close()
 }
+})
