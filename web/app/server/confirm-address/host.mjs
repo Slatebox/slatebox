@@ -15,4 +15,8 @@ export const confirmAddress = Object.freeze({
   cancelLinks: (...args) => (bound || missing()).cancelLinks(...args),
   requestChange: (...args) => (bound || missing()).requestChange(...args),
   resendChange: (...args) => (bound || missing()).resendChange(...args),
+  /** Whether a session may add a way in: signed in, or confirmed it's you, just now. ctx: { userId, tokenHash, tokenWhen } → bool */
+  signedInRecently: (...args) => (bound || missing()).signedInRecently(...args),
+  /** The account's school (LMS) opens it again: its confirmed address hears. */
+  tellSchoolOpens: (...args) => (bound || missing()).tellSchoolOpens(...args),
 })

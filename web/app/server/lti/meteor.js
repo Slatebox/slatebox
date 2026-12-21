@@ -27,6 +27,7 @@ import { createRequestLimit } from '../address-limit.mjs'
 import { membershipEntry } from '../teams/memberships.mjs'
 import { membersChanged } from '../methods/business'
 import { audit } from '../audit/recorder.mjs'
+import { confirmAddress } from '../confirm-address/host.mjs'
 import { createLtiService } from './service.mjs'
 import { ltiAccountFields, ltiAccountKey } from './accounts.mjs'
 import { LTI_LIMIT, createRoutes } from './routes.mjs'
@@ -127,8 +128,10 @@ async function forLaunch(launch, platform) {
 async function rejoin(launch, platform, userId) {
   const key = ltiAccountKey(platform, launch)
   const done = await Meteor.users.rawCollection().updateOne({ _id: userId, launchesEnded: key, addressClearing: { $exists: false }, isDisabled: { $ne: true } }, { $addToSet: { 'services.lti.ids': key }, $pull: { launchesEnded: key } })
-  if (done.modifiedCount === 1) log(`account ${userId} opens from ${platform.name} again`)
-  return done.modifiedCount === 1
+  if (done.modifiedCount !== 1) return false
+  log(`account ${userId} opens from ${platform.name} again`)
+  await confirmAddress.tellSchoolOpens(userId, platform.name).catch((error) => log(`the notice to ${userId} was not sent: ${error?.message}`))
+  return true
 }
 
 /** They chose a new account instead: the earlier one is not asked about again. */
@@ -217,12 +220,18 @@ export const reportLtiScore = (input) => ltiService.reportScore(input)
 
 // ---- HTTP ----
 
-/** The signed-in person a page's request is from: the login token it sends in a header, never a cookie. */
+/**
+ * The signed-in person a page's request is from: the login token it sends in a header, never a cookie. recent: the
+ * session may add a way in, by the same rule as connecting Google or changing the address (social-signin).
+ */
 async function personOf(req) {
   const token = req.headers['x-slatebox-login-token']
   if (typeof token !== 'string' || token.length < 20 || token.length > 200) return null
-  const user = await Meteor.users.findOneAsync({ 'services.resume.loginTokens.hashedToken': Accounts._hashLoginToken(token) }, { fields: { _id: 1 } })
-  return user?._id ?? null
+  const tokenHash = Accounts._hashLoginToken(token)
+  const user = await Meteor.users.findOneAsync({ 'services.resume.loginTokens.hashedToken': tokenHash }, { fields: { 'services.resume.loginTokens': 1 } })
+  if (!user) return null
+  const tokenWhen = user.services.resume.loginTokens.find((row) => row.hashedToken === tokenHash)?.when
+  return { userId: user._id, recent: await confirmAddress.signedInRecently({ userId: user._id, tokenHash, tokenWhen }) }
 }
 
 function mount() {

@@ -75,7 +75,7 @@ function problemPage(res, error, log) {
 export const LTI_LIMIT = Object.freeze({ name: 'lti', perAddress: 300, busy: 1300, everyone: 5000 })
 
 /**
- * routes({ service, secure(), personOf(req) → userId of the login token in its header, limited(req) → true when over the limit, log }) → { path: handler }.
+ * routes({ service, secure(), personOf(req) → { userId, recent: signed in just now } of the login token in its header, or null, limited(req) → true when over the limit, log }) → { path: handler }.
  * A handler takes (req, res) with req.body already parsed for form posts.
  */
 export function createRoutes({ service, secure, personOf = async () => null, limited = () => false, log }) {

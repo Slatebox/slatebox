@@ -86,6 +86,7 @@ export function LtiRejoin() {
             ? `You are signed in to the account ${data.school} used to open. From now on ${data.school} can open it again.`
             : `The account ${data.school} used to open was set up again for its email address. Sign in to it with that address, and ${data.school} opens it again with all its slates.`}
           {data.other && ' You are signed in to a different account now.'}
+          {data.earlier && ' You signed in to it here a while ago, so sign in once more.'}
         </Typography>
         <Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, gap: 1.5 }}>
           {data.signedIn

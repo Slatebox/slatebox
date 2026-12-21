@@ -86,7 +86,8 @@ school portal opens follows the same rule, unless the roster has that same addre
 
 The page names the school's system before anything is pressed, and says to open the link where the person is signed in.
 When its ways in end anyway, the account keeps the ids it had there (`launchesEnded`). The next launch asks the person to
-sign in to that account once (`/lti/rejoin`), then opens it again. They can choose a new account instead.
+sign in to that account once (`/lti/rejoin`), then opens it again. The sign-in must be from the last 15 minutes, as for
+connecting Google, and an email tells the account's confirmed address. They can choose a new account instead.
 
 ## Limits
 

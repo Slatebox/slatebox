@@ -306,8 +306,8 @@ export function passkeyAdded({ firstName, passkeyName, url, logoUrl }) {
   })
 }
 
-/** An address was confirmed in a browser that was not signed in, and everything on the account was kept. ways: string[] */
-export function addressConfirmed({ firstName, ways, base, logoUrl }) {
+/** An address was confirmed in a browser that was not signed in, and everything on the account was kept. ways: string[]; help: who takes a school or a company off */
+export function addressConfirmed({ firstName, ways, base, help, logoUrl }) {
   const url = `${base}/profile?tab=sign-in`
   return renderEmail({
     subject: 'Your Slatebox address is confirmed',
@@ -320,9 +320,24 @@ export function addressConfirmed({ firstName, ways, base, logoUrl }) {
       `Password, passkeys, Google, GitHub and Microsoft: Profile, then Sign-in (${url}). A new password also signs out every other browser.`,
       `API tokens and connected agents: Profile, then Developer (${base}/profile?tab=developer).`,
       `Phones: Profile, then Devices (${base}/profile?tab=devices).`,
+      ...(help ? [`Your school or your company: ${help}.`] : []),
     ],
     cta: { label: 'See what can sign in', url, textLabel: 'See what can sign in' },
     reason: 'You got this email because this address was confirmed for a Slatebox account.',
+    logoUrl,
+  })
+}
+
+/** To an account's confirmed address: its school's system (LMS) opens the account again. help: who to ask */
+export function schoolOpens({ firstName, school, url, help, logoUrl }) {
+  return renderEmail({
+    subject: 'Your school opens your Slatebox account again',
+    preheader: `${school} can open your account now.`,
+    headline: 'Your school opens your account again',
+    firstName,
+    paragraphs: [`${school} can open your Slatebox account now, because someone signed in to it and said yes.`, `If that was not you, choose a new password in your sign-in settings, then ${help}.`],
+    cta: { label: 'Open my sign-in settings', url, textLabel: 'Open your sign-in settings' },
+    reason: 'You got this email because this is the address of a Slatebox account.',
     logoUrl,
   })
 }

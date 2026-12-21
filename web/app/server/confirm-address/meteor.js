@@ -10,10 +10,11 @@ import { MongoInternals } from 'meteor/mongo'
 import { Random } from 'meteor/random'
 import { APILinks, Audit, LoginLinks, SlateApiTokens } from '../../imports/api/common/models'
 import { CONFIRM_METHODS, CONFIRM_REFUSALS, KINDS, PASSWORD_MIN, PASSWORD_TRIES } from '../../imports/api/common/confirm-address.mjs'
+import { isCloudEdition } from '../../imports/api/common/edition.mjs'
 import { SOCIAL_SERVICES } from '../../imports/api/common/social-signin.mjs'
 import { createWindowQuota } from '../actions/rate-limit.mjs'
 import { accountReview } from '../account-review/meteor'
-import { addressChanging, addressDeclined, addressConfirmed as confirmedMail, firstNameOf } from '../email/templates.mjs'
+import { addressChanging, addressDeclined, addressConfirmed as confirmedMail, firstNameOf, schoolOpens } from '../email/templates.mjs'
 import { emailLogoUrl } from '../email/setup'
 import { verificationMailAvailable } from '../instance/meteor'
 import { mergePurchase } from '../methods/pro'
@@ -36,6 +37,16 @@ const base = () => String(Meteor.settings.public?.baseUrl || Meteor.absoluteUrl(
 const tries = createWindowQuota({ collection: raw('apiRateWindows') })
 
 const send = (to, mail) => Email.sendAsync({ from: Meteor.settings.mailFrom || 'no-reply@slatebox.com', to, subject: mail.subject, text: mail.text, html: mail.html })
+
+// who takes a school's or a company's sign-in off an account: there is no button for it
+const help = () => (isCloudEdition(Meteor.settings) ? 'write to info@slatebox.com' : 'ask whoever runs your Slatebox server')
+
+/** The account's school opens it again (server/lti): its person hears at their confirmed address. */
+async function tellSchoolOpens(userId, school) {
+  const user = await users.findOne({ _id: userId })
+  const known = (user?.emails || []).find((entry) => entry?.verified === true)
+  if (known && verificationMailAvailable()) await send(known.address, schoolOpens({ firstName: firstNameOf(user), school, url: `${base()}/profile?tab=sign-in`, help: help(), logoUrl: emailLogoUrl() }))
+}
 
 async function endOtherWaysIn(userId, { address, keepLink }) {
   // API tokens, connected agents and phones, API links, passkeys, Zoom pairings; a purchase link to this mailbox stays
@@ -127,7 +138,9 @@ const core = createConfirmAddress({
   async tellKept(user, address) {
     if (!verificationMailAvailable()) return
     const fresh = await users.findOne({ _id: user._id })
-    await send(address, confirmedMail({ firstName: firstNameOf(fresh), ways: await waysOf(fresh), base: base(), logoUrl: emailLogoUrl() }))
+    const ways = await waysOf(fresh)
+    const outside = fresh.services?.sso || (await launchedFrom(fresh)).length || (await portalsOf(fresh, null)).length
+    await send(address, confirmedMail({ firstName: firstNameOf(fresh), ways, ...(outside && { help: help() }), base: base(), logoUrl: emailLogoUrl() }))
   },
   async tellDeclined(user, { to, address }) {
     if (!verificationMailAvailable()) return
@@ -169,6 +182,8 @@ bindConfirmAddress({
   cancelLinks: (userId) => change.cancelLinks(userId),
   requestChange: (invocation, user, address) => run(async () => change.request(await sessionOf(invocation), user, address)),
   resendChange: (user) => run(() => change.resend(user)),
+  signedInRecently: (ctx) => connectCore.requireRecent(ctx).then(() => true, () => false),
+  tellSchoolOpens,
 })
 
 const link = { kind: Match.Where((value) => KINDS.includes(value)), token: String }

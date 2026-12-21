@@ -581,7 +581,7 @@ test('HTTP: nothing answers until an LMS is registered; then login, launch and t
 
 test('a launch into an account that was set up again for its address: its person signs in to it once, in that browser, and it opens again', async () => {
   const ctx = await setup()
-  const { server, base } = await serve(createRoutes({ service: ctx.service, secure: () => true, personOf: async (req) => req.headers['x-slatebox-login-token'] || null }))
+  const { server, base } = await serve(createRoutes({ service: ctx.service, secure: () => true, personOf: async (req) => { const [userId, when] = (req.headers['x-slatebox-login-token'] || '').split(':'); return userId ? { userId, recent: when !== 'earlier' } : null } }))
   const open = async () => {
     const { idToken, state, cookie } = await startLaunch(ctx)
     const res = await fetch(`${base}/lti/launch`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ id_token: idToken, state }), headers: { 'content-type': 'application/x-www-form-urlencoded', cookie: stateCookie(cookie, { secure: true }).split(';')[0] } })
@@ -601,11 +601,15 @@ test('a launch into an account that was set up again for its address: its person
     assert.equal(ctx.accounts.length, 1, 'no second account')
     // nothing about the account is told, and nobody but its person joins it
     const seen = await (await ask(launch.cookie, '')).json()
-    assert.deepEqual(seen, { school: platform.name, signedIn: false, other: false })
+    assert.deepEqual(seen, { school: platform.name, signedIn: false, earlier: false, other: false })
     assert.deepEqual(await (await ask('', 'mia')).json(), { gone: true }, 'another browser')
     for (const answer of [undefined, 'join', 'new']) assert.equal((await ask(launch.cookie, undefined, answer)).status, 403, 'not from the page')
     for (const who of ['', 'sam']) assert.equal((await ask(launch.cookie, who, 'join')).status, 403)
+    // a session from a while ago signs in once more first
+    assert.deepEqual(await (await ask(launch.cookie, 'mia:earlier')).json(), { school: platform.name, signedIn: false, earlier: true, other: false })
+    assert.equal((await ask(launch.cookie, 'mia:earlier', 'join')).status, 403)
     assert.equal(ctx.ended.get(key), 'mia')
+    assert.equal((await (await ask(launch.cookie, 'mia')).json()).signedIn, true)
     const joined = await (await ask(launch.cookie, 'mia', 'join')).json()
     assert.equal(await ctx.stores.tickets.redeem(joined.ticket, joined.verifier), 'mia')
     assert.deepEqual(await (await ask(launch.cookie, 'mia', 'join')).json(), { gone: true }, 'once')
@@ -625,6 +629,8 @@ test('a launch into an account that was set up again for its address: its person
 test('the accounts side: joined only by the account that ended, never while it is being set up; found by an index', () => {
   const meteor = readFileSync(new URL('../web/app/server/lti/meteor.js', import.meta.url), 'utf8')
   assert.match(meteor, /updateOne\(\{ _id: userId, launchesEnded: key, addressClearing: \{ \$exists: false \}, isDisabled: \{ \$ne: true \} \}, \{ \$addToSet: \{ 'services\.lti\.ids': key \}, \$pull: \{ launchesEnded: key \} \}\)/)
+  assert.match(meteor, /recent: await confirmAddress\.signedInRecently\(\{ userId: user\._id, tokenHash, tokenWhen \}\)/)
+  assert.match(meteor, /await confirmAddress\.tellSchoolOpens\(userId, platform\.name\)/)
   assert.match(meteor, /const ended = await endedFor\(key\)\n  return ended \? \{ ended: ended\._id \} : makeAccount\(launch, platform\)/)
   assert.ok(ALL_INDEXES.some(([collection, key]) => collection === 'users' && key?.launchesEnded))
 })

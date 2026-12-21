@@ -234,11 +234,12 @@ export function createLtiService({ stores, io }) {
     return platform ? { doc, platform } : null
   }
 
-  /** What the page asks: the school system by name, and whether this browser is signed in to that account (or another). */
+  /** What the page asks: the school system by name, and whether this browser signed in to that account just now, earlier, or to another. person: { userId, recent } or null */
   async function againLook(secret, person) {
     const found = await waiting(secret)
     if (!found) return null
-    return { school: found.platform.name, signedIn: person === found.doc.again.userId, other: Boolean(person) && person !== found.doc.again.userId }
+    const same = person?.userId === found.doc.again.userId
+    return { school: found.platform.name, signedIn: same && person.recent === true, earlier: same && person.recent !== true, other: Boolean(person?.userId) && !same }
   }
 
   /** answer 'join' (signed in to that account) or 'new' (a new account instead). → { ticket, verifier, next } or null */
@@ -248,7 +249,7 @@ export function createLtiService({ stores, io }) {
     const { doc, platform } = found
     let userId = doc.again.userId
     if (answer === 'join') {
-      if (person !== userId || !(await io.accounts.rejoin(doc.launch, platform, userId))) refuse(403, 'sign_in', 'Sign in to that account first.')
+      if (person?.userId !== userId || person.recent !== true || !(await io.accounts.rejoin(doc.launch, platform, userId))) refuse(403, 'sign_in', 'Sign in to that account first.')
     } else userId = await io.accounts.startAnew(doc.launch, platform)
     await stores.launches.remove(doc._id)
     return enter(doc.launch, platform, userId)

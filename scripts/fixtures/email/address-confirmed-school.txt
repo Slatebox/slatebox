@@ -1,0 +1,24 @@
+Subject: Your Slatebox address is confirmed
+Preheader: Here is what can sign in to your account.
+
+Hi Ada,
+
+Your address is confirmed
+
+These can sign in to your account now: Lincoln High Canvas (your school), 1 browser already signed in.
+
+If you don't recognize one of them, remove it:
+
+Password, passkeys, Google, GitHub and Microsoft: Profile, then Sign-in (https://app.slatebox.com/profile?tab=sign-in). A new password also signs out every other browser.
+
+API tokens and connected agents: Profile, then Developer (https://app.slatebox.com/profile?tab=developer).
+
+Phones: Profile, then Devices (https://app.slatebox.com/profile?tab=devices).
+
+Your school or your company: write to info@slatebox.com.
+
+See what can sign in: https://app.slatebox.com/profile?tab=sign-in
+
+-- 
+You got this email because this address was confirmed for a Slatebox account.
+Slatebox LLC · Privacy: https://slatebox.com/privacy/

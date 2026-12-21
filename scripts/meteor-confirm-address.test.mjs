@@ -321,6 +321,7 @@ test('an account a school opens: its first address asks at the server\'s own met
   await confirmIn('laptop', opened, { mine: true })
   assert.equal((await get()).emails[0].verified, true)
   assert.match(mails[0].text, /Lincoln High Canvas \(your school\), Your company's sign-on, 1 browser already signed in, 1 API token or connected agent, 1 phone/)
+  assert.match(mails[0].text, /Your school or your company: (write to info@slatebox\.com|ask whoever runs your Slatebox server)\./)
   await school()
   await confirmIn('laptop', opened, { decline: true })
   assert.deepEqual((await get()).emails, [])
@@ -331,5 +332,20 @@ test('an account a school opens: its first address asks at the server\'s own met
     await db.rosterConnections.insertOne({ _id: 'r', name: 'Example District' })
     await db.rosterIdentities.insertOne({ _id: 'i', userId: 'pat', role: 'teacher', email, connectionId: 'r' })
     assert.equal((await call('confirmAddress.look', 'pat', 'laptop', opened)).state, state)
+  }
+})
+
+test('when the school opens the account again its confirmed address hears of it; an unconfirmed one does not', async () => {
+  // only a session from just now joins the two
+  meteor.resetDb()
+  await made({ emails: [{ address, verified: true }] })
+  const session = (minutes) => ({ userId: 'pat', tokenHash: 'laptop', tokenWhen: new Date(Date.now() - minutes * 60_000) })
+  assert.deepEqual([await confirmAddress.signedInRecently(session(1)), await confirmAddress.signedInRecently(session(60))], [true, false])
+  for (const verified of [true, false]) {
+    meteor.resetDb()
+    mails.length = 0
+    await made({ emails: [{ address, verified }] })
+    await confirmAddress.tellSchoolOpens('pat', 'Lincoln High Canvas')
+    assert.deepEqual(mails.map((mail) => [mail.to, mail.subject]), verified ? [[address, 'Your school opens your Slatebox account again']] : [])
   }
 })

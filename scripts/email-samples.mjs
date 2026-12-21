@@ -1,7 +1,7 @@
 // Sample data for every email Slatebox sends (web/app/server/email/templates.mjs), for the preview
 // script (scripts/email-preview.mjs) and the snapshot tests. Dev only: kept out of the server bundle.
 import {
-  addressChanging, addressConfirmed, addressDeclined, enrollAccount, feedbackReply, libraryDecision, loginLink, meterAlert, passkeyAdded, proMergeLink, recipePaused, resetPassword, teamAddressReleased, verifyEmail,
+  addressChanging, addressConfirmed, addressDeclined, enrollAccount, feedbackReply, libraryDecision, loginLink, meterAlert, passkeyAdded, proMergeLink, recipePaused, schoolOpens, resetPassword, teamAddressReleased, verifyEmail,
 } from '../web/app/server/email/templates.mjs'
 
 export const SAMPLES = Object.freeze({
@@ -14,6 +14,8 @@ export const SAMPLES = Object.freeze({
   'login-link': () => loginLink({ firstName: 'Ada', url: 'https://app.slatebox.com/login-link/sample-link' }),
   'passkey-added': () => passkeyAdded({ firstName: 'Ada', passkeyName: 'iCloud Keychain', url: 'https://app.slatebox.com/profile?tab=sign-in' }),
   'address-confirmed': () => addressConfirmed({ firstName: 'Ada', ways: ['A password', '1 passkey', '2 browsers already signed in'], base: 'https://app.slatebox.com' }),
+  'address-confirmed-school': () => addressConfirmed({ firstName: 'Ada', ways: ['Lincoln High Canvas (your school)', '1 browser already signed in'], base: 'https://app.slatebox.com', help: 'write to info@slatebox.com' }),
+  'school-opens': () => schoolOpens({ firstName: 'Ada', school: 'Lincoln High Canvas', url: 'https://app.slatebox.com/profile?tab=sign-in', help: 'write to info@slatebox.com' }),
   'address-changing': () => addressChanging({ firstName: 'Ada', address: 'ada@new.example', url: 'https://app.slatebox.com/profile?tab=sign-in' }),
   'address-declined': () => addressDeclined({ firstName: 'Ada', address: 'ada@new.example', url: 'https://app.slatebox.com/profile?tab=sign-in' }),
   'pro-merge-link': () => proMergeLink({ firstName: 'Ada', url: 'https://app.slatebox.com/login-link/sample-link', days: 7 }),
