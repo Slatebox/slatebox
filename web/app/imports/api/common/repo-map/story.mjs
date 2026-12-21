@@ -19,12 +19,13 @@ const STARTS = [
 export function startLine(path, text) {
   if (!text) return 0
   for (const [file, re] of STARTS) if (file.test(path)) {
-    // (an example in a comment, "await app.listen(3000)", starts nothing)
+    // (an example in a comment or in a message, "await app.listen(3000)", starts nothing)
     const head = text.slice(0, 400000)
     let tries = 0
     for (const m of head.matchAll(new RegExp(re.source, `${re.flags}g`))) {
       const from = head.lastIndexOf('\n', m.index - 1) + 1
-      if (!/^\s*(?:\*|\/[/*])/.test(head.slice(from, from + 200))) return head.slice(0, m.index).split('\n').length
+      const quoted = ['"', "'", '`'].some((q) => /listen/.test(m[0]) && head.slice(Math.max(from, m.index - 2000), m.index).split(q).length % 2 === 0)
+      if (!quoted && !/^\s*(?:\*|\/[/*])/.test(head.slice(from, from + 200))) return head.slice(0, m.index).split('\n').length
       if ((tries += 1) > 50) break
     }
   }

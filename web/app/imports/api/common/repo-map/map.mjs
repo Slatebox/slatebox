@@ -407,7 +407,7 @@ function boxOf(part, { texts, ownDirs, name, pkgs, wordsOf, usedBy, starts }) {
   } else out.name = cleanName(goesBy(own, dir, name) || (own ? folderName(dir) : base(dir || name)))
   const framework = own ? frameworkOf(own) : null
   out.about = wordsOf(part, { own, label: out.name })
-  Object.assign(out, roleFor({ part, own, framework, name, about: out.about, pkgs, language: out.language, served, loose: out.loose }))
+  Object.assign(out, roleFor({ part, own, framework, name, about: out.about, pkgs, language: out.language, served, starts, loose: out.loose }))
   if (framework) out.with = { name: framework.name, file: own.file, line: framework.line }
   const entry = entryOf(part, { served, starts, texts, ownDirs, language: out.language })
   // what builds, checks, shows or ships a repository starts a program too, and is not what it is about
@@ -465,7 +465,7 @@ function goesBy(own, dir, repo = '') {
 }
 
 /** → { role, by: { words, file?, line? }, label? }: the role, and what showed it. A part nothing speaks for is a library. */
-function roleFor({ part, own, framework, name, about, pkgs, language, served, loose = false }) {
+function roleFor({ part, own, framework, name, about, pkgs, language, served, starts, loose = false }) {
   const { dir, files, kind, lead } = part
   const named = (words, role) => ({ role, by: { words } })
   const called = kind === 'file' ? base(lead) : dir ? (own ? folderName(dir) : base(dir)) : name
@@ -489,8 +489,9 @@ function roleFor({ part, own, framework, name, about, pkgs, language, served, lo
   // (a page's first line in a browser starts no program of the folder's)
   const main = served.find((f) => dirname(f) === dir)
   const starting = kind === 'file' ? served.find((f) => f === lead) : kind === 'files' && !loose ? main : null
-  if (starting) return { role: 'interaction', label: 'Program', by: { words: 'the program starts in it', file: starting, line: 1 } }
-  if (main && kind === 'folder') return { role: 'interaction', label: 'Program', by: { words: 'a program starts in it', file: main, line: 1 } }
+  if (starting) return { role: 'interaction', label: 'Program', by: { words: 'the program starts in it', file: starting, line: starts.get(starting) || 1 } }
+  // (a script beside a library of another language is not what the library is)
+  if (main && kind === 'folder' && familyOf(main) === familyOf(files.find((f) => languageOf(f) === language) || main)) return { role: 'interaction', label: 'Program', by: { words: 'a program starts in it', file: main, line: starts.get(main) || 1 } }
   const parent = dir.split('/').slice(-2, -1)[0] || ''
   if (kind === 'folder') {
     if (/^(?:plugins?|extensions?|integrations?|adapters?|drivers?|providers?)$/i.test(parent)) return named(`it is in ${parent}`, 'plugin')

@@ -127,6 +127,7 @@ test('a map\'s page has its link to copy', () => {
 
 test('an example in a comment starts no program', () => {
   assert.equal(startLine('a/app.ts', '/**\n * await app.listen(3000)\n */\nexport interface App {}\n'), 0)
+  assert.equal(startLine('a/app.ts', "export const a = 1\nlog('call it BEFORE app.listen()')\n"), 0)
   assert.equal(startLine('a/app.ts', '// app.listen(1)\nconst app = make()\napp.listen(3000)\n'), 3)
 })
 
@@ -158,4 +159,17 @@ test('a small library shows what it is built on, from the part that uses it most
   const line = map.lines.find((l) => l.to === box.id)
   assert.equal(map.boxes.find((b) => b.id === line.from).kind, 'part')
   assert.ok(line.at.every((a) => a.file !== 'web/__init__.py'))
+})
+
+test('a script beside a library of another language does not make the library a program', () => {
+  const files = { 'Cargo.toml': '[workspace]\nmembers = ["crates/*"]\n', 'crates/semantic/run.py': 'if __name__ == "__main__":\n    go()\n' }
+  for (const d of ['semantic', 'parser', 'ast']) for (const p of many(`crates/${d}/src`, 6, 'rs')) files[p] = 'pub fn a() {}\n'
+  const box = mapOf(files).boxes.find((b) => b.dir?.startsWith('crates/semantic'))
+  assert.equal(box.role, 'library')
+})
+
+test('samples a program is tried on are test data, a package called corpus is not', () => {
+  const { code, left } = choose([...many('crates/a/src', 5, 'rs'), ...many('crates/a/resources/corpus', 30, 'py'), ...many('nltk/corpus', 4, 'py')])
+  assert.equal(left.tests, 30)
+  assert.equal(code.length, 9)
 })
