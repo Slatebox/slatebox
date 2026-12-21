@@ -3,7 +3,7 @@
 // none (settings.example.json had none), it threw, the canvas's collaboration setup stopped before
 // organizations.trackGuest recorded the visit, and every save by that visitor was refused
 // ("You do not have permission to save this slate"; e2e app-save-path "Ship by the guest").
-import { guestSecretFor, isGuestSecret } from '../web/app/imports/api/common/guest-secret.mjs'
+import { guestFor, isGuestSecret } from '../web/app/imports/api/common/guest-secret.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
@@ -91,9 +91,10 @@ test('a visitor in a frame on another site, whose browser drops the cookie, is s
   const body = canvas.slice(start, canvas.indexOf('CONSTANTS.methods.organizations.trackGuest', start))
   // Restated (guest identity, 2026-12-21): the id is the browser's secret (guest-secret.mjs), which a browser that keeps
   // no cookie has for the page.
-  assert.match(body, /idx = guestSecretFor\(\{ cookies: Cookies, name: CONSTANTS\.guestCollaboratorCookieId,/)
+  assert.match(body, /own = guestHere\(\)/)
+  assert.match(app('imports/api/client/guest.js'), /export const guestHere = \(\) => guestFor\(/)
   const dropped = { get: () => undefined, set() {} }
-  assert.ok(isGuestSecret(guestSecretFor({ cookies: dropped, name: 'c', random: () => 'x'.repeat(43) })))
+  assert.ok(isGuestSecret(guestFor({ cookies: dropped, names: {}, digest: () => 'a'.repeat(64), random: () => 'x'.repeat(43) }).guestSecret))
 })
 
 test('the example settings name the relay key pair, empty', () => {

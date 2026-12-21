@@ -57,6 +57,7 @@ function saveRequest({
   orgId,
   slate,
   guestCollaboratorId,
+  guestSecret,
   routeKey,
   hasLocalEdit,
   keepProof,
@@ -92,6 +93,7 @@ function saveRequest({
     // The workshop revision this screen draws every note and card trade through (see native-slate-save).
     ...(typeof engine.tradesThrough === 'function' && { tradesThrough: engine.tradesThrough() }),
     guestCollaboratorId,
+    ...(guestSecret && { guestSecret }),
     ...(routeKey && { routeKey }),
     ...(hasLocalEdit && { hasLocalEdit: true }),
     ...(keepProof && { keepProof }),
@@ -107,8 +109,8 @@ function saveRequest({
 // A guest's save goes by their admission. Refused, the page asks to be let in again (letInAgain.js) and sends the save
 // once more; no longer let in, the refusal stands.
 async function onceLetIn(error, request) {
-  const { guestCollaboratorId, slate } = request
-  if (error?.error !== 'save-denied' || !await letInAgain({ slateId: slate.options.id, guestCollaboratorId })) throw error
+  const { guestCollaboratorId, guestSecret, slate } = request
+  if (error?.error !== 'save-denied' || !await letInAgain({ slateId: slate.options.id, guestCollaboratorId, guestSecret })) throw error
   return Meteor.callAsync(CONSTANTS.methods.slates.update, request)
 }
 

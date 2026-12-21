@@ -2,7 +2,7 @@
 /* eslint-disable no-undef */
 import { Meteor } from 'meteor/meteor'
 import { DDP } from 'meteor/ddp-client'
-import Cookies from 'js-cookie'
+import { guestKeptHere } from './guest'
 import { Collaboration } from '../common/models'
 import CONSTANTS from '../common/constants'
 import promisify from './promisify'
@@ -70,17 +70,14 @@ const saveSlate = async (opts) => {
       } else if (Meteor.user()?.orgId) {
         slate.orgId = Meteor.user().orgId
       }
-      let guestCollaboratorId = null
-      if (Cookies.get(CONSTANTS.guestCollaboratorCookieId)) {
-        guestCollaboratorId = Cookies.get(CONSTANTS.guestCollaboratorCookieId)
-      }
+      const guest = { guestCollaboratorId: null, ...guestKeptHere() }
 
       async function save() {
         try {
           await Meteor.callAsync(
             CONSTANTS.methods.slates.update,
             // projectId: a new slate's first save only, made from a project (createSlate.js)
-            { slate, guestCollaboratorId, ...(uopts.projectId && { projectId: uopts.projectId }) }
+            { slate, ...guest, ...(uopts.projectId && { projectId: uopts.projectId }) }
           )
           // uopts.pkg.dated = results
           // Collaboration.insert(uopts.pkg)

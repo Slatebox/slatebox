@@ -1,6 +1,8 @@
 const CONSTANTS = {
   ipWhitelist: ['127.0.0.1'],
   guestCollaboratorCookieId: 'slatebox_guestCollaboratorId',
+  // what a visitor's browser keeps for a day (guest-secret.mjs)
+  guestSecretCookieId: 'slatebox_guestSecret',
   fonts: [
     { val: 'arial', name: 'Arial' },
     { val: 'times-new-roman', name: 'Times New Roman' },

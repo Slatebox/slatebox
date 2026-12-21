@@ -1,18 +1,12 @@
 // Guests are never limited: every guest is admitted and gets a 24-hour receipt.
-// Needs a disposable local MongoDB (NATIVE_SAVE_TEST_MONGO=mongodb://127.0.0.1:<port>/).
+// On a real MongoDB (the admission is one pipeline update), as rooms-mongo.mjs finds or starts one.
 import assert from 'node:assert/strict'
-import { randomUUID } from 'node:crypto'
-import { createRequire } from 'node:module'
-import { recordGuestAdmission } from '../server/methods/guest-admission.mjs'
+import { test } from 'node:test'
+import { mongoUnavailable, openDatabase } from './rooms-mongo.mjs'
+import { recordGuestAdmission } from '../web/app/server/methods/guest-admission.mjs'
 
-const endpoint = process.env.NATIVE_SAVE_TEST_MONGO
-if (!endpoint || !['localhost', '127.0.0.1'].includes(new URL(endpoint).hostname)) {
-  throw Error('Set NATIVE_SAVE_TEST_MONGO to a disposable local MongoDB.')
-}
-const require = createRequire(import.meta.url)
-const { MongoClient } = require(process.env.MONGODB_DRIVER || 'mongodb')
-const client = new MongoClient(endpoint)
-const db = client.db('slatebox_guest_test_' + randomUUID().replaceAll('-', ''))
+test('every guest is let in, each with a receipt for a day', { skip: mongoUnavailable() }, async () => {
+const { db, close } = await openDatabase('slatebox_guests_')
 const views = db.collection('guestViews')
 const messages = db.collection('messages')
 const now = Date.UTC(2026, 10, 8, 12)
@@ -65,8 +59,7 @@ try {
   assert.deepEqual(await marks('headless-1'), [false, false], 'the latest admission says who it was')
   assert.equal(await admit('', now), false)
   assert.equal(await admit('x'.repeat(129), now), false)
-  console.log('guest admission: unlimited, receipts kept')
 } finally {
-  await db.dropDatabase().catch(() => {})
-  await client.close()
+  await close()
 }
+})

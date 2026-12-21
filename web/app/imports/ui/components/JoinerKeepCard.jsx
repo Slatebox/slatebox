@@ -144,7 +144,7 @@ export default function JoinerKeepCard({ shareId, loaded = false, overlay = fals
     reportJoiner('clicked', `${moment}-keep`)
     try {
       // the admission again on this connection (the network may have reconnected), then the keep sign-in
-      await Meteor.callAsync(CONSTANTS.methods.organizations.trackGuest, { slateId: keep.slateId, guestCollaboratorId: keep.visitor })
+      await Meteor.callAsync(CONSTANTS.methods.organizations.trackGuest, { slateId: keep.slateId, ...keep.visitor })
       await new Promise((resolve, reject) => Accounts.callLoginMethod({
         methodArguments: [{ keepNativeEdit: { key: shareId, proof: keep.proof } }],
         userCallback: (error) => (error ? reject(error) : resolve()),

@@ -20,7 +20,7 @@ import {
 import { readCreativeState } from '../../imports/api/common/creativeSlates.mjs'
 import { openSlateRole } from '../common/slate-open-role.mjs'
 import { rememberInvitedEdit } from './joined-slates'
-import { carryAdmission, guestIdOf } from '../common/guest-id.mjs'
+import { guestIdOf } from '../common/guest-id.mjs'
 import { recordNativeGuestEdit } from './kept-native-slate'
 import { saveNativeSlate } from './native-slate-save.mjs'
 import { slateSaveCore } from '../slate-save'
@@ -138,9 +138,9 @@ method[CONSTANTS.methods.slates.remove] = async function removeSlatesMethod(opts
 }
 
 method[CONSTANTS.methods.slates.update] = async function updateSlate(sent) {
-  // a visitor with no account, by their id (common/guest-id.mjs)
-  if (!Meteor.userId()) await carryAdmission(GuestViews.rawCollection(), sent?.guestCollaboratorId)
-  const request = sent && { ...sent, guestCollaboratorId: guestIdOf(sent.guestCollaboratorId) ?? undefined }
+  // a visitor with no account by their id, which counts only with its secret (common/guest-id.mjs)
+  const { guestSecret, ...rest } = sent ?? {}
+  const request = sent && { ...rest, guestCollaboratorId: guestIdOf(rest.guestCollaboratorId, guestSecret) ?? undefined }
   return saveNativeSlate({
     slates: Slates.rawCollection(),
     saveCore: slateSaveCore,

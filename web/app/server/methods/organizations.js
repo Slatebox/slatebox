@@ -9,7 +9,7 @@ import { check, Match } from 'meteor/check'
 import { getSharerName } from './users'
 import { guestSharerName } from '../common/sharer-name.mjs'
 import { presenceSecret } from '../common/presence-secret.mjs'
-import { carryAdmission, guestIdOf } from '../common/guest-id.mjs'
+import { guestIdOf } from '../common/guest-id.mjs'
 import { recordGuestAdmission } from './guest-admission.mjs'
 import { refundBalance } from './wallet'
 import { removeAccountAfterRefund } from '../wallet-stripe.mjs'
@@ -350,9 +350,8 @@ method[CONSTANTS.methods.organizations.trackGuest] = async function trackGuest(
   const connection = this.connection
   if (connection) connection.slateboxGuestAdmission = null
   const viewer = await Meteor.userAsync()
-  // the guest by their id (common/guest-id.mjs): what their browser sent is never stored
-  const opts = { ...asked, guestCollaboratorId: guestIdOf(asked?.guestCollaboratorId) }
-  if (!viewer) await carryAdmission(GuestViews.rawCollection(), asked?.guestCollaboratorId)
+  // the guest by their id, which counts only with its secret (common/guest-id.mjs)
+  const opts = { slateId: asked?.slateId, guestCollaboratorId: guestIdOf(asked?.guestCollaboratorId, asked?.guestSecret) }
   const result = await admitSlateGuest(
     opts.slateId,
     viewer,

@@ -1,12 +1,11 @@
-// A visitor with no account acts on a slate by their admission, which lasts a day and is written by the server that let
-// them in (organizations.trackGuest). Where it is missing on a page that had it (a tab open for longer, a connection that
-// moved to another server during a release), the page asks again, as a reload would. Resolves whether they are let in.
+// A visitor with no account acts on a slate by their admission, which lasts a day (organizations.trackGuest). Where a page
+// that had it has it no more (a tab open for longer), it asks again, as a reload would. Resolves whether they are let in.
 import { Meteor } from 'meteor/meteor'
 import CONSTANTS from '../common/constants'
 
-export async function letInAgain({ slateId, guestCollaboratorId }) {
+export async function letInAgain({ slateId, guestCollaboratorId, guestSecret }) {
   if (Meteor.userId() || !guestCollaboratorId) return false
-  const answer = await Meteor.callAsync(CONSTANTS.methods.organizations.trackGuest, { slateId, guestCollaboratorId }).catch(() => null)
+  const answer = await Meteor.callAsync(CONSTANTS.methods.organizations.trackGuest, { slateId, guestCollaboratorId, ...(guestSecret && { guestSecret }) }).catch(() => null)
   return answer?.allow === true
 }
 

@@ -25,16 +25,17 @@ const MUTATIONS = [
   ['meteor-collaborators', 'server/methods/collaborators.js', '    access,\n    short: shortFor(ask),\n  })', "    access: { ...access, code: 'ok', role: 'write', room: access.room || 'room-private' },\n    short: shortFor(ask),\n  })"],
   ['meteor-collaborators', 'server/methods/collaborators.js', 'readOnly: readOnly === true,', 'readOnly: false,'],
   ['meteor-collaborators', 'server/methods/collaborators.js', 'const wsParams = relayParams({ settings: Meteor.settings, access, legacy: false, short: shortFor(ask) })', "const wsParams = relayParams({ settings: Meteor.settings, access: { ...access, code: 'ok', role: 'write', room: access.room || 'room-edit' }, legacy: false, short: shortFor(ask) })"],
-  // guest-id: a guest's id, never what their browser sent, at every door; and an admission from the version before
-  ['guest-id', 'server/methods/organizations.js', 'guestCollaboratorId: guestIdOf(asked?.guestCollaboratorId) }', 'guestCollaboratorId: asked?.guestCollaboratorId }'],
-  ['guest-id', 'server/methods/organizations.js', 'if (!viewer) await carryAdmission(', 'if (false) await carryAdmission('],
-  ['guest-id', 'server/methods/slates.js', 'guestIdOf(sent.guestCollaboratorId) ?? undefined', 'sent.guestCollaboratorId'],
-  ['guest-id', 'server/methods/slates.js', 'if (!Meteor.userId()) await carryAdmission(', 'if (false) await carryAdmission('],
-  ['guest-id', 'server/methods/collaborators.js', 'visitor: guestIdOf(id) ?? undefined,', 'visitor: text(id),'],
-  ['guest-id', 'server/methods/collaborators.js', 'id: guestIdOf(id),', 'id,'],
+  // account removal: never in a team, nothing before the refund, and the person's own API credentials go
+  ['meteor-account-removal', 'server/methods/users.js', 'if (!user || user.orgId || activeMemberships(user).length) return false', 'if (!user) return false'],
+  ['meteor-account-removal', 'server/methods/users.js', "refund: () => refundBalance('user:' + user._id),", 'refund: async () => {},'],
+  ['meteor-account-removal', 'server/methods/users.js', 'await SlateApiTokens.removeAsync(owner)', ''],
+  // guest-id: a guest's id counts only with its secret, at every door, and the secret goes no further
+  ['guest-id', 'server/methods/organizations.js', 'guestIdOf(asked?.guestCollaboratorId, asked?.guestSecret)', 'asked?.guestCollaboratorId'],
+  ['guest-id', 'server/methods/slates.js', 'guestIdOf(rest.guestCollaboratorId, guestSecret) ?? undefined', 'rest.guestCollaboratorId'],
+  ['guest-id', 'server/methods/collaborators.js', 'visitor: guestIdOf(id, guestSecret) ?? undefined,', 'visitor: text(id),'],
+  ['guest-id', 'server/methods/collaborators.js', 'id: ask.visitor,', 'id,'],
   ['guest-id', 'imports/api/client/letInAgain.js', "could && fresh?.relayRole !== 'write' && await again()", 'false'],
-  ['guest-id', 'server/methods/collaborators.js', 'if (!Meteor.userId()) await carryAdmission(', 'if (false) await carryAdmission('],
-  ['guest-id', 'imports/api/client/saveSlateLite.js', "|| !await letInAgain({ slateId: slate.options.id, guestCollaboratorId })) throw error", ') throw error'],
+  ['guest-id', 'imports/api/client/saveSlateLite.js', "|| !await letInAgain({ slateId: slate.options.id, guestCollaboratorId, guestSecret })) throw error", ') throw error'],
   // relay-seats: each field a way of losing access shows in, and what is told when it does
   ['relay-seats', 'server/common/relay-seat-prints.mjs', "find('projectAccess', 'projectId', roots, PROJECT_GRANT)", '[]'],
   ['relay-seats', 'server/common/relay-seat-prints.mjs', "find('slateAccess', 'slateId', slateIds, GRANT)", '[]'],
