@@ -50,7 +50,7 @@ scope `slates:share`):
 
 `password` or `expiresAt` set to `null` removes it; left out, it stays as it is. The answer says
 `passwordProtected` and `expiresAt`, never the password. Turn the link on first with `create_slate_invite`.
-In an exec script the call is held for the person to agree (it can open a link wider).
+In an exec script the call is held until it is confirmed (it can open a link wider).
 
 ## The trash
 

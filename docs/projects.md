@@ -74,8 +74,8 @@ The nine actions appear in `/api/v1`, the exec tool, the MCP server and the CLI:
 | `projects.share` | `POST /projects/{projectId}/access` | `projects:share` |
 
 `slates.create` and `slates.importMermaid` take an optional `projectId` to make the new slate in a
-project. A script that widens who can open a project (`projects.share`) waits for the person to
-agree, as every audience change does.
+project. A script that widens who can open a project (`projects.share`) is held until it is
+confirmed, as every audience change is.
 
 ```sh
 slatebox exec -e '

@@ -76,8 +76,8 @@ The same actions on every surface (the action registry; REST, MCP and `slatebox 
 
 - Writes need a token with `slates:write`; reads `slates:read`. Every write takes an
   `Idempotency-Key`: a retried dot is one dot, a retried summary one task.
-- `clear_votes`, and `start_vote` with `replace: true`, remove the dots, so an agent's call waits for
-  the person to agree (`confirmation_required`). The other calls run at once.
+- `clear_votes`, and `start_vote` with `replace: true`, remove the dots, so an agent's call is held
+  until it is confirmed (`confirmation_required`). The other calls run at once.
 - A refusal has a code an agent can act on: `vote_role_required`, `edit_role_required` (403);
   `no_vote`, `vote_in_progress`, `vote_closed`, `no_dots_left`, `note_full`, `no_dot_here`,
   `not_revealed`, `no_dots`, `summary_in_progress`, `timer_state` (409); `not_found` (404) for a note

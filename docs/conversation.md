@@ -6,14 +6,15 @@ the same action, under the same rules.
 
 ## The one rule: your click is the consent
 
-An agent never signs in, consents or sends something outside Slatebox for you. When a step needs you, the
-agent brings you to it:
+An agent never signs in or consents for you, and it sends something outside Slatebox only when you approve it or
+gave it permission to. When a step needs you, the agent brings you to it:
 
 - **Connecting** a tool: the agent shows a **Connect** card, or gives you a connect link
   (`/integrations?connect=<tool>` for a tool from the gallery). You sign in and approve, in your own window.
 - **Outward writes** (Save to Canva, Google Drive, Gamma, a compliance tool): the agent prepares the card and
   shows what is sent and where it lands. Nothing leaves until you click.
-- **Destructive steps** (delete a slate, restore an older version, disconnect a tool): you confirm first.
+- **Destructive steps** (delete a slate, restore an older version, disconnect a tool): the agent is told to ask you
+  first. Only you can delete a slate for good or empty the trash.
 - **Your camera, microphone and screen** (a huddle, a walkthrough, presenting here): always your click.
 
 ## What to say

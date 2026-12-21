@@ -26,8 +26,8 @@ same on Slatebox Cloud (app.slatebox.com) and on every self-hosted install.
   **Dismiss** and **No, do it on the slate** (which asks again, as a request for the slate). Nothing
   is sent until the person presses Send. Edit opens the dialog with the draft. No agent call is made.
 - **Agents**: the `send_feedback` MCP tool, `slatebox.feedback.send` in an exec script, or
-  `POST /api/v1/feedback`. An agent's call always waits for the person to agree: it answers
-  `confirmation_required` first (see [MCP](https://docs.slatebox.com/developers/slatebox-api/mcp/)).
+  `POST /api/v1/feedback`. An agent's call is always held until it is confirmed: it answers
+  `confirmation_required` first, and the agent is told to ask the person (see [MCP](https://docs.slatebox.com/developers/slatebox-api/mcp/)).
   An agent sends text only: it cannot attach a picture. On a self-hosted server an agent sends to the
   admin only (`to: "slatebox"` is refused): only a person, in the app, sends from there to Slatebox.
 

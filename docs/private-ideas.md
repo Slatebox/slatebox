@@ -54,7 +54,7 @@ first, then your credits), like every Slatebox agent task.
 - An agent adds ideas as its person, from the same 20. Its person's view is its view: it never reads
   anyone else's ideas before the reveal.
 - `clear_private_round`, and `start_private_round` with `replace: true`, drop ideas, so an agent's call
-  waits for the person to agree (`confirmation_required`). The reveal runs at once: it is the
+  is held until it is confirmed (`confirmation_required`). The reveal runs at once: it is the
   facilitator's step, and the words are people's, so it saves directly rather than as a suggestion.
 - Refusal codes: `idea_role_required`, `edit_role_required` (403); `no_round`, `round_in_progress`,
   `round_closed`, `reveal_in_progress`, `too_many_ideas`, `round_full`, `not_revealed`, `no_ideas`,
