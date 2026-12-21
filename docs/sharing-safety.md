@@ -75,6 +75,11 @@ dialog says how many slates go and whether the account is kept or deleted before
 while the dialog is open and more would be deleted, nothing is removed and the dialog asks you again. A removal
 can't be undone.
 
+**When someone leaves a team** and keeps their account, the team's slates in their trash move to the trash of the
+person who takes over their other slates there, with the days each has left. A team's slate is restored by its owner
+while they are in the team, or by the owner of its project. When its owner is out of the team, the team's owner can
+restore it, and it is then theirs.
+
 The trash lists your own deleted slates and those deleted from projects you own. Restoring a teammate's slate
 from your project gives it back to them.
 

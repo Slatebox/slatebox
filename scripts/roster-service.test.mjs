@@ -14,7 +14,7 @@ import { readOneRosterZip } from '../web/app/server/roster/oneroster-csv.mjs'
 import { NEVER_STORED, RosterError } from '../web/app/server/roster/model.mjs'
 import { createProjectAccess } from '../web/app/server/projects/project-access.mjs'
 import { memoryCollection } from './fixtures/roster/memory-store.mjs'
-import { sampleZip, csv, USERS_11, ENROLLMENTS } from './fixtures/roster/oneroster-sample.mjs'
+import { sampleZip, csv, USERS_11, ENROLLMENTS, CLASSES } from './fixtures/roster/oneroster-sample.mjs'
 
 const DAY = 24 * 60 * 60 * 1000
 
@@ -25,6 +25,7 @@ function world({ start = Date.parse('2026-09-01T12:00:00Z') } = {}) {
   const audit = []
   const ended = []
   const named = []
+  const left = []
   const deleted = { accounts: [], projects: [] }
   const feed = []
   const serverAdmins = []
@@ -38,6 +39,7 @@ function world({ start = Date.parse('2026-09-01T12:00:00Z') } = {}) {
     endSessions: async (userId) => ended.push(userId),
     endNamedAccess: async (userId, orgId) => { named.push(['ended', userId, orgId]) },
     membershipStarting: async (userId, orgId) => { named.push(['starting', userId, orgId]) },
+    leftTeam: async (userId, orgId) => { left.push([userId, orgId]) },
     seal: (owner, text) => ({ sealed: Buffer.from(String(text)).toString('base64'), owner: `${owner.ownerType}:${owner.ownerId}` }),
     open: (_owner, cipher) => Buffer.from(cipher.sealed, 'base64').toString(),
     async createAccount({ first, last, email, classroom }) {
@@ -71,7 +73,7 @@ function world({ start = Date.parse('2026-09-01T12:00:00Z') } = {}) {
   }
   const service = createRosterService({ stores, io })
   const access = createProjectAccess({ projects: stores.projects, projectAccess: stores.projectAccess, users: stores.users, isTeamAdmin: async (userId) => Boolean(await stores.permissions.findOne({ userId, claimId: 'admin-claim' })) })
-  return { stores, io, service, access, audit, ended, named, deleted, feed, serverAdmins, tick: (ms) => { clock += ms }, at: () => clock }
+  return { stores, io, service, access, audit, ended, named, left, deleted, feed, serverAdmins, tick: (ms) => { clock += ms }, at: () => clock }
 }
 
 const admin = { kind: 'person', userId: 'district-admin' }
@@ -198,6 +200,239 @@ test('a leaver loses access at once, comes back with their work; a tombstone blo
   const after = await w.stores.connections.findOne({ _id: connectionId })
   assert.equal(after.lastError, 'roster_partial')
   assert.equal(String(after.lastFullSyncAt), String(before), 'a partial read is not a full sync')
+})
+
+// ENROLLMENTS without the named rows; two: Jordan's second Biology class too, with Maya, Noah and the aide in it.
+const enrolled = ({ without = [], two = false } = {}) => sampleZip({ overrides: {
+  ...(two && { 'classes.csv': CLASSES + 'k-bio-4,active,2026-08-01T00:00:00Z,Biology 1,09,c-bio,BIO1-4,scheduled,Room 12,s2,"y27,fall",science,,4\r\n' }),
+  'enrollments.csv': (ENROLLMENTS + (two ? 'f1,active,,k-bio-4,s2,t1,teacher,true,,\r\nf2,active,,k-bio-4,s2,a1,aide,false,,\r\nf3,active,,k-bio-4,s2,u1,student,false,,\r\nf4,active,,k-bio-4,s2,u2,student,false,,\r\n' : ''))
+    .split('\r\n').filter((line) => !without.includes(line.split(',')[0])).join('\r\n'),
+} })
+const membershipOf = async (w, userId, orgId) => (await w.stores.users.findOne({ _id: userId })).teams.find((m) => m.orgId === orgId)
+
+test('out of their last class in the team, a person leaves the team and what they hold in its projects; in another class, neither', async () => {
+  const w = world()
+  await seedSchoolAdmin(w)
+  const { connectionId } = await w.service.importCsv(admin, { bytes: enrolled({ two: true }), scope: 'district' })
+  const { orgId } = await classRow(w, 'k-bio-3')
+  assert.equal((await classRow(w, 'k-bio-4')).orgId, orgId)
+  const maya = (await identity(w, 'u1')).userId
+  const min = (await identity(w, 'a1')).userId
+  await w.service.importCsv(admin, { bytes: enrolled({ two: true, without: ['e2', 'e3'] }), connectionId })
+  assert.deepEqual((await classRow(w, 'k-bio-3')).studentIds.includes('u1'), false)
+  assert.deepEqual(w.left, [])
+  for (const id of [maya, min]) assert.equal((await membershipOf(w, id, orgId)).disabled, undefined)
+  await w.service.importCsv(admin, { bytes: enrolled({ two: true, without: ['e2', 'e3', 'f2', 'f3'] }), connectionId })
+  assert.deepEqual(w.left.sort(), [[maya, orgId], [min, orgId]].sort())
+  for (const id of [maya, min]) assert.equal((await membershipOf(w, id, orgId)).disabled, true)
+})
+
+test('someone in the team by invitation stays in it, with what they hold, when their class ends', async () => {
+  const w = world()
+  await seedSchoolAdmin(w)
+  const { connectionId } = await w.service.importCsv(admin, { bytes: enrolled(), scope: 'district' })
+  const { orgId } = await classRow(w, 'k-bio-3')
+  const min = (await identity(w, 'a1')).userId
+  await w.stores.users.updateOne({ _id: min }, { $set: { teams: [{ ...(await membershipOf(w, min, orgId)), via: 'invite' }] } })
+  await w.service.importCsv(admin, { bytes: enrolled({ without: ['e2'] }), connectionId })
+  assert.deepEqual((await classRow(w, 'k-bio-3')).coTeacherIds, [])
+  assert.equal((await membershipOf(w, min, orgId)).disabled, undefined)
+  assert.deepEqual(w.left, [])
+})
+
+test('a class the same team has through another school connection keeps them in the team', async () => {
+  const w = world()
+  await seedSchoolAdmin(w)
+  const { connectionId } = await w.service.importCsv(admin, { bytes: enrolled(), scope: 'district' })
+  const { orgId } = await classRow(w, 'k-bio-3')
+  const maya = (await identity(w, 'u1')).userId
+  await w.stores.identities.insertOne({ _id: 'other-row', connectionId: 'other', source: 'csv', externalId: 'm-9', role: 'student', userId: maya })
+  await w.stores.classes.insertOne({ _id: 'other-class', connectionId: 'other', externalId: 'art', orgId, projectId: 'art-project', studentIds: ['m-9'], coTeacherIds: [], archivedAt: null })
+  await w.service.importCsv(admin, { bytes: enrolled({ without: ['e3'] }), connectionId })
+  assert.deepEqual(w.left, [])
+  assert.equal((await membershipOf(w, maya, orgId)).disabled, undefined)
+  // the same external id at another connection is another person
+  await w.stores.classes.updateOne({ _id: 'other-class' }, { $set: { studentIds: ['u2'] } })
+  await w.service.importCsv(admin, { bytes: enrolled({ without: ['e3', 'e4'] }), connectionId })
+  await w.service.confirmRemoval(admin, connectionId, (await w.stores.connections.findOne({ _id: connectionId })).stopped.key)
+  assert.deepEqual(w.left.sort(), [[maya, orgId], [(await identity(w, 'u2')).userId, orgId]].sort())
+})
+
+// Biology 1 in period 3 and in period 4, the same teacher's: who (a student, a co-teacher) sits in which, beside a student who is in both.
+const BIO4 = 'k-bio-4,active,2026-08-01T00:00:00Z,Biology 1,09,c-bio,BIO1-4,scheduled,Room 12,s2,"y27,fall",science,,4\r\n'
+const seated = (bio) => sampleZip({ overrides: {
+  'classes.csv': CLASSES + BIO4,
+  'enrollments.csv': ENROLLMENTS.split('\r\n').filter((line) => !['e2', 'e3'].includes(line.split(',')[0])).join('\r\n')
+    + `f1,active,,k-bio-4,s2,t1,teacher,true,,\r\nf4,active,,k-bio-4,s2,u2,student,false,,\r\n${bio ? `g1,active,,${bio},s2,a1,aide,false,,\r\ng2,active,,${bio},s2,u1,student,false,,\r\n` : ''}`,
+} })
+// what each person holds: their membership of the class's team, and their role in each class
+async function holds(w) {
+  const out = {}
+  const byProject = new Map((await w.stores.classes.find({}).toArray()).map((row) => [row.projectId, row]))
+  for (const externalId of ['a1', 'u1', 'u2']) {
+    const row = await identity(w, externalId)
+    const grants = row?.userId ? await w.stores.projectAccess.find({ userId: row.userId }).toArray() : []
+    const user = row?.userId && await w.stores.users.findOne({ _id: row.userId })
+    out[externalId] = { teams: (user?.teams || []).filter((m) => !m.disabled).length, grants: grants.map((g) => `${byProject.get(g.projectId)?.externalId}:${g.role}`).sort() }
+  }
+  for (const row of byProject.values()) out[row.externalId] = [[...row.studentIds].sort(), [...row.coTeacherIds].sort(), Boolean(row.archivedAt), row.seating !== undefined]
+  return out
+}
+
+for (const [from, to] of [['k-bio-3', 'k-bio-4'], ['k-bio-4', 'k-bio-3']]) {
+  test(`a student and a co-teacher moved from ${from} to ${to} by one sync never leave the team`, async () => {
+    const w = world()
+    await seedSchoolAdmin(w)
+    const { connectionId } = await w.service.importCsv(admin, { bytes: seated(from), scope: 'district' })
+    const { orgId } = await classRow(w, from)
+    const ids = [(await identity(w, 'u1')).userId, (await identity(w, 'a1')).userId]
+    w.named.length = 0
+    await w.service.importCsv(admin, { bytes: seated(to), connectionId })
+    assert.deepEqual([w.left, w.named], [[], []])
+    for (const id of ids) assert.equal((await membershipOf(w, id, orgId)).disabled, undefined)
+    assert.equal(await w.stores.classes.countDocuments({ seating: { $exists: true } }), 0)
+    assert.deepEqual([(await holds(w)).u1.grants, (await holds(w)).a1.grants], [[`${to}:viewer`], [`${to}:editor`]])
+  })
+}
+
+// every write a run makes, and each step of leaving, stopped once: the next run ends where one that never stopped does
+const WRITES = ['insertOne', 'updateOne', 'updateMany', 'deleteOne', 'deleteMany']
+function stopAt(w, nth) {
+  let seen = 0
+  const undo = []
+  const wrap = (owner, name) => {
+    const real = owner[name]
+    if (typeof real !== 'function') return
+    owner[name] = async (...args) => { seen += 1; if (seen === nth) throw new Error('stopped'); return real.apply(owner, args) }
+    undo.push(() => { owner[name] = real })
+  }
+  for (const name of ['users', 'projects', 'projectAccess', 'classes', 'slates']) for (const write of WRITES) wrap(w.stores[name], write)
+  for (const step of ['leftTeam', 'endNamedAccess', 'keepPublished']) wrap(w.io, step)
+  return () => { undo.forEach((back) => back()); return seen }
+}
+for (const [name, before, after] of [
+  ['people move between classes', 'k-bio-3', 'k-bio-4'],
+  ['people move back', 'k-bio-4', 'k-bio-3'],
+  ['people are out of their last class', 'k-bio-3', null],
+]) {
+  test(`a sync that stops anywhere is finished by the next one: ${name}`, async () => {
+    const start = async () => {
+      const w = world()
+      await seedSchoolAdmin(w)
+      const { connectionId } = await w.service.importCsv(admin, { bytes: seated(before), scope: 'district' })
+      return { w, connectionId, sync: () => w.service.importCsv(admin, { bytes: seated(after), connectionId }) }
+    }
+    const whole = await start()
+    const count = stopAt(whole.w, 0)
+    await whole.sync()
+    const writes = count()
+    const want = await holds(whole.w)
+    assert.ok(writes > 5)
+    for (let nth = 1; nth <= writes; nth += 1) {
+      const { w, sync } = await start()
+      const { orgId } = await classRow(w, 'k-bio-3')
+      const go = stopAt(w, nth)
+      await assert.rejects(sync(), /stopped/, `write ${nth}`)
+      go()
+      // stopped on the way, nobody who stays in a class is out of the team
+      if (after) for (const id of ['u1', 'a1']) assert.equal((await membershipOf(w, (await identity(w, id)).userId, orgId)).disabled, undefined, `write ${nth}`)
+      await sync()
+      assert.deepEqual(await holds(w), want, `write ${nth}`)
+      if (!after) assert.deepEqual([...new Set(w.left.map(([id]) => id))].length, 2, `write ${nth}: what leaving does was done for both`)
+      const left = w.left.length
+      await sync()
+      assert.deepEqual([await holds(w), w.left.length], [want, left], 'and again changes nothing')
+    }
+  })
+}
+
+test('a first sync that stops anywhere, and a disconnect that does, are finished by the next', async () => {
+  const first = async (nth) => {
+    const w = world()
+    await seedSchoolAdmin(w)
+    const { connectionId } = await w.service.importCsv(admin, { bytes: seated(null), scope: 'district' })
+    // every class and who is in it, anew
+    for (const name of ['classes', 'projects', 'projectAccess']) await w.stores[name].deleteMany({})
+    const done = stopAt(w, nth)
+    const sync = () => w.service.importCsv(admin, { bytes: seated('k-bio-4'), connectionId })
+    if (nth) await assert.rejects(sync(), /stopped/, `write ${nth}`)
+    else await sync()
+    const writes = done()
+    if (nth) await sync()
+    return { w, writes, connectionId, held: await holds(w) }
+  }
+  const whole = await first(0)
+  for (let nth = 1; nth <= whole.writes; nth += 1) assert.deepEqual((await first(nth)).held, whole.held, `write ${nth}`)
+  const count = stopAt(whole.w, 0)
+  await whole.w.service.disconnect(admin, whole.connectionId)
+  const writes = count()
+  const want = await holds(whole.w)
+  assert.deepEqual([want.u1.teams, want.u1.grants, want['k-bio-4'][2]], [0, [], true])
+  for (let nth = 1; nth <= writes; nth += 1) {
+    const { w, connectionId } = await first(0)
+    const go = stopAt(w, nth)
+    await assert.rejects(w.service.disconnect(admin, connectionId), /stopped/)
+    go()
+    // the connection says so last: until it does, disconnecting is there to press again
+    if ((await w.stores.connections.findOne({ _id: connectionId })).status !== 'disconnected') await w.service.disconnect(admin, connectionId)
+    assert.deepEqual(await holds(w), want, `write ${nth}`)
+  }
+})
+
+test('a teacher back in their classes team: names from before end first; while they are in it, nothing ends', async () => {
+  const w = world()
+  await seedPerson(w, 'teacher', { profile: { firstName: 'Ada', lastName: 'Okafor' } })
+  const me = { kind: 'person', userId: 'teacher' }
+  const made = await w.service.createClass(me, { name: 'Room 4', namesText: 'Maya Rivera', ages: '13+' })
+  const { orgId } = await w.stores.classes.findOne({ _id: made.classId })
+  const theirs = () => w.named.filter(([what, id]) => what === 'starting' && id === 'teacher')
+  w.named.length = 0
+  await w.service.createClass(me, { name: 'Room 5', namesText: 'Noah Khan', ages: '13+' })
+  assert.deepEqual(theirs(), [])
+  const { teams } = await w.stores.users.findOne({ _id: 'teacher' })
+  await w.stores.users.updateOne({ _id: 'teacher' }, { $set: { teams: teams.filter((m) => m.orgId !== orgId), orgId: null, isOrgOwner: false } })
+  await w.stores.permissions.deleteMany({ userId: 'teacher', orgId })
+  await w.service.createClass(me, { name: 'Room 6', namesText: 'Ann Bell', ages: '13+' })
+  assert.deepEqual(theirs(), [['starting', 'teacher', orgId]])
+})
+
+test('a student a teacher takes out, stopped anywhere, is out once it is asked again, or after the daily sweep', async () => {
+  const typed = async () => {
+    const w = world()
+    await seedPerson(w, 'teacher', { profile: { firstName: 'Ada', lastName: 'Okafor' } })
+    const me = { kind: 'person', userId: 'teacher' }
+    const made = await w.service.createClass(me, { name: 'Room 4', namesText: 'Maya Rivera\nNoah Khan', ages: '13+' })
+    for (const { studentId } of (await w.service.cards(me, made.classId)).cards) assert.ok((await w.stores.identities.findOne({ externalId: studentId })).userId)
+    const id = made.students[0].id || made.students[0].studentId
+    const state = async () => {
+      const row = await w.stores.classes.findOne({ _id: made.classId })
+      const gone = await w.stores.identities.findOne({ externalId: id })
+      const user = await w.stores.users.findOne({ _id: gone.userId })
+      return { list: row.studentIds.length, listed: row.studentIds.includes(id), removing: row.removing, archived: Boolean(gone.archivedAt), account: Boolean(user.classroom.archivedAt), team: (await membershipOf(w, gone.userId, row.orgId)).disabled === true, places: (await w.stores.projectAccess.find({ userId: gone.userId }).toArray()).length }
+    }
+    return { w, state, remove: () => w.service.removeStudent(me, made.classId, id) }
+  }
+  const whole = await typed()
+  const count = stopAt(whole.w, 0)
+  await whole.remove()
+  const writes = count()
+  const want = await whole.state()
+  assert.deepEqual(want, { list: 1, listed: false, removing: undefined, archived: true, account: true, team: true, places: 0 })
+  assert.ok(writes > 6)
+  for (const [how, finish] of [['asked again', (one) => one.remove()], ['the sweep', (one) => one.w.service.sweep()]]) {
+    for (let nth = 1; nth <= writes; nth += 1) {
+      const one = await typed()
+      const go = stopAt(one.w, nth)
+      await assert.rejects(one.remove(), /stopped/, `write ${nth}`)
+      go()
+      // the first write is the mark: before it nothing was begun
+      if (nth === 1 && how === 'the sweep') continue
+      await finish(one)
+      assert.deepEqual(await one.state(), want, `${how}, write ${nth}`)
+      assert.equal((await one.w.service.sweep()).failed, 0)
+    }
+  }
+  await assert.rejects(whole.remove(), { status: 404 })
 })
 
 test('a student account makes no classes or school connections, by file or by feed', async () => {
@@ -390,6 +625,51 @@ test('connections: only the people who oversee one see it; status shows counts a
   const exported = await w.service.exportAll(admin, connectionId)
   assert.equal(exported.classes.length, 2)
   assert.ok(exported.people.every((p) => !('email' in p)))
+})
+
+test('a class opened by its teacher\'s sign-in that stopped on the way has everyone in it after the next sync', async () => {
+  const start = async () => {
+    const w = world()
+    await seedSchoolAdmin(w)
+    await seedPerson(w, 'jordan-own', { emails: [{ address: 'jlee@mvsd.example', verified: true }] })
+    const { connectionId } = await w.service.importCsv(admin, { bytes: sampleZip(), scope: 'district' })
+    const { districtId } = await w.stores.connections.findOne({ _id: connectionId })
+    return { w, connectionId, link: () => w.service.linkAccount({ kind: 'person', userId: 'jordan-own' }, { source: 'csv', districtId, externalId: 't1', types: ['teacher'] }) }
+  }
+  const whole = await start()
+  const count = stopAt(whole.w, 0)
+  await whole.link()
+  const writes = count()
+  const want = await holds(whole.w)
+  assert.deepEqual([want.u1.grants, want['k-bio-3'][3]], [['k-bio-3:viewer'], false])
+  let opened = 0
+  for (let nth = 1; nth <= writes; nth += 1) {
+    const { w, connectionId, link } = await start()
+    const go = stopAt(w, nth)
+    await assert.rejects(link(), /stopped/)
+    go()
+    if (!(await classRow(w, 'k-bio-3')).projectId) continue // not opened yet: their next sign-in opens it
+    opened += 1
+    await w.service.importCsv(admin, { bytes: sampleZip(), connectionId })
+    const now = await holds(w)
+    for (const key of ['u1', 'u2', 'a1', 'k-bio-3']) assert.deepEqual(now[key], want[key], `write ${nth}: ${key}`)
+  }
+  assert.ok(opened > 2)
+})
+
+test('a student their teacher takes out of their only class is out of the team at once', async () => {
+  const w = world()
+  await seedPerson(w, 'teach', {})
+  const me = { kind: 'person', userId: 'teach' }
+  const made = await w.service.createClass(me, { name: 'Room 4', namesText: 'Maya Rivera\nNoah Khan', ages: 'under13', attest: true })
+  const row = await w.stores.classes.findOne({ _id: made.classId })
+  assert.equal('unseated' in row, false)
+  const [maya, noah] = await Promise.all(row.studentIds.map((id) => identity(w, id)))
+  for (const kid of [maya, noah]) assert.equal((await membershipOf(w, kid.userId, row.orgId)).disabled, undefined)
+  await w.service.removeStudent(me, made.classId, maya.externalId)
+  assert.deepEqual(w.left, [[maya.userId, row.orgId]])
+  assert.equal((await membershipOf(w, maya.userId, row.orgId)).disabled, true)
+  assert.equal((await membershipOf(w, noah.userId, row.orgId)).disabled, undefined)
 })
 
 test('Clever or ClassLink sign-in: a rostered teacher gets their waiting classes; an unknown student is refused', async () => {

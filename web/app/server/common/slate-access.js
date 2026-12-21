@@ -5,8 +5,8 @@ import { Meteor } from 'meteor/meteor'
 import AuthManager from '../../imports/api/common/AuthManager'
 import CONSTANTS from '../../imports/api/common/constants'
 import { GuestViews, SlateAccess, Slates } from '../../imports/api/common/models'
-import { resolveSlateRole, slateVisibility } from '../methods/slate-role.mjs'
-import { GRANT_FIELDS, PERSON_FIELDS } from '../sharing/named-access.mjs'
+import { deckAuthorRole, resolveSlateRole, slateVisibility } from '../methods/slate-role.mjs'
+import { FORMER_GRANT_FIELDS, GRANT_FIELDS, PERSON_FIELDS } from '../sharing/named-access.mjs'
 import { canEditNativeSlate } from '../methods/native-slate-save.mjs'
 import { slateInArchive, slateProjectRoleOf } from '../projects/access-meteor'
 import { isLinkUnlocked } from '../link-protection/meteor'
@@ -89,6 +89,18 @@ export async function canCommentSlate(userId, slate) {
 }
 
 export async function canEditSlate(userId, slate) {
+  return editRight(userId, slate)
+}
+
+/**
+ * Whether a deck its author published stays up on the slate's link: they may edit the slate, or could but for having left its
+ * team (methods/slate-role.mjs deckAuthorRole). Only a published deck asks; it is never a reason to let someone in.
+ */
+export async function deckAuthorMayKeep(userId, slate) {
+  return editRight(userId, slate, { roleOf: deckAuthorRole, grantFields: FORMER_GRANT_FIELDS })
+}
+
+async function editRight(userId, slate, rule = {}) {
   if (!slate) return false
   // last term's class is a read-only archive: its slates' owners included, nobody edits them
   const placed = await withProjectId(slate)
@@ -97,7 +109,7 @@ export async function canEditSlate(userId, slate) {
   const user = await viewer(userId)
   if (!user) return false
   return Boolean(await canEditNativeSlate({
-    access: SlateAccess.rawCollection(), guestViews: GuestViews.rawCollection(), isTeamAdmin, projectRoleOf: slateProjectRoleOf, isLinkUnlocked, inArchive: slateInArchive,
+    access: SlateAccess.rawCollection(), guestViews: GuestViews.rawCollection(), isTeamAdmin, projectRoleOf: slateProjectRoleOf, isLinkUnlocked, inArchive: slateInArchive, ...rule,
   }, user, placed))
 }
 

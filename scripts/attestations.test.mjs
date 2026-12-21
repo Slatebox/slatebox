@@ -463,7 +463,7 @@ test('a stored version that no longer matches its hash is never drawn or handed 
   stored.content = stored.content.replace('Web app', 'Other app')
   for (const file of ['slate.json', 'picture.png', 'report.pdf', 'evidence.zip']) {
     const url = new URL(attestation.downloads[file])
-    await assert.rejects(w.core.download(attestation.attestationId, file, { expires: url.searchParams.get('expires'), sig: url.searchParams.get('sig') }), { status: 409, code: 'content_mismatch' }, file)
+    await assert.rejects(w.core.download(attestation.attestationId, file, Object.fromEntries(url.searchParams)), { status: 409, code: 'content_mismatch' }, file)
   }
   await assert.rejects(w.core.bundleFor(person('ben'), attestation.attestationId), { status: 409, code: 'content_mismatch' })
   await assert.rejects(w.core.content(person('ben'), attestation.attestationId), { status: 409, code: 'content_mismatch' })
@@ -536,6 +536,13 @@ test('the check page and its JSON never know who reads them: a signed-in reader 
   assert.equal(page.statusCode, 200)
   assert.ok(!page.body.includes('Secret review words'))
   assert.equal((await call('/verify/:id.json', { id: 'nope' })).statusCode, 404)
+  // the download address works in a browser with no session, for as long as the person it was made for has the files
+  const at = new URL(attestation.downloads['slate.json'])
+  const download = () => call('/attestations/:id/:file', { id: attestation.attestationId, file: 'slate.json' }, { query: Object.fromEntries(at.searchParams) })
+  assert.equal(sha((await download()).body), attestation.contentHash)
+  delete w.access.plan.ana
+  assert.equal((await download()).statusCode, 404)
+  assert.match(readFileSync(new URL('../web/app/server/attestations/meteor.js', import.meta.url), 'utf8'), /loadUser: \(userId\) => [^\n]*isDisabled: 1/)
 })
 
 // ------------------------------------------------------------------ reading
@@ -583,7 +590,7 @@ test('downloads are signed for an hour; the bundle holds the PDF, the JSON, the 
   const { attestation } = await w.core.attest(person('ben'), { shareId: 'plan', note: 'Two.' })
   const url = new URL(attestation.downloads['slate.json'])
   const [, , id, file] = url.pathname.split('/')
-  const params = { expires: url.searchParams.get('expires'), sig: url.searchParams.get('sig') }
+  const params = Object.fromEntries(url.searchParams)
   const json = await w.core.download(id, file, params)
   assert.equal(sha(json.bytes), attestation.contentHash, 'shasum of the download is the record\'s hash')
   assert.match(json.fileName, /^payments-data-flow-signed-off-2026-11-30-slate\.json$/)
@@ -605,6 +612,46 @@ test('downloads are signed for an hour; the bundle holds the PDF, the JSON, the 
   await assert.rejects(w.core.bundleFor(principalFromVisitor(null), attestation.attestationId), { status: 404 })
 })
 
+test('a download address asks again whether the person it was made for may have the files', async () => {
+  const get = (w, attestation, more = {}) => {
+    const url = new URL(attestation.downloads['slate.json'])
+    return w.core.download(attestation.attestationId, 'slate.json', { ...Object.fromEntries(url.searchParams), ...more })
+  }
+  const w = makeWorld()
+  const { attestation } = await w.core.attest(person('ben'), { shareId: 'plan', note: 'One.' })
+  const ana = await w.core.get(person('ana'), { attestationId: attestation.attestationId })
+  const listed = (await w.core.list(person('ana'), { shareId: 'plan' })).attestations[0]
+  const byToken = await w.core.get({ kind: 'agent', userId: 'ana', tokenId: 'tok-read', tokenName: 'Bot' }, { attestationId: attestation.attestationId })
+  for (const one of [attestation, ana, listed, byToken]) assert.equal(sha((await get(w, one)).bytes), attestation.contentHash)
+  await assert.rejects(get(w, attestation, { for: 'ana' }), { status: 403 }, 'made for one person')
+  await assert.rejects(get(w, attestation, { for: undefined }), { status: 403 })
+  await assert.rejects(get(w, attestation, { for: ['ben'] }), { status: 403 })
+  delete w.access.plan.ben
+  await assert.rejects(get(w, attestation), { status: 404 })
+  for (const one of [ana, listed, byToken]) assert.ok(await get(w, one))
+  w.users.get('ana').isDisabled = true
+  for (const one of [ana, listed, byToken]) await assert.rejects(get(w, one), { status: 404 }, 'an account that is turned off')
+  // still able to open the slate, no longer able to have an older version's files
+  w.access.plan.ben = 'read'
+  w.users.get('ben').orgId = 'other'
+  assert.ok(await get(w, attestation), 'the slate as it is now')
+  w.slates.get('plan').nodes[0].options.text = 'Changed'
+  await assert.rejects(get(w, attestation), { status: 403, message: /older/ })
+})
+
+test('a public record\'s addresses are open to anyone while the slate is public', async () => {
+  const w = makeWorld()
+  const { attestation } = await w.core.attest(person('ben'), { shareId: 'pub', note: 'Public review.' })
+  const visitor = await w.core.get(principalFromVisitor(null), { attestationId: attestation.attestationId })
+  const open = (record) => w.core.download(attestation.attestationId, 'slate.json', Object.fromEntries(new URL(record.downloads['slate.json']).searchParams))
+  assert.equal(new URL(visitor.downloads['slate.json']).searchParams.has('for'), false)
+  assert.ok(await open(visitor))
+  delete w.access.pub.ben
+  assert.ok(await open(attestation), 'as open to them as to anyone')
+  w.slates.get('pub').options.isPublic = false
+  for (const record of [visitor, attestation]) await assert.rejects(open(record), { status: 404 })
+})
+
 test('a deleted slate\'s records stay checkable without the frozen JSON', async () => {
   const w = makeWorld()
   const { attestation } = await w.core.attest(person('ben'), { shareId: 'plan', note: 'One.' })
@@ -614,7 +661,7 @@ test('a deleted slate\'s records stay checkable without the frozen JSON', async 
   assert.equal(record.slateDeleted, true)
   assert.equal(record.chainOk, true, 'dropping the content leaves the chain unbroken')
   const url = new URL(attestation.downloads['slate.json'])
-  await assert.rejects(w.core.download(attestation.attestationId, 'slate.json', { expires: url.searchParams.get('expires'), sig: url.searchParams.get('sig') }), { status: 410 })
+  await assert.rejects(w.core.download(attestation.attestationId, 'slate.json', Object.fromEntries(url.searchParams)), { status: 410 })
 })
 
 test('records are kept at least 24 months: Cloud 730 days; a self-hosted server 730 or more, or for ever', async () => {

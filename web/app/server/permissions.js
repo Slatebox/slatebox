@@ -2,7 +2,7 @@
 import { Meteor } from 'meteor/meteor'
 import AuthManager from '../imports/api/common/AuthManager'
 import CONSTANTS from '../imports/api/common/constants'
-import { canReadSlate, findSlate } from './common/slate-access'
+import { canCommentSlate, canReadSlate, findSlate } from './common/slate-access'
 import { unsafeKeyPath, unsafeModifierPath } from './common/document-keys.mjs'
 import {
   GuestViews,
@@ -65,7 +65,7 @@ Meteor.users.allow({
 })
 
 // Browser writes to these collections are the ones the app makes, each to a row of the writer's
-// own: a comment by its author on a slate the author can read; a chat line or a note to oneself;
+// own: a comment by its author on a slate the author may comment on; a chat line or a note to oneself;
 // marking one's own message read. Audit rows, icon packs and mention messages are written by the
 // server only.
 const onlyFields = (fieldNames, allowed) => fieldNames.every(field => allowed.includes(field))
@@ -77,11 +77,13 @@ Comments.allow({
   insert() {
     return false
   },
-  update(userId, doc, fieldNames) {
-    return signedIn(userId) && doc.createdByUserId === userId && onlyFields(fieldNames, ['text', 'resolved', 'mentionedTeamMembers'])
+  // Their own comment: its text while they may comment on the slate, and gone while they may read it.
+  async update(userId, doc, fieldNames) {
+    return signedIn(userId) && doc.createdByUserId === userId && onlyFields(fieldNames, ['text', 'resolved', 'mentionedTeamMembers']) &&
+      canCommentSlate(userId, await findSlate({ slateId: doc.slateId }))
   },
-  remove(userId, doc) {
-    return signedIn(userId) && doc.createdByUserId === userId
+  async remove(userId, doc) {
+    return signedIn(userId) && doc.createdByUserId === userId && canReadSlate(userId, await findSlate({ slateId: doc.slateId }))
   },
 })
 

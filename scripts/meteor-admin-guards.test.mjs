@@ -314,10 +314,10 @@ test('users.search: an administrator finds people; anyone else gets nothing back
 
 // ---------------------------------------------------------------- messages.recreateMessagesForComment
 test('messages.recreateMessagesForComment: a mention tells the named people on the author\'s or the slate\'s team, never anyone else', async () => {
-  // a visitor from another team comments on team1's slate and names its owner, a team1 member, a teammate,
+  // someone named on team1's slate, and switched to another of their teams, comments on it and names its owner, a team1 member, a teammate,
   // someone from nowhere and themselves
   await db.users.insertMany([
-    { _id: 'visitor', orgId: 'team2', profile: { firstName: 'Val' }, emails: [{ address: 'val@example.com' }] },
+    { _id: 'visitor', orgId: 'team2', teams: [{ orgId: 'team2' }, { orgId: 'team1' }], profile: { firstName: 'Val' }, emails: [{ address: 'val@example.com' }] },
     { _id: 'mate', orgId: 'team2', profile: { firstName: 'Mat' } },
     { _id: 'owner1', orgId: 'team1', profile: { firstName: 'Olu' } },
     { _id: 'pal1', teams: [{ orgId: 'team1' }], profile: { firstName: 'Pal' } },
@@ -325,6 +325,7 @@ test('messages.recreateMessagesForComment: a mention tells the named people on t
     { _id: 'eve', orgId: 'team3', profile: { firstName: 'Eve' } },
   ])
   await db.slates.insertOne({ _id: 's-team1', shareId: 'sh-team1', userId: 'owner1', orgId: 'team1', options: { name: 'Plan' } })
+  await db.slateAccess.insertOne({ _id: 'visitor-comments', slateId: 's-team1', type: 'private', userId: 'visitor', slateAccessPermissionId: 'COMMENT' })
   const named = ['owner1', 'pal1', 'gone1', 'mate', 'eve', 'visitor']
   await db.comments.insertMany([
     { _id: 'c1', slateId: 's-team1', createdByUserId: 'visitor', text: 'hi', mentionedTeamMembers: named },

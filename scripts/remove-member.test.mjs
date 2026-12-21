@@ -15,6 +15,7 @@ import { keepsAccountWithout } from '../web/app/server/teams/memberships.mjs'
 const noop = async () => {}
 const gone = []
 const audited = []
+const handed = []
 // what removal reaches outside the team's own rows; each has tests of its own
 meteor.mock('server/methods/business', { membersChanged() {} })
 meteor.mock('server/profile/meteor', { removePersonalData: noop })
@@ -25,7 +26,7 @@ meteor.mock('server/methods/account-rows', { removeAccountRows: async (id) => { 
 meteor.mock('server/upload-removal', { releaseUploadsOfSlates: noop, removeUploadsOfAccount: noop })
 meteor.mock('server/agents/suggestions-removal', { removeSuggestionsOfSlates: noop })
 meteor.mock('server/projects/meteor', { projectsCore: { personLeftTeam: noop, personGone: noop } })
-meteor.mock('server/trash/meteor', { purgeTrashOf: noop })
+meteor.mock('server/trash/meteor', { purgeTrashOf: noop, handOverTrash: async (...args) => { handed.push(args) } })
 await import('../web/app/server/methods/team-member-slates.js')
 const { RemoveMemberDialog } = await import('../web/app/imports/ui/components/teams/MemberDialogs.jsx')
 
@@ -47,6 +48,7 @@ const KINDS = {
 
 beforeEach(async () => {
   gone.length = 0
+  handed.length = 0
   meteor.resetDb()
   await db.users.insertMany([
     person('owner', 'A', [team('A', { owner: true })], { isOrgOwner: true }),
@@ -75,6 +77,8 @@ test('the preview says what removal then does, for every kind of member: account
     assert.equal(gone.includes(id), said.account === 'deleted', `${id}: what the account held`)
   }
   assert.ok(await db.slates.findOne({ _id: 's3' }), 'a slate in their other team stays')
+  // whoever keeps their account leaves the team's slates in their trash to its owner
+  assert.deepEqual(handed, ['both', 'elsewhere'].map((id) => ['A', id, 'owner']))
 })
 
 test('the preview says kept or deleted and the count in this team, nothing else about other teams, and changes nothing', async () => {

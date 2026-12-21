@@ -40,6 +40,7 @@ import { removalHooks } from '../removal-hooks.mjs'
 import { projectsCore } from '../projects/meteor'
 import { canReadSlate } from '../common/slate-access'
 import { purgeTrashOf } from '../trash/meteor'
+import { keepPublishedDecks } from './published-deck-meteor'
 import { deleteSlatesForGood } from '../deleted-slates/meteor'
 import { MAX_TEAMS, TEAM_LIMIT_MESSAGE, activeMemberships, joinUpdate, leaveUpdate, ownerSelector, withMembers } from '../teams/memberships.mjs'
 import { multiTeam } from '../teams/store'
@@ -271,6 +272,7 @@ async function deleteTeamOnly(user) {
   }
   await audit.record({ action: 'team.deleted', orgId, target: { type: 'team', id: orgId, name: team?.name } })
   const ids = going.map((slate) => slate._id)
+  await keepPublishedDecks(user._id)
   await SlateAccess.removeAsync({ slateId: { $in: ids } })
   await Comments.removeAsync({ slateId: { $in: ids } })
   await Messages.removeAsync({ slateId: { $in: ids } })

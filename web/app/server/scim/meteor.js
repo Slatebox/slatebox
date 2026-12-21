@@ -30,6 +30,8 @@ import { audit, auditContext, withAuditContext } from '../audit/recorder.mjs'
 import { asMemberOf, memberSelector, membershipDisabledUpdate, ownerSelector } from '../teams/memberships.mjs'
 import { projectsCore } from '../projects/meteor'
 import { namedAccess, ENDED } from '../sharing/named-access-meteor'
+import { handOverTrash } from '../trash/meteor'
+import { keepPublishedDecks } from '../methods/published-deck-meteor'
 
 const db = () => MongoInternals.defaultRemoteCollectionDriver().mongo.db
 // Single sign-on connections (server/sso): read here for the team's verified domains, never written.
@@ -145,6 +147,7 @@ const store = {
       await Permissions.removeAsync({ orgId, userId, claimId: ADMIN })
     }
   },
+  keepPublished: keepPublishedDecks,
   endNamedAccess: (orgId, userId) => namedAccess.membershipEnded(userId, orgId, ENDED.directory),
   membershipStarting: (orgId, userId) => namedAccess.membershipStarting(userId, orgId),
   deprovision: {
@@ -173,7 +176,12 @@ const store = {
       await projectsCore.personLeftTeam(userId, orgId, { handOverTo: owner && owner._id !== userId ? owner._id : null })
     },
     removeRoles: (orgId, userId) => Permissions.removeAsync({ orgId, userId }),
-    moveSlates: (orgId, from, to) => Slates.updateAsync({ orgId, userId: from }, { $set: { userId: to, formerOwnerId: from } }, { multi: true }),
+    // the ones in the trash too
+    async moveSlates(orgId, from, to) {
+      const moved = await Slates.updateAsync({ orgId, userId: from }, { $set: { userId: to, formerOwnerId: from } }, { multi: true })
+      await handOverTrash(orgId, from, to)
+      return moved
+    },
     membersChanged: async (orgId) => membersChanged(orgId),
   },
 }

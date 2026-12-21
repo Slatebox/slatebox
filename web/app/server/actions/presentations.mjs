@@ -3,6 +3,7 @@
 // first, read the deck (its style and each step's layout and caption) and switch its style in one call.
 // Switching composes the same art direction in the new style: the steps stay the same notes in the same
 // order, and no model is asked or counted.
+import { publishedByEditor } from '../methods/published-deck.mjs'
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { loadSlate } from './slate-access.mjs'
@@ -178,8 +179,8 @@ async function deckOf(deps, shareId, principal) {
   return row
 }
 
-// The deck a reader plays: their own latest, else the slate's published presentation when it was made
-// by someone who may edit the slate (the deck the web's Present link plays to everyone who opens it).
+// The deck a reader plays: their own latest, else the slate's published presentation, published by someone
+// who could edit the slate (methods/published-deck.mjs) (the deck the web's Present link plays to everyone who opens it).
 // withSteps (an export): only decks with at least one step count, the newest first, the way the
 // browser's Download presentation PDF picks.
 export async function playedDeckOf(deps, shareId, principal, slate, { withSteps = false } = {}) {
@@ -189,7 +190,9 @@ export async function playedDeckOf(deps, shareId, principal, slate, { withSteps 
   const published = await deps.publishedPresentation?.(shareId, ...(withSteps ? [{ withSteps }] : []))
   if (published && Array.isArray(published.viewpoints) && plays(published)) {
     const author = published.userId
-    if (author && slate?.userId === author) return published
+    if (publishedByEditor(published) || (author && slate?.userId === author)) return published
+    // the player's own rule where the server gives it (common/slate-access.js deckAuthorMayKeep)
+    if (author && deps.deckAuthorMayKeep) return await deps.deckAuthorMayKeep(author, slate) ? published : deckOf(deps, shareId, principal)
     const access = author && deps.resolveSlateForUser ? await deps.resolveSlateForUser(shareId, author) : null
     if (access?.canEdit) return published
   }

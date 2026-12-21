@@ -53,7 +53,7 @@ export const attestations = createAttestations({
     return access ? { slate: access.slateBase, canRead: Boolean(access.accessLevel), canEdit: access.canEdit } : null
   },
   authorizeTokenForSlate: apiTokenService.authorizeTokenForSlate,
-  loadUser: (userId) => Meteor.users.findOneAsync(userId, { fields: { _id: 1, orgId: 1, isAnonymous: 1, profile: 1 } }),
+  loadUser: (userId) => Meteor.users.findOneAsync(userId, { fields: { _id: 1, orgId: 1, isAnonymous: 1, isDisabled: 1, profile: 1 } }),
   loadUsers: (ids) => Meteor.users.find({ _id: { $in: ids } }, { fields: { _id: 1, isAnonymous: 1, 'profile.firstName': 1, 'profile.lastName': 1 } }).fetchAsync(),
   slateChangers: slateChangersFrom(SlateEvents.rawCollection()),
   lastAttested: lastAttestedFrom(AuditEvents.rawCollection(), { cloud: isCloudEdition(Meteor.settings) }),

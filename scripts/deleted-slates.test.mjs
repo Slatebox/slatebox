@@ -222,7 +222,7 @@ meteor.mock('server/methods/account-rows', { removeAccountRows: noop })
 meteor.mock('server/upload-removal', { releaseUploadsOfSlates: noop, removeUploadsOfAccount: noop })
 meteor.mock('server/agents/suggestions-removal', { removeSuggestionsOfSlates: noop })
 meteor.mock('server/projects/meteor', { projectsCore: { personLeftTeam: noop, personGone: noop } })
-meteor.mock('server/trash/meteor', { purgeTrashOf: noop })
+meteor.mock('server/trash/meteor', { purgeTrashOf: noop, handOverTrash: noop })
 await import('../web/app/server/methods/team-member-slates.js')
 const { deletedSlates } = await import('../web/app/server/deleted-slates/meteor.js')
 

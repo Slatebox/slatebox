@@ -12,6 +12,19 @@
 
 const clone = (value) => (value === undefined ? undefined : structuredClone(value))
 
+// An excluding projection ({ slate: 0 }): the document without those paths. Any other is an including one.
+const excludes = (projection) => Object.entries(projection).some(([key, value]) => key !== '_id' && !value)
+function excluded(doc, projection) {
+  for (const [path, value] of Object.entries(projection)) {
+    if (value) continue
+    const keys = path.split('.')
+    const last = keys.pop()
+    const parent = keys.reduce((part, key) => part?.[key], doc)
+    if (parent && typeof parent === 'object') delete parent[last]
+  }
+  return doc
+}
+
 // An including projection, as MongoDB does it: a dotted path keeps only that part, inside arrays of documents too.
 function included(doc, projection) {
   const pick = (value, path) => {
@@ -94,6 +107,10 @@ function matchValue(actual, expected) {
         case '$nin': return !arg.some((item) => matchValue(actual, item))
         case '$exists': return (actual !== undefined) === Boolean(arg)
         case '$elemMatch': return Array.isArray(actual) && actual.some((item) => (item && typeof item === 'object' && !isOperator(arg) ? matches(item, arg) : matchValue(item, arg)))
+        case '$type':
+          if (arg === 'array') return Array.isArray(actual)
+          if (arg === 'string') return values.some((v) => typeof v === 'string')
+          throw new Error(`mongo-memory: $type ${arg} is not supported`)
         case '$size': return Array.isArray(actual) && actual.length === arg
         case '$all': return Array.isArray(actual) && arg.every((item) => actual.some((x) => equal(x, item)))
         case '$not': return !matchValue(actual, arg)
@@ -237,20 +254,34 @@ export function createMemoryCollection(name = 'c') {
       return Object.keys(fields).join('_')
     },
     find(query = {}, { sort, limit, projection } = {}) {
+      let skip = 0
       return {
+        sort(by) {
+          sort = by
+          return this
+        },
+        skip(n) {
+          skip = n
+          return this
+        },
         limit(n) {
           limit = n
           return this
         },
         async toArray() {
           let rows = found(query, sort)
+          if (skip) rows = rows.slice(skip)
           if (limit) rows = rows.slice(0, limit)
           return rows.map((doc) => {
             const copy = clone(doc)
-            return projection ? included(copy, projection) : copy
+            if (!projection) return copy
+            return excludes(projection) ? excluded(copy, projection) : included(copy, projection)
           })
         },
       }
+    },
+    async count(query = {}) {
+      return found(query).length
     },
     async findOne(query = {}, { sort } = {}) {
       return clone(found(query, sort)[0] ?? null)

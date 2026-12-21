@@ -83,9 +83,11 @@ export function sharedSaveConditions(board, userId) {
 // isLinkUnlocked(grant, user): whether this person entered a protected link's password
 // (server/link-protection); without it a password link lets nobody save through it.
 //
+// roleOf, grantFields: the slate rule and the row fields it reads (common/slate-access.js deckAuthorMayKeep has its own).
+//
 // inArchive(board) -> whether the slate sits in a read-only archive (last term's class: projects/project-access.mjs
 // slateInArchive): nobody edits it then, its owner included.
-export async function canEditNativeSlate({ access, guestViews, isTeamAdmin, projectRoleOf = null, isLinkUnlocked = null, inArchive = null, now = Date.now() }, user, board, guestCollaboratorId, routeKey, { projectKey = null } = {}) {
+export async function canEditNativeSlate({ access, guestViews, isTeamAdmin, projectRoleOf = null, isLinkUnlocked = null, inArchive = null, roleOf = resolveSlateRole, grantFields = GRANT_FIELDS, now = Date.now() }, user, board, guestCollaboratorId, routeKey, { projectKey = null } = {}) {
   if (inArchive && board.projectId && await inArchive(board)) return false
   if (user?._id && board.userId === user._id) return true
   const visibility = slateVisibility(board)
@@ -95,7 +97,7 @@ export async function canEditNativeSlate({ access, guestViews, isTeamAdmin, proj
   const admin = user?.isMasterUser === true ||
     Boolean(user?.orgId && user.orgId === board.orgId && await isTeamAdmin(user._id))
   const grants = await openGuardedRows(await access.find({ slateId: board._id, type: visibility }, {
-    projection: { ...GRANT_FIELDS, guard: 1 },
+    projection: { ...grantFields, guard: 1 },
   }).toArray(), { user, now, isUnlocked: isLinkUnlocked })
   const invitation = routeKey !== board.shareId && routeKey !== board.options?.url_name ? routeKey : undefined
   // Older clients omit their URL. Existing unsigned admissions can use the
@@ -105,7 +107,7 @@ export async function canEditNativeSlate({ access, guestViews, isTeamAdmin, proj
     return general.length === 1 && general[0].slateAccessPermissionId === 'EDIT'
   }
   const projectRole = projectRoleOf && board.projectId ? await projectRoleOf(board, user, { projectKey }) : null
-  return resolveSlateRole(board, user, admin, grants, invitation, projectRole) === 'EDIT'
+  return roleOf(board, user, admin, grants, invitation, projectRole) === 'EDIT'
 }
 
 // Who a browser save is from, for the event log.

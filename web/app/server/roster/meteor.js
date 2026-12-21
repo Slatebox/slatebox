@@ -26,6 +26,7 @@ import { actionEstimateMicros } from '../metering/prices.mjs'
 import { refusalDetails } from '../metering/refusal-pay.mjs'
 import { problem } from '../actions/errors.mjs'
 import { projectsCore } from '../projects/meteor'
+import { ownerSelector } from '../teams/memberships.mjs'
 import { generateSlateShareId } from '../methods/slates'
 import { slateSaveCore } from '../slate-save'
 import { copyDocument } from '../actions/slate-copy.mjs'
@@ -43,6 +44,7 @@ import { openState, sealState, bindingFor } from '../sso/oidc.mjs'
 import { createTicketStore, mongoTicketStorage } from '../sso/tickets.mjs'
 import { isInstanceAdmin } from '../permissions'
 import { createRosterService } from './service.mjs'
+import { keepPublishedDecks } from '../methods/published-deck-meteor'
 import { namedAccess, ENDED } from '../sharing/named-access-meteor'
 import { createStudentRemoval } from './student-removal.mjs'
 import { readOneRosterZip } from './oneroster-csv.mjs'
@@ -177,6 +179,13 @@ export const rosters = createRosterService({
     membersChanged: (orgId) => { membersChanged(orgId) },
     endNamedAccess: (userId, orgId) => namedAccess.membershipEnded(userId, orgId, ENDED.roster),
     membershipStarting: (userId, orgId) => namedAccess.membershipStarting(userId, orgId),
+    keepPublished: keepPublishedDecks,
+    // as leaving does (teams/store.js): the team's drives they own go to its owner, their grants on its drives end
+    async leftTeam(userId, orgId) {
+      const owner = await Meteor.users.rawCollection().findOne(ownerSelector(orgId), { projection: { _id: 1 } })
+      const { kept } = await projectsCore.personLeftTeam(userId, orgId, { handOverTo: owner && owner._id !== userId ? owner._id : null, keepDrives: true })
+      if (kept) console.info(`[roster] a team with no owner: ${kept} projects of someone who left it stay as they are`) // eslint-disable-line no-console
+    },
     endSessions: (userId) => Meteor.users.updateAsync({ _id: userId }, { $set: { 'services.resume.loginTokens': [] } }),
     createAccount,
     adminClaim: CONSTANTS.claims.admin._id,

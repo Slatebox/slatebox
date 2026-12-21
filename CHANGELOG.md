@@ -27,6 +27,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
 ### Fixed
 
 - **A roster that arrives incomplete removes nobody.**
+- **A team's work stays with the team when someone leaves.** Their team slates in the trash go to the team's owner, and a
+  presentation they published stays up until someone who can edit the slate takes it down (Present, then the version
+  menu).
 
 ## [2.70.0] - 2026-12-21
 

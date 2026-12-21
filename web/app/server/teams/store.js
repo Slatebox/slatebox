@@ -12,6 +12,8 @@ import { createTeamsCore } from './teams-core.mjs'
 import { multiTeamOn, ownerSelector } from './memberships.mjs'
 import { projectsCore } from '../projects/meteor'
 import { namedAccess, ENDED } from '../sharing/named-access-meteor'
+import { handOverTrash } from '../trash/meteor'
+import { keepPublishedDecks } from '../methods/published-deck-meteor'
 
 const db = () => MongoInternals.defaultRemoteCollectionDriver().mongo.db
 
@@ -26,7 +28,7 @@ export const teamInvitations = () => db().collection('teamInvitations')
 export const teamOwner = (orgId, projection = { _id: 1 }) => Meteor.users.rawCollection().findOne(ownerSelector(orgId), { projection })
 
 /**
- * The slates a person who leaves owns in the team go to its owner (formerOwnerId kept), as SCIM does,
+ * The slates a person who leaves owns in the team go to its owner (formerOwnerId kept), those in the trash too, as SCIM does,
  * and so do the team's drives they own (a drive's owner keeps its slates open whatever their team);
  * their grants on the team's drives end (projects core personLeftTeam).
  */
@@ -36,6 +38,7 @@ async function handOverSlates(orgId, fromUserId) {
   const moved = owner && owner._id !== fromUserId
     ? await Slates.updateAsync({ orgId, userId: fromUserId }, { $set: { userId: owner._id, formerOwnerId: fromUserId } }, { multi: true })
     : 0
+  if (owner) await handOverTrash(orgId, fromUserId, owner._id)
   await projectsCore.personLeftTeam(fromUserId, orgId, { handOverTo: owner && owner._id !== fromUserId ? owner._id : null })
   return moved
 }
@@ -60,6 +63,7 @@ const coreNow = () => core || (core = createTeamsCore({
     audit: (entry) => audit.record(entry),
     membersChanged: async (orgId) => membersChanged(orgId),
     handOverSlates,
+    keepPublished: keepPublishedDecks,
     membershipStarting: namedAccess.membershipStarting,
     newId: () => Random.id(),
     now: () => Date.now(),

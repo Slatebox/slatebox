@@ -391,6 +391,16 @@ test('someone who leaves one team and keeps their account keeps none of its driv
   assert.equal((await w.projects.findOne({ _id: 'other' })).ownerId, 'ben', 'his drive in another team stays')
   assert.ok(w.hookCalls.accessLost.some((e) => e.userId === 'ben' && e.projectId === anas.projectId))
   assert.ok(w.hookCalls.accessLost.some((e) => e.userId === 'ben' && e.projectId === bens.projectId))
+  // without anyone to hand it to, and asked to keep it (a school roster's change): nothing is deleted, their grants end
+  const k = projectWorld()
+  const mine = await k.core.create(k.person('ben'), { name: 'Ben\'s' })
+  await k.slate('b1', 'ben', mine.projectId)
+  const shared = await k.core.create(k.person('ana'), { name: 'Ana\'s' })
+  await k.core.share(k.person('ana'), shared.projectId, { userId: 'ben', role: 'editor' })
+  assert.deepEqual(await k.core.personLeftTeam('ben', 't1', { keepDrives: true }), { drives: 1, handedOver: 0, kept: 1 })
+  assert.equal((await k.projects.findOne({ _id: mine.projectId })).ownerId, 'ben')
+  assert.deepEqual([k.deleted, Boolean(await k.slates.findOne({ _id: 'b1' }))], [[], true])
+  assert.equal(await k.access.roleFor({ _id: 'ben', orgId: 't9' }, shared.projectId), null)
   // without anyone to hand it to (a removal): the drive rule, as when an account goes
   const v = projectWorld()
   const drive = await v.core.create(v.person('ben'), { name: 'Ben\'s' })

@@ -51,6 +51,7 @@ function test(have, want) {
         case '$gte': return list.some((h) => h != null && h >= arg)
         case '$lte': return list.some((h) => h != null && h <= arg)
         case '$elemMatch': return Array.isArray(have) && have.some((item) => matches(item, arg))
+        case '$size': return Array.isArray(have) && have.length === arg
         default: throw new Error(`memory store: no ${op}`)
       }
     })

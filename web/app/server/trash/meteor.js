@@ -9,6 +9,7 @@ import {
   AgentTasks,
   Comments,
   Messages,
+  Organizations,
   Projects,
   SlateAccess,
   SlatePresentations,
@@ -24,6 +25,7 @@ import { audit } from '../audit/recorder.mjs'
 import { createTrash, purgeSelectors } from './core.mjs'
 import { deletedSlates } from '../deleted-slates/meteor'
 import { singleton } from '../singleton'
+import { activeMemberships, isMemberOf } from '../teams/memberships.mjs'
 
 // One row per deleted slate, with the slate as it was ({ slate }): read by nothing that lists or
 // opens slates. The upload sweep reads it, so a picture on a slate in the trash is kept.
@@ -57,6 +59,16 @@ export const trash = createTrash({
     const rows = await Projects.find({ rootId: { $in: drives.map((drive) => drive._id) } }, { fields: { _id: 1 } }).fetchAsync()
     return [...new Set([...drives.map((drive) => drive._id), ...rows.map((row) => row._id)])]
   },
+  async inTeam(userId, orgId) {
+    const user = await Meteor.users.findOneAsync({ _id: userId }, { fields: { orgId: 1, isOrgOwner: 1, teams: 1, isDisabled: 1 } })
+    // an account its company turned off is in no team, though it keeps its place for being turned on again
+    return Boolean(user) && user.isDisabled !== true && isMemberOf(user, orgId)
+  },
+  teamExists: async (orgId) => Boolean(await Organizations.findOneAsync({ _id: orgId }, { fields: { _id: 1 } })),
+  async teamsOwnedBy(userId) {
+    const user = await Meteor.users.findOneAsync({ _id: userId }, { fields: { orgId: 1, isOrgOwner: 1, teams: 1 } })
+    return user ? activeMemberships(user).filter((m) => m.owner).map((m) => m.orgId) : []
+  },
   // An agent's or recipe's task on the slate stops: there is no slate to work on.
   onTrashed: (row) => AgentTasks.removeAsync({ slateId: row._id }),
   // a slate deleted for good keeps its ids from a new slate (server/deleted-slates)
@@ -80,13 +92,16 @@ export const trash = createTrash({
   },
 })
 
-/** An account or a team is deleted: every slate of theirs in the trash goes for good, now. */
+/** An account is deleted: every slate of theirs in the trash goes for good, now. */
 export async function purgeTrashOf(userId) {
   if (typeof userId !== 'string' || !userId) return 0
   const rows = await trash.ofOwner(userId)
   for (const row of rows) await trash.purgeRow(row)
   return rows.length
 }
+
+/** Someone leaves a team: its slates in their trash go to whoever takes over their slates there (core.mjs handOver). */
+export const handOverTrash = (orgId, fromUserId, toUserId) => trash.handOver(orgId, fromUserId, toUserId)
 
 // Empty the trash (trash.purgeAll) from the Trash page: a few calls a minute per person and per
 // connection (a token's calls are counted by the action registry's limiter).

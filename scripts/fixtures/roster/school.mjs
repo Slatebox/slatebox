@@ -50,7 +50,7 @@ export async function feedWorld({ first = rosterOf(), start = Date.parse('2026-0
     adminClaim: 'admin-claim',
     codeKey: 'test-code-key',
     origin: () => 'https://app.example.test',
-    endSessions: async () => {},
+    endSessions: async () => {}, endNamedAccess: async () => {}, membershipStarting: async () => {},
     seal: (owner, text) => ({ sealed: String(text) }),
     open: (_owner, cipher) => cipher.sealed,
     async createAccount({ first: firstName, last, email, classroom }) {

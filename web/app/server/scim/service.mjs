@@ -214,6 +214,7 @@ export function createScimService({ store, gate = () => true, onEvent = () => {}
     const chosen = team.scim?.recipientId ? await store.userById(team._id, team.scim.recipientId) : null
     const recipient = chosen && !chosen.isDisabled && chosen._id !== user._id ? chosen : owner
     const plan = deprovisionPlan(user, { orgId: team._id, recipientId: recipient?._id })
+    await store.keepPublished?.(user._id)
     const result = await runDeprovision(plan, store.deprovision)
     if (user.scimRole) await store.updateUser(user._id, { $unset: { scimRole: '' } })
     event({ action: 'scim.userDeactivated', orgId: team._id, userId: user._id, slatesMoved: result.moved, ...(recipient && { recipientId: recipient._id }) })

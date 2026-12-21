@@ -24,7 +24,7 @@ import { createPrivateSlateOperation } from '../create-slate-api.mjs'
 import { createSlateInviteOperation } from '../slate-invite-api.mjs'
 import { PERSON_FIELDS } from '../sharing/named-access.mjs'
 import { deleteOwnedSlate, embedViewerOrigin, generateSlateShareId, slateOpenStores } from '../methods/slates'
-import { canCommentSlate } from '../common/slate-access'
+import { canCommentSlate, deckAuthorMayKeep } from '../common/slate-access'
 import { resolvePresentationSlate } from '../methods/creative-slates'
 import { slateSaveCore } from '../slate-save'
 import CONSTANTS from '../../imports/api/common/constants'
@@ -204,6 +204,7 @@ export const deps = {
       const slate = await Slates.findOneAsync({ shareId }, { fields: { _id: 1, userId: 1, orgId: 1, shareId: 1, options: 1, projectId: 1 } })
       return slate ? publishedDeckOf(slate, { withSteps }) : null
     },
+    deckAuthorMayKeep,
     // presentations.get and presentations.setStyle: the caller's latest deck of a slate.
     latestPresentation: (shareId, userId, { withSteps = false } = {}) => SlatePresentations.findOneAsync(
       { slateShareId: shareId, userId, viewpoints: { $type: 'array' }, ...(withSteps && { 'viewpoints.0': { $exists: true } }) },

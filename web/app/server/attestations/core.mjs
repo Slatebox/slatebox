@@ -216,30 +216,32 @@ export function createAttestations(deps) {
   }
 
   // Download addresses: signed for an hour, so a browser (and a link in an email) can fetch the
-  // files without a session. sig = HMAC(key, id|file|expires).
-  function sign(id, file, expires) {
-    return createHmac('sha256', deps.signingKey()).update(`${id}|${file}|${expires}`).digest('base64url')
+  // files without a session. sig = HMAC(key, id|file|expires|for). for: the account that asked,
+  // whose access is asked again at the download; empty on a public record, which anyone may open.
+  function sign(id, file, expires, by) {
+    return createHmac('sha256', deps.signingKey()).update(`${id}|${file}|${expires}|${by}`).digest('base64url')
   }
-  function downloads(id) {
+  function downloads(id, by) {
     const expires = now() + DOWNLOAD_TTL_MS
     const out = {}
-    for (const file of Object.keys(FILES)) out[file] = new URL(`/attestations/${id}/${file}?expires=${expires}&sig=${sign(id, file, expires)}`, deps.origin()).href
+    for (const file of Object.keys(FILES)) out[file] = new URL(`/attestations/${id}/${file}?expires=${expires}${by ? `&for=${encodeURIComponent(by)}` : ''}&sig=${sign(id, file, expires, by)}`, deps.origin()).href
     return { ...out, expiresAt: new Date(expires).toISOString() }
   }
-  function checkSignature(id, file, expires, sig) {
+  function checkSignature(id, file, expires, sig, by = '') {
     if (!ID_PATTERN.test(id) || !Object.hasOwn(FILES, file)) return false
     const at = Number(expires)
     if (!Number.isInteger(at) || at < now() || at > now() + DOWNLOAD_TTL_MS + 60_000) return false
-    const want = Buffer.from(sign(id, file, at))
+    const want = Buffer.from(sign(id, file, at, by))
     const got = Buffer.from(String(sig || ''))
     return want.length === got.length && timingSafeEqual(want, got)
   }
 
   /**
    * What a record shows. full: for someone who can open the slate (the note, the sources, the
-   * name). files: the signed download addresses, for someone who may have this version's files.
+   * name). files: the signed download addresses, for someone who may have this version's files;
+   * by: that person's account ('' on a public record).
    */
-  function view(row, { full = false, chain = null, files = false } = {}) {
+  function view(row, { full = false, chain = null, files = false, by = '' } = {}) {
     const base = {
       attestationId: row._id,
       contentHash: row.contentHash,
@@ -268,7 +270,7 @@ export function createAttestations(deps) {
       changedBy: (row.changedBy || []).map((p) => ({ name: p.name, ...(p.agent && { agent: true }) })),
       ...(row.imported && { imported: row.imported }),
       contentBytes: row.contentBytes,
-      ...(files && !row.slateDeleted && { downloads: downloads(row._id) }),
+      ...(files && !row.slateDeleted && { downloads: downloads(row._id, by) }),
     }
   }
 
@@ -293,6 +295,9 @@ export function createAttestations(deps) {
     if (await mayHaveAllFiles(principal, access)) return true
     return row.contentHash === canonicalSlate(access.slate).hash
   }
+
+  // A slate that is public now and was public when it was signed off: anyone reads all of its record.
+  const isPublicRecord = async (row) => row.publicAtSignOff === true && (await deps.findSlate(row.shareId))?.options?.isPublic === true
 
   function checkContent(row) {
     if (row.slateDeleted || !row.content) throw problem(410, 'gone', WORDS.deleted)
@@ -383,7 +388,7 @@ export function createAttestations(deps) {
         ...(slate.orgId && { orgId: slate.orgId }),
         details: { attestationId: row._id, hash: row.contentHash, revision: row.revision, selfReview: row.selfReview, seq: row.seq, chain: row.chain },
       })
-      return { ok: true, attestation: view(row, { full: true, files: true }) }
+      return { ok: true, attestation: view(row, { full: true, files: true, by: principal.userId }) }
     }
     throw problem(409, 'slate_changed', 'Someone else signed off this slate at the same moment. Try again.')
   }
@@ -402,7 +407,7 @@ export function createAttestations(deps) {
       current: { revision: slate.revision ?? 0, contentHash: current.hash, reviewed: Boolean(latest && latest.contentHash === current.hash) },
       chain: { ok: chain.ok, checked: chain.checked, problem: chain.problem },
       keptDays: deps.retention(),
-      attestations: rows.slice(-limit).reverse().map((row) => view(row, { full: true, files: allFiles || row.contentHash === current.hash })),
+      attestations: rows.slice(-limit).reverse().map((row) => view(row, { full: true, files: allFiles || row.contentHash === current.hash, by: principal.userId })),
     }
   }
 
@@ -415,22 +420,21 @@ export function createAttestations(deps) {
     const chain = await chainFor(row)
     let full = false
     let files = false
+    let by = ''
     if (!row.slateDeleted) {
       if (principal?.userId || principal?.kind === 'agent') {
         try {
           const access = await readable(principal, row.shareId)
           full = true
           files = await mayHaveFiles(principal, access, row)
+          by = principal.userId
         } catch {
           full = false
         }
       }
-      if (!full && row.publicAtSignOff === true) {
-        const stored = await deps.findSlate(row.shareId)
-        if (stored?.options?.isPublic === true) full = files = true
-      }
+      if (!full && await isPublicRecord(row)) full = files = true
     }
-    return { ...view(row, { full, chain, files }), access: full ? 'full' : 'public' }
+    return { ...view(row, { full, chain, files, by }), access: full ? 'full' : 'public' }
   }
 
   async function fileBytes(row, file) {
@@ -474,10 +478,15 @@ export function createAttestations(deps) {
   }
 
   /** A download a signed address asks for. → { bytes, type, fileName } or throws. */
-  async function download(id, file, { expires, sig }) {
-    if (!checkSignature(id, file, expires, sig)) throw problem(403, 'forbidden', 'This download address has expired. Open the version again for a new one.')
+  async function download(id, file, { expires, sig, for: by = '' }) {
+    if (typeof by !== 'string' || !checkSignature(id, file, expires, sig, by)) throw problem(403, 'forbidden', 'This download address has expired. Open the version again for a new one.')
     const row = await deps.store.byId(id)
     if (!row) throw problem(404, 'not_found', WORDS.notFound)
+    if (!row.slateDeleted && !await isPublicRecord(row)) {
+      const user = by ? await deps.loadUser(by) : null
+      if (!user || user.isDisabled === true) throw problem(404, 'not_found', WORDS.noAccess)
+      await rowWithFiles({ kind: 'person', userId: by }, id)
+    }
     return { bytes: await fileBytes(row, file), type: FILES[file].type, fileName: fileName(row, file) }
   }
 

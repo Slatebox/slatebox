@@ -13,6 +13,7 @@ import { audienceLabel, audienceOf, sentRow } from '../../imports/api/common/pri
 import { withMembers } from '../teams/memberships.mjs'
 import { mentionRecipients } from './mention-recipients.mjs'
 import { isInstanceAdmin } from '../permissions'
+import { canCommentSlate, findSlate } from '../common/slate-access'
 
 const method = {}
 // How many recipients are written to the database at once; how many sends the sent list shows.
@@ -20,14 +21,14 @@ const SEND_BATCH = 500
 const SENT_LIST_MAX = 50
 
 // After its author posts or edits a comment, the mention messages are made again from the stored comment:
-// the recipients are the people it names on the author's team or the slate's (mention-recipients.mjs), the
+// while they may comment on the slate, the recipients are the people it names on the author's team or the slate's (mention-recipients.mjs), the
 // text is its text.
 method[CONSTANTS.methods.messages.recreateMessagesForComment] = async function recreateMessagesForComment(opts) {
   check(opts, Match.ObjectIncluding({ commentId: String, text: Match.Maybe(String) }))
   const author = this.userId && await Meteor.users.findOneAsync(this.userId, { fields: { orgId: 1, profile: 1, emails: 1 } })
   if (!author) return null
   const comment = await Comments.findOneAsync({ _id: opts.commentId, createdByUserId: author._id })
-  if (!comment) return null
+  if (!comment || !await canCommentSlate(author._id, await findSlate({ slateId: comment.slateId }))) return null
   await Messages.removeAsync({ commentId: comment._id })
   const slate = await Slates.findOneAsync({ _id: comment.slateId }, { fields: { 'options.name': 1, orgId: 1, userId: 1 } })
   const recipients = await mentionRecipients({

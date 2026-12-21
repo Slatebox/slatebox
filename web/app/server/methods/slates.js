@@ -294,18 +294,16 @@ method[CONSTANTS.methods.slates.generateShareId] = async () => {
   return null
 }
 
+// Who keeps versions of a slate, and reads their own of it: its owner, and a manager or the owner of its project.
+const keepsVersions = async (slate, user) => Boolean(slate && user && (slate.userId === user._id ||
+  (slate.projectId && projectCan(await slateProjectRoleOf(slate, user), 'snapshotSlates'))))
+
 method[CONSTANTS.methods.slates.createSnapshot] = async (opts) => {
   check(opts, Match.ObjectIncluding({ slateId: String, snapshot: String }))
   if (Meteor?.userId()) {
     const slate = await Slates.findOneAsync(opts.slateId)
-    // Optional-chain: findOneAsync resolves undefined for a slate not yet persisted
-    // (new/unsaved), and reading .userId of undefined threw a 500. A missing slate
-    // correctly fails this check and skips the snapshot.
-    // The owner, and a manager or the owner of the slate's project.
-    if (slate?.userId !== Meteor?.userId() &&
-        !(slate?.projectId && projectCan(await slateProjectRoleOf(slate, await Meteor.userAsync()), 'snapshotSlates'))) {
-      return false
-    }
+    // a slate not saved yet (undefined) keeps none
+    if (!await keepsVersions(slate, await Meteor.userAsync())) return false
     const last = await SlateSnapshots.findOneAsync(
       { slateId: opts.slateId },
       { sort: { created: -1 } }
@@ -335,7 +333,7 @@ method[CONSTANTS.methods.slates.createSnapshot] = async (opts) => {
 method[CONSTANTS.methods.slates.getSnapshots] = async (opts) => {
   check(opts, Match.ObjectIncluding({ slateId: String }))
   const user = await Meteor.userAsync()
-  if (user) {
+  if (user && await keepsVersions(await Slates.findOneAsync(opts.slateId, { fields: { userId: 1, orgId: 1, projectId: 1 } }), user)) {
     const q = { slateId: opts.slateId, userId: user._id }
     const cnt = await rawMongoSearch(SlateSnapshots, q, 'count')
     const all = await rawMongoSearch(

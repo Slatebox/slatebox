@@ -1224,7 +1224,7 @@ async function rosterWorld() {
 for (const [name, remove] of [
   ["deleted on the Classes page", (w) => w.service.deleteStudent({ kind: "person", userId: "admin" }, "conn", "s1")],
   ["deleted by the 30-day sweep", async (w) => {
-    await w.stores.identities.updateOne({ _id: "row" }, { $set: { archivedAt: new Date(w.clock.t - 31 * 24 * 60 * 60 * 1000) } });
+    await w.stores.identities.updateOne({ _id: "row" }, { $set: { archivedAt: new Date(w.clock.t - 31 * 24 * 60 * 60 * 1000), gone: { at: new Date(w.clock.t - 31 * 24 * 60 * 60 * 1000), by: "person" } } });
     assert.equal((await w.service.sweep()).deletedAccounts, 1);
   }],
 ])

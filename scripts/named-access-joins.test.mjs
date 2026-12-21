@@ -22,7 +22,6 @@ const EXEMPT = {
   'scim/meteor.js › attachUser $set orgId': 'does the write; scim/service.mjs calls it',
   // a team made a moment ago: nobody was ever named in it
   'methods/organizations.js › createTeamFor joinUpdate': 'a new team',
-  'roster/service.mjs › teacherTeam joinUpdate': 'a new team',
   'team-export/import-core.mjs › confirmMove $set orgId': 'the moved team, live from now',
   // an account made a moment ago: nobody named it yet
   'common/accounts.js › createTrustedUser createUserAsync': 'a new account',

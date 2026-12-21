@@ -48,7 +48,7 @@ async function world(t, first) {
   const server = () => createRosterService({ stores: { ...stores, users: new Proxy(stores.users, { get: (users, key) => (key === 'updateOne' ? async (...args) => { w.fail('users'); return users.updateOne(...args) } : typeof users[key] === 'function' ? users[key].bind(users) : users[key]) }) },
     io: {
       newId, now: () => Date.now(), audit: async (entry) => { w.audit.push(entry) }, log: (line) => w.logged.push(line), codeKey: 'k', adminClaim: 'admin-claim', origin: () => 'https://app.example.test',
-      isServerAdmin: async (userId) => userId === admin.userId, endSessions: async () => {}, sendsMail: () => true,
+      isServerAdmin: async (userId) => userId === admin.userId, endSessions: async () => {}, endNamedAccess: async () => {}, membershipStarting: async () => {}, sendsMail: () => true,
       async createAccount({ first: name, last, email, classroom }) {
         const _id = newId()
         await stores.users.insertOne({ _id, profile: { firstName: name, lastName: last }, ...(email && { emails: [{ address: email, verified: false }] }), createdByRoster: true, ...(classroom && { classroom }) })

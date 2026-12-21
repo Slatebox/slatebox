@@ -213,7 +213,7 @@ export function mountAttestationRoutes(app, deps) {
     const heavy = req.params.file !== 'slate.json'
     if (!allowed(addressOf(req), heavy ? 10 : 1, 120)) return res.status(429).type('text/plain').send('Too many requests. Try again in a minute.')
     try {
-      const file = await attestations.download(req.params.id, req.params.file, { expires: req.query.expires, sig: req.query.sig })
+      const file = await attestations.download(req.params.id, req.params.file, { expires: req.query.expires, sig: req.query.sig, for: req.query.for })
       res.setHeader('Content-Type', file.type)
       res.setHeader('Content-Disposition', `attachment; filename="${file.fileName}"`)
       res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox")

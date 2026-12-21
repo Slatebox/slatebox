@@ -168,6 +168,8 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
   const [viewpointSettingsAnchorEl, setViewpointSettingsAnchorEl] =
     useState(null)
   const [slatePresentations, setSlatePresentations] = useState([])
+  // The deck the public link plays when someone else published it, for whoever may take it down.
+  const [publishedByOther, setPublishedByOther] = useState(null)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [refinementAnchorEl, setRefinementAnchorEl] = useState(null)
   // The style sheet: one-click styles and the chat that refines the deck.
@@ -257,6 +259,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
       )
       const sps = getPrezis.presentations
       setSlatePresentations(sps)
+      setPublishedByOther(getPrezis.publishedByOther ?? null)
 
       setSlateHasChangedSincePresentationWasCreated(
         refineGlow(analyzedChange.current, getPrezis.slateHasChangedSincePresentationWasCreated)
@@ -2060,6 +2063,16 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
               </ListItemButton>
             ))}
           </List>
+          {publishedByOther && (
+            <Box sx={{ borderTop: 1, borderColor: 'divider', pt: 1.5 }}>
+              <Typography variant="body2">
+                {`The public link plays ${publishedByOther.author ? `a presentation by ${publishedByOther.author}` : 'a teammate’s presentation'}.`}
+              </Typography>
+              <Button size="small" color="error" sx={{ mt: 0.5, ml: -0.5 }} onClick={() => handleUnpublish(publishedByOther)}>
+                Take it down
+              </Button>
+            </Box>
+          )}
         </Box>
       </Popover>
 

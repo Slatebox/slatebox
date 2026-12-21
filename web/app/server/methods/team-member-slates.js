@@ -17,10 +17,11 @@ import { releaseUploadsOfSlates, removeUploadsOfAccount } from '../upload-remova
 import { removeSuggestionsOfSlates } from '../agents/suggestions-removal'
 import { projectsCore } from '../projects/meteor'
 import { namedAccess, ENDED } from '../sharing/named-access-meteor'
-import { purgeTrashOf } from '../trash/meteor'
+import { handOverTrash, purgeTrashOf } from '../trash/meteor'
+import { keepPublishedDecks } from './published-deck-meteor'
 import { deleteSlatesForGood } from '../deleted-slates/meteor'
 import { SlateApiTokens } from '../../imports/api/common/models'
-import { keepsAccountWithout, leaveUpdate } from '../teams/memberships.mjs'
+import { keepsAccountWithout, leaveUpdate, ownerSelector } from '../teams/memberships.mjs'
 
 // A team member with canRemoveUsers removes another member: the slates that member owns in the
 // team, then the account, in one call. Never the owner, never yourself, and an admin only by an
@@ -94,6 +95,7 @@ Meteor.methods({
     for (const slate of owned) {
       await audit.record({ action: 'slate.deleted', orgId, target: { type: 'slate', id: slate.shareId || slate._id, name: slate.options?.name || 'Untitled slate' }, slateId: slate.shareId || slate._id, details: { reason: 'member removed' } })
     }
+    if (keepsAccount) await keepPublishedDecks(memberId)
     // the member's own integrations and sign-ins (revoked at each vendor first), never a teammate's
     if (!keepsAccount) await removeIntegrationsOfAccount(memberId)
     await SlateAccess.removeAsync({ slateId: { $in: ids } })
@@ -111,6 +113,9 @@ Meteor.methods({
       // the team's drives they own go by the drive rule, their grants on its drives end (a drive's
       // owner keeps its teammates' slates open whatever their team)
       await projectsCore.personLeftTeam(memberId, orgId)
+      // the team's slates they had put in the trash wait out their days in its owner's
+      const owner = await Meteor.users.rawCollection().findOne(ownerSelector(orgId), { projection: { _id: 1 } })
+      if (owner) await handOverTrash(orgId, memberId, owner._id)
       const leave = leaveUpdate(removed, orgId)
       await Meteor.users.rawCollection().updateOne({ _id: memberId }, leave.modifier)
       await namedAccess.membershipEnded(memberId, orgId, ENDED.removed)

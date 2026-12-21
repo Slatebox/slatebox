@@ -45,7 +45,7 @@ async function district(first, { mail = true } = {}) {
   const core = createProjectsCore({ stores, access, newId: () => `p${(ids += 1)}`, hooks: { deleted: [], holds: [], accessLost: [(row) => lost.push(row)] } })
   const io = {
     newId: () => `id${(ids += 1)}`, now: () => Date.parse('2026-09-01T12:00:00Z'), audit: async (entry) => { audit.push(entry) }, log: (line) => logged.push(line), codeKey: 'test-code-key', adminClaim: 'admin-claim',
-    origin: () => 'https://app.example.test', isServerAdmin: async (userId) => userId === admin.userId, endSessions: async () => {}, sendsMail: () => mail,
+    origin: () => 'https://app.example.test', isServerAdmin: async (userId) => userId === admin.userId, endSessions: async () => {}, endNamedAccess: async () => {}, membershipStarting: async () => {}, sendsMail: () => mail,
     async createAccount({ first, last, email, classroom }) {
       const _id = `acct${(ids += 1)}`
       await stores.users.insertOne({ _id, profile: { firstName: first, lastName: last }, emails: email ? [{ address: email, verified: false }] : [], createdByRoster: true, ...(classroom && { classroom }) })

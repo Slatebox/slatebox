@@ -3,6 +3,9 @@
 //   slates   the slates collection          trash   slateTrash (one row per deleted slate)
 //   projectRoleOf(board, user, { token }) -> the person's role in the slate's project, or null
 //   projectExists(projectId) -> whether the project (or folder) is still there
+//   inTeam(userId, orgId) -> whether this person is in that team now
+//   teamExists(orgId) -> whether the team is still there
+//   teamsOwnedBy(userId) -> the teams this person owns
 //   ownedProjectIds(userId) -> the projects and folders of every drive this person owns
 //   withTransaction(fn(session))
 //   onTrashed(row), onRestored(row), onPurge(row): what goes with each step (server/trash/meteor.js)
@@ -16,7 +19,9 @@
 // restore never makes a second slate with the same share id.
 // Deleting for good claims the row first (purgingAt, a lease of PURGE_LEASE_MS), so two servers
 // never delete the same slate twice and a restore never brings back a slate half deleted.
-// Who may: the rule of Delete (slates.delete): the slate's owner, or the owner of its project.
+// Who may: the rule of Delete (slates.delete): the slate's owner, or the owner of its project. The owner of a
+// team's slate is asked for as someone in that team while the team is there; one who leaves it hands these slates over
+// (handOver), and one whose owner is out of the team is its owner's to manage: restored, it is theirs.
 const problem = (status, code, message) => Object.assign(new Error(message), { status, code })
 
 export const TRASH_DAYS = 30
@@ -70,6 +75,9 @@ export function createTrash({
   projectRoleOf = null,
   projectExists = async () => true,
   ownedProjectIds = async () => [],
+  inTeam = async () => true,
+  teamExists = async () => true,
+  teamsOwnedBy = async () => [],
   onTrashed = async () => {},
   onRestored = async () => {},
   onPurge = async () => {},
@@ -103,10 +111,15 @@ export function createTrash({
     return row
   }
 
-  // The rule of Delete: the slate's owner, or the owner of the project it was in.
+  // A team's slate whose owner is out of the team, which is still there.
+  const ownerLeft = async (row) => Boolean(row.orgId && row.userId) && !await inTeam(row.userId, row.orgId) && await teamExists(row.orgId)
+
+  // The rule of Delete: the slate's owner (a team's slate: while they are in that team, or it is gone), the team's owner for
+  // one whose owner left it, or the owner of the project it was in.
   async function mayManage(principal, row) {
     if (!principal?.userId || !row) return false
-    if (row.userId === principal.userId) return true
+    if (row.userId === principal.userId && !await ownerLeft(row)) return true
+    if (row.orgId && row.userId !== principal.userId && (await teamsOwnedBy(principal.userId)).includes(row.orgId) && await ownerLeft(row)) return true
     if (!row.projectId || !projectRoleOf) return false
     const role = await projectRoleOf({ _id: row._id, userId: row.userId, orgId: row.orgId, projectId: row.projectId }, { _id: principal.userId }, { token: principal.kind === 'agent' })
     return role === 'owner'
@@ -121,11 +134,24 @@ export function createTrash({
     return row
   }
 
-  // The rows this person's trash holds: their own, and those of the projects they own (each is
+  // Whose slates in the team's trash its owner manages: everyone's who is out of the team.
+  async function leaversOf(orgId, ownerId) {
+    const ids = new Set((await trash.find({ orgId, userId: { $ne: ownerId } }, { projection: { _id: 1, userId: 1 } }).toArray()).map((row) => row.userId).filter(Boolean))
+    const out = []
+    for (const id of ids) if (!await inTeam(id, orgId)) out.push(id)
+    return out
+  }
+
+  // The rows this person's trash holds: their own, those of the projects they own, and leavers' in the teams they own (each is
   // still checked by mayManage, the rule of the single Delete for good). Rows being deleted are not.
   async function scopeOf(principal) {
     const projects = await ownedProjectIds(principal.userId)
-    return { $or: [{ userId: principal.userId }, ...(projects.length ? [{ projectId: { $in: projects } }] : [])], purgingAt: { $exists: false } }
+    const left = []
+    for (const orgId of await teamsOwnedBy(principal.userId)) {
+      const ids = await leaversOf(orgId, principal.userId)
+      if (ids.length) left.push({ orgId, userId: { $in: ids } })
+    }
+    return { $or: [{ userId: principal.userId }, ...left, ...(projects.length ? [{ projectId: { $in: projects } }] : [])], purgingAt: { $exists: false } }
   }
 
   /** How many slates in the trash this person may delete for good: what Empty the trash deletes. */
@@ -136,7 +162,7 @@ export function createTrash({
     return total
   }
 
-  /** The slates in the trash this person may restore: their own, and those of the projects they own. */
+  /** The slates in the trash this person may restore: their own, those of the projects they own, and leavers' in the teams they own. */
   async function list(principal, { limit = 100 } = {}) {
     if (!principal?.userId) return { slates: [], total: 0 }
     const scope = await scopeOf(principal)
@@ -144,15 +170,21 @@ export function createTrash({
       scope,
       { projection: { slate: 0 }, sort: { trashedAt: -1 }, limit: Math.min(Math.max(limit, 1), 200) }
     ).toArray()
+    const teams = await teamsOwnedBy(principal.userId)
     const out = []
-    for (const row of rows) if (await mayManage(principal, row)) out.push({ ...trashEntry(row), yours: row.userId === principal.userId })
+    for (const row of rows) {
+      if (await mayManage(principal, row)) out.push({ ...trashEntry(row), yours: row.userId === principal.userId || (teams.includes(row.orgId) && await ownerLeft(row)) })
+    }
     return { slates: out, keptDays: days, total: rows.length < Math.min(Math.max(limit, 1), 200) ? out.length : await count(principal, scope) }
   }
 
-  /** Puts the slate back where it was: in its project when that is still there, else among its owner's slates. */
+  /**
+   * Puts the slate back where it was: in its project when that is still there, else among its owner's slates.
+   * One whose owner is out of its team goes to the person who restores it (formerOwnerId kept).
+   */
   async function restore(principal, shareId) {
     const row = await rowFor(principal, shareId)
-    const back = { ...row.slate }
+    const back = { ...row.slate, ...(row.userId !== principal.userId && await ownerLeft(row) && { userId: principal.userId, formerOwnerId: row.userId }) }
     let projectId = back.projectId || null
     if (projectId && !await projectExists(projectId)) {
       delete back.projectId
@@ -177,6 +209,16 @@ export function createTrash({
     })
     await onRestored(row, principal)
     return { shareId: row.shareId, restored: true, projectId }
+  }
+
+  /**
+   * Someone leaves a team: its slates in their trash go to the person who takes over their slates there, with
+   * the days each has left, as their other slates in the team do (formerOwnerId kept). Answers how many.
+   */
+  async function handOver(orgId, fromUserId, toUserId) {
+    if (![orgId, fromUserId, toUserId].every((id) => typeof id === 'string' && id) || fromUserId === toUserId) return 0
+    const moved = await trash.updateMany({ userId: fromUserId, orgId }, { $set: { userId: toUserId, 'slate.userId': toUserId, 'slate.formerOwnerId': fromUserId } })
+    return moved?.modifiedCount || 0
   }
 
   /**
@@ -271,5 +313,5 @@ export function createTrash({
     return rows.length
   }
 
-  return { put, list, count, restore, purge, purgeAll, purgeRow, sweep, due, ofOwner, mayManage, lookup, holds }
+  return { put, list, count, handOver, restore, purge, purgeAll, purgeRow, sweep, due, ofOwner, mayManage, lookup, holds }
 }

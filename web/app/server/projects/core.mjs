@@ -1093,7 +1093,8 @@ export function createProjectsCore({
   // owner, who stays) each goes to that person, as their slates in it do; without, by the drive
   // rule (their slates deleted, everyone else's given back). Their own grants on the team's drives
   // go too, and the hooks hear it (recipes stop). Their other teams' drives stay as they are.
-  async function personLeftTeam(userId, orgId, { handOverTo = null } = {}) {
+  // keepDrives: with nobody to take them over, the drives stay as they are and nothing in them is deleted (kept: how many).
+  async function personLeftTeam(userId, orgId, { handOverTo = null, keepDrives = false } = {}) {
     if (typeof userId !== 'string' || !userId || typeof orgId !== 'string' || !orgId) return { drives: 0, handedOver: 0 }
     const owned = await projects.find({ ownerId: userId, parentId: null, orgId }).toArray()
     let handedOver = 0
@@ -1105,7 +1106,7 @@ export function createProjectsCore({
         await record({ action: 'project.access_changed', target: target(drive), orgId, actor: { kind: 'system' }, details: { mode: 'its owner left the team', role: 'now the team owner\'s' } })
         await fire(hooks.accessLost, { projectId: drive._id, userId, orgId })
         handedOver += 1
-      } else {
+      } else if (!keepDrives) {
         await deleteDrive(drive)
         await record({ action: 'project.deleted', target: target(drive), orgId, actor: { kind: 'system' }, details: { reason: 'owner left the team' } })
       }
@@ -1117,7 +1118,7 @@ export function createProjectsCore({
       await projectAccess.deleteMany({ _id: grant._id })
       await fire(hooks.accessLost, { projectId: grant.projectId, userId, orgId })
     }
-    return { drives: owned.length, handedOver }
+    return { drives: owned.length, handedOver, ...(keepDrives && { kept: owned.length - handedOver }) }
   }
 
   // A drive goes to another person and their team (server/roster: a class whose teacher changed). Its folders and its

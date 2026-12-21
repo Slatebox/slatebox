@@ -35,21 +35,20 @@ export function courseSlateCap(board, user, role) {
 }
 
 /**
- * Whether the slate names this person as an editor, or did until they left its team: what they put out for the slate then
- * may stay up (methods/published-deck.mjs). It gives them nothing now; resolveSlateRole says what they may do. rows are read
- * with FORMER_GRANT_FIELDS. A name taken away on purpose (the role NONE, not ended) is no.
+ * The role a published deck's author has for keeping its link up (methods/published-deck.mjs), and for nothing else: it never
+ * gives access. It is resolveSlateRole with the author's name on the slate counting as it did while they were in its team: an
+ * ended name by the role it had. One the owner took away (NONE, not ended) is none. rows are read with FORMER_GRANT_FIELDS.
  */
-export function namedAsEditor(board, rows, userId) {
-  if (!board?._id || typeof userId !== 'string' || !userId || !Array.isArray(rows) || board.options?.learn?.compiled === true) return false
-  const type = slateVisibility(board)
-  return rows.some(row => row.userId === userId && row.slateId === board._id && row.type === type &&
-    (row.endedAt ? row.endedRole : row.slateAccessPermissionId) === 'EDIT')
+export function deckAuthorRole(board, user, isAdmin, rows, invitation, projectRole = null) {
+  const were = rows.map(row => (row.endedAt ? { ...row, endedAt: null, slateAccessPermissionId: row.endedRole } : row))
+  const role = maxSlateRole(ownSlateRole(board, user, isAdmin, were, invitation, (_board, all) => all), projectRoleToSlateRole(projectRole))
+  return courseSlateCap(board, user, role)
 }
 
-function ownSlateRole(board, user, isAdmin, rows, invitation) {
+function ownSlateRole(board, user, isAdmin, rows, invitation, counting = standingGrants) {
   if (user?._id && user._id === board.userId) return 'EDIT'
   const type = slateVisibility(board)
-  const grants = standingGrants(board, rows.filter(row => row.slateId === board._id && row.type === type), user)
+  const grants = counting(board, rows.filter(row => row.slateId === board._id && row.type === type), user)
   const named = user?._id && grants.find(row => row.userId === user._id)
   const exact = invitation === undefined ? null : grants.find(row => row.accessKey === invitation)
   if (invitation !== undefined && (!exact || (exact.userId && exact.userId !== user?._id && !isAdmin))) return null

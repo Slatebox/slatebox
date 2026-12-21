@@ -52,7 +52,7 @@ try {
   const core = createProjectsCore({ stores, access, newId, withTransaction: (fn) => mongo.client.withSession((session) => session.withTransaction(() => fn(session))) })
   const service = createRosterService({ stores, io: {
     newId, now: () => Date.now(), audit: async () => {}, log, codeKey: 'k', adminClaim: 'admin-claim', origin: () => 'https://app.example.test',
-    isServerAdmin: async (userId) => userId === admin.userId, endSessions: async () => {}, sendsMail: () => true,
+    isServerAdmin: async (userId) => userId === admin.userId, endSessions: async () => {}, endNamedAccess: async () => {}, membershipStarting: async () => {}, sendsMail: () => true,
     async createAccount({ first, last, email, classroom }) {
       const _id = newId()
       await stores.users.insertOne({ _id, profile: { firstName: first, lastName: last }, ...(email && { emails: [{ address: email, verified: false }] }), createdByRoster: true, ...(classroom && { classroom }) })

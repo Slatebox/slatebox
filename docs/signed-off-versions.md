@@ -77,7 +77,8 @@ days.
   the chain), review-history.json (every sign-off of the slate up to this one) and a README that says
   how to check the hash.
 
-Download links are signed and work for an hour. Open Versions again for new ones.
+Download links are signed and work for an hour, while the person they were made for can still have the files. On a
+slate that is public and was public when it was signed off, anyone can use them. Open Versions again for new ones.
 
 The files are drawn from the frozen JSON. If that JSON no longer matches the record's hash, no file
 is made: the download answers that the stored version no longer matches its hash.

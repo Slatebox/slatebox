@@ -1,7 +1,9 @@
 /* eslint-disable no-underscore-dangle */
 import { Meteor } from 'meteor/meteor'
 import { check, Match } from 'meteor/check'
-import { canEditSlate } from '../common/slate-access'
+import { canEditSlate, deckAuthorMayKeep, findSlate } from '../common/slate-access'
+import { slateInArchive, slateProjectRoleOf } from '../projects/access-meteor'
+import { playingDeck } from './published-deck.mjs'
 import { svgToPng, searchGoogleImages } from './images'
 import { generateImagesFor } from './stabilityai'
 import { fetchPublicImage } from '../common/safe-fetch.mjs'
@@ -173,8 +175,8 @@ Meteor.startup(async () => {
   }
 })
 
-// The published presentation of a slate, which /present/<shareId> plays to anyone: the newest
-// published deck made by someone who may edit that slate. Also what an oEmbed of the /present
+// The published presentation of a slate, which /present/<shareId> plays to anyone: the newest deck
+// published by someone who could edit that slate, whether or not they are still in its team (published-deck.mjs). Also what an oEmbed of the /present
 // link embeds (server/oembed), and what the API, MCP and exec read (actions/mount.js publishedPresentation).
 // slateDetails: the slate row (userId, orgId, shareId, options). withSteps (an export): only a deck with
 // at least one step counts.
@@ -186,10 +188,17 @@ export async function publishedDeckOf(slateDetails, { withSteps = false } = {}) 
     ...deck,
     ...(withSteps && { 'viewpoints.0': { $exists: true } }),
   }, { sort: { updated: -1, timestamp: -1 } }).fetchAsync()
-  for (const row of published) {
-    if (row.userId === slateDetails.userId || await canEditSlate(row.userId, slateDetails)) return row
-  }
-  return null
+  return playingDeck(published, slateDetails, (userId) => deckAuthorMayKeep(userId, slateDetails))
+}
+
+// Who changes or takes down a published deck: whoever may edit the slate it presents. In a read-only
+// archive (last term's class) nobody may, and its author, still in that project, keeps theirs.
+async function mayChangePublished(userId, row) {
+  const slate = await findSlate({ shareId: row.slateShareId })
+  if (!slate) return row.userId === userId
+  if (await canEditSlate(userId, slate)) return true
+  if (row.userId !== userId || !await slateInArchive(slate)) return false
+  return slate.userId === userId || Boolean(await slateProjectRoleOf(slate, await Meteor.userAsync(), { publicView: false }))
 }
 
 /** A presentation's bar colors: the team's one slate style (the default preset), whatever made the slate. */
@@ -268,12 +277,13 @@ method[CONSTANTS.methods.presentations.forPlayer] = async ({
 
   const slateDetails = await Slates.findOneAsync(
     { shareId: slateShareId },
-    {
-      fields: {
-        lastSaved: 1,
-      },
-    }
+    { fields: { lastSaved: 1, userId: 1, orgId: 1, shareId: 1, options: 1, projectId: 1, sharingRevision: 1 } }
   )
+  // The deck the public link plays when someone else published it: whoever may edit the slate may take it down.
+  const playing = await publishedDeckOf(slateDetails)
+  const publishedByOther = playing && playing.userId !== user._id && await canEditSlate(user._id, slateDetails)
+    ? { _id: playing._id, author: playing.author || null }
+    : null
 
   const slateHasChangedSincePresentationWasCreated =
     presentations[0]?.timestamp <= slateDetails?.lastSaved
@@ -289,6 +299,7 @@ method[CONSTANTS.methods.presentations.forPlayer] = async ({
     presentations,
     presentationMenuBgColorKey,
     presentationControlsColorKey,
+    publishedByOther,
     slateHasChangedSincePresentationWasCreated,
   }
 }
@@ -345,7 +356,7 @@ async function withdrawVersion(query) {
   // Atomically detach the image and invalidate every outstanding renderer for this version.
   const previous = await SlatePresentations.rawCollection().findOneAndUpdate(
     query,
-    { $unset: { isPublished: '', snapshotGeneration: '', imageUrl: '', imageWidth: '', imageHeight: '' } },
+    { $unset: { isPublished: '', publishedFor: '', snapshotGeneration: '', imageUrl: '', imageWidth: '', imageHeight: '' } },
     { returnDocument: 'before', includeResultMetadata: false }
   )
   if (previous?.imageUrl) await discardSnapshot(previous, previous.imageUrl)
@@ -355,8 +366,9 @@ method[CONSTANTS.methods.presentations.unpublish] = async ({ presentationId }) =
   const user = await Meteor.userAsync()
   if (!user) return null
   if (typeof presentationId !== 'string') throw publicationChanged()
-  const deckOf = await SlatePresentations.findOneAsync({ _id: presentationId, userId: user._id, isPublished: true }, { fields: { slateShareId: 1 } })
-  await withdrawVersion({ _id: presentationId, userId: user._id, isPublished: true })
+  const deckOf = await SlatePresentations.findOneAsync({ _id: presentationId, isPublished: true }, { fields: { slateShareId: 1, userId: 1 } })
+  if (deckOf && !await mayChangePublished(user._id, deckOf)) throw new Meteor.Error('slate-denied', 'Only someone who can edit this slate can take its presentation down.')
+  await withdrawVersion({ _id: presentationId, isPublished: true })
   if (deckOf?.slateShareId) await audit.record({ action: 'presentation.unpublished', target: { type: 'slate', id: deckOf.slateShareId }, slateId: deckOf.slateShareId })
   return true
 }
@@ -384,7 +396,7 @@ method[CONSTANTS.methods.presentations.publish] = async ({
   check(boardStyle, Match.Maybe(String))
   check(direction, Match.Maybe(Object))
   check(style, Match.Maybe(Match.OneOf(String, Object)))
-  await guardPresentation(slateShareId, user._id)
+  const slateOf = await guardPresentation(slateShareId, user._id)
   // A published deck plays at /present/<shareId> to anyone with the link: the one sharing rule
   // (sharing/sharing-refusal.mjs) asks first, so a student account (Slatebox Classes) publishes nothing.
   // Last term's class is refused by guardPresentation (canEditSlate). Unpublishing stays open.
@@ -407,6 +419,13 @@ method[CONSTANTS.methods.presentations.publish] = async ({
   for (const previous of previousVersions) {
     await withdrawVersion({ _id: previous._id, userId: user._id, isPublished: true })
   }
+  // This one takes the place of a deck whose author may no longer edit the slate.
+  const others = await SlatePresentations.find(
+    { slateShareId, userId: { $ne: user._id }, isPublished: true }, { fields: { _id: 1, userId: 1 } }
+  ).fetchAsync()
+  for (const other of others) {
+    if (!await canEditSlate(other.userId, slateOf)) await withdrawVersion({ _id: other._id, isPublished: true })
+  }
   const snapshotGeneration = Random.id()
   const presentationUrl = `${Meteor.settings.public.baseUrl}/present/${slateShareId}`
 
@@ -426,6 +445,7 @@ method[CONSTANTS.methods.presentations.publish] = async ({
       $unset: { imageUrl: '', imageWidth: '', imageHeight: '', ...(dress ? {} : { boardStyle: '' }) },
       $set: {
         isPublished: true,
+        publishedFor: slateShareId,
         ...(dress ? { boardStyle: dress } : {}),
         snapshotGeneration,
         svg,
@@ -920,6 +940,9 @@ method[CONSTANTS.methods.presentations.update] = async ({
 
   if (!existingPresentation) {
     throw new Meteor.Error('presentation-not-found', 'Presentation not found')
+  }
+  if (existingPresentation.isPublished && !await mayChangePublished(user._id, existingPresentation)) {
+    throw new Meteor.Error('slate-denied', 'Only someone who can edit this slate can change its published presentation.')
   }
 
   const viewpointsManuallyChanged =

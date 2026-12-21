@@ -10,6 +10,7 @@
 //     (its "Require single sign-on" covers the account and this session, context.connectionId, is
 //     not that sign-on), or null,
 //   audit(entry), membersChanged(orgId), handOverSlates(orgId, fromUserId) → moved,
+//   keepPublished(userId) → before a membership ends: what they published stays up,
 //   newId(), now(),
 // }
 import {
@@ -161,6 +162,7 @@ export function createTeamsCore({ stores, io }) {
     const membership = user && membershipsOf(user).find((m) => m.orgId === orgId)
     if (!membership) throw new TeamError('not-in-team', NOT_IN_TEAM)
     if (membership.owner) throw new TeamError('owner-stays', OWNER_STAYS)
+    await io.keepPublished?.(userId)
     const update = leaveUpdate(user, orgId)
     const result = await users.updateOne(update.selector, update.modifier)
     if (!result.matchedCount) throw new TeamError('busy', 'Your teams changed meanwhile. Try again.')
