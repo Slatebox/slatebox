@@ -516,6 +516,29 @@ test('a slate in the trash whose owner left the team: a team\'s owner manages it
     await bin.restore(as(holder), 'maya1')
     assert.equal((await slates.findOne({ _id: 'm1' })).userId, holder)
   }
-  // which teams hold a teacher's classes, as the roster and education read it
-  assert.match(await readFile(new URL('../web/app/server/trash/meteor.js', import.meta.url), 'utf8'), /classesTeam: async \(orgId\) => Boolean\(await Organizations\.findOneAsync\(\{ _id: orgId, 'classroom\.teacherId': \{ \$exists: true \} \}/)
+  // which teams hold a teacher's classes: the roster's mark, or a school's LMS connected to the team
+  const meteor = await readFile(new URL('../web/app/server/trash/meteor.js', import.meta.url), 'utf8')
+  assert.match(meteor, /classesTeam: async \(orgId\) => Boolean\(await Organizations\.findOneAsync\(\{ _id: orgId, 'classroom\.teacherId': \{ \$exists: true \} \}[^\n]*\|\|\n\s*Boolean\(await Organizations\.rawDatabase\(\)\.collection\('ltiPlatforms'\)\.findOne\(\{ orgId \}/)
+  assert.match(await readFile(new URL('../web/app/server/lti/meteor.js', import.meta.url), 'utf8'), /new Mongo\.Collection\('ltiPlatforms'\)/)
+})
+
+test('someone leaves a team: what they deleted goes to whoever takes over their slates, but a student\'s stays theirs', async () => {
+  for (const classes of [false, true]) {
+    const slates = memoryCollection([{ _id: 'm1', shareId: 'maya1', userId: 'maya', orgId: 't1', options: { name: 'Essay', isPrivate: true } }])
+    const members = new Set(['maya', 'lead'])
+    const bin = createTrash({
+      slates, trash: memoryCollection(), withTransaction: runOnce, now: () => T0,
+      inTeam: async (id) => members.has(id), teamsOwnedBy: async (id) => (id === 'lead' ? ['t1'] : []), classesTeam: async (id) => classes && id === 't1',
+    })
+    const as = (userId) => ({ kind: 'person', userId })
+    await bin.put(await slates.findOne({ _id: 'm1' }), { by: 'maya' })
+    // teams.leave, organizations.removeMember and the company directory all hand over through this
+    assert.equal(await bin.handOver('t1', 'maya', 'lead'), classes ? 0 : 1)
+    members.delete('maya')
+    const [holder, other] = classes ? ['maya', 'lead'] : ['lead', 'maya']
+    assert.equal(await bin.count(as(other)), 0)
+    await assert.rejects(bin.restore(as(other), 'maya1'), { code: 'forbidden' })
+    await bin.restore(as(holder), 'maya1')
+    assert.equal((await slates.findOne({ _id: 'm1' })).userId, holder)
+  }
 })

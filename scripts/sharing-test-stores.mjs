@@ -1,6 +1,6 @@
 // In-memory stand-ins for the MongoDB driver collections link protection and the trash use
 // (server/link-protection, server/trash): findOne, find(selector, { projection, sort, limit }) with
-// .limit(n).toArray(), insertOne, replaceOne (upsert), updateOne (upsert, $set $unset $inc),
+// .limit(n).toArray(), insertOne, replaceOne (upsert), updateOne (upsert, $set $unset $inc), updateMany,
 // deleteOne and deleteMany, bulkWrite (updateOne operations only), over selectors with dotted paths, null for a missing field, $in, $ne,
 // $exists, $type, $lt, $lte, $gt, $or and $and. Options such as { session } are ignored.
 const get = (doc, path) => path.split('.').reduce((value, key) => (value == null ? undefined : value[key]), doc)
@@ -119,6 +119,12 @@ export function memoryCollection(initial = []) {
       const found = all(selector)[0]
       if (found) rows.delete(found._id)
       return { deletedCount: found ? 1 : 0 }
+    },
+    async updateMany(selector, update) {
+      const ids = all(selector).map((doc) => doc._id)
+      let modifiedCount = 0
+      for (const _id of ids) modifiedCount += (await this.updateOne({ _id }, update)).modifiedCount || 0
+      return { matchedCount: ids.length, modifiedCount }
     },
     // bulkWrite: updateOne operations only (upsert), one after another, as an unordered batch of them lands
     async bulkWrite(ops) {

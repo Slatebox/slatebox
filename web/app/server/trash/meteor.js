@@ -65,7 +65,10 @@ export const trash = createTrash({
     return Boolean(user) && user.isDisabled !== true && isMemberOf(user, orgId)
   },
   teamExists: async (orgId) => Boolean(await Organizations.findOneAsync({ _id: orgId }, { fields: { _id: 1 } })),
-  classesTeam: async (orgId) => Boolean(await Organizations.findOneAsync({ _id: orgId, 'classroom.teacherId': { $exists: true } }, { fields: { _id: 1 } })),
+  // made for a teacher's classes by the roster, or the team a school's LMS opens Slatebox for (server/lti): its students
+  // are members like anyone else, so the whole team counts
+  classesTeam: async (orgId) => Boolean(await Organizations.findOneAsync({ _id: orgId, 'classroom.teacherId': { $exists: true } }, { fields: { _id: 1 } })) ||
+    Boolean(await Organizations.rawDatabase().collection('ltiPlatforms').findOne({ orgId }, { projection: { _id: 1 } })),
   async teamsOwnedBy(userId) {
     const user = await Meteor.users.findOneAsync({ _id: userId }, { fields: { orgId: 1, isOrgOwner: 1, teams: 1 } })
     return user ? activeMemberships(user).filter((m) => m.owner).map((m) => m.orgId) : []

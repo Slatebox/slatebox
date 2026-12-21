@@ -217,10 +217,12 @@ export function createTrash({
 
   /**
    * Someone leaves a team: its slates in their trash go to the person who takes over their slates there, with
-   * the days each has left, as their other slates in the team do (formerOwnerId kept). Answers how many.
+   * the days each has left, as their other slates in the team do (formerOwnerId kept). Not in a teacher's
+   * classes: what a student deleted stays theirs, however they leave. Answers how many.
    */
   async function handOver(orgId, fromUserId, toUserId) {
     if (![orgId, fromUserId, toUserId].every((id) => typeof id === 'string' && id) || fromUserId === toUserId) return 0
+    if (await classesTeam(orgId)) return 0
     const moved = await trash.updateMany({ userId: fromUserId, orgId }, { $set: { userId: toUserId, 'slate.userId': toUserId, 'slate.formerOwnerId': fromUserId } })
     return moved?.modifiedCount || 0
   }
