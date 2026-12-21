@@ -942,3 +942,62 @@ test('a student whose account is gone is told to ask for a new card, and the new
   assert.equal(await w.role('u1'), 'viewer')
   assert.equal((await w.sign('u1', ['student'])).userId, userId)
 })
+
+test('a new card that stops half way is finished by the next sync, and two prints at once make one account', async () => {
+  const start = async () => {
+    const w = await district()
+    await w.link('t1')
+    const teacher = as((await w.row('t1')).userId)
+    const { _id: classId } = await w.bio()
+    await w.stores.users.deleteOne({ _id: (await w.row('u1')).userId })
+    return { w, print: () => w.service.cards(teacher, classId) }
+  }
+  const half = await start()
+  const { insertOne, updateOne } = half.w.stores.projectAccess
+  half.w.stores.projectAccess.insertOne = half.w.stores.projectAccess.updateOne = async () => { throw new Error('down') }
+  await assert.rejects(half.print(), /down/)
+  Object.assign(half.w.stores.projectAccess, { insertOne, updateOne })
+  await half.w.import()
+  assert.equal(await half.w.role('u1'), 'viewer')
+  assert.equal((await half.w.bio()).seating, undefined)
+
+  const twice = await start()
+  const before = await twice.w.stores.users.countDocuments({})
+  await Promise.all([twice.print(), twice.print()])
+  assert.equal(await twice.w.stores.users.countDocuments({}), before + 1)
+  assert.equal(await twice.w.role('u1'), 'viewer')
+
+  const whole = await start()
+  await whole.print()
+  assert.equal(await whole.w.role('u1'), 'viewer')
+  assert.equal((await whole.w.bio()).seating, undefined, 'nothing is left to finish')
+
+  // a class whose project its teacher deleted is not opened again by a card
+  const without = await start()
+  const { projectId } = await without.w.bio()
+  await without.w.stores.projects.deleteOne({ _id: projectId })
+  without.w.stores.projectAccess.insertOne = without.w.stores.projectAccess.updateOne = async () => { throw new Error('nobody is seated there') }
+  await without.print()
+  assert.equal((await without.w.bio()).seating, undefined)
+})
+
+test('a teacher\'s card leaves the row of a listed student who linked their own account and then deleted it', async () => {
+  const w = await district()
+  await w.link('t1')
+  const teacher = as((await w.row('t1')).userId)
+  const linked = { userId: 'their-own', linkedAt: new Date() }
+  await w.stores.identities.updateOne({ externalId: 'u1' }, { $set: linked })
+  await w.service.cards(teacher, (await w.bio())._id)
+  const row = await w.row('u1')
+  assert.deepEqual([row.userId, row.linkedAt], [linked.userId, linked.linkedAt])
+})
+
+test('closing the line about a moved class takes only the person\'s own entry away', async () => {
+  const w = await district()
+  const { _id } = await w.bio()
+  const entries = ['one', 'two'].map((userId) => ({ userId, at: new Date() }))
+  for (const { userId } of entries) await w.stores.users.insertOne({ _id: userId, profile: {}, emails: [] })
+  await w.stores.classes.updateOne({ _id }, { $set: { movedFrom: entries } })
+  await w.service.closeMoved(as('one'), _id)
+  assert.deepEqual((await w.bio()).movedFrom.map((entry) => entry.userId), ['two'])
+})

@@ -1308,8 +1308,21 @@ export function createRosterService({ stores, io }) {
       const secret = newSecret()
       await identities.updateOne({ _id: identity._id }, { $set: { cardHash: hashOf(io.codeKey, 'card', `${identity._id}:${secret}`), cardAt: at() } })
       if (identity.userId && !there.has(identity.userId) && identity.role === 'student' && !identity.linkedAt) {
-        await identities.updateOne({ _id: identity._id, userId: identity.userId }, { $set: { userId: null, claimedAt: null } })
-        for (const one of await classes.find({ connectionId: connection._id, studentIds: id, archivedAt: null, projectId: { $ne: null } }).toArray()) await seatPeople(connection, one, { students: { add: [id], remove: [] } })
+        // their classes are marked until the new account is in them, as a class being opened is: one that stops half way
+        // is finished by the next sync (unopened). Of two prints at once, only the one that clears the row seats.
+        const seats = []
+        for (const one of await classes.find({ connectionId: connection._id, studentIds: id, archivedAt: null, projectId: { $ne: null } }).toArray()) {
+          if (!(await hasProject(one))) continue
+          const marked = await classes.updateOne({ _id: one._id, seating: { $ne: true } }, { $set: { seating: true } })
+          seats.push({ one, marked: marked.modifiedCount === 1 })
+        }
+        const cleared = await identities.updateOne({ _id: identity._id, userId: identity.userId }, { $set: { userId: null, claimedAt: null } })
+        if (cleared.modifiedCount === 1) {
+          for (const { one, marked } of seats) {
+            await seatPeople(connection, one, { students: { add: [id], remove: [] } })
+            if (marked) await classes.updateOne({ _id: one._id }, { $unset: { seating: '' } })
+          }
+        }
       }
       out.push({ studentId: id, name: studentName(identity), link: cardLink(io.origin(), identity._id, secret) })
     }
