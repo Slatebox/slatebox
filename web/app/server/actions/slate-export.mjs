@@ -17,7 +17,7 @@ import { waitingInText } from '../../imports/api/common/waiting-notes.mjs'
 import { audit } from '../audit/recorder.mjs'
 import { slateViewModel } from '../mcp/slate-view.mjs'
 import { ExportError, exportLane, exportSlateFile, FILE_FORMATS, FORMATS, waitingWarnings } from '../common/slate-export.mjs'
-import { ExportRoomError, exportFileUrl } from './export-files.mjs'
+import { EXPORT_FILE_TYPES, ExportRoomError, exportFileUrl } from './export-files.mjs'
 import { exportFileName, LAYOUTS, PAPER_IDS, PNG_SCALES } from '../../imports/api/common/export-layout.mjs'
 import { DIAGRAM_FORMATS, DiagramExportError, slateToDiagram } from '../../imports/api/common/diagram-export/index.mjs'
 import { MermaidError } from '../../imports/api/common/mermaid/index.mjs'
@@ -30,6 +30,21 @@ export const SLATE_EXPORT_FORMATS = Object.freeze([...FORMATS, ...DIAGRAM_FORMAT
 // A diagram file's words come back in the answer too, up to this many characters (else url only).
 export const INLINE_TEXT_MAX = 60000
 
+// What every made file answers with, whatever made it: its name and size, its address and until when, and what it
+// leaves out. An action that makes a file of its own takes fileAnswer({ formats, properties }) as its output and
+// deliverExport to keep the file, so an agent reads one shape everywhere and never "open the slate to download".
+const SIZE = { type: 'integer', minimum: 0, description: 'The file\'s size in bytes.' }
+const URL_FIELD = { type: 'string', format: 'uri', description: 'Download the file here (GET, no token): good for 15 minutes while the token that asked still stands and its person may still read the slate. Anyone with the address may download the file until then.' }
+const EXPIRES_AT = { type: 'integer', description: 'When the address stops working, ms since the epoch.' }
+export const fileAnswer = ({ formats, properties = {}, required = [], warnings = 'What the file leaves out or changes.' }) => ({
+  type: 'object',
+  properties: {
+    shareId: { type: 'string' }, name: { type: 'string' }, format: { type: 'string', enum: [...formats] }, mimeType: { type: 'string' }, fileName: { type: 'string' },
+    size: SIZE, url: URL_FIELD, expiresAt: EXPIRES_AT, warnings: { type: 'array', items: { type: 'string' }, description: warnings }, ...properties,
+  },
+  required: ['shareId', 'format', 'mimeType', 'fileName', 'size', 'url', 'expiresAt', 'warnings', ...required],
+})
+
 export const exportFileOutput = {
   type: 'object',
   properties: {
@@ -38,13 +53,13 @@ export const exportFileOutput = {
     format: { type: 'string', enum: [...FILE_FORMATS, ...DIAGRAM_FORMATS] },
     mimeType: { type: 'string' },
     fileName: { type: 'string' },
-    size: { type: 'integer', minimum: 0, description: 'The file\'s size in bytes.' },
+    size: SIZE,
     pages: { type: 'integer', minimum: 1 },
     width: { type: 'number', description: 'A PNG\'s or SVG\'s width in pixels; a PDF\'s first page, or a PowerPoint file\'s slide, in points.' },
     height: { type: 'number' },
     scale: { type: 'number', description: 'png: the scale drawn (a slate too large for the scale asked is drawn at the largest that fits; warnings says so).' },
-    url: { type: 'string', format: 'uri', description: 'Download the file here (GET, no token): good for 15 minutes while the token that asked still stands and its person may still read the slate. Anyone with the address may download the file until then.' },
-    expiresAt: { type: 'integer', description: 'When the address stops working, ms since the epoch.' },
+    url: URL_FIELD,
+    expiresAt: EXPIRES_AT,
     warnings: { type: 'array', items: { type: 'string' }, description: 'What the file leaves out or changes (a note\'s picture, notes past the first 1,500, tiles drawn smaller than true size).' },
     text: { type: 'string', description: 'drawio, excalidraw and mermaid: the file\'s text, when it is under 60,000 characters, to save into a repository as it is.' },
     notes: { type: 'integer', minimum: 0, description: 'drawio, excalidraw and mermaid: the notes written.' },
@@ -87,7 +102,10 @@ export async function runExport(principal, deps, make, { drawn = true } = {}) {
 /** Keep a made file and answer with its address; note it in the team's activity log. */
 export async function deliverExport(principal, deps, slate, made, format) {
   if (!deps.exportFiles || !deps.appOrigin) throw problem(503, 'unavailable', 'This server cannot hand out export files.')
-  const { ticket, expiresAt } = await deps.exportFiles.put({ userId: principal.userId ?? null, tokenId: principal.tokenId ?? null, shareId: slate.shareId, fileName: made.fileName, mimeType: made.mimeType, bytes: made.bytes })
+  const mimeType = made.mimeType ?? EXPORT_FILE_TYPES[made.fileName.split('.').pop()]
+  const { ticket, expiresAt } = await deps.exportFiles
+    .put({ userId: principal.userId ?? null, tokenId: principal.tokenId ?? null, shareId: slate.shareId, fileName: made.fileName, mimeType, bytes: made.bytes })
+    .catch((error) => { throw exportProblem(error) })
   // The person's own download is noted the same way (audit.recordDownload), once an hour each.
   if (principal?.userId)
     audit.record({ action: 'export.download', target: { type: 'slate', id: slate.shareId, name: slate.options?.name }, slateId: slate.shareId, ...(slate.orgId && { orgId: slate.orgId }), details: { format } }, { coalesce: true })
@@ -95,7 +113,7 @@ export async function deliverExport(principal, deps, slate, made, format) {
     shareId: slate.shareId,
     name: `${slate.options?.name ?? ''}`,
     format,
-    mimeType: made.mimeType,
+    mimeType,
     fileName: made.fileName,
     size: made.bytes.length,
     pages: made.pages,
@@ -106,7 +124,7 @@ export async function deliverExport(principal, deps, slate, made, format) {
     ...(made.notes !== undefined && { notes: made.notes, lines: made.lines }),
     url: exportFileUrl(deps.appOrigin(), ticket, made.fileName),
     expiresAt,
-    warnings: made.warnings,
+    warnings: made.warnings ?? [],
   }
 }
 

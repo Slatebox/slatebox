@@ -10,11 +10,33 @@
 // MAX_LIVE_BYTES in all, at once. The file is sent as an attachment that no browser runs (nosniff,
 // a sandboxed CSP).
 import { createHash, randomBytes } from 'node:crypto'
+import { ExportError, MAX_FILE_BYTES } from '../common/slate-export.mjs'
 
 export const EXPORT_FILE_TTL_MS = 15 * 60 * 1000
 export const EXPORT_PATH = '/exports'
 const TICKET = /^[A-Za-z0-9_-]{43}$/
-const NAME = /^[A-Za-z0-9_-]{1,200}\.(pdf|png|svg|pptx|drawio|excalidraw|mmd)$/
+// Every kind of file a download address may hold, by its ending, with what it is sent as: one list, so an export that
+// makes a new kind adds a line here and nowhere else. Each is an attachment and never a page: the diagram files
+// (drawio, excalidraw, mmd) are text another tool opens, and an OBJ goes in a zip with its materials.
+export const EXPORT_FILE_TYPES = Object.freeze({
+  pdf: 'application/pdf',
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  svg: 'image/svg+xml',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  drawio: 'application/vnd.jgraph.mxfile',
+  excalidraw: 'application/vnd.excalidraw+json',
+  mmd: 'text/plain; charset=utf-8',
+  zip: 'application/zip',
+  // cutting, printing and 3D
+  step: 'model/step',
+  dxf: 'image/vnd.dxf',
+  stl: 'model/stl',
+  '3mf': 'model/3mf',
+  glb: 'model/gltf-binary',
+  usdz: 'model/vnd.usdz+zip',
+})
+const NAME = new RegExp(`^[A-Za-z0-9_-]{1,200}\\.(${Object.keys(EXPORT_FILE_TYPES).join('|')})$`)
 export const MAX_LIVE_FILES = 10
 export const MAX_LIVE_BYTES = 48 * 1024 * 1024
 
@@ -79,9 +101,11 @@ export function createExportFiles({
   }
   return {
     room,
-    /** Keep a file; → { ticket, expiresAt } */
+    /** Keep a file; → { ticket, expiresAt }. Past MAX_FILE_BYTES it is refused in words an agent can act on (413). */
     async put({ userId, tokenId = null, shareId, fileName, mimeType, bytes }) {
       if (!NAME.test(fileName)) throw new Error('export file name')
+      if (bytes.length > MAX_FILE_BYTES)
+        throw new ExportError(413, 'too_large', `That file is ${Math.ceil(bytes.length / (1024 * 1024))} MB and a download address holds at most ${MAX_FILE_BYTES / (1024 * 1024)} MB. Ask for less at once: one page, a smaller size or fewer parts.`, { bytes: bytes.length, maxBytes: MAX_FILE_BYTES })
       await room(userId, bytes.length)
       const id = ticket()
       const expiresAt = now() + ttlMs
@@ -128,9 +152,6 @@ export function exportParentActive({ tokenActive, users }) {
   }
 }
 
-// A presentation's PowerPoint file is a download too. The diagram files (drawio, excalidraw, mmd) are text another tool opens: never a page here either.
-const TYPES = { pdf: 'application/pdf', png: 'image/png', svg: 'image/svg+xml', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', drawio: 'application/vnd.jgraph.mxfile', excalidraw: 'application/vnd.excalidraw+json', mmd: 'text/plain; charset=utf-8' }
-
 /** GET /exports/<ticket>/<file name>: the file, as an attachment, or 404 once it is gone. */
 export function mountExportFiles(app, files) {
   app.get(`${EXPORT_PATH}/:ticket/:file`, async (req, res) => {
@@ -145,7 +166,7 @@ export function mountExportFiles(app, files) {
     }
     if (!file) return res.status(404).type('text/plain').send('This download address has expired. Export the slate again.\n')
     const ext = file.fileName.split('.').pop()
-    res.setHeader('Content-Type', TYPES[ext] || 'application/octet-stream')
+    res.setHeader('Content-Type', EXPORT_FILE_TYPES[ext] || 'application/octet-stream')
     res.setHeader('Content-Disposition', `attachment; filename="${file.fileName}"`)
     // An SVG is a document a browser could run: never here.
     res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox")
