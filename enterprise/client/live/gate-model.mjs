@@ -82,7 +82,7 @@ export function liveGate({ status, cloud, manager = false, onTeam = false, proOn
   // a student account (Slatebox Classes): the plain sentence only, never an offer (the Listen button is hidden for it)
   if (code === 'student') return { code, text, action: null }
   if (cloud && code === 'needs-confirmed-email') action = { kind: 'confirm-email', label: 'Send the confirmation email' }
-  else if (code === 'needs-account') action = { kind: 'link', to: SIGN_UP_PATH, label: 'Sign up' }
+  else if (code === 'needs-account') action = { kind: 'link', to: SIGN_UP_PATH, label: cloud && status.plan ? 'Save your work' : 'Sign up' }
   else if (cloud && (code === 'needs-plan' || triedOut(status))) {
     action = upgradeAction({ manager: Boolean(manager), onTeam: Boolean(onTeam), proOnSale: Boolean(proOnSale), billingHere: Boolean(billingHere) })
     if (onTeam && !manager && proOnSale) more = { kind: 'link', to: PRO_SHEET_PATH, label: liveWords({ cloud: true }).proAction }

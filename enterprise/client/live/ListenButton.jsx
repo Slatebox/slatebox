@@ -219,7 +219,7 @@ function BrowserListen({ slate, canEdit }) {
         <Popper open={gateOpen} anchorEl={anchor.current} placement="top-start" sx={{ zIndex: 1300 }}>
           <ClickAwayListener onClickAway={() => setGateOpen(false)}>
             <Paper elevation={4} sx={{ p: 1.5, maxWidth: 340, display: 'grid', gap: 1 }} role="dialog" aria-label={words.feature} data-live-gate="">
-              <GatePopupBody gate={view.gate} onSignUp={signUp} />
+              <GatePopupBody gate={view.gate} onSignUp={signUp} onConfirmed={reload} />
             </Paper>
           </ClickAwayListener>
         </Popper>

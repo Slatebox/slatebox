@@ -17,9 +17,9 @@ import { SIGN_UP_PATH, liveOffer, livePromptShown } from './gate-model.mjs'
 const chose = (action) => { const offer = liveOffer(action); if (offer) reportPrompt('business-live', 'clicked', offer) }
 
 // onSignUp: a guest's Sign up opens the registration dialog in place (their slate stays theirs), not the page
-export function GateAction({ action, openUrl = null, variant = 'contained', onSignUp = null }) {
+export function GateAction({ action, openUrl = null, variant = 'contained', onSignUp = null, onConfirmed = null }) {
   if (!action) return null
-  if (action.kind === 'confirm-email') return <SendConfirmation size="small" variant={variant} label={action.label} />
+  if (action.kind === 'confirm-email') return <SendConfirmation size="small" variant={variant} label={action.label} onConfirmed={onConfirmed} />
   if (onSignUp && action.kind === 'link' && action.to === SIGN_UP_PATH) return <Button size="small" variant={variant} onClick={onSignUp}>{action.label}</Button>
   if (openUrl && (action.kind === 'link' || action.kind === 'href')) {
     const url = action.kind === 'link' ? `${window.location.origin}${action.to}` : action.href
@@ -36,13 +36,13 @@ export function useLivePromptShown(gate) {
 }
 
 /** Listen to a call's popup on the canvas: the notice's sentence and its actions, counted shown while it is open. */
-export function GatePopupBody({ gate, onSignUp = null }) {
+export function GatePopupBody({ gate, onSignUp = null, onConfirmed = null }) {
   useLivePromptShown(gate)
   return (
     <>
       <Typography variant="body2">{gate.text}</Typography>
       {gate.price && <Typography variant="body2" color="text.secondary" data-live-price="">{gate.price}</Typography>}
-      <GateAction action={gate.action} onSignUp={onSignUp} />
+      <GateAction action={gate.action} onSignUp={onSignUp} onConfirmed={onConfirmed} />
       <GateAction action={gate.more} variant="outlined" />
     </>
   )

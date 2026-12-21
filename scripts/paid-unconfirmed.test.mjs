@@ -170,6 +170,12 @@ test('Slatebox Live asks for the address whatever the plan: said as that, with t
   assert.match(free.message, /^Confirm your email address to try it: your first \d+ listening minutes are free/)
   const paidGuest = await liveFor(PEOPLE['guest who paid'])
   assert.deepEqual([paidGuest.code, paidGuest.plan], ['needs-account', 'pro'])
+  assert.match(paidGuest.message, /open the link we emailed you, or save your work/)
+  const guestTile = startTileState({ status: paidGuest, cloud: true, signedIn: true, wide: true })
+  assert.deepEqual([guestTile.show, guestTile.lines?.[1]], [true, paidGuest.message], 'the start page still offers the call')
+  assert.deepEqual(liveGate({ status: paidGuest, cloud: true }).action, { kind: 'link', to: '/signup', label: 'Save your work' })
+  // confirmed meanwhile: the canvas asks live.status again, so the notice goes without a reload
+  assert.match(readFileSync(new URL('../enterprise/client/live/ListenButton.jsx', import.meta.url), 'utf8'), /<GatePopupBody [^>]*onConfirmed=\{reload\}/)
 })
 
 test('the Welcome says what listening waits for, beside it, and sends the email', async () => {

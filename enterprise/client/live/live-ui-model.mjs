@@ -62,8 +62,8 @@ export function startTileState({ status = null, cloud = false, signedIn = false,
   if (!signedIn) return cloud ? tile(START_TILE_WORDS.signUpLine) : { show: false }
   if (!status) return { show: false }
   if (status.available) return tile(minutesLine(status, { cloud }))
-  // a paid plan waiting only for a confirmed address
-  if (cloud && status.plan && status.code === 'needs-confirmed-email') return tile(liveMessage(status.code, { cloud, plan: status.plan }))
+  // a paid plan waiting only for a confirmed address, or for the account a guest paid for
+  if (cloud && status.plan && (status.code === 'needs-account' || status.code === 'needs-confirmed-email')) return tile(liveMessage(status.code, { cloud, plan: status.plan }))
   const offer = cloud && Number.isInteger(status.tryMinutes) && status.tryMinutes > 0
   if (offer && (status.code === 'needs-account' || status.code === 'needs-confirmed-email')) return tile(liveMessage(status.code, { cloud, tryMinutes: status.tryMinutes }))
   return { show: false }

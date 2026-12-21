@@ -74,7 +74,7 @@ const CLOUD = Object.freeze({
   tryOffer: (minutes) => `Sign up to try it: your first ${minutes} listening ${minutes === 1 ? 'minute is' : 'minutes are'} free, with no card. After that, listening comes with Slatebox Pro and Business.`,
   // a paid plan whose person has not confirmed the address yet, or is still a guest (listening asks for it whatever they hold)
   paidConfirm: (plan) => `Confirm your email address to start listening. It is ${plan === 'business' ? "part of your team's Slatebox Business" : 'part of your Slatebox Pro'}, so there is nothing more to pay.`,
-  paidAccount: 'Slatebox Live is part of your Slatebox Pro. Listening starts once you are signed in to an account with a confirmed email address.',
+  paidAccount: 'Slatebox Live is part of your Slatebox Pro. To start listening, open the link we emailed you, or save your work.',
   tryConfirm: (minutes) => `Confirm your email address to try it: your first ${minutes} listening ${minutes === 1 ? 'minute is' : 'minutes are'} free, with no card.`,
   tryLeft: (minutes) => `Free try: ${minutes} listening ${minutes === 1 ? 'minute' : 'minutes'} left.`,
   // the try's last minute (the bar's notice a minute before it ends): never "this month", since a try never comes back
