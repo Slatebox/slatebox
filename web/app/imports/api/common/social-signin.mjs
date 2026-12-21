@@ -53,6 +53,19 @@ export const PROVIDERS = Object.freeze({
   }),
 })
 
+/** How long after the live list is said to be here a provider the page was served with is still waited for. */
+export const SERVED_WAIT_MS = 10000
+
+/**
+ * The buttons to show, in order. live: the providers this server's configuration has given the browser so far; served:
+ * the ones the page came with. A served one whose own configuration is not here yet keeps its place (waiting: shown, not
+ * pressable), until settled: from then on the live list is the whole answer.
+ */
+export const shownProviders = ({ live, served, settled }) => SOCIAL_SERVICES
+  .map((service) => live.find((p) => p.service === service)
+    || (!settled && served.some((p) => p.service === service) ? { ...PROVIDERS[service], waiting: true } : null))
+  .filter(Boolean)
+
 export const LOGIN_STYLES = Object.freeze(['auto', 'popup', 'redirect'])
 
 /** Where the provider sends the person back: Meteor's oauth package answers /_oauth/<service>. */

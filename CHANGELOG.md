@@ -20,6 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The sign-in buttons stay put while the page loads.** On the sign-in and sign-up pages, Continue with Google, GitHub
+  and Microsoft could vanish for a moment just after the page opened, then come back and push the form down.
+
 ## [2.67.1] - 2026-12-21
 
 ### Highlights

@@ -82,6 +82,35 @@ for (const [path, root] of [['/login', '[data-auth-root]'], ['/signup', '[role=d
   }
 }
 
+test('the app says it knows this server\'s providers before it does: their buttons stay where the first page had them', async ({ page }) => {
+  // (a server just started did this on TEST, 2026-12-20: the buttons went, then came back and moved the form down)
+  await page.routeWebSocket(/websocket/, (ws) => {
+    const server = ws.connectToServer()
+    ws.onMessage((data) => server.send(data))
+    server.onMessage((data) => { if (String(data).includes('meteor_accounts_loginServiceConfiguration')) setTimeout(() => ws.send(data), 5000); else ws.send(data) })
+  })
+  await page.addInitScript(() => {
+    window.__counts = []
+    window.__shift = 0
+    new PerformanceObserver((list) => { for (const entry of list.getEntries()) window.__shift += entry.value }).observe({ type: 'layout-shift', buffered: true })
+    const look = () => {
+      if (document.querySelector('[data-auth-root]') && !document.getElementById('sb-auth')) window.__counts.push(document.querySelectorAll('[data-social-provider]').length)
+      requestAnimationFrame(look)
+    }
+    requestAnimationFrame(look)
+  })
+  const { release } = await heldBack(page, '/login')
+  await expect(page.locator(SHELL).getByLabel('Password')).toBeEditable()
+  const painted = await page.locator(`${SHELL} [data-auth^="social:"]`).count()
+  test.skip(!painted, 'this server has no provider set up')
+  release()
+  await tookOver(page)
+  const app = page.locator('[data-social-provider]')
+  for (let i = 0; i < painted; i += 1) await expect(app.nth(i)).toBeEnabled({ timeout: 15000 })
+  expect([...new Set(await page.evaluate(() => window.__counts))]).toEqual([painted])
+  expect(await page.evaluate(() => window.__shift)).toBeLessThanOrEqual(0.005)
+})
+
 test('typed before the app: the words, the field and the caret are the app\'s in the same place, and typing goes on', async ({ page }) => {
   const { release } = await heldBack(page, '/login')
   await page.locator(`${SHELL} [name=email]`).pressSequentially('ada@example.invalid')

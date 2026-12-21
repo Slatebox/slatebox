@@ -14,18 +14,19 @@ import { Tracker } from 'meteor/tracker'
 import './microsoft-signin'
 import { handOverGuest, sessionToHandOver } from './guest-handover'
 import { isMember } from '../common/account-kind.mjs'
-import { PROVIDERS, SOCIAL_SERVICES, chooseLoginStyle, inAppBrowser, isSocialService, rememberSocialStart, socialErrorText, socialStartPending, takeSocialStart } from '../common/social-signin.mjs'
+import { PROVIDERS, SOCIAL_SERVICES, chooseLoginStyle, inAppBrowser, SERVED_WAIT_MS, isSocialService, rememberSocialStart, shownProviders, socialErrorText, socialStartPending, takeSocialStart } from '../common/social-signin.mjs'
 import { readSignInHint } from '../common/sign-in-hint.mjs'
 import { rememberSignedIn } from '../../ui/common/accountCopy.mjs'
 
 const storage = () => { try { return window.sessionStorage } catch { return null } }
 const LOGIN = { google: 'loginWithGoogle', github: 'loginWithGithub', microsoft: 'loginWithMicrosoft' }
 
-/** Whether this server's providers have arrived. Reactive. */
-export const providersKnown = () => Accounts.loginServicesConfigured()
-
-/** The providers the sign-in page was served with, until then: their names only, nothing to start a sign-in with. */
-export const expectedProviders = () => readSignInHint(globalThis.document).social.map((service) => PROVIDERS[service])
+// The providers the sign-in page was served with: their names only, nothing to start a sign-in with.
+const served = readSignInHint(globalThis.document).social.map((service) => PROVIDERS[service])
+let settled = false
+const settledDep = new Tracker.Dependency()
+let giveUp = null
+const settle = () => { clearTimeout(giveUp); settled = true; settledDep.changed() }
 
 /** The providers set up on this server (ServiceConfiguration, published without secrets), in order. Reactive. */
 export function configuredProviders() {
@@ -35,6 +36,22 @@ export function configuredProviders() {
     .filter(({ config }) => config?.clientId && typeof Meteor[LOGIN[config.service]] === 'function')
     .map(({ service, config }) => ({ ...PROVIDERS[service], loginStyle: config.slateboxLoginStyle || config.loginStyle || 'auto' }))
 }
+
+// Meteor can say the configuration is here before its documents are (a server just started, 2026-12-20: the buttons went
+// and came back). So the live list is the answer once it holds every provider served, or SERVED_WAIT_MS after "here" (one
+// was turned off since the page was served).
+Tracker.autorun((computation) => {
+  if (!Accounts.loginServicesConfigured()) return
+  const live = configuredProviders()
+  if (served.every(({ service }) => live.some((p) => p.service === service))) { computation.stop(); settle() }
+  else giveUp ??= setTimeout(() => { computation.stop(); settle() }, SERVED_WAIT_MS)
+})
+
+/** Whether this server's providers have arrived, every one the page was served with included. Reactive. */
+export const providersKnown = () => { settledDep.depend(); return settled }
+
+/** The buttons to show: this server's providers, and until they are known the served ones, marked waiting. Reactive. */
+export const signInButtons = () => shownProviders({ live: configuredProviders(), served, settled: providersKnown() })
 
 const standalone = () => { try { return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true } catch { return false } }
 const touchPhone = () => { try { return window.matchMedia('(pointer: coarse)').matches && Math.min(window.screen.width, window.screen.height) < 820 } catch { return false } }
