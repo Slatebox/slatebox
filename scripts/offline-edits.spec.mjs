@@ -421,13 +421,17 @@ test('a slate deleted for good: the person is told, can download their changes, 
   expect(await call(page, 'slates.open', { shareId: key })).toBeNull()
   const note = { options: { id: 'note-new', text: 'Another slate' } }
   for (const id of [slateBase.options.id, `fresh${Date.now()}`]) {
-    await expect(call(page, 'slates.update', { slate: { shareId: key, options: { id }, nodes: [note] } })).rejects.toThrow(/save-denied/)
+    // (a Meteor.Error crosses page.evaluate without its code: the page reads it)
+    const refused = await page.evaluate((slate) => window.Meteor.callAsync('slates.update', { slate }).then(() => 'saved', (error) => error?.error ?? String(error)), { shareId: key, options: { id }, nodes: [note] })
+    expect(refused).toBe('save-denied')
   }
   expect(await call(page, 'slates.open', { shareId: key })).toBeNull()
   // opened again (its changes downloaded, nothing waits): the ordinary state of a slate that is not there
   await page.goto(`${ORIGIN}/canvas/${key}`)
   await expect(page.getByRole('dialog', { name: 'This slate is private' })).toBeVisible({ timeout: 60000 })
-  await expect(toast(page)).not.toContainText('it was deleted, or is no longer shared with you')
+  // (the dialog opens once the page found nothing kept to tell; with no notice the toast is not in the page at all, which
+  // not.toContainText counts as a failure: the notice's words are counted instead)
+  await expect(toast(page).getByText('it was deleted, or is no longer shared with you')).toHaveCount(0)
   expect(await call(page, 'slates.open', { shareId: key })).toBeNull()
   await context.close()
 })

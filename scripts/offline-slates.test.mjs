@@ -301,6 +301,56 @@ test('a refused change stays on the device, out of the way, and is sent again wh
   assert.deepEqual(sent, ['one, offline'])
 })
 
+test('changes downloaded from a slate that is gone are never announced again: marking it gone again keeps the download', async () => {
+  const { slates } = await waitingEdit()
+  await slates.refuse('k1', 'u1', 'gone')
+  await slates.refuse('k1', 'u1', 'downloaded', { downloaded: true })
+  // every later visit to the address marks it gone again (offlineCanvas.js keptForGone)
+  await slates.refuse('k1', 'u1', 'gone')
+  await slates.refuse('k1', 'u1', 'no right to edit')
+  const [kept] = await slates.waits('k1', 'u1')
+  assert.equal(kept.refused.downloaded, true)
+  assert.equal(kept.refused.reason, 'gone', 'the first reason stays')
+  assert.equal(kept.slate.nodes[0].options.text, 'one, offline', 'still kept here until its person signs out')
+  assert.deepEqual(await slates.waitingFor('u1'), [], 'and listed nowhere as waiting')
+})
+
+test('a gone mark read before a download and written after it does not take the download away', async () => {
+  // (what keeps it: an entry is marked under a new key, so a mark made from what was read before goes nowhere, and an
+  // entry read as refused already is never marked again but to say it was downloaded)
+  const now = clock()
+  const backend = memoryBackend()
+  // the gone mark's write waits (as a second tab's, or a slow page's, can) until the download is written
+  let hold = null
+  const change = backend.changePending
+  backend.changePending = async (key, fn) => {
+    if (hold) { const wait = hold; hold = null; await wait }
+    return change(key, fn)
+  }
+  const slates = offlineSlates({ backend, now })
+  await waitingEdit({ now, slates })
+  let release
+  const gate = new Promise((resolve) => { release = resolve })
+  // refuse('gone') reads what waits (one pass), then writes its mark: hold its second pass, the write
+  let passes = 0
+  const counting = backend.changePending
+  backend.changePending = async (key, fn) => {
+    passes += 1
+    if (passes === 2) hold = gate
+    return counting(key, fn)
+  }
+  const gone = slates.refuse('k1', 'u1', 'gone')
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  backend.changePending = change
+  await slates.refuse('k1', 'u1', 'downloaded', { downloaded: true })
+  backend.changePending = counting
+  release()
+  await gone
+  const [kept] = await slates.waits('k1', 'u1')
+  assert.equal(kept.refused.downloaded, true, 'the download stays marked')
+  assert.deepEqual(await slates.waitingFor('u1'), [])
+})
+
 test('two tabs each keep their own changes; both open, and both are saved', async () => {
   const { slates, now, server } = await waitingEdit()
   await slates.keepPending({ key: 'k1', userId: 'u1', slate: slate([note('a', 'one'), note('b', 'two, tab two')]), saveBase: saveBaseOf(server), page: 'p2' })
