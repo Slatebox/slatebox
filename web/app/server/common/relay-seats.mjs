@@ -37,9 +37,10 @@ export const KEEP_SECONDS = 180
 // One message carries at most this many tokens, and this much text (the relay takes 256 KB, signed and encoded).
 export const PART_ENTRIES = 500
 const PART_BYTES = 150000
-// Tokens one person's seat holds at a time. A page that renews holds about five; past this the oldest ends, at the relay
-// too. A seat asked for over REST (relay-live.mjs, no `login`) may be many people on one public slate or one API token:
-// none of them is ended for the others, and all of them are watched.
+// Tokens the seat of one signed-in session holds at a time. A page that renews holds about five; past this the oldest
+// ends, at the relay too. Without a session (`login`) a seat may be more people than one: a guest's visitor id is the
+// caller's word, and over REST (relay-live.mjs) many share one public slate or one API token. Nobody there is ended for
+// what others ask, and all of them are watched.
 export const SEAT_TOKENS = 200
 const CHECKS_AT_ONCE = 50
 // A new slate's first save comes soon: until then it is asked for at every look.
@@ -219,7 +220,7 @@ export function createRelaySeats({ check, prints, post, now = () => Date.now(), 
      */
     issued(asked, access, { n, exp, soft = null }) {
       const seat = seatFor(asked)
-      while (Object.hasOwn(asked, 'login') && seat.tokens.size >= SEAT_TOKENS) {
+      while (asked.login && seat.tokens.size >= SEAT_TOKENS) {
         const [first, token] = seat.tokens.entries().next().value
         seat.tokens.delete(first)
         over.set(first, { room: token.room, role: 'none', until: token.exp, sentAt: 0 })

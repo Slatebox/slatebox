@@ -560,14 +560,21 @@ test('5,000 cut-offs in one room: parts the relay takes, and one that fails hold
 test('one seat holds so many tokens: past that the oldest ends, and the newest stands', async () => {
   const { SEAT_TOKENS } = await import('../web/app/server/common/relay-seats.mjs')
   const { world, seats, said, exp } = ledger()
-  const ask = { userId: 'u', login: null, shareId: 'x' }
+  const ask = { userId: 'u', login: 'session', shareId: 'x' }
   seats.issued(ask, OK, { n: 'first', exp, soft: world.at / 1000 + 180 })
   for (let i = 0; i < SEAT_TOKENS + 9; i += 1) seats.issued(ask, OK, { n: `t${i}`, exp, soft: world.at / 1000 + 180 })
   await seats.look()
-  assert.deepEqual(said().map((end) => end.n), ['n1', 'first', ...Array.from({ length: 9 }, (_, i) => `t${i}`)])
+  assert.deepEqual(said().map((end) => end.n), ['first', ...Array.from({ length: 9 }, (_, i) => `t${i}`)])
   // and once more, until they run out, as any other end
   world.at += REPEAT_MS; await seats.look()
-  assert.equal(said().length, 22)
+  assert.equal(said().length, 20)
+  // a guest's visitor id is the caller's word: a stranger who asks with it any number of times ends nobody
+  const guest = ledger()
+  const visitor = { userId: null, login: null, visitor: 'visitor-1', shareId: 'x' }
+  guest.seats.issued(visitor, OK, { n: 'guest', exp: guest.exp, soft: guest.world.at / 1000 + 180 })
+  for (let i = 0; i < SEAT_TOKENS + 9; i += 1) guest.seats.issued(visitor, OK, { n: `t${i}`, exp: guest.exp, soft: guest.world.at / 1000 + 180 })
+  await guest.seats.look()
+  assert.deepEqual(guest.said(), [])
   // a seat many people share (REST): nobody on it is ended for the others, and an end reaches every one
   const shared = ledger()
   for (let i = 0; i < 2500; i += 1) shared.seats.issued({ shareId: 'x', readOnly: true }, { ...OK, role: 'read' }, { n: `t${i}`, exp: shared.exp })

@@ -40,6 +40,7 @@ const MUTATIONS = [
   ['relay-seats', 'server/common/relay-seats.mjs', '(seat.until !== null && seat.until <= at)', 'false'],
   ['relay-seats', 'server/common/relay-seats.mjs', "over.set(first, { room: token.room, role: 'none', until: token.exp, sentAt: 0 })", ''],
   ['relay-seats', 'server/common/relay-seats-meteor.js', 'if (open) recheck = true', ''],
+  ['relay-seats', 'server/common/relay-seats.mjs', 'while (asked.login && seat', 'while (seat'],
   ['relay-seats', 'server/common/relay-seats.mjs', 'seat.print = null\n    },', '},'],
   ['relay-seats', 'server/common/relay-seats.mjs', 'for (const page of seat.pages) page(role)', ''],
   ['relay-seats', 'server/common/relay-seats-meteor.js', 'if (!held?.n || held.role !== next.role) return', ''],
