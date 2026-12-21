@@ -28,7 +28,7 @@ import { AGE_BANDS, RosterError, RETENTION_DAYS, DAY_MS, ROSTER_LIMITS, SOURCES,
 import { mapRoster } from './mapper.mjs'
 import { reconcile } from './reconcile.mjs'
 import { stopOf } from './stop.mjs'
-import { rolloverDue, sweepDue, termCurrent } from './retention.mjs'
+import { deletesAt, rolloverDue, sweepDue, termCurrent } from './retention.mjs'
 import { CLASS_ACCOUNT_FIELDS, CONFIRM_ADDRESS, OWN_ACCOUNT_CARD, OWN_ACCOUNT_SIGN_IN, classAccount } from './class-account.mjs'
 import { classLink, cardLink, hashOf, newClassCode, newSecret, normalizeCode, sameHash, showCode, validSecret } from './class-codes.mjs'
 import { classBand, schoolKey, schoolsBand, treatedAsUnder13 } from './age-band.mjs'
@@ -374,7 +374,7 @@ export function createRosterService({ stores, io }) {
       }
     }
     for (const externalId of plan.people.restore) {
-      await identities.updateOne({ connectionId: connection._id, externalId }, { $unset: { archivedAt: '' } })
+      await identities.updateOne({ connectionId: connection._id, externalId }, { $unset: { archivedAt: '', keep: '' } })
       const row = await identities.findOne({ connectionId: connection._id, externalId })
       await updateStudentAccount(row, { $unset: { 'classroom.archivedAt': '' } })
     }
@@ -798,7 +798,7 @@ export function createRosterService({ stores, io }) {
       }
       await projects.updateOne({ _id: row.projectId }, { $unset: { lastTerm: '' } })
     }
-    await classes.updateOne({ _id: row._id }, { $unset: { readOnly: '', readOnlyAt: '' } })
+    await classes.updateOne({ _id: row._id }, { $unset: { readOnly: '', readOnlyAt: '', keep: '' } })
   }
 
   async function applyClasses(connection, plan, runAt) {
@@ -848,7 +848,7 @@ export function createRosterService({ stores, io }) {
     }
     for (const externalId of plan.classes.restore) {
       // marked as a class being opened is: its people get their places again, now or at the next sync (unopened)
-      await classes.updateOne({ connectionId: connection._id, externalId }, { $set: { archivedAt: null } })
+      await classes.updateOne({ connectionId: connection._id, externalId }, { $set: { archivedAt: null }, $unset: { keep: '' } })
       await classes.updateOne({ connectionId: connection._id, externalId, projectId: { $ne: null } }, { $set: { seating: true } })
     }
     for (const externalId of plan.classes.archive) {
@@ -882,6 +882,31 @@ export function createRosterService({ stores, io }) {
     await connections.updateOne({ _id: connection._id }, { $unset: { stopped: '' } })
     await identities.updateMany({ connectionId: connection._id, leaving: { $exists: true } }, { $unset: { leaving: '' } })
     await classes.updateMany({ connectionId: connection._id, leaving: { $exists: true } }, { $unset: { leaving: '' } })
+  }
+
+  /** What an uploaded roster is about to lose, for the Classes page: { deleting: { students, names, classes, from } }, or nothing. */
+  async function leavingOf(connection) {
+    const soon = (rows) => rows.map((row) => ({ row, on: row.keep || row.source === 'manual' ? null : deletesAt(row, connection.terms || [], connection.retentionDays || RETENTION_DAYS) })).filter(({ on }) => on && on <= now() + RETENTION_DAYS * DAY_MS)
+    const students = soon((await identities.find({ connectionId: connection._id, role: 'student', archivedAt: { $exists: true } }).toArray()).filter((row) => row.archivedAt && row.createdByRoster && !row.tombstone))
+    const gone = soon((await classes.find({ connectionId: connection._id }).toArray()).filter((row) => row.projectId))
+    if (!students.length && !gone.length) return null
+    const day = (on) => new Date(on).toISOString()
+    return { deleting: {
+      from: day(Math.min(...[...students, ...gone].map(({ on }) => on))),
+      studentCount: students.length, students: students.slice(0, STOPPED_SHOWN).map(({ row, on }) => ({ name: [row.first, row.last].filter(Boolean).join(' '), on: day(on) })),
+      classCount: gone.length, classes: gone.slice(0, STOPPED_SHOWN).map(({ row, on }) => ({ name: row.name, on: day(on) })),
+    } }
+  }
+  /** Whoever oversees an uploaded roster keeps what it is about to lose: nothing of it is deleted, and nobody gets back in, until a file lists them again. */
+  async function keepLeaving(principal, connectionId) {
+    await person(principal)
+    const found = await connectionFor(principal, connectionId)
+    if (found.source !== 'csv') refuse(409, 'not_a_file', 'Only an uploaded roster is kept by hand. This one follows its school\'s roster.')
+    return oneAtATime(found, async (connection) => {
+      await identities.updateMany({ connectionId: connection._id, archivedAt: { $exists: true } }, { $set: { keep: true } })
+      for (const row of await classes.find({ connectionId: connection._id }).toArray()) if (row.archivedAt || row.readOnly) await classes.updateOne({ _id: row._id }, { $set: { keep: true } })
+      return connectionView((await connections.findOne({ _id: connection._id })), null)
+    })
   }
 
   /** Whoever oversees the roster says the change that waits is right (a real end of term): that one change is done, no other. */
@@ -1123,7 +1148,7 @@ export function createRosterService({ stores, io }) {
     for (const row of rows) {
       const last = (await runs.find({ connectionId: row._id }).toArray()).sort((a, b) => new Date(b.startedAt) - new Date(a.startedAt))[0]
       const full = await identities.find({ connectionId: row._id, teamsFull: true }).toArray()
-      out.push({ ...connectionView(row, last), ...(full.length && { teachersFull: full.map((p) => [p.first, p.last].filter(Boolean).join(' ')) }) })
+      out.push({ ...connectionView(row, last), ...(full.length && { teachersFull: full.map((p) => [p.first, p.last].filter(Boolean).join(' ')) }), ...(row.source === 'csv' && row.status === 'active' && { ...(await leavingOf(row)) }) })
     }
     return { connections: out }
   }
@@ -1834,7 +1859,7 @@ export function createRosterService({ stores, io }) {
    * the others go on, and the next run tries it again; a disconnected connection is finished once none is left.
    */
   async function sweep() {
-    const out = { rolledOver: 0, deletedAccounts: 0, deletedClasses: 0, unlinked: 0, finished: 0, failed: 0 }
+    const out = { rolledOver: 0, deletedAccounts: 0, deletedClasses: 0, unlinked: 0, finished: 0, failed: 0, waiting: 0 }
     for (const connection of await connections.find({}).toArray()) {
       // a roster that cannot be read today waits for tomorrow; the others go on
       try {
@@ -1868,6 +1893,7 @@ export function createRosterService({ stores, io }) {
     }
     const people = await identityRows(connection._id)
     const due = sweepDue({ identities: people, classes: rows, connection, terms: connection.terms || [], now: now() })
+    out.waiting += due.waiting
     const before = { ...out }
     const attempt = async (what, id, step) => {
       try {
@@ -1919,7 +1945,7 @@ export function createRosterService({ stores, io }) {
 
   return Object.freeze({
     run, connectOneRoster, importCsv, syncNow, status, opensFromPortal, disconnect, setPolicy, setSchoolBand, studentsOf, deleteStudent, exportAll, deletionConfirmation,
-    createClass, readPhoto, listClasses, closeMoved, confirmRemoval, rotateCode, cards, addStudents, removeStudent, setGroupWork, copyForward,
+    createClass, readPhoto, listClasses, closeMoved, confirmRemoval, keepLeaving, rotateCode, cards, addStudents, removeStudent, setGroupWork, copyForward,
     lookupCode, claimSeat, signInWithCard, signInRostered, linkAccount, schoolOf, upsertVendorDistrict, vendorDropped,
     dueForSync, sweep, teacherTeam,
     classView: (principal, classId) => classOf(principal, classId).then((row) => classView(row._id, principal.userId)),

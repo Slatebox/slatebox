@@ -151,7 +151,7 @@ test('rollover and the sweep: last term read-only; leavers and a disconnected di
     { externalId: 'u3', userId: 'acct3', role: 'student', createdByRoster: true, archivedAt: new Date(now - 5 * DAY) },
     { externalId: 't9', userId: 'teacher9', role: 'teacher', createdByRoster: false, archivedAt: new Date(now - 40 * DAY) },
   ]
-  const due = sweepDue({ identities, classes: [], connection: { _id: 'c1', status: 'active' }, now })
+  const due = sweepDue({ identities, classes: [], connection: { _id: 'c1', status: 'active', lastFullSyncAt: new Date(now - DAY) }, now })
   assert.deepEqual(due.deleteAccounts, ['acct2'])
   assert.deepEqual(due.unlink, [{ userId: 'teacher9', externalId: 't9' }])
   const gone = sweepDue({ identities, classes: [{ projectId: 'p1' }], connection: { _id: 'c1', status: 'disconnected', disconnectedAt: new Date(now - 30 * DAY) }, now })

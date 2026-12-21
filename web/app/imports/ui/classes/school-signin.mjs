@@ -140,3 +140,14 @@ export function stoppedNote({ people = 0, of = 0, classCount = 0, classes = [] }
 }
 export const removeStoppedLabel = (people) => `Remove ${howMany(people, 'person', 'people')}`
 export const REMOVE_STOPPED_QUESTION = 'Remove them now? Students who are in no class any more lose access at once. Their accounts and work, and any class that is gone, are deleted in 30 days unless the roster lists them again. Teacher accounts stay.'
+
+/** What the card of an uploaded roster says about whom it is about to delete: { title, lines, more }. */
+export function deletingNote({ from, studentCount = 0, students = [], classCount = 0, classes = [] }, dayOf = (on) => new Date(on).toLocaleDateString()) {
+  const what = [studentCount && howMany(studentCount, 'student', 'students'), classCount && howMany(classCount, 'class', 'classes')].filter(Boolean).join(' and ')
+  return {
+    title: `To be deleted from ${dayOf(from)}: ${what}`,
+    text: 'They are no longer in your file, or their term is over. Their work goes with them. Keep them and nothing is deleted; students who left stay out of their classes.',
+    lines: [...classes, ...students].map((one) => `${one.name}: ${dayOf(one.on)}`),
+    more: studentCount + classCount - students.length - classes.length,
+  }
+}

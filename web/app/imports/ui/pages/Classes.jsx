@@ -28,7 +28,7 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
 import AppPage from '../common/AppPage'
 import { qrSvg } from '../../api/common/qr-svg.mjs'
-import { REMOVE_STOPPED_QUESTION, removeStoppedLabel, stoppedNote, SCHOOL_AGES, movedNote, schoolAgesNote, teachersFullNote, LINK_KEY, classLine, copyTargets, itNote, linkQuestion, mayUseCode, noCodeNote, ownAccountNote, rosterStudentLine, schoolLink } from '../classes/school-signin.mjs'
+import { REMOVE_STOPPED_QUESTION, deletingNote, removeStoppedLabel, stoppedNote, SCHOOL_AGES, movedNote, schoolAgesNote, teachersFullNote, LINK_KEY, classLine, copyTargets, itNote, linkQuestion, mayUseCode, noCodeNote, ownAccountNote, rosterStudentLine, schoolLink } from '../classes/school-signin.mjs'
 import { secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
 const ATTEST = 'My school has authorized using Slatebox for my class.'
@@ -505,22 +505,39 @@ function SchoolAges({ row, onChanged }) {
   )
 }
 
-/** A sync that would take many people out waits here for whoever oversees the roster. */
-function RosterStopped({ stopped, busy, onRemove }) {
+/** A question on the roster card, with its list and one button. */
+function RosterNotice({ note, lines, more, mark, children }) {
   const [all, setAll] = useState(false)
-  const note = stoppedNote(stopped)
-  const shown = all ? note.classes : note.classes.slice(0, 5)
+  const shown = all ? lines : lines.slice(0, 5)
   return (
-    <Alert severity="warning" sx={{ mt: 1, '& .MuiAlert-message': { flex: 1, minWidth: 0 } }} data-roster-stopped="">
+    <Alert severity="warning" sx={{ mt: 1, '& .MuiAlert-message': { flex: 1, minWidth: 0 } }} data-roster-notice={mark}>
       <Typography variant="subtitle2" component="p" sx={{ m: 0 }}>{note.title}</Typography>
       <Typography variant="body2">{note.text}</Typography>
       {shown.length > 0 && <Box component="ul" sx={{ my: 1, pl: 2.5 }}>{shown.map((line, i) => <li key={`${i}-${line}`}>{line}</li>)}</Box>}
-      {all && note.more > 0 && <Typography variant="body2" sx={{ mb: 1 }}>{`And ${note.more} more.`}</Typography>}
+      {all && more > 0 && <Typography variant="body2">{`And ${more} more.`}</Typography>}
       <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mt: 1 }}>
-        <Button size="small" variant="outlined" color="error" disabled={busy} onClick={() => { if (window.confirm(REMOVE_STOPPED_QUESTION)) onRemove() }}>{busy ? 'Removing…' : removeStoppedLabel(stopped.people)}</Button>
-        {note.classes.length > 5 && <Button size="small" color="inherit" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show fewer classes' : 'Show every class'}</Button>}
+        {children}
+        {lines.length > 5 && <Button size="small" color="inherit" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show fewer' : 'Show all'}</Button>}
       </Box>
     </Alert>
+  )
+}
+/** A sync that would take many people out waits here for whoever oversees the roster. */
+function RosterStopped({ stopped, busy, onRemove }) {
+  const note = stoppedNote(stopped)
+  return (
+    <RosterNotice note={note} lines={note.classes} more={note.more} mark="stopped">
+      <Button size="small" variant="outlined" color="error" disabled={busy} onClick={() => { if (window.confirm(REMOVE_STOPPED_QUESTION)) onRemove() }}>{busy ? 'Removing…' : removeStoppedLabel(stopped.people)}</Button>
+    </RosterNotice>
+  )
+}
+/** Whom an uploaded roster is about to delete, and the way to keep them. */
+function RosterDeleting({ deleting, busy, onKeep }) {
+  const note = deletingNote(deleting)
+  return (
+    <RosterNotice note={note} lines={note.lines} more={note.more} mark="deleting">
+      <Button size="small" variant="outlined" disabled={busy} onClick={onKeep}>{busy ? 'Keeping…' : 'Keep them'}</Button>
+    </RosterNotice>
   )
 }
 function RosterCard({ row, onChanged }) {
@@ -564,6 +581,7 @@ function RosterCard({ row, onChanged }) {
       </Typography>
       {row.status !== 'disconnected' && row.teachersFull?.length > 0 && <Alert severity="warning" sx={{ mt: 1 }} data-teachers-full="">{teachersFullNote(row.teachersFull)}</Alert>}
       {row.stopped && <RosterStopped stopped={row.stopped} busy={busy === 'remove'} onRemove={() => act('remove', () => Meteor.callAsync('rosters.confirmRemoval', row.connectionId, row.stopped.key))} />}
+      {row.deleting && <RosterDeleting deleting={row.deleting} busy={busy === 'keep'} onKeep={() => act('keep', () => Meteor.callAsync('rosters.keepLeaving', row.connectionId))} />}
       {row.status === 'disconnected' ? <Box sx={{ mt: 1 }}>{studentsButton}</Box> : (
         <Box sx={{ display: 'flex', columnGap: 2, rowGap: 1, flexWrap: 'wrap', mt: 1, alignItems: 'center' }}>
           {row.source !== 'csv' && <Button size="small" variant="outlined" disabled={busy === 'sync'} onClick={() => act('sync', () => Meteor.callAsync('rosters.sync', { connectionId: row.connectionId }))}>{busy === 'sync' ? 'Syncing…' : 'Sync now'}</Button>}

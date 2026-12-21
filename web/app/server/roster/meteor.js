@@ -307,6 +307,11 @@ Meteor.methods({
     if (typeof connectionId !== 'string' || typeof key !== 'string') throw new Meteor.Error('invalid-request', 'Name a school connection.')
     return rosters.confirmRemoval(await signedIn(this.userId), connectionId, key).catch(notDone)
   },
+  /** Whoever oversees an uploaded roster keeps the people and classes its next days would delete. */
+  async 'rosters.keepLeaving'(connectionId) {
+    if (typeof connectionId !== 'string') throw new Meteor.Error('invalid-request', 'Name a school connection.')
+    return rosters.keepLeaving(await signedIn(this.userId), connectionId).catch(notDone)
+  },
   /** The person closes the line on the Classes page about a class that went to another teacher. */
   async 'classes.closeMoved'(classId) {
     if (typeof classId !== 'string') throw new Meteor.Error('invalid-request', 'Name a class.')
@@ -395,7 +400,7 @@ async function daily() {
       log(`synced ${connection._id}: ${out.ok ? `${out.changes} changes` : out.error}`)
     }
     const swept = await rosters.sweep()
-    if (swept.rolledOver || swept.deletedAccounts || swept.deletedClasses || swept.failed) log(`sweep ${JSON.stringify(swept)}`)
+    if (swept.rolledOver || swept.deletedAccounts || swept.deletedClasses || swept.failed || swept.waiting) log(`sweep ${JSON.stringify(swept)}`)
   } catch (error) {
     log(`daily job failed: ${error.message}`)
   }

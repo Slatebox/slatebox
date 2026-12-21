@@ -3,7 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { ADMIN, DAY, HOUR, away, big, feedWorld, has, rosterOf } from './fixtures/roster/school.mjs'
-import { csv, sampleZip } from './fixtures/roster/oneroster-sample.mjs'
+import { ENROLLMENTS, csv, sampleZip } from './fixtures/roster/oneroster-sample.mjs'
 
 const all = ['t1', 'a1', 'u1', 'u2', 't2', 'u3', 'u4']
 
@@ -334,4 +334,75 @@ test('disconnecting while a removal waits still ends every place, and nothing wa
   assert.deepEqual(await away(w, ['a1', 'u1', 'u2', 'u3', 'u4']), ['a1', 'u1', 'u2', 'u3', 'u4'])
   await w.sweeps(31, DAY)
   assert.equal(w.deleted.accounts.length, 4)
+})
+
+// ---------- the 30-day sweep ----------
+
+const maya = () => without('u1')
+
+test('someone a sync dropped is deleted only after a later whole sync says so too', async () => {
+  const later = {
+    'no sync since': [async () => {}, 0],
+    'the next one failed': [(w) => w.sync(null), 0],
+    'it did not come whole': [(w) => w.sync({ ...maya(), skipped: 1 }), 0],
+    'a removal waits': [(w) => w.sync(rosterOf({ enrollments: () => false })), 0],
+    'a whole one, then a failure': [async (w) => { await w.sync(maya()); await w.sync(null) }, 0],
+    'a whole one': [(w) => w.sync(maya()), 1],
+  }
+  for (const [name, [next, deleted]] of Object.entries(later)) {
+    const w = await feedWorld()
+    assert.equal((await w.sync(maya())).ok, true, name)
+    await next(w)
+    await w.sweeps(33, DAY)
+    assert.equal(w.deleted.accounts.length, deleted, name)
+    assert.equal((await w.service.sweep()).waiting, deleted ? 0 : 1, name)
+  }
+})
+
+test('a past-term class is deleted only after a later whole sync says its term is over', async () => {
+  for (const says of [false, true]) {
+    const w = await feedWorld({ first: rosterOf({}, {}, { overrides: LAST_YEAR }) })
+    await w.sweeps(1)
+    if (says) await w.sync(rosterOf({}, {}, { overrides: LAST_YEAR }))
+    await w.sweeps(390, DAY)
+    assert.equal(w.deleted.projects.length, says ? 2 : 0)
+  }
+})
+
+test('an uploaded roster shows whom it is about to delete and when; its admin can keep them, and a later file brings them back', async () => {
+  const cut = (ids) => sampleZip({ overrides: { 'enrollments.csv': ENROLLMENTS.split('\r\n').filter((line) => !ids.some((id) => line.includes(`,${id},`))).join('\r\n') } })
+  const upload = (w, bytes) => w.service.importCsv(ADMIN, { bytes, connectionId: w.connectionId })
+  const shown = async (w) => (await w.service.status(ADMIN)).connections[0].deleting
+  const w = await feedWorld({ source: 'csv' })
+  assert.equal(await shown(w), undefined)
+  assert.equal((await upload(w, cut(['u1']))).ok, true)
+  const on = new Date(w.at() + 30 * DAY).toISOString()
+  assert.deepEqual(await shown(w), { from: on, studentCount: 1, students: [{ name: 'Maya R', on }], classCount: 0, classes: [] })
+  await assert.rejects(w.service.keepLeaving({ kind: 'person', userId: await accountOf(w, 't1') }, w.connectionId), (e) => e.status === 404)
+  await w.service.keepLeaving(ADMIN, w.connectionId)
+  assert.equal(await shown(w), undefined)
+  await w.sweeps(60, DAY)
+  assert.deepEqual([w.deleted.accounts, await away(w, all)], [[], ['u1']])
+  await upload(w, sampleZip())
+  assert.deepEqual(await away(w, all), [])
+  // dropped again, and nobody keeps them: deleted on the day shown
+  await upload(w, cut(['u1']))
+  assert.equal((await shown(w)).studentCount, 1)
+  await w.sweeps(29, DAY)
+  assert.equal(w.deleted.accounts.length, 0)
+  await w.sweeps(1, DAY)
+  assert.equal(w.deleted.accounts.length, 1)
+  const feed = await feedWorld()
+  await assert.rejects(feed.service.keepLeaving(ADMIN, feed.connectionId), (e) => e.code === 'not_a_file')
+})
+
+test('a student the school deletes, and a disconnected roster, go as they always do, whatever the last sync said', async () => {
+  const w = await feedWorld()
+  await w.sync(rosterOf({ enrollments: () => false }))
+  await w.service.deleteStudent(ADMIN, w.connectionId, 'u1')
+  assert.equal(w.deleted.accounts.length, 1)
+  await w.sync(null)
+  await w.service.disconnect(ADMIN, w.connectionId)
+  await w.sweeps(31, DAY)
+  assert.deepEqual([w.deleted.accounts.length, w.deleted.projects.length], [4, 2])
 })

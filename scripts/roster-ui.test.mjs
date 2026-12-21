@@ -7,7 +7,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { REMOVE_STOPPED_QUESTION, removeStoppedLabel, stoppedNote, classLine, copyTargets, itNote, newVerifier, readClassLink, readFragment, signInProblem, startUrl, SIGNIN_PROBLEMS } from '../web/app/imports/ui/classes/school-signin.mjs'
+import { REMOVE_STOPPED_QUESTION, deletingNote, removeStoppedLabel, stoppedNote, classLine, copyTargets, itNote, newVerifier, readClassLink, readFragment, signInProblem, startUrl, SIGNIN_PROBLEMS } from '../web/app/imports/ui/classes/school-signin.mjs'
 import { createSchoolSignIn, redirectUriOf, schoolProviders } from '../web/app/server/roster/school-signin.mjs'
 import { cleverEnabled, isCleverEnabled, setCleverEnabled, setRosterVendorApps, rosterVendorApps } from '../web/app/server/roster/vendor-apps.mjs'
 
@@ -197,4 +197,10 @@ test('a stopped sync: the card says how many people and which classes, that nobo
   const page = read('web/app/imports/ui/pages/Classes.jsx')
   assert.match(page, /window\.confirm\(REMOVE_STOPPED_QUESTION\)\) onRemove\(\)/)
   assert.match(page, /'rosters\.confirmRemoval', row\.connectionId, row\.stopped\.key/)
+})
+
+test('an uploaded roster says whom it is about to delete and when, with a way to keep them', () => {
+  const note = deletingNote({ from: '2027-01-03T00:00:00Z', studentCount: 2, students: [{ name: 'Maya R', on: '2027-01-04T00:00:00Z' }], classCount: 1, classes: [{ name: 'Biology', on: '2027-01-03T00:00:00Z' }] }, (on) => on.slice(0, 10))
+  assert.deepEqual([note.title, note.lines, note.more], ['To be deleted from 2027-01-03: 2 students and 1 class', ['Biology: 2027-01-03', 'Maya R: 2027-01-04'], 1])
+  assert.match(read('web/app/imports/ui/pages/Classes.jsx'), /'rosters\.keepLeaving', row\.connectionId/)
 })
