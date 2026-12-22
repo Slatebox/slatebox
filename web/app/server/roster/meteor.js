@@ -128,7 +128,8 @@ const deleteAccount = createStudentRemoval({
   // what a failed write left of it (account-data/leftovers.mjs): the account stays until the next run finishes it
   partsLeft: accountPartsLeft,
   // first of all: no sign-in any more, and every session ends (their sign-in tokens go)
-  stopSignIn: (userId) => Meteor.users.rawCollection().updateOne({ _id: userId }, { $set: { 'classroom.deletingAt': new Date(), 'services.resume.loginTokens': [] } }),
+  // through Meteor's own collection (as endSessions below), so every open page signed in as them is closed at once
+  stopSignIn: (userId) => Meteor.users.updateAsync({ _id: userId }, { $set: { 'classroom.deletingAt': new Date(), 'services.resume.loginTokens': [] } }),
 })
 
 /** Copy forward (rosters.copyForward): one slate copied into the new term's class, as the teacher's, through the save core. */

@@ -191,20 +191,20 @@ for (const failing of ['uploads', 'account'])
     assert.equal(w.deletions().length, 1)
   })
 
-for (const failing of ['marked', 'slates', 'rows', 'uploads'])
-  test(`a Delete that stops at "${failing}" leaves an account that signs in no more, however it started`, async () => {
+for (const failing of ['marked', 'integrations', 'slates', 'rows', 'uploads'])
+  test(`a Delete that stops at "${failing}": ${failing === 'marked' ? 'nothing of theirs is gone, so they still sign in' : 'the account signs in no more'}`, async () => {
     const w = await district()
     const { userId } = await w.row('u1')
     w.fail = (step) => { if (step === failing) throw new Error('database away') }
     await assert.rejects(w.service.deleteStudent(admin, w.connectionId, 'u1'), { code: 'try_again' })
-    assert.equal(w.steps[0][0], 'signin', 'sign-in stops before anything goes')
-    assert.ok((await w.stores.users.findOne({ _id: userId })).classroom.deletingAt)
+    assert.deepEqual(w.steps.slice(0, 2).map(([name]) => name), failing === 'marked' ? ['marked'] : ['marked', 'signin'], 'the marks, then sign-in stops, before anything goes')
+    assert.equal(Boolean((await w.stores.users.findOne({ _id: userId })).classroom.deletingAt), failing !== 'marked')
   })
 
 test('a student whose account is being deleted signs in by no door', () => {
   const wiring = readFileSync(new URL('../web/app/server/roster/meteor.js', import.meta.url), 'utf8')
   // every way a delete starts (the Delete button, the 30-day delete) is this one removal, and it stops sign-in first
-  assert.match(wiring, /stopSignIn: \(userId\) => Meteor\.users\.rawCollection\(\)\.updateOne\(\{ _id: userId \}, \{ \$set: \{ 'classroom\.deletingAt': new Date\(\), 'services\.resume\.loginTokens': \[\] \} \}\)/)
+  assert.match(wiring, /stopSignIn: \(userId\) => Meteor\.users\.updateAsync\(\{ _id: userId \}, \{ \$set: \{ 'classroom\.deletingAt': new Date\(\), 'services\.resume\.loginTokens': \[\] \} \}\)/)
   assert.match(wiring, /if \(attempt\.user\?\.classroom\?\.deletingAt\) throw new Meteor\.Error\(403, DELETING_WORDS\)/)
   assert.match(wiring, /if \(await isBeingDeleted\(userId\)\) throw new Meteor\.Error\(403, DELETING_WORDS\)/)
   const service = readFileSync(new URL('../web/app/server/roster/service.mjs', import.meta.url), 'utf8')

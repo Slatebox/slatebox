@@ -38,11 +38,12 @@ export function createStudentRemoval({
     if (!user) return 'gone'
     if (!isStudentAccount(user)) return 'kept'
     const owner = { userId }
-    // before anything goes: the account signs in no more and its sessions end, however the delete started and wherever
-    // it stops (a stopped one is finished by the next try)
-    await stopSignIn(userId)
-    // first: what they touched of others' says so, with no name (student-marks.mjs); a failure stops the delete here
+    // first: what they touched of others' says so, with no name (student-marks.mjs); a failure stops the delete here,
+    // with nothing of theirs gone and their sign-in as it was
     if (!marked) await markTouchedBy(userId)
+    // then, before anything goes: the account signs in no more and its sessions end, however the delete started and
+    // wherever it stops after this (the next try finishes it; a sync that lists them again lets them back, service.mjs)
+    await stopSignIn(userId)
     // while their slates still exist, so their agents' suggestions are withdrawn
     await removeIntegrationsOfAccount(userId)
     await releaseUploadsOfSlates(owner)

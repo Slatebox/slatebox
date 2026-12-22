@@ -458,9 +458,9 @@ export function createRosterService({ stores, io }) {
   }
 
   /** What the roster keeps on a student's account (name, age band, switches, whether they left): never written on a person's own account. → whether it was written */
-  async function updateStudentAccount(row, modifier) {
+  async function updateStudentAccount(row, modifier, also = {}) {
     if (!row?.userId) return false
-    return (await users.updateOne({ _id: row.userId, createdByRoster: true, 'classroom.student': true }, modifier)).matchedCount > 0
+    return (await users.updateOne({ ...also, _id: row.userId, createdByRoster: true, 'classroom.student': true }, modifier)).matchedCount > 0
   }
 
   async function identityRows(connectionId) {
@@ -589,7 +589,8 @@ export function createRosterService({ stores, io }) {
   async function settleAccounts(connection) {
     if (connection.status === 'disconnected') return
     await inGroups(await identities.find({ connectionId: connection._id, moving: true }).toArray(), async (row) => {
-      if (!row.archivedAt) await updateStudentAccount(row, { $unset: { 'classroom.archivedAt': '' } })
+      // one who is back signs in again, also when a delete of theirs (the 30-day one) stopped partway (student-removal.mjs)
+      if (!row.archivedAt) await updateStudentAccount(row, { $unset: { 'classroom.archivedAt': '', 'classroom.deletingAt': '' } })
       // leavers lose access at once; their work is kept 30 days
       else if (row.role === 'student' && (await updateStudentAccount(row, { $set: { 'classroom.archivedAt': row.archivedAt } }))) await io.endSessions?.(row.userId)
       await identities.updateOne({ _id: row._id }, { $unset: { moving: '' } })
@@ -2584,7 +2585,9 @@ export function createRosterService({ stores, io }) {
 
   /** A disconnected district is connected again: its students sign in, and a whole sync is due. → the connection */
   async function reconnect(connection, actor) {
-    for (const row of await identityRows(connection._id)) if (!row.archivedAt && !row.tombstone) await updateStudentAccount(row, { $unset: { 'classroom.archivedAt': '' } })
+    // an account the disconnect archived signs in again, also when the delete that followed stopped partway; one the school
+    // is deleting now (not archived) stays as it is
+    for (const row of await identityRows(connection._id)) if (!row.archivedAt && !row.tombstone) await updateStudentAccount(row, { $unset: { 'classroom.archivedAt': '', 'classroom.deletingAt': '' } }, { 'classroom.archivedAt': { $exists: true } })
     await connections.updateOne({ _id: connection._id }, { $set: { status: 'active' }, $unset: { disconnectedAt: '', disconnectedBy: '', deletedAt: '', missingSince: '', lastRunAt: '', lastOkAt: '', lastFullSyncAt: '' } })
     await record({ action: 'roster.connected', actor, target: { type: 'connection', id: connection._id, name: connection.name }, details: { source: connection.source } })
     return connections.findOne({ _id: connection._id })

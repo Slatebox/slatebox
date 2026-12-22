@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { ADMIN, DAY, HOUR, away, big, feedWorld, has, rosterOf } from './fixtures/roster/school.mjs'
 import { ENROLLMENTS, csv, sampleZip } from './fixtures/roster/oneroster-sample.mjs'
 import { memoryCollection } from './fixtures/roster/memory-store.mjs'
+import { createStudentRemoval } from '../web/app/server/roster/student-removal.mjs'
 
 const all = ['t1', 'a1', 'u1', 'u2', 't2', 'u3', 'u4']
 
@@ -213,6 +214,52 @@ test('a district its vendor lists again is connected again, with everyone in it;
   await w.lists(['tenant-1', 'tenant-2'], 3)
   assert.equal((await w.connection()).status, 'disconnected')
 })
+
+test('a district listed again lets back in an account its disconnect archived, also when the delete that followed stopped; not one the school is deleting', async () => {
+  const w = await listed()
+  await w.lists(['tenant-2', 'tenant-3'], 80)
+  assert.equal((await w.connection()).status, 'disconnected')
+  const account = async (externalId) => (await w.stores.identities.findOne({ externalId })).userId
+  const [u1, u2] = [await account('u1'), await account('u2')]
+  // u1: archived by the disconnect, then a delete of theirs stopped partway; u2: not archived, being deleted by the school
+  await w.stores.users.updateOne({ _id: u1 }, { $set: { 'classroom.deletingAt': new Date(0) } })
+  await w.stores.users.updateOne({ _id: u2 }, { $set: { 'classroom.deletingAt': new Date(0) }, $unset: { 'classroom.archivedAt': '' } })
+  await w.lists(['tenant-1', 'tenant-2'])
+  assert.equal((await w.connection()).status, 'active')
+  const u1Row = (await w.stores.users.findOne({ _id: u1 })).classroom
+  assert.equal(u1Row.archivedAt, undefined)
+  assert.equal(u1Row.deletingAt, undefined, 'signs in again')
+  assert.ok((await w.stores.users.findOne({ _id: u2 })).classroom.deletingAt, 'still being deleted')
+})
+
+for (const how of ['the 30-day delete', 'the Delete button'])
+  test(`a student whose delete (${how}) stopped partway: signed out until the roster lists them again, then back in`, async () => {
+    const w = await feedWorld()
+    const users = w.stores.users
+    const none = async () => {}
+    let fail = true
+    w.io.deleteAccount = createStudentRemoval({
+      findUser: (_id) => users.findOne({ _id }), removeIntegrationsOfAccount: none, releaseUploadsOfSlates: none, removeSuggestionsOfSlates: none,
+      deleteSlatesForGood: none, removeSnapshots: none, personGone: none, purgeTrashOf: none, removeMessages: none, removePersonalData: none,
+      removeAccountRows: async () => { if (fail) throw new Error('database away') }, forgetGrowthOf: none, removeAttempts: none, removeUploadsOfAccount: none,
+      markTouchedBy: none, removeUser: (_id) => users.deleteOne({ _id }), stopSignIn: (_id) => users.updateOne({ _id }, { $set: { 'classroom.deletingAt': new Date(w.at()) } }),
+    })
+    const id = (await w.stores.identities.findOne({ externalId: 'u1' })).userId
+    const out = rosterOf({ users: (u) => u.externalId !== 'u1', enrollments: (e) => e.userId !== 'u1' })
+    if (how === 'the 30-day delete') {
+      await w.leave(out)
+      for (let day = 0; day < 32; day += 1) { w.tick(DAY); await w.sync(out); await w.service.sweep() }
+    } else await assert.rejects(w.service.deleteStudent(ADMIN, w.connectionId, 'u1'), { code: 'try_again' })
+    assert.ok((await users.findOne({ _id: id })).classroom.deletingAt, 'stopped partway: signs in no more')
+    await w.sync(rosterOf())
+    const back = await users.findOne({ _id: id })
+    if (how === 'the 30-day delete') {
+      assert.equal(back.classroom.deletingAt, undefined, 'listed again: signs in again')
+      assert.equal(back.classroom.archivedAt, undefined)
+    } else assert.ok(back.classroom.deletingAt, 'the school deletes them: a sync does not undo that')
+    fail = false
+    await w.sweeps(48)
+  })
 
 // ---------- a list that calls itself whole and is not ----------
 
