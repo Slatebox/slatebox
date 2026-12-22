@@ -12,7 +12,7 @@ Slatebox sends one of two files:
   every tool below takes it.
 - **The full evidence bundle** (`evidence.zip`): the PDF, the picture, the slate as JSON and the
   sign-off record. You can pick it for tools that take ZIP files (Drata, Sprinto, Hyperproof,
-  OneTrust). For some older versions the bundle is sent without the JSON, and its README says so.
+  OneTrust). The bundle's README lists what is in it.
 
 A version whose stored file no longer matches its hash is never sent.
 

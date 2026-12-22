@@ -26,7 +26,7 @@ const sourceOf = (input) => (input.outline !== undefined ? { outline: input.outl
 async function laidOut(deps, principal, input, model, job, here) {
   if (!deps.layOutDiagram || !isLarge(model)) return here()
   try {
-    return await deps.layOutDiagram({ source: sourceOf(input), ...job }, { person: principal.userId })
+    return await deps.layOutDiagram({ source: sourceOf(input), ...job }, { person: principal.userId, plan: model.type === 'gantt' })
   } catch (error) {
     throw error instanceof ReadingError ? problem(error.status, error.code, error.message) : error
   }

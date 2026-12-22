@@ -12,8 +12,8 @@ import { PAGE_TASKS } from './page-tasks.mjs'
 
 export const PAGE_POOL = Object.freeze({
   workers: 2, timeMs: 5000, heapMb: 160, youngMb: 32,
-  // how many readings may wait for a worker, and how long each
-  waiting: 100, waitMs: 5000,
+  // how many readings may wait for a worker, how much they hold together, and how long each
+  waiting: 100, waitingBytes: 96 * 1024 * 1024, waitMs: 5000,
   startMs: 10_000, idleMs: 60_000,
   // without workers: the most one reading takes in this thread, and how long until a worker is tried again
   ownBytes: 512 * 1024, retryMs: 10 * 60_000,
@@ -44,7 +44,7 @@ async function workerSource() {
 
 /** → { read(task, input) → Promise, size() }. source() → the worker's program; tasks: what this thread runs without workers. */
 export function createPagePool({ source = workerSource, tasks = PAGE_TASKS, log = (line) => console.error(line), now = Date.now, ...limits } = {}) { // eslint-disable-line no-console
-  const { workers: size, timeMs, heapMb, youngMb, waiting: queueMax, waitMs, startMs, idleMs, ownBytes, retryMs } = { ...PAGE_POOL, ...limits }
+  const { workers: size, timeMs, heapMb, youngMb, waiting: queueMax, waitingBytes, waitMs, startMs, idleMs, ownBytes, retryMs } = { ...PAGE_POOL, ...limits }
   const live = new Set()
   const queue = []
   let offUntil = 0
@@ -141,7 +141,8 @@ export function createPagePool({ source = workerSource, tasks = PAGE_TASKS, log 
       const job = { task, input, done, fail, timer: null }
       if (!Object.hasOwn(tasks, task)) return fail(new PageUnread('failed', new Error(`No such reading: ${task}`)))
       if (now() < offUntil && !live.size) return readHere(job)
-      if (queue.length >= queueMax) return fail(new PageUnread('busy'))
+      const held = queue.reduce((sum, one) => sum + (one.input.bytes?.length || 0), 0)
+      if (queue.length >= queueMax || (held && held + (input.bytes?.length || 0) > waitingBytes)) return fail(new PageUnread('busy'))
       job.timer = setTimeout(() => {
         const at = queue.indexOf(job)
         if (at < 0) return

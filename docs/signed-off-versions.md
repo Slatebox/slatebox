@@ -92,8 +92,7 @@ the slate sees them, with the note and the sources. For each one you can:
 - download the **evidence bundle**, the **PDF**, the **PNG** picture or the **JSON**. People who can
   edit the slate, and people in its team, download every version. Other readers download the
   version that is the slate as it is now: an older version can hold something that was removed
-  since. For some older versions the JSON is only for people who can edit the slate and the person
-  who signed it off; the other files are there for everyone, and the bundle says what is not in it;
+  since. The JSON is not always offered; the bundle says what is in it;
 - **Send to compliance tool**: put the PDF (or the bundle) on a control in Vanta, Drata, Sprinto and
   others ([evidence.md](evidence.md)), on the versions whose files you may download;
 - **Restore** it onto the canvas, with its security properties (people who can edit the slate).

@@ -165,6 +165,15 @@ test('a few workers, a line of a set length, and a quiet one goes', async () => 
   assert.equal(pool.size(), 0)
 })
 
+test('what waits holds only so much', async () => {
+  const pool = createPagePool({ source: WORKS, tasks: TASKS, workers: 1, waitingBytes: 10, timeMs: 700, log: () => {} })
+  assert.equal(await pool.read('echo', { bytes: Buffer.alloc(40) }), 'apart 40', 'one alone is read whatever its size')
+  const stuck = pool.read('stuck', { bytes }).catch((error) => error.code)
+  const waiting = [1, 2].map(() => pool.read('echo', { bytes }))
+  await assert.rejects(pool.read('echo', { bytes }), { code: 'busy' })
+  assert.deepEqual([await stuck, ...(await Promise.all(waiting))], ['timeout', 'apart 4', 'apart 4'])
+})
+
 test('where no worker starts, pages up to a smaller size are read in this thread', async () => {
   for (const source of [async () => { throw new Error('not here') }, async () => 'throw new Error("no threads")', async () => 'process.exit(1)', async () => 'setInterval(() => {}, 1000)']) {
     const said = []

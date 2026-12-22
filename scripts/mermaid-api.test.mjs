@@ -430,6 +430,10 @@ test('a large diagram is laid out beside the app, a small one in it: the same no
   assert.equal(jobs.length, 1)
   await drawn(text, 'demo')
   assert.equal(jobs.length, 2)
+  // a plan's tasks and what each follows count as notes and lines do
+  const plan = 'gantt\n' + Array.from({ length: 70 }, (_, i) => `Task ${i} : t${i}, ${i ? `after t${i - 1}` : '2026-01-01'}, 3d`).join('\n')
+  assert.equal((await drawn(plan)).kind, 'gantt')
+  assert.deepEqual(jobs.at(-1), [plan.length, 'owner'])
   world.deps.layOutDiagram = async () => { throw new ReadingError('reading_busy', 503, 'This diagram could not be laid out right now. Try again in a few minutes.') }
   await assert.rejects(drawn(text), { status: 503, code: 'reading_busy', message: /^This diagram could not/ })
 })

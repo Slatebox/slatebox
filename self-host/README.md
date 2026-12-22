@@ -47,7 +47,9 @@ Bulldozer, 2011, or newer) or a 64-bit ARM processor with ARMv8.2-A (Apple
 silicon, Graviton 2 or later, Raspberry Pi 5; not a Raspberry Pi 4). Those
 are MongoDB 8.0's requirements; on an older processor the container stops
 and its log says so. Slatebox uses about half a gigabyte of memory with a
-few people at work; allow 1 GB, and 2 GB for a team.
+few people at work; allow 1 GB, and 2 GB for a team. Drawing a large diagram
+(more than about 120 notes and lines) takes some 200 MB more for a few
+seconds; with less than that free, it asks you to try again later.
 
 ## The same thing, with the settings most servers want
 

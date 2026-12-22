@@ -51,7 +51,7 @@ export function importProblem(error) {
 const layIn = (deps, principal) => async (model, options) => {
   try {
     if (!deps.layOutDiagram || !isLarge(model)) return diagramPlans(model, options)
-    return await deps.layOutDiagram({ source: { model }, options }, { person: principal.userId })
+    return await deps.layOutDiagram({ source: { model }, options }, { person: principal.userId, plan: model.type === 'gantt' })
   } catch (error) {
     throw error?.code === 'mermaid_too_large' ? new DiagramImportError('diagram_too_large', error.message) : error
   }

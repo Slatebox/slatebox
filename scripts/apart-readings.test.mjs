@@ -309,6 +309,7 @@ test('files that take too long are said so in words for the one who sent them, a
 })
 
 const committed = (name) => async () => readFileSync(fileURLToPath(new URL(`../web/app/private/apart/${name}`, import.meta.url)), 'utf8')
+const plan = (tasks) => 'gantt\n' + Array.from({ length: tasks }, (_, i) => `${i % 10 ? '' : `section Part ${i / 10}\n`}Task ${i} : t${i}, ${i ? `after t${i - 1}` : '2026-01-01'}, 3d`).join('\n')
 const plain = (value) => JSON.parse(JSON.stringify(value))
 const flow = (notes, lines, step = 7) => 'flowchart LR\n' + Array.from({ length: lines }, (_, i) => `n${i % notes}[Note ${i % notes}] -->|to| n${(i * step + 1) % notes}`).join('\n')
 
@@ -322,12 +323,16 @@ test('a diagram laid out apart is the diagram laid out here: new, on a slate, an
   const text = flow(60, 90)
   const er = 'erDiagram\n' + Array.from({ length: 80 }, (_, i) => `E${i % 50} ||--o{ E${(i * 3 + 1) % 50} : has`).join('\n')
   const onSlate = { existingIds: ['n1', 'E2'], existingConnectorIds: [], origin: { x: 900, y: 40 }, noteStyle: { fontFamily: `${DEFAULT_FONTS[2]}, serif`, backgroundColor: '#ff0000' } }
-  for (const [mermaid, options] of [[text, { origin: { x: 0, y: 0 } }], [text, onSlate], [er, onSlate]]) {
+  for (const [mermaid, options] of [[text, { origin: { x: 0, y: 0 } }], [text, onSlate], [er, onSlate], [plan(70), onSlate]]) {
     assert.ok(isLarge(parseMermaid(mermaid)))
     assert.deepEqual(plain(await lay({ source: { mermaid }, options }, { person: 'ana' })), plain(diagramPlans(parseMermaid(mermaid), options)))
   }
   const outline = 'one\n  two\n  three'
   assert.deepEqual(plain(await lay({ source: { outline, title: 'Plan' }, options: {} }, { person: 'ana' })), plain(diagramPlans(parseOutline(outline, { title: 'Plan' }), {})))
+  const across = parseOutline(Array.from({ length: 60 }, (_, i) => `${i % 6 ? '  ' : ''}idea ${i}`).join('\n'))
+  across.relations = Array.from({ length: 130 }, (_, i) => ({ from: `idea${i % 60 + 1}`, to: `idea${(i * 7 + 3) % 60 + 1}`, text: 'see' }))
+  assert.ok(isLarge(across))
+  assert.deepEqual(plain(await lay({ source: { model: across }, options: onSlate }, { person: 'ana' })), plain(diagramPlans(across, onSlate)))
   const slate = diagramPlans(parseMermaid(text)).plans.reduce((now, plan) => applyPlanToJSON(now, plan, { userMessage: 'x', requireMatches: true }).slate, { options: {}, nodes: [] })
   const next = flow(66, 100)
   const touched = { n1: ['text'], n2: ['deleted'] }
@@ -336,18 +341,20 @@ test('a diagram laid out apart is the diagram laid out here: new, on a slate, an
   assert.deepEqual(plain(there), plain(diagramPlans(parseMermaid(next), { sync: { current: slate, base: canonicalFromModel(parseMermaid(text)), touched } })))
 })
 
-test('a small diagram, a mind map and a plan are laid out where they are asked for', () => {
-  for (const text of [flow(40, 60), 'mindmap\n  root\n' + '    idea\n'.repeat(300), 'gantt\n' + 'task :2026-01-01, 3d\n'.repeat(300)]) assert.equal(isLarge(parseMermaid(text)), false)
-  assert.equal(isLarge(parseMermaid(flow(80, 90))), true)
+test('a small diagram, a small plan and a mind map are laid out where they are asked for', () => {
+  for (const text of [flow(40, 60), plan(50), 'mindmap\n  root\n' + '    idea\n'.repeat(300)]) assert.equal(isLarge(parseMermaid(text)), false)
+  for (const text of [flow(80, 90), plan(70), 'gantt\n' + 'task :2026-01-01, 3d\n'.repeat(130)]) assert.equal(isLarge(parseMermaid(text)), true)
+  assert.equal(isLarge({ type: 'mindmap', root: {}, relations: Array(130).fill({}) }), true, 'lines across a mind map')
 })
 
 test('a diagram that cannot be laid out says why, in the diagram\'s own words', async () => {
-  const lay = (program, options) => createDiagramReader({ program: async () => program, turns: turnsOf(), spare: () => 9999, ...options, limits: { ...READING, ...options?.limits } })({ source: { mermaid: 'flowchart LR\na-->b' } }, { person: 'ana' }).then(() => null, (e) => [e.name, e.code, e.status, e.message])
+  const lay = (program, { plan, ...options } = {}) => createDiagramReader({ program: async () => program, turns: turnsOf(), spare: () => 9999, ...options, limits: { ...READING, ...options.limits } })({ source: { mermaid: 'flowchart LR\na-->b' } }, { person: 'ana', plan }).then(() => null, (e) => [e.name, e.code, e.status, e.message])
   const nested = 'flowchart LR\n' + Array.from({ length: 49 }, (_, i) => `subgraph s${i}\nx${i}`).join('\n') + '\nend'.repeat(49)
   const here = (() => { try { return diagramPlans(parseMermaid(nested)) } catch (e) { return [e.code, e.status, e.message] } })()
   const there = await createDiagramReader({ program: committed('diagrams.cjs'), turns: turnsOf() })({ source: { mermaid: nested }, options: {} }, { person: 'ana' }).then(() => null, (e) => [e.code, e.status, e.message])
   assert.deepEqual(there, here)
   assert.deepEqual(await lay('for(;;){}', { limits: { hardMs: 300 } }), ['MermaidError', 'mermaid_too_large', 422, 'This diagram takes too long to lay out. Split it into smaller diagrams.'])
+  assert.equal((await lay('for(;;){}', { plan: true, limits: { hardMs: 300 } }))[3], 'This plan takes too long to lay out. Split it into smaller plans.')
   assert.deepEqual(await lay('', { spare: () => 1, limits: { roomMs: 0 } }), ['ReadingError', 'reading_no_room', 503, 'This diagram could not be laid out right now. Try again in a few minutes.'])
   assert.match(readFileSync(new URL('../web/app/server/actions/mount.js', import.meta.url), 'utf8'), /deps\.layOutDiagram = createDiagramReader\(/)
 })

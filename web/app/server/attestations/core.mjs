@@ -340,9 +340,9 @@ export function createAttestations(deps) {
     return holdsMakersWords(slate.options) || slate.options?.up ? [hash, canonicalSlate(slate, { makersWords: true }).hash] : [hash]
   }
 
-  // A signed version's bytes are what its hash proves: they are never changed. An older one may hold more than its slate
-  // shows: who may edit the slate, and who signed the version off, have the exact file. Anyone else has every other file,
-  // and a bundle whose README says that slate.json is not in it: never a changed file in its place.
+  // A signed version's bytes are what its hash proves: they are never changed. Of some versions the exact file goes to who
+  // may edit the slate and who signed the version off. Anyone else has every other file, and a bundle whose README says
+  // that slate.json is not in it: never a changed file in its place.
   function saysMore(row) {
     if (typeof row.content !== 'string') return false
     try { return saysMakersWords(JSON.parse(row.content).slate?.options) } catch { return true }
