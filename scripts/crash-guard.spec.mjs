@@ -9,7 +9,9 @@
 //   - Ask Slatebox: a line in its place, Try again brings it back;
 //   - the canvas page itself: the card with Reload, at 1440 and 390, light and dark; the note added just before is on the
 //     slate after Reload; one report of five words, none of them the person's; none with Do Not Track;
-//   - the app's script does not come: the card, never the splash for good.
+//   - the app's script does not come: the card, never the splash for good;
+//   - three parts at once with the cookie notice up: one line at a time; Listen to a call while it listens; two people on one
+//     slate (SLATEBOX_RELAY=1, with the relay beside the app); a slow phone never sees the card; the keyboard alone.
 //
 //   SLATEBOX_ORIGIN=http://127.0.0.1:4310 npx playwright test -c scripts/playwright.config.mjs crash-guard.spec.mjs
 // SLATEBOX_SHOTS=<folder> keeps a picture of each card.
@@ -207,5 +209,193 @@ test('the app\'s script does not come: the page says so', async ({ browser }) =>
   await page.route(/meteor_js_resource=true/, (route) => route.abort())
   await page.goto(`${ORIGIN}/canvas/abc123`)
   await expect(page.getByRole('alertdialog', { name: 'Slatebox did not finish loading' })).toBeVisible()
+  await context.close()
+})
+
+// ---- more than one at a time, a call, two people, a slow phone, the keyboard (review of 2026-12-21) ----
+const boxOf = async (at) => (await at.count() && await at.first().isVisible() ? at.first().boundingBox() : null)
+const overlap = (a, b) => Boolean(a && b && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height)
+
+for (const [width, height] of [[1440, 900], [390, 844]]) {
+  test(`three parts break at once with the cookie notice up: one line at a time, over nothing (${width})`, async ({ browser }) => {
+    const { context, page } = await openSlate(browser, { width, height })
+    const cookie = page.locator('[data-cookie-notice]')
+    await expect(cookie).toBeVisible()
+    const parts = ['.sb-undo-redo', 'button[aria-label="Slate settings and actions"]', '.sb-add-dock .MuiSpeedDial-fab, .sb-add-bar button']
+    const here = []
+    for (const part of parts) if (await page.locator(part).count()) here.push(part)
+    expect(here.length, 'parts to break').toBeGreaterThan(1)
+    for (const part of here) await crash(page, part)
+    const line = page.locator('[data-part-stopped]')
+    // whichever of the two is up, the other waits its turn
+    await page.waitForTimeout(1000)
+    expect((await line.count()) + (await cookie.isVisible() ? 1 : 0), 'one thing at the foot of the screen').toBe(1)
+    await shot(page, `three-stopped-with-cookies-${width}`)
+    if (await cookie.isVisible()) await cookie.getByRole('button').first().click()
+    const said = []
+    for (let left = here.length; left; left -= 1) {
+      await expect(line).toHaveCount(1)
+      said.push(await line.innerText())
+      const at = await line.boundingBox()
+      expect(at.x).toBeGreaterThanOrEqual(16)
+      expect(at.x + at.width).toBeLessThanOrEqual(width - 16)
+      for (const under of ['[data-cookie-notice]', '.sb-undo-redo', '.sb-add-dock .MuiSpeedDial-fab', 'aside[aria-label="Ask Slatebox"] textarea']) expect(overlap(at, await boxOf(page.locator(under))), `over ${under}`).toBe(false)
+      if (left === here.length) await shot(page, `three-stopped-${width}`)
+      await line.getByRole('button', { name: 'Try again' }).click()
+    }
+    expect(new Set(said).size, said.join(' | ')).toBe(here.length)
+    await expect(line).toHaveCount(0)
+    for (const part of here) await expect(page.locator(part).first()).toBeAttached()
+    await expect(card(page)).toHaveCount(0)
+    await context.close()
+  })
+}
+
+test('Listen to a call breaks while it listens: it says that listening stopped, with Listen again and Close', async ({ browser }) => {
+  const { context, page } = await openSlate(browser)
+  // The call's own state, found by its shape (a call needs a microphone and a provider): 'live' is set, or the part breaks.
+  const listen = (how) => page.evaluate((what) => {
+    const root = document.getElementById('react-target')
+    const all = [root[Object.keys(root).find((key) => key.startsWith('__reactContainer$'))].stateNode.current]
+    while (all.length) {
+      const one = all.pop()
+      if (one.sibling) all.push(one.sibling)
+      if (one.child) all.push(one.child)
+      if (typeof one.type !== 'function') continue
+      for (let hook = one.memoizedState; hook; hook = hook.next) {
+        const state = hook.memoizedState
+        if (!state || typeof state !== 'object' || !('phase' in state && 'optoutPath' in state) || !hook.queue?.dispatch) continue
+        if (what === 'live') { hook.queue.dispatch({ ...state, phase: 'live', listen: 'listening', startedAt: Date.now() - 65000 }); return true }
+        const broken = () => { throw new Error('private words from the call') }
+        one.type = broken
+        if (one.alternate) one.alternate.type = broken
+        hook.queue.dispatch({ ...state })
+        return true
+      }
+    }
+    return false
+  }, how)
+  await expect.poll(() => listen('live'), { timeout: 30000, message: 'Listen to a call is on the slate' }).toBe(true)
+  await expect(page.locator('[data-live]')).toBeVisible()
+  await shot(page, 'listening-before')
+  await listen('break')
+  const stopped = page.locator('[data-live-stopped="listening"]')
+  await expect(stopped).toContainText('Listening stopped, because something in Slatebox broke. Nothing more from the call reaches this slate.')
+  await expect(stopped).toHaveAttribute('role', 'alert')
+  await shot(page, 'listening-stopped')
+  await stopped.getByRole('button', { name: 'Listen again' }).click()
+  await expect(stopped).toHaveCount(0)
+  // it is there again, not listening; and a second time, Close puts the line away
+  await expect.poll(() => listen('live'), { timeout: 30000 }).toBe(true)
+  await expect(page.locator('[data-live]')).toBeVisible()
+  await listen('break')
+  await stopped.getByRole('button', { name: 'Close' }).click()
+  await expect(stopped).toHaveCount(0)
+  expect(await page.evaluate(() => Boolean(window.slate?.v2?.canvas))).toBe(true)
+  await expect(card(page)).toHaveCount(0)
+  await context.close()
+})
+
+// Needs the relay beside the app (settings.public.wsUrl and slateboxAPI): SLATEBOX_RELAY=1 says that it is there.
+test('two people on one slate: a part breaks for one, both go on, and Undo works', async ({ browser }) => {
+  test.skip(!process.env.SLATEBOX_RELAY, 'no relay beside this app')
+  const { context, page: owner } = await openSlate(browser)
+  await addNote(owner, 'first')
+  const shareId = new URL(owner.url()).pathname.split('/').pop()
+  await expect.poll(() => owner.evaluate((id) => window.Meteor.callAsync('slates.open', { shareId: id }).then((v) => v?.slateBase?.nodes?.length ?? 0).catch(() => 0), shareId), { timeout: 30000 }).toBeGreaterThan(0)
+  const accessKey = await owner.evaluate(() => window.Meteor.callAsync('slateAccess.configureLink', { slateId: window.slate.v2.options.id, type: 'unlisted', permission: 'EDIT' }).then((v) => v.accessKey))
+  const other = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  const visitor = await other.newPage()
+  await visitor.goto(`${ORIGIN}/canvas/${accessKey}`)
+  await visitor.waitForFunction(() => Boolean(window.slate?.v2?.nodes.one('first')), null, { timeout: 90000 })
+  const join = visitor.getByRole('button', { name: 'Join to edit' })
+  if (await join.count()) await join.first().click()
+  await expect.poll(() => visitor.evaluate(() => window.slate.v2.collab?.getRole?.()), { timeout: 30000 }).toBe('write')
+  const has = (page, id) => page.evaluate((nid) => Boolean(window.slate.v2.nodes.one(nid)), id)
+  const quickNote = async (page) => {
+    const ids = () => page.evaluate(() => window.slate.v2.nodes.allNodes.map((n) => n.options?.id ?? n.id))
+    const before = await ids()
+    await page.locator('.sb-add-dock .MuiSpeedDial-fab').click()
+    await page.locator('[aria-label="stickyNote"],[title="stickyNote"]').first().click()
+    await expect.poll(async () => (await ids()).length).toBeGreaterThan(before.length)
+    return (await ids()).find((id) => !before.includes(id))
+  }
+  await visitor.locator('[data-cookie-notice] button').first().click({ timeout: 3000 }).catch(() => {})
+  await owner.locator('[data-cookie-notice] button').first().click({ timeout: 3000 }).catch(() => {})
+
+  await crash(visitor, '.sb-undo-redo')
+  const line = visitor.locator('[data-part-stopped]')
+  await expect(line).toContainText('Undo and Redo stopped working.')
+  await expect(owner.locator('[data-part-stopped]'), 'nothing happened to the owner').toHaveCount(0)
+  const theirs = await quickNote(visitor)
+  await expect.poll(() => has(owner, theirs), { timeout: 15000, message: 'the visitor\'s note, on the owner\'s screen' }).toBe(true)
+  const mine = await quickNote(owner)
+  await expect.poll(() => has(visitor, mine), { timeout: 15000, message: 'the owner\'s note, on the visitor\'s screen' }).toBe(true)
+  await shot(visitor, 'two-people-visitor')
+  await shot(owner, 'two-people-owner')
+
+  await line.getByRole('button', { name: 'Try again' }).click()
+  const undo = visitor.locator('.sb-undo-redo').getByRole('button', { name: /undo/i }).first()
+  await expect(undo).toBeEnabled()
+  await undo.click()
+  await expect.poll(() => has(visitor, theirs), { timeout: 15000, message: 'Undo takes the visitor\'s own note back' }).toBe(false)
+  await expect.poll(() => has(owner, theirs), { timeout: 15000, message: 'on the owner\'s screen too' }).toBe(false)
+  expect(await has(owner, mine), 'and leaves the owner\'s').toBe(true)
+  await other.close()
+  await context.close()
+})
+
+test('a slow phone: the slate opens, and the card is never shown on the way', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+  await context.addInitScript(() => {
+    window.sawStopped = false
+    new MutationObserver(() => { if (document.getElementById('sb-stopped') || document.querySelector('[data-part-stopped]')) window.sawStopped = true }).observe(document, { childList: true, subtree: true })
+  })
+  const page = await context.newPage()
+  const cdp = await context.newCDPSession(page)
+  await cdp.send('Network.enable')
+  // Lighthouse's slow phone: 1.6 Mbps, 150 ms, a processor four times slower
+  await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 150, downloadThroughput: 1.6e6 / 8, uploadThroughput: 750e3 / 8 })
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 })
+  const from = Date.now()
+  await page.goto(`${ORIGIN}/new?empty=1&probe=1`, { timeout: 120000 })
+  await page.waitForURL(/\/canvas\//, { timeout: 120000 })
+  await page.waitForFunction(() => Boolean(window.slate?.v2?.canvas), null, { timeout: 120000 })
+  console.log(`slow phone: the slate was there after ${Date.now() - from} ms`)
+  await page.waitForTimeout(5000)
+  expect(await page.evaluate(() => window.sawStopped)).toBe(false)
+  await context.close()
+})
+
+test('with the keyboard alone: a line\'s Try again and Close, and the card\'s Reload', async ({ browser }) => {
+  const { context, page } = await openSlate(browser)
+  await page.locator('[data-cookie-notice] button').first().click()
+  const line = page.locator('[data-part-stopped]')
+  const tabTo = async (button) => {
+    for (let i = 0; i < 80; i += 1) {
+      if (await button.evaluate((at) => at === document.activeElement)) return i
+      await page.keyboard.press('Tab')
+    }
+    throw new Error('80 presses of Tab did not reach it')
+  }
+  await crash(page, '.sb-undo-redo')
+  await tabTo(line.getByRole('button', { name: 'Try again' }))
+  await shot(page, 'keyboard-line')
+  await page.keyboard.press('Enter')
+  await expect(line).toHaveCount(0)
+  await crash(page, '.sb-undo-redo')
+  await tabTo(line.getByRole('button', { name: 'Close' }))
+  await page.keyboard.press('Enter')
+  await expect(line).toHaveCount(0)
+
+  await crash(page, 'button[aria-label="Slate settings and actions"]', true)
+  await expect(card(page)).toBeFocused()
+  await page.keyboard.press('Tab')
+  const reload = card(page).getByRole('button', { name: 'Reload' })
+  await expect(reload).toBeFocused()
+  await shot(page, 'keyboard-card')
+  await page.keyboard.press('Enter')
+  await page.waitForFunction(() => Boolean(window.slate?.v2?.canvas), null, { timeout: 90000 })
+  await expect(card(page)).toHaveCount(0)
   await context.close()
 })
