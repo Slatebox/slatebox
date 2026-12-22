@@ -143,8 +143,8 @@ const store = {
     if (on) {
       await Permissions.removeAsync({ orgId, userId, claimId: { $in: clearedByAdmin() } })
       if (!(await Permissions.findOneAsync({ orgId, userId, claimId: ADMIN }, { fields: { _id: 1 } }))) await Permissions.insertAsync({ orgId, userId, claimId: ADMIN })
-    } else {
-      await Permissions.removeAsync({ orgId, userId, claimId: ADMIN })
+    } else if (await Permissions.removeAsync({ orgId, userId, claimId: ADMIN })) {
+      await projectsCore.adminAskedAgain(orgId)
     }
   },
   keepPublished: keepPublishedDecks,

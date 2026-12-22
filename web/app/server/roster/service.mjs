@@ -675,9 +675,11 @@ export function createRosterService({ stores, io }) {
     if (!row.projectId) return
     const people = await userIdsOf(connection, [...students.add, ...students.remove, ...coteachers.add, ...coteachers.remove])
     // out before in: someone who changes sides in one sync ends with what their new place gives
+    let out = false
     for (const externalId of [...students.remove, ...coteachers.remove]) {
       const identity = people.get(externalId)
       if (!identity?.userId) continue
+      out = true
       await io.keepPublished?.(identity.userId)
       const own = students.remove.includes(externalId) && (await keepsAccount(identity))
       if (own) {
@@ -690,6 +692,8 @@ export function createRosterService({ stores, io }) {
         if (students.remove.includes(externalId)) await moveCopiesAside(row, identity.userId)
       }
     }
+    // once for everyone taken out (the row still lists them)
+    if (out) await recheck(row)
     const former = new Map(((students.add.length || coteachers.add.length) && (await classes.findOne({ _id: row._id }))?.formerRoles || []).map((one) => [`${one.as} ${one.externalId}`, one.role]))
     const aside = students.add.length && slates ? await projects.findOne({ rootId: row.projectId, 'managedBy.key': LEFT_KEY }) : null
     // each student is their own account, so a class seats several at once
@@ -885,13 +889,14 @@ export function createRosterService({ stores, io }) {
   }
 
   /**
-   * Every slate a change of who teaches a class touches is asked again by whoever has it open (sharingRevision): the
-   * slates in its project, and its students' own slates in its team.
+   * Every slate a change of who is in a class touches is asked again by whoever has it open (sharingRevision): the
+   * slates in its project, and its students' own slates in its team (also: the accounts of people its lists do not lead to).
    */
-  async function recheck(row) {
+  async function recheck(row, also = []) {
+    if (!slates) return
     const tree = row.projectId ? (await projects.find({ rootId: row.projectId }, { projection: { _id: 1 } }).toArray()).map((one) => one._id) : []
     if (tree.length) await slates.updateMany({ projectId: { $in: tree } }, { $inc: { sharingRevision: 1 } })
-    const students = [...(await userIdsOf({ _id: row.connectionId }, row.studentIds || [])).values()].map((one) => one.userId).filter(Boolean)
+    const students = [...new Set([...[...(await userIdsOf({ _id: row.connectionId }, row.studentIds || [])).values()].map((one) => one.userId).filter(Boolean), ...also])]
     if (students.length && row.orgId) await slates.updateMany({ userId: { $in: students }, orgId: row.orgId }, { $inc: { sharingRevision: 1 } })
   }
 
@@ -924,11 +929,13 @@ export function createRosterService({ stores, io }) {
       await io.keepPublished?.(from)
       await ungrant(row.projectId, from)
       if (!(await hasClassIn(from, row.orgId)) && await leaveTeam(from, row.orgId, { byHand: true })) await io.askedAgain?.(row.orgId)
+      await recheck(row, [from])
       if (row.coTeacherIds?.includes(externalId)) await seatPeople(connection, row, { coteachers: { add: [externalId], remove: [] } })
     }
     for (const row of await classes.find({ connectionId: connection._id, studentIds: externalId, archivedAt: null, projectId: { $ne: null } }).toArray()) {
       await io.keepPublished?.(from)
       await ungrant(row.projectId, from)
+      await recheck(row, [from])
       await seatPeople(connection, row, { students: { add: [externalId], remove: [] } })
     }
     await identities.updateOne({ _id: identity._id }, { $unset: { takenFrom: '' } })
@@ -1826,7 +1833,10 @@ export function createRosterService({ stores, io }) {
     if (await keepsAccount(row)) refuse(409, 'account_kept', ACCOUNT_KEPT)
     for (const cls of await classes.find({ connectionId: connection._id, studentIds: externalId }).toArray()) {
       await classes.updateOne({ _id: cls._id }, { $set: { studentIds: (cls.studentIds || []).filter((id) => id !== externalId) } })
-      if (cls.projectId && row.userId) await ungrant(cls.projectId, row.userId)
+      if (cls.projectId && row.userId) {
+        await ungrant(cls.projectId, row.userId)
+        await recheck(cls)
+      }
     }
     await forgetRoles(connection, externalId)
     if (row.userId && (await io.deleteAccount?.(row.userId)) === 'kept') refuse(409, 'account_kept', ACCOUNT_KEPT)

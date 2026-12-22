@@ -873,6 +873,13 @@ export function createProjectsCore({
     await askAgainIn((await projectAccess.find({ kind: 'team', orgId }).toArray()).map((grant) => grant.projectId))
   }
 
+  /** Someone is no longer an admin of this team: whoever has one of its slates, or a slate of its projects, open is asked again. */
+  async function adminAskedAgain(orgId) {
+    if (typeof orgId !== 'string' || !orgId) return
+    const tree = (await projects.find({ orgId }, { projection: { _id: 1 } }).toArray()).map((one) => one._id)
+    await slates.updateMany({ $or: [{ orgId }, { projectId: { $in: tree } }] }, { $inc: { sharingRevision: 1 } })
+  }
+
   async function share(principal, projectId, input = {}) {
     const who = await caller(principal)
     registered(who)
@@ -1283,6 +1290,7 @@ export function createProjectsCore({
     personGone,
     personLeftTeam,
     teamAskedAgain,
+    adminAskedAgain,
     returnedToTeam,
     handOver,
     ownerJoinedTeam,

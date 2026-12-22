@@ -682,7 +682,8 @@ method[CONSTANTS.methods.users.changeRoles] = async function changeRoles(opts) {
         if ((await Permissions.find(q).countAsync()) === 0) await Permissions.insertAsync(q)
       }
     } else {
-      await Permissions.removeAsync({ ...team, claimId: { $in: claims.map((c) => c._id) } })
+      const ended = await Permissions.removeAsync({ ...team, claimId: { $in: claims.map((c) => c._id) } })
+      if (ended && u.claimIds.includes(CONSTANTS.claims.admin._id)) await projectsCore.adminAskedAgain(user.orgId)
     }
     await Meteor.users.updateAsync({ _id: member._id }, { $set: { roles: u.claimIds } })
     const changed = await Meteor.users.findOneAsync(member._id, { fields: { profile: 1, emails: 1 } })

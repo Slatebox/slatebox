@@ -6,6 +6,7 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { openReplicaSet, replicaSetUnavailable } from './mongo-replset.mjs'
 import { ADMIN, DAY, feedWorld, rosterOf } from './fixtures/roster/school.mjs'
 import { createProjectAccess } from '../web/app/server/projects/project-access.mjs'
@@ -821,6 +822,75 @@ it('a teacher who leaves, comes back or is replaced: every slate the change touc
   assert.equal((await S.classes.findOne({ _id: w.bio._id })).teacherUserId, 'sam')
   assert.deepEqual(await roles(), ownBefore)
   assert.deepEqual(ownBefore, ['EDIT', null, null, null])
+})
+
+// (server/roster/service.mjs seatPeople, finishTakeOver)
+it('who is in a class changes, or its account does: every slate the change touches is asked again, once', async (t) => {
+  // (the co-teacher's only class: they are off the roster too, which marks what they held first)
+  for (const [externalId, was, marks] of [['u1', 'READ', 1], ['a1', 'EDIT', 2]]) {
+    const w = await world(t)
+    const S = w.stores
+    const userId = await w.id(externalId)
+    await S.slates.insertMany([slate(w, 'lesson', { userId: w.jordan, projectId: w.bio.projectId }), slate(w, 'her-own'), slate(w, 'elsewhere', { userId: w.jordan, orgId: 'another' })])
+    const revs = async () => Promise.all(['lesson', 'her-own', 'elsewhere'].map(async (_id) => (await S.slates.findOne({ _id })).sharingRevision))
+    assert.equal(await w.slateRole(userId, 'lesson'), was, externalId)
+    const without = () => rosterOf({ enrollments: (e) => !(e.userId === externalId && e.classId === 'k-bio-3') })
+    await w.sync(without())
+    assert.equal(await w.slateRole(userId, 'lesson'), null, externalId)
+    assert.deepEqual(await revs(), [marks, 1, 0], `${externalId}: the class's slates and its students' own, once, and no other`)
+    await w.sync(without())
+    assert.deepEqual(await revs(), [marks, 1, 0], `${externalId}: not at every sync`)
+    await w.sync(rosterOf())
+    assert.equal(await w.slateRole(userId, 'lesson'), was, `${externalId}: back`)
+    // the same person with an account of their own takes the row over: the account before is asked again
+    await S.users.insertOne({ _id: `own-${externalId}`, profile: {}, emails: [{ address: `${externalId}@own.example`, verified: true }] })
+    const before = await revs()
+    await S.identities.updateOne({ externalId }, { $set: { userId: `own-${externalId}`, takenFrom: userId, linkedAt: new Date(w.at()) } })
+    await w.service.sweep()
+    assert.equal((await S.identities.findOne({ externalId })).takenFrom, undefined, 'the take-over is finished')
+    assert.equal(await w.slateRole(userId, 'lesson'), null, `${externalId}: the account before`)
+    const after = await revs()
+    assert.ok(after[0] > before[0], `${externalId}: asked again after the take-over (${before[0]} → ${after[0]})`)
+    if (externalId === 'u1') assert.ok(after[1] > before[1], 'and what that account made in the team')
+  }
+})
+
+it('a student deleted by the district: the class\'s slates are asked again', async (t) => {
+  const w = await world(t)
+  await w.stores.slates.insertOne(slate(w, 'lesson', { userId: w.jordan, projectId: w.bio.projectId }))
+  await w.service.deleteStudent(ADMIN, w.connectionId, 'u1')
+  assert.equal(await w.access.roleFor({ _id: w.maya }, w.bio.projectId), null)
+  assert.ok((await w.stores.slates.findOne({ _id: 'lesson' })).sharingRevision > 0)
+})
+
+it('sharing that ends is written together with the mark that asks again: both, or neither', async (t) => {
+  const w = await world(t)
+  const S = w.stores
+  await S.slates.insertOne(slate(w, 'lesson', { userId: w.jordan, projectId: w.bio.projectId }))
+  const real = S.slates.updateMany.bind(S.slates)
+  const inside = []
+  S.slates.updateMany = (filter, update, options) => { if (update.$inc?.sharingRevision) inside.push(Boolean(options?.session?.inTransaction())); return real(filter, update, options) }
+  const a1 = await w.id('a1')
+  await w.core.share(as(w.jordan), w.bio.projectId, { userId: a1, role: 'none' })
+  assert.deepEqual(inside, [true])
+  assert.equal(await w.slateRole(a1, 'lesson'), null)
+  assert.equal((await S.slates.findOne({ _id: 'lesson' })).sharingRevision, 1)
+})
+
+it('someone who is no longer an admin of the team: its slates and its projects\' slates are asked again, no other team\'s', async (t) => {
+  const w = await world(t)
+  const S = w.stores
+  const orgId = w.bio.orgId
+  await S.projects.insertOne({ _id: 'club', ownerId: w.jordan, orgId, rootId: 'club', parentId: null, depth: 0, name: 'Club', sharingRevision: 0 })
+  await S.slates.insertMany([slate(w, 'loose', { userId: w.jordan }), slate(w, 'in-club', { userId: 'guest-author', orgId: null, projectId: 'club' }), slate(w, 'elsewhere', { orgId: 'another' })])
+  await w.core.adminAskedAgain(orgId)
+  await w.core.adminAskedAgain(null)
+  assert.deepEqual(await Promise.all(['loose', 'in-club', 'elsewhere'].map(async (_id) => (await S.slates.findOne({ _id })).sharingRevision)), [1, 1, 0])
+  // both ways an admin stops being one, after the claim is gone
+  const users = readFileSync(new URL('../web/app/server/methods/users.js', import.meta.url), 'utf8')
+  assert.match(users, /const ended = await Permissions\.removeAsync\([^\n]+\n\s+if \(ended && u\.claimIds\.includes\(CONSTANTS\.claims\.admin\._id\)\) await projectsCore\.adminAskedAgain\(user\.orgId\)/)
+  const scim = readFileSync(new URL('../web/app/server/scim/meteor.js', import.meta.url), 'utf8')
+  assert.match(scim, /else if \(await Permissions\.removeAsync\(\{ orgId, userId, claimId: ADMIN \}\)\) \{\n\s+await projectsCore\.adminAskedAgain\(orgId\)/)
 })
 
 it('a class whose roster names no teacher waits: nothing of it closes, nobody\'s account closes, and it closes only when the roster drops the class', async (t) => {

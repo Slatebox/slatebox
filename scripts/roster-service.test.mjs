@@ -234,6 +234,17 @@ test('out of their last class in the team, a person leaves the team and what the
   assert.equal(w.asked.length, 1, 'and not at every sync')
 })
 
+test('a run that stops after the first of two is out still asks again for that one', async () => {
+  const w = world()
+  await seedSchoolAdmin(w)
+  const { connectionId } = await w.service.importCsv(admin, { bytes: enrolled(), scope: 'district' })
+  const { orgId } = await classRow(w, 'k-bio-3')
+  const leftTeam = w.io.leftTeam
+  w.io.leftTeam = async (userId, team) => { if (w.left.length) throw new Error('the database went away'); await leftTeam(userId, team) }
+  await assert.rejects(w.service.importCsv(admin, { bytes: enrolled({ without: ['e2', 'e3'] }), connectionId }), /went away/)
+  assert.deepEqual(w.asked, [[orgId, [w.left[0][0]]]])
+})
+
 test('someone in the team by invitation stays in it, with what they hold, when their class ends', async () => {
   const w = world()
   await seedSchoolAdmin(w)

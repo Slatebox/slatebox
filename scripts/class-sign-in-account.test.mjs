@@ -168,7 +168,8 @@ test('a person with their own account who leaves the class keeps their slates in
   await w.stores.slates.insertOne(slate)
   await w.service.importCsv(admin, { bytes: gone(), connectionId: w.connectionId })
   assert.ok(!(await w.classOf('k-bio-3')).studentIds.includes('a1'))
-  assert.deepEqual(await w.stores.slates.findOne({ _id: 'lesson' }), slate, 'not set aside with the students\' copies')
+  // (whoever has it open is asked again, once)
+  assert.deepEqual(await w.stores.slates.findOne({ _id: 'lesson' }), { ...slate, sharingRevision: 1 }, 'not set aside with the students\' copies')
   assert.equal(await w.access.roleFor({ _id: w.person }, w.bio.projectId), null, 'the roster\'s own grant goes')
   // shared by hand: the roster neither lowers it nor takes it away
   const v = await district()
