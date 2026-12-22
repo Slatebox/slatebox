@@ -386,7 +386,7 @@ export async function exportInfographicFile(slate, { format = 'pptx', scale = 2 
   if (typeof deps.slateSvg !== 'function' || typeof deps.picture !== 'function') throw new InfographicExportError(503, 'unavailable', 'This server cannot draw infographic pictures.')
   // The server's drawing: each note's box, shape, colors and words (as outlines). Gradients, shadows and artwork are the browser's.
   const serverNote = 'Drawn by the server: words as outlines, flat colors, no artwork. Export from the slate in Slatebox for live text, embedded fonts, gradients and artwork.'
-  const svg = deps.slateSvg(deps.picture(slate), { frame })
+  const svg = await deps.slateSvg(deps.picture(slate), { frame })
   if (format === 'svg' || format === 'svg-design') {
     return { bytes: sized(new TextEncoder().encode(svg)), mimeType: 'image/svg+xml', fileName: exportNameOf(name, format), pages: 1, width: Math.round(frame.width), height: Math.round(frame.height), warnings: [...warnings, serverNote] }
   }

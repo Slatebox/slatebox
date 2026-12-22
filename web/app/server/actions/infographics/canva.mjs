@@ -66,7 +66,7 @@ export const infographicsSendToCanva = defineAction({
     if (!recordOf(slate)) throw problem(422, 'not_an_infographic', 'This slate is not an infographic. Make one with create_infographic first.')
     if (input.svg && (input.target ?? 'design') !== 'graphic') throw problem(400, 'invalid_request', 'svg is for target graphic only.')
     try {
-      return await runExport(principal, deps, () => sendToCanva({ principal, slate, deps: { ...deps, ...infographicDrawing(deps) } }, { target: input.target ?? 'design', svg: input.svg }))
+      return await runExport(principal, deps, (deadline) => sendToCanva({ principal, slate, deps: { ...deps, ...infographicDrawing(deps, deadline) } }, { target: input.target ?? 'design', svg: input.svg }))
     } catch (error) {
       // Canva's own refusals (it did not take the file, asked to slow down, a timeout), in its plain words.
       if (/^canva_/.test(String(error?.code || '')) && Number.isInteger(error?.status)) throw problem(error.status, error.code, error.message, error.extra)

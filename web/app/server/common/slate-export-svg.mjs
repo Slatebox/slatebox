@@ -7,6 +7,7 @@
 // Nothing is added: no footer, no mark.
 import { ogCardMeasure, ogCardText } from '../methods/presentationCard.mjs'
 import { boxesMeet, validBox } from '../../imports/api/common/export-layout.mjs'
+import { finish } from '../../imports/api/common/steps.mjs'
 import { rotatedBounds } from '../../imports/ui/components/presentations/presentationFraming.mjs'
 
 export const POLYGONS = Object.freeze({
@@ -87,9 +88,53 @@ function measure(text, size, family, weight) {
   return width > 0 ? width : String(text).length * size * 0.56
 }
 
+/**
+ * The most, from `least` (always taken) to `all`, that fits, where more is never narrower. It is looked for from `guess` in
+ * steps that double, then by halves, so nothing much longer than what fits is ever measured.
+ */
+function mostThatFits(fits, least, all, guess) {
+  let low = least
+  let high = all + 1
+  let step = 1
+  for (let next = Math.min(all, Math.max(least + 1, guess)); high - low > 1 && next > low && next < high; step *= 2) {
+    if (fits(next)) {
+      low = next
+      if (high <= all) break
+      next = Math.min(all, low + step)
+    } else {
+      high = next
+      if (low > least) break
+      next = high - step
+    }
+  }
+  while (high - low > 1) {
+    const half = (low + high) >> 1
+    if (fits(half)) low = half
+    else high = half
+  }
+  return low
+}
+
+// A word up to this long is measured whole first.
+const SHORT_WORD = 40
+
+// A letter with no width of its own (an accent, a joiner) can make a longer line the one that fits: so far past a cut is
+// looked at too.
+const PAST = 6
+
 /** The words in lines that fit the width, at most maxLines (the last ends with … when cut). */
 export function wrapWords(text, maxWidth, maxLines, width) {
   const out = []
+  let letters = 8 // that fitted the last line a word was cut for: the next one's guess
+  // how many of a word's letters go on a line of their own (all of them, when it fits)
+  const cutOf = (word) => {
+    if (word.length <= 1 || (word.length <= SHORT_WORD && width(word) <= maxWidth)) return word.length
+    const fits = (n) => width(word.slice(0, n)) <= maxWidth
+    const all = word.length <= SHORT_WORD ? word.length - 1 : word.length
+    const cut = mostThatFits(fits, 1, all, letters)
+    for (let n = Math.min(all, cut + PAST); n > cut; n--) if (fits(n)) return n
+    return cut
+  }
   for (const paragraph of String(text || '').split(/\r?\n/)) {
     if (out.length >= maxLines) break
     const words = paragraph.split(/\s+/).filter(Boolean)
@@ -98,26 +143,29 @@ export function wrapWords(text, maxWidth, maxLines, width) {
       continue
     }
     let line = ''
-    for (let word of words) {
-      if (out.length >= maxLines) break
-      while (width(word) > maxWidth && word.length > 1) {
-        if (line) {
-          out.push(line)
-          line = ''
-          if (out.length >= maxLines) break
+    for (let i = 0; i < words.length && out.length < maxLines;) {
+      if (!line) {
+        // a line begins with a word, or with what is left of one too long for a line of its own
+        let word = words[i]
+        for (let cut = cutOf(word); cut < word.length && out.length < maxLines; cut = cutOf(word)) {
+          out.push(word.slice(0, cut))
+          word = word.slice(cut)
+          letters = cut
         }
-        let cut = word.length - 1
-        while (cut > 1 && width(word.slice(0, cut)) > maxWidth) cut -= 1
-        out.push(word.slice(0, cut))
-        word = word.slice(cut)
         if (out.length >= maxLines) break
-      }
-      if (out.length >= maxLines) break
-      const next = line ? `${line} ${word}` : word
-      if (line && width(next) > maxWidth) {
-        out.push(line)
         line = word
-      } else line = next
+        i += 1
+      }
+      // then as many of the next words as fit
+      let more = mostThatFits((n) => width(`${line} ${words.slice(i, i + n).join(' ')}`) <= maxWidth, 0, words.length - i, 1)
+      const alone = words.slice(i, i + more).findIndex((word) => word.length > 1 && width(word) > maxWidth)
+      if (alone >= 0) more = alone
+      if (more) line = `${line} ${words.slice(i, i + more).join(' ')}`
+      i += more
+      if (i < words.length) {
+        out.push(line)
+        line = ''
+      }
     }
     if (line && out.length < maxLines) out.push(line)
   }
@@ -128,6 +176,9 @@ export function wrapWords(text, maxWidth, maxLines, width) {
   return out
 }
 
+// The most lines of words one note is drawn with: far more than a note people read has.
+export const MAX_NOTE_LINES = 200
+
 function textFor(node) {
   if (!node.text) return ''
   const size = Number.isFinite(node.fontSize) ? node.fontSize : 16
@@ -136,7 +187,7 @@ function textFor(node) {
   const family = node.fontFamily || 'Roboto'
   const weight = weightOf(node)
   const width = (t) => measure(t, size, family, weight)
-  const lines = wrapWords(node.text, Math.max(1, node.w - pad * 2), Math.max(1, Math.floor((node.h - pad) / lineHeight)), width)
+  const lines = wrapWords(node.text, Math.max(1, node.w - pad * 2), Math.min(MAX_NOTE_LINES, Math.max(1, Math.floor((node.h - pad) / lineHeight))), width)
   if (!lines.length) return ''
   const block = lines.length * lineHeight
   const top = node.alignY === 'top' ? node.y + pad : node.alignY === 'bottom' ? node.y + node.h - pad - block : node.y + (node.h - block) / 2
@@ -307,14 +358,34 @@ export function lineGeometry(picture) {
   return out
 }
 
+// A picture's notes as drawn, kept while the picture is (up to KEPT_LETTERS of them): every page of a file and every step
+// of a presentation shows many of the same ones.
+const KEPT_LETTERS = 16e6
+const drawnNotes = new WeakMap() // picture → { left, notes: Map(note → its SVG) }
+
+function noteSvg(node, picture) {
+  if (!drawnNotes.has(picture)) drawnNotes.set(picture, { left: KEPT_LETTERS, notes: new Map() })
+  const kept = drawnNotes.get(picture)
+  if (kept.notes.has(node)) return kept.notes.get(node)
+  const cx = node.x + node.w / 2
+  const cy = node.y + node.h / 2
+  const svg = `<g${attrs({ transform: node.rotate ? `rotate(${f(node.rotate)} ${f(cx)} ${f(cy)})` : null, opacity: node.opacity ?? null, 'data-note': node.id })}>${shapeFor(node)}${textFor(node)}</g>`
+  if (svg.length <= kept.left) {
+    kept.notes.set(node, svg)
+    kept.left -= svg.length
+  }
+  return svg
+}
+
 /**
- * The picture as an SVG document.
+ * The picture as an SVG document, in short steps: one note or line at a time, so a server answers others between them
+ * (slate-export.mjs). Each step says how long the drawing is so far. slateSvg draws it at once.
  * @param picture slateViewModel(drawnSlate(slate))
  * @param {{frame?: {x,y,width,height}, width?: number, height?: number, hide?: Iterable<string>}} [opts]
  *   frame: the part of the slate drawn (default: every note, with a margin); width/height: the
  *   document's size in px (default the frame's); hide: notes left out (a presentation step's).
  */
-export function slateSvg(picture, { frame = null, width = null, height = null, hide = null, roll = 0 } = {}) {
+export function* slateSvgSteps(picture, { frame = null, width = null, height = null, hide = null, roll = 0 } = {}) {
   const hidden = new Set(hide || [])
   const box = validBox(frame) ? frame : pictureBounds(picture, hidden) || { x: 0, y: 0, width: 400, height: 300 }
   // roll (degrees): the slate is turned about the frame's centre under a level frame, as the
@@ -329,25 +400,30 @@ export function slateSvg(picture, { frame = null, width = null, height = null, h
   // Only what crosses the frame is drawn (a tile of a large slate holds a few of its notes): a note
   // by its turned bounds, a line by the box around its two notes, with room for borders and labels.
   const onPage = (b, slack) => !validBox(frame) || boxesMeet(b, reach, slack)
-  const lines = (picture?.lines || []).filter((line) => {
+  const crossing = (picture?.lines || []).filter((line) => {
     const a = byId.get(line.from)
     const b = byId.get(line.to)
     if (!a || !b) return false
     const x = Math.min(a.x, b.x)
     const y = Math.min(a.y, b.y)
     return onPage({ x, y, width: Math.max(a.x + a.w, b.x + b.w) - x, height: Math.max(a.y + a.h, b.y + b.h) - y }, LINE_SLACK)
-  }).map((line) => lineFor(line, byId, background)).join('')
-  const noteSvg = (node) => {
-    const cx = node.x + node.w / 2
-    const cy = node.y + node.h / 2
-    return `<g${attrs({ transform: node.rotate ? `rotate(${f(node.rotate)} ${f(cx)} ${f(cy)})` : null, opacity: node.opacity ?? null, 'data-note': node.id })}>${shapeFor(node)}${textFor(node)}</g>`
+  })
+  let lines = ''
+  for (const line of crossing) {
+    lines += lineFor(line, byId, background)
+    yield lines.length
   }
   // As the canvas paints them (slateboxjs core/lineLayer.ts): the frames at the back (a boundary, a
   // lane: picture.nodes[].under), then the lines, then every other note, so a line runs under the boxes
   // and stays visible over the frame it crosses.
   const shown = nodes.filter((node) => onPage(turnedBounds(node), NOTE_SLACK))
-  const under = shown.filter((node) => node.under).map(noteSvg).join('')
-  const notes = shown.filter((node) => !node.under).map(noteSvg).join('')
+  let under = ''
+  let notes = ''
+  for (const node of shown) {
+    if (node.under) under += noteSvg(node, picture)
+    else notes += noteSvg(node, picture)
+    yield lines.length + under.length + notes.length
+  }
   return `<svg xmlns="http://www.w3.org/2000/svg"${attrs({ viewBox: `${f(box.x)} ${f(box.y)} ${f(box.width)} ${f(box.height)}`, width: f(w), height: f(h), preserveAspectRatio: 'xMidYMid meet' })}>` +
     `<title>${esc(picture?.name || 'Slate')}</title>` +
     `<rect${attrs({ x: f(box.x), y: f(box.y), width: f(box.width), height: f(box.height), fill: background })}/>` +
@@ -355,3 +431,5 @@ export function slateSvg(picture, { frame = null, width = null, height = null, h
       ? `<g${attrs({ transform: `rotate(${f(turn)} ${f(box.x + box.width / 2)} ${f(box.y + box.height / 2)})` })}><g>${under}</g><g>${lines}</g><g>${notes}</g></g></svg>`
       : `<g>${under}</g><g>${lines}</g><g>${notes}</g></svg>`)
 }
+
+export const slateSvg = (picture, options) => finish(slateSvgSteps(picture, options))

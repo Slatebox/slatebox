@@ -52,7 +52,7 @@ export function notesBox(slate, margin = SLIDE_MARGIN) {
 
 /** What goes to Canva for a slate: { made, what } (what: 'infographic', 'presentation' or 'slate'). */
 export async function canvaFileOf(principal, deps, slate, target, deadline) {
-  const drawing = { ...deps, ...infographicDrawing(deps) }
+  const drawing = { ...deps, ...infographicDrawing(deps, deadline) }
   if (target === 'graphic') {
     const made = await exportSlateFile(slateViewModel(drawnSlate(slate)), { format: 'svg', name: slate.options?.name, shareId: slate.shareId, deadline })
     return { made, what: recordOf(slate) ? 'infographic' : 'slate' }

@@ -25,7 +25,7 @@ import { runExport } from '../web/app/server/actions/slate-export.mjs'
 import { playedDeckOf } from '../web/app/server/actions/presentations.mjs'
 import { slateViewModel, viewParentActive } from '../web/app/server/mcp/slate-view.mjs'
 import { SvgRenderError } from '../web/app/server/common/render-svg.mjs'
-import { pictureBounds, slateSvg, wrapWords } from '../web/app/server/common/slate-export-svg.mjs'
+import { MAX_NOTE_LINES, pictureBounds, slateSvg, wrapWords } from '../web/app/server/common/slate-export-svg.mjs'
 import { slateLineLayout } from 'slateboxjs/lines'
 import { createExportLane, drawableScale, exportDeckFile, exportSlateFile, ExportError, MAX_FILE_BYTES, MAX_PICTURE_PIXELS, PDF_PIXEL_BUDGET, withinPixelBudget } from '../web/app/server/common/slate-export.mjs'
 import { picturesToPdf } from '../web/app/imports/api/common/export-pdf.mjs'
@@ -901,4 +901,131 @@ test('people: Export saves a draw.io or an Excalidraw file of the slate as it is
   assert.match(cards, /Object\.freeze\(\{ key: 'drawio', primary: 'draw\.io file' \}\)/)
   assert.match(cards, /Object\.freeze\(\{ key: 'excalidraw', primary: 'Excalidraw file' \}\)/)
   assert.match(cards, /attrs: \{ \[`data-export-\$\{item\.key\}`\]: '' \},\n\s+run: item\.key === 'mermaid' \? onMermaid : \(\) => onDiagram\(item\.key\)/)
+})
+
+// ─── Long words and large slates ───────────────────────────────────────
+
+const LONG_WORDS = {
+  address: 'https://example.com/a/long/path-that-goes-on?with=many&parts=of-it&'.repeat(10).slice(0, 600),
+  japanese: '長い文章がここにありますので折り返しが必要です'.repeat(30).slice(0, 600),
+  letter: 'W'.repeat(600),
+}
+
+test('a line with letters that have no width of their own is the longest that fits, as ever', () => {
+  // an accent alone is measured as one letter, after a letter as none
+  const width = (t) => (/^\u0301+$/.test(t) ? t.length * 9 : t.replace(/\u0301/g, '').length * 9)
+  assert.deepEqual(wrapWords('\u0301\u0301office', 10, 9, width), ['\u0301\u0301o', 'f', 'f', 'i', 'c', 'e'])
+  assert.deepEqual(wrapWords('n \u0301\u0301', 10, 9, width), ['n', '\u0301', '\u0301'])
+})
+
+test('a word far longer than its note is cut where the last letter fits, and little of it is measured', () => {
+  for (const [name, word] of Object.entries(LONG_WORDS)) {
+    for (const maxWidth of [1, 9, 84, 700]) {
+      let measured = 0
+      const wide = (t) => [...t].reduce((n, c) => n + (c > '⺀' ? 16 : 9), 0)
+      const lines = wrapWords(word, maxWidth, 1000, (t) => { measured += t.length; return wide(t) })
+      assert.equal(lines.join(''), word, `${name}: every letter is kept, in order`)
+      lines.forEach((line, i) => {
+        assert.ok(line.length === 1 || wide(line) <= maxWidth, `${name}: a line fits`)
+        if (i < lines.length - 1) assert.ok(wide(line + lines[i + 1][0]) > maxWidth, `${name}: no line could take one letter more`)
+      })
+      assert.ok(measured < 100 * word.length, `${name} at ${maxWidth}: ${measured} letters measured for ${word.length}`)
+    }
+  }
+})
+
+test('only the lines a note has room for are looked for, and a long line of short words is measured little', () => {
+  let measured = 0
+  const width = (t) => { measured += t.length; return t.length * 9 }
+  assert.deepEqual(wrapWords(LONG_WORDS.letter, 90, 2, width), ['WWWWWWWWWW', 'WWWWWWWWW…'])
+  assert.ok(measured < 600, `${measured} letters measured for two lines of ten`)
+  measured = 0
+  assert.deepEqual(wrapWords('a '.repeat(300), 1e6, 5, width), ['a '.repeat(300).trim()])
+  assert.ok(measured < 6000, `${measured} letters measured for one line of 599`)
+})
+
+test('a note as narrow and tall as they come is drawn with at most so many lines; any other note as before', () => {
+  const lines = (options) => (slateSvg(slateViewModel({ ...slateRow(), nodes: [note('n', LONG_WORDS.address, 0, 0, options)] })).match(/<path /g) || []).length
+  assert.equal(lines({ width: 20, height: 20000, fontSize: 4 }), MAX_NOTE_LINES)
+  assert.equal(lines({ width: 100, height: 60 }), 2)
+})
+
+const longSlate = (count, extra) => slateViewModel({
+  ...slateRow(),
+  nodes: Array.from({ length: count }, (_, i) => note(`n${i}`, LONG_WORDS.address, (i % 20) * 220, Math.floor(i / 20) * 120, extra)),
+})
+
+test('the pages of a file draw a note once, and each page is the picture it would be alone', async () => {
+  const picture = longSlate(60)
+  let read = 0
+  for (const node of picture.nodes) {
+    const { text } = node
+    Object.defineProperty(node, 'text', { get: () => { read += 1; return text } })
+  }
+  const pages = []
+  const render = async (svg) => { pages.push(svg); return { png: await png1() } }
+  const steps = Array.from({ length: 12 }, (_, i) => ({ box: { x: i * 100, y: 0, width: 900, height: 500 }, fill: 0.9, hide: i % 2 ? ['n0'] : [] }))
+  await exportDeckFile(picture, steps, { render })
+  assert.equal(pages.length, 12)
+  assert.ok(read <= 3 * 60, `${read} looks at the words of 60 notes for 12 pages`)
+  const alone = []
+  for (const step of steps) await exportDeckFile(longSlate(60), [step], { render: async (svg) => { alone.push(svg); return { png: await png1() } } })
+  const drawn = (svg) => svg.slice(svg.indexOf('<g>'))
+  assert.deepEqual(pages.map(drawn), alone.map(drawn))
+})
+
+test('others are answered between the pages of a file too', async () => {
+  const picture = longSlate(1)
+  let clock = 0
+  const pauses = []
+  const real = performance.now
+  performance.now = () => clock
+  try {
+    setImmediate(function count() { pauses.push(clock); if (pauses.length < 400) setImmediate(count) })
+    const png = await png1()
+    await exportDeckFile(picture, Array.from({ length: 10 }, () => ({ box: null, fill: 0.9 })), { render: async () => { clock += 15; return { png } } })
+  } finally { performance.now = real }
+  assert.ok(new Set(pauses.filter((at) => at > 0 && at < 150)).size >= 3, 'pages of 15 ms each, and others looked at every other page')
+})
+
+test('others are answered while a large slate is drawn, and the drawing is the one made at once', async () => {
+  const picture = longSlate(200)
+  let answered = 0
+  let over = false
+  const others = () => { answered += 1; if (!over) setImmediate(others) }
+  setImmediate(others)
+  const made = await exportSlateFile(picture, { format: 'svg' })
+  over = true
+  assert.ok(answered > 1, `${answered} others answered`)
+  assert.equal(Buffer.from(made.bytes).toString(), slateSvg(picture, { frame: pictureBounds(picture) }))
+})
+
+test('a drawing that takes longer than the export has stops there, in the export\'s own words', async () => {
+  const picture = longSlate(200)
+  let asked = 0
+  let drawn = 0
+  const opts = { now: () => (asked += 1), deadline: 40, render: async () => { drawn += 1; return { png: await png1() } } }
+  for (const format of ['svg', 'png', 'pdf']) {
+    asked = 0
+    await assert.rejects(exportSlateFile(picture, { ...opts, format }), (e) => e instanceof ExportError && e.status === 503 && e.code === 'too_slow')
+    assert.ok(asked < 60, `${format}: stopped at once`)
+  }
+  assert.equal(drawn, 0)
+})
+
+test('a drawing larger than any file handed out stops there, long before all of it is made', async () => {
+  const picture = longSlate(1500, { width: 40, height: 20000, fontSize: 4 })
+  let seen = 0
+  picture.nodes.forEach((node) => { const { id } = node; Object.defineProperty(node, 'fill', { get: () => { seen += 1; return id && null } }) })
+  await assert.rejects(exportSlateFile(picture, { format: 'svg' }), (e) => e instanceof ExportError && e.status === 413 && e.code === 'too_large')
+  assert.ok(seen < 700, `${seen} looks at the notes' colors for 1,500 notes`)
+})
+
+test('an infographic and Save to Canva draw in turns too, until the export\'s own deadline', async () => {
+  const { infographicDrawing } = await import('../web/app/server/actions/infographics/export.mjs')
+  const picture = longSlate(3)
+  assert.equal(await infographicDrawing({}, Infinity).slateSvg(picture, {}), slateSvg(picture))
+  await assert.rejects(infographicDrawing({}, Date.now() - 1).slateSvg(picture, {}), (e) => e.code === 'too_slow')
+  for (const file of ['infographics/export.mjs', 'infographics/canva.mjs', 'slate-canva.mjs'])
+    assert.match(app(`server/actions/${file}`), /infographicDrawing\(deps, deadline\)/, file)
 })

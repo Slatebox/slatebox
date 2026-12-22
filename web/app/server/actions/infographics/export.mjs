@@ -12,7 +12,7 @@ import { loadSlate } from '../slate-access.mjs'
 import { shareIdInput } from '../slate-schemas.mjs'
 import { drawnSlate } from '../slate-view.mjs'
 import { slateViewModel } from '../../mcp/slate-view.mjs'
-import { slateSvg } from '../../common/slate-export-svg.mjs'
+import { slateSvgInTime } from '../../common/slate-export.mjs'
 import { renderSvgToPng } from '../../common/render-svg.mjs'
 import { fetchPublicImage } from '../../common/safe-fetch.mjs'
 import { runExport, deliverExport, exportProblem } from '../slate-export.mjs'
@@ -21,9 +21,9 @@ import { exportInfographicFile, InfographicExportError, subsetFonts } from '../.
 
 export const INFOGRAPHIC_EXPORT_TOOLSET = 'exports'
 
-/** What the infographic exports draw with on the server (a test passes its own). */
-export const infographicDrawing = (deps = {}) => ({
-  slateSvg,
+/** What the infographic exports draw with on the server (a test passes its own), until the export's deadline. */
+export const infographicDrawing = (deps = {}, deadline = Infinity) => ({
+  slateSvg: (picture, options) => slateSvgInTime(picture, options, { deadline }),
   picture: (slate) => slateViewModel(drawnSlate(slate)),
   render: deps.renderSvgToPng || renderSvgToPng,
   fetchImage: deps.fetchInfographicImage || (async (url) => (await fetchPublicImage(url, { maxBytes: 8 * 1024 * 1024 })).bytes),
@@ -94,7 +94,7 @@ export const infographicsExport = defineAction({
     const format = input.format ?? 'pptx'
     let made
     try {
-      made = await runExport(principal, deps, () => exportInfographicFile(slate, { format, scale: input.scale ?? 2 }, infographicDrawing(deps)))
+      made = await runExport(principal, deps, (deadline) => exportInfographicFile(slate, { format, scale: input.scale ?? 2 }, infographicDrawing(deps, deadline)))
     } catch (error) {
       throw infographicProblem(error)
     }
