@@ -316,6 +316,8 @@ test('fixture: Meteor.methods written any way is read, or named as unreadable; n
     "const bag = {}; Object.assign(bag, { 'zz.one'() {} }); Meteor.methods(bag)",
     "Meteor['methods']({ 'zz.one'() {} })",
     "import { Meteor as M } from 'meteor/meteor'; M.methods({ 'zz.one'() {} })",
+    "const M = Meteor; M.methods({ 'zz.one'() {} })",
+    "let M; M = Meteor; const N = M; N.methods({ 'zz.one'() {} })",
   ]) assert.deepEqual(reads(source), { names: ['zz.one'], unread: [] }, source)
   for (const source of [
     "import { bag } from './more.mjs'; Meteor.methods(bag)",
@@ -331,5 +333,8 @@ test('fixture: Meteor.methods written any way is read, or named as unreadable; n
     "const { methods } = Meteor; methods({ 'zz.one'() {} })",
     "const define = Meteor.methods; define({ 'zz.one'() {} })",
     "Meteor.methods.call(Meteor, { 'zz.one'() {} })",
+    "export const wire = (M) => M.methods({ 'zz.one'() {} })",
+    'wire(Meteor)',
+    "const { Meteor: M } = globalThis; M.methods({ 'zz.one'() {} })",
   ]) assert.deepEqual(reads(source).unread, [`${file}:1`], source)
 })

@@ -50,33 +50,75 @@ export function askedWords(q) {
   return [...new Set((said.length ? said : all).map(stem))]
 }
 
-// Who can open a slate, change it or find it. A slate is made public, and the people with access are listed, in the Share
-// dialog alone: no method does either (scripts/agent-coverage.table.mjs names the gap). And security.* is what a threat
-// model says of notes and lines, never who gets in. So a request about access is answered with the methods that change a
-// slate's link, never security.*, and with a sentence that says whose the rest is.
-const ABOUT_ACCESS = [
-  /\b(?:public|publicly|private|unlisted|confidential|visib\w*|(?:view|read)[- ]only|access|permissions?|rights|sharing|unshare|invite[- ]only|unpublish|restrict|strangers?)\b/,
-  /\bwho(?:'s|m)?\b.*\b(?:see|sees|view|views|open|opens|edit|shared?|find|read|look)\b/,
-  /\bwho (?:can|could|may|should)\b.*\bchange\b/,
-  /\b(?:any|every|no) ?(?:one|body)\b.*\b(?:sees?|seeing|views?|opens?|finds?|edits?|reads?|looks?)\b/,
-  /\bonly\b.*\b(?:see|view|open|edit)\b/,
-  /\b(?:un)?lock(?:ed)?\b|\bhide\b|\bto the (?:world|public|web)\b/,
-  /\b(?:can'?t|cannot|don'?t want|not) .*\b(?:see|find|open|view|edit|seeing|looking|touch)\b/,
-  /\b(?:stop|keep|prevent|block)\b.*\b(?:seeing|opening|viewing|editing|looking|out)\b/,
-]
-// ... unless it is about the access, or the public or private side, of something else, which has methods of its own.
-const OF_SOMETHING_ELSE = /\b(?:courses?|class(?:es)?|rooms?|rounds?|ideas?|brainstorm\w*|projects?|folders?|drive|domains?|components?|recipes?|templates?|library|photos?|pictures?|images?|icons?|polls?|votes?|repos?|repositor\w+|github|training|lessons?|badges?|certificates?|notes?|shapes?|box(?:es)?|answers?|results?|tokens?|accounts?|slides?|decks?|presentations?|comments?|profile|cards?|calls?|meetings?|transcripts?|agents?|integrations?|tools?)\b/
-const OF_A_THREAT_MODEL = /\b(?:threats?|trust|boundar\w+|stride|databases?|encrypt\w*|security (?:properties|slate|checks?)|(?:personal|patient|customer|health|payment|sensitive) data)\b/
-const LINK_METHODS = ['slates.issueInvite', 'slates.revokeInvite', 'invites.email', 'invites.protect']
-export const ACCESS_NEXT = 'Who can open a slate: slates.issueInvite turns on its link (anyone holding it gets the role you give) and slates.revokeInvite turns that link off. No method makes a slate public or lists who has access: its owner does both in the slate\'s Share dialog, so give them the slate\'s link and say so.'
-// 'slate': who can open a slate. 'other': who can open something else. null: not about access.
-function accessTo(q) {
-  const said = String(q ?? '').toLowerCase().replace(/\u2019/g, "'")
-  if (!ABOUT_ACCESS.some((ask) => ask.test(said)) || OF_A_THREAT_MODEL.test(said)) return null
-  return OF_SOMETHING_ELSE.test(said) ? 'other' : 'slate'
+// Who can open a slate is changed by a person, in its Share dialog: no method makes a slate public, lists who has access or
+// changes one person's (scripts/agent-coverage.table.mjs names the gap). describe says so beside the methods it found, and
+// only when a request is clearly about this slate's own access: it, this, my slate, board or link, with a word of access.
+// The methods and their order are the ordinary ones. A request not recognized here loses the sentence and nothing else.
+export const ACCESS_NEXT = 'Who can open a slate: a person changes this in the slate\'s Share dialog. No method makes a slate public, takes a public one back to private, lists who has access, or changes or removes one person, so give its owner the slate\'s link and say so. ' +
+  'Methods change its unlisted link only: slates.issueInvite turns it on and slates.revokeInvite turns it off, and people added by name keep their access.'
+
+const NOT_NEXT = '(?:on|of|in|from|for|to|with|at|and|or|is|are|about)'
+const SLATE = '(?:slates?|(?:white)?boards?|canvas|diagrams?|threat model)'
+const THIS_SLATE = `(?:(?:this|that|these|my|our|the) (?:(?!${NOT_NEXT}\\b)[\\w-]+ ){0,3}?${SLATE}|(?:this|that|my|our|the) (?:share |sharing |old |invite )?link)(?![\\w'-])`
+// "it" and "this" alone, never the "this" of "this visio file"
+const IT = '(?:it|this|that)(?= (?:to|from|with|by|on|in|as|at|for|now|again|so|and|or|please|public|publicly|private|unlisted|confidential|visible|view|read|invite|be|being|made|back|only|open|shared|up|off|too|here|yet|still|anymore|without|unless|until|if|when|is|hidden|right|online)\\b| ,|$)'
+const GROUP = '(?:teams?|teammates?|coworkers?|colleagues?|class|students?|clients?|customers?|boss|manager|company|organi[sz]ation|department|group|staff|family|friends?|guests?|partners?|investors?|parents?|public|world|web|internet)'
+const PEOPLE = `(?:(?:any|every|no|some)[ -]?(?:one|body)|people|strangers|others|outsiders|guests|teammates|colleagues|coworkers|(?:my|our|the|their|other) (?:[\\w-]+ ){0,2}?${GROUP})`
+const SEE = '(?:sees?|views?|opens?|reads?|edits?|changes?|access|finds?|touch|look at|get into|get to|seeing|viewing|opening|reading|editing|changing|accessing|finding|touching|looking at|getting into)'
+const ACCESS = '(?:access|permissions?|rights|sharing|visibility|privacy)(?: settings?)?'
+const STATE = '(?:(?:to|be|being|as|back|from|a|not|made|set|still|now|currently|already|really|completely|both|or|public|private) ){0,5}?' +
+  `(?:public|private|unlisted|confidential|(?:view|read|invite)[ -]only|(?:visible|open|hidden|accessible|limited|restricted) (?:to|from|for|on) (?:only |just )?(?:me|${PEOPLE}))` +
+  '(?= (?:to|for|again|so|and|or|please|here|now|yet|instead|until|but|on|with|by|from|if|unless|when|then|right|only)\\b| ,|$)' // not "a public api"
+const accessOf = (it) => new RegExp([
+  `\\bwho(?:ever)?(?: else| all)? (?:can|could|may|gets to|is able to|should be able to|is allowed to|has permission to)(?: still| also| currently| now)? ${SEE} (?:${it}|(?:[\\w-]+ ){1,5}on ${THIS_SLATE})`,
+  `(?<!\\b(?:ask|tell|remind|invite|show|teach|help|send|how do|how did|how would) )\\b${PEOPLE} (?:(?!(?:how|where|what|why|which|and|then|but)\\b)[\\w'-]+ ){0,5}?${SEE} ${it}`,
+  `\\bonly (?:[\\w-]+ ){1,5}?(?:can|could|should|may|to) ${SEE} ${it}`,
+  `\\b(?:can|could|does|did|will|should) (?:(?!(?:you|i|we|me|us|let|slatebox|agents?)\\b)[\\w-]+ ){1,3}?(?:see|view|find) ${it}`,
+  `\\b(?:make|making|keep|keeping|set|turn|switch|change|leave|want|need|is|are|was|be|should|can|could|will) ${it} ${STATE}`,
+  `${it} (?:is|was|became|went|should|must|needs) ${STATE}`,
+  `\\b(?:on|in) ${THIS_SLATE} ${STATE}|\\bvisible to ${PEOPLE} on ${THIS_SLATE}`,
+  `\\b${ACCESS} (?:to|on|for|of) ${it}|\\b(?:this|my|our|the) ${SLATE}'s ${ACCESS}(?= ,|$| for| to)`,
+  `\\bhide ${it} from (?:${PEOPLE}|[\\w-]+$)`,
+  `\\bwho (?:[\\w']+ ){0,3}(?:shared? ${it} with|${it} (?:been )?shared with)|\\bshare ${it} publicly`,
+  `\\b(?:unpublish|unshare|stop sharing) ${it}`,
+  `\\bopen ${it} (?:up )?to (?:${PEOPLE}|the)\\b`,
+  `\\b(?:keep|lock|block|ban|take|remove) ${PEOPLE} (?:out of|off|from) ${it}|\\brestrict ${it} to ${PEOPLE}|\\b(?:kick|boot|uninvite) [\\w-]+ (?:out of|off of|off|from) ${it}`,
+  `\\b(?:hide|secure|publish|lock) ${THIS_SLATE}(?: down)?(?= ,|$| so\\b| from\\b)|\\bis ${THIS_SLATE} locked`,
+].join('|'))
+const OF_THIS_SLATE = accessOf(THIS_SLATE)
+const OF_IT = accessOf(IT)
+// Said whole, with nothing else named: "change the permissions", "remove Sam's access", "who has access".
+const OF_NOTHING_ELSE = new RegExp(`^(?:please |can you |could you |how do i |how can i |i want to )?(?:${[
+  `(?:change|remove|revoke|take away|turn (?:off|on)|check|see|show(?: me)?|list|edit|update|stop|restrict|limit|end|manage|review) (?:(?:the|his|her|their|all|public|guest|link|edit|editing|view|viewing|(?!(?:agent|app|bot|room|course|class|project|folder|drive|file|recipe|tool|token|integration|library|site)s?')[\\w-]+'s) ){0,3}${ACCESS}`,
+  `turn (?:public access|${ACCESS}) off`,
+  '(?:(?:list|show(?: me)?|see|tell me) )?(?:who|who else|everyone|everybody|people|anyone)(?: who| that)?(?: still| currently| already)? has access',
+  `(?:(?:restrict|change|limit|control|choose|see|check|show(?: me)?) )?who (?:else )?can ${SEE}`,
+  '(?:change|switch|make|move|demote|promote|turn) (?!an? |the |my |me )[\\w-]+ (?:from |to |into )?(?:an? )?(?:editor|viewer)(?: to (?:an? )?(?:editor|viewer))?',
+].join('|')})$`)
+const REMOVE_SOMEONE = new RegExp(`\\b[Rr]emove (?:[A-Z][a-z]+|\\S+@\\S+)(?: [A-Z][a-z]+)? from (?:this|that|my|our|the) ${SLATE}\\b`)
+// "add a note saying who can see this", "start a timer and make it visible to everyone": it is the note's words, or the timer
+const MAKING = /\b(?:draw|diagram|sketch|add|create|write|build|design|explain|say|saying|says|called|titled)\b.*(?<!(?:\band|\bthen|\bbut|,) )$/
+const ANOTHER_THING = new RegExp(`\\b(?:an?|the|my|our|your|another|some) (?!(?:[\\w-]+ ){0,2}?(?:${SLATE}|${GROUP}|flow ?chart|mind map|org chart|link|way)\\b)\\w`)
+const HARD_TO_SEE = /\b(?:bigger|larger|small|smaller|tiny|darker|lighter|brighter|faint|blurry|zoom|font|contrast|legible|readable)\b/
+
+/** Whether a request is clearly about who can open the slate at hand. */
+export function aboutThisSlatesAccess(q) {
+  const asked = String(q ?? '').replace(/\u2019/g, "'").trim()
+  // what something is for says nothing of access ("add a title so everyone can see it"), but "make it so only we can" does
+  const said = ` ${asked.toLowerCase()} `.replace(/\bwho's\b/g, 'who is').replace(/[.,;:!?()"]+/g, ' , ').replace(/\s+/g, ' ').replace(/(?: ,)* $/, '').trim()
+    .replace(/(?<!\b(?:make|set) (?:it|this)| (?:slate|board|whiteboard|canvas|diagram)(?= so (?:that )?(?:only|nobody|no one)\b)) so (?:that )?(?!that\b)[^,]*/g, '')
+  if (OF_NOTHING_ELSE.test(said) || REMOVE_SOMEONE.test(asked)) return true
+  const named = OF_THIS_SLATE.exec(said)
+  if (named && !MAKING.test(said.slice(0, named.index))) return true
+  const it = OF_IT.exec(said)
+  if (!it) return false
+  const before = said.slice(0, it.index)
+  return !MAKING.test(before) && !ANOTHER_THING.test(before) && !HARD_TO_SEE.test(said)
 }
-/** What to say beside the methods found: whose step it is when a request is about who can open a slate. */
-export const nextFor = (q) => (accessTo(q) === 'slate' ? ACCESS_NEXT : null)
+/** What to say beside the methods found: whose step it is when a request is about who can open this slate. */
+export const nextFor = (q) => (aboutThisSlatesAccess(q) ? ACCESS_NEXT : null)
+// security.set writes what a threat model says of its notes and lines. It never changes who sees or opens anything.
+const SEE_OR_OPEN = /\b(?:who|whoever|anyone|everyone|nobody|allowed|locked?|see|sees|seeing|seen|view|views|viewing|open|opens|opening|read|reads|reading|access|visible|visibility|shared?|sharing|hide|hidden|private|public|unlisted|permissions?)\b/i
 
 /** The methods of a list (every one, or an area's) that a request finds, best first, then by name. */
 export function findMethods(methods, q) {
@@ -116,11 +158,8 @@ export function findMethods(methods, q) {
     .map(([method, points]) => ({ method, points, titled: titled(method), near: near(method) }))
     .sort((a, b) => b.titled - a.titled || b.points - a.points || b.near - a.near || a.method.name.localeCompare(b.method.name))
     .map(({ method }) => method)
-  const access = accessTo(q)
-  if (!access) return found
-  const gates = found.filter((method) => !method.name.startsWith('security.'))
-  if (access === 'other') return gates
-  const ofLinks = gates.filter((method) => LINK_METHODS.includes(method.name))
-  const rest = LINK_METHODS.flatMap((name) => methods.filter((method) => method.name === name && !ofLinks.includes(method)))
-  return [...ofLinks, ...rest, ...gates.filter((method) => !LINK_METHODS.includes(method.name))]
+  if (aboutThisSlatesAccess(q)) return found.filter((method) => !method.name.startsWith('security.'))
+  if (found[0]?.name !== 'security.set' || !SEE_OR_OPEN.test(q)) return found
+  const [set, next, ...rest] = found
+  return next ? [next, set, ...rest] : []
 }

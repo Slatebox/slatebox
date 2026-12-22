@@ -766,10 +766,7 @@ function describeDetail(manifest, chosen, extra = {}) {
 
 // Nothing found is said, with what to do next: an empty list alone reads as "Slatebox can't".
 const FOUND_NOTHING = 'No method has those words. Try other words, or describe({}) for every area and its methods.'
-const foundOr = (chosen, q) => {
-  const next = nextFor(q) ?? (chosen.length ? null : FOUND_NOTHING)
-  return next ? { next } : {}
-}
+const foundOr = (chosen, next = null) => (next || !chosen.length ? { next: next ?? FOUND_NOTHING } : {})
 
 /**
  * describe, the same on every surface (the local package carries a copy, test/describe-parity.test.js).
@@ -793,11 +790,11 @@ export function describeClient(manifest, input = {}, { instance } = {}) {
     const prefix = area.trim()
     const inArea = manifest.methods.filter((method) => method.name === prefix || method.name.startsWith(prefix + '.'))
     const chosen = asked ? findMethods(inArea, q) : inArea
-    const known = inArea.length ? foundOr(chosen, q) : { next: `There is no area ${prefix.slice(0, 40)}. Areas: ${Object.keys(manifest.areas ?? {}).join(', ')}.` }
+    const known = inArea.length ? foundOr(chosen) : { next: `There is no area ${prefix.slice(0, 40)}. Areas: ${Object.keys(manifest.areas ?? {}).join(', ')}.` }
     out = describeDetail(manifest, chosen, { ...known, ...withInstance })
   } else if (asked) {
     const chosen = findMethods(manifest.methods, q).slice(0, 12)
-    out = describeDetail(manifest, chosen, { ...foundOr(chosen, q), ...withInstance })
+    out = describeDetail(manifest, chosen, { ...foundOr(chosen, nextFor(q)), ...withInstance })
   } else {
     out = { ...describeIndex(manifest), ...withInstance }
   }

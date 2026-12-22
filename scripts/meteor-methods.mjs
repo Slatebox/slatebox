@@ -5,7 +5,8 @@
 //   Meteor.methods({ [NAMES.x]: ... })        a constant, in this file or in the one it is imported from
 //   const method = {}; method[NAMES.x] = ...  the same, filled in first (server/methods/*.js)
 // Anything else is in `unread` as file:line, and the test fails on it: a bag that is imported, comes out of a function,
-// is exported, spread, copied or handed to other code (which may add to it), and Meteor.methods under another name. Silence would
+// is exported, spread, copied or handed to other code (which may add to it), Meteor.methods under another name, Meteor
+// handed to other code, and .methods({...}) called on anything not known to be Meteor. (const M = Meteor is read.) Silence would
 // say "no method here"; a new way of writing one is taught here instead.
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -26,7 +27,7 @@ export function meteorMethods(root, instead = null) {
   const { parse } = createRequire(join(root, 'web/app/package.json'))('@babel/parser')
   const modules = new Map()
   const load = (file) => {
-    if (!modules.has(file)) modules.set(file, parse(source(file), { sourceType: 'module', plugins: ['jsx'] }).program)
+    if (!modules.has(file)) modules.set(file, parse(source(file), { sourceType: 'module', plugins: ['jsx'], allowImportExportEverywhere: true }).program)
     return modules.get(file)
   }
   const fileOf = (from, spec) => {
@@ -109,11 +110,19 @@ export function meteorMethods(root, instead = null) {
 
   for (const file of files) {
     const text = source(file)
-    if (!/\bMeteor\b/.test(text) || !/\bmethods\b/.test(text)) continue
+    if (!/\bMeteor\b/.test(text) && !/\bmethods\b['\"`\]\s]*(?:\?\.\s*)?\(/.test(text)) continue
     const program = load(file)
     const meteor = new Set(['Meteor'])
     for (const top of program.body) if (top.type === 'ImportDeclaration' && top.source.value === 'meteor/meteor') for (const spec of top.specifiers) meteor.add(spec.local.name)
     const isMeteor = (node) => (node?.type === 'Identifier' ? meteor.has(node.name) : /MemberExpression$/.test(node?.type ?? '') && keyOf(node) === 'Meteor')
+    // const M = Meteor, and const N = M after it
+    for (let size = 0; size !== meteor.size;) {
+      size = meteor.size
+      each(program, (node) => {
+        const [name, from] = node.type === 'VariableDeclarator' ? [node.id, node.init] : node.type === 'AssignmentExpression' ? [node.left, node.right] : []
+        if (name?.type === 'Identifier' && isMeteor(from)) meteor.add(name.name)
+      })
+    }
     // const methods = Meteor.methods; Meteor.methods = function (...args) { return methods.apply(this, args) }: a guard
     // around it (argument-guard.js), which every call still goes through by the name read here
     const wraps = (name) => {
@@ -127,6 +136,11 @@ export function meteorMethods(root, instead = null) {
     }
     each(program, (node, [parent]) => {
       if (node.type === 'VariableDeclarator' && node.id.type === 'ObjectPattern' && isMeteor(node.init) && node.id.properties.some((one) => !one.key || (one.key.name ?? one.key.value) === 'methods')) unread.push(at(node, file))
+      // wire(Meteor), and what it may do there: M.methods({...}) on a name that isn't known to be Meteor
+      if (/CallExpression$/.test(node.type)) {
+        if (node.arguments.some(isMeteor) && !(/MemberExpression$/.test(node.callee.type) && /MemberExpression$/.test(node.callee.object.type) && isMeteor(node.callee.object.object))) unread.push(at(node, file))
+        if (/MemberExpression$/.test(node.callee.type) && keyOf(node.callee) === 'methods' && !isMeteor(node.callee.object)) unread.push(at(node, file))
+      }
       if (!/MemberExpression$/.test(node.type) || !isMeteor(node.object) || keyOf(node) !== 'methods') return
       if (parent.type === 'AssignmentExpression' && parent.left === node) return
       if (parent.type === 'VariableDeclarator' && parent.id.type === 'Identifier' && wraps(parent.id.name)) return

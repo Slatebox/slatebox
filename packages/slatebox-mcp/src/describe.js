@@ -112,10 +112,7 @@ function describeDetail(manifest, chosen, extra = {}) {
 }
 
 const FOUND_NOTHING = "No method has those words. Try other words, or describe({}) for every area and its methods.";
-const foundOr = (chosen, q) => {
-  const next = nextFor(q) ?? (chosen.length ? null : FOUND_NOTHING);
-  return next ? { next } : {};
-};
+const foundOr = (chosen, next = null) => (next || !chosen.length ? { next: next ?? FOUND_NOTHING } : {});
 
 export function describeClient(manifest, input = {}, { instance } = {}) {
   const { methods: names, area } = input || {};
@@ -130,12 +127,12 @@ export function describeClient(manifest, input = {}, { instance } = {}) {
     const prefix = area.trim();
     const inArea = manifest.methods.filter((method) => method.name === prefix || method.name.startsWith(prefix + "."));
     const chosen = asked ? findMethods(inArea, q) : inArea;
-    const known = inArea.length ? foundOr(chosen, q) : { next: `There is no area ${prefix.slice(0, 40)}. Areas: ${Object.keys(manifest.areas ?? {}).join(", ")}.` };
+    const known = inArea.length ? foundOr(chosen) : { next: `There is no area ${prefix.slice(0, 40)}. Areas: ${Object.keys(manifest.areas ?? {}).join(", ")}.` };
     return describeDetail(manifest, chosen, { ...known, ...withInstance });
   }
   if (asked) {
     const chosen = findMethods(manifest.methods, q).slice(0, 12);
-    return describeDetail(manifest, chosen, { ...foundOr(chosen, q), ...withInstance });
+    return describeDetail(manifest, chosen, { ...foundOr(chosen, nextFor(q)), ...withInstance });
   }
   return { ...describeIndex(manifest), ...withInstance };
 }

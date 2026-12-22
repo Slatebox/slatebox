@@ -5,7 +5,8 @@
 //
 //   1. each plain request (describe-words.cases.mjs LIVE) finds its method, on the Cloud and the open source registry
 //   2. so do the phrases docs/conversation.md promises, and the requests of the pick-rate eval (agent-pick-eval.mjs)
-//   3. a question about who can open a slate never finds security.*, and is told whose step the rest is (ACCESS)
+//   3. a question about who can open this slate never finds security.*, and is told whose step it is (ACCESS); no other request
+//      is, security.set is never the first answer to who can see something, and ordinary requests keep their first answer
 //   4. a WAITING request is tested from the day the first of its methods is in the registry
 //   5. the package's copy of the search is the app's; the words name real methods and reach no tool list
 // Run: node --import ./scripts/one-engine.mjs --import ./scripts/enterprise-resolve.mjs --test scripts/describe-words.test.mjs
@@ -14,7 +15,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { coreRegistry, fullRegistry } from './advertised-surface.mjs'
-import { ACCESS, LIVE, NOT_ACCESS, WAITING } from './describe-words.cases.mjs'
+import { ACCESS, LIVE, NOT_ACCESS, NO_WORD_OF_SHARE, ORDINARY, WAITING, WHO_CAN_SEE } from './describe-words.cases.mjs'
 import { PROMPTS } from './agent-pick-eval.mjs'
 import { NOT_BY_AGENTS, OUTSIDE_THE_REGISTRY } from './agent-coverage.table.mjs'
 
@@ -55,21 +56,58 @@ test('plain requests find their method, on Cloud and on the open source app', (t
   assert.ok(low.length <= 3, low.join('\n'))
 })
 
-test('who can open a slate: the methods of its link, never a threat model\'s, and whose step the rest is', () => {
-  for (const [edition, manifest] of [['cloud', cloud], ['open source', core]]) for (const q of ACCESS) {
+const says = (manifest, input) => (describeClient(manifest, input).next ?? '').includes(ACCESS_NEXT)
+const editions = [['cloud', cloud, 1], ['open source', core, 2]]
+
+test('who can open this slate: the ordinary answer, never a threat model\'s methods, and whose step it is', () => {
+  assert.ok(ACCESS.length >= 60 && new Set(ACCESS).size === ACCESS.length, String(ACCESS.length))
+  for (const [edition, manifest] of editions) for (const q of ACCESS) {
     const answer = describeClient(manifest, { q })
     const all = [...answer.methods.map(({ name }) => name), ...(answer.more ?? [])]
     assert.deepEqual(all.filter((name) => name.startsWith('security.')), [], `${edition}: ${q}`)
-    assert.ok(['slates.issueInvite', 'slates.revokeInvite', 'invites.email', 'invites.protect'].includes(all[0]), `${edition}: ${q}: ${all[0]}`)
-    assert.ok(answer.next.endsWith(ACCESS_NEXT), `${edition}: ${q}: ${answer.next}`)
+    assert.ok(answer.next?.endsWith(ACCESS_NEXT), `${edition}: ${q}: ${answer.next}`)
     assert.deepEqual(local.describeClient(manifest, { q }), answer, q)
   }
-  assert.match(ACCESS_NEXT, /No method makes a slate public or lists who has access.*Share dialog/)
-  // the sentence is true while this gap is open: whoever closes it takes the sentence away, and gives the new method its words
-  assert.ok(OUTSIDE_THE_REGISTRY.some(({ kind, methods }) => kind === 'gap' && /\bslateAccess\.configureLink\b/.test(methods) && /\bslateAccess\.get\b/.test(methods)), 'an agent can do it now: drop ACCESS_NEXT')
-  // the same words about something else are left alone, and so is a threat model
+  // the order is the ordinary one: a word no method has, put at the end, makes most of these no request of access
+  // (nothing is said), and the same methods come in the same order
+  const order = (q) => findMethods(cloud.methods, q).map(({ name }) => name).filter((name) => !name.startsWith('security.'))
+  const plain = ACCESS.filter((q) => !says(cloud, { q: `${q} zzqx` }))
+  assert.ok(plain.length >= 40, String(plain.length))
+  for (const q of plain) assert.deepEqual(order(q), order(`${q} zzqx`), q)
+  // what no method does, one person's access and a public slate made private included
+  assert.match(ACCESS_NEXT, /a person changes this in the slate's Share dialog/)
+  assert.match(ACCESS_NEXT, /No method makes a slate public, takes a public one back to private, lists who has access, or changes or removes one person/)
+  assert.match(ACCESS_NEXT, /slates\.revokeInvite turns it off, and people added by name keep their access/)
+  // the sentence is true while these gaps are open: whoever closes one takes its words out of the sentence, and gives the new method its words
+  for (const name of ['configureLink', 'get', 'configureMember']) assert.ok(OUTSIDE_THE_REGISTRY.some(({ kind, methods }) => kind === 'gap' && methods.split(/\s+/).includes(`slateAccess.${name}`)), `an agent can do slateAccess.${name} now: change ACCESS_NEXT`)
+})
+
+test('nothing else is told about the Share dialog, and an area\'s own search never is', () => {
+  assert.ok(NO_WORD_OF_SHARE.length >= 60, String(NO_WORD_OF_SHARE.length))
+  for (const [edition, manifest] of editions) for (const q of [...NOT_ACCESS, ...LIVE, ...ORDINARY].map(([q]) => q).concat(NO_WORD_OF_SHARE, WHO_CAN_SEE, PROMPTS.map(({ text }) => text.slice(0, 200)))) assert.equal(says(manifest, { q }), false, `${edition}: ${q}`)
+  for (const area of ['courses', 'slates', 'security', 'invites']) for (const q of ['make it public', 'who can see this']) {
+    assert.equal(says(cloud, { area, q }), false, `${area}: ${q}`)
+    assert.deepEqual(local.describeClient(cloud, { area, q }), describeClient(cloud, { area, q }))
+  }
+  assert.equal(found(cloud, 'make my course public')[0], 'courses.publish')
   assert.deepEqual(missed(cloud, NOT_ACCESS, 5), [])
-  for (const [q] of [...NOT_ACCESS, ...LIVE]) assert.equal((describeClient(cloud, { q }).next ?? '').includes(ACCESS_NEXT), false, q)
+})
+
+test('security.set is never the first answer to who can see or open something, and has no word for it', () => {
+  for (const [edition, manifest] of editions) for (const q of [...WHO_CAN_SEE, ...ACCESS]) assert.notEqual(found(manifest, q)[0], 'security.set', `${edition}: ${q}`)
+  // the rule holds whatever the method's words are, and the words promise nothing of the kind
+  const worded = { ...cloud, methods: cloud.methods.map((method) => (method.name === 'security.set' ? { ...method, words: 'public private who can see open lock access visibility customer payment data' } : method)) }
+  for (const q of [...WHO_CAN_SEE, ...ACCESS]) assert.notEqual(found(worded, q)[0], 'security.set', q)
+  assert.doesNotMatch(FIND_WORDS['security.set'], /\b(?:public|private|who|see|open|lock|access|visib\w*|share|personal|sensitive|data)\b/)
+  // and it still answers what it is for
+  assert.equal(found(cloud, 'mark the customer data as encrypted')[0], 'security.set')
+})
+
+test('ordinary requests keep the first answer they had on 9b35291a2', () => {
+  assert.ok(ORDINARY.length >= 60 && new Set(ORDINARY.map(([q]) => q)).size === ORDINARY.length, String(ORDINARY.length))
+  for (const [edition, manifest, at] of editions) {
+    assert.deepEqual(ORDINARY.map((row) => [row[0], found(manifest, row[0])[0]]), ORDINARY.map((row) => [row[0], row[at] ?? row[1]]), edition)
+  }
 })
 
 // The phrases of the docs' "What to say" table, each with the tools its row names: the docs and describe can't disagree.
