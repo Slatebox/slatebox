@@ -21,7 +21,7 @@ import { isStudentAccount } from '../../imports/api/common/classroom.mjs'
 export function createStudentRemoval({
   findUser, removeIntegrationsOfAccount, releaseUploadsOfSlates, removeSuggestionsOfSlates, deleteSlatesForGood, removeSnapshots, personGone,
   purgeTrashOf, removeMessages, removePersonalData, removeAccountRows, forgetGrowthOf, removeAttempts, removeUser,
-  removeUploadsOfAccount, markTouchedBy,
+  removeUploadsOfAccount, markTouchedBy, partsLeft = async () => [],
 }) {
   // marked: the roster's daily run marked them already, with the others due that day (service.mjs sweepRows)
   return async function deleteAccount(userId, { marked = false } = {}) {
@@ -47,6 +47,8 @@ export function createStudentRemoval({
     await removeAccountRows(userId)
     await forgetGrowthOf(userId)
     await removeAttempts(owner)
+    // a part a failed write left (account-data/leftovers.mjs): the account stays, so the next run finishes it
+    if ((await partsLeft(userId)).length) throw new Error('Part of the account is left; the next run finishes it.')
     // queued while the account can still be read (the removal looks from the day it was made); a failure here keeps the
     // account, so the next try queues them
     await removeUploadsOfAccount(user)

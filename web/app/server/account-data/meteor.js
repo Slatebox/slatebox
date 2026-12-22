@@ -14,12 +14,18 @@ import { projectsCore } from '../projects/meteor'
 import { addRemovalHooks } from '../removal-hooks.mjs'
 import { purgeTrashOf } from '../trash/meteor'
 import { releaseUploadsOfDocs, releaseUploadsOfSlates, removeUploadsOfAccount } from '../upload-removal'
-import { createGuestRemoval } from './guests.mjs'
+import { GUEST_PART, createGuestRemoval } from './guests.mjs'
+import { createLeftovers } from './leftovers.mjs'
 import { createPrivateRemoval } from './private-rows.mjs'
 
 const collection = (name) => MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection(name)
 
-export const removePrivateRows = createPrivateRemoval({ collection, releaseUploadsOfDocs })
+// what a failed write left of an account, by its id and the parts' names only (leftovers.mjs)
+const leftovers = createLeftovers({ rows: collection('accountLeftovers') })
+/** The parts of an account still left by an earlier run: [] when none (a roster student's account is kept until then). */
+export const accountPartsLeft = (userId) => leftovers.partsOf(userId)
+
+export const removePrivateRows = createPrivateRemoval({ collection, releaseUploadsOfDocs, leftovers })
 
 addRemovalHooks({ accountRemoved: removePrivateRows })
 // what the growth funnel kept for the account (its source and steps), however it ends; read before the account goes
@@ -43,5 +49,15 @@ export const removeGuestsOf = createGuestRemoval({
     uploads: (guest) => removeUploadsOfAccount(guest),
   },
   removeUser: (guestId) => Meteor.users.removeAsync({ _id: guestId, isAnonymous: true }),
+  leftovers,
 })
 addRemovalHooks({ accountRemoved: removeGuestsOf })
+
+/** What failed writes left of accounts that are gone, run again: the roster's daily job calls it (roster/meteor.js). */
+export const finishLeftovers = () => leftovers.finishGone({
+  accountExists: async (userId) => Boolean(await Meteor.users.findOneAsync({ _id: userId }, { fields: { _id: 1 } })),
+  finish: async (userId, parts) => {
+    if (parts.some((part) => part !== GUEST_PART)) await removePrivateRows(userId)
+    if (parts.includes(GUEST_PART)) await removeGuestsOf(userId)
+  },
+})

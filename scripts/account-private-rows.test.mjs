@@ -3,7 +3,7 @@
 // (meteor-stubs.mjs); other people's rows, published library items and a team's shared ones stay, in every one of them.
 // Run: node --import ./scripts/one-engine.mjs --import ./scripts/enterprise-resolve.mjs --test scripts/account-private-rows.test.mjs
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { beforeEach, test } from 'node:test'
 import { meteor } from './meteor-stubs.mjs'
 import { uploadKey } from '../web/app/server/common/upload-keys.mjs'
@@ -18,7 +18,7 @@ await import('../web/app/server/methods/team-member-slates.js')
 await import('../web/app/server/methods/guest-handover.js')
 const { removeAccountRows } = await import('../web/app/server/methods/account-rows.js')
 const { createStudentRemoval } = await import('../web/app/server/roster/student-removal.mjs')
-await import('../web/app/server/account-data/meteor.js')
+const { accountPartsLeft, finishLeftovers } = await import('../web/app/server/account-data/meteor.js')
 
 const { db } = meteor
 const GOING = 'going'
@@ -224,6 +224,93 @@ test('a step that fails for a guest is logged, the others go on, and the guest\'
   assert.deepEqual(done, ['g1', 'g2', 'gone g2'])
   assert.deepEqual(said, ['[account-data] guest one not removed'])
   for (const nothing of [undefined, null, '', { $ne: null }]) assert.equal(await remove(nothing), 0)
+})
+
+// ---------- a write that fails part way: written down, and finished by the next run ----------
+// The next write to a collection fails, once (a database that stops answering for a moment); of: only a write whose
+// selector names that id.
+const failOnce = (name, { op = 'deleteMany', of = null } = {}) => {
+  const rows = db[name]
+  const real = rows[op]
+  rows[op] = async function write(selector, ...rest) {
+    if (of && !JSON.stringify(selector).includes(`"${of}"`)) return real.call(this, selector, ...rest)
+    rows[op] = real
+    throw new Error('down')
+  }
+}
+const quietly = async (fn) => {
+  const warn = console.warn
+  console.warn = () => {}
+  try {
+    return await fn()
+  } finally {
+    console.warn = warn
+  }
+}
+
+test('their own delete: a part whose write fails is written down by the account\'s id and its name only, and the daily job finishes it', async () => {
+  await seed()
+  failOnce('shapes')
+  assert.equal(await quietly(() => meteor.call('users.delete', as(GOING))), true)
+  assert.equal(await db.users.findOne({ _id: GOING }), null, 'the account goes')
+  assert.ok(await db.shapes.findOne({ _id: 'shapes-going' }), 'the part whose write failed is still there')
+  const [marker, ...more] = await db.accountLeftovers.find({}).toArray()
+  assert.equal(more.length, 0)
+  assert.deepEqual(Object.keys(marker).sort(), ['_id', 'parts', 'since'], 'no name, address or anything they made')
+  assert.deepEqual({ _id: marker._id, parts: marker.parts }, { _id: GOING, parts: ['shapes'] })
+  assert.equal(await finishLeftovers(), 1)
+  await onlyTheirsWent('finished by the daily job')
+  assert.deepEqual(await ids('accountLeftovers'), [], 'the marker goes when it is done')
+})
+
+test('a part still failing at the next run stays written down; one done is taken off', async () => {
+  await seed()
+  failOnce('shapes')
+  failOnce('execRuns')
+  await quietly(() => meteor.call('users.delete', as(GOING)))
+  assert.deepEqual((await db.accountLeftovers.findOne({ _id: GOING })).parts.sort(), ['execRuns', 'shapes'])
+  failOnce('execRuns')
+  await quietly(() => finishLeftovers())
+  assert.deepEqual((await db.accountLeftovers.findOne({ _id: GOING })).parts, ['execRuns'])
+  await finishLeftovers()
+  await onlyTheirsWent('finished on the second try')
+  assert.deepEqual(await ids('accountLeftovers'), [])
+})
+
+test('a guest\'s step that fails is written down for the account, and the daily job finishes the guest', async () => {
+  await asAGuestFirst()
+  failOnce('personalTiles', { of: 'guest' })
+  await quietly(() => meteor.call('users.delete', as(GOING)))
+  assert.ok(await db.users.findOne({ _id: 'guest' }), 'the guest\'s row stays while part of it is left')
+  assert.deepEqual((await db.accountLeftovers.findOne({ _id: GOING })).parts, ['guests'])
+  await finishLeftovers()
+  assert.deepEqual(await guestRows('guest'), [])
+  assert.equal(await db.users.findOne({ _id: 'guest' }), null)
+  assert.deepEqual(await ids('accountLeftovers'), [])
+})
+
+test('a roster student: the account is kept until every part is gone, so the next daily run finishes it', async () => {
+  await seed({ user: { classroom: { student: true } } })
+  const none = async () => {}
+  const remove = createStudentRemoval({
+    findUser: (_id) => db.users.findOne({ _id }), removeIntegrationsOfAccount: none, releaseUploadsOfSlates: none, removeSuggestionsOfSlates: none,
+    markTouchedBy: none, deleteSlatesForGood: (owner) => db.slates.deleteMany(owner), removeSnapshots: none, personGone: none, purgeTrashOf: none,
+    removeMessages: (owner) => db.messages.deleteMany(owner), removePersonalData: none, removeAccountRows, forgetGrowthOf: none, removeAttempts: none,
+    removeUploadsOfAccount: none, removeUser: (_id) => db.users.deleteOne({ _id }), partsLeft: accountPartsLeft,
+  })
+  failOnce('shapes')
+  await assert.rejects(quietly(() => remove(GOING)), /the next run finishes it/)
+  assert.ok(await db.users.findOne({ _id: GOING }), 'the account stays')
+  assert.equal(await finishLeftovers(), 0, 'the daily job leaves an account that is still there to its own delete')
+  assert.equal(await remove(GOING), 'deleted')
+  await onlyTheirsWent('a roster student, the next run')
+  assert.deepEqual(await ids('accountLeftovers'), [])
+})
+
+test('the roster gives its student delete what is left, and its daily job finishes the rest', () => {
+  const roster = readFileSync(new URL('../web/app/server/roster/meteor.js', import.meta.url), 'utf8')
+  assert.match(roster, /partsLeft: accountPartsLeft,/)
+  assert.match(roster, /async function daily\(\) \{[\s\S]*?await finishLeftovers\(\)[\s\S]*?\n\}/)
 })
 
 // ---------- the parts, over the same in-memory collections ----------

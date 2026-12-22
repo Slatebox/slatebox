@@ -322,6 +322,7 @@ export const ACCOUNT_DATA = Object.freeze({
   auditExports: row('a log download on its way', ['userId'], expires('minutes after (expiresAt)')),
   feedback: row('feedback they sent', ['userId', 'email'], goes('web/app/server/feedback/meteor.js', 'addRemovalHooks({ accountRemoved: removeFeedbackOf })')),
   feedbackShots: row('the picture with it', [], goes('web/app/server/feedback/meteor.js', 'addRemovalHooks({ accountRemoved: removeFeedbackOf })')),
+  accountLeftovers: row('that part of a deleted account is still to go: its id and the parts\' names, nothing else', ['_id'], expires('once the parts are gone: the roster\'s daily job finishes them (account-data/leftovers.mjs)')),
   growthPeople: row('where they came from and their first steps', ['_id', 'handedOverTo'], goes('web/app/server/account-data/meteor.js', 'accountRemoved: forgetGrowthOf')),
   growthSignups: row('that a person signed up, by hash', ['keys'], expires('30 days after the account goes (goneAt)')),
   growthEvents: row('steps people took, by day', [], expires('90 days (at)')),

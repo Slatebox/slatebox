@@ -11,29 +11,42 @@
  */
 export const holdsPurchase = (guest) => Boolean(guest?.pro?.subscriptionId) || guest?.checkoutClaim?.kind === 'existing'
 
+// The part leftovers.mjs writes down when a guest is not whole.
+export const GUEST_PART = 'guests'
+
 /**
  * guestsOf(userId) → the guests handed over to the account ({ _id, createdAt, pro, checkoutClaim }); steps: { name:
- * fn(guest) }, run in order; removeUser(guestId). A step that fails is logged and the others go on, and the guest's row
- * then stays, so what is left still says whose it was. → how many guests are gone.
+ * fn(guest) }, run in order; removeUser(guestId). A step that fails is
+ * logged and the others go on, and the guest's row then stays, so what is left still says whose it was; it is written
+ * down (leftovers.mjs) so the next run finishes it. → how many guests are gone.
  */
-export function createGuestRemoval({ guestsOf, steps, removeUser, log = console }) {
+export function createGuestRemoval({ guestsOf, steps, removeUser, leftovers = null, log = console }) {
   return async function removeGuestsOf(userId) {
     if (typeof userId !== 'string' || !userId) return 0
     let gone = 0
+    let whole = true
     for (const guest of await guestsOf(userId)) {
-      let whole = true
+      let all = true
       for (const [name, step] of Object.entries(steps)) {
         try {
           await step(guest)
         } catch (error) {
-          whole = false
+          all = false
           log.warn(`[account-data] guest ${name} not removed`, error?.message)
         }
       }
-      if (!whole || holdsPurchase(guest)) continue
-      await removeUser(guest._id)
-      gone += 1
+      if (all && !holdsPurchase(guest)) {
+        try {
+          await removeUser(guest._id)
+          gone += 1
+        } catch (error) {
+          all = false
+          log.warn('[account-data] guest row not removed', error?.message)
+        }
+      }
+      whole &&= all
     }
+    await leftovers?.settle(userId, { [GUEST_PART]: whole })
     return gone
   }
 }

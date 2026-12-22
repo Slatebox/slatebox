@@ -44,7 +44,8 @@ const PUBLIC_EVENTS = ['approved', 'published', 'auto_published']
 // What is kept beside an item, by its id.
 const BESIDE_ITEMS = ['libraryVersions', 'learnCoursePacks', 'libraryEvents']
 
-export function createPrivateRemoval({ collection, releaseUploadsOfDocs, log = console }) {
+// leftovers: leftovers.mjs, where a part that failed is written down for the next run (none: it is only logged)
+export function createPrivateRemoval({ collection, releaseUploadsOfDocs, leftovers = null, log = console }) {
   const idsOf = (rows) => rows.map((row) => row._id)
   const read = (rows, selector, projection) => rows.find(selector, projection ? { projection } : {}).toArray()
 
@@ -143,7 +144,10 @@ export function createPrivateRemoval({ collection, releaseUploadsOfDocs, log = c
     return (await rows.deleteMany(selector)).deletedCount
   }
 
-  /** An account is gone: everything above that is theirs. One part that fails is logged and the others go on. */
+  /**
+   * An account is gone: everything above that is theirs. One part that fails is logged and the others go on, and it is
+   * written down (leftovers.mjs) so the next run finishes it; one done then is taken off.
+   */
   return async function removePrivateRows(userId) {
     if (typeof userId !== 'string' || !userId) return {}
     const removed = {}
@@ -155,13 +159,17 @@ export function createPrivateRemoval({ collection, releaseUploadsOfDocs, log = c
       ['aiContent', () => agentRequests(userId)],
       ...PRIVATE_ROWS.map(([name, of, files]) => [name, () => rowsOf(collection(name), of(userId), files)]),
     ]
+    const done = {}
     for (const [name, run] of parts) {
       try {
         removed[name] = await run()
+        done[name] = true
       } catch (error) {
+        done[name] = false
         log.warn(`[account-data] ${name} not removed`, error?.message)
       }
     }
+    await leftovers?.settle(userId, done)
     return removed
   }
 }

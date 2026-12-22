@@ -36,6 +36,7 @@ import { removePersonalData } from '../profile/meteor'
 import { removeIntegrationsOfAccount } from '../integrations/meteor'
 import { forgetGrowthOf } from '../growth/meteor'
 import { removeAccountRows } from '../methods/account-rows'
+import { accountPartsLeft, finishLeftovers } from '../account-data/meteor'
 import { membersChanged } from '../methods/business'
 import { releaseUploadsOfSlates, uploadRemoval } from '../upload-removal'
 import { removeSuggestionsOfSlates } from '../agents/suggestions-removal'
@@ -124,6 +125,8 @@ const deleteAccount = createStudentRemoval({
   removeUser: (userId) => Meteor.users.removeAsync({ _id: userId }),
   // a failure to queue them is thrown: the account stays, and the next try queues them
   removeUploadsOfAccount: (user) => uploadRemoval.accountRemoved({ userId: user._id, createdAt: user.createdAt }),
+  // what a failed write left of it (account-data/leftovers.mjs): the account stays until the next run finishes it
+  partsLeft: accountPartsLeft,
 })
 
 /** Copy forward (rosters.copyForward): one slate copied into the new term's class, as the teacher's, through the save core. */
@@ -468,6 +471,9 @@ async function daily() {
     }
     const swept = await rosters.sweep()
     if (swept.rolledOver || swept.deletedAccounts || swept.deletedClasses || swept.failed || swept.waiting) log(`sweep ${JSON.stringify(swept)}`)
+    // and, for every way an account ends, what a failed write left of one that is gone (account-data/leftovers.mjs)
+    const finished = await finishLeftovers().catch((error) => log(`account leftovers: ${error.message}`))
+    if (finished) log(`finished what was left of ${finished} accounts`)
   } catch (error) {
     log(`daily job failed: ${error.message}`)
   }
