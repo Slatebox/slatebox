@@ -20,6 +20,7 @@
 //   picture: { bytes, sha256, kind } | { link, via? } | { missing: reason }
 // settlePictures turns each into photo: { url, width, height, alt? } or leaves it out.
 import { createHash } from 'node:crypto'
+import { startsAsSvg } from '../common/svg-start.mjs'
 import { DiagramImportError } from './common.mjs'
 import { spendUnpacked, unpackLeft } from './budget.mjs'
 
@@ -46,8 +47,7 @@ export function pictureKind(bytes) {
   const head = bytes.subarray(0, 12).toString('latin1')
   if (head.startsWith('GIF87a') || head.startsWith('GIF89a')) return 'gif'
   if (head.startsWith('RIFF') && head.slice(8, 12) === 'WEBP') return 'webp'
-  const text = bytes.subarray(0, 4096).toString('utf8').replace(/^﻿/, '')
-  if (/^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*(<!DOCTYPE svg[^>]*>\s*)?<svg[\s>]/i.test(text)) return 'svg'
+  if (startsAsSvg(bytes)) return 'svg'
   return null
 }
 

@@ -205,7 +205,11 @@ export function parseDrawio(text) {
 
 /** The diagram a .drawio.svg carries in its content attribute (the SVG itself is not read). */
 export function drawioFromSvg(text) {
-  const m = /<svg\b[^>]*\scontent="([^"]*)"/.exec(String(text).slice(0, 8 * 1024 * 1024))
+  const svg = String(text).slice(0, 8 * 1024 * 1024)
+  // The attribute is on the file's first <svg> tag.
+  const tag = /<svg\b[^>]*\scontent="([^"]*)"/y
+  tag.lastIndex = Math.max(0, svg.search(/<svg\b/))
+  const m = tag.exec(svg)
   if (!m) refuse('This SVG holds no draw.io diagram. Export from draw.io as .drawio, or as SVG with "Include a copy of my diagram".')
   return parseDrawio(decodeEntities(m[1]))
 }

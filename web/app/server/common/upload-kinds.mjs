@@ -1,5 +1,6 @@
 import { Buffer } from 'node:buffer'
 import { renderSvgToPng } from './render-svg.mjs'
+import { startsAsSvg } from './svg-start.mjs'
 
 // What an upload may be, told by its first bytes, never by the name or type the browser sent.
 // The stored name and type are the server's. An SVG logo is stored as a PNG drawn from it, so
@@ -21,13 +22,12 @@ export function isRasterImage(buffer) {
   return Buffer.isBuffer(buffer) && buffer.length > 12 && rasterKinds.some((k) => k.test(buffer))
 }
 
-const looksLikeSvg = (b) => /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*(<!DOCTYPE svg[^>]*>\s*)?<svg[\s>]/i.test(b.subarray(0, 4096).toString('utf8'))
 const isPlainText = (b) => !b.includes(0) && !/<\s*(html|script|svg|iframe|body|meta)\b/i.test(b.toString('utf8'))
 
 export async function classifyUpload(buffer, declaredName = '') {
   const kind = kinds.find((k) => k.test(buffer))
   if (kind) return { body: buffer, ext: kind.ext, type: kind.type }
-  if (looksLikeSvg(buffer)) {
+  if (startsAsSvg(buffer)) {
     const { png } = await renderSvgToPng(buffer, { density: 200, maxInputBytes: 2 * 1024 * 1024, timeoutMs: 8000 })
     return { body: png, ext: 'png', type: 'image/png' }
   }
