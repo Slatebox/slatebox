@@ -207,7 +207,7 @@ export function linkOf(raw, args = null) {
   const sent = args ? JSON.stringify(args) : ''
   const echoed = (url) => {
     if (!sent) return false
-    const bare = url.replace(/[/#?]+$/, '')
+    const bare = url.replace(/(?<![/#?])[/#?]+$/, '')
     return sent.includes(bare) || sent.includes(bare.replace(/^https:\/\//, ''))
   }
   const tryLink = (value) => {
@@ -241,7 +241,7 @@ export function linkOf(raw, args = null) {
         if (found) return found.url
       } catch {}
       for (const match of text.matchAll(/https:\/\/[^\s"'<>()\]]+/g)) {
-        const link = tryLink(match[0].replace(/[.,;:]+$/, ''))
+        const link = tryLink(match[0].replace(/(?<![.,;:])[.,;:]+$/, ''))
         if (link) return link.url
       }
     }

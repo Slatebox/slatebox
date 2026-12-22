@@ -8,6 +8,7 @@ import { MermaidError } from './parse.mjs'
 import { encodeLabel, idNamer, quoted } from './text.mjs'
 import { canonicalGraph, writeCanonical } from './canonical.mjs'
 import { writeClass, writeEr, writeState } from './export-kinds.mjs'
+import { withoutDrillMark } from '../drill-mark.mjs'
 import { packMermaidShape } from '../shape-packs.mjs'
 
 export const MERMAID_FORMATS = ['auto', 'flowchart', 'mindmap', 'gantt', 'class', 'state', 'er']
@@ -95,7 +96,7 @@ export function labelOf(options) {
   const raw = own || (name && name !== id ? name : '')
   return raw
     .split('\n')
-    .map((line) => line.replace(/\s*›\s*$/, ''))
+    .map(withoutDrillMark)
     .join('\n')
     .trim()
 }
@@ -584,7 +585,7 @@ function writeMindmap(graph, name) {
 const GANTT_WORDS =
   /^(?:accTitle|accDescr|accDescription|href|call|click|gantt|dateFormat|inclusiveEndDates|topAxis|axisFormat|tickInterval|includes|excludes|todayMarker|weekday|weekend|title|section)(?![A-Za-z0-9_])|^\d{4}-\d\d-\d\d/i
 const ganttText = (text, fallback) => {
-  const plain = `${text ?? ''}`.replace(/\s*\n\s*/g, ' ').trim() || fallback
+  const plain = `${text ?? ''}`.replace(/(?<!\s)\s*\n\s*/g, ' ').trim() || fallback
   const code = encodeLabel(plain).replace(/:/g, '#58;')
   return GANTT_WORDS.test(plain) ? `#${plain.codePointAt(0)};${code.slice(String.fromCodePoint(plain.codePointAt(0)).length)}` : code
 }

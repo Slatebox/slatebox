@@ -18,7 +18,7 @@ const where = '(?:\\s+(?:to|on|onto|in)\\s+(?:the\\s+|this\\s+|my\\s+)?(?:slate|
 
 // What follows the verb of a plain request for notes (“two notes”, “a note called X”), or null.
 function requested(message) {
-  let words = typeof message === 'string' ? message.trim().replace(/\s+/g, ' ').replace(/[.!?]+$/, '') : ''
+  let words = typeof message === 'string' ? message.trim().replace(/\s+/g, ' ').replace(/(?<![.!?])[.!?]+$/, '') : ''
   if (!words || /[→\n]|->/.test(words)) return null
   words = words.replace(politely, '').replace(politely, '')
   const verb = /^(?:add|make|create|put|draw|write|give me|drop|place|start)\s+(.+)$/i.exec(words)

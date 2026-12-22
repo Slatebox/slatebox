@@ -51,7 +51,7 @@ export function createServiceTokens({ fetch, signingKey, now = Date.now }) {
 /** The next page from a Link header, only on the same origin as the first page (never somewhere else). */
 export function nextPage(link, first) {
   for (const part of String(link || '').split(',')) {
-    const match = /<([^>]+)>\s*;\s*rel="?next"?/i.exec(part.trim())
+    const match = /(?:^|>)[^<>]*<([^>]+)>\s*;\s*rel="?next"?/i.exec(part.trim())
     if (!match) continue
     try {
       const url = new URL(match[1], first)

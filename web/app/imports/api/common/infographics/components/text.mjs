@@ -18,7 +18,7 @@ const FAMILY = {
 }
 const CLASS = { upper: 0.68, lower: 0.54, digit: 0.6, space: 0.27, narrow: 0.3, wide: 0.9, other: 0.62 }
 
-function advance(ch) {
+function classOf(ch) {
   if (ch === ' ') return CLASS.space
   if (/[0-9]/.test(ch)) return CLASS.digit
   if (/[ilj.,:;'!|’‘()[\]]/.test(ch)) return CLASS.narrow
@@ -27,6 +27,9 @@ function advance(ch) {
   if (/[a-z]/.test(ch)) return CLASS.lower
   return CLASS.other
 }
+// Laying a page out asks this of every character many times over, so the plain ones are worked out once.
+const PLAIN = Array.from({ length: 128 }, (_, code) => classOf(String.fromCharCode(code)))
+const advance = (ch) => PLAIN[ch.codePointAt(0)] ?? classOf(ch)
 
 const transformed = (text, textCase) => {
   if (textCase === 'uppercase') return String(text).toUpperCase()

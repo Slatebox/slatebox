@@ -54,6 +54,51 @@ export function validate(schema, value, path = '') {
   return errors
 }
 
+// The longest a text without a limit of its own (an id, a color) is read.
+const PLAIN_TEXT_MAX = 200
+
+/**
+ * `value` cut to the lengths `schema` allows: a text to its maxLength, a list to its maxItems; anything else as it is.
+ * (a slate's record is read this way before a page is laid out from it)
+ * → value itself when nothing is over, else a copy.
+ */
+export function withinLimits(schema, value) {
+  if (!schema) return value
+  if (typeof value === 'string') {
+    const max = schema.maxLength ?? PLAIN_TEXT_MAX
+    return value.length > max ? value.slice(0, max) : value
+  }
+  if (Array.isArray(value)) {
+    const kept = schema.maxItems !== undefined && value.length > schema.maxItems ? value.slice(0, schema.maxItems) : value
+    const items = kept.map((item) => withinLimits(schema.items, item))
+    return kept === value && items.every((item, i) => item === value[i]) ? value : items
+  }
+  if (!value || typeof value !== 'object') return value
+  let out = value
+  for (const [key, sub] of Object.entries(schema.properties || {})) {
+    if (!Object.hasOwn(value, key)) continue
+    const item = withinLimits(sub, value[key])
+    if (item !== value[key]) out = { ...out, [key]: item }
+  }
+  return out
+}
+
+// A number the person rewrote is stored as its note cites it, longer than an agent may write one (CITE_SCHEMA).
+const FACTS = CONTENT_SCHEMA.properties.facts
+const READ_SCHEMA = { ...CONTENT_SCHEMA, properties: { ...CONTENT_SCHEMA.properties,
+  facts: { ...FACTS, items: { ...FACTS.items, properties: { ...FACTS.items.properties, display: { type: 'string', maxLength: 80 } } } } } }
+
+/** A record's content within the contract's limits, each section's data by its kind. */
+function readContent(content) {
+  const read = withinLimits(READ_SCHEMA, content)
+  if (!Array.isArray(read?.sections)) return read
+  const sections = read.sections.map((section) => {
+    const data = withinLimits(Object.hasOwn(KIND_DATA_SCHEMAS, section?.kind ?? '') ? KIND_DATA_SCHEMAS[section.kind] : null, section?.data)
+    return data === section?.data ? section : { ...section, data }
+  })
+  return sections.every((section, i) => section === read.sections[i]) ? read : { ...read, sections }
+}
+
 // ─── numbers and computed facts ──────────────────────────────────────
 
 const SCALE = { k: 1e3, K: 1e3, m: 1e6, M: 1e6, b: 1e9, B: 1e9, bn: 1e9, mn: 1e6, million: 1e6, billion: 1e9, thousand: 1e3 }
@@ -67,7 +112,7 @@ const DISPLAY_MAX = 80
  */
 export function parseNumber(display) {
   const text = String(display ?? '').slice(0, DISPLAY_MAX).replace(/[−–]/g, '-')
-  const m = /(-)?\s*[$€£¥]?\s*(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+)\s*(bn|mn|million|billion|thousand|[kKmMbB])?\b/.exec(text)
+  const m = /(?:(-)\s*(?:[$€£¥]\s*)?)?(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+)\s*(bn|mn|million|billion|thousand|[kKmMbB])?\b/.exec(text)
   if (!m) return null
   let value = Number(m[2].replace(/,/g, ''))
   if (m[3]) value *= SCALE[m[3]] ?? 1
@@ -291,7 +336,7 @@ export function recordView(slate) {
     const p = record.provenance
     const look = p.look || {}
     return {
-      v: RECORD_VERSION, content: p.content, styleId: look.styleId, layout: look.layout, seed: look.seed ?? 1,
+      v: RECORD_VERSION, content: readContent(p.content), styleId: look.styleId, layout: look.layout, seed: look.seed ?? 1,
       frame: { preset: look.frame, box: look.box || null, ...(look.prefix && { noteId: `${look.prefix}-frame` }) }, prefix: look.prefix || null,
       sections: sectionsOnSlate(slate), contentHash: p.contentHash,
       ...(p.hero && { hero: p.hero }), ...(p.prompts && { prompts: p.prompts }), ...(p.from && { from: p.from }), ...(p.builtAt && { builtAt: p.builtAt }),
@@ -300,7 +345,7 @@ export function recordView(slate) {
   const legacy = readLegacyRecord(slate)
   if (!legacy) return null
   return {
-    v: LEGACY_RECORD_VERSION, content: legacy.content, styleId: legacy.styleId, layout: legacy.layout, seed: legacy.seed ?? 1,
+    v: LEGACY_RECORD_VERSION, content: readContent(legacy.content), styleId: legacy.styleId, layout: legacy.layout, seed: legacy.seed ?? 1,
     frame: { preset: legacy.frame?.preset, box: legacy.frame?.box || null, ...(legacy.frame?.noteId && { noteId: legacy.frame.noteId }) },
     prefix: String(legacy.frame?.noteId || '').replace(/-frame$/, '') || null,
     sections: { ...(legacy.sections || {}), ...sectionsOnSlate(slate) },

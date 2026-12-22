@@ -7,7 +7,7 @@
 // in it. A password sent to a provider's API to be "checked" has already leaked, so this runs first.
 // Browser-safe, no imports.
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const EMAIL = /^[^\s@]+@[^\s@][^\s@.]*\.[^\s@]+$/
 
 // Token formats as each provider issues them. Only formats that are certain are listed: a key a provider
 // may change the shape of is left to the provider's own check.

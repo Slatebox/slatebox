@@ -14,6 +14,7 @@ import { releaseUploads } from '../upload-removal'
 import { uploadKeyOf } from '../sbImages'
 import extractImagePalette from '../common/imagePalette.mjs'
 import { renderSvgToPng } from '../common/render-svg.mjs'
+import { groundDrawn } from '../common/svg-ground.mjs'
 import { searchImagesForNote, PictureSearchRefused } from './note-image-search.mjs'
 import { chargeFixed, fixedUseOpen, runAIAction } from '../metering/context.mjs'
 import { FIXED_PRICES } from '../metering/prices.mjs'
@@ -129,22 +130,7 @@ export async function svgToPng({
   {
     try {
       const start = Date.now()
-      // If the SVG has a background style, modify the markup.
-      // This workaround inserts an explicit <rect> as the first element.
-      let fixedSvg = svg
-
-      // Check for a background defined in the style of the root <svg>
-      if (svg.includes('background:')) {
-        // Remove the background style from the <svg> tag since it won't be rendered
-        fixedSvg = svg.replace(/style=['"][^'"]*background:[^'"]*['"]/, '')
-
-        // Insert a <rect> immediately after the opening <svg ...> tag.
-        fixedSvg = fixedSvg.replace(
-          /<svg([^>]+)>/,
-          `<svg$1>
-             <rect width="100%" height="100%" fill="rgba(255,255,255,0.6)" rx="10" ry="10" />`
-        )
-      }
+      const fixedSvg = groundDrawn(svg)
 
       // Drawn in a child process with a time limit: the SVG may be a caller's (a presentation's
       // board, an AI visual), and drawing one has no cost bound of its own.

@@ -203,7 +203,7 @@ function pageList(parts, read) {
 
 const byNumber = (files) => files
   .filter((name) => /^visio\/pages\/page\d+\.xml$/.test(name))
-  .sort((a, b) => Number(/(\d+)\.xml$/.exec(a)[1]) - Number(/(\d+)\.xml$/.exec(b)[1]))
+  .sort((a, b) => Number(/(?<!\d)(\d+)\.xml$/.exec(a)[1]) - Number(/(?<!\d)(\d+)\.xml$/.exec(b)[1]))
 
 // A page's media parts by relationship id (its _rels file: Target="../media/image1.png"), each the
 // zip's own part (unpacked only when taken, its declared size first). Only parts under visio/media/.

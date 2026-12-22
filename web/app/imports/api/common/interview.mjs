@@ -136,7 +136,7 @@ const ASKS_OWN = String.raw`pass(?:word|code|phrase)s?|pins?|credentials?|logins
 // a work noun right after the term makes it the field, not the person ("your income statement")
 const FIELD = String.raw`statements?|reports?|reporting|systems?|software|tools?|team|teams|process(?:es)?|policy|policies|records?|reconciliations?|feeds?|apps?|insurers?|clients?|customers?|plans?|data|workflows?|pages?|resets?|managers?|rotation`
 const ASKS = new RegExp(String.raw`\byour\s+(?:own\s+|current\s+|personal\s+|monthly\s+|annual\s+|home\s+)?(?:${ASKS_OWN})\b(?!\s+(?:${FIELD})\b)|\bhow much (?:do |did )?you (?:earn|make|get paid)\b|\bare you (?:on any medication|taking any medication|in debt|pregnant)\b|\bdo you have any (?:health|medical) (?:conditions?|issues?|problems?)\b`, 'i')
-const questions = (reply) => (String(reply ?? '').match(/[^.!?。]*[?？]+/g) || [])
+const questions = (reply) => (String(reply ?? '').match(/(?<![^.!?。？])[^.!?。]*[?？]+/g) || [])
 export const asksSensitive = (reply) => questions(reply).some((question) => ASKS.test(question))
 
 /** How many questions a reply asks: its question marks, a run of them counted once. */

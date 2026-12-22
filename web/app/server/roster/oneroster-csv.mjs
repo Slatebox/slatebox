@@ -60,7 +60,7 @@ const badFile = (message) => new RosterError(400, 'roster_file', message)
 
 /** Whether a CSV's last line stops part way: no line break after it, and fewer fields than the header. */
 function cutShort(text) {
-  if (/[\r\n]\s*$/.test(text)) return false
+  if (/[\r\n]/.test(text.slice(text.trimEnd().length))) return false
   const rows = parseCsv(text)
   return rows.length > 1 && rows.at(-1).length < rows[0].length
 }

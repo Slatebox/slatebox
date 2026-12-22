@@ -11,8 +11,10 @@
 // notes the slate hides from them (a hidden note, one private to someone else) are skipped here.
 //
 // Pure: no Meteor, no stores. Tested in scripts/learn-course-from-slate.test.mjs.
+import { withoutBetween } from '../../imports/api/common/mermaid/text-scan.mjs'
 import { notePos } from 'slateboxjs/operations'
 import { slatePathOf } from '../../imports/api/common/drill-links.mjs'
+import { withoutDrillMark } from '../../imports/api/common/drill-mark.mjs'
 
 export const SLATE_SOURCE_LIMITS = Object.freeze({
   // the whole text: what the builder's outline reads of a document (course-build.mjs BUILD_LIMITS.documentText)
@@ -50,7 +52,7 @@ const CITE_LINE = 'Each note below starts with its own address in brackets: cite
 
 const list = (value) => (Array.isArray(value) ? value : [])
 const oneLine = (value, max) => String(value ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) // eslint-disable-line no-control-regex
-const firstLine = (value, max) => oneLine(String(value ?? '').split('\n').map((l) => l.trim()).find(Boolean) || '', max).replace(/\s*›\s*$/, '')
+const firstLine = (value, max) => withoutDrillMark(oneLine(String(value ?? '').split('\n').map((l) => l.trim()).find(Boolean) || '', max))
 
 /**
  * This server's address for note links and drill links (posture 2026-12-11, edges B10): settings.public.baseUrl, else
@@ -317,7 +319,7 @@ export function slateCourseSource({ slate, children = [], viewerId = null, origi
     children: childrenOut,
     skipped,
     truncated,
-    words: (text.replace(/\[[^\]]*\]/g, ' ').match(/\S+/g) || []).length,
+    words: (withoutBetween(text, '[', ']', ' ').match(/\S+/g) || []).length,
     locked: Boolean(slate.locked),
   }
 }

@@ -9,6 +9,7 @@
 // architecture sets both, people set the parent in the slate's settings.
 
 import { notePos } from 'slateboxjs/operations'
+import { withoutDrillMark } from './drill-mark.mjs'
 
 export const CLOUD_ORIGINS = Object.freeze(['https://app.slatebox.com', 'https://test.slatebox.com'])
 
@@ -65,7 +66,7 @@ export function slateLinkOf(link, origins = []) {
 /** A note's words as a link's name: its first line, without the "›" drill mark. */
 export function linkText(text) {
   const first = String(text ?? '').split('\n').map((l) => l.trim()).find(Boolean) || ''
-  return first.replace(/\s*›\s*$/, '').replace(/^Up:\s*/, '').slice(0, 120)
+  return withoutDrillMark(first).replace(/^Up:\s*/, '').slice(0, 120)
 }
 
 /**

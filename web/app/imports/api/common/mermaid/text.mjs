@@ -87,7 +87,7 @@ export function idNamer(prefix = 'n') {
     if (given.has(id)) return given.get(id)
     let base = `${id ?? ''}`
     if (!isSafeId(base)) {
-      base = base.replace(/[^A-Za-z0-9_]+/g, '_').replace(/^_+|_+$/g, '')
+      base = base.replace(/[^A-Za-z0-9_]+/g, '_').replace(/^_+|(?<!_)_+$/g, '')
       if (!base || !/^[A-Za-z_]/.test(base) || RESERVED.has(base.toLowerCase())) base = `${prefix}_${base || 'x'}`
     }
     // Never the words style or classDef inside a name (see encodeLabel): Mermaid's guard for

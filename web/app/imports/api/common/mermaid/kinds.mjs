@@ -196,7 +196,7 @@ function parseClass(lines, head) {
       if (m[2] !== undefined) cls.name = words(m[2])
       if (m[3]) {
         const rest = m[4].trim()
-        if (rest.endsWith('}')) for (const part of rest.slice(0, -1).split(/\s*;\s*/)) member(cls, part)
+        if (rest.endsWith('}')) for (const part of rest.slice(0, -1).split(/(?:(?<!\s)\s+)?;\s*/)) member(cls, part)
         else {
           if (rest) member(cls, rest)
           block = cls
@@ -328,7 +328,7 @@ function parseState(lines, head) {
       const id = state(m[2], at)
       states.get(id).label = words(m[1])
       if (m[3]) open(id, at)
-    } else if ((m = line.match(new RegExp(`^state\\s+(${ID})\\s*(?:<<(fork|join|choice)>>)?\\s*(\\{)?$`, 'u')))) {
+    } else if ((m = line.match(new RegExp(`^state\\s+(${ID})(?:\\s*<<(fork|join|choice)>>)?(?:\\s*(\\{))?$`, 'u')))) {
       const id = state(m[1], at)
       if (m[2]) mark(id, m[2], at)
       if (m[3]) open(id, at)
@@ -406,13 +406,13 @@ function parseEr(lines, head) {
       ensure(a, at)
       ensure(b, at)
       d.edge({ from: unquote(a), to: unquote(b), type: 'arrow_open', stroke: link === '..' ? 'dotted' : 'normal', text: withEnds(words(label), ER_LEFT[left], ER_RIGHT[right]) })
-    } else if ((m = line.match(new RegExp(`^${ER_NAME}(?:\\s*\\[\\s*("[^"]*"|[^\\]]*)\\s*\\])?(?:\\s*:::\\s*[\\w-]+)?\\s*(\\{)?\\s*(.*)$`, 'u')))) {
-      const entity = ensure(m[1], at, m[2])
+    } else if ((m = line.match(new RegExp(`^${ER_NAME}(?:\\s*\\[(\\s*"[^"]*"\\s*|[^\\]]*)\\])?(?:\\s*:::\\s*[\\w-]+)?\\s*(\\{)?\\s*(.*)$`, 'u')))) {
+      const entity = ensure(m[1], at, m[2]?.trim())
       const rest = m[4].trim()
       if (m[3]) {
         if (rest === '}') continue
         if (rest.endsWith('}')) {
-          for (const part of rest.slice(0, -1).split(/\s*;\s*/).filter(Boolean)) attribute(entity, part, at)
+          for (const part of rest.slice(0, -1).split(/(?:(?<!\s)\s+)?;\s*/).filter(Boolean)) attribute(entity, part, at)
           continue
         }
         if (rest) attribute(entity, rest, at)
@@ -497,7 +497,7 @@ function parseC4(lines, head) {
       if (!stack.length) throw invalid('This } closes no boundary.', at)
       stack.pop()
     } else if ((m = line.match(/^title\s+(.*)$/))) title = words(m[1])
-    else if ((m = line.match(/^(\w+)\s*\((.*)\)\s*(\{)?\s*$/))) {
+    else if ((m = line.match(/^(\w+)\s*\((.*)\)(?:\s*(\{))?$/))) {
       const [, macro, inside, opens] = m
       const args = c4Args(inside, at)
       const base = macro.replace(/_Ext$/, '')
@@ -567,11 +567,34 @@ export const iconRole = (icon) => {
   return ICON_ROLES.find(([re]) => re.test(name))?.[1] ?? 'service'
 }
 
-// (An id may hold the dash a line is drawn with, so its length is bounded: a run of dashes reads in no time.)
+// (An id may hold the dash a line is drawn with, so its length is bounded.)
 const ARCH_ID = '([\\w-]{1,200})'
 const ARCH_ITEM = new RegExp(`^(group|service)\\s+${ARCH_ID}(?:\\s*\\(([^)]*)\\))?(?:\\s*\\[([^\\]]*)\\])?(?:\\s+in\\s+${ARCH_ID})?$`)
 const ARCH_JUNCTION = new RegExp(`^junction\\s+${ARCH_ID}(?:\\s+in\\s+${ARCH_ID})?$`)
-const ARCH_EDGE = new RegExp(`^${ARCH_ID}(?:\\{group\\})?(?::([LRTB]))?\\s*(<)?-(?:\\[([^\\]]*)\\]-|-)(>)?\\s*(?:([LRTB]):)?${ARCH_ID}(?:\\{group\\})?$`)
+// an edge's start: from{group}:R -[label]-> L:   (the name it goes to is read from the line's end)
+const ARCH_FROM = new RegExp(`^${ARCH_ID}(?:\\{group\\})?(?::[LRTB])?\\s*(<)?-(?:\\[([^\\]]*)\\]-|-)(>)?\\s*(?:[LRTB]:)?$`)
+const ARCH_TO = /(?<![\w-])([\w-]+)(?:\{group\})?$/
+
+// (both ends have an id's length)
+const archEnds = (edge) => (edge.from.length <= 200 && edge.to.length <= 200 ? edge : null)
+
+/** One edge line: → { from, to, back, ahead, label } | null */
+function archEdge(line) {
+  const last = line.match(ARCH_TO)
+  if (!last) return null
+  const name = last[1]
+  // a--b: all of it reads as one name, so the last -- parts it
+  if (!last.index) {
+    const at = name.lastIndexOf('--', name.length - 3)
+    return at > 0 ? archEnds({ from: name.slice(0, at), to: name.slice(at + 2) }) : null
+  }
+  // the last run of name letters may begin with the line's own marks: R--b
+  for (const own of [3, 2, 1, 0]) {
+    const m = name.length > own && line.slice(0, last.index + own).match(ARCH_FROM)
+    if (m) return archEnds({ from: m[1], to: name.slice(own), back: m[2], label: m[3], ahead: m[4] })
+  }
+  return null
+}
 
 function parseArchitecture(lines, head) {
   const d = drawing()
@@ -593,15 +616,14 @@ function parseArchitecture(lines, head) {
       d.unused(m[1], 'junction', at)
       d.node(m[1], { text: '', slateShape: 'circle', slateStyle: MARK_STYLE.start, size: { width: 20, height: 20 }, role: 'junction', line: at })
       if (m[2]) parents.push([m[1], m[2], at])
-    } else if ((m = line.match(ARCH_EDGE))) {
-      const [, a, , back, label, ahead, , b] = m
-      let from = a
-      let to = b
+    } else if ((m = archEdge(line))) {
+      const { back, label, ahead } = m
+      let { from, to } = m
       let type = 'arrow_open'
       if (back && ahead) type = 'double_arrow_point'
       else if (ahead) type = 'arrow_point'
       else if (back) {
-        ;[from, to] = [b, a]
+        ;[from, to] = [to, from]
         type = 'arrow_point'
       }
       d.edge({ from, to, type, text: label ? words(label) : '' })

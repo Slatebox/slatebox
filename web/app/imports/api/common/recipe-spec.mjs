@@ -155,8 +155,8 @@ const strings = (value, out = []) => {
 // ---------- what a spec must never hold ----------
 const TOKEN = /\b(?:xox[abposr]-[A-Za-z0-9-]{6,}|gh[pousr]_[A-Za-z0-9]{10,}|github_pat_[A-Za-z0-9_]{10,}|lin_(?:api|oauth)_[A-Za-z0-9]{10,}|sk-[A-Za-z0-9_-]{10,}|glpat-[A-Za-z0-9_-]{10,}|AKIA[0-9A-Z]{12,})/
 const URLISH = /\b(?:https?|ftp|wss?):\/\/|\bwww\.[a-z0-9-]+\.[a-z]/i
-const USERINFO = /\b[a-z][a-z0-9+.-]*:\/\/[^\s/@]+@/i
-const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/
+const USERINFO = /:(?<=\b[a-z][a-z0-9+.-]*:)\/\/[^\s/@]+@/i
+const EMAIL = /[A-Za-z0-9._%+-]@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/
 const PHONE = /(?:\+\d{1,3}[\s.-]?)?\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}\b/
 // Ids that belong in a slot: Slack channel, user and team ids, UUIDs (Linear, Google), Linear issue keys are fine.
 const ID_LITERAL = /\b(?:[CGUTW](?=[A-Z0-9]*\d)[A-Z0-9]{8,12}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|1[A-Za-z0-9_-]{32,43})\b/

@@ -282,7 +282,7 @@ const afterHeading = text => { const found = HEADING.exec(tidy(text)); return fo
 export function resolveFirstText(input) {
   const text = tidy(input)
   if (!text || text.length > FIRST_TEXT_LIMIT) throw new Error('Say it in up to 1,200 characters.')
-  const brief = text.replace(/\s*\n\s*/g, ' ')
+  const brief = text.replace(/(?<!\s)\s*\n\s*/g, ' ')
   if (BRIEF_OPENER.test(brief)) return { route: 'brief', key: 'text.brief', title: null, board: { kind: 'brief', brief, dated: /^(?:plan\s+a\s+launch|make\s+a\s+launch\s+plan)/i.test(brief) } }
   if (LANES_OPENER.test(brief)) return { route: 'lanes', key: 'text.lanes', title: null, board: { kind: 'lanes', brief } }
   const columns = COLUMNS.exec(brief)
@@ -354,7 +354,7 @@ export function fallbackPlanOf(picked) {
 export function textRoute(input) {
   const text = tidy(input)
   if (!text) return 'talk'
-  const brief = text.replace(/\s*\n\s*/g, ' ')
+  const brief = text.replace(/(?<!\s)\s*\n\s*/g, ' ')
   if (BRIEF_OPENER.test(brief) || LANES_OPENER.test(brief)) return 'structured'
   const columns = COLUMNS.exec(brief)
   if (columns && /,|\band\b/i.test(columns[1])) return 'structured'

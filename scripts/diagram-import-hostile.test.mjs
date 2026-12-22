@@ -7,6 +7,7 @@ import test from 'node:test'
 import { createRequire } from 'node:module'
 import { deflateRawSync } from 'node:zlib'
 import { DiagramImportError, formatOf, importFile, importPlans } from '../web/app/server/diagram-import/index.mjs'
+import { sniffMermaid } from '../web/app/server/diagram-import/readers/mermaid.mjs'
 import { sniffDrawio } from '../web/app/server/diagram-import/readers/drawio.mjs'
 import { sniffFreemind, sniffOpml } from '../web/app/server/diagram-import/readers/mindmaps.mjs'
 import { sniffDot } from '../web/app/server/diagram-import/readers/dot.mjs'
@@ -303,4 +304,11 @@ test('pasted text and .txt files are read as what they hold', () => {
   assert.equal(formatOf('pasted.md', Buffer.from('- one\n  - two')), 'outline')
   assert.equal(pastedFileName('graph LR; A{x} --> B'), 'pasted.mmd')
   assert.equal(formatOf(pastedFileName('graph LR; A{x} --> B'), Buffer.from('graph LR; A{x} --> B')), 'mermaid')
+})
+
+test('a file is told to be Mermaid by its first line with words', () => {
+  for (const gap of ['\n', '\r\n', ' \n']) {
+    assert.equal(sniffMermaid(`${gap.repeat(3)}flowchart TD\n a-->b`), true)
+    assert.equal(sniffMermaid(`${gap.repeat(3)}x`), false)
+  }
 })

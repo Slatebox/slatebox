@@ -69,7 +69,7 @@ export function settingsLinkOf(message, host) {
   if (!site) return null
   const match = String(message || '').match(/https:\/\/[^\s"'<>()[\]{}`]+/)
   if (!match) return null
-  const raw = match[0].replace(/[.,;:!?]+$/, '')
+  const raw = match[0].replace(/(?<![.,;:!?])[.,;:!?]+$/, '')
   if (raw.length > 300) return null
   let url
   try {

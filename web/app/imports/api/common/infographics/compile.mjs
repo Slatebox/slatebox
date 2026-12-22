@@ -1016,7 +1016,8 @@ export function relayout(slate, options = {}) {
   for (const fact of content.facts || []) {
     const now = options.facts?.get?.(fact.id)
     if (!now) continue
-    if (now.display) fact.display = now.display
+    // as a note cites it (CITE_SCHEMA: 80 characters)
+    if (now.display) fact.display = String(now.display).slice(0, 80)
     if (Number.isFinite(now.value)) fact.value = now.value
   }
   const compiled = compile(content, optionsOfRecord(view, { engine: options.engine, background: false, prompts: view.prompts, hero: view.hero, from: view.from }))

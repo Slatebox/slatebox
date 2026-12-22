@@ -11,6 +11,7 @@ import {
   slateToMermaid, parseMermaid, diagramPlans, MermaidError, MERMAID_LIMITS,
 } from '../web/app/imports/api/common/mermaid/index.mjs'
 import { waitForRun } from '../web/app/imports/api/client/waitForRun.mjs'
+import { withoutDrillMark } from '../web/app/imports/api/common/drill-mark.mjs'
 import { mermaidStructure, plainText } from './mermaid-oracle.mjs'
 
 const { applyPlanToJSON } = createRequire(new URL('../web/app/package.json', import.meta.url))('slateboxjs/operations')
@@ -291,9 +292,32 @@ test('a subgraph is named by its id, its title in brackets, or its quoted title,
 
 test('a kanban card keeps its words and its details, however they are spaced', () => {
   const card = (text) => parseMermaid(`kanban\n  todo[To do]\n    ${text}\n`).columns[0].cards[0]
-  const wide = '\t'.repeat(12000)
+  const wide = '\t'.repeat(900)
   assert.deepEqual(card(`docs[Write the docs]@{ assigned:${wide}'kim'${wide}, priority: 'High' }`).meta, { assigned: 'kim', priority: 'High' })
-  assert.deepEqual(card(`docs[Write the docs]@{ assigned: a${wide}b }`).meta, { assigned: `a${' '.repeat(48000)}b` })
+  assert.deepEqual(card(`docs[Write the docs]@{ assigned: a${wide}b }`).meta, { assigned: `a${' '.repeat(3600)}b` })
   assert.equal(card('docs[Write {a} and @{b} here]').text, 'Write {a} and @{b} here')
   assert.deepEqual(card('docs[Write]@{ }').meta, {})
+  assert.throws(() => card('a'.repeat(20001)), (error) => error.code === 'mermaid_invalid' && /over 20,000 characters/.test(error.message))
+})
+
+test('a note\'s words are written without the mark of a note that opens a slate, and a class names each note once', () => {
+  assert.equal(withoutDrillMark('Plan ›  '), 'Plan')
+  assert.equal(withoutDrillMark('Plan › now'), 'Plan › now')
+  assert.equal(withoutDrillMark('  Plan  '), '  Plan  ')
+  assert.equal(withoutDrillMark('a    b›c'), 'a    b›c')
+  assert.deepEqual(parseMermaid('flowchart TD\n  a --> b\n  classDef big fill:#ff0000\n  class a,b,a, big\n').nodes.length, 2)
+})
+
+test('an entity\'s name may hold brackets in its quotes; one with no end is a mistake', () => {
+  assert.deepEqual(parseMermaid('erDiagram\n  A [ "a]b" ] {\n    string id\n  }\n').nodes[0].text, 'a]b\nstring id')
+  for (const text of ['erDiagram\n  A[  b', 'stateDiagram-v2\n  state a  b', 'C4Context\n  Person(a)  b']) assert.throws(() => parseMermaid(text), (error) => error.code === 'mermaid_invalid')
+})
+
+test('a long note reads back from every kind Slatebox writes', () => {
+  const kid = { options: { id: 'kid', text: 'long words here '.repeat(560), xPos: 300, yPos: 0, width: 100, height: 50 }, relationships: { associations: [] } }
+  const root = { options: { id: 'root', text: 'Root', xPos: 0, yPos: 0, width: 100, height: 50 }, relationships: { associations: [{ id: 'c', parentId: 'root', childId: 'kid' }] } }
+  for (const format of ['flowchart', 'mindmap', 'class', 'state', 'er']) {
+    const out = slateToMermaid({ shareId: 's', options: { name: 'S' }, nodes: [root, kid] }, { format })
+    assert.doesNotThrow(() => parseMermaid(typeof out === 'string' ? out : out.mermaid ?? out.text ?? out.source), format)
+  }
 })

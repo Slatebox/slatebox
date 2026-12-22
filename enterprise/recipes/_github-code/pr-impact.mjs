@@ -130,7 +130,7 @@ export async function pullRequestImpact(ctx, { config, specOf, baseFacts = async
         maxOut: 250,
         prompt: {
           title: `${pr.title ?? ''}`.slice(0, 200),
-          body: ctx.quarantine(`${pr.body ?? ''}`.slice(0, 2000)),
+          body: await ctx.quarantine(`${pr.body ?? ''}`.slice(0, 2000)),
           parts: impact.modules.map((m) => ({ name: m.name, change: m.kind })),
           newDependencies: delta.added.moduleEdges.map((e) => [nameOf(e.from), nameOf(e.to)]),
           droppedDependencies: delta.removed.moduleEdges.map((e) => [nameOf(e.from), nameOf(e.to)]),

@@ -189,3 +189,7 @@ test("the scan takes no time on a very long text", () => {
     assert.ok(took < 1000, `${what} took ${Math.round(took)} ms`);
   }
 });
+
+test("an address among a board's words is found, however long its first half is", () => {
+  assert.match(personalDataChecks({ title: "x", summary: `write to ${"b".repeat(64)}@example.test` })[0], /an email address: b{64}@example\.test/);
+});

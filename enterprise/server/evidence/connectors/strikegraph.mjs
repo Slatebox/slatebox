@@ -45,7 +45,7 @@ export const strikegraph = Object.freeze({
     return {}
   },
   async upload(ctx, bundle, externalId) {
-    const filename = bundle.fileName.replace(/\.[a-z0-9]{2,4}$/i, '').replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 100) || 'slatebox-evidence'
+    const filename = bundle.fileName.replace(/\.[a-z0-9]{2,4}$/i, '').replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|(?<!-)-+$/g, '').slice(0, 100) || 'slatebox-evidence'
     const url = `${STRIKE_GRAPH.api}/v1/evidence/${encodeURIComponent(externalId)}/attachment?${new URLSearchParams({ filename })}`
     const answer = await ctx.call('POST', url, { headers: { 'content-type': bundle.mimeType, 'request-id': randomUUID() }, body: Buffer.from(bundle.bytes), upload: true })
     return { ref: answer.json?.requestId || null, url: answer.json?.attachmentUrl || null }

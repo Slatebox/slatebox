@@ -331,7 +331,7 @@ function slideList(parts, read) {
     if (rel && !rel.external && parts.has(rel.target)) listed.push(rel.target)
   }
   if (!listed.length) {
-    listed.push(...[...parts.keys()].filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n)).sort((a, b) => Number(/(\d+)\.xml$/.exec(a)[1]) - Number(/(\d+)\.xml$/.exec(b)[1])))
+    listed.push(...[...parts.keys()].filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n)).sort((a, b) => Number(/(?<!\d)(\d+)\.xml$/.exec(a)[1]) - Number(/(?<!\d)(\d+)\.xml$/.exec(b)[1])))
   }
   return { size, slides: listed }
 }

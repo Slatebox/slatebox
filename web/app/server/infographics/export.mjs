@@ -414,19 +414,22 @@ const SAFE_HREF = /^(#[A-Za-z0-9_.:-]+|data:image\/(png|jpeg|webp);base64,[A-Za-
 // The font files a sheet may carry, written into it.
 const GRAPHIC_FONT = /^data:font\/woff2;base64,[A-Za-z0-9+/=]+$/
 const GRAPHIC_TAG = /<\/?\s*([^\s/>!?"'=<]+)/y
-const GRAPHIC_ATTRIBUTE = /\s*([^\s=/<>"']+)\s*=\s*(?:"([^"]*)"|'([^']*)')/y
+const GRAPHIC_ATTRIBUTE = /\s*([^\s=/<>"']+)\s*=\s*(?:"([^"<]*)"|'([^'<]*)')/y // (a value never holds "<")
 const GRAPHIC_TAG_END = /\s*(\/?)>/y
+const NAMED_ENTITY_ONLY = /&(?!(?:amp|lt|gt|quot|apos);)/
+const DECLARATION = /^xml\s+version\s*=\s*["']1\.\d["'](\s+encoding\s*=\s*["']utf-?8["'])?(\s+standalone\s*=\s*["'](yes|no)["'])?\s*$/i
 
 /**
  * Refuses an SVG that could run or reach out, by allowlist: elements, attribute names, links, and what a value or a sheet
  * may call (svg-values.mjs). Read once from start to end, each tag to its own ">" (one inside a quoted value is the value's).
+ * A comment, a CDATA section or a declaration is taken whole, so each may hold only what every reader takes whole too.
  * → the svg, or throws.
  */
 export function checkGraphicSvg(svg) {
   const text = String(svg || '')
-  const head = text.trimStart()
-  if (!head.startsWith('<svg') && !head.startsWith('<?xml')) throw new InfographicExportError(400, 'invalid_request', 'svg is an SVG document.')
   if (Buffer.byteLength(text) > EXPORT_LIMITS.graphicSvgBytes) throw new InfographicExportError(413, 'too_large', 'That SVG is larger than 3 MB, more than Canva takes as a graphic.')
+  const head = text.trimStart().slice(0, 5)
+  if (!head.startsWith('<svg') && head !== '<?xml') throw new InfographicExportError(400, 'invalid_request', 'svg is an SVG document.')
   const unsafe = (what) => new InfographicExportError(400, 'unsafe_svg', `That SVG holds ${what}, which Slatebox does not send.`)
   const read = (pattern, at) => {
     pattern.lastIndex = at
@@ -439,35 +442,43 @@ export function checkGraphicSvg(svg) {
   }
   const checkSheet = (css) => {
     // (a character written as an entity could spell anything)
-    if (/&(?!(?:amp|lt|gt|quot|apos);)/.test(css) || /javascript/i.test(css) || !sheetLoadsNothing(css, (address) => LOCAL_REF.test(address) || GRAPHIC_FONT.test(address))) throw unsafe('an outside url()')
+    if (NAMED_ENTITY_ONLY.test(css)) throw unsafe('an encoded style sheet')
+    if (/javascript/i.test(css) || !sheetLoadsNothing(css, (address) => LOCAL_REF.test(address) || GRAPHIC_FONT.test(address))) throw unsafe('an outside url()')
   }
+  // one XML declaration at the start, no DOCTYPE or entity
+  if (/<!(?!--|\[CDATA\[)/.test(text)) throw unsafe('an entity or a DOCTYPE')
+  if (/<\?(?!xml\s)/.test(text) || (text.match(/<\?/g) || []).length > 1) throw unsafe('a processing instruction')
   let sheet = null // the words of the <style> being read
   let at = 0
   for (let lt = text.indexOf('<'); lt !== -1; lt = text.indexOf('<', at)) {
     if (sheet !== null) sheet += text.slice(at, lt)
-    if (text.startsWith('<!--', lt)) at = after('-->', lt + 4)
-    else if (text.startsWith('<![CDATA[', lt)) {
+    if (text.startsWith('<!--', lt)) {
+      at = after('-->', lt + 4)
+      const inside = text.slice(lt + 4, at - 3)
+      if (/^-?>|--!>/.test(inside) || (sheet !== null && inside.includes('<'))) throw unsafe('a broken comment')
+    } else if (text.startsWith('<![CDATA[', lt)) {
       at = after(']]>', lt)
-      if (sheet !== null) sheet += text.slice(lt + 9, at - 3)
-    } else if (text[lt + 1] === '!') throw unsafe('an entity or a DOCTYPE')
-    else if (text[lt + 1] === '?') {
-      // one XML declaration at the start
-      if (text.slice(0, lt).trim() || !/^<\?xml\s/.test(text.slice(lt, lt + 6))) throw unsafe('a processing instruction')
+      const inside = text.slice(lt + 9, at - 3)
+      if (sheet === null || inside.includes('<')) throw unsafe('a CDATA section')
+      sheet += inside
+    } else if (text[lt + 1] === '?') {
       at = after('?>', lt)
+      if (text.slice(0, lt).trim() || !DECLARATION.test(text.slice(lt + 2, at - 2))) throw unsafe('a processing instruction')
     } else {
       const tag = read(GRAPHIC_TAG, lt)
       if (!tag) throw unsafe('a broken tag')
       const name = tag[1]
       if (/script$/i.test(name)) throw unsafe('a script')
       at = lt + tag[0].length
+      const closing = text[lt + 1] === '/'
       let picture = false
-      for (let attr = read(GRAPHIC_ATTRIBUTE, at); attr; attr = read(GRAPHIC_ATTRIBUTE, at)) {
+      for (let attr = closing ? null : read(GRAPHIC_ATTRIBUTE, at); attr; attr = read(GRAPHIC_ATTRIBUTE, at)) {
         at += attr[0].length
         const key = attr[1]
         const value = attr[2] ?? attr[3] ?? ''
         if (/^on/i.test(key)) throw unsafe('an event attribute')
         if (key.includes(':') && !GRAPHIC_PREFIXED.has(key) && !key.startsWith('xmlns:')) throw unsafe(`the attribute ${key.slice(0, 40)}`)
-        if (/&(?!(?:amp|lt|gt|quot|apos);)/.test(value)) throw unsafe('an encoded attribute value')
+        if (NAMED_ENTITY_ONLY.test(value)) throw unsafe('an encoded attribute value')
         if (/^(?:xlink:)?href$/.test(key)) {
           if (!SAFE_HREF.test(value.trim())) throw unsafe('an outside link')
           picture = true
@@ -479,19 +490,20 @@ export function checkGraphicSvg(svg) {
       }
       if (!GRAPHIC_ELEMENTS.has(name)) throw unsafe(`the element <${name.slice(0, 40)}>`)
       const end = read(GRAPHIC_TAG_END, at)
-      if (!end) throw unsafe('a broken tag')
+      // whatever is left of the tag was not read as an attribute: an event with no quotes, say
+      if (!end) throw unsafe(/^[^<>]*?\son\w+\s*=/i.test(text.slice(at, at + 200)) ? 'an event attribute' : 'a broken tag')
+      if (closing && end[1]) throw unsafe('a broken tag')
       at += end[0].length
-      const closing = text[lt + 1] === '/'
       if (name === 'image' && !closing && !picture) throw unsafe('an image without its picture')
       if (sheet !== null) {
         // a sheet holds words only
-        if (!closing || name !== 'style') throw unsafe('an outside url()')
+        if (!closing || name !== 'style') throw unsafe('a broken style sheet')
         checkSheet(sheet)
         sheet = null
       } else if (name === 'style' && !closing && !end[1]) sheet = ''
     }
   }
-  if (sheet !== null) throw unsafe('a part that never ends')
+  if (sheet !== null) throw unsafe('a broken style sheet')
   return text
 }
 

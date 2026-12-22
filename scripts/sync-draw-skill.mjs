@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 
 export const SHARED = Object.freeze([
   'draw-link/read.mjs', 'draw-link/diagram.mjs',
-  'mermaid/parse.mjs', 'mermaid/kinds.mjs', 'mermaid/text.mjs', 'mermaid/errors.mjs',
+  'mermaid/parse.mjs', 'mermaid/kinds.mjs', 'mermaid/text.mjs', 'mermaid/errors.mjs', 'mermaid/text-scan.mjs',
   'architecture/roles.mjs', 'architecture/role-icons.mjs',
 ])
 const from = (file) => fileURLToPath(new URL(`../web/app/imports/api/common/${file}`, import.meta.url))

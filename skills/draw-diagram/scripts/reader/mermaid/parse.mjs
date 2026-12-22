@@ -3,8 +3,9 @@
 // quadrant charts by kinds.mjs (MERMAID_KINDS lists every kind read). Any other kind is refused
 // with its name, so nothing half-drawn reaches a slate. The model uses Mermaid's own names for
 // shapes, line ends and strokes, so tests compare it with Mermaid's parser directly.
+import { nextMatch, upTo, withoutBetween } from './text-scan.mjs'
 import { decodeLabel } from './text.mjs'
-import { MERMAID_LIMITS, MERMAID_MAX_LENGTH, MermaidError, invalid, tooLarge, tooManyLines, tooManyNotes } from './errors.mjs'
+import { MERMAID_LIMITS, MERMAID_LINE, MERMAID_MAX_LENGTH, MermaidError, invalid, tooLarge, tooManyLines, tooManyNotes } from './errors.mjs'
 import { KIND_READERS, MERMAID_KINDS_SAID } from './kinds.mjs'
 
 export { MERMAID_MAX_LENGTH, MERMAID_LIMITS, MermaidError, tooLarge } from './errors.mjs'
@@ -27,6 +28,23 @@ const OTHER_KINDS = [
   [/^info\b/, 'info diagram'],
 ]
 
+const OPEN_FENCE = /^([ \t]*)(```|~~~)(\s*)mermaid[^\n]*\n/gm
+/**
+ * The first ```mermaid block of a Markdown text: → { start, end, indent, fence, body } or null. inline: only spaces and
+ * tabs may stand between the fence and the word. A block ends at the first line that is its own fence and nothing else.
+ */
+export function mermaidBlock(text, { inline = false } = {}) {
+  const closes = { '```': nextMatch(text, /\n[ \t]*```[ \t]*$/gm), '~~~': nextMatch(text, /\n[ \t]*~~~[ \t]*$/gm) }
+  // (an opening line has an end, so nothing past the last one starts a block)
+  for (const open of upTo(text, '\n').matchAll(OPEN_FENCE)) {
+    if (inline && open[3].includes('\n')) continue
+    const from = open.index + open[0].length
+    const close = closes[open[2]](from)
+    if (close) return { start: open.index, end: close.index + close[0].length, indent: open[1], fence: open[2], body: text.slice(from, close.index) }
+  }
+  return null
+}
+
 /**
  * The Mermaid source in a text: the text itself, or the first ```mermaid block of a Markdown
  * document (a README, a .md file).
@@ -34,9 +52,7 @@ const OTHER_KINDS = [
 export function extractMermaid(text) {
   const source = `${text ?? ''}`.replace(/^﻿/, '').replace(/\r\n?/g, '\n')
   // (spaces and tabs only beside a fence: \s also takes line breaks, and a text of nothing but them took seconds)
-  const fence = source.match(/^[ \t]*(```|~~~)\s*mermaid[^\n]*\n([\s\S]*?)\n[ \t]*\1[ \t]*$/m)
-  if (fence) return fence[2]
-  return source
+  return mermaidBlock(source)?.body ?? source
 }
 
 /** A YAML scalar as written on one line: "double" (JSON escapes), 'single' ('' is ') or plain. */
@@ -52,19 +68,6 @@ function yamlText(value) {
   return value
 }
 
-/** The text without its directives (%%{init: ...}%%), line breaks kept. Read in one pass: the first that never closes ends it. */
-function withoutDirectives(text) {
-  let out = ''
-  let at = 0
-  for (;;) {
-    const open = text.indexOf('%%{', at)
-    const close = open < 0 ? -1 : text.indexOf('}%%', open + 3)
-    if (close < 0) return out + text.slice(at)
-    out += text.slice(at, open) + text.slice(open, close).replace(/[^\n]/g, '')
-    at = close + 3
-  }
-}
-
 /** Front matter (---\ntitle: x\n---) and %% comments and directives, removed. */
 function prepare(source) {
   let text = source
@@ -77,10 +80,12 @@ function prepare(source) {
     text = '\n'.repeat(front[0].split('\n').length - 1) + text.slice(front[0].length)
   }
   // Directives (%%{init: ...}%%) and comment lines. A comment runs to the end of its line.
-  text = withoutDirectives(text)
+  text = withoutBetween(text, '%%{', '}%%', (m) => m.replace(/[^\n]/g, ''))
     .split('\n')
     .map((line) => (/^\s*%%/.test(line) ? '' : line))
     .join('\n')
+    // these two only part words: a line of Mermaid ends with \n
+    .replace(/[\u2028\u2029]/g, ' ')
   return { text, title }
 }
 
@@ -94,6 +99,9 @@ export function parseMermaid(input) {
   const first = lines.findIndex((line) => line.trim())
   if (first < 0) throw invalid('Paste or upload some Mermaid first.')
   const head = lines[first].trim()
+  // Every kind but a flowchart is read a line at a time; a flowchart may be one long line.
+  const long = /^(flowchart|graph)\b/i.test(head) ? -1 : lines.findIndex((line) => line.length > MERMAID_LINE)
+  if (long >= 0) throw invalid(`This line has over ${MERMAID_LINE.toLocaleString('en-US')} characters. Make it shorter and try again.`, long + 1)
   let model
   const reader = KIND_READERS.find(([pattern]) => pattern.test(head))
   if (/^(flowchart|graph)\b/i.test(head)) model = parseFlowchart(text, first)
@@ -529,7 +537,7 @@ function parseFlowchart(text, headLine) {
     } else if (keywordWithArgs('class')) {
       i += 'class'.length
       const [, ids = '', cls = ''] = restOfLine().trim().match(/^(\S+)\s+(\S+)/) || []
-      for (const id of ids.split(',')) classOf.set(id.trim(), [...(classOf.get(id.trim()) || []), cls])
+      for (const id of new Set(ids.split(',').map((x) => x.trim()))) classOf.set(id, [...(classOf.get(id) || []), cls])
     } else if (keywordWithArgs('style')) {
       i += 'style'.length
       const [, id = '', props = ''] = restOfLine().trim().match(/^(\S+)\s+(.*)$/) || []

@@ -216,7 +216,7 @@ export function sentences(value, max) {
   const ends = [...head.matchAll(/[.!?](?=\s|$)/g)]
   const last = ends.length ? ends[ends.length - 1].index + 1 : -1
   if (last >= max * 0.4) return head.slice(0, last)
-  return head.replace(/\s+\S*$/, '')
+  return head.replace(/(?<!\s)\s+\S*$/, '')
 }
 const list = (value) => (Array.isArray(value) ? value : [])
 
@@ -458,7 +458,7 @@ export const ASKED_MAX_CHARS = 300
 // "go now" and its kin only say when to build, not what: they are no topic of the person's own
 const GO_WORDS = new RegExp(GO_PHRASES.source, 'gi')
 export function typedWords(text) {
-  const rest = sharedIn(text).words.replace(GO_WORDS, ' ').replace(/\s+/g, ' ').replace(/^[\s,.;:!?-]+|[\s,;:-]+$/g, '').trim()
+  const rest = sharedIn(text).words.replace(GO_WORDS, ' ').replace(/\s+/g, ' ').replace(/^[\s,.;:!?-]+|(?<![\s,;:-])[\s,;:-]+$/g, '').trim()
   return /\p{L}{2,}/u.test(rest) && !/^(go|yes|ok|okay|please)[.!]*$/i.test(rest) ? words(rest, ASKED_MAX_CHARS) : ''
 }
 
@@ -490,7 +490,7 @@ export function researchRequest({ topic, audience, minutes, angle = '', source =
 export function sourceCatalog(sources) {
   const artifacts = list(sources?.artifacts)
   const each = Math.min(PUBLIC_BUILD_LIMITS.pageCharsEach, Math.floor(PUBLIC_BUILD_LIMITS.pageChars / Math.max(1, artifacts.length)))
-  const pageOf = (a) => (typeof a.excerpt === 'string' && a.excerpt ? { page: a.excerpt.length > each ? `${a.excerpt.slice(0, each).replace(/\s+\S*$/, '')}...` : a.excerpt } : {})
+  const pageOf = (a) => (typeof a.excerpt === 'string' && a.excerpt ? { page: a.excerpt.length > each ? `${a.excerpt.slice(0, each).replace(/(?<!\s)\s+\S*$/, '')}...` : a.excerpt } : {})
   return {
     artifacts: artifacts.map((a) => ({ id: a.id, type: a.type, title: a.title, by: a.authors || a.org || '', date: a.date, says: a.check, ...pageOf(a), ...(a.provided && { yours: true, role: a.role || 'support' }) })),
     quotes: list(sources?.quotes).map((q) => ({ id: q.id, text: q.text, by: q.by, from: q.artifactId })),
@@ -821,7 +821,7 @@ export function itemsByKind(text) {
     if (end > 0) piece = raw.slice(from, end)
     else if (!broken && !inString && n + 1 < starts.length) {
       // the next item began before this one closed: close it where it stopped
-      piece = raw.slice(from, limit).replace(/[\s,]+$/, '') + stack.slice().reverse().map((o) => (o === '{' ? '}' : ']')).join('')
+      piece = raw.slice(from, limit).replace(/(?<![\s,])[\s,]+$/, '') + stack.slice().reverse().map((o) => (o === '{' ? '}' : ']')).join('')
     }
     if (piece) {
       try {
@@ -1896,12 +1896,12 @@ export function failureDetails(error) {
 // A web name written without https:// or www. (cleanScript catches those), as spam is: "cheap-pills.shop",
 // "bit.ly/x". Lowercase endings only, so ASP.NET and Node.js stay; an email address goes whole.
 const BARE_HOST = /(^|[^\w@./-])((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:com|net|org|io|co|ai|app|dev|info|biz|me|ly|gg|tv|xyz|shop|store|site|online|top|club|link|click|live|pro|cc|ws|to|us|uk|ru|cn|de|fr|in|ca|au|eu|gl|page|blog|news|tech|space|website|vip|win|bet|casino|loan|money)(?![\w.-]*[\w-])(?:\/[^\s<>"'()]*)?)/gi
-const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g
+const EMAIL = /[\w.+-]+(@[\w-]+(?:\.[\w-]+)+)?/g
 const HOLDS_SOURCE = new Set(['id', 'kind', 'era', 'pathStepId', 'interactionId', 'url', 'source', 'image', 'cites', 'artifact', 'artifacts', 'media', 'quote', 'credits', 'scene'])
 /** Text with every bare web name not of a confirmed source cut to its first word, and every email address cut. */
 export function scrubBareHosts(value, allowed = new Set()) {
   if (typeof value === 'string') {
-    return value.replace(EMAIL, '').replace(BARE_HOST, (found, lead, host) => {
+    return value.replace(EMAIL, (found, at) => (at ? '' : found)).replace(BARE_HOST, (found, lead, host) => {
       const name = host.split('/')[0].toLowerCase().replace(/^www\./, '')
       if (/[A-Z]/.test(host.split('/')[0].split('.').pop())) return found
       if ([...allowed].some((ok) => name === ok || name.endsWith('.' + ok))) return found
@@ -1942,7 +1942,7 @@ const visibleText = (steps, eras = []) => [
 /** Whether a badge name passes the badge rules (the course title or a short form of it, claiming no authority). */
 const badgeNameFits = (title, badgeName, basedOn = null) => !checkBadge({ title, badgeName, issuer: 'the author', basedOn }).problems.some((p) => p.field === 'badgeName')
 /** The course title cut to a badge name: whole words only, so it stays a short form of the title. */
-const badgeFromTitle = (title) => (title.length <= BADGE_NAME_MAX ? title : title.slice(0, BADGE_NAME_MAX + 1).replace(/\s+\S*$/, '').trim())
+const badgeFromTitle = (title) => (title.length <= BADGE_NAME_MAX ? title : title.slice(0, BADGE_NAME_MAX + 1).replace(/(?<!\s)\s+\S*$/, '').trim())
 const claimsAuthority = (text, slatebox = 'product') => claimedAuthority(text, { brands: [], slatebox }).length > 0
 const asTitle = (topic) => words(topic, SCRIPT_LIMITS.title).replace(/^./, (c) => c.toUpperCase())
 /** The fallback when no candidate title can be used even rewritten (never a failed build over a title). */
@@ -2550,19 +2550,19 @@ export const IMPROVE_CALL_MICROS = METER_CEILINGS['course-public-build'] ?? 120_
 // a suggestion that names nothing the person could point at ("add more content") is never offered
 const GENERIC = /^(?:(?:please\s+)?(?:add|include|provide|use|give|needs?|consider adding|could use|more)\b)?\s*(?:some\s+|more\s+|additional\s+|extra\s+|better\s+)*(?:content|detail|details|information|info|depth|examples?|engagement|interactivity|sources?|context|substance|material|clarity)(?:\s+(?:here|overall|throughout|in general))?\.?$/i
 // the review names sources and sections by their ids (a1, s2) for the agent that revises; the person never reads them
-const SOURCE_MOVE = /\s*\bfrom\s+a\d{1,3}\s+to\s+a\d{1,3}\b/g
-const TO_SOURCE = /\s+(?:to|from)\s+(?:source\s+)?a\d{1,3}\b(?=\s+(?:because|since|so|as|for|instead)\b|[.,;:]|$)/g
+const SOURCE_MOVE = /(?:(?<!\s)\s+)?\bfrom\s+a\d{1,3}\s+to\s+a\d{1,3}\b/g
+const TO_SOURCE = /(?<!\s)\s+(?:to|from)\s+(?:source\s+)?a\d{1,3}\b(?=\s+(?:because|since|so|as|for|instead)\b|[.,;:]|$)/g
 // every internal id form, lower case and whole only: a source (a1), quote (q1), video (v1) or resource (r1); a section
 // (s1) and its steps (s1-2, s1-check, s1-read-2, a fact s1-2-f1), a revised or changed part's steps (s1r2-2, s1c3-1,
 // overviewr2-1) and the overview's (overview-1, overview-disclaimer). A TEST walk (2026-12-06) showed "Split the dense
 // s1r2-2 exhibit" to the author after an improve round. "Overview" alone, Q1 and S3 stay.
 const STEP_TAIL = '(?:-(?:\\d{1,3}|check|read|disclaimer|f\\d{1,3}))'
 const INTERNAL_ID = `(?:(?:[as]\\d{1,3}(?:[rc]\\d{1,3})?|overview[rc]\\d{1,3})${STEP_TAIL}*|overview${STEP_TAIL}+|[qvr]\\d{1,3})`
-const BARE_ID = new RegExp(`\\s*\\(?(?<![\\w-])(?:source\\s+|section\\s+)?${INTERNAL_ID}(?![\\w-])\\)?`, 'g')
+const BARE_ID = new RegExp(`(?:(?<!\\s)\\s+)?\\(?(?<![\\w-])(?:source\\s+|section\\s+)?${INTERNAL_ID}(?![\\w-])\\)?`, 'g')
 /** A review finding in the person's words: internal source and section ids taken out, the sentence kept. */
 export function forPerson(text) {
   return String(text || '').replace(SOURCE_MOVE, '').replace(TO_SOURCE, '').replace(BARE_ID, '')
-    .replace(/\s+([.,;:])/g, '$1').replace(/\s{2,}/g, ' ').trim()
+    .replace(/(?<!\s)\s+([.,;:])/g, '$1').replace(/\s{2,}/g, ' ').trim()
 }
 // a section named by its bare id in a review finding ("the s2 exhibit", "until s3"; "section s2"): whole, lower case only
 const SECTION_ID = /(?<![\w-])(?:section\s+)?(s[1-4])(?![\w-])/g

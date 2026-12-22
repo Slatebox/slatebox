@@ -15,6 +15,7 @@
 //                    Terraform, doctl, hcloud, flyctl, a cloud's deploy action) and what they publish
 //                    (npm, the MCP registry, a GitHub release, PyPI, crates.io, RubyGems)
 // Pure: the scan (scan.mjs) hands each file's text in, the facts go to the ledger.
+import { nextOf, upTo, withoutBetween, withoutTrailing } from '/imports/api/common/mermaid/text-scan.mjs'
 import { parseYamlAll, parseYaml } from '/imports/api/common/architecture/yaml.mjs'
 import * as compose from '/imports/api/common/architecture/extract/compose.mjs'
 import * as helm from '/imports/api/common/architecture/extract/helm.mjs'
@@ -49,7 +50,7 @@ const TF_ATTRS = ['name', 'region', 'location', 'zone', 'size', 'server_type', '
 // Scaleway a generated one): a block with no name there is matched by any name, never by its own label
 const NAMES_ITSELF = /^(aws|linode|scaleway)_/
 // a "Name" tag: what AWS shows as the name of an instance, a VPC, a subnet
-const nameTag = (body) => body.match(/\btags\s*=\s*\{([^}]*)\}/)?.[1]?.match(/(?:^|[\s,{])"?Name"?\s*=\s*("[^"\n]*"|[^\s,}]+)/)?.[1] ?? null
+const nameTag = (body) => upTo(body, '}').match(/\btags\s*=\s*\{([^}]*)\}/)?.[1]?.match(/(?:^|[\s,{])"?Name"?\s*=\s*("[^"\n]*"|[^\s,}]+)/)?.[1] ?? null
 
 /** The body of the block whose opening brace is at `open`, by brace depth (strings skipped). */
 function blockBody(text, open) {
@@ -83,11 +84,14 @@ function topLines(body) {
 }
 
 export function terraformFacts(path, text) {
-  const source = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)(#|\/\/)[^\n]*/g, '$1')
+  const source = withoutBetween(text, '/*', '*/').replace(/(^|\s)(#|\/\/)[^\n]*/g, '$1')
   const blocks = []
-  for (const m of source.matchAll(/^\s*(resource|module|data)\s+"([\w-]+)"(?:\s+"([\w-]+)")?\s*\{/gm)) {
+  // (blocks sit side by side: one inside another counts only so far)
+  let room = source.length * 4 + 100_000
+  for (const m of source.matchAll(/^[^\S\r\n\u2028\u2029]*(resource|module|data)\s+"([\w-]+)"(?:\s+"([\w-]+)")?\s*\{/gm)) {
     if (m[1] === 'data') continue
     const body = blockBody(source, m.index + m[0].length - 1)
+    if ((room -= body.length) < 0) break
     const id = m[1] === 'module' ? `module.${m[2]}` : `${m[2]}.${m[3]}`
     const attrs = {}
     // a name the cloud sees only once Terraform fills it in ("${var.env}-web", var.name): kept as a
@@ -103,11 +107,11 @@ export function terraformFacts(path, text) {
         if (!named && TF_NAME_ATTRS.includes(a[1])) named = true
         continue
       }
-      const v = line.match(/^\s*([a-z_]+)\s*=\s*(.+?)\s*$/)
+      const v = line.match(/^\s*([a-z_]+)\s*=\s*(\S(?:.*\S)?|(?<=\s))\s*$/)
       if (v && !named && TF_NAME_ATTRS.includes(v[1])) {
         named = true
         const quoted = v[2].match(/^"(.*)"$/)
-        const parts = quoted ? quoted[1].split(/\$\{[^}]*\}/) : null
+        const parts = quoted ? withoutBetween(quoted[1], '${', '}', '\n').split('\n') : null
         namePattern = parts && parts.every((p) => p === '' || NAME.test(p)) ? parts.join('*').replace(/\*+/g, '*') : '*'
       }
     }
@@ -116,13 +120,13 @@ export function terraformFacts(path, text) {
       const quoted = tag?.match(/^"(.*)"$/)?.[1] ?? null
       if (quoted !== null && !quoted.includes('$') && plain(quoted)) attrs.name = quoted
       else {
-        const parts = quoted !== null ? quoted.split(/\$\{[^}]*\}/) : null
+        const parts = quoted !== null ? withoutBetween(quoted, '${', '}', '\n').split('\n') : null
         namePattern = parts && parts.every((p) => p === '' || NAME.test(p)) ? parts.join('*').replace(/\*+/g, '*') : '*'
       }
     }
     const refs = new Set()
     for (const r of body.matchAll(/\b(module\.[\w-]+|[a-z][a-z0-9]*_[\w]+\.[\w-]+)\./g)) if (!/^(var|local|data)\./.test(r[1])) refs.add(r[1])
-    const from = m[1] === 'module' ? body.match(/^\s*source\s*=\s*"([^"]+)"/m)?.[1] ?? null : null
+    const from = m[1] === 'module' ? body.match(/^[^\S\r\n\u2028\u2029]*source\s*=\s*"([^"]+)"/m)?.[1] ?? null : null
     blocks.push({ id, type: m[1] === 'module' ? 'module' : m[2], name: m[1] === 'module' ? m[2] : m[3], attrs, refs: [...refs].filter((r) => r !== id).sort(), ...(from && plain(from) && { source: from }), ...(namePattern && { namePattern }), ...(many && { many: true }), file: path })
   }
   return blocks.length ? { terraform: blocks } : {}
@@ -133,7 +137,7 @@ export function terraformFacts(path, text) {
 const WORKLOADS = new Set(['Deployment', 'StatefulSet', 'DaemonSet', 'CronJob', 'Job'])
 
 export function k8sFacts(path, text) {
-  if (!/^\s*kind\s*:/m.test(text) || !/^\s*apiVersion\s*:/m.test(text)) return {}
+  if (!/^[^\S\r\n\u2028\u2029]*kind\s*:/m.test(text) || !/^[^\S\r\n\u2028\u2029]*apiVersion\s*:/m.test(text)) return {}
   const objects = []
   let docs = []
   try {
@@ -233,18 +237,36 @@ const REGISTRIES = [
   [/^docker\.io\/|^[\w-]+\/[\w.-]+(:|$)/, 'Docker Hub'],
 ]
 export const registryOf = (image) => REGISTRIES.find(([re]) => re.test(`${image ?? ''}`))?.[1] ?? null
+/** The text without its ${{ }} expressions: \$\{\{[^}]*\}\} */
+export function withoutExpressions(text) {
+  const brace = nextOf(text, '}')
+  let out = ''
+  let kept = 0
+  for (let at = text.indexOf('${{'); at >= 0; ) {
+    const end = brace(at + 3)
+    if (end < 0) break
+    if (text[end + 1] !== '}') {
+      // (none that starts before this lone brace ends either)
+      at = text.indexOf('${{', end + 1)
+      continue
+    }
+    out += text.slice(kept, at)
+    kept = end + 2
+    at = text.indexOf('${{', kept)
+  }
+  return kept ? out + text.slice(kept) : text
+}
 // an image name as names only: no tag, no ${{ }} expression
 const imageName = (raw) => {
-  const text = `${raw ?? ''}`.trim().replace(/\$\{\{[^}]*\}\}/g, '').replace(/[:@][\w.-]*$/, '').replace(/[:/]+$/, '')
+  const text = withoutTrailing(withoutExpressions(`${raw ?? ''}`.trim().slice(0, 2000)).replace(/[:@][\w.-]*$/, ''), ':/')
   return /^[\w.-]+(?::\d+)?(\/[\w.-]+)+$/.test(text) ? text : null
 }
 
 // a workflow's or job's env as plain words only: NAME -> value, for values with no ${{ }} expression
 const literalEnv = (env) => Object.fromEntries(Object.entries(isObject(env) ? env : {}).filter(([k, v]) => /^[A-Za-z_]\w{0,63}$/.test(k) && typeof v === 'string' && !v.includes('${{')).map(([k, v]) => [k, v.trim()]))
 // ${{ env.NAME }}, $NAME and ${NAME} read from that env; any other expression or variable is dropped
-const withEnv = (text, env) => `${text ?? ''}`
-  .replace(/\$\{\{\s*env\.(\w+)\s*\}\}/g, (all, k) => (k in env ? env[k] : all))
-  .replace(/\$\{\{[^}]*\}\}/g, '')
+const withEnv = (text, env) => withoutExpressions(`${text ?? ''}`
+  .replace(/\$\{\{\s*env\.(\w+)\s*\}\}/g, (all, k) => (k in env ? env[k] : all)))
   .replace(/\$\{(\w+)\}|\$(\w+)/g, (all, a, b) => env[a ?? b] ?? '')
   .replace(/["']/g, '')
 // the image a build-push-action step pushes by its outputs (type=image,name=…,push=true)

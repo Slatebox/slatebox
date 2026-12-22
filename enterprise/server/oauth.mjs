@@ -229,9 +229,16 @@ export function parseChallenge(header) {
   const match = text.match(/^\s*Bearer\b(.*)$/is)
   if (!match) return null
   const params = {}
-  const re = /([A-Za-z_][\w-]*)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^\s,]+))/g
-  let m
-  while ((m = re.exec(match[1])) !== null) params[m[1].toLowerCase()] = (m[2] !== undefined ? m[2].replace(/\\(.)/g, '$1') : m[3]).slice(0, 2000)
+  // name=value: each name is read whole, then what follows it
+  const name = /[A-Za-z_][\w-]*/g
+  const given = /\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^\s,]+))/y
+  for (let at = name.exec(match[1]); at; at = name.exec(match[1])) {
+    given.lastIndex = name.lastIndex
+    const value = given.exec(match[1])
+    if (!value) continue
+    name.lastIndex = given.lastIndex
+    params[at[0].toLowerCase()] = (value[1] !== undefined ? value[1].replace(/\\(.)/g, '$1') : value[2]).slice(0, 2000)
+  }
   return params
 }
 

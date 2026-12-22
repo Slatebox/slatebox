@@ -670,7 +670,7 @@ export function cleanScript(script, verified = []) {
         dropped.push({ stepId, what: 'address in text', url: bare })
         return found.slice(bare.length)
       })
-      return cut ? out.replace(/[ \t]{2,}/g, ' ').replace(/\s+([.,;:!?])/g, '$1').trim() : value
+      return cut ? out.replace(/[ \t]{2,}/g, ' ').replace(/(?<!\s)\s+([.,;:!?])/g, '$1').trim() : value
     }
     if (Array.isArray(value)) return value.map((item) => scrub(item, stepId))
     if (plain(value)) {

@@ -1069,7 +1069,8 @@ test("the backfill stamps every unstamped document and names a collection that f
   const glue = app("server/upload-removal.js");
   assert.doesNotMatch(glue, /find\(\{\}|everyDocument|referencedKeys/);
   assert.match(glue, /isUsed: fileKeyReferences\.isUsed,\n  ready: fileKeysReady,/);
-  assert.match(app("server/main.js"), /^import \{ Meteor \} from 'meteor\/meteor'\n(\/\/.*\n)*import '\.\/file-keys-writes'\n/);
+  // only the long-address handler comes before them (long-address-meteor.js): it writes nothing
+  assert.match(app("server/main.js"), /^import \{ Meteor \} from 'meteor\/meteor'\n((\/\/.*\n)*import '\.\/long-address-meteor'\n)?(\/\/.*\n)*import '\.\/file-keys-writes'\n/);
   assert.match(app("server/file-keys-writes.js"), /installFileKeysWrites\(MongoInternals\.NpmModules\.mongodb\.module\.Collection\.prototype\)/);
   const { FILE_KEY_COLLECTIONS } = await import("../web/app/server/indexes/sweeps.mjs");
   const { ALL_INDEXES } = await import("../web/app/server/indexes/all.mjs");

@@ -21,7 +21,7 @@ const SENTIMENT_KEY = new RegExp(SENTIMENT_WORDS.join('|'), 'i')
 
 /** Lowercase words (letters, digits and apostrophes inside words), for comparing what was said. */
 export const wordsOf = (text) => String(text ?? '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
-  .replace(/[\u2019\u2018]/g, "'").replace(/[^a-z0-9']+/g, ' ').replace(/(^|\s)'+|'+(?=\s|$)/g, ' ').trim().split(/\s+/).filter(Boolean)
+  .replace(/[\u2019\u2018]/g, "'").replace(/[^a-z0-9']+/g, ' ').replace(/(^|\s)'+|(?<!')'+(?=\s|$)/g, ' ').trim().split(/\s+/).filter(Boolean)
 
 // Words that carry nothing on their own in a call.
 const FILLERS = new Set([
@@ -66,7 +66,7 @@ export const meaningfulLines = (lines) => (lines || []).filter((line) => !isSmal
 export function capWords(text, max = NOISE_LIMITS.words) {
   const words = String(text ?? '').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean)
   if (words.length <= max) return words.join(' ')
-  return words.slice(0, max).join(' ').replace(/[,;:\-–—]+$/, '')
+  return words.slice(0, max).join(' ').replace(/(?<![,;:\-–—])[,;:\-–—]+$/, '')
 }
 
 /**

@@ -2,6 +2,8 @@
 // (parse.mjs for flowcharts, mind maps and Gantt charts; kinds.mjs for the other kinds).
 
 export const MERMAID_MAX_LENGTH = 100000
+/** The longest line of a diagram that is read a line at a time (every kind but a flowchart, which may be one long line). */
+export const MERMAID_LINE = 20000
 
 // What one import may draw: a slate's own limits (notes per slate and connectors per slate in
 // the engine's write contract), and how deep frames may sit inside frames. Checked while

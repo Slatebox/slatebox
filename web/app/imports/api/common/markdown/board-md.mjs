@@ -80,5 +80,5 @@ export function boardToMarkdown(slate, { title = null, header = null } = {}) {
   const out = [...(header ? [header, ''] : []), `# ${name}`, '']
   if (!boards.length) out.push('This slate has no board yet.', '')
   for (const board of boards) out.push(boardSection(board))
-  return `${out.join('\n').replace(/\n{3,}/g, '\n\n').replace(/\s+$/, '')}\n`
+  return `${out.join('\n').replace(/\n{3,}/g, '\n\n').replace(/(?<!\s)\s+$/, '')}\n`
 }

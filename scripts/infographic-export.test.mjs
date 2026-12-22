@@ -10,7 +10,10 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { a11yOf, applyArtworkTokens, artworkSvgOf, drawnText, exportNameOf, frameOf, notesInFrame, unapprovedFacts, usedFontsOf } from '../web/app/imports/ui/components/infographics/infographic-export.mjs'
 import { checkGraphicSvg, exportInfographicFile, findFontsDir, parseFontFaces, pickFace, subsetFonts } from '../web/app/server/infographics/export.mjs'
+import { parseFragment } from 'parse5'
+import { SaxesParser } from 'saxes'
 import { sampleSlate } from './fixtures-infographic-export.mjs'
+import { mixed, numbers } from './generated-texts.mjs'
 import { exportBounds } from '../web/app/imports/api/common/infographics/model.mjs'
 
 const fontsDir = new URL('../web/app/public/fonts/', import.meta.url).pathname
@@ -147,6 +150,8 @@ test('the server\'s files: pptx editable; svg and png drawn from the frame and s
 test('a browser\'s SVG for Canva is refused when it could run or reach out', () => {
   const ok = '<svg xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="g"/></defs><rect fill="url(#g)"/><use href="#g"/></svg>'
   assert.equal(checkGraphicSvg(ok), ok)
+  const declared = `<?xml version="1.0" encoding="UTF-8"?>\n<!-- made in Slatebox -->${ok.replace('<defs>', '<style><![CDATA[@font-face{src:url("data:font/woff2;base64,AA==")}]]></style><defs>')}`
+  assert.equal(checkGraphicSvg(declared), declared)
   for (const [bad, why] of [
     ['<svg><script>alert(1)</script></svg>', /a script/],
     ['<svg><rect onload="x()"/></svg>', /an event attribute/],
@@ -166,4 +171,29 @@ test('a browser\'s SVG for Canva is refused when it could run or reach out', () 
     ['<svg><rect style="fill:url(https://x.example/)"/></svg>', /an outside url/],
   ]) assert.throws(() => checkGraphicSvg(bad), why)
   assert.throws(() => checkGraphicSvg(`<svg>${'x'.repeat(3 * 1024 * 1024)}</svg>`), /larger than 3 MB/)
+})
+
+test('a browser\'s SVG for Canva that is taken holds no script, no event and no address outside it, to an XML reader and to an HTML one', () => {
+  const next = numbers(17)
+  const parts = ['<g>', '</g>', '<title>', '</title>', '<style>', '</style>', '<script>', '</script>', '<rect fill="red"/>', '<rect fill="url(#a)"/>', '<rect fill="url(https://x.example/a)"/>', '<use href="#a"/>',
+    '<image href="https://x.example/a.png"/>', '<rect onload="x()"/>', '<rect id="a"', '<!--', '-->', '<![CDATA[', ']]>', '<?', '?>', '>', '/>', '"', 'words', ' ', 'rect{fill:red}', '@import "https://x.example/a.css";']
+  const wrong = (name, attributes) => /(?:^|:)script$/i.test(name) || attributes.some(([key, value]) => /^on/i.test(key) || (/href$/i.test(key) && !/^(?:#|data:)/.test(value)) || /https:/.test(value.replace(/^http:\/\/www\.w3\.org.*/, '')))
+  let taken = 0
+  for (let i = 0; i < 60000; i++) {
+    const svg = `<svg>${mixed(next, parts, 6)}</svg>`
+    try { checkGraphicSvg(svg) } catch { continue }
+    taken += 1
+    const walk = (node) => {
+      assert.ok(!wrong(node.nodeName, (node.attrs || []).map((a) => [a.name, a.value])), svg)
+      if (node.nodeName === 'style') assert.doesNotMatch((node.childNodes || []).map((c) => c.value).join(''), /https:/, svg)
+      for (const child of node.childNodes || []) walk(child)
+    }
+    walk(parseFragment(svg))
+    const xml = new SaxesParser()
+    let whole = true // an XML reader ends at the first mistake
+    xml.on('error', () => { whole = false })
+    xml.on('opentag', (tag) => assert.ok(!whole || !wrong(tag.name, Object.entries(tag.attributes)), svg))
+    xml.write(svg).close()
+  }
+  assert.ok(taken > 1000, `${taken} taken`)
 })

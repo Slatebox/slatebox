@@ -1,4 +1,4 @@
-// Long texts made up from a seed, for the tests of readers (page-texts.test.mjs): words, lines and
+// Long texts made up from a seed, for the tests of readers (long-texts.test.mjs, page-readers.test.mjs): words, lines and
 // marks in any order and any number. The same seed makes the same texts.
 const PIECES = ['a', 'word', 'two words ', '7', ' ', '\t', '\n', '"', '\'', '(', ')', '[', ']', '{', '}', '<', '>', '/', '\\', '-', '_', '#', '=', ':', ';', ',', '.', '*', '|', '&', '@', '$', '%', '!', '?', '`', '~', 'é', '界']
 

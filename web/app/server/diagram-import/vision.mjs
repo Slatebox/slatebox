@@ -262,7 +262,7 @@ export function readAnswer(response) {
   return null
 }
 
-const words = (value, max) => cleanText(typeof value === 'string' ? value : '').replace(/\s*\n\s*/g, max > 200 ? '\n' : ' ').slice(0, max)
+const words = (value, max) => cleanText(typeof value === 'string' ? value : '').replace(/(?<!\s)\s*\n\s*/g, max > 200 ? '\n' : ' ').slice(0, max)
 const finite = (value) => (typeof value === 'number' && Number.isFinite(value) ? value : null)
 const onGrid = (value) => {
   const n = finite(value)

@@ -1263,3 +1263,16 @@ test('a note a board shows only once it is answered is in no picture or file bef
   world.slates[0].creative = slate(board('yes')).creative
   for (const path of ['mermaid', 'export?format=mermaid']) assert.equal(held((await call(`/api/v1/slates/Plan1/${path}`, token)).body), 0, 'answered')
 })
+
+test('a long word with no break is cut to the same lines with few measurements', () => {
+  const word = 'https://example.com/' + 'wide-and-thin/'.repeat(200)
+  let asked = 0
+  const width = (text) => { asked += 1; return [...text].reduce((sum, ch) => sum + (ch === 'i' || ch === '/' ? 3 : 7), 0) }
+  const lines = wrapWords(word, 200, 1000, width)
+  assert.equal(lines.join(''), word)
+  for (const [i, line] of lines.entries()) {
+    assert.ok(width(line) <= 200)
+    if (i < lines.length - 1) assert.ok(width(line + lines[i + 1][0]) > 200) // no line is shorter than it need be
+  }
+  assert.ok(asked < 3000, `${asked} measurements`)
+})

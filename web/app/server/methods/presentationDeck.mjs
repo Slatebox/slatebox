@@ -3,6 +3,7 @@
 // art), composed in its style into the steps that are saved and played. Switching the style
 // composes the same direction again: no AI is asked. Pure: what it needs is passed in.
 import { carried } from '../../imports/api/common/hidden-lines.mjs'
+import { upTo } from '../../imports/api/common/mermaid/text-scan.mjs'
 import { cleanBeats } from '../../imports/api/common/learn/course-journey.mjs'
 import {
   STEP_LAYOUTS, composeDeck, deckFor, deckQuality, deckRecord, pictureSlots, remixDirection, safeImageUrl, stepImageUrl, withLanes,
@@ -462,7 +463,7 @@ function heroImage(href, x, y, w, h) {
   const svg = /^data:image\/svg\+xml[^,]*,/.exec(href)
   if (svg) {
     const markup = decodeURIComponent(href.slice(svg[0].length))
-    const open = /<svg\b[^>]*>/.exec(markup)
+    const open = /<svg\b[^>]*>/.exec(upTo(markup, '>'))
     const viewBox = open && /viewBox="([^"]+)"/.exec(open[0])
     if (open && viewBox) {
       const inner = markup.slice(open.index + open[0].length).replace(/<\/svg>\s*$/, '')

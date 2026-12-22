@@ -187,7 +187,7 @@ const CHANGE_RETRY_WORDS = 'Draft this as a change to the board now, with the bo
   'Where the request asks for made-up people or content, make up believable ones yourself, and do not ask questions. ' +
   'Keep within the board’s rules.'
 /** A typed change request asked once more after the agent answered it in words only (asksForChange). */
-export const changeRetryRequest = (text) => `${String(text ?? '').trim().replace(/[.\s]+$/, '')}. ${CHANGE_RETRY_WORDS}`
+export const changeRetryRequest = (text) => `${String(text ?? '').trim().replace(/(?<![.\s])[.\s]+$/, '')}. ${CHANGE_RETRY_WORDS}`
 /**
  * Whether a board's answer to a typed request is words only, worth asking again: the agent answered (not the board's own
  * sentences), nothing is proposed (no board, no drawing, no cards, catalog or moves), and the request asked for a change.

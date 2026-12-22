@@ -276,7 +276,7 @@ export function passkeySummary(doc) {
   }
 }
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const EMAIL = /^[^\s@]+@[^\s@][^\s@.]*\.[^\s@]+$/
 const cleanEmail = (value) => (typeof value === 'string' ? value.trim().toLowerCase() : '')
 const sameBytes = (a, b) => {
   const left = Buffer.from(String(a))

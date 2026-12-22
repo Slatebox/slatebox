@@ -84,7 +84,7 @@ export function syncPlans(desired, { current, base = null, touched = null, direc
   const idFor = (name) => {
     if (ids[name]) return ids[name]
     if (nowNodes.has(name) || nowFrames.has(name)) return (ids[name] = name)
-    let base = NOTE_ID.test(name) && !name.startsWith('__free_') ? name : `${name}`.replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 56) || 'note'
+    let base = NOTE_ID.test(name) && !name.startsWith('__free_') ? name : `${name}`.replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|(?<!_)_+$/g, '').slice(0, 56) || 'note'
     let id = base
     for (let k = 2; taken.has(id); k += 1) id = `${base}_${k}`
     taken.add(id)

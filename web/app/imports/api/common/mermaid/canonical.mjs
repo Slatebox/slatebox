@@ -260,7 +260,7 @@ export function readCanonicalHeader(text) {
   const source = `${text ?? ''}`.replace(/\r\n?/g, '\n')
   const [first, ...rest] = source.split('\n')
   const match = HEADER.exec(first.trim())
-  const body = (match ? rest.join('\n') : source).replace(/\n+$/, '')
+  const body = (match ? rest.join('\n') : source).replace(/(?<!\n)\n+$/, '')
   return match ? { shareId: match[1], revision: Number(match[2]), hash: match[3], bodyHash: canonicalHash(body) } : null
 }
 
@@ -268,6 +268,6 @@ export function readCanonicalHeader(text) {
 export function bodyHashOf(text) {
   const source = `${text ?? ''}`.replace(/\r\n?/g, '\n')
   const lines = source.split('\n')
-  const body = (HEADER.test(lines[0].trim()) ? lines.slice(1) : lines).join('\n').replace(/\n+$/, '')
+  const body = (HEADER.test(lines[0].trim()) ? lines.slice(1) : lines).join('\n').replace(/(?<!\n)\n+$/, '')
   return canonicalHash(body)
 }

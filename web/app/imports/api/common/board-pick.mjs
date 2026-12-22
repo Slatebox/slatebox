@@ -32,7 +32,7 @@ export function boardInMessage(boards, message) {
     for (const name of boardNames(board.model)) {
       const said = name.split(' ').map(escape).join('[^a-z0-9]+')
       const start = new RegExp('^(?:on|in|to|for)\\s+(?:the\\s+)?' + said + '(?:\\s+board)?\\s*[,:\\-–—]\\s*', 'i')
-      const end = new RegExp('\\s+(?:on|in|to|for)\\s+(?:the\\s+)?' + said + '(?:\\s+board)?\\s*[.!]?$', 'i')
+      const end = new RegExp('(?<!\\s)\\s+(?:on|in|to|for)\\s+(?:the\\s+)?' + said + '(?:\\s+board)?\\s*[.!]?$', 'i')
       // Or after the board's parts it names ("make the columns in Impact × effort more pronounced"), unless another board
       // has a column of that name ("the cards in Backlog" on a slate with a Backlog board and a Backlog column).
       const middle = new RegExp('(?<=\\b(?:columns?|lanes?|quadrants?|squares?|headers?|borders?|stages?))\\s+(?:on|in|of)\\s+(?:the\\s+)?' + said + '(?:\\s+board)?(?=\\s)', 'i')
@@ -44,12 +44,19 @@ export function boardInMessage(boards, message) {
   return found.length === 1 && found[0].rest ? found[0] : null
 }
 
-const politely = /^(?:(?:can|could|would|will) you(?: please)?\s+|please\s+|i(?:'|’)?d like (?:you to\s+)?|i want (?:you to\s+)?|let(?:'|’)?s\s+)*/i
+const politely = /^(?:(?:can|could|would|will) you\s+|please\s+|i(?:'|’)?d like (?:you to\s+)?|i want (?:you to\s+)?|let(?:'|’)?s\s+)*/i
 // The things a board holds: a message about them (or put into them) is a change to a board.
 const boardThings = /\b(?:boards?|lanes?|columns?|cards?|stages?|stations?|tokens?|deals?|tasks?|swimlanes?|wip|limits?|rules?)\b/i
-const intoBoardThing = /\s(?:to|into|in|under|on|onto)\s+(?:the\s+|this\s+|that\s+)?[^,]*\b(?:lanes?|columns?|stages?|stations?|cards?|boards?)\b/i
+// Something put into a part of a board, with no comma between: "… to the Doing lane".
+const into = /\s(?:to|into|in|under|on|onto)\s/i
+const boardPart = /\b(?:lanes?|columns?|stages?|stations?|cards?|boards?)\b/i
+const intoBoardThing = text => text.split(',').some(part => {
+  const at = into.exec(part)
+  return at !== null && boardPart.test(part.slice(at.index + at[0].length - 1))
+})
 // Notes thought up about something ("add 3 notes about risks", "brainstorm some stickies on hiring").
-const notesAbout = /^(?:add|make|create|write|draw|put|give me|brainstorm|suggest|jot down|list)\s+(?:(?:a|an|some|a few|several|a couple(?: of)?|more|\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+)*(?:(?:more|new|other|extra|regular|ordinary|plain|sticky)\s+)*(?:sticky notes?|stickies|notes?|post-?its?|ideas?)\s+(?:about|on|around|covering|listing|for)\s+\S/i
+// (the count is taken once, as long as it goes: (?=(…))\1)
+const notesAbout = /^(?:add|make|create|write|draw|put|give me|brainstorm|suggest|jot down|list)\s+(?=((?:(?:a few|a couple(?: of)?|an|a|some|several|more|\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+)*))\1(?:(?:more|new|other|extra|regular|ordinary|plain|sticky)\s+)*(?:sticky notes?|stickies|notes?|post-?its?|ideas?)\s+(?:about|on|around|covering|listing|for)\s+\S/i
 // A drawing for the slate: "draw a flowchart of onboarding", steps typed out with arrows.
 const drawingWords = /^(?:draw|sketch|diagram|map out|chart)\b/i
 
@@ -63,7 +70,7 @@ export function forTheSlate(message, kind = 'draw') {
   const text = String(message ?? '').trim()
   if (!text || kind !== 'draw' || asksWhatElse(text)) return false
   const bare = text.replace(politely, '')
-  if (intoBoardThing.test(bare)) return false
+  if (intoBoardThing(bare)) return false
   if (noteRequest(text) || noteRequestProblem(text)) return true
   if (notesAbout.test(bare) || drawingWords.test(bare) || /→|->/.test(text)) return true
   return /\?$/.test(text) && !boardThings.test(text)

@@ -107,7 +107,7 @@ export function writeClass(graph, { direction, header }) {
     const held = decls.filter((d) => inFrame.get(d.note.id) === frame.id)
     if (!held.length) continue
     const title = textLines(frame.text)[0] || 'Namespace'
-    out.push(`  namespace ${spaceName(title.replace(/[^A-Za-z0-9_]+/g, '_').replace(/^_+|_+$/g, '')).id} {`)
+    out.push(`  namespace ${spaceName(title.replace(/[^A-Za-z0-9_]+/g, '_').replace(/^_+|(?<!_)_+$/g, '')).id} {`)
     for (const decl of held) out.push(...decl.lines.filter((l) => l.startsWith('class ')).map((l) => `    ${l}`))
     out.push('  }')
     // Members and annotations go after the block (Mermaid reads them by name).
@@ -297,7 +297,7 @@ export function writeEr(graph, { direction, header }) {
     const head = own ? entity : `${entity}[${inQuotes(shown)}]`
     const fields = rows.map((row) => {
       const m = row.match(ER_ATTRIBUTE)
-      if (m && ER_WORD.test(m[1]) && ER_WORD.test(m[2])) return erRow({ type: m[1], name: m[2], keys: m[3] ? m[3].split(/\s*,\s*/) : [], comment: m[4] ?? '' })
+      if (m && ER_WORD.test(m[1]) && ER_WORD.test(m[2])) return erRow({ type: m[1], name: m[2], keys: m[3] ? m[3].split(/(?:(?<!\s)\s+)?,\s*/) : [], comment: m[4] ?? '' })
       // Any other row is a string field named from its words, the row itself kept as its comment.
       coerced += 1
       return erRow({ type: 'string', name: erName(row), comment: row })

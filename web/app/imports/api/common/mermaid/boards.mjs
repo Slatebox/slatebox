@@ -22,7 +22,7 @@ function slugs() {
   return (...names) => {
     let base = ''
     for (const name of names) {
-      base = `${name ?? ''}`.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^[-_]+|-+$/g, '').slice(0, 56)
+      base = `${name ?? ''}`.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^[-_]+|(?<!-)-+$/g, '').slice(0, 56)
       if (base) break
     }
     base ||= 'item'

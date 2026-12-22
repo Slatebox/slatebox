@@ -196,3 +196,24 @@ test('recompute keeps a computed percentage sign and precision', () => {
   assert.equal(change.display, '13%')
   assert.ok(Math.abs(change.value - 12.5) < 0.01)
 })
+
+test('a number is read with the spaces, signs and words people put around it', () => {
+  assert.equal(parseNumber('  -  $ 4.2   million'), -4200000)
+  assert.equal(parseNumber('about\n1,200\tpeople'), 1200)
+})
+
+test('a stored record is read within the contract\'s limits, whatever the last save held', () => {
+  const content = structuredClone(REMOTE_WORK)
+  const slate = (c) => ({ options: { infographic: { v: 2, provenance: { content: c, look: {} } } }, nodes: [] })
+  assert.equal(recordView(slate(content)).content, content) // one that fits is read as it is
+  const long = structuredClone(content)
+  long.title = 'a '.repeat(50000)
+  const section = long.sections.find((s) => s.data?.items?.[0]?.label)
+  section.data.items[0].label = 'b'.repeat(50000)
+  long.sections.push(...Array.from({ length: 500 }, () => structuredClone(section)))
+  const read = recordView(slate(long)).content
+  assert.equal(read.title.length, 90)
+  assert.equal(read.sections.length, 12)
+  assert.equal(read.sections.find((s) => s.id === section.id).data.items[0].label.length, 80)
+  assert.equal(long.title.length, 100000) // the slate itself is not changed
+})

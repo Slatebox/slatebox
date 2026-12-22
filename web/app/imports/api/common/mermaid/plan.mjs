@@ -75,7 +75,7 @@ export function noteIds(taken) {
   const given = new Map()
   return (name) => {
     if (given.has(name)) return given.get(name)
-    let base = `${name}`.replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 56)
+    let base = `${name}`.replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|(?<!_)_+$/g, '').slice(0, 56)
     if (!base || base.startsWith('__free_')) base = 'note'
     let id = base
     for (let k = 2; used.has(id) || !NOTE_ID.test(id); k += 1) id = `${base}_${k}`

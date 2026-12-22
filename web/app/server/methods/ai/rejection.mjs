@@ -2,9 +2,10 @@
 // invalid_response, as `rejected`) so the prompt or the reader can be fixed: which check failed (the check's own words,
 // written by Slatebox) and the first REJECT_LIMITS.sample characters of the model's answer, with email addresses, web
 // addresses and long numbers masked. Nothing else of the talk is kept: never the person's message, the history or a key.
+import { withoutLastWord } from '../../../imports/api/common/mermaid/text-scan.mjs'
 import { sensitive } from '../../../imports/api/common/interview.mjs'
 
-export const REJECT_LIMITS = Object.freeze({ check: 200, sample: 200, read: 20_000 })
+export const REJECT_LIMITS = Object.freeze({ check: 200, sample: 200, read: 20_000, mask: 4_000 })
 
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g
 // a web address with a scheme or www., and a bare host with a known-looking suffix (acme.com/pricing, k12.io)
@@ -17,7 +18,9 @@ const NUMBER = /\+?\d(?:[\s-]?\d){6,}/g
 /** Text with email addresses, web addresses and long numbers masked ([email], [url], [number]). */
 export function maskSample(text) {
   if (typeof text !== 'string') return ''
-  return text.slice(0, REJECT_LIMITS.read).replace(EMAIL, '[email]').replace(URL_LIKE, '[url]').replace(HOST, '[url]').replace(NUMBER, '[number]')
+  // (a word cut in two is left out: half an address is never kept)
+  const read = text.length > REJECT_LIMITS.mask ? withoutLastWord(text.slice(0, REJECT_LIMITS.mask)) : text
+  return read.replace(EMAIL, '[email]').replace(URL_LIKE, '[url]').replace(HOST, '[url]').replace(NUMBER, '[number]')
 }
 
 const argsText = (value) => {
