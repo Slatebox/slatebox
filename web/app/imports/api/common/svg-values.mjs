@@ -122,13 +122,8 @@ export const plainBackground = (value, otherwise = null) =>
 export const plainColor = (value, otherwise = null) =>
   typeof value === 'string' && value.length <= 100 && /^(?:#[\da-f]{3,8}|[a-z]{3,30}|(?:rgba?|hsla?|hwb|(?:ok)?lab|(?:ok)?lch|color)\([\w\s.,%/+-]*\))$/i.test(value) ? value : otherwise
 
-/**
- * Whether a value is a fill the canvas draws as a gradient: its colors with a dash between them, and an angle before them
- * or none ("rgb(1,2,3)-#fff", "90-#fff-#000"). It is taken apart at the dashes outside brackets, and each part is a
- * color on its own (plainColor), so nothing else can stand in one.
- */
-export function plainGradient(value) {
-  if (typeof value !== 'string' || value.length > 500) return false
+/** A fill taken apart at the dashes outside brackets, each part as it is written. */
+export function gradientParts(value) {
   const parts = ['']
   let depth = 0
   for (const char of value) {
@@ -137,6 +132,17 @@ export function plainGradient(value) {
     if (char === '-' && !depth) parts.push('')
     else parts[parts.length - 1] += char
   }
+  return parts
+}
+
+/**
+ * Whether a value is a fill the canvas draws as a gradient: its colors with a dash between them, and an angle before them
+ * or none ("rgb(1,2,3)-#fff", "90-#fff-#000"). It is taken apart at the dashes outside brackets, and each part is a
+ * color on its own (plainColor), so nothing else can stand in one.
+ */
+export function plainGradient(value) {
+  if (typeof value !== 'string' || value.length > 500) return false
+  const parts = gradientParts(value)
   if (/^\d{1,3}(?:\.\d{1,4})?$/.test(parts[0].trim())) parts.shift()
   return parts.length > 1 && parts.every((part) => plainColor(part.trim()))
 }

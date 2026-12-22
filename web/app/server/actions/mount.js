@@ -20,6 +20,7 @@ import {
 import { getExternalUserName } from '../../imports/api/common/getUserName'
 import { commentsReader } from '../common/outside-names-meteor'
 import { applyPlanToJSON } from 'slateboxjs/operations'
+import { applyReadable } from '../common/apply-readable.mjs'
 import { createWorkshopOperations } from '../workshop-operation-api.mjs'
 import { createSlateReader } from '../slate-read.mjs'
 import { oembed } from '../oembed/meteor'
@@ -169,7 +170,7 @@ export const deps = {
     }),
     // embeds.get: oEmbed for a pasted link (server/oembed)
     oembed,
-    applySlateOperationPlanToJSON: applyPlanToJSON,
+    applySlateOperationPlanToJSON: applyReadable(applyPlanToJSON),
     applyWorkshopOperations: createWorkshopOperations(store),
     manageInvite: createSlateInviteOperation({
       ...store,

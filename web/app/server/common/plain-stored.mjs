@@ -1,6 +1,6 @@
-// A slate's styles and drawings as plain values, made so as it is saved: a color is a color, a font a name, and a
-// drawing loads nothing. The canvas and the page read them the same way when they draw; here the stored slate says the
-// same, for whatever reads it next.
+// A slate's styles and drawings as plain values, made so as it is saved: a color is one every canvas reads
+// (readable-color.mjs), a font a name, and a drawing loads nothing. The canvas and the page read them the same way when
+// they draw; here the stored slate says the same, for whatever reads it next.
 //
 // A save is never refused for a value and no note is left out: only the value changes. Words, addresses, pictures and
 // everything that is not a style are never looked into. What needs no change is the same object as before, so a save
@@ -19,14 +19,12 @@ import { finish } from '../../imports/api/common/steps.mjs'
 import { sheetLimits } from '../../imports/api/common/svg-sheet.mjs'
 import { SvgSanitizeError } from '../../imports/api/common/export-svg-sanitize.mjs'
 import { readDrawing } from '../../imports/api/common/svg-repair.mjs'
+import { readableColor, readAs } from '../../imports/api/common/readable-color.mjs'
 import { loadsNothing, plainFont, plainGradient } from '../../imports/api/common/svg-values.mjs'
 import { inTurns, oneAtATime, turns } from './turns.mjs'
 
-// A note's or a slate's property that says how it looks, by its name: backgroundColor, lineColor, fillGradient, filters.
+// Which properties say how a note or a slate looks: readable-color.mjs readAs, by their names.
 // A board's own content (creative.model) is not looked into: its reader takes hex colors only (slateboxjs workshops/model).
-const STYLE = /colou?rs?$|gradient|shadow|cursor$|^(?:fill|stroke|filters?|font|fontFamily|background|borderStyle|borderRadius|glow)$/i
-// Under one of those, a word that is not a style.
-const NOT_STYLE = /name$|label$|title$|text$|url$|image$|href$|^src$|key$|^id$|ids$/i
 const FONT = /font$|family$/i
 const DRAWING = /^(?:svgContent|svg)$/
 const GROUND = /background|fill/i
@@ -56,7 +54,11 @@ function bare(value) {
 
 const plainStyle = (key, given) => {
   const value = given.length <= MAX_STYLE ? bare(given) : given
-  if (isPlain(value)) return value
+  if (isPlain(value)) {
+    const color = readableColor(value)
+    if (color !== null) return color
+    if (!COLOR.test(key) && !/^fill$/i.test(key)) return value // (a shadow's line of CSS may start with its color)
+  }
   if (FONT.test(key)) return plainFont(value, '') || undefined
   if (GROUND.test(key)) return '#ffffff'
   return COLOR.test(key) ? '#333333' : undefined
@@ -156,7 +158,7 @@ function plainDrawing(svg, read) {
  * The value itself when it is plain already, else a copy with only its styles and drawings changed. was: what the slate
  * holds in its place, for a drawing that can't be read. place: the note it is in, to name it by.
  */
-export function plainStored(value, key = '', style = false, depth = 0, read = newReading(), was = undefined, place = '') {
+export function plainStored(value, key = '', style = '', depth = 0, read = newReading(), was = undefined, place = '') {
   if (typeof value === 'string') {
     if (DRAWING.test(key)) {
       const plain = plainDrawing(value, read)
@@ -164,6 +166,7 @@ export function plainStored(value, key = '', style = false, depth = 0, read = ne
       if (!read.left.has(place)) read.left.set(place, read.why.get(value))
       return typeof was === 'string' ? was : undefined
     }
+    if (style === 'colors') return readableColor(value) ?? value
     return style ? plainStyle(key, value) : value
   }
   if (!holdsValues(value, depth)) return value
@@ -172,7 +175,7 @@ export function plainStored(value, key = '', style = false, depth = 0, read = ne
     const inner = value[name]
     if (inner === null || (typeof inner !== 'string' && typeof inner !== 'object')) continue
     const own = Array.isArray(value) ? key : name
-    const next = plainStored(inner, own, !NOT_STYLE.test(own) && (style || STYLE.test(own)), depth + 1, read, was && typeof was === 'object' && Object.hasOwn(was, name) ? was[name] : undefined, place)
+    const next = plainStored(inner, own, readAs(own, style), depth + 1, read, was && typeof was === 'object' && Object.hasOwn(was, name) ? was[name] : undefined, place)
     if (next === inner) continue
     copy ??= Array.isArray(value) ? [...value] : { ...value }
     if (next === undefined && !Array.isArray(value)) delete copy[name]
@@ -200,7 +203,7 @@ export function plainStoredSet(set, stored = NOTHING, read = newReading()) {
       const kept = []
       const notes = value.map((note) => {
         const id = note?.options?.id ?? ''
-        const plain = plainStored(note, key, false, 1, read, stored.was(path, note), id)
+        const plain = plainStored(note, key, '', 1, read, stored.was(path, note), id)
         if (plain === note) return note
         if (!stored.holds(path, note)) return plain
         read.left.delete(id)
@@ -212,7 +215,7 @@ export function plainStoredSet(set, stored = NOTHING, read = newReading()) {
       for (const note of kept) for (const svg of drawingsIn(note)) if (!changed.has(svg)) read.unstyled.delete(svg)
       next = notes.some((note, i) => note !== value[i]) ? notes : value
     } else {
-      next = plainStored(value, key, STYLE.test(key), 0, read, stored.was(path, value), path)
+      next = plainStored(value, key, readAs(key), 0, read, stored.was(path, value), path)
       if (next !== value && stored.holds(path, value)) {
         next = value
         read.left.delete(path)
@@ -248,7 +251,7 @@ function slateOf(deck) {
 // (its slate copy is walked as a slate, on its own)
 function plainDeckOf(deck, slate, read) {
   const svg = plainDeckDrawing(deck?.svg, read)
-  const plain = plainStored(svg === deck?.svg ? deck : { ...deck, svg }, '', false, 0, read)
+  const plain = plainStored(svg === deck?.svg ? deck : { ...deck, svg }, '', '', 0, read)
   const next = slate && plainStoredSet(slate, undefined, read)
   return next === slate ? plain : { ...plain, slateJSON: JSON.stringify(next) }
 }
@@ -326,7 +329,7 @@ export async function plainSetInTurns(set, { stored, read = newReading(), who = 
 /** plainStored, its drawings read in turns first. */
 export async function plainValueInTurns(value, read = newReading()) {
   await readAhead([value], read)
-  return plainStored(value, '', false, 0, read)
+  return plainStored(value, '', '', 0, read)
 }
 
 /** plainDeckDrawing, read in turns first. */
