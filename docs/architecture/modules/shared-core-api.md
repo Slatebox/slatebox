@@ -37,10 +37,11 @@ flowchart LR
   ga_yks5zqsm23su -->|"uses"| ga_dhbastihobjn
   ga_yks5zqsm23su -->|"calls"| ga_eni2ufey5367
   ga_z2f4hzr6m5x5 -->|"calls"| ga_eni2ufey5367
+  ga_zh52536vlupn -->|"reads and writes"| ga_3fwwhmsioep6
   ga_zh52536vlupn -->|"calls"| ga_eni2ufey5367
 ```
 
-As of Slatebox/slatebox @ 4b8df87.
+As of Slatebox/slatebox @ f385301.
 
 Shared core API: Common data structures for element styling, visual templates, canvas slates, and presentation view layers. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 
