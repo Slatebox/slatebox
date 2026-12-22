@@ -62,7 +62,8 @@ export function slicedImport(mod, id, load) {
     require: (absolute) => mod.require(absolute),
     // a fetched module's import, resolved from that module (Meteor installs its stub before it asks for the fetch)
     resolve: (from, spec, entry) => (typeof entry?.module?.resolve === 'function' ? entry.module.resolve(spec) : null),
-    slices: (steps, last, ids) => runInSlices(steps, last, { now, pause, hidden, ids }),
+    // (the first slice in a task of its own: the task the answer arrives in has read, installed and ordered the modules)
+    slices: (steps, last, ids) => runInSlices(steps, last, { now, pause, hidden, ids, pauseFirst: true }),
     known: () => remembered,
   })
 }

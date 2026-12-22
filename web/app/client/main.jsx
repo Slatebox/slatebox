@@ -5,7 +5,7 @@ import './arch-pin'
 // the line is hovered or selected, a culled note is out of paint, shadows rest while the view moves. Without it every
 // line's ends showed and caught the pointer (owner report 2026-12-07, group-edit).
 import 'slateboxjs/dist/slateboxjs.css'
-import React, { Suspense, lazy, startTransition, useEffect, useRef } from 'react'
+import React, { Suspense, lazy, startTransition, use, useEffect, useRef } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { createRoot } from 'react-dom/client'
 import { Provider, useAtom } from 'jotai'
@@ -56,6 +56,7 @@ import { homeStart } from '../imports/api/client/first-load.mjs'
 import { slicedImport } from '../imports/api/client/sliced-import-meteor'
 // Sign out, and a session ending while a page is open, lead to the sign-in page.
 import '../imports/api/client/signOut'
+import { useMayStartGuest } from '../imports/api/client/signOut'
 // Loads the enterprise/ browser chunk after start where the server says it runs (Cloud, and every
 // self-hosted install whose build carries it); elsewhere nothing loads.
 import './enterprise'
@@ -77,6 +78,10 @@ const GrowthBeacon = lazyQuiet(() => import('../imports/ui/components/GrowthBeac
 // The start page's question (/new for a first-time visitor): the server sends its words and jobs in the page itself
 // (server/first-load/new-shell.mjs), so it reads at once while this loads (prefetched at start on /new).
 const FirstSlate = lazy(() => import('../imports/ui/pages/FirstSlate'))
+// Its modules first, in slices (CreationEntry waits for them): run by that import() in one go they were /new's longest task
+// (about 45 ms, 180 on a phone; 2026-12-22). By the time the page is drawn, its import() finds them all run.
+let startParts = null
+const startPageParts = () => { startParts ??= slicedImport(module, '../imports/ui/pages/FirstSlate', () => import('../imports/ui/pages/FirstSlate')); return startParts }
 // A diagram carried in a link's fragment, drawn with no sign-up (skills/draw-diagram)
 const DrawLink = lazy(() => import('../imports/ui/pages/DrawLink'))
 // Sign in: its own page, loaded when opened (the library, a course and /new never need it first).
@@ -126,6 +131,7 @@ function CreationEntry({ alias = false }) {
     if (typeof user?.isAnonymous !== 'boolean') return { loading: true }
     return { profileStart: user.profile?.start ?? null, member: !user.isAnonymous, tiles: user.profile?.startTiles ?? 0 }
   }, [])
+  const mayStart = useMayStartGuest()
   // Decided once per address: the first run makes the guest itself (a login), and must not be swapped out while it does.
   const decided = useRef(null)
   // "Add a slate" in a project opens /new?projectId=: the new slate's first save files it there. /new
@@ -149,6 +155,8 @@ function CreationEntry({ alias = false }) {
   if (account.loading && !decided.current) return <Box component="main">{stalled ? <StartStalled /> : <SlateLoading />}</Box>
   // a guest who just saved their account from the start page, with no tile: their last slate, or the start page
   if (route === 'saved') return <StartSaveReturn />
+  // (not for someone the gate sends to sign in: they need none of it)
+  if (route === 'first' && (mayStart || Meteor.userId() || Meteor.loggingIn())) use(startPageParts())
   return <GuestStartGate>{route === 'first' ? <FirstSlate /> : <GetStarted />}</GuestStartGate>
 }
 

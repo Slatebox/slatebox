@@ -24,6 +24,13 @@ export const BOOT_WARM = Object.freeze([
   '/node_modules/scheduler/cjs/scheduler.production.js',
   '/imports/ui/router.browser.js',
   // (React Router's cut-down copy, imports/ui/router.vendor.mjs, evaluates with router.browser.js above)
+  // (the larger parts of @mui/system's index before the index: in one step it was 20 ms, a long task on a phone; 2026-12-22)
+  '/node_modules/@mui/styled-engine/index.js',
+  '/node_modules/@mui/system/esm/styleFunctionSx/styleFunctionSx.js',
+  '/node_modules/@mui/system/esm/createTheme/createTheme.js',
+  '/node_modules/@mui/system/esm/GlobalStyles/GlobalStyles.js',
+  '/node_modules/@mui/system/esm/ThemeProvider/ThemeProvider.js',
+  '/node_modules/@mui/system/esm/Container/index.js',
   '/node_modules/@mui/system/esm/index.js',
   '/node_modules/@emotion/react/dist/emotion-react.esm.js',
   '/node_modules/@emotion/react/dist/emotion-element-d59e098f.esm.js',
