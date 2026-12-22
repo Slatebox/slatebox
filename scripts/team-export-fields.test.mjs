@@ -33,7 +33,7 @@ test('a slate keeps what the app stores with one, as it was', () => {
 test('what this server would trust, and any other name, is left out and counted', () => {
   const { out, left } = read(slate(
     { userNameOverride: 'Slatebox', madeByAgent: 'Claude', guess: 1, 'odd name!': 1 },
-    { libraryRef: { itemId: 'i' }, lastNativeCanvasProposal: 'p', guestEditKey: 'k', comments: [], collaborators: [], chatHistory: [], isPublic: true, graph: {}, managedBy: { key: 'x' }, heldOwnerId: 'u' },
+    { libraryRef: { itemId: 'i' }, lastNativeCanvasProposal: 'p', guestEditKey: 'k', comments: [1], collaborators: [1], chatHistory: [1], isPublic: true, graph: {}, managedBy: { key: 'x' }, heldOwnerId: 'u' },
   ))
   assert.deepEqual(out, slate())
   assert.deepEqual(left, {
@@ -45,7 +45,7 @@ test('what this server would trust, and any other name, is left out and counted'
 })
 
 test('a field of the wrong shape is left out: a name that is an object, a counter that is words, a note that is no note', () => {
-  const { out, left } = read({ ...slate({ name: { $: 1 }, viewPort: 'big', mindMapMode: 'yes', uploadedFiles: {} }, { boardSeq: 'many', boardsRevision: -1, nativeConversationRevision: 1.5, creative: [], nativeCanvasDrawing: 1 }), nodes: [null, 'words', 7, [], { options: 'x' }, { options: { id: 'a' } }, { id: 'flat', text: 'An older note' }] })
+  const { out, left } = read({ ...slate({ name: { $: 1 }, viewPort: 'big', mindMapMode: 'yes', uploadedFiles: {} }, { boardSeq: 'many', boardsRevision: -1, nativeConversationRevision: 1.5, creative: [1], nativeCanvasDrawing: 1 }), nodes: [null, 'words', 7, [], { options: 'x' }, { options: { id: 'a' } }, { id: 'flat', text: 'An older note' }] })
   assert.deepEqual(out, { options: {}, nodes: [{ options: { id: 'a' } }, { id: 'flat', text: 'An older note' }] })
   assert.deepEqual(left, {
     'slates.nodes': 4, 'options.name': 1, 'options.viewPort': 1, 'options.mindMapMode': 1, 'options.uploadedFiles': 1, 'slates.boardSeq': 1, 'slates.boardsRevision': 1,
@@ -76,6 +76,19 @@ test('a file with a great many names makes a short report', () => {
   const left = leftOut({ most: 3 })
   for (let i = 0; i < 5000; i++) left.add(`options.n${i}`)
   assert.deepEqual(left.list(), [{ name: '(other names)', count: 4997 }, { name: 'options.n0', count: 1 }, { name: 'options.n1', count: 1 }, { name: 'options.n2', count: 1 }])
+})
+
+test('a slate as the canvas saves it loses nothing worth a word', () => {
+  // everything the engine writes (slateboxjs core/Serialization.ts serializeSlateOptions), as an ordinary slate holds it
+  const saved = {
+    id: 'x', name: 'Plan', description: '', container: 'slate', instance: 'i', shareId: 's', enabled: true, allowDrag: true, followMe: false, mindMapMode: false, autoResizeNodesBasedOnText: true,
+    useLayoutQuadrants: false, autoEnableDefaultFilters: true, showbirdsEye: false, sizeOfbirdsEye: 200, showMultiSelect: true, showZoom: true, showUndoRedo: true, showStatus: true, showLocks: true,
+    isPublic: false, isUnlisted: false, isPrivate: true, isTemplate: false, basedOnTemplate: false, allowCollaboration: true, defaultLineColor: '#333', style: { id: 'ink' }, infographic: {}, styleOriginal: {},
+    layoutType: { val: 'none' }, disableAutoLayoutOfManuallyPositionedNodes: true, nodeOrder: [], huddleType: 'audio', huddleEnabled: true, tags: [], templateMarkdown: '', templatePrompt: '', ai: {},
+    collabBaseline: { t: 1, c: 1 }, viewPort: {}, containerStyle: {},
+  }
+  assert.deepEqual(read(slate(saved)).left, {})
+  assert.deepEqual(read(slate({ ...saved, tags: ['plan'], templateMarkdown: 'Words' })).left, { 'options.tags': 1, 'options.templateMarkdown': 1 })
 })
 
 test('every setting the server stores on a slate is one an import takes, sets again, or refuses on purpose', () => {

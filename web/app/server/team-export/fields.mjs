@@ -66,11 +66,14 @@ const OURS = {
   library: new Set(),
   slates: new Set(['_id', 'shareId', 'userId', 'orgId', 'created', 'lastSaved', 'revision', 'recentTouches', 'projectId', 'sharingRevision', 'archivedDate']),
   options: new Set(['id', 'shareId', 'userId', 'orgId', 'isPrivate', 'isPublic', 'isUnlisted', 'searchName', 'searchText', 'searchDescription', 'accessKey', 'url_name', 'urlName',
-    'container', 'instance', 'collabBaseline', 'isTemplate', 'templateApproved', 'isFeatured', 'isCommunity']),
+    'container', 'instance', 'collabBaseline', 'isTemplate', 'templateApproved', 'isFeatured', 'isCommunity', 'isSharing', 'allowCollaboration']),
   comments: new Set(['_id', 'slateId', 'createdByUserId']),
   presentations: new Set(['_id', 'slateShareId', 'userId', 'orgId', 'isPublic', 'isPublished', 'isFeatured', 'publishedFor', 'snapshotGeneration', 'sourceOwnerId', 'originalPresentationId', 'originalSlateShareId']),
   presentationChats: new Set(['_id', 'slateShareId', 'userId', 'presentationId']),
 }
+
+// A field that holds nothing is no loss: the canvas saves tags [] and templateMarkdown '' with every slate.
+const isNothing = (value) => value === undefined || value === null || value === '' || (list(value) && !value.length)
 
 /** The fields of one row that are listed and hold what they should. left(name): called for each other one. */
 export function listedFields(kind, row, left = () => {}) {
@@ -78,8 +81,7 @@ export function listedFields(kind, row, left = () => {}) {
   const out = {}
   for (const [name, value] of Object.entries(row)) {
     if (Object.hasOwn(shapes, name) && shapes[name](value)) out[name] = value
-    // (a field that holds nothing is no loss)
-    else if (value !== undefined && value !== null && !OURS[kind].has(name)) left(`${kind}.${name}`)
+    else if (!isNothing(value) && !OURS[kind].has(name)) left(`${kind}.${name}`)
   }
   return out
 }
