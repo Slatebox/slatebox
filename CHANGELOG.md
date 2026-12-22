@@ -20,9 +20,17 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Fixed
+## [2.70.3] - 2026-12-22
+
+### Highlights
+
+#### Fixed
 
 - **The payment window says more clearly what happened when a payment gets no answer.**
+
+### Fixed
+
+- **slatebox:** install the signed 2.70.2 image ([bff0eac2](https://github.com/Slatebox/slatebox/commit/bff0eac2a5246e7372e75a6b4c438bdb966afb3d))
 
 ## [2.70.2] - 2026-12-22
 
@@ -5208,7 +5216,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.70.2...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.70.3...HEAD
+[2.70.3]: https://github.com/Slatebox/slatebox/compare/v2.70.2...v2.70.3
 [2.70.2]: https://github.com/Slatebox/slatebox/compare/v2.70.1...v2.70.2
 [2.70.1]: https://github.com/Slatebox/slatebox/compare/v2.70.0...v2.70.1
 [2.70.0]: https://github.com/Slatebox/slatebox/compare/v2.69.0...v2.70.0
