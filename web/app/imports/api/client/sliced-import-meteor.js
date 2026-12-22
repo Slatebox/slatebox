@@ -12,6 +12,11 @@ import { chunkTurns, importInSlices } from './sliced-import.mjs'
 // slices then wait while a page's own run, or the start page's box would answer later for whoever reached for it early.
 const AFTER_THE_PAGE = '/enterprise/client'
 const turns = chunkTurns()
+// The page has drawn what its modules brought: React's work comes before the browser is idle (at most a second).
+const settled = () => new Promise((resolve) => {
+  if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(() => resolve(), { timeout: 1000 })
+  else setTimeout(resolve, 50)
+})
 
 const watchers = new Set()
 // Everything fetched since rememberFetches() was first called, by absolute id: a chunk fetched at start is installed
@@ -70,7 +75,7 @@ export function slicedImport(mod, id, load, { pauseFirst = false } = {}) {
     // a fetched module's import, resolved from that module (Meteor installs its stub before it asks for the fetch)
     resolve: (from, spec, entry) => (typeof entry?.module?.resolve === 'function' ? entry.module.resolve(spec) : null),
     slices: (steps, last, ids) => (id === AFTER_THE_PAGE
-      ? runInSlices(steps, last, { now, pause: turns.behind(pause), hidden, ids, pauseFirst: true })
+      ? runInSlices(steps, last, { now, pause: turns.behind(pause, settled), hidden, ids, pauseFirst: true })
       : turns.first(() => runInSlices(steps, last, { now, pause, hidden, ids, pauseFirst }))),
     known: () => remembered,
   })

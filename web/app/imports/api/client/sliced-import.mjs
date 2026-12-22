@@ -103,7 +103,8 @@ export function warmOrder(fetched, root, resolve) {
 
 /**
  * Whose slices go first when two chunks run at once: `first(run)` runs a page's slices; `behind(pause)` is the pause of a
- * chunk no page waits for, which gives the thread back and then stays aside until no page's slices are running.
+ * chunk no page waits for, which gives the thread back, then stays aside until no page's slices are running and `settled`
+ * says that page has had its turn to draw.
  */
 export function chunkTurns() {
   let running = 0
@@ -122,9 +123,12 @@ export function chunkTurns() {
       ended.then(done, done)
       return ended
     },
-    behind: (pause) => async () => {
+    behind: (pause, settled = pause) => async () => {
       await pause()
-      while (running) await new Promise((resolve) => { waiting.push(resolve) })
+      while (running) {
+        await new Promise((resolve) => { waiting.push(resolve) })
+        await settled()
+      }
     },
   }
 }

@@ -136,19 +136,19 @@ test('the enterprise chunk stands aside while a page\'s own modules run, then go
   const pause = () => new Promise((resolve) => { setImmediate(resolve) })
   const step = (name) => () => { at += 10; log.push(name) }
   const options = { now: () => at, budget: 8, pauseFirst: true }
-  const behind = runInSlices(['e1', 'e2', 'e3'].map(step), () => log.push('enterprise'), { ...options, pause: turns.behind(pause) })
+  const behind = runInSlices(['e1', 'e2', 'e3'].map(step), () => log.push('enterprise'), { ...options, pause: turns.behind(pause, async () => { log.push('drawn') }) })
   while (log.length < 1) await pause()
   const page = turns.first(() => runInSlices(['p1', 'p2', 'p3', 'p4'].map(step), () => { log.push('page'); return 'page' }, { ...options, pause }))
   assert.equal(await page, 'page')
   await behind
   const own = log.slice(log.indexOf('p1'), log.indexOf('page') + 1)
   assert.deepEqual(own, ['p1', 'p2', 'p3', 'p4', 'page'], 'nothing of the other chunk in between')
-  assert.deepEqual(log.filter((name) => !own.includes(name)), ['e1', 'e2', 'e3', 'enterprise'])
+  assert.deepEqual(log.filter((name) => !own.includes(name)), ['e1', 'drawn', 'e2', 'e3', 'enterprise'], 'it goes on once the page has drawn')
   await assert.rejects(turns.first(async () => { throw new Error('gone') }), /gone/)
   const late = await Promise.race([turns.behind(pause)().then(() => 'on'), new Promise((resolve) => { setTimeout(resolve, 500, 'held') })])
   assert.equal(late, 'on')
   const glue = read('imports/api/client/sliced-import-meteor.js')
   assert.match(glue, /const AFTER_THE_PAGE = '\/enterprise\/client'/)
-  assert.match(glue, /id === AFTER_THE_PAGE\s+\? runInSlices\(steps, last, \{ now, pause: turns\.behind\(pause\), hidden, ids, pauseFirst: true \}\)/)
+  assert.match(glue, /id === AFTER_THE_PAGE\s+\? runInSlices\(steps, last, \{ now, pause: turns\.behind\(pause, settled\), hidden, ids, pauseFirst: true \}\)/)
   assert.match(read('client/enterprise.js'), /slicedImport\(module, '\/enterprise\/client'/)
 })
