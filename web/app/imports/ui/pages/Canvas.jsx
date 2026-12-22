@@ -22,6 +22,7 @@ import omit from 'lodash.omit'
 import { useLocation, useNavigate, useParams, useSearchParams } from '../router'
 import { dailyCall, leavePageCall } from '../components/huddle/daily-call.mjs'
 import createSlate from '../../api/client/createSlate'
+import { mirrorLoadedOptions } from '../../api/client/slate-load-slices.mjs'
 import addMediaNote from '../../api/client/addMediaNote'
 import saveSlateLite, { DRAWING_LEFT, leaveKeyOf, leaveSaveOf, rememberSaveBase } from '../../api/client/saveSlateLite'
 import { flushLeave, watchLeave } from '../../api/client/leaveSave'
@@ -1805,11 +1806,24 @@ export default function Canvas() {
       slate.current?.v2?.clearSelection?.()
       setNativeBoard((board) => board && { ...board, canConverse: false })
     },
-    // the right to edit is back: as the slate would open now
-    onBack: () => {
+    // opened to look at or comment on, by the slate's own sharing (a workshop's visitor joins its board instead)
+    mayReturn: () => grantedReadOnly.current || Boolean(accessLevel.current?.isCommentOnly),
+    // the slate as the server holds it, drawn over what the page has: the view stays where it is, undo starts from it
+    redraw: async (stored) => {
+      const engine = slate.current.v2 ?? slate.current
+      await engine.loadJSON(JSON.stringify(stored), false, true)
+      mirrorLoadedOptions(slate.current, engine)
+    },
+    // they may edit it, again or from now on: as the slate would open now (it was read again and drawn just before)
+    onBack: (now, { first = false } = {}) => {
       Object.assign(accessLevel.current, { isEditable: true, isCommentOnly: false, isReadOnly: false })
       grantedReadOnly.current = false
-      setNativeBoard((board) => board && { ...board, canConverse: mayConverse(board) })
+      if (first && slate.current?.options?.ai) setAIContext({ ...slate.current.options.ai })
+      const stored = now?.slateBase
+      const nativeConversationRevision = stored?.nativeConversationRevision ?? 0
+      // (boards added meanwhile are drawn as when they arrive on an open page)
+      if (stored?.creative) takeBoard({ origin: stored.options?.workshopOrigin ?? null, nativeConversationRevision, boardIds: slateBoards(stored).map((board) => board.id) })
+      setNativeBoard((board) => board && { ...board, ...(stored && !stored.creative && { nativeConversationRevision }), ...(first && stored && { options: stored.options }), canConverse: mayConverse(board) })
     },
   })), [id])
   // After a disconnect, "All changes saved" also waits (a few seconds at most) for the slate's live
@@ -2112,7 +2126,8 @@ export default function Canvas() {
     return () => { active = false; clearTimeout(timer) }
   }, [lostWorkshop, id])
   // Until a visitor has joined, a workshop slate is read-only for them: its cards and the notes beside it.
-  if (workshopSlate) accessLevel.current.isReadOnly = Boolean(grantedReadOnly.current || !workshop.editable)
+  // (a board says at once that a commenter was made an editor: the slate stays as it is until it was read again, onBack)
+  if (workshopSlate) accessLevel.current.isReadOnly = Boolean(grantedReadOnly.current || !workshop.editable || accessLevel.current.isCommentOnly)
   // A board still being drawn (its lanes and cards not on the canvas yet): read-only only for that moment, so it says
   // what is happening instead of "view mode" (phoneView.mjs phoneBannerSlate). A first build on a phone showed the typed
   // sentence and "Slates open in view mode here." for about 10 s before the board (TEST walk 2026-12-13, t+30s).

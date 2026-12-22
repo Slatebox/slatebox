@@ -18,12 +18,13 @@ import {
 } from '../common/offline-slates.mjs'
 import { leftHere } from '../common/left-here.mjs'
 import { SLATE_CLOSED, stillOpen, takenDown } from '../common/slate-closed.mjs'
-import { newSaveName, saveBaseOf } from '../common/slate-save-patch.mjs'
+import { newSaveName, saveBaseOf, savePatch } from '../common/slate-save-patch.mjs'
 import { copyOfWords, followEdits, notesWritten, ownOnly, screened } from '../common/own-words.mjs'
 import { settlePaintedName } from '../common/own-slate-names.mjs'
 import { withValues } from '../common/room-check.mjs'
 import { bubblesGone, dropStrayBubbles } from './drawBubble.mjs'
 import { checkRoom, roomJoined } from './roomCheck.mjs'
+import { slateAgain } from '../common/role-change.mjs'
 import { savesWaiting } from './connectionWatch'
 import { replaceInOwnStep } from './replaceSlate.mjs'
 import { deviceSlates, deviceUserId, forgetOwnName, getOpenPage, hasIndexedDB, setOpenPage, signingOut } from './offlineDevice'
@@ -443,6 +444,9 @@ const waitFor = async (test, ms, every = 100) => {
 // A question the server has not answered by then counts as not answered (undefined).
 const ANSWER_MS = 5000
 const ASK_AGAIN_MS = 15000
+// A page waiting to edit asks less and less often, and draws the slate at most twice.
+const ASK_AGAIN_MOST_MS = 60000
+const DRAW_TRIES = 2
 const inTime = (question) => Promise.race([question.catch(() => undefined), new Promise((resolve) => { setTimeout(resolve, ANSWER_MS) })])
 
 /**
@@ -452,14 +456,18 @@ const inTime = (question) => Promise.race([question.catch(() => undefined), new 
  *   getSlate() the page's slate; save() the page's own save; look() reads the slate from the server
  *   mayWrite() whether this page may change it; tell(what, entries, { kept, access }) says it to the person: 'waiting',
  *   'saved', 'ended' (access: what is left to them, 'comment', 'read' or null; kept: false when this browser keeps nothing),
- *   'back', 'noroom', 'unmade' (a new slate the server did not make: reason, again())
+ *   'unread' (they may edit it, and it could not be read again yet; broken: nor drawn, and the page has stopped trying),
+ *   'back' (first: they could not edit it on this page before), 'noroom', 'unmade' (a new slate the server did not make: reason, again())
  *   onLost(answer) they may not edit this slate any more: the page stops editing. Called at once with no answer, then with
  *   what the server opens for them now (null: nothing)
- *   onBack(answer) they may edit it again
+ *   onBack(answer, { first }) they may edit it, again or (first) from now on: called once the slate has been read again and drawn
+ *   mayReturn() this page was opened to look at or comment on: when they are made an editor, it becomes one
+ *   redraw(slate, { back }) draws this slate in place of what the page holds: the view stays, and undo starts from it
+ *   (back: it is what the page showed before a drawing that failed)
  *   onGone(answer) someone who only viewed or commented has no access any more, by the server's answer to look()
  * Returns a function that stops.
  */
-export function saveUnsaved(key, { getSlate: pageSlate, save, look, mayWrite, tell, onLost = () => {}, onBack = () => {}, onGone = () => {} }) {
+export function saveUnsaved(key, { getSlate: pageSlate, save, look, mayWrite, tell, onLost = () => {}, onBack = () => {}, onGone = () => {}, mayReturn = () => false, redraw = null }) {
   const place = placeOf(key)
   const getSlate = openOne(pageSlate)
   let timer = null
@@ -470,11 +478,36 @@ export function saveUnsaved(key, { getSlate: pageSlate, save, look, mayWrite, te
   let busy = false
   let asking = false
   let ended = false
+  // whether they were told that it ended
+  let toldEnded = false
   let mine = []
+  // the way back to editing (accessBack): one at a time, however often the role changes meanwhile
+  let returning = false
+  let askedAgain = false
+  let askTimer = null
+  let asks = 0
+  let draws = 0
+  let toldUnread = false
+  let toldBroken = false
+  // what is this person's own of what the page held before a drawing that failed (not the rest: it gets old meanwhile)
+  let heldBefore = null
+  // the page as it was put back after such a drawing: what differs from it since was heard from the room
+  let putBack = null
+  // what the page showed, while it could not be put back
+  let notShown = null
   // what the server last said they may do here, unasked (seatSays): 'write', 'read', 'none', or null
   let seat = null
   // what they were writing on a board's card: a card's words go through the board, so these are only offered to keep
   let cards = []
+  // whether this browser held what they wrote when they were told that it ended
+  let keptThen = false
+  // what they wrote (`entries`, off what the page held: `now`), told as one: a card's words with the rest
+  const withCards = (now, entries) => (now && cards.length ? [{ ...now, slate: { ...now.slate, nodes: [...now.slate.nodes, ...cards] } }] : entries)
+  // a card's words alone, as an entry of their own
+  const cardsAlone = (nodes) => {
+    const { name } = getSlate()?.options ?? {}
+    return { slate: { options: name ? { name } : {}, nodes }, saveBase: saveBaseOf({ options: {}, nodes: [] }), at: Date.now() }
+  }
   // the words of a note that was just closed are this person's own
   const theirOwn = ({ touched }) => { if (touched) editsOf(key).mine({ type: 'onNodeTextChanged', data: touched }) }
   // Keeps what they wrote on the slate (`own`), under the name the page's own save of it goes by, and the words of a card beside
@@ -500,6 +533,7 @@ export function saveUnsaved(key, { getSlate: pageSlate, save, look, mayWrite, te
     }
     return answer
   }
+  const ownNow = (slate, exported) => (slate.saveBase ? ownOnly({ slate: exported, saveBase: slate.saveBase, at: Date.now() }, editsOf(key).state) : null)
   // What is left to them. With no answer to the question, it is what the server said of itself (`seat`).
   const access = (answer) => {
     if (answer === undefined && seat === 'read') return 'read'
@@ -517,7 +551,8 @@ export function saveUnsaved(key, { getSlate: pageSlate, save, look, mayWrite, te
     if (role) seat = role
     if (stopped || ended) return closing
     ended = true
-    closing = closeWriting().finally(() => { closing = null })
+    toldEnded = false
+    closing = closeWriting(role).finally(() => { closing = null })
     return closing
   }
   // accessEnded at work: until it has kept what they wrote and told them, nothing else may lead the page away (noSeat)
@@ -525,39 +560,42 @@ export function saveUnsaved(key, { getSlate: pageSlate, save, look, mayWrite, te
   // the page was led away from the slate (onLost, onGone): it may stay a moment longer, and is not led away again
   let away = false
   const lost = (now) => { away = away || now === null || Boolean(now?.inTrash); onLost(now) }
-  async function closeWriting() {
+  async function closeWriting(role) {
     clearTimeout(timer)
     const slate = getSlate()
     const extra = closeNote(slate)
     theirOwn(extra)
+    cards = [...extra]
     onLost()
-    const answer = await looked(() => stopped)
-    if (stopped) return
+    const answer = await looked(() => stopped || !ended)
+    // (given back meanwhile)
+    if (stopped || !ended) return
     if (mayEdit(answer) || (answer === undefined && seat !== 'read' && seat !== 'none')) {
-      ended = false
-      onBack(answer)
+      // no word that their role changed, and no answer: the page goes on as it was
+      if (!role && answer === undefined) { ended = false; onBack(); return }
+      await accessBack() // eslint-disable-line no-use-before-define
       return
     }
     // a save already on its way may still be taken
     await waitFor(() => !savesWaiting(), 3000)
-    if (stopped) return
+    if (stopped || !ended) return
     const userId = whose(place)
     const open = slate && !takenDown(slate)
-    const now = open && slate.saveBase ? ownOnly({ slate: exportForSave(slate), saveBase: slate.saveBase, at: Date.now() }, editsOf(key).state) : null
+    const now = open ? ownNow(slate, exportForSave(slate)) : null
     mine = now && changesContent(now) ? [now] : []
-    cards = [...extra]
-    // (told as one, a card's words with the rest)
-    const wrote = now && extra.length ? [{ ...now, slate: { ...now.slate, nodes: [...now.slate.nodes, ...extra] } }] : mine
+    const wrote = withCards(now, mine)
     let kept = false
     if (userId && wrote.length && !ownerLeft(place)) {
-      kept = await keepOwn(userId, slate, now, extra)
+      kept = await keepOwn(userId, slate, now, cards)
     }
     if (userId) await quietly(deviceSlates.refuse(key, userId, 'no right to edit'))
     Object.assign(place, { owes: false })
     unkept(place, false)
-    if (stopped) return
+    if (stopped || !ended) return
     const left = answer?.inTrash ? 'trash' : access(answer)
-    tell('ended', wrote, { kept: kept && hasIndexedDB(), access: left })
+    keptThen = kept && hasIndexedDB()
+    toldEnded = true
+    tell('ended', wrote, { kept: keptThen, access: left })
     if (answer !== undefined || left === null) { lost(answer ?? null); return }
     // view only, by the server's own word: the page stays, and learns the rest (comments too, say) when it is answered
     onLost()
@@ -566,7 +604,7 @@ export function saveUnsaved(key, { getSlate: pageSlate, save, look, mayWrite, te
       const heard = await inTime(look()) // eslint-disable-line no-await-in-loop
       if (heard === undefined) continue
       if (stopped || !ended || mayEdit(heard)) return
-      if (!heard?.slateBase || heard.inTrash) tell('ended', wrote, { kept: kept && hasIndexedDB(), access: heard?.inTrash ? 'trash' : null })
+      if (!heard?.slateBase || heard.inTrash) tell('ended', wrote, { kept: keptThen, access: heard?.inTrash ? 'trash' : null })
       lost(heard)
       return
     }
@@ -592,21 +630,93 @@ export function saveUnsaved(key, { getSlate: pageSlate, save, look, mayWrite, te
       }
     } finally { asksGone = false }
   }
-  /** They may edit it again: the page edits from here, and what it still shows of theirs is saved and shared, once. */
+  // The slate as the server holds it for an editor, drawn with what this page has that the server has not (role-change.mjs).
+  async function readAgain(slate, answer, edited) {
+    // The room's own word is in what the page holds, once it is joined. Without it the page may be behind: then only
+    // what this person wrote goes on.
+    const joined = await roomJoined(liveOf(slate))
+    const again = Boolean(heldBefore)
+    const page = notShown ?? exportForSave(slate)
+    // (notes that cannot be named one by one: whose they are cannot be told, so nothing is held, and the page counts as it is now)
+    if (!again) heldBefore = savePatch(slate.saveBase, page) ? ownNow(slate, page).slate : null
+    const next = slateAgain({ server: answer.slateBase, page: (joined && !again) || !heldBefore ? page : heldBefore, saveBase: slate.saveBase, edited, since: joined && again && putBack && !notShown ? { slate: page, saveBase: putBack } : null })
+    try { await redraw(next.slate) } catch (error) {
+      notShown = page
+      await redraw(page, { back: true })
+      notShown = null
+      putBack ??= saveBaseOf(exportForSave(slate))
+      throw error
+    }
+    heldBefore = null
+    notShown = null
+    putBack = null
+    Object.assign(slate, { saveBase: next.base(saveBaseOf(exportForSave(slate))), nativeConversationRevision: answer.slateBase.nativeConversationRevision ?? 0 })
+  }
+  // They may edit it, and the page does not have it yet; broken: it has stopped trying, said again each time they are made an editor.
+  const unread = (broken) => {
+    if (stopped || (!broken && (toldUnread || toldEnded))) return
+    toldUnread = true
+    if (broken) { clearTimeout(askTimer); toldBroken = true }
+    const wrote = !mine.length && cards.length ? [cardsAlone(cards)] : withCards(mine[0], mine)
+    tell('unread', broken ? wrote : [], { broken, kept: toldEnded && keptThen && Boolean(deviceUserId()) })
+  }
+  /**
+   * They may edit it, again or for the first time on this page. The slate is read again and drawn before the page edits,
+   * undoes or saves anything: until then it stays as it was, and with no answer it goes on asking. What it still shows of
+   * theirs is saved and shared, once.
+   */
   async function accessBack() {
+    const same = seat === 'write'
     seat = 'write'
-    if (stopped || !ended) return
-    const answer = await looked(() => stopped || !ended)
-    if (stopped || !ended) return
-    if (answer === undefined && seat === 'write') { setTimeout(() => { if (seat === 'write') accessBack() }, ASK_AGAIN_MS); return }
-    if (!mayEdit(answer)) return
+    // (it could not be drawn, and they were told to reload the page: again when they are made an editor again, not when the same is said twice)
+    if (draws >= DRAW_TRIES) { if (!same || !toldBroken) unread(true); return }
+    if (returning) { askedAgain = true; return }
+    returning = true
+    clearTimeout(askTimer)
+    try {
+      do { askedAgain = false; await comeBack() } while (askedAgain && !stopped && seat === 'write' && !mayWrite()) // eslint-disable-line no-await-in-loop, no-use-before-define
+    } finally { returning = false }
+  }
+  async function comeBack() {
+    const first = !ended && Boolean(mayReturn())
+    if (stopped || !(ended || first)) return
+    // (somebody else signed in here since: the page opens again as them, and nothing on it is saved as theirs)
+    const over = () => stopped || seat !== 'write' || notTheirs(place)
+    const again = () => {
+      clearTimeout(askTimer)
+      askTimer = setTimeout(() => { if (!over()) accessBack() }, Math.min(ASK_AGAIN_MOST_MS, ASK_AGAIN_MS * 2 ** asks))
+      asks += 1
+    }
     const slate = getSlate()
-    onBack(answer)
-    // (the room gives its new token a moment; without one there is only the save)
-    await waitFor(() => stopped || !liveOf(slate)?.isReadOnlyRole?.(), 10000)
-    await waitFor(() => stopped || !liveOf(slate)?.isCollabConnected || liveOf(slate).isCollabConnected(), 5000)
-    if (stopped) return
+    if (!slate) { again(); return }
+    // (someone signing in: who they are is settled first)
+    await waitFor(() => over() || !Meteor.loggingIn(), 10000)
+    // (the room gives its new token a moment, and what was written meanwhile; without one there is only the save)
+    await waitFor(() => over() || !liveOf(slate)?.isReadOnlyRole?.(), 10000)
+    await waitFor(() => over() || !liveOf(slate)?.isCollabConnected || liveOf(slate).isCollabConnected(), 5000)
+    // (a save of theirs on its way: its answer would say the server holds the page as it was then, over what is read here)
+    const answer = over() || !await waitFor(() => over() || !savesWaiting(), 10000) ? undefined : await looked(over)
+    if (over()) return
+    if (answer === undefined) { unread(false); again(); return }
+    if (!mayEdit(answer)) return
+    if (!ended && !mayReturn()) return
+    // (their unsaved words, before anything is drawn: offered to them if it cannot be)
+    if (!first && !mine.length && !heldBefore) { const now = ownNow(slate, exportForSave(slate)); if (now && changesContent(now)) mine = [now] }
+    try { if (redraw) await readAgain(slate, answer, !first) } catch (error) {
+      console.warn('The slate could not be drawn again:', error?.message ?? error) // eslint-disable-line no-console
+      draws += 1
+      if (over()) return
+      if (draws < DRAW_TRIES) again(); else unread(true)
+      return
+    }
+    draws = 0
+    asks = 0
+    if (over()) return
+    if (place.access) place.access = 'edit'
+    onBack(answer, { first })
     ended = false
+    const sayBack = toldEnded || toldUnread || first
+    toldUnread = false
     const waiting = mine
     mine = []
     if (waiting.length) {
@@ -623,8 +733,8 @@ export function saveUnsaved(key, { getSlate: pageSlate, save, look, mayWrite, te
     if (userId && (waiting.length || written.length)) {
       for (const entry of (await quietly(deviceSlates.waits(key, userId))) ?? []) if (entry.refused && ofThisPage(entry)) await quietly(deviceSlates.taken(entry)) // eslint-disable-line no-await-in-loop
     }
-    const base = { options: {}, nodes: [] }
-    tell('back', written.length ? [{ slate: { ...base, options: slate.options?.name ? { name: slate.options.name } : {}, nodes: written }, saveBase: saveBaseOf(base), at: Date.now() }] : [], { saved: waiting.length > 0 && !written.length })
+    if (!sayBack && !written.length) return
+    tell('back', written.length ? [cardsAlone(written)] : [], { saved: waiting.length > 0 && !written.length, ...(first && { first }) })
   }
   /** A new slate the server did not make: said with its reason, a way to try again, and what is on it to download. */
   function unmade(error) {
@@ -784,6 +894,7 @@ export function saveUnsaved(key, { getSlate: pageSlate, save, look, mayWrite, te
     session.stop()
     stopped = true
     clearTimeout(timer)
+    clearTimeout(askTimer)
     Object.assign(place, { mayWrite: null, tell: null, failed: null, refused: null, accessEnded: null, accessBack: null, seatIs: null, closing: null, connected: null, drew: null })
   }
 }
@@ -851,6 +962,10 @@ const ENDED = Object.freeze({
   gone: 'You no longer have access to this slate.',
   trash: 'This slate is in the trash.',
 })
+const UNREAD = Object.freeze({
+  waiting: { text: 'You were given edit access to this slate.', line2: 'It is view only until the server answers. Slatebox keeps trying.' },
+  broken: { text: 'This slate could not be opened for editing.', line2: 'It stays view only here until you reload the page.' },
+})
 const LATE = Object.freeze({
   gone: 'Your offline changes to this slate could not be saved: it was deleted, or is no longer shared with you.',
   kept: 'Your latest changes to this slate could not be saved: you can no longer edit it.',
@@ -868,14 +983,14 @@ const PART_LEFT = Object.freeze({
  * a download, and it stays until it is answered. `access`: what the person may still do, for 'ended'. `why`: 'gone' when a
  * slate cannot be opened. `show`: shows another of these; `open(shareId)`: goes to a slate.
  */
-export function unsavedNotice(what, { key, entries = [], why = null, kept = true, access = null, saved = false, reason = '', again = () => {}, show = () => {}, open = () => {} } = {}) {
+export function unsavedNotice(what, { key, entries = [], why = null, kept = true, access = null, saved = false, first = false, broken = false, reason = '', again = () => {}, show = () => {}, open = () => {} } = {}) {
   if (what === 'back' && entries.length) {
     return {
       visible: true, severity: 'warning', stay: true, text: 'You can edit this slate again.', line2: 'What you were writing on a card was not added to it.',
       action: { label: 'Download it', run: () => downloadChanges(key, entries) }, // eslint-disable-line no-use-before-define
     }
   }
-  if (what === 'back') return { visible: true, severity: 'success', autoHide: 12000, text: 'You can edit this slate again.', ...(saved && { line2: 'Your latest changes are saved to it.' }) }
+  if (what === 'back') return { visible: true, severity: 'success', autoHide: 12000, text: first ? 'You can now edit this slate.' : 'You can edit this slate again.', ...(saved && { line2: 'Your latest changes are saved to it.' }) }
   if (what === 'unmade') {
     return {
       visible: true, severity: 'error', stay: true, text: 'This slate is not saved.', line2: /[.!?]$/.test(reason) ? reason : `${reason}.`,
@@ -883,9 +998,12 @@ export function unsavedNotice(what, { key, entries = [], why = null, kept = true
     }
   }
   if (what === 'waiting' && !kept) return { visible: true, autoHide: 60000, severity: 'warning', text: NOTICE.waiting.text, line2: 'Leave this page open: Slatebox keeps trying.' }
-  if (what !== 'refused' && what !== 'ended') return { visible: true, autoHide: 12000, ...NOTICE[what] }
-  const text = what === 'ended' ? ENDED[access ?? 'gone'] : LATE[why] ?? LATE.kept
+  if (what === 'unread' && !broken) return { visible: true, severity: 'info', autoHide: 60000, ...UNREAD.waiting }
+  if (what !== 'refused' && what !== 'ended' && what !== 'unread') return { visible: true, autoHide: 12000, ...NOTICE[what] }
+  const text = what === 'ended' ? ENDED[access ?? 'gone'] : what === 'unread' ? UNREAD.broken.text : LATE[why] ?? LATE.kept // eslint-disable-line no-nested-ternary
   const words = entries.some(entry => notesWritten(entry).length)
+  const reload = { label: 'Reload the page', run: () => window.location.reload() }
+  if (what === 'unread' && !words) return { visible: true, severity: 'warning', stay: true, ...UNREAD.broken, action: reload }
   if (!words && (what === 'ended' || !entries.length)) return { visible: true, severity: 'warning', stay: true, text }
   const canCopy = words && Boolean(Meteor.userId())
   const settled = () => { offered = false; askBeforeLeaving() }
@@ -903,6 +1021,15 @@ export function unsavedNotice(what, { key, entries = [], why = null, kept = true
     }
   } }
   const download = { label: 'Download', run: () => { downloadChanges(key, entries); settled() } } // eslint-disable-line no-use-before-define
+  if (what === 'unread') {
+    // (any button closes the notice, which settles it: a reload with words held nowhere else is still asked about first)
+    const leave = { ...reload, run: () => { offered = !kept; askBeforeLeaving(); reload.run() } }
+    return {
+      visible: true, severity: 'warning', stay: true, text, onClose: settled, also: leave,
+      line2: `${UNREAD.broken.line2} Download what you wrote last first.${kept ? ' It is also kept in this browser until you sign out.' : ''}`,
+      action: { ...download, run: () => { download.run(); show({ visible: true, severity: 'warning', stay: true, ...UNREAD.broken, action: reload }) } },
+    }
+  }
   const notice = {
     visible: true, severity: 'warning', stay: true, text,
     line2: `${what === 'ended' ? 'What you wrote last may not be saved there. ' : ''}${why === 'part' ? PART_LEFT[canCopy ? 'copy' : 'download'] : canCopy ? 'Save your words to a slate of your own, or download them.' : 'Download your words to keep them.'}${kept ? ' They are also kept in this browser until you sign out.' : ''}`,

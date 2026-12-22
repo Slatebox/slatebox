@@ -61,7 +61,9 @@ change to a role, a project, a team, a class, a link, an invitation, an account 
   it. Where this browser keeps slates, the words also stay in it until you sign out.
 - **What others see**: changes that had reached the live room before your access changed stay there, as the others' screens
   already show them. Changes after it reach nobody.
-- **Access given back**: editing returns with no reload, and the words that waited are saved once.
+- **Access given, or given back**: a viewer or commenter made an editor can edit with no reload. The page reads the slate
+  again first and stays view only until it has, so it asks again if the server does not answer. Your place on the canvas
+  stays, words that waited are saved once, and Undo starts again from there.
 - **Signed out everywhere**: what you were writing waits in this browser and is saved when you sign in and open the slate.
 - **A slow server is not a lost right**: made view only while the server does not answer the page, you are told that you can
   view, and stay on the slate. The page goes on asking.

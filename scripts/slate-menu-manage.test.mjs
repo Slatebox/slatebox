@@ -31,7 +31,7 @@ test('the slate menu follows a workshop board turning editable after the board i
 })
 
 test('viewOnly is derived after the workshop sets its read-only access, on every render', () => {
-  const override = canvas.indexOf('if (workshopSlate) accessLevel.current.isReadOnly = Boolean(grantedReadOnly.current || !workshop.editable)')
+  const override = canvas.indexOf('if (workshopSlate) accessLevel.current.isReadOnly = Boolean(grantedReadOnly.current || !workshop.editable || accessLevel.current.isCommentOnly)')
   const viewOnly = canvas.indexOf('const viewOnly = phoneView || Boolean(accessLevel.current.isReadOnly)')
   const effect = canvas.indexOf('setCanManageSlate(Boolean(Meteor.userId() && !viewOnly')
   assert.ok(override > 0 && viewOnly > override && effect > viewOnly)
