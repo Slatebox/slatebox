@@ -13,6 +13,12 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-22
+
+### Added
+
+- **slatebox:** let operators privately share and remove a public hostname ([338999fa](https://github.com/Slatebox/slatebox/commit/338999fa2c0eabd2e3b3b46f0778007e971fcf29))
+
 ## [0.8.13] - 2026-12-22
 
 ### Highlights
@@ -799,7 +805,8 @@ First release of `npx slatebox`. Installs the self-host image 0.1.0, pinned by d
 
 _Not tagged:_ `0.0.0-stage` (2026-11-24) only reserved the package name on npm.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox%400.8.13...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox%400.9.0...HEAD
+[0.9.0]: https://github.com/Slatebox/slatebox/compare/slatebox%400.8.13...slatebox%400.9.0
 [0.8.13]: https://github.com/Slatebox/slatebox/compare/slatebox%400.8.12...slatebox%400.8.13
 [0.8.12]: https://github.com/Slatebox/slatebox/compare/slatebox%400.8.11...slatebox%400.8.12
 [0.8.11]: https://github.com/Slatebox/slatebox/compare/slatebox%400.8.10...slatebox%400.8.11
