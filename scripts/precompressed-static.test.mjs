@@ -118,7 +118,7 @@ test('the build runs the step and the server installs the handler, after the lau
   for (const dockerfile of ['web/Dockerfile', 'self-host/Dockerfile']) {
     const text = read(dockerfile)
     const build = text.indexOf('build-meteor-bundle.sh')
-    const step = text.indexOf('RUN node $APP_SOURCE_FOLDER/scripts/precompress-static.mjs $APP_BUNDLE_FOLDER/bundle/programs')
+    const step = text.search(/^(RUN|.* &&) node \$APP_SOURCE_FOLDER\/scripts\/precompress-static\.mjs \$APP_BUNDLE_FOLDER\/bundle\/programs/m)
     assert.ok(build > 0 && step > build, dockerfile)
   }
   const main = read('web/app/server/main.js')

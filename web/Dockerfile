@@ -8,16 +8,21 @@ COPY ./app $APP_SOURCE_FOLDER/
 # The lock decides every version: npm ci, with no fallback. (meteor-base's build-app-npm-dependencies.sh runs
 # `meteor npm ci || meteor npm install`, so a lock npm ci refused was quietly re-resolved to whatever was newest.)
 # npm ci fails when package.json and the lock disagree; scripts/candidate-lock.mjs keeps the staged lock as committed.
-RUN cd "$APP_SOURCE_FOLDER" && meteor npm ci --no-audit --no-fund
-
+#
 # meteor build outgrew meteor-tool's default 4 GB V8 heap (OOM at 4,096 MB with public courses, 2026-12-04);
 # the build container has ~16 GB, so give the tool 8 GB.
-ENV TOOL_NODE_FLAGS="--max-old-space-size=8192"
-RUN bash $SCRIPTS_FOLDER/build-meteor-bundle.sh
-
+#
 # Brotli quality 11 beside every hashed JS and CSS file; server/precompressed-static.js serves them (Meteor
 # compresses on the fly at quality 4: the main bundle is about 22% larger on the wire). About 20 s.
-RUN node $APP_SOURCE_FOLDER/scripts/precompress-static.mjs $APP_BUNDLE_FOLDER/bundle/programs
+#
+# One step, not four: Docker stores the whole result of every step, and only the bundle leaves this stage. Stored on
+# its own, the install (about 1.2 GB) and the empty setting after it took a minute of each release (2026-12-22). What the
+# build needed and nothing copies (node_modules, Meteor's local folder, npm's download cache) goes before the step ends.
+RUN cd "$APP_SOURCE_FOLDER" && \
+    echo "== npm ci" && meteor npm ci --no-audit --no-fund && \
+    echo "== meteor build" && TOOL_NODE_FLAGS="--max-old-space-size=8192" bash $SCRIPTS_FOLDER/build-meteor-bundle.sh && \
+    echo "== brotli" && node $APP_SOURCE_FOLDER/scripts/precompress-static.mjs $APP_BUNDLE_FOLDER/bundle/programs && \
+    rm -rf "$APP_SOURCE_FOLDER/node_modules" "$APP_SOURCE_FOLDER/.meteor/local" "$HOME/.npm/_cacache"
 
 # Meteor 3.6.1 bundles against Node 26.13.1. Keep both runtime stages identical.
 FROM node:26.13.1-alpine AS server-dependencies
@@ -134,16 +139,16 @@ RUN mkdir -p /usr/share/fonts/googlefonts && \
     /install-fonts.sh && \
     fc-cache -f -v
 
-# Copy in entrypoint with the built and installed dependencies from the previous image
-COPY --from=server-dependencies $SCRIPTS_FOLDER $SCRIPTS_FOLDER/
-
-# Copy in app bundle with the built and installed dependencies from the previous image
-COPY --from=server-dependencies $APP_BUNDLE_FOLDER/bundle $APP_BUNDLE_FOLDER/bundle/
-
-# Start app
+# How the app starts. Set before the app is copied in: after it, Docker walks 1.5 GB again for each of these lines.
 ENTRYPOINT ["/docker/entrypoint.sh"]
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=45s --retries=3 \
   CMD wget --quiet --tries=1 --spider "http://127.0.0.1:${PORT:-3000}/readyz" || exit 1
 
 CMD ["node", "main.js"]
+
+# Copy in entrypoint with the built and installed dependencies from the previous image
+COPY --from=server-dependencies $SCRIPTS_FOLDER $SCRIPTS_FOLDER/
+
+# Copy in app bundle with the built and installed dependencies from the previous image
+COPY --from=server-dependencies $APP_BUNDLE_FOLDER/bundle $APP_BUNDLE_FOLDER/bundle/

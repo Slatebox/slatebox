@@ -61,8 +61,10 @@ test('verify: the engine must be the stamped tarball, not the link or another ve
 test('the images install the app with npm ci and no fallback to npm install', async () => {
   for (const file of ['../web/Dockerfile', '../self-host/Dockerfile']) {
     const text = await readFile(new URL(file, import.meta.url), 'utf8')
-    const steps = text.split('\n').filter((line) => line.startsWith('RUN '))
-    assert.ok(steps.some((line) => /meteor npm ci\b/.test(line) && !/\|\|/.test(line)), `${file}: meteor npm ci`)
+    // whole steps, continuation lines included: a fallback anywhere in the step that installs counts
+    const steps = text.replace(/\\\n/g, ' ').split('\n').filter((line) => line.startsWith('RUN '))
+    assert.ok(steps.some((line) => /meteor npm ci\b/.test(line)), `${file}: meteor npm ci`)
+    assert.ok(!steps.some((line) => /meteor npm ci\b/.test(line) && /\|\||;|\bset \+e\b/.test(line)), `${file}: a failed npm ci must stop the step`)
     assert.ok(!steps.some((line) => line.includes('build-app-npm-dependencies.sh')), `${file}: not meteor-base's ci || install script`)
   }
 })
