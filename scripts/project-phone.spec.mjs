@@ -325,11 +325,15 @@ test('390px: Back closes the open folders first, and no closed panel leaves a st
   await expect(panel(page)).toHaveCount(0)
 })
 
-test('390px: Escape while naming a new folder ends the naming, not the panel', async ({ browser }) => {
+for (const where of ['the name', 'Save', 'Cancel']) test(`390px: Escape on ${where} while naming a new folder ends the naming, not the panel`, async ({ browser }) => {
   const page = await open(browser, 390, small())
   await button(page).click()
   await panel(page).getByRole('button', { name: 'New folder' }).click()
   await page.keyboard.type('Field trip')
+  if (where !== 'the name') {
+    await panel(page).getByRole('button', { name: where, exact: true }).focus()
+    await expect(panel(page).getByRole('button', { name: where, exact: true })).toBeFocused()
+  }
   await page.keyboard.press('Escape')
   await expect(panel(page).getByRole('textbox')).toHaveCount(0)
   await settled(page)

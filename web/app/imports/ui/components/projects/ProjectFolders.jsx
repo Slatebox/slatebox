@@ -42,11 +42,11 @@ export function NameField({ initial = '', label, onSave, onCancel, stacked = fal
     try { await onSave(check.value) } catch (e) { setError(projectErrorWords(e)); setBusy(false) }
   }
   return (
-    <Box component="form" onSubmit={save} sx={stacked ? { display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' } : { display: 'inline-flex', gap: 1, alignItems: 'center' }}>
+    // Escape anywhere in the row (its name, Save or Cancel) ends only the naming, not the panel or dialog it is in
+    <Box component="form" onSubmit={save} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); if (!busy) onCancel() } }}
+      sx={stacked ? { display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' } : { display: 'inline-flex', gap: 1, alignItems: 'center' }}>
       <TextField size="small" label={label} value={name} autoFocus onChange={(e) => setName(e.target.value)} disabled={busy}
-        error={Boolean(error)} helperText={error || undefined} slotProps={{ htmlInput: { maxLength: NAME_MAX } }}
-        // only the naming ends, not the panel or dialog it is in
-        onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onCancel() } }} />
+        error={Boolean(error)} helperText={error || undefined} slotProps={{ htmlInput: { maxLength: NAME_MAX } }} />
       <Button type="submit" size="small" variant="contained" disableElevation disabled={busy || !check.ok}>Save</Button>
       <Button size="small" onClick={onCancel} disabled={busy}>Cancel</Button>
     </Box>
