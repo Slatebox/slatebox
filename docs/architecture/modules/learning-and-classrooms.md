@@ -13,11 +13,11 @@ LMS features including educational classrooms, course curriculums, assignment tr
 ```mermaid
 flowchart LR
   subgraph ga_myujnllcnftc["Learning and classrooms"]
-    ga_2jzb4ce3brw3["Course and assignment management<br>Handles course enrollments, assignments…"]
-    ga_5jsjkwvhdxqx["Classroom<br>Manages classroom connections and Google…"]
-    ga_b7ftzzxlom3m["Course and badge models<br>Defines course structures and badge…"]
-    ga_kpddbv6aqv4z["Attestations<br>Verifies badges and educational credentials"]
-    ga_of7bgdsbnlon[/"Roster<br>Integrates school rosters with external…"/]
+    ga_2jzb4ce3brw3["Courses assignments certificates<br>Enrollments attempts and assignment tracking"]
+    ga_5jsjkwvhdxqx["Classroom<br>Classroom posts imports and links"]
+    ga_b7ftzzxlom3m["Shared learning utilities<br>Course building and badge standards"]
+    ga_kpddbv6aqv4z["Attestations<br>Verifiable badge and credential attestations"]
+    ga_of7bgdsbnlon[/"Roster<br>Class rosters and student accounts"/]
   end
   ga_2jzb4ce3brw3 -->|"uses"| ga_b7ftzzxlom3m
   ga_5jsjkwvhdxqx -->|"reads and writes"| ga_2jzb4ce3brw3
