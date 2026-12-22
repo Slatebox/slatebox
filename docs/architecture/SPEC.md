@@ -2,7 +2,7 @@
 
 The central system built and managed by the Slatebox software.
 
-This file is kept by the Living architecture recipe from Slatebox/slatebox as of f385301. Edits people make on the architecture slates are kept on the next update.
+This file is kept by the Living architecture recipe from Slatebox/slatebox as of 0a7f0e8. Edits people make on the architecture slates are kept on the next update.
 
 ## System context
 
@@ -114,8 +114,8 @@ Main links between components:
 - Agents and usage → Shared core API
 - Authentication and identity → Collaboration and projects
 - Authentication and identity → Core server and methods
+- Authentication and identity → Learning and classrooms
 - Authentication and identity → Operations and metrics
-- Authentication and identity → Shared client API
 
 ## Not drawn
 

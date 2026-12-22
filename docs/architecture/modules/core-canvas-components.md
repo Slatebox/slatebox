@@ -24,7 +24,7 @@ flowchart LR
   ga_kd7gynruxfuh -->|"reads and writes"| ga_gaxejd7ornmw
 ```
 
-As of Slatebox/slatebox @ f385301.
+As of Slatebox/slatebox @ 0a7f0e8.
 
 Core canvas components: Powers the interactive whiteboard canvas, diagramming tools, node interactions, and presenter voice controls. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 
