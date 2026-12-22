@@ -110,6 +110,15 @@ before anything is built:
    starts clean. The cleanup names the dropped commit and any image tags already pushed for it
    (they point at a commit on no branch; nothing deploys them).
 
+**The image TEST proved goes to PROD.** `ship --test --prepare app:patch` cuts the release commit
+before TEST, so TEST builds, tests and runs the release itself. Nothing of the release is public yet:
+`main` is pushed at the commit below it, and the release commit and its tag wait in the ship's own
+checkout. When that TEST ship ends green, `ship --prod --release app:patch` sends the very same image
+to PROD and pushes the release commit and the tag together, without a second build. If anything
+differs from what TEST proved (a new commit, the engine, a tool, a ship script, the image TEST runs),
+the ship says what, and builds and tests everything itself as described above. After a fix on `main`,
+run `--test --prepare` again: no version number is skipped.
+
 Release commits and tags made by a ship that was killed (so its cleanup never ran) are caught at
 the start of the next ship: it refuses while `community/main..main` holds a `chore(release)`
 commit or a local release tag is not on GitHub, and prints the command that removes them.
