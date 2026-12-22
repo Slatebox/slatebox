@@ -20,11 +20,15 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Security
+## [2.70.1] - 2026-12-22
+
+### Highlights
+
+#### Security
 
 - Security fixes: update as soon as you can.
 
-### Fixed
+#### Fixed
 
 - **A roster that arrives incomplete removes nobody.**
 - **Self-hosted: a ClassLink district disconnected before this version is kept until someone confirms** on the Classes page.
@@ -32,6 +36,17 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A team's work stays with the team when someone leaves.** Their team slates in the trash go to the team's owner, except
   in a school's classes, where people keep what they deleted. A presentation they published stays up until someone who can
   edit the slate takes it down (Present, then the version menu).
+
+### Fixed
+
+- **slatebox:** install the signed 2.70.0 image ([79c42a2d](https://github.com/Slatebox/slatebox/commit/79c42a2d64a5095faff01f174746e1625f5e7ca2))
+
+### Security
+
+- **security:** Security fixes: update as soon as you can. ([2a006073](https://github.com/Slatebox/slatebox/commit/2a0060739f8ed266337b17dd750751bac20c1542))
+- **security:** Security fixes: update as soon as you can (2/2). ([3c4857d1](https://github.com/Slatebox/slatebox/commit/3c4857d18807b1d521f6605dffad9adf1fed6f8c))
+- **security:** Security fixes: update as soon as you can (3/3). ([6b697a60](https://github.com/Slatebox/slatebox/commit/6b697a60b0d90ad65d53d7852d338c1e08d88330))
+- **security:** Security fixes: update as soon as you can (4/4). ([bbcfc427](https://github.com/Slatebox/slatebox/commit/bbcfc4276e64059b8a96d9701eda533d5e8d85dd))
 
 ## [2.70.0] - 2026-12-21
 
@@ -5139,7 +5154,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.70.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.70.1...HEAD
+[2.70.1]: https://github.com/Slatebox/slatebox/compare/v2.70.0...v2.70.1
 [2.70.0]: https://github.com/Slatebox/slatebox/compare/v2.69.0...v2.70.0
 [2.69.0]: https://github.com/Slatebox/slatebox/compare/v2.68.1...v2.69.0
 [2.68.1]: https://github.com/Slatebox/slatebox/compare/v2.68.0...v2.68.1
