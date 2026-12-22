@@ -97,6 +97,6 @@ test('only its teacher is told, and only a class that moved', async () => {
   assert.ok(seen, 'the co-teacher still has the class')
   assert.equal(seen.cardsBefore, undefined, 'a co-teacher is not asked to reprint')
   assert.ok((await before(w, sam)) > 0)
-  assert.equal(cardsBeforeNote(1), '1 sign-in card for this class was printed before it came to you. It still works. Print a new one to replace it: once the print is done the old card stops working, and anyone signed in with it is signed out. A student uses this one card for all their classes from your school\'s roster.')
+  assert.equal(cardsBeforeNote(1), '1 sign-in card for this class was printed before it came to you. It still works. Print a new one to replace it. The old card stops when you say the new one printed, and anyone signed in with it is signed out. A student uses this one card for all their classes from your school\'s roster.')
   assert.match(cardsBeforeNote(4), /^4 sign-in cards for this class were printed before it came to you\. They still work\./)
 })

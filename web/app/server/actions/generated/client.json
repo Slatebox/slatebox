@@ -3057,7 +3057,7 @@
       "name": "classes.cards",
       "id": "classes.cards",
       "title": "Sign-in cards",
-      "summary": "Printable sign-in cards for a class's students (one link each, for a QR code): a student opens theirs to sign in, no email needed. Each print makes new cards. A student's first card works at once. A card that was out before keeps working, beside the new one, until the person says this print came back (classes.cardsPrinted with its printId); then it and any older one stop. If it did not print, classes.cardsNotPrinted drops its new cards. With answerFirst, the same person cannot print for this class again until one of the two (409 print_open names the print). With studentId, only that student's card; with before, only the cards printed before the class came to its teacher now.",
+      "summary": "Printable sign-in cards for a class's students (one link each, for a QR code): a student opens theirs to sign in, no email needed. Each print makes new cards. A student's first card works at once. A card that was out before keeps working, beside the new one, until the person says this print came back (classes.cardsPrinted with its printId); then it and any older one stop. If it did not print, answer no (classes.cardsPrinted with answer no) and its new cards stop. With answerFirst, the same person cannot print for this class again until it is answered (409 print_open names the print). With studentId, only that student's card; with before, only the cards printed before the class came to its teacher now.",
       "kind": "write",
       "readOnly": false,
       "destructive": false,
@@ -3084,11 +3084,11 @@
       "index": "classes.cards({classId,studentId?,before?,answerFirst?}): Sign-in cards",
       "toolset": "classes",
       "types": [],
-      "dts": "declare namespace slatebox.classes {\n  /** Sign-in cards. Printable sign-in cards for a class's students (one link each, for a QR code): a student opens theirs to sign in, no email needed. Each print makes new cards. A student's first card works at once. A card that was out before keeps working, beside the new one, until the person says this print came back (classes.cardsPrinted with its printId); then it and any older one stop. If it did not print, classes.cardsNotPrinted drops its new cards. With answerFirst, the same person cannot print for this class again until one of the two (409 print_open names the print). With studentId, only that student's card; with before, only the cards printed before the class came to its teacher now. @scope classes:write */\n  function cards(input: {\n    classId: string;\n    /** (1–256 characters) */\n    studentId?: string;\n    /** Only the cards printed before the class came to its teacher now (classView cardsBefore). */\n    before?: boolean;\n    /** The caller answers each print (classes.cardsPrinted or classes.cardsNotPrinted): while its last print for this class is unanswered, it is refused 409 print_open, naming the print. */\n    answerFirst?: boolean;\n  }): Promise<({\n    className?: string;\n    /** This print, when it replaces cards that are out (asks): answer it with classes.cardsPrinted or classes.cardsNotPrinted. */\n    printId?: string;\n    /** Some cards replace one that is out: say whether the print came back. */\n    asks?: boolean;\n    cards: Array<{\n      studentId?: string;\n      name?: string;\n      link?: string;\n      /** This student had a card: it works until the print is said printed. */\n      replaces?: boolean;\n      [key: string]: unknown;\n    }>;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "dts": "declare namespace slatebox.classes {\n  /** Sign-in cards. Printable sign-in cards for a class's students (one link each, for a QR code): a student opens theirs to sign in, no email needed. Each print makes new cards. A student's first card works at once. A card that was out before keeps working, beside the new one, until the person says this print came back (classes.cardsPrinted with its printId); then it and any older one stop. If it did not print, answer no (classes.cardsPrinted with answer no) and its new cards stop. With answerFirst, the same person cannot print for this class again until it is answered (409 print_open names the print). With studentId, only that student's card; with before, only the cards printed before the class came to its teacher now. @scope classes:write */\n  function cards(input: {\n    classId: string;\n    /** (1–256 characters) */\n    studentId?: string;\n    /** Only the cards printed before the class came to its teacher now (classView cardsBefore). */\n    before?: boolean;\n    /** The caller answers each print (classes.cardsPrinted, yes or no): while its last print for this class is unanswered, it is refused 409 print_open, naming the print. */\n    answerFirst?: boolean;\n  }): Promise<({\n    className?: string;\n    /** This print, when it replaces cards that are out (asks): answer it with classes.cardsPrinted, yes or no. */\n    printId?: string;\n    /** Some cards replace one that is out: say whether the print came back. */\n    asks?: boolean;\n    cards: Array<{\n      studentId?: string;\n      name?: string;\n      link?: string;\n      /** This student had a card: it works until the print is said printed. */\n      replaces?: boolean;\n      [key: string]: unknown;\n    }>;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
       "tool": {
         "name": "print_sign_in_cards",
         "title": "Print sign-in cards",
-        "description": "Make printable sign-in cards for a class's students; old cards stop working once the print is confirmed (sign_in_cards_printed with its printId), or keep working if it is not (sign_in_cards_not_printed).\n\nPrintable sign-in cards for a class's students (one link each, for a QR code): a student opens theirs to sign in, no email needed. Each print makes new cards. A student's first card works at once. A card that was out before keeps working, beside the new one, until the person says this print came back (classes.cardsPrinted with its printId); then it and any older one stop. If it did not print, classes.cardsNotPrinted drops its new cards. With answerFirst, the same person cannot print for this class again until one of the two (409 print_open names the print). With studentId, only that student's card; with before, only the cards printed before the class came to its teacher now.",
+        "description": "Make printable sign-in cards for a class's students; old cards stop working once the print is confirmed (sign_in_cards_printed with its printId), or keep working if it is not (sign_in_cards_printed with answer no).\n\nPrintable sign-in cards for a class's students (one link each, for a QR code): a student opens theirs to sign in, no email needed. Each print makes new cards. A student's first card works at once. A card that was out before keeps working, beside the new one, until the person says this print came back (classes.cardsPrinted with its printId); then it and any older one stop. If it did not print, answer no (classes.cardsPrinted with answer no) and its new cards stop. With answerFirst, the same person cannot print for this class again until it is answered (409 print_open names the print). With studentId, only that student's card; with before, only the cards printed before the class came to its teacher now.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -3107,7 +3107,7 @@
             },
             "answerFirst": {
               "type": "boolean",
-              "description": "The caller answers each print (classes.cardsPrinted or classes.cardsNotPrinted): while its last print for this class is unanswered, it is refused 409 print_open, naming the print."
+              "description": "The caller answers each print (classes.cardsPrinted, yes or no): while its last print for this class is unanswered, it is refused 409 print_open, naming the print."
             },
             "confirm": {
               "type": "string",
@@ -3135,82 +3135,10 @@
       }
     },
     {
-      "name": "classes.cardsNotPrinted",
-      "id": "classes.cardsNotPrinted",
-      "title": "Sign-in cards not printed",
-      "summary": "Say that a print of sign-in cards did not come back (printId from classes.cards): its new cards stop working, and the cards out before keep working. Only whoever printed it says so.",
-      "kind": "write",
-      "readOnly": false,
-      "destructive": false,
-      "openWorld": false,
-      "confirm": false,
-      "scope": "classes:write",
-      "modes": [
-        "save"
-      ],
-      "idempotency": "optional",
-      "http": {
-        "method": "POST",
-        "path": "/api/v1/classes/{classId}/cards/not-printed",
-        "pathParams": [
-          "classId"
-        ],
-        "queryParams": [],
-        "bodyParams": [
-          "printId"
-        ]
-      },
-      "index": "classes.cardsNotPrinted({classId,printId}): Sign-in cards not printed",
-      "toolset": "classes",
-      "types": [],
-      "dts": "declare namespace slatebox.classes {\n  /** Sign-in cards not printed. Say that a print of sign-in cards did not come back (printId from classes.cards): its new cards stop working, and the cards out before keep working. Only whoever printed it says so. @scope classes:write */\n  function cardsNotPrinted(input: {\n    classId: string;\n    /** The print (classes.cards printId). (at most 64 characters) */\n    printId: string;\n  }): Promise<({\n    classId: string;\n    dropped?: number;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
-      "tool": {
-        "name": "sign_in_cards_not_printed",
-        "title": "Sign-in cards not printed",
-        "description": "Say a print of sign-in cards did not come back: its new cards stop, the old ones keep working.\n\nSay that a print of sign-in cards did not come back (printId from classes.cards): its new cards stop working, and the cards out before keep working. Only whoever printed it says so.",
-        "inputSchema": {
-          "type": "object",
-          "properties": {
-            "classId": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9_-]{1,64}$"
-            },
-            "printId": {
-              "type": "string",
-              "maxLength": 64,
-              "description": "The print (classes.cards printId)."
-            },
-            "confirm": {
-              "type": "string",
-              "pattern": "^cf_[A-Za-z0-9]{24}$",
-              "description": "The confirmation id from a confirmation_required result, once the person agreed."
-            },
-            "idempotencyKey": {
-              "type": "string",
-              "pattern": "^[!-~]{1,128}$",
-              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
-            }
-          },
-          "required": [
-            "classId",
-            "printId"
-          ],
-          "additionalProperties": false
-        },
-        "annotations": {
-          "title": "Sign-in cards not printed",
-          "readOnlyHint": false,
-          "destructiveHint": false,
-          "idempotentHint": false,
-          "openWorldHint": false
-        }
-      }
-    },
-    {
       "name": "classes.cardsPrinted",
       "id": "classes.cardsPrinted",
       "title": "Sign-in cards printed",
-      "summary": "Say that a print of sign-in cards came back (printId from classes.cards): its new card works for each student it was for, every older card of theirs stops, and sessions opened with them end. Newer new cards keep working. Students whose card from this print a newer print replaced keep the card that works, and are listed in gone: print theirs again. Without printId, each named student's newest new card that you printed.",
+      "summary": "Say whether a print of sign-in cards came back (printId from classes.cards). Yes (the default): its new card works for each student it was for, every older card of theirs stops, and sessions opened with them end; newer new cards keep working. Students who already have a newer card are listed in gone: it works in all their classes, so print again only for those who do not have it. No: its new cards stop and the cards out before keep working (only whoever printed it says so). Without printId, each named student's newest new card that you printed.",
       "kind": "write",
       "readOnly": false,
       "destructive": true,
@@ -3230,17 +3158,18 @@
         "queryParams": [],
         "bodyParams": [
           "printId",
+          "answer",
           "studentIds"
         ]
       },
-      "index": "classes.cardsPrinted({classId,printId?,studentIds?}): Sign-in cards printed",
+      "index": "classes.cardsPrinted({classId,printId?,answer?,studentIds?}): Sign-in cards printed",
       "toolset": "classes",
       "types": [],
-      "dts": "declare namespace slatebox.classes {\n  /** Sign-in cards printed. Say that a print of sign-in cards came back (printId from classes.cards): its new card works for each student it was for, every older card of theirs stops, and sessions opened with them end. Newer new cards keep working. Students whose card from this print a newer print replaced keep the card that works, and are listed in gone: print theirs again. Without printId, each named student's newest new card that you printed. @scope classes:write @destructive */\n  function cardsPrinted(input: {\n    classId: string;\n    /** The print (classes.cards printId). (at most 64 characters) */\n    printId?: string;\n    /** Only these students; without printId, required. (at most 1000 items) */\n    studentIds?: string[];\n  }): Promise<({\n    classId: string;\n    replaced?: number;\n    /** Students whose card from this print a newer print replaced: print theirs again. */\n    gone?: Array<{\n      studentId?: string;\n      name?: string;\n      [key: string]: unknown;\n    }>;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "dts": "declare namespace slatebox.classes {\n  /** Sign-in cards printed. Say whether a print of sign-in cards came back (printId from classes.cards). Yes (the default): its new card works for each student it was for, every older card of theirs stops, and sessions opened with them end; newer new cards keep working. Students who already have a newer card are listed in gone: it works in all their classes, so print again only for those who do not have it. No: its new cards stop and the cards out before keep working (only whoever printed it says so). Without printId, each named student's newest new card that you printed. @scope classes:write @destructive */\n  function cardsPrinted(input: {\n    classId: string;\n    /** The print (classes.cards printId). (at most 64 characters) */\n    printId?: string;\n    /** Did the print come back? Default yes; no needs printId. */\n    answer?: \"yes\" | \"no\";\n    /** Only these students; without printId, required. (at most 1000 items) */\n    studentIds?: string[];\n  }): Promise<({\n    classId: string;\n    replaced?: number;\n    /** With answer no: the new cards that stopped. */\n    dropped?: number;\n    /** Students who have a newer card than this print's: it works in all their classes. */\n    gone?: Array<{\n      studentId?: string;\n      name?: string;\n      [key: string]: unknown;\n    }>;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
       "tool": {
         "name": "sign_in_cards_printed",
         "title": "Sign-in cards printed",
-        "description": "Confirm a print of sign-in cards came back whole, so the new cards replace the old ones.\n\nSay that a print of sign-in cards came back (printId from classes.cards): its new card works for each student it was for, every older card of theirs stops, and sessions opened with them end. Newer new cards keep working. Students whose card from this print a newer print replaced keep the card that works, and are listed in gone: print theirs again. Without printId, each named student's newest new card that you printed.",
+        "description": "Say whether a print of sign-in cards came back: yes, and the new cards replace the old ones; no, and the old ones keep working.\n\nSay whether a print of sign-in cards came back (printId from classes.cards). Yes (the default): its new card works for each student it was for, every older card of theirs stops, and sessions opened with them end; newer new cards keep working. Students who already have a newer card are listed in gone: it works in all their classes, so print again only for those who do not have it. No: its new cards stop and the cards out before keep working (only whoever printed it says so). Without printId, each named student's newest new card that you printed.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -3252,6 +3181,14 @@
               "type": "string",
               "maxLength": 64,
               "description": "The print (classes.cards printId)."
+            },
+            "answer": {
+              "type": "string",
+              "enum": [
+                "yes",
+                "no"
+              ],
+              "description": "Did the print come back? Default yes; no needs printId."
             },
             "studentIds": {
               "type": "array",

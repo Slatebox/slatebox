@@ -27,6 +27,7 @@ async function world() {
   w.print = async (who, options = {}, classId = w.bio) => { const out = await w.service.cards(as(who), classId, { answerFirst: true, ...options }); w.tick(1000); return out }
   w.yes = (who, out, classId = w.bio) => w.service.cardsPrinted(as(who), classId, { printId: out.printId })
   w.no = (who, out, classId = w.bio) => w.service.cardsNotPrinted(as(who), classId, { printId: out.printId })
+
   w.asked = async (who, classId = w.bio) => (await w.service.listClasses(as(who))).classes.find((c) => c.classId === classId)?.openPrints || []
   w.ended = []
   w.io.endSessions = async (userId) => { w.ended.push(userId) }
@@ -84,7 +85,7 @@ test('one print at a time: the same person answers the print before, then prints
   const open = await w.print(w.jordan)
   assert.equal(await refusal(w.print(w.jordan)), 'print_open')
   const said = await w.service.cards(as(w.jordan), w.bio, { answerFirst: true }).catch((error) => error.message)
-  assert.match(said, new RegExp(`answer "Did the new cards print\\?" on the class, or call classes\\.cardsPrinted or classes\\.cardsNotPrinted with printId ${open.printId}\\.$`), 'the refusal says what to do, and names the print')
+  assert.match(said, new RegExp(`answer "Did the new cards print\\?" on the class, or call classes\\.cardsPrinted with printId ${open.printId} and answer yes or no\\.$`), 'the refusal says what to do, and names the print')
   assert.equal(await refusal(w.print(w.jordan, { studentId: 'u1' })), 'print_open', 'one student\'s card too')
   const theirs = await w.print(w.min, { studentId: 'u1' })
   assert.equal(theirs.asks, true, 'Min is not held up by Jordan\'s print')
@@ -160,7 +161,7 @@ for (const order of ['the first printer answers first', 'the second printer answ
       assert.deepEqual(asked.waiting, [])
       assert.deepEqual(asked.gone.map((s) => s.name).sort(), ['Maya', 'Noah'])
       assert.equal(printQuestion(asked).yes, undefined, 'nothing to say yes to')
-      assert.equal(printQuestion(asked).gone, 'Maya and Noah need cards printed again: a newer print replaced the ones from this print.')
+      assert.equal(printQuestion(asked).gone, 'Maya and Noah have a newer card, so the ones from this print don\'t work for them. The newer card works in all their classes. Print again only if they don\'t have it.')
       // and a yes from a page that still shows the question leaves the card that works alone
       const said = await w.yes(w.jordan, jordans)
       assert.equal(said.replaced, 0)
@@ -213,6 +214,14 @@ test('a print nobody answered, by a teacher who left: the new teacher is told, a
   assert.equal((await w.service.listClasses(as('sam'))).classes.find((c) => c.classId === w.bio).cardsBefore, 0)
 })
 
+test('two first prints for a student at the same moment: one becomes the card, the other waits and is asked about', async () => {
+  const w = await world()
+  const [a, b] = await Promise.all([w.service.cards(as(w.jordan), w.bio, { studentId: 'u1', answerFirst: true }), w.service.cards(as(w.min), w.bio, { studentId: 'u1', answerFirst: true })])
+  assert.equal(await works(w, a.cards[0]), true)
+  assert.equal(await works(w, b.cards[0]), true, 'neither print is dead')
+  assert.equal([a, b].filter((out) => out.asks).length, 1, 'the one that waits is asked about')
+})
+
 test('a student who is deleted or taken out: their waiting cards go with the card that works', async () => {
   const w = await world()
   await w.print(w.jordan)
@@ -225,15 +234,18 @@ test('a student who is deleted or taken out: their waiting cards go with the car
   for (const field of ['cardHash', 'cardNext', 'cardsWaiting', 'cardsDropped']) assert.equal(after[field], undefined, field)
 })
 
-test(`a student may have ${CARDS_WAITING_MAX} new cards waiting: the printer answers their own first; another person's oldest stops, and they are told`, async () => {
+test(`a student may have ${CARDS_WAITING_MAX} new cards waiting: past that the oldest stops, whoever printed it, nobody is refused, and its printer is told`, async () => {
   const w = await world()
   await w.print(w.jordan)
   const row = await w.stores.identities.findOne({ externalId: 'u1' })
   const others = (by, from) => Array.from({ length: CARDS_WAITING_MAX }, (_, i) => ({ printId: `p${i}`, classId: i === 0 ? w.bio : 'elsewhere', hash: `h${i}`, at: new Date(from + i), by: by(i) }))
-  // full, one of them Jordan's own from another class: Jordan answers it first
-  await w.stores.identities.updateOne({ _id: row._id }, { $set: { cardsWaiting: others((i) => (i === 3 ? w.jordan : `t-${i}`), 1) } })
-  assert.equal(await refusal(w.print(w.jordan, { studentId: 'u1' })), 'cards_waiting')
-  assert.equal((await w.stores.identities.findOne({ _id: row._id })).cardsWaiting.length, CARDS_WAITING_MAX, 'nothing stopped')
+  assert.equal(CARDS_WAITING_MAX, 12, 'enough for a secondary student\'s teachers')
+  // full, the oldest Jordan's own from a class Maya has left: Jordan is not refused, and nothing is left to answer
+  await w.stores.identities.updateOne({ _id: row._id }, { $set: { cardsWaiting: others((i) => (i === 0 ? w.jordan : `t-${i}`), 1).map((c, i) => (i === 0 ? { ...c, classId: 'left' } : c)) } })
+  const through = await w.print(w.jordan, { studentId: 'u1' })
+  assert.equal(through.asks, true, 'not refused')
+  assert.ok(!(await w.stores.identities.findOne({ _id: row._id })).cardsWaiting.some((card) => card.printId === 'p0'), 'the oldest went')
+  await w.yes(w.jordan, through)
   // full, all of them other people's: the oldest stops, and whoever printed it is told at their question
   await w.stores.identities.updateOne({ _id: row._id }, { $set: { cardsWaiting: others((i) => (i === 0 ? w.min : `t-${i}`), 1) } })
   const mine = await w.print(w.jordan, { studentId: 'u1' })
@@ -244,7 +256,7 @@ test(`a student may have ${CARDS_WAITING_MAX} new cards waiting: the printer ans
   const [asked] = await w.asked(w.min)
   assert.equal(asked.printId, 'p0')
   assert.deepEqual(asked.gone, [{ studentId: 'u1', name: 'Maya' }])
-  assert.equal(goneNote(asked.gone), 'Maya needs a card printed again: a newer print replaced the one from this print.')
+  assert.equal(goneNote(asked.gone), 'Maya has a newer card, so the one from this print doesn\'t work. The newer card works in all of Maya\'s classes. Print again only if Maya doesn\'t have it.')
   // Min's "Got it" clears it
   await w.service.cardsNotPrinted(as(w.min), w.bio, { printId: 'p0' })
   assert.deepEqual(await w.asked(w.min), [])
@@ -280,8 +292,8 @@ test('the page: a print never says yes by itself; the question is asked, and rep
   const page = readFileSync(new URL('../web/app/imports/ui/pages/Classes.jsx', import.meta.url), 'utf8')
   const run = page.slice(page.indexOf('async function printRun('), page.indexOf('function PrintQuestion('))
   assert.ok(run.length > 100)
-  assert.doesNotMatch(run, /classes\.cardsPrinted/, 'printRun replaces nothing')
-  assert.match(run, /classes\.cardsNotPrinted/, 'a print that stopped half way drops its new cards')
+  assert.deepEqual(run.match(/classes\.cardsPrinted'[^)]*/g), ["classes.cardsPrinted', { classId, printId: out.printId, answer: 'no' }"], 'printRun never says yes: only no, for a print that stopped')
+  assert.match(run, /classes\.cardsPrinted', \{ classId, printId: out\.printId, answer: 'no' \}/, 'a print that stopped half way drops its new cards')
   assert.match(page, /classes\.cardsPrinted', \{ classId: cls\.classId, printId \}/)
   assert.match(page, /<PrintQuestion key=\{p\.printId\}/)
   assert.match(page, /role="status"/)

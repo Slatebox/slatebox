@@ -43,7 +43,9 @@ import { classLink, cardLink, hashOf, newClassCode, newSecret, normalizeCode, sa
 import { classBand, schoolKey, schoolsBand, treatedAsUnder13 } from './age-band.mjs'
 
 /** New sign-in cards one student may have waiting to be said printed (classes.cardsPrinted), from all their classes. */
-export const CARDS_WAITING_MAX = 5
+export const CARDS_WAITING_MAX = 12
+/** What a student's row keeps about cards from prints that newer cards replaced (cardsDropped), newest last. */
+const CARDS_DROPPED_MAX = 20
 /** A student's card goes: so do the new ones waiting for them, and what was said about them. */
 const CARDS_GONE = { cardHash: '', cardNext: '', cardsWaiting: '', cardsDropped: '' }
 /** Sign-in cards made for a student and not yet said printed, oldest first (a row from before prints had ids keeps one, cardNext). */
@@ -2086,7 +2088,7 @@ export function createRosterService({ stores, io }) {
             $set: { cardHash: card.hash, cardAt: card.at, cardBy: card.by },
             $unset: { cardNext: '' },
             $pull: { cardsWaiting: { at: { $lte: card.at } } },
-            ...(stopped.length && { $push: { cardsDropped: { $each: stopped } } }),
+            ...(stopped.length && { $push: { cardsDropped: { $each: stopped, $slice: -CARDS_DROPPED_MAX } } }),
           },
         )
         if (done.modifiedCount) {
@@ -2171,18 +2173,16 @@ export function createRosterService({ stores, io }) {
     // cards waiting stay until the question, shown at its next load, is answered
     if (answerFirst) {
       const everyone = await userIdsOf(connection, row.studentIds || [])
-      const open = [...everyone.values()].flatMap((p) => waitingCards(p)).find((card) => card.printId && card.by === principal.userId && card.classId === row._id)
-      if (open) refuse(409, 'print_open', `Say first whether your last print for this class came back: answer "Did the new cards print?" on the class, or call classes.cardsPrinted or classes.cardsNotPrinted with printId ${open.printId}.`)
+      const open = [...everyone.values()].filter((p) => !p.tombstone && !p.archivedAt).flatMap((p) => waitingCards(p)).find((card) => card.printId && card.by === principal.userId && card.classId === row._id)
+      if (open) refuse(409, 'print_open', `Say first whether your last print for this class came back: answer "Did the new cards print?" on the class, or call classes.cardsPrinted with printId ${open.printId} and answer yes or no.`)
     }
-    // a student with as many new cards waiting as they may have: the person's own are answered first; another
-    // person's oldest stops, and that person is told at their question
+    // a student with as many new cards waiting as they may have: the oldest stops, whoever printed it, and that
+    // person is told at its question which students need a card (nobody is refused a print for it)
     const full = ids.map((id) => people.get(id)).filter((p) => p?.cardHash && !p.archivedAt && !p.tombstone && !own.has(p._id) && waitingCards(p).length >= CARDS_WAITING_MAX)
-    const mine = full.filter((p) => waitingCards(p).some((card) => card.by === principal.userId))
-    if (mine.length) refuse(409, 'cards_waiting', `${mine.map(firstNameOf).join(', ')} ${mine.length === 1 ? 'has' : 'have'} ${CARDS_WAITING_MAX} new cards waiting, some from your prints in other classes. Say whether those printed first.`)
     for (const p of full) {
       const oldest = waitingCards(p).slice(0, waitingCards(p).length - CARDS_WAITING_MAX + 1)
       for (const card of oldest) {
-        if (card.printId) await identities.updateOne({ _id: p._id }, { $pull: { cardsWaiting: { printId: card.printId } }, $push: { cardsDropped: { printId: card.printId, by: card.by, classId: card.classId, at: at() } } })
+        if (card.printId) await identities.updateOne({ _id: p._id }, { $pull: { cardsWaiting: { printId: card.printId } }, $push: { cardsDropped: { $each: [{ printId: card.printId, by: card.by, classId: card.classId, at: at() }], $slice: -CARDS_DROPPED_MAX } } })
         else await identities.updateOne({ _id: p._id }, { $unset: { cardNext: '' } })
       }
     }
@@ -2201,11 +2201,14 @@ export function createRosterService({ stores, io }) {
       // a first card works at once; a new one for a card that is out works beside it, and beside other new ones, until
       // the person says this print came back (cardsPrinted), so a print that stops, is cancelled or is lost leaves
       // nobody without a working card. A row from before prints had ids moves its one waiting card into the list.
-      const replaces = Boolean(identity.cardHash)
+      // only where there is no card yet: of two first prints at once, one becomes the card and the other waits
+      const first = !identity.cardHash && (await identities.updateOne({ _id: identity._id, $or: [{ cardHash: { $exists: false } }, { cardHash: null }] }, { $set: { cardHash: card.hash, cardAt: card.at, cardBy: card.by } })).modifiedCount === 1
+      const replaces = !first
       if (replaces) {
-        const before = identity.cardNext?.hash ? [{ printId: null, classId: null, ...identity.cardNext }] : []
+        // a row from before keeps its waiting card under an id of its own, so a yes or the limit can reach it
+        const before = identity.cardNext?.hash ? [{ printId: newSecret().slice(0, 20), classId: null, ...identity.cardNext }] : []
         await identities.updateOne({ _id: identity._id }, { $push: { cardsWaiting: { $each: [...before, { printId, classId: row._id, ...card }] } }, $unset: { cardNext: '' } })
-      } else await identities.updateOne({ _id: identity._id }, { $set: { cardHash: card.hash, cardAt: card.at, cardBy: card.by } })
+      }
       if (identity.userId && !there.has(identity.userId) && identity.role === 'student' && !identity.linkedAt) {
         // their classes are marked until the new account is in them, as a class being opened is: one that stops half way
         // is finished by the next sync (unopened). Of two prints at once, only the one that clears the row seats.

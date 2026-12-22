@@ -7527,7 +7527,7 @@
       "post": {
         "operationId": "printClassCards",
         "summary": "Sign-in cards",
-        "description": "Printable sign-in cards for a class's students (one link each, for a QR code): a student opens theirs to sign in, no email needed. Each print makes new cards. A student's first card works at once. A card that was out before keeps working, beside the new one, until the person says this print came back (classes.cardsPrinted with its printId); then it and any older one stop. If it did not print, classes.cardsNotPrinted drops its new cards. With answerFirst, the same person cannot print for this class again until one of the two (409 print_open names the print). With studentId, only that student's card; with before, only the cards printed before the class came to its teacher now.",
+        "description": "Printable sign-in cards for a class's students (one link each, for a QR code): a student opens theirs to sign in, no email needed. Each print makes new cards. A student's first card works at once. A card that was out before keeps working, beside the new one, until the person says this print came back (classes.cardsPrinted with its printId); then it and any older one stop. If it did not print, answer no (classes.cardsPrinted with answer no) and its new cards stop. With answerFirst, the same person cannot print for this class again until it is answered (409 print_open names the print). With studentId, only that student's card; with before, only the cards printed before the class came to its teacher now.",
         "x-required-scope": "classes:write",
         "x-slatebox": {
           "action": "classes.cards",
@@ -7597,7 +7597,7 @@
                   },
                   "answerFirst": {
                     "type": "boolean",
-                    "description": "The caller answers each print (classes.cardsPrinted or classes.cardsNotPrinted): while its last print for this class is unanswered, it is refused 409 print_open, naming the print."
+                    "description": "The caller answers each print (classes.cardsPrinted, yes or no): while its last print for this class is unanswered, it is refused 409 print_open, naming the print."
                   }
                 },
                 "additionalProperties": false
@@ -7618,7 +7618,7 @@
                     },
                     "printId": {
                       "type": "string",
-                      "description": "This print, when it replaces cards that are out (asks): answer it with classes.cardsPrinted or classes.cardsNotPrinted."
+                      "description": "This print, when it replaces cards that are out (asks): answer it with classes.cardsPrinted, yes or no."
                     },
                     "asks": {
                       "type": "boolean",
@@ -7666,123 +7666,11 @@
         }
       }
     },
-    "/classes/{classId}/cards/not-printed": {
-      "post": {
-        "operationId": "classCardsNotPrinted",
-        "summary": "Sign-in cards not printed",
-        "description": "Say that a print of sign-in cards did not come back (printId from classes.cards): its new cards stop working, and the cards out before keep working. Only whoever printed it says so.",
-        "x-required-scope": "classes:write",
-        "x-slatebox": {
-          "action": "classes.cardsNotPrinted",
-          "toolset": "classes",
-          "readOnly": false,
-          "destructive": false,
-          "idempotent": false,
-          "openWorld": false,
-          "confirm": false,
-          "principals": [
-            "person",
-            "agent"
-          ],
-          "modes": [
-            "save"
-          ],
-          "idempotency": "optional"
-        },
-        "parameters": [
-          {
-            "in": "path",
-            "name": "classId",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9_-]{1,64}$"
-            }
-          },
-          {
-            "in": "header",
-            "name": "Idempotency-Key",
-            "required": false,
-            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 128,
-              "pattern": "^[!-~]+$"
-            }
-          },
-          {
-            "in": "header",
-            "name": "Slatebox-Confirm",
-            "required": false,
-            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
-            "schema": {
-              "type": "string",
-              "pattern": "^cf_[A-Za-z0-9]{24}$"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "printId": {
-                    "type": "string",
-                    "maxLength": 64,
-                    "description": "The print (classes.cards printId)."
-                  }
-                },
-                "required": [
-                  "printId"
-                ],
-                "additionalProperties": false
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "A preview, or the answer to a repeated request with the same key.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "classId": {
-                      "type": "string"
-                    },
-                    "dropped": {
-                      "type": "integer"
-                    }
-                  },
-                  "required": [
-                    "classId"
-                  ]
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/classes/{classId}/cards/printed": {
       "post": {
         "operationId": "classCardsPrinted",
         "summary": "Sign-in cards printed",
-        "description": "Say that a print of sign-in cards came back (printId from classes.cards): its new card works for each student it was for, every older card of theirs stops, and sessions opened with them end. Newer new cards keep working. Students whose card from this print a newer print replaced keep the card that works, and are listed in gone: print theirs again. Without printId, each named student's newest new card that you printed.",
+        "description": "Say whether a print of sign-in cards came back (printId from classes.cards). Yes (the default): its new card works for each student it was for, every older card of theirs stops, and sessions opened with them end; newer new cards keep working. Students who already have a newer card are listed in gone: it works in all their classes, so print again only for those who do not have it. No: its new cards stop and the cards out before keep working (only whoever printed it says so). Without printId, each named student's newest new card that you printed.",
         "x-required-scope": "classes:write",
         "x-slatebox": {
           "action": "classes.cardsPrinted",
@@ -7846,6 +7734,14 @@
                     "maxLength": 64,
                     "description": "The print (classes.cards printId)."
                   },
+                  "answer": {
+                    "type": "string",
+                    "enum": [
+                      "yes",
+                      "no"
+                    ],
+                    "description": "Did the print come back? Default yes; no needs printId."
+                  },
                   "studentIds": {
                     "type": "array",
                     "items": {
@@ -7875,9 +7771,13 @@
                     "replaced": {
                       "type": "integer"
                     },
+                    "dropped": {
+                      "type": "integer",
+                      "description": "With answer no: the new cards that stopped."
+                    },
                     "gone": {
                       "type": "array",
-                      "description": "Students whose card from this print a newer print replaced: print theirs again.",
+                      "description": "Students who have a newer card than this print's: it works in all their classes.",
                       "items": {
                         "type": "object",
                         "properties": {

@@ -105,7 +105,7 @@ async function printRun(ask, classId) {
   }
   if (!printCards(win, out)) {
     // the window closed before the cards were in it: nothing printed, so its new cards go (if this fails, the class asks)
-    if (out.printId) await Meteor.callAsync('classes.cardsNotPrinted', { classId, printId: out.printId }).catch(() => {})
+    if (out.printId) await Meteor.callAsync('classes.cardsPrinted', { classId, printId: out.printId, answer: 'no' }).catch(() => {})
     return { out, problem: PRINT_STOPPED }
   }
   return { out, win }
@@ -389,7 +389,7 @@ function ClassCard({ cls, classes = [], onChanged }) {
       const back = await Meteor.callAsync('classes.cardsPrinted', { classId: cls.classId, printId })
       setAnswered(back.gone?.length ? goneNote(back.gone) : '')
     } else {
-      const back = await Meteor.callAsync('classes.cardsNotPrinted', { classId: cls.classId, printId })
+      const back = await Meteor.callAsync('classes.cardsPrinted', { classId: cls.classId, printId, answer: 'no' })
       const win = windows.current.get(printId)
       if (win && !win.closed) win.close()
       setAnswered(back.dropped ? notPrintedNote(back.dropped) : '')

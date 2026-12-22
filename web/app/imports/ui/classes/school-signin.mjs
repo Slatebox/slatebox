@@ -142,17 +142,17 @@ export function unattendedNote(classes) {
 
 const howMany = (n, one, many) => `${n} ${n === 1 ? one : many}`
 /** On a class's card, for its teacher: sign-in cards printed before the class came to them, which still work. */
-/** Slates in a class from a teacher before who left the roster: a count, no name. */
+/** Slates in a class from a teacher who left the roster (the teacher before, or a co-teacher): a count, no name. */
 export const heldSlatesNote = (n) => (n === 1
-  ? '1 slate here came from the teacher before you. If the school\'s roster puts them back in this class, that slate returns to them, with your changes.'
-  : `${n} slates here came from the teacher before you. If the school's roster puts them back in this class, those slates return to them, with your changes.`)
+  ? '1 slate here came from a teacher who left your school\'s roster. If the roster puts them back in this class, the slate returns to them, with your changes.'
+  : `${n} slates here came from a teacher who left your school's roster. If the roster puts them back in this class, the slates return to them, with your changes.`)
 export const cardsBeforeNote = (n) => (n === 1
-  ? '1 sign-in card for this class was printed before it came to you. It still works. Print a new one to replace it: once the print is done the old card stops working, and anyone signed in with it is signed out. A student uses this one card for all their classes from your school\'s roster.'
-  : `${n} sign-in cards for this class were printed before it came to you. They still work. Print new ones to replace them: once the print is done the old cards stop working, and anyone signed in with them is signed out. A student uses this one card for all their classes from your school's roster.`)
+  ? '1 sign-in card for this class was printed before it came to you. It still works. Print a new one to replace it. The old card stops when you say the new one printed, and anyone signed in with it is signed out. A student uses this one card for all their classes from your school\'s roster.'
+  : `${n} sign-in cards for this class were printed before it came to you. They still work. Print new ones to replace them. The old cards stop when you say the new ones printed, and anyone signed in with them is signed out. A student uses this one card for all their classes from your school's roster.`)
 /** Slates in a class whose teacher before left the roster, that were public or shared by link: private now. */
 export const madePrivateNote = (n) => (n === 1
-  ? '1 slate in this class was shared publicly or by link by the teacher before, who left your school\'s roster. It is private now and its link no longer works. Share it again if you want to.'
-  : `${n} slates in this class were shared publicly or by link by the teacher before, who left your school's roster. They are private now and their links no longer work. Share them again if you want to.`)
+  ? '1 slate in this class was shared publicly or by link by a teacher who left your school\'s roster. It is private now and its link no longer works. Share it again if you want to.'
+  : `${n} slates in this class were shared publicly or by link by a teacher who left your school's roster. They are private now and their links no longer work. Share them again if you want to.`)
 /** The browser kept the print window from opening: nothing was replaced. */
 export const PRINT_BLOCKED = 'Your browser blocked the print window, so no cards were made and the old ones still work. Allow pop-ups for Slatebox, then print again.'
 /** The print stopped before it was done: the old cards still work beside any new ones. */
@@ -184,8 +184,13 @@ export function printQuestion({ waiting = [], gone = [] } = {}) {
     ...(gone.length > 0 && { gone: goneNote(gone) }),
   }
 }
-/** Students whose card from a print a newer print replaced: their card that works stays; they need this one again. */
-export const goneNote = (gone = []) => `${namesLine(gone.map((g) => g.name))} ${gone.length === 1 ? 'needs a card' : 'need cards'} printed again: a newer print replaced ${gone.length === 1 ? 'the one' : 'the ones'} from this print.`
+/**
+ * Students who have a newer card than a print's: a student has one card for all their classes, so the newer one works
+ * here too, and printing again is only for a student who does not have it.
+ */
+export const goneNote = (gone = []) => (gone.length === 1
+  ? `${gone[0].name} has a newer card, so the one from this print doesn't work. The newer card works in all of ${gone[0].name}'s classes. Print again only if ${gone[0].name} doesn't have it.`
+  : `${namesLine(gone.map((g) => g.name))} have a newer card, so the ones from this print don't work for them. The newer card works in all their classes. Print again only if they don't have it.`)
 /** After "No": n new cards from the print were dropped. */
 export const notPrintedNote = (n) => (n === 1 ? 'The old card still works. The card from this print won\'t.' : 'The old cards still work. Cards from this print won\'t.')
 /** What the card says while a sync waits because it would take many people out: { title, text, after, classes: [line], more }. */
