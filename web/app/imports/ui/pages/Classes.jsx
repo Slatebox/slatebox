@@ -28,7 +28,7 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
 import AppPage from '../common/AppPage'
 import { qrSvg } from '../../api/common/qr-svg.mjs'
-import { CONFIRM_GONE_QUESTION, REMOVE_STOPPED_QUESTION, deletingNote, missingNote, partialNote, unplacedNote, unsureNote, waitingNote, removeStoppedLabel, stoppedNote, SCHOOL_AGES, movedNote, schoolAgesNote, unattendedNote, cardsBeforeNote, goneNote, notPrintedNote, printQuestion, heldSlatesNote, madePrivateNote, PRINT_BLOCKED, PRINT_STOPPED, teachersFullNote, LINK_KEY, classLine, copyTargets, itNote, linkQuestion, mayUseCode, noCodeNote, ownAccountNote, rosterStudentLine, schoolLink } from '../classes/school-signin.mjs'
+import { CONFIRM_GONE_QUESTION, REMOVE_STOPPED_QUESTION, deletingNote, missingNote, partialNote, unplacedNote, unsureNote, waitingNote, removeStoppedLabel, stoppedNote, SCHOOL_AGES, movedNote, schoolAgesNote, unattendedNote, cardsBeforeNote, goneNote, notPrintedNote, printQuestion, printOpenNote, PRINT_OPEN_RELOAD, heldSlatesNote, madePrivateNote, PRINT_BLOCKED, PRINT_STOPPED, teachersFullNote, LINK_KEY, classLine, copyTargets, itNote, linkQuestion, mayUseCode, noCodeNote, ownAccountNote, rosterStudentLine, schoolLink } from '../classes/school-signin.mjs'
 import { secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
 const ATTEST = 'My school has authorized using Slatebox for my class.'
@@ -360,12 +360,20 @@ function ClassCard({ cls, classes = [], onChanged }) {
     }
   }, [cls.classId])
   useEffect(() => { if (open) load() }, [open, load])
+  const [asked, setAsked] = useState(null)
+  // a print refused because the last one is unanswered: which print (the class read again shows its question)
+  const [refused, setRefused] = useState(null)
   const run = async (fn) => {
     setProblem('')
+    setRefused(null)
     try {
       await fn()
     } catch (error) {
-      setProblem(reasonOf(error, 'That did not work.'))
+      if (error?.error === 'print_open') {
+        const printId = error.details?.details?.printId || error.details?.printId || ''
+        setRefused({ printId })
+        setAsked(printId || null)
+      } else setProblem(reasonOf(error, 'That did not work.'))
     }
     // read the class again either way: a print refused or stopped may have a question to show (another tab's print,
     // or a "no" that did not reach the server)
@@ -373,7 +381,6 @@ function ClassCard({ cls, classes = [], onChanged }) {
     onChanged()
   }
   // the print just made, whose question takes focus; each print's window, closed on "No" so nobody prints dead cards
-  const [asked, setAsked] = useState(null)
   const [answered, setAnswered] = useState('')
   const windows = useRef(new Map())
   const print = async (args = {}) => {
@@ -398,6 +405,7 @@ function ClassCard({ cls, classes = [], onChanged }) {
     }
     windows.current.delete(printId)
     setAsked(null)
+    setRefused(null)
   })
   // one print at a time: the one before is answered first
   const asking = (cls.openPrints || []).some((p) => p.waiting.length > 0)
@@ -471,6 +479,11 @@ function ClassCard({ cls, classes = [], onChanged }) {
         </Box>
       )}
       {problem && <Alert severity="error" sx={{ mt: 1 }}>{problem}</Alert>}
+      {refused && (
+        <Alert severity="warning" sx={{ mt: 1 }} data-print-open="">
+          {(cls.openPrints || []).some((p) => p.waiting.length > 0 && (!refused.printId || p.printId === refused.printId)) ? printOpenNote('above') : PRINT_OPEN_RELOAD}
+        </Alert>
+      )}
     </Box>
   )
 }

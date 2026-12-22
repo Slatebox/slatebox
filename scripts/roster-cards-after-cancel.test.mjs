@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { CARDS_WAITING_MAX } from '../web/app/server/roster/service.mjs'
-import { goneNote, notPrintedNote, printQuestion } from '../web/app/imports/ui/classes/school-signin.mjs'
+import { PRINT_OPEN_RELOAD, goneNote, notPrintedNote, printOpenNote, printQuestion } from '../web/app/imports/ui/classes/school-signin.mjs'
 import { ADMIN, feedWorld, rosterOf } from './fixtures/roster/school.mjs'
 
 const as = (userId) => ({ kind: 'person', userId })
@@ -85,8 +85,12 @@ test('one print at a time: the same person answers the print before, then prints
   const open = await w.print(w.jordan)
   assert.equal(await refusal(w.print(w.jordan)), 'print_open')
   const said = await w.service.cards(as(w.jordan), w.bio, { answerFirst: true }).catch((error) => error)
-  assert.equal(said.message, 'Say first whether your last cards for this class printed. The question is on the class.', 'plain words for the teacher')
-  assert.deepEqual(said.details, { printId: open.printId }, 'the print, for an agent or API caller')
+  assert.equal(said.message, `Say first whether your last print for this class came back: answer "Did the new cards print?" on the class, or call classes.cardsPrinted with printId ${open.printId} and answer yes or no.`, 'for an agent or API caller: what to call, and the print')
+  assert.deepEqual(said.details, { printId: open.printId })
+  // the page shows its own words (printOpenNote, PRINT_OPEN_RELOAD), never this text
+  assert.equal(printOpenNote('above'), 'Before you print again: did the last cards print? Answer above, then print.')
+  assert.equal(printOpenNote('below'), 'Before you print again: did the last cards print? Answer below, then print.')
+  assert.equal(PRINT_OPEN_RELOAD, 'Your last print is still open. Reload the page and answer the question about it, then print again.')
   assert.equal(await refusal(w.print(w.jordan, { studentId: 'u1' })), 'print_open', 'one student\'s card too')
   const theirs = await w.print(w.min, { studentId: 'u1' })
   assert.equal(theirs.asks, true, 'Min is not held up by Jordan\'s print')
@@ -315,5 +319,9 @@ test('the page: a print never says yes by itself; the question is asked, and rep
   // a refused or stopped print reads the class again too, so its question shows (another tab's print)
   const from = page.indexOf('  const run = async (fn) => {')
   const runs = page.slice(from, page.indexOf('\n  }\n', from) + 4).trimEnd()
-  assert.match(runs, /catch \(error\) \{\n\s+setProblem\(reasonOf\(error, 'That did not work\.'\)\)\n\s+\}\n[\s\S]*if \(open\) await load\(\)\n\s+onChanged\(\)\n\s+\}$/)
+  // a print refused for an open one: the page's own words, never the server's, and the question gets the focus
+  assert.match(runs, /if \(error\?\.error === 'print_open'\) \{[\s\S]*setRefused\(\{ printId \}\)\n\s+setAsked\(printId \|\| null\)\n\s+\} else setProblem/)
+  assert.match(page, /\? printOpenNote\('above'\) : PRINT_OPEN_RELOAD\}/)
+  assert.ok(page.indexOf('<PrintQuestion key=') < page.indexOf('data-print-open='), 'the question is above the words that say "above"')
+  assert.match(runs, /catch \(error\) \{[\s\S]*\}\n[\s\S]*if \(open\) await load\(\)\n\s+onChanged\(\)\n\s+\}$/, 'the class is read again after a refused or stopped print too')
 })

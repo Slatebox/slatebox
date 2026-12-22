@@ -2174,8 +2174,8 @@ export function createRosterService({ stores, io }) {
     if (answerFirst) {
       const everyone = await userIdsOf(connection, row.studentIds || [])
       const open = [...everyone.values()].filter((p) => !p.tombstone && !p.archivedAt).flatMap((p) => waitingCards(p)).find((card) => card.printId && card.by === principal.userId && card.classId === row._id)
-      // plain words for the teacher; the print, to answer with classes.cardsPrinted (yes or no), for an agent or API
-      if (open) refuse(409, 'print_open', 'Say first whether your last cards for this class printed. The question is on the class.', { printId: open.printId })
+      // for an agent or API caller, what to call, with the print (in details too); the Classes page shows its own words
+      if (open) refuse(409, 'print_open', `Say first whether your last print for this class came back: answer "Did the new cards print?" on the class, or call classes.cardsPrinted with printId ${open.printId} and answer yes or no.`, { printId: open.printId })
     }
     // a student with as many new cards waiting as they may have: the oldest stops, whoever printed it, and that
     // person is told at its question which students need a card (nobody is refused a print for it)

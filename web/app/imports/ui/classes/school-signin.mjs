@@ -191,6 +191,10 @@ export function printQuestion({ waiting = [], gone = [] } = {}) {
 export const goneNote = (gone = []) => (gone.length === 1
   ? `${gone[0].name} has a newer card, so the one from this print doesn't work. The newer card works in all of ${gone[0].name}'s classes. Print again only if ${gone[0].name} doesn't have it.`
   : `${namesLine(gone.map((g) => g.name))} have a newer card, so the ones from this print don't work for them. The newer card works in all their classes. Print again only if they don't have it.`)
+/** A print refused while the last one is unanswered (print_open): the question is on screen (where: above or below) … */
+export const printOpenNote = (where = 'above') => `Before you print again: did the last cards print? Answer ${where}, then print.`
+/** … or it cannot be shown. */
+export const PRINT_OPEN_RELOAD = 'Your last print is still open. Reload the page and answer the question about it, then print again.'
 /** After "No": n new cards from the print were dropped. */
 export const notPrintedNote = (n) => (n === 1 ? 'The old card still works. The card from this print won\'t.' : 'The old cards still work. Cards from this print won\'t.')
 /** What the card says while a sync waits because it would take many people out: { title, text, after, classes: [line], more }. */
