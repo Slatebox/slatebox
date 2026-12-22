@@ -859,6 +859,20 @@ export function createProjectsCore({
     return accessView(drive)
   }
 
+  // Whoever has one of these drives' slates open is asked again whether they still may: their comments, chat, transcripts
+  // and what agents do there watch the slate's own sharingRevision (link-protection/live-recheck.mjs), never the project's.
+  async function askAgainIn(driveIds, options) {
+    if (!driveIds.length) return
+    const tree = (await projects.find({ rootId: { $in: driveIds } }, { projection: { _id: 1 }, ...options }).toArray()).map((one) => one._id)
+    if (tree.length) await slates.updateMany({ projectId: { $in: tree } }, { $inc: { sharingRevision: 1 } }, options)
+  }
+
+  /** Someone left this team: whoever has a slate open of a drive shared with the whole team is asked again. */
+  async function teamAskedAgain(orgId) {
+    if (typeof orgId !== 'string' || !orgId) return
+    await askAgainIn((await projectAccess.find({ kind: 'team', orgId }).toArray()).map((grant) => grant.projectId))
+  }
+
   async function share(principal, projectId, input = {}) {
     const who = await caller(principal)
     registered(who)
@@ -940,6 +954,9 @@ export function createProjectsCore({
       const prior = await projectAccess.findOne({ _id: row._id })
       if (prior && atLeast(prior.role, 'editor') && !atLeast(row.role, 'editor')) lost = { projectId: drive._id, userId: row.userId || null, orgId: row.orgId || null }
     }
+    // access that ends, or gets less: a person, a team or the link taken off or lowered, or the link made new
+    const prior = await projectAccess.findOne({ _id: removeId || row._id })
+    const narrowed = Boolean(prior) && (Boolean(removeId) || (atLeast(prior.role, row.role) && prior.role !== row.role) || prior.accessKey !== row.accessKey)
     await withTransaction(async (session) => {
       if (removeId) await projectAccess.deleteOne({ _id: removeId }, { session })
       if (row) {
@@ -949,6 +966,7 @@ export function createProjectsCore({
       // what someone decides about a person here now is what counts, not what a roster ended (left-shares.mjs)
       const about = row?.kind === 'user' ? row.userId : lost?.userId
       await projects.updateOne({ _id: drive._id }, { $inc: { sharingRevision: 1 }, $set: { lastSaved: at }, ...(about && drive.leftShares && { $pull: { leftShares: { userId: about } } }) }, { session })
+      if (narrowed) await askAgainIn([drive._id], { session })
     })
     await record({ action, target: target(drive), ...orgOf(drive), details: { ...details, projectId: drive._id } })
     if (lost) await fire(hooks.accessLost, lost)
@@ -1135,12 +1153,14 @@ export function createProjectsCore({
       if (drive?.orgId !== orgId) continue
       await keep(grant.projectId, { grant })
       await projectAccess.deleteMany({ _id: grant._id })
-      // what is open of it (comments, chat, a live seat) asks its access again (link-protection/live-recheck.mjs)
-      const tree = (await projects.find({ rootId: grant.projectId }, { projection: { _id: 1 } }).toArray()).map((one) => one._id)
+      // what is open of it asks its access again (askAgainIn, and a live seat by the project's)
       await projects.updateMany({ rootId: grant.projectId }, { $inc: { sharingRevision: 1 } })
-      if (tree.length) await slates.updateMany({ projectId: { $in: tree } }, { $inc: { sharingRevision: 1 } })
+      await askAgainIn([grant.projectId])
       await fire(hooks.accessLost, { projectId: grant.projectId, userId, orgId })
     }
+    if (handedOver) await askAgainIn(owned.map((drive) => drive._id))
+    // (a roster ends the membership after this, and asks then, once for everyone who left: roster/service.mjs)
+    if (!keepUntil) await teamAskedAgain(orgId)
     return { drives: owned.length, handedOver, ...(keepDrives && { kept: owned.length - handedOver }) }
   }
 
@@ -1262,6 +1282,7 @@ export function createProjectsCore({
     claimInvites,
     personGone,
     personLeftTeam,
+    teamAskedAgain,
     returnedToTeam,
     handOver,
     ownerJoinedTeam,

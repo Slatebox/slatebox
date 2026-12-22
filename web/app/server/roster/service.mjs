@@ -14,6 +14,8 @@
 //   newId(), now(), audit(entry), membersChanged(orgId), endSessions(userId)
 //   leftTeam(userId, orgId, { until })       a membership the roster gave ends: what leaving a team does to its projects (again, when
 //                                 a stopped run repeats it). until: it may come back until then (LEFT_DAYS); so for endNamedAccess
+//   askedAgain(orgId)             memberships of the team ended just now: whoever has a slate open of a project shared with the whole team
+//                                 is asked again. Once for everyone who left, never per person
 //   returned(userId, orgId)       the roster lists them in the team again: what it ended there comes back, while its time runs
 //   forgetLeft(userId, orgId)     someone took them out by hand: nothing the roster ended there comes back
 //   extendLeft(userId, orgIds, until), expireLeft()
@@ -343,12 +345,13 @@ export function createRosterService({ stores, io }) {
    */
   // keepShares: a class moved them out, and they are still on the roster: the projects shared with them in the team stay
   // shared (their row's sharesIn says where, ended by endKeptShares when they leave the roster)
+  // → true when the membership went off now: the caller then says so once for the team (io.askedAgain)
   async function leaveTeam(userId, orgId, { byHand = false, keepShares = false } = {}) {
     const until = byHand ? null : new Date(now() + LEFT_DAYS * DAY_MS)
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const user = await users.findOne({ _id: userId }, { projection: { orgId: 1, isOrgOwner: 1, teams: 1 } })
       const membership = user && membershipsOf(user).find((m) => m.orgId === orgId)
-      if (!membership || membership.owner || membership.disabled || membership.via !== 'roster') return
+      if (!membership || membership.owner || membership.disabled || membership.via !== 'roster') return false
       await io.keepPublished?.(userId)
       if (!keepShares) await io.leftTeam?.(userId, orgId, { until })
       // still on the roster (a class moved them out): their names on students' slates in the team stay theirs (keptNames),
@@ -362,8 +365,9 @@ export function createRosterService({ stores, io }) {
       if (!(await users.updateOne(update.selector, update.modifier)).matchedCount) continue
       if (keepShares) await users.updateOne({ _id: userId, 'teams.orgId': orgId }, { $set: { 'teams.$.keptNames': true } })
       await io.membersChanged?.(orgId)
-      return
+      return true
     }
+    return false
   }
 
   /**
@@ -382,10 +386,15 @@ export function createRosterService({ stores, io }) {
     }
     for (const orgId of new Set(rows.map((row) => row.orgId))) {
       const members = await users.find({ teams: { $elemMatch: { orgId, via: 'roster', disabled: { $ne: true } } } }, { projection: { _id: 1 } }).toArray()
-      for (const { _id } of members) {
-        const ids = accounts.get(_id)
-        if (!ids || ids.some((id) => seated.has(`${orgId} ${id}`)) || await hasClassIn(_id, orgId)) continue
-        await leaveTeam(_id, orgId, { byHand })
+      let left = false
+      try {
+        for (const { _id } of members) {
+          const ids = accounts.get(_id)
+          if (!ids || ids.some((id) => seated.has(`${orgId} ${id}`)) || await hasClassIn(_id, orgId)) continue
+          if (await leaveTeam(_id, orgId, { byHand })) left = true
+        }
+      } finally {
+        if (left) await io.askedAgain?.(orgId)
       }
     }
   }
@@ -839,6 +848,7 @@ export function createRosterService({ stores, io }) {
       await joinTeam(identity.userId, orgId, role, { byRoster: true })
     }
     await io.handOverProject(row.projectId, { to: teacherId, orgId, ...(samePerson && { keepOwn: true }) })
+    const teamsLeft = new Set()
     for (const [externalId, role] of seats) {
       const identity = people.get(externalId)
       const userId = identity?.userId
@@ -849,7 +859,7 @@ export function createRosterService({ stores, io }) {
         if (!(await hasClassIn(userId, before, { except: row._id }))) {
           const stays = !identity.archivedAt && !identity.tombstone
           if (stays) await identities.updateOne({ _id: identity._id }, { $addToSet: { sharesIn: before } })
-          await leaveTeam(userId, before, { keepShares: stays })
+          if (await leaveTeam(userId, before, { keepShares: stays })) teamsLeft.add(before)
         }
       }
       // an archived class seats nobody
@@ -859,6 +869,7 @@ export function createRosterService({ stores, io }) {
       if (!(await joinTeam(userId, orgId, role, { byRoster: true }))) continue
       if (!(await projectAccess.findOne({ _id: accessId(userId, row.projectId) }))) await grant(row.projectId, userId, role === 'student' ? 'viewer' : 'editor', { learner: role === 'student' })
     }
+    for (const before of teamsLeft) await io.askedAgain?.(before)
     // the class code is its teacher's to give: a new teacher makes one
     const from = row.teacherUserId
     const movedFrom = (row.movedFrom || []).filter((m) => m.userId !== teacherId && m.userId !== from)
@@ -912,7 +923,7 @@ export function createRosterService({ stores, io }) {
       if (row.teacherUserId === to) continue
       await io.keepPublished?.(from)
       await ungrant(row.projectId, from)
-      if (!(await hasClassIn(from, row.orgId))) await leaveTeam(from, row.orgId, { byHand: true })
+      if (!(await hasClassIn(from, row.orgId)) && await leaveTeam(from, row.orgId, { byHand: true })) await io.askedAgain?.(row.orgId)
       if (row.coTeacherIds?.includes(externalId)) await seatPeople(connection, row, { coteachers: { add: [externalId], remove: [] } })
     }
     for (const row of await classes.find({ connectionId: connection._id, studentIds: externalId, archivedAt: null, projectId: { $ne: null } }).toArray()) {

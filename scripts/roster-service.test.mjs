@@ -29,6 +29,7 @@ function world({ start = Date.parse('2026-09-01T12:00:00Z') } = {}) {
   const deleted = { accounts: [], projects: [] }
   const feed = []
   const serverAdmins = []
+  const asked = []
   const io = {
     newId: () => `id${(ids += 1)}`,
     now: () => clock,
@@ -40,6 +41,8 @@ function world({ start = Date.parse('2026-09-01T12:00:00Z') } = {}) {
     endNamedAccess: async (userId, orgId) => { named.push(['ended', userId, orgId]) },
     membershipStarting: async (userId, orgId) => { named.push(['starting', userId, orgId]) },
     leftTeam: async (userId, orgId) => { left.push([userId, orgId]) },
+    // who was out of the team already when its open slates are asked again
+    askedAgain: async (orgId) => { asked.push([orgId, (await stores.users.find({ teams: { $elemMatch: { orgId, disabled: true } } }).toArray()).map((one) => one._id).sort()]) },
     seal: (owner, text) => ({ sealed: Buffer.from(String(text)).toString('base64'), owner: `${owner.ownerType}:${owner.ownerId}` }),
     open: (_owner, cipher) => Buffer.from(cipher.sealed, 'base64').toString(),
     async createAccount({ first, last, email, classroom }) {
@@ -73,7 +76,7 @@ function world({ start = Date.parse('2026-09-01T12:00:00Z') } = {}) {
   }
   const service = createRosterService({ stores, io })
   const access = createProjectAccess({ projects: stores.projects, projectAccess: stores.projectAccess, users: stores.users, isTeamAdmin: async (userId) => Boolean(await stores.permissions.findOne({ userId, claimId: 'admin-claim' })) })
-  return { stores, io, service, access, audit, ended, named, left, deleted, feed, serverAdmins, tick: (ms) => { clock += ms }, at: () => clock }
+  return { stores, io, service, access, audit, ended, named, left, asked, deleted, feed, serverAdmins, tick: (ms) => { clock += ms }, at: () => clock }
 }
 
 const admin = { kind: 'person', userId: 'district-admin' }
@@ -225,6 +228,10 @@ test('out of their last class in the team, a person leaves the team and what the
   await w.service.importCsv(admin, { bytes: enrolled({ two: true, without: ['e2', 'e3', 'f2', 'f3'] }), connectionId })
   assert.deepEqual(w.left.sort(), [[maya, orgId], [min, orgId]].sort())
   for (const id of [maya, min]) assert.equal((await membershipOf(w, id, orgId)).disabled, true)
+  // what they had open of the team's projects is asked again once for both, when both are out
+  assert.deepEqual(w.asked, [[orgId, [maya, min].sort()]])
+  await w.service.importCsv(admin, { bytes: enrolled({ two: true, without: ['e2', 'e3', 'f2', 'f3'] }), connectionId })
+  assert.equal(w.asked.length, 1, 'and not at every sync')
 })
 
 test('someone in the team by invitation stays in it, with what they hold, when their class ends', async () => {
@@ -686,6 +693,7 @@ test('a student their teacher takes out of their only class is out of the team a
   for (const kid of [maya, noah]) assert.equal((await membershipOf(w, kid.userId, row.orgId)).disabled, undefined)
   await w.service.removeStudent(me, made.classId, maya.externalId)
   assert.deepEqual(w.left, [[maya.userId, row.orgId]])
+  assert.deepEqual(w.asked, [[row.orgId, [maya.userId]]])
   assert.equal((await membershipOf(w, maya.userId, row.orgId)).disabled, true)
   assert.equal((await membershipOf(w, noah.userId, row.orgId)).disabled, undefined)
 })

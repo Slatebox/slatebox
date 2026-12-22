@@ -677,3 +677,57 @@ test('last term\'s class (lastTerm) is a read-only archive: its owner opens it a
   const removed = await w.core.remove(w.person('ana'), drive.projectId)
   assert.equal(removed.deleted, true)
 })
+
+// An open slate's comments, chat, transcripts and agent work watch that slate's sharingRevision (link-protection/live-recheck.mjs).
+test('access to a project that ends or gets less is asked again on every slate in it, its folders\' too, and no other', async () => {
+  const { w, drive } = await withDrive()
+  w.claims.add('ana:canAddSlates')
+  const ana = w.person('ana')
+  const folder = await w.core.create(ana, { name: 'F', parentId: drive.projectId })
+  const other = await w.core.create(ana, { name: 'Other' })
+  await w.slate('top', 'ana', drive.projectId)
+  await w.slate('deep', 'ana', folder.projectId)
+  await w.slate('else', 'ana', other.projectId)
+  const seen = async () => Promise.all(['top', 'deep', 'else'].map(async (_id) => (await w.slates.findOne({ _id })).sharingRevision || 0))
+  const moved = async (input) => {
+    const before = await seen()
+    await w.core.share(ana, drive.projectId, input)
+    return (await seen()).map((now, i) => now - before[i])
+  }
+  const asked = [1, 1, 0], left = [0, 0, 0]
+  for (const [words, input, expected] of [
+    ['a person let in', { userId: 'ben', role: 'commenter' }, left],
+    ['given more', { userId: 'ben', role: 'editor' }, left],
+    ['the same again', { userId: 'ben', role: 'editor' }, left],
+    ['given less', { userId: 'ben', role: 'viewer' }, asked],
+    ['taken off', { userId: 'ben', role: 'none' }, asked],
+    ['taken off again', { userId: 'ben', role: 'none' }, left],
+    ['the team let in', { orgId: 't1', role: 'commenter' }, left],
+    ['the team taken off', { orgId: 't1', role: 'none' }, asked],
+    ['a link made', { link: 'editor' }, left],
+    ['the link lowered', { link: 'viewer' }, asked],
+    ['the link raised', { link: 'commenter' }, left],
+    ['the link made new', { link: 'commenter', rotate: true }, asked],
+    ['the link switched off', { link: 'none' }, asked],
+  ]) assert.deepEqual(await moved(input), expected, words)
+})
+
+test('someone who leaves a team is asked again on the slates they had through it: shared with the team, or in a drive handed over', async () => {
+  const w = projectWorld()
+  w.claims.add('ana:canAddSlates')
+  const seen = async (_id) => (await w.slates.findOne({ _id })).sharingRevision || 0
+  const teams = await w.core.create(w.person('ana'), { name: 'The team\'s' })
+  await w.core.share(w.person('ana'), teams.projectId, { orgId: 't1', role: 'viewer' })
+  const bens = await w.core.create(w.person('ben'), { name: 'Ben\'s' })
+  const kept = await w.core.create(w.person('ana'), { name: 'Ana\'s own' })
+  for (const [id, drive] of [['t', teams], ['b', bens], ['k', kept]]) await w.slate(id, 'ana', drive.projectId)
+  await w.core.personLeftTeam('ben', 't1', { handOverTo: 'ana' })
+  assert.deepEqual([await seen('t'), await seen('b'), await seen('k')], [1, 1, 0])
+  // a removal by an admin, and a roster, end the membership last, and ask then; a roster once for everyone who left
+  await w.core.teamAskedAgain('t1')
+  assert.deepEqual([await seen('t'), await seen('b'), await seen('k')], [2, 1, 0])
+  await w.core.personLeftTeam('ben', 't1', { keepDrives: true, keepUntil: new Date(Date.now() + 1000) })
+  assert.equal(await seen('t'), 2)
+  const removal = readFileSync(new URL('../web/app/server/methods/team-member-slates.js', import.meta.url), 'utf8')
+  assert.match(removal, /updateOne\(\{ _id: memberId \}, leave\.modifier\)[\s\S]{0,250}await projectsCore\.teamAskedAgain\(orgId\)/)
+})

@@ -131,6 +131,8 @@ Meteor.methods({
       const leave = leaveUpdate(removed, orgId)
       await Meteor.users.rawCollection().updateOne({ _id: memberId }, leave.modifier)
       await namedAccess.membershipEnded(memberId, orgId, ENDED.removed)
+      // (only now are they out of the team: what they still have open of its projects asks again)
+      await projectsCore.teamAskedAgain(orgId)
       membersChanged(orgId)
       return ids.length
     }

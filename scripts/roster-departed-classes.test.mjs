@@ -65,6 +65,7 @@ async function world(t, options = {}) {
   w.io.handOverProject = (id, to) => core.handOver(id, to)
   // the roster's leftTeam (roster/meteor.js): a leaver's own projects stay theirs; their grants in the team end, kept 30 days
   w.io.leftTeam = (userId, orgId, { until }) => core.personLeftTeam(userId, orgId, { keepDrives: true, keepUntil: until })
+  w.io.askedAgain = (orgId) => core.teamAskedAgain(orgId)
   w.io.deleteProject = async (projectId) => {
     w.deleted.projects.push(projectId)
     await core.removeClassDrive(projectId)
@@ -395,7 +396,13 @@ it('a project shared by hand in the old teacher\'s team stays shared while the p
   roster.enrollments.push({ externalId: 'e-t1-sci', classId: 'k-sci7-1', userId: 't1', role: 'teacher', primary: false, status: 'active' })
   await w.sync(roster)
   const sam = await w.signsIn()
+  // the class goes to Sam's team: whoever has a slate open of a project shared with Jordan's whole team is asked again, once for
+  // everyone who left it, when they are out
+  const orgId = w.bio.orgId
+  const asked = [], ask = w.io.askedAgain
+  w.io.askedAgain = async (team) => { if (team === orgId) asked.push(await Promise.all([w.maya, a1].map(async (userId) => isMemberOf(await S.users.findOne({ _id: userId }), orgId)))); await ask(team) }
   await w.sync(roster)
+  assert.deepEqual(asked, [[false, false]])
   assert.equal((await S.classes.findOne({ _id: w.bio._id })).teacherUserId, sam)
   for (const userId of [w.maya, a1]) assert.equal(isMemberOf(await S.users.findOne({ _id: userId }), w.bio.orgId), false, 'out of Jordan\'s team')
   assert.deepEqual([await w.access.roleFor({ _id: w.maya }, 'lab-board'), await w.access.roleFor({ _id: a1 }, 'lab-board')], ['editor', 'editor'], 'still on the roster: the shares stay')
