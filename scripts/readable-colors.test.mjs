@@ -19,17 +19,18 @@ const WRITTEN = [
   ['rgb(10 20 30 / 50%)', 'rgba(10,20,30,0.5)'],
   ['rgb(10 20 30 / .25)', 'rgba(10,20,30,0.25)'],
   ['rgb(10 20 30 / 1)', '#0a141e'],
-  ['rgb(10, 20, 30, 0)', 'rgba(10,20,30,0)'],
+  ['rgb(1,2,3', '#010203'],
+  ['rgb(-1, 2, 3)', '#000203'],
   ['rgb(10%, 20%, 30%)', '#1a334d'],
   ['rgb(100% 0% 50%)', '#ff0080'],
   ['rgb(10.4, 20.5, 30.6)', '#0a151f'],
   ['rgb(-5, 20, 300.5)', '#0014ff'],
   ['rgb(1e1 20 none)', '#0a1400'],
   ['rgb(10 20 30 / 0.0000001)', 'rgba(10,20,30,0)'],
+  ['rgb(10, 20, 30, 0)', 'rgba(10,20,30,0)'],
   ['rgb(10 20 30)-#ffffff', '#0a141e-#ffffff'],
   ['90-rgb(1, 2, 3)-rgb(10%, 20%, 30%)', '90-rgb(1, 2, 3)-#1a334d'],
   ['#fff-rgb(1, 2, 3, .5)', '#fff-rgba(1,2,3,0.5)'],
-  ['rgb(1,2,3', '#010203'],
   ['rgb(1 2 3 / 50%', 'rgba(1,2,3,0.5)'],
 ]
 const KEPT = ['#fff', '#0a141e', '#0a141e80', 'red', 'transparent', 'none', 'currentColor', 'rgb(10,20,30)', 'rgb(10, 20, 30)', 'rgb( 10 , 20 , 30 )', 'rgb(300, 2, 3)',
@@ -61,7 +62,7 @@ test('a long value is read in one pass', () => {
 })
 
 // Every place a slate keeps a color, each holding `color`.
-const colored = (color) => ({
+const colored = (color, pair = `${color}-#ffffff`) => ({
   nodes: [
     {
       options: {
@@ -77,7 +78,7 @@ const colored = (color) => ({
   settings: {
     'options.defaultLineColor': color,
     'options.containerStyle': { backgroundColor: color, backgroundGradientColors: [color, '#ffffff'], backgroundGradientStops: [{ color, offset: 0 }], backgroundGlows: [{ color, x: 0.5 }] },
-    'options.style': { id: 'paper', overrides: { bg: color, palette: [color, `${color}-#ffffff`], background: { gradient: { colors: [color, '#ffffff'], stops: [{ color, offset: 0 }], glows: [{ color }] } } } },
+    'options.style': { id: 'paper', overrides: { bg: color, palette: [color, pair], background: { gradient: { colors: [color, '#ffffff'], stops: [{ color, offset: 0 }], glows: [{ color }] } } } },
   },
 })
 const words = (nodes) => [nodes[0].options.text, nodes[0].relationships.associations[0].label]
@@ -90,9 +91,11 @@ const store = () => {
 const START = { _id: 's1', shareId: 'share1', userId: 'owner', nodes: [], options: { id: 's1', name: 'Plan' } }
 
 test('a save and a new slate store every color so, with its words as they were', async () => {
-  for (const [written, read] of WRITTEN.slice(0, 11)) {
+  for (const [written, read] of WRITTEN.slice(0, 12)) {
     const { slates, core } = store()
-    const given = colored(written), want = colored(read)
+    // (a pair of colors is one only with its brackets closed)
+    const pair = written.endsWith(')') ? undefined : '#111111-#ffffff'
+    const given = colored(written, pair), want = colored(read, pair)
     await core.create({ row: structuredClone(START), actor: person, source: 'create' })
     await core.save({ slateId: 's1', actor: person, source: 'save', build: () => ({ set: { nodes: given.nodes, ...given.settings } }) })
     const saved = await slates.findOne({ _id: 's1' })
@@ -163,7 +166,7 @@ const drawn = (apply, color) => {
 
 test('a plan and what open pages draw of it hold colors every canvas reads, and draw as the same plan with them written so', () => {
   const apply = applyReadable(applyPlanToJSON)
-  for (const [written, read] of WRITTEN.slice(0, 11)) {
+  for (const [written, read] of WRITTEN.slice(0, 12)) {
     const given = plan(written)
     const got = drawn(apply, written)
     assert.equal(got.nodes.length, 3)

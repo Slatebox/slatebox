@@ -27,7 +27,7 @@ export function readAs(name, within = '') {
 export const colorInstead = (key) => (/background|fill/i.test(key) ? '#ffffff' : /colou?rs?$|stroke/i.test(key) ? '#333333' : undefined)
 
 /** Whether the canvas stops at this color: it takes a value that starts so for its own form, and it is not. */
-const stops = (color) => color.startsWith('rgb(') && !/rgb\(\d+,\d+,\d+\)/.test(color.replace(/\s/g, ''))
+export const stopsCanvas = (color) => typeof color === 'string' && color.startsWith('rgb(') && !/rgb\(\d+,\d+,\d+\)/.test(color.replace(/\s/g, ''))
 
 // No color or fill is longer.
 const MAX_LENGTH = 4000
@@ -75,10 +75,10 @@ function rewritten(color) {
 export function readableColor(value) {
   if (!value.includes('rgb(')) return value
   // (a canvas takes a fill apart at every dash)
-  if (!value.split('-', MAX_LENGTH).some(stops)) return value
+  if (!value.split('-', MAX_LENGTH).some(stopsCanvas)) return value
   if (value.length > MAX_LENGTH) return null
   if (!plainGradient(value)) return rewritten(value)
-  const parts = gradientParts(value).map((part) => (stops(part) ? rewritten(part) : part))
+  const parts = gradientParts(value).map((part) => (stopsCanvas(part) ? rewritten(part) : part))
   return parts.includes(null) ? null : parts.join('-')
 }
 

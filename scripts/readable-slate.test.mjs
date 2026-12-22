@@ -23,13 +23,20 @@ const GIVEN = [
     [note({ shape: outline }), ['shape'], note()],
   ]),
   [note({}, [null, line()]), ['line'], note({}, [line()])],
-  [note({ lineColor: '#445566' }, [line({ lineColor: 'rgb(1 2 3)' })]), ['lineColor'], note({ lineColor: '#445566' }, [line({ lineColor: '#010203' })])],
-  ...[null, 'a', 7, [], {}, { options: null }, { options: 'a', relationships: { associations: [] } }].map((nothing) => [nothing, ['note'], null]),
+  [note({ borderColor: 'rgb(-1, 2, 3)', borderWidth: 0 }), ['borderColor'], note({ borderColor: '#000203', borderWidth: 0 })],
+  [note({ backgroundColor: 'rgb(1 2 3)-#ffffff' }), ['backgroundColor'], note({ backgroundColor: '#010203-#ffffff' })],
+  // the words are drawn in fontColor, and in foregroundColor only without it
+  [note({ fontColor: '#111111', foregroundColor: 'rgb(1 2 3)' }), [], note({ fontColor: '#111111', foregroundColor: '#010203' })],
+  // a line, a glow, a shadow, a gradient's stop and a fill's second color stop no canvas, and are written the same
+  [note({ lineColor: '#445566' }, [line({ lineColor: 'rgb(1 2 3)' })]), [], note({ lineColor: '#445566' }, [line({ lineColor: '#010203' })])],
+  [note({ glow: { color: 'rgb(1.5, 2, 3)' }, shadowColor: 'rgb(1%, 2%, 3%)', fillGradient: { type: 'linear', stops: [{ offset: 0, color: 'rgb(1,2,3' }] } }), [], note({ glow: { color: '#020203' }, shadowColor: '#030508', fillGradient: { type: 'linear', stops: [{ offset: 0, color: '#010203' }] } })],
+  [note({ backgroundColor: '#ffffff-rgb(1 2 3)' }), [], note({ backgroundColor: '#ffffff-#010203' })],
+  ...[null, 'a', 7, [], {}, { options: null }, { relationships: { associations: [] } }].map((nothing) => [nothing, ['note'], null]),
 ]
 const KEPT = [
   note(), note({ backgroundColor: '' }), without('backgroundColor'), note({ backgroundColor: 'none', fontColor: null, borderColor: null, fillGradient: null, vectorPath: null, shape: '' }),
   note({ fillGradient: { type: 'linear', angle: 90, stops } }), note({ fillGradient: { type: 'radial', stops: [] } }), note({ shape: 'custom', vectorPath: 'M0 0h9v9z' }), note({ backgroundColor: '#fff-rgb(1,2,3)' }),
-  note({ backgroundColor: null, svgContent: '<path d="M0 0h9"/>' }), note({}, [line(), line({ lineColor: null })]), { options: { id: 'a' } },
+  note({ backgroundColor: null, svgContent: '<path d="M0 0h9"/>' }), note({}, [line(), line({ lineColor: null })]), note({ shape: 7, vectorPath: 'M0 0h9v9z' }), { options: { id: 'a' } }, { options: 'a' },
 ]
 
 test('what a canvas can\'t draw of a note is named, and made one it draws', () => {
