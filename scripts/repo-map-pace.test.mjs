@@ -28,7 +28,7 @@ function cluster({ servers = 24, quotas = {}, keep = KEEP, room } = {}) {
   w.pods = Array.from({ length: servers }, () => createRepoMaps({
     rows: w.rows, now, keep, quotas: () => limits, quota: createWindowQuota({ collection: w.counts, now }), ...(room && { room }),
     head: async (a) => { w.asked.push(w.time); if (w.fail) throw w.fail; return { ...(w.renamed || a), sha: w.sha, branch: 'main' } },
-    scan: async (a) => mapFor(a),
+    scan: async (a) => { if (w.failScan) throw w.failScan; return mapFor(a) },
   }))
   return w
 }
@@ -185,6 +185,27 @@ test('a server with no memory to spare keeps the place, and another takes it', a
   room = true
   w.time += 8001
   assert.equal((await w.pods[1].get(at('a/b'), { address: 'w', waitMs: 500 })).state, 'ready')
+})
+
+test('a reading that loses its memory keeps the place too, and the map there was stays up', async () => {
+  const w = cluster({ servers: 2 })
+  w.failScan = new SourceError('no_room')
+  const said = await w.pods[0].get(at('a/b'), { address: 'v', waitMs: 500 })
+  assert.deepEqual([said.state, said.wait], ['working', 8])
+  w.failScan = null
+  w.time += 8001
+  assert.equal((await w.pods[1].get(at('a/b'), { address: 'w', waitMs: 500 })).state, 'ready')
+  w.sha = 'b'.repeat(40)
+  w.time += KEEP.fresh + 1
+  w.failScan = new SourceError('no_room')
+  const old = await w.pods[0].get(at('a/b'), { address: 'v', waitMs: 500 })
+  assert.deepEqual([old.state, old.value.map.sha], ['ready', 'a'.repeat(40)])
+  const row = w.rows.docs.get('repo:a/b')
+  assert.deepEqual([row.queueAt ?? null, row.busyUntil, row.okAt], [null, null, w.time], 'it waits in no line')
+  // never any: told after a while
+  let last
+  for (let i = 0; i < 40 && last?.state !== 'problem'; i++) { last = await w.pods[i % 2].get(at('c/d'), { address: 'v', waitMs: 500 }); w.time += (last.wait || 0) * 1000 + 1 }
+  assert.equal(last.code, 'no_room')
 })
 
 test('no server ever has the memory: the visitor is told after a while, not kept in a line without end', async () => {

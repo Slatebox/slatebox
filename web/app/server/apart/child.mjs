@@ -28,7 +28,7 @@ const NOBODY = 65534
 const someone = () => (process.platform === 'linux' && process.getuid?.() === 0 ? { uid: NOBODY, gid: NOBODY } : {})
 
 /** All the memory a process holds, in MB, where the system says (Linux), else 0. */
-function rssOf(pid) {
+export function rssOf(pid) {
   try {
     return Number(readFileSync(`/proc/${pid}/status`, 'latin1').match(/^VmRSS:\s+(\d+) kB$/m)?.[1] || 0) / 1024
   } catch {

@@ -27,6 +27,7 @@ export function turns({ running = 1, atOnce = Infinity, each = {}, all = {}, wai
   const lines = new Map() // who → what they have waiting, in order; the person whose turn comes next is first
   const now = new Map() // who → how many of theirs are running
   let free = running
+  let heavy = 0 // how many large ones are running
   let order = 0
   const total = { count: 0, pixels: 0, bytes: 0 }
   const hand = { files: 0, work: 0 } // the files here, waiting or being read; what the work running takes
@@ -93,11 +94,13 @@ export function turns({ running = 1, atOnce = Infinity, each = {}, all = {}, wai
   }
   function start({ who, need }) {
     free -= 1
+    if (need > large) heavy += 1
     hand.work += need
     now.set(who, (now.get(who) || 0) + 1)
   }
   function stop({ who, need }) {
     free += 1
+    if (need > large) heavy -= 1
     hand.work -= need
     if (now.get(who) > 1) now.set(who, now.get(who) - 1)
     else now.delete(who)
@@ -119,7 +122,7 @@ export function turns({ running = 1, atOnce = Infinity, each = {}, all = {}, wai
    * What `work` gives, once it is this one's turn; BusyError when it cannot wait. The turn always ends with the work.
    * need: the bytes it takes while it runs, beside its file (`bytes`).
    */
-  return async function inTurn({ who = '', pixels = 0, bytes = 0, need = 0, waitMs: most = waitMs } = {}, work) {
+  const inTurn = async ({ who = '', pixels = 0, bytes = 0, need = 0, waitMs: most = waitMs } = {}, work) => {
     const file = bytes * copies
     if (file + need > room || (need > large && need > atRest())) throw Object.assign(new BusyError(), { alone: true })
     if (free > 0 && !lines.size && !(need > large) && (now.get(who) || 0) < atOnce && hand.files + file + hand.work + need <= room) {
@@ -152,6 +155,9 @@ export function turns({ running = 1, atOnce = Infinity, each = {}, all = {}, wai
       next()
     }
   }
+  /** Whether a large one is here, or one waits because what is here leaves it no room: other work gives its memory back. */
+  inTurn.wantsMemory = () => heavy > 0 || [...lines.values()].some(({ waiting }) => waiting.some((entry) => entry.need > large || !fits(entry)))
+  return inTurn
 }
 
 const MB = 1024 * 1024

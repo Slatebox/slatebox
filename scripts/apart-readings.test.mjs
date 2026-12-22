@@ -9,7 +9,9 @@ import { fileURLToPath } from 'node:url'
 import { ApartError, runApart } from '../web/app/server/apart/child.mjs'
 import { createComponentReader } from '../web/app/server/apart/components.mjs'
 import { READING, ReadingError, freeMb, readApart, readingError } from '../web/app/server/apart/readings.mjs'
+import { createRoom, readersRoom } from '../web/app/server/apart/room.mjs'
 import { createTurns } from '../web/app/server/apart/turns.mjs'
+import { turns as turnsOfPictures } from '../web/app/server/common/picture-turns.mjs'
 import { componentFiles, componentView, componentViewFromFiles } from '../web/app/imports/api/common/security/views.mjs'
 import { FILES, REPO } from '../web/app/imports/api/common/architecture/fixtures/acme-monorepo.mjs'
 import { extract as extractPage } from '../web/app/imports/api/common/architecture/extract/pages.mjs'
@@ -35,6 +37,62 @@ test('a reader has no environment, no files, no other programs and, unless asked
       read: tried(() => require('node:fs').readFileSync('/etc/hosts')), run: tried(() => require('node:child_process').spawnSync('true')) } }))`))
   delete process.env.SLATEBOX_TEST_SECRET
   assert.deepEqual(got, { net: 'ERR_ACCESS_DENIED', env: [], read: 'ERR_ACCESS_DENIED', run: 'ERR_ACCESS_DENIED' })
+})
+
+test('a reading gives its memory to a picture that wants it, and none starts until the picture is done', async () => {
+  const pictures = turnsOfPictures({ large: 60, room: 100, spare: () => 9999, checkMs: 200 })
+  const spare = () => freeMb({ wanted: pictures.wantsMemory, container: () => 9999, meminfo: () => '' })
+  const waits = says('setInterval(() => {}, 1000)'), quick = says('answer({ ok: true, value: 7 })')
+  let done
+  const holding = new Promise((resolve) => { done = resolve })
+  const ended = assert.rejects(read(waits, { spare }), { code: 'reading_no_room' })
+  await soon(150)
+  await pictures({ need: 40 }, () => soon(120)) // (an ordinary one leaves it be)
+  let running = false
+  const gone = ended.then(() => assert.equal(running, false, 'it ended before the picture began'))
+  const heavy = pictures({ need: 80 }, () => { running = true; return holding })
+  await gone
+  await assert.rejects(read(quick, { spare, limits: { roomMs: 0 } }), { code: 'reading_no_room' })
+  const later = read(quick, { spare })
+  await soon(300)
+  assert.equal(running, true)
+  await assert.rejects(read(quick, { spare, limits: { roomMs: 0 } }), { code: 'reading_no_room' }, 'nor while it is being read')
+  done()
+  await heavy
+  assert.equal(await later, 7)
+})
+
+test('a reader is counted with all it may take from the moment it may start, so that several never fill the server together', async () => {
+  const room = createRoom()
+  const ask = (needMb, waitMs = 0) => room.take({ needMb, mostMb: 420, waitMs, spare: () => 600 })
+  // two that ask at the same moment do not both see the same free memory
+  const [one, two] = await Promise.allSettled([ask(192), ask(192)])
+  assert.deepEqual([one.status, two.reason?.code, room.owed()], ['fulfilled', 'no_room', 420])
+  const memory = one.value.watching(() => 200)
+  assert.equal(memory(1), 200)
+  assert.equal(room.owed(), 220, 'what it holds is no longer free, and is not counted twice')
+  await assert.rejects(ask(384), { code: 'no_room' }, 'one that needs more waits')
+  const next = await ask(192)
+  assert.equal(room.owed(), 640)
+  one.value.end()
+  next.end()
+  assert.equal(room.owed(), 0)
+  // a reading takes its place in the count as it starts, notes what it holds, and leaves it however it ends
+  let held = 0
+  const reading = read(says('setTimeout(() => answer({ ok: true, value: 7 }), 400)'), { room, spare: () => 600, memoryOf: () => held })
+  await soon(100)
+  assert.equal(room.owed(), READING.rssMb)
+  held = 400
+  await soon(150)
+  assert.equal(room.owed(), READING.rssMb - 400)
+  assert.equal(await reading, 7)
+  assert.equal(room.owed(), 0)
+  await assert.rejects(read(() => { throw new Error('no program') }, { room }))
+  assert.deepEqual([room.owed(), readersRoom.owed()], [0, 0])
+  // maps of repositories are in the same count
+  const maps = readFileSync(new URL('../web/app/server/repo-map/meteor.js', import.meta.url), 'utf8')
+  assert.match(maps, /freeMb\(\) - readersRoom\.owed\(\)/)
+  assert.match(maps, /await readersRoom\.take\([\s\S]*scanApart\(source, at, \{ spare: freeMb, memoryOf: mine\.watching\(rssOf\) \}\)[\s\S]*mine\.end\(\)/)
 })
 
 test('a reading past its limits ends, in words that say what to do, and is not one to try again', async () => {

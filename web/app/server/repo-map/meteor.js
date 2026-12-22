@@ -30,7 +30,11 @@ import { headOf } from './git-source.mjs'
 import { CONTACT, problemWords } from './page.mjs'
 import { pictureSvg } from './picture.mjs'
 import { createMapRoutes, keepPictures } from './routes.mjs'
-import { SCAN, scanApart, spareOf } from './scan.mjs'
+import { SCAN, scanApart } from './scan.mjs'
+import { rssOf } from '../apart/child.mjs'
+import { freeMb } from '../apart/readings.mjs'
+import { readersRoom } from '../apart/room.mjs'
+import { SourceError } from './git-source.mjs'
 import { preparedOf } from './well-known.mjs'
 
 const RepoMaps = new Mongo.Collection('repoMaps')
@@ -54,7 +58,7 @@ const reader = () => (source ||= Assets.getTextAsync('repo-map/worker.cjs').catc
 // every ten minutes: a cluster whose servers never have the room makes no new maps.
 let saidFull = 0
 function room() {
-  const spare = spareOf()
+  const spare = freeMb() - readersRoom.owed()
   if (spare > SCAN.needMb) return true
   if (Date.now() - saidFull > 600000) {
     saidFull = Date.now()
@@ -67,10 +71,21 @@ function room() {
 // would give everyone one count
 const addressOf = (req) => visitorBucket(requestAddress(req))
 
+// (some time has passed since room(): it is looked at once more, and counted, as the reading starts)
+async function scan(at) {
+  const source = await reader()
+  const mine = await readersRoom.take({ needMb: SCAN.needMb, mostMb: SCAN.rssMb, waitMs: 0, spare: freeMb }).catch((error) => { throw new SourceError('no_room', error.message) })
+  try {
+    return await scanApart(source, at, { spare: freeMb, memoryOf: mine.watching(rssOf) })
+  } finally {
+    mine.end()
+  }
+}
+
 const maps = createRepoMaps({
   rows,
   head: (at) => headOf(at),
-  scan: async (at) => scanApart(await reader(), at),
+  scan,
   room,
   quota: createWindowQuota({ collection: MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection('apiRateWindows') }),
   // an address is counted by a hash of it made with this server's key (metering/address-store.mjs), for at most two days

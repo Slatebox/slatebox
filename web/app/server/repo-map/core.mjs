@@ -189,6 +189,12 @@ export function createRepoMaps({ rows, head, scan, quota, addressKey = (a) => a,
         let value
         try {
           value = await scan(found)
+        } catch (error) {
+          // the memory went to something else: as when there was none to begin with
+          if (error?.code !== 'no_room') throw error
+          if (!known) return await hold()
+          await free({ okAt: now() })
+          return { state: 'working' }
         } finally {
           running -= 1
         }

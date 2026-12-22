@@ -5,8 +5,10 @@
 // sentence the person can act on when a reading does not finish. A reading that is too slow or too large is not tried
 // again on its own (status 422); one that found no turn or no memory, or was ended by the system, is (503).
 import { readFileSync } from 'node:fs'
-import { ApartError, runApart, spareOf } from './child.mjs'
+import { ApartError, rssOf, runApart, spareOf } from './child.mjs'
+import { readersRoom } from './room.mjs'
 import { readingTurns } from './turns.mjs'
+import { pictureTurn } from '../common/picture-turns.mjs'
 
 export const READING = Object.freeze({
   hardMs: 120000, stretchMs: 20000, cpuSeconds: 150, heapMb: 256, rssMb: 420, dataMb: 720,
@@ -16,8 +18,12 @@ export const READING = Object.freeze({
 // (a reading already begun is not given up for want of a turn: it waits as long as its run may take)
 const BEGUN_WAIT_MS = 600000
 
-/** MB free for one more process: what the container has left (child.mjs spareOf), and on Linux what the machine has. */
-export function freeMb({ container = spareOf, meminfo = () => readFileSync('/proc/meminfo', 'utf8') } = {}) {
+/**
+ * MB free for one more process: what the container has left (child.mjs spareOf), and on Linux what the machine has. None
+ * while a picture wants memory: a reading does not start then, and one that goes on ends.
+ */
+export function freeMb({ wanted = pictureTurn.wantsMemory, container = spareOf, meminfo = () => readFileSync('/proc/meminfo', 'utf8') } = {}) {
+  if (wanted()) return 0
   let machine = Infinity
   try {
     const kb = Number(/^MemAvailable:\s+(\d+) kB$/m.exec(meminfo())?.[1])
@@ -70,10 +76,11 @@ export function readingError(error, { path = null, advice = LEAVE_OUT } = {}) {
  *             waits for something slow, again() → a turn once more
  *   log       (error) told of a reading that did not finish: its code, and in its cause why
  */
-export async function readApart(program, { person, signal = null, limits = READING, turns = readingTurns, talk = null, good, advice, spare = freeMb, memoryOf, log = () => {} } = {}) {
+export async function readApart(program, { person, signal = null, limits = READING, turns = readingTurns, talk = null, good, advice, spare = freeMb, memoryOf = rssOf, room = readersRoom, log = () => {} } = {}) {
   let path = null
   let turn = null
   let living = null
+  let mine = null
   const ending = new AbortController()
   const waits = (waitMs = limits.waitMs) => ({ signal: signal ? AbortSignal.any([signal, ending.signal]) : ending.signal, waitMs, queue: limits.queue })
   // (one wait at a time: two answers that come back together share the one turn a person has. A wait the end of the
@@ -98,13 +105,9 @@ export async function readApart(program, { person, signal = null, limits = READI
   try {
     living = await turns.living.take(person, waits())
     await again()
-    for (let left = limits.roomMs; spare() < limits.needMb; left -= 500) {
-      if (left <= 0) throw new ApartError('no_room', 'no memory for a reading')
-      await new Promise((resolve) => { setTimeout(resolve, 500) })
-      if (signal?.aborted) throw signal.reason
-    }
+    mine = await room.take({ needMb: limits.needMb, mostMb: limits.rssMb, waitMs: limits.roomMs, spare, signal })
     return await runApart(typeof program === 'function' ? await program() : program, {
-      limits, good, signal, memoryOf, spare,
+      limits, good, signal, memoryOf: mine.watching(memoryOf), spare,
       talk: talk && ((pipe, controls) => talk(pipe, { ...controls, at: (now) => { path = now }, rest, again: () => again(BEGUN_WAIT_MS) })),
     })
   } catch (error) {
@@ -114,6 +117,7 @@ export async function readApart(program, { person, signal = null, limits = READI
     throw said
   } finally {
     ending.abort()
+    mine?.end()
     rest()
     living?.()
   }
