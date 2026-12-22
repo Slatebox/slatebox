@@ -176,15 +176,19 @@ export function plainStoredSet(set, stored = NOTHING, read = newReading()) {
     const key = path.slice(path.lastIndexOf('.') + 1)
     let next
     if (path === 'nodes' && Array.isArray(value)) {
+      const kept = []
       const notes = value.map((note) => {
         const id = note?.options?.id ?? ''
         const plain = plainStored(note, key, false, 1, read, stored.was(path, note), id)
         if (plain === note) return note
         if (!stored.holds(path, note)) return plain
         read.left.delete(id)
-        for (const svg of drawingsIn(note)) read.unstyled.delete(svg) // (it keeps its sheet)
+        kept.push(note)
         return note
       })
+      // (a kept note keeps its sheet; the same drawing on a new or changed note does not, and that is said)
+      const changed = new Set(notes.flatMap((note, i) => (note === value[i] ? [] : [...drawingsIn(value[i])])))
+      for (const note of kept) for (const svg of drawingsIn(note)) if (!changed.has(svg)) read.unstyled.delete(svg)
       next = notes.some((note, i) => note !== value[i]) ? notes : value
     } else {
       next = plainStored(value, key, STYLE.test(key), 0, read, stored.was(path, value), path)

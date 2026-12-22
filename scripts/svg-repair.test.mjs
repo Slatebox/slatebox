@@ -122,3 +122,11 @@ test('a deck\'s older drawing is repaired where it is shown, as text', () => {
   assert.equal(slateDrawing('<p>words</p>'), '')
   assert.ok(!finish(repairedSvg('<svg><g a>')).includes('<g a>'))
 })
+
+test('a sheet is read by its name in any capitals, and its colors kept', () => {
+  for (const name of ['style', 'STYLE', 'Style']) {
+    const { svg, unstyled } = finish(readDrawing(`<svg xmlns="http://www.w3.org/2000/svg"><${name}>.a{fill:red}</${name}><path class="a" d="M0 0h9"/></svg>`, { pictures: 'linked' }))
+    assert.match(svg, /<path[^>]*fill\s*[:=]\s*"?red/, name)
+    assert.ok(!unstyled, name)
+  }
+})

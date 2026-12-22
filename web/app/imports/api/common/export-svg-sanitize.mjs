@@ -206,7 +206,7 @@ export function* readExportSvg(input, { pictures = 'data', limits = sheetLimits(
   // The sheets' texts, where the fonts among them are written, and the shapes with where their open tags are written
   // (their places are in `out`, which is joined only when there are none).
   const sheets = []
-  let shapes = s.includes('<style') ? [] : null
+  let shapes = /<style/i.test(s) ? [] : null
   let fontsAt = null
   const place = (list) => ({ list, at: list.push('') - 1 })
 

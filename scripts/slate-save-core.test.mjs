@@ -771,3 +771,18 @@ test("a save says a drawing's sheet was too large only when it was, and only for
   assert.match(await said(large), /1 drawing has a style sheet too large to use/);
   assert.equal(await said(large, true), undefined);
 });
+
+test("a copy of a note whose sheet is too large loses it, and the save says so, whichever of the two comes first", async () => {
+  const svgContent = `<svg viewBox="0 0 9 9"><style>${".a{fill:red}".repeat(200000)}</style><path class="a" d="M0 0h9v9z"/></svg>`;
+  const [kept, copy, other] = ["kept", "copy", "other"].map((id) => ({ options: { id, svgContent } }));
+  const stored = { holds: (_path, note) => note.options.id === "kept", was: (_path, note) => (note.options.id === "kept" ? note : undefined) };
+  for (const nodes of [[kept, copy], [copy, kept], [other, kept, copy]]) {
+    const read = newReading();
+    const set = await plainSetInTurns({ nodes }, { read, stored });
+    for (const [i, note] of nodes.entries()) assert.equal(set.nodes[i].options.svgContent.includes("<style"), note === kept, note.options.id);
+    assert.match(drawingsLeft(read)?.message ?? "", /1 drawing has a style sheet too large to use/);
+  }
+  const read = newReading();
+  await plainSetInTurns({ nodes: [kept] }, { read, stored });
+  assert.equal(drawingsLeft(read)?.message, undefined);
+});
