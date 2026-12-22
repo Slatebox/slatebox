@@ -179,7 +179,7 @@ test('the teacher makes cards and a code, and a student signs in with each', asy
   // "No", as the page says it (one action, answer no): the print's new card stops, the card that works stays
   const lost = await w.as('classes.cards', { classId, studentId: cards[0].studentId, answerFirst: true })
   assert.equal(lost.asks, true)
-  await assert.rejects(w.as('classes.cards', { classId, studentId: cards[0].studentId, answerFirst: true }), (error) => error.status === 409 && error.message.includes(lost.printId), 'the next print waits for the answer, which names the print')
+  await assert.rejects(w.as('classes.cards', { classId, studentId: cards[0].studentId, answerFirst: true }), (error) => error.status === 409 && error.code === 'print_open' && error.details?.printId === lost.printId && !error.message.includes(lost.printId), 'the next print waits for the answer: plain words, and the print in details')
   await assert.rejects(w.as('classes.cardsPrinted', { classId, answer: 'no' }), (error) => error.status === 400, 'no names a print')
   assert.equal((await w.as('classes.cardsPrinted', { classId, printId: lost.printId, answer: 'no' })).dropped, 1)
   const lostCard = readClassLink(new URL(lost.cards[0].link).pathname, new URL(lost.cards[0].link).hash)

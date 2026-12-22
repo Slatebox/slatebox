@@ -364,11 +364,13 @@ function ClassCard({ cls, classes = [], onChanged }) {
     setProblem('')
     try {
       await fn()
-      await load()
-      onChanged()
     } catch (error) {
       setProblem(reasonOf(error, 'That did not work.'))
     }
+    // read the class again either way: a print refused or stopped may have a question to show (another tab's print,
+    // or a "no" that did not reach the server)
+    if (open) await load()
+    onChanged()
   }
   // the print just made, whose question takes focus; each print's window, closed on "No" so nobody prints dead cards
   const [asked, setAsked] = useState(null)

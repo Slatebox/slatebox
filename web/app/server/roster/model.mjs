@@ -49,10 +49,12 @@ export const RETENTION_DAYS = 30
 export const DAY_MS = 24 * 60 * 60 * 1000
 
 export class RosterError extends Error {
-  constructor(status, code, message) {
+  /** details: for agents and API callers (actions/errors.mjs passes them on); the message is what a person reads */
+  constructor(status, code, message, details) {
     super(message)
     this.status = status
     this.code = code
+    if (details !== undefined) this.details = details
   }
 }
 export const refuse = (status, code, message) => {

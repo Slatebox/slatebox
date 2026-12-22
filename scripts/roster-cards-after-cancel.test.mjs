@@ -84,8 +84,9 @@ test('one print at a time: the same person answers the print before, then prints
   await w.print(w.jordan)
   const open = await w.print(w.jordan)
   assert.equal(await refusal(w.print(w.jordan)), 'print_open')
-  const said = await w.service.cards(as(w.jordan), w.bio, { answerFirst: true }).catch((error) => error.message)
-  assert.match(said, new RegExp(`answer "Did the new cards print\\?" on the class, or call classes\\.cardsPrinted with printId ${open.printId} and answer yes or no\\.$`), 'the refusal says what to do, and names the print')
+  const said = await w.service.cards(as(w.jordan), w.bio, { answerFirst: true }).catch((error) => error)
+  assert.equal(said.message, 'Say first whether your last cards for this class printed. The question is on the class.', 'plain words for the teacher')
+  assert.deepEqual(said.details, { printId: open.printId }, 'the print, for an agent or API caller')
   assert.equal(await refusal(w.print(w.jordan, { studentId: 'u1' })), 'print_open', 'one student\'s card too')
   const theirs = await w.print(w.min, { studentId: 'u1' })
   assert.equal(theirs.asks, true, 'Min is not held up by Jordan\'s print')
@@ -214,6 +215,18 @@ test('a print nobody answered, by a teacher who left: the new teacher is told, a
   assert.equal((await w.service.listClasses(as('sam'))).classes.find((c) => c.classId === w.bio).cardsBefore, 0)
 })
 
+test(`a page open from before prints more than ${CARDS_WAITING_MAX} times and never answers: it is never refused, and the list stays at the limit`, async () => {
+  const w = await world()
+  await w.service.cards(as(w.jordan), w.bio, {})
+  const prints = []
+  for (let i = 0; i < CARDS_WAITING_MAX + 3; i += 1) { prints.push(await w.service.cards(as(w.jordan), w.bio, {})); w.tick(1000) }
+  assert.equal(prints.length, CARDS_WAITING_MAX + 3, 'never refused')
+  const row = await w.stores.identities.findOne({ externalId: 'u1' })
+  assert.equal(row.cardsWaiting.length, CARDS_WAITING_MAX)
+  assert.equal(await works(w, maya(prints.at(-1))), true, 'the newest works')
+  assert.equal(await works(w, maya(prints[0])), false, 'the oldest past the limit stopped')
+})
+
 test('two first prints for a student at the same moment: one becomes the card, the other waits and is asked about', async () => {
   const w = await world()
   const [a, b] = await Promise.all([w.service.cards(as(w.jordan), w.bio, { studentId: 'u1', answerFirst: true }), w.service.cards(as(w.min), w.bio, { studentId: 'u1', answerFirst: true })])
@@ -299,4 +312,8 @@ test('the page: a print never says yes by itself; the question is asked, and rep
   assert.match(page, /role="status"/)
   assert.equal((page.match(/disabled=\{asking\}/g) || []).length, 3, 'the three ways to print wait for the answer')
   assert.match(page, /classes\.cards', \{ classId: cls\.classId, answerFirst: true, \.\.\.args \}/, 'the page answers first')
+  // a refused or stopped print reads the class again too, so its question shows (another tab's print)
+  const from = page.indexOf('  const run = async (fn) => {')
+  const runs = page.slice(from, page.indexOf('\n  }\n', from) + 4).trimEnd()
+  assert.match(runs, /catch \(error\) \{\n\s+setProblem\(reasonOf\(error, 'That did not work\.'\)\)\n\s+\}\n[\s\S]*if \(open\) await load\(\)\n\s+onChanged\(\)\n\s+\}$/)
 })

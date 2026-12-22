@@ -992,7 +992,7 @@ declare namespace slatebox.classes {
 }
 
 declare namespace slatebox.classes {
-  /** Sign-in cards. Printable sign-in cards for a class's students (one link each, for a QR code): a student opens theirs to sign in, no email needed. Each print makes new cards. A student's first card works at once. A card that was out before keeps working, beside the new one, until the person says this print came back (classes.cardsPrinted with its printId); then it and any older one stop. If it did not print, answer no (classes.cardsPrinted with answer no) and its new cards stop. With answerFirst, the same person cannot print for this class again until it is answered (409 print_open names the print). With studentId, only that student's card; with before, only the cards printed before the class came to its teacher now. @scope classes:write */
+  /** Sign-in cards. Printable sign-in cards for a class's students (one link each, for a QR code): a student opens theirs to sign in, no email needed. Each print makes new cards. A student's first card works at once. A card that was out before keeps working, beside the new one, until the person says this print came back (classes.cardsPrinted with its printId); then it and any older one stop. If it did not print, answer no (classes.cardsPrinted with answer no) and its new cards stop. With answerFirst, the same person cannot print for this class again until it is answered (409 print_open, with the print in details.printId). With studentId, only that student's card; with before, only the cards printed before the class came to its teacher now. @scope classes:write */
   function cards(input: {
     classId: string;
     /** (1–256 characters) */
