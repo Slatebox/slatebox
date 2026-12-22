@@ -28,6 +28,10 @@ test('escaped line breaks and tabs read as line breaks and tabs', () => {
   assert.equal(unescapeModelText('a\\r\\nb'), 'a\nb', 'a Windows line break is one line break')
   assert.equal(unescapeModelText('Name\\tRole'), 'Name\tRole')
   assert.equal(unescapeModelText('one\\ntwo\\nthree'), 'one\ntwo\nthree')
+  const run = '\\'.repeat(50000)
+  assert.equal(unescapeModelText(`${run}n${run}`), `\n${run}`)
+  const quoted = `"${'\\n'.repeat(20000)}`
+  assert.equal(unescapeModelText(quoted), `"${'\n'.repeat(20000)}`)
   const plain = 'No backslash here\nreal break'
   assert.equal(unescapeModelText(plain), plain)
   assert.equal(unescapeModelText(undefined), undefined)

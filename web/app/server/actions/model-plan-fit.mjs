@@ -30,13 +30,13 @@ const MIN_GAP = 16
 // Words that read as code, a pattern or a path keep their backslashes: a backtick, an escape other
 // than \n, \r, \t or a doubled backslash (\d, \w, \s, \u...), a quoted "\n" inside a string, C:\,
 // or a line break after a statement or an opening brace.
-const CODE_LIKE = [/`/, /\\[^nrt\\]/, /["'][^"'\n]*\\n[^"'\n]*["']/, /\b[A-Za-z]:\\/, /[;{]\s*\\n/]
+const CODE_LIKE = [/`/, /\\[^nrt\\]/, /["'](?:[^"'\n\\]|\\(?!n))*\\n[^"'\n]*["']/, /\b[A-Za-z]:\\/, /[;{]\s*\\n/]
 
 /** The words with escaped line breaks and tabs ("\\n", "\\\\n", "\\r\\n", "\\t") read as line breaks and tabs. */
 export function unescapeModelText(text) {
   if (typeof text !== 'string' || !text.includes('\\')) return text
   if (CODE_LIKE.some((re) => re.test(text))) return text
-  return text.replace(/(?:\\+r)?\\+n/g, '\n').replace(/\\+t/g, '\t')
+  return text.replace(/(?<!\\)(?:\\+r)?\\+n/g, '\n').replace(/(?<!\\)\\+t/g, '\t')
 }
 
 const isNumber = (value) => typeof value === 'number' && Number.isFinite(value)

@@ -128,7 +128,8 @@ export function readArchive(input, { allowed = ALLOWED, limits = ARCHIVE_LIMITS 
 
 // ---- the fields taken --------------------------------------------------------------------------
 
-const EMAIL = /[^\s@<>()]+@[^\s@<>()]+\.[a-z]{2,}/gi
+// (64 and 255: the longest an address's two parts can be)
+const EMAIL = /[^\s@<>()]{1,64}@[^\s@<>()]{1,255}\.[a-z]{2,}/gi
 const LINK = /\b(?:https?:\/\/|www\.)\S+/gi
 // a phone number: a run of digits, spaces and dashes with at least nine digits (a year range is not one)
 const PHONE = /\+?\d[\d\s().-]{7,}\d/g

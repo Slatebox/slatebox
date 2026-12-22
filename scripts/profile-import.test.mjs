@@ -215,6 +215,7 @@ test("the CSV reader and the scrub", () => {
   assert.equal(scrub("Mail me: a.b@c.co.uk, see www.example.com or call +1 (555) 123-4567 today"), "Mail me: , see or call today");
   assert.equal(scrub("Jan 2019 - Dec 2021"), "Jan 2019 - Dec 2021");
   assert.equal(scrub(42), "");
+  assert.equal(scrub(`${"- ".repeat(20)}me@site.org ${"-".repeat(50000)}`), scrub(`${"- ".repeat(20)} ${"-".repeat(50000)}`));
   assert.equal(exportKind(["skills.csv"]), "linkedin");
   assert.equal(exportKind(["your_topics.json"]), null);
   assert.deepEqual(Object.keys(ALLOWED_FILES), ["linkedin", "facebook", "instagram"]);

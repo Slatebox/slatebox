@@ -147,6 +147,7 @@ test("an upload key is read wherever a document names it, however its URL is wri
   // a server-drawn image, a slate preview, someone's text: not an upload
   assert.equal(uploadKeysIn({ img: `${FILES}/2026/11/27/preview_123.png`, text: "u_ is not a key" }).size, 0);
   assert.equal(uploadKeysIn(null).size, 0);
+  assert.deepEqual([...uploadKeysIn(`a_${"\\".repeat(50000)} ${url(k).replace(/\//g, "\\\\/")}`)], [k]);
 });
 
 test("a save releases a key only when the slate stops naming it everywhere the save writes", () => {

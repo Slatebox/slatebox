@@ -79,7 +79,7 @@ export function uploadKeysIn(value) {
   const text = textOf(value)
   const keys = new Set()
   if (!text.includes('_')) return keys
-  const plain = text.replace(/%2F/gi, '/').replace(/\\+\//g, '/')
+  const plain = text.replace(/%2F/gi, '/').replace(/(?<!\\)\\+\//g, '/')
   for (const match of plain.matchAll(UPLOAD_KEY_TEXT)) keys.add(match[0])
   return keys
 }
