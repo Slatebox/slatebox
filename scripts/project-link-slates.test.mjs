@@ -125,9 +125,10 @@ test('projects.get: a folder opens with the link\'s key at the link\'s role; not
   }
 })
 
-// Why the project's page offers them no such button (project-link-offers.test.mjs): whatever the link's role, the server
-// takes its key for looking and for the slates, not for a change to the project. A person of their own accord may.
-test('a link\'s holder changes nothing in the project itself, on a link that lets people edit too', async () => {
+// On purpose (decided 2026-12-22): a link can be passed on to anyone, and new slates in a project count against its owner. So
+// an editor link edits the slates in the project and adds none, nor folders: that needs a person's or a team's grant. The
+// project's page offers no such button (project-link-offers.test.mjs), and Share and docs/projects.md say so.
+test('on purpose, an editor link edits the project\'s slates and adds no slates or folders', async () => {
   const { w, drive, folder, key } = await linkWorld('editor')
   const { run } = registryWorld(w)
   const changes = {
@@ -138,9 +139,20 @@ test('a link\'s holder changes nothing in the project itself, on a link that let
     await assert.rejects(run(session('fay'), action, input), { status: 404 }, action)
     await assert.rejects(run(session('fay'), action, { ...input, linkKey: key }), (error) => error.status >= 400 && error.status < 500, `${action} with the key`)
   }
-  await assert.rejects(w.core.createSlate(w.person('fay'), drive.projectId, { name: 'Mine' }), 'a new slate in it')
+  await assert.rejects(w.core.createSlate(w.person('fay'), drive.projectId, { name: 'Mine' }), { status: 404 }, 'a new slate in it')
+  // the check every way of making a slate goes through (the first canvas save, slates.create, a copy, an import)
+  await assert.rejects(checkPlacement({ access: w.access }, fay, drive.projectId), { status: 404 })
+  // a slate already there is theirs to edit
+  assert.equal(await w.access.slateProjectRole(await w.slates.findOne({ _id: 'deep' }), fay, { linkKey: key }), 'editor')
   await w.core.share(w.person('ana'), drive.projectId, { userId: 'fay', role: 'editor' })
   for (const [action, input] of Object.entries(changes)) assert.ok(await run(session('fay'), action, input), action)
+})
+
+test('no action that changes a project takes a link\'s key', async () => {
+  const { registry } = registryWorld((await linkWorld()).w)
+  const writes = registry.list().filter((action) => action.id.startsWith('projects.') && action.kind !== 'read')
+  assert.ok(writes.some((action) => action.id === 'projects.create') && writes.some((action) => action.id === 'projects.update'), 'the ones that matter are looked at')
+  assert.deepEqual(writes.filter((action) => action.input?.properties?.linkKey).map((action) => action.id), [])
 })
 
 test('projects.slates: without the key, with a wrong one or as a token, a link holder gets 404', async () => {

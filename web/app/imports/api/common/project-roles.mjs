@@ -9,7 +9,9 @@
 export const PROJECT_ROLES = Object.freeze(['viewer', 'commenter', 'editor', 'manager', 'owner'])
 // The roles a grant can name (the owner is never granted; 'none' removes a grant).
 export const GRANTABLE_ROLES = Object.freeze(['none', 'viewer', 'commenter', 'editor', 'manager'])
-// A link to the drive never manages it.
+// A link to the drive opens its slates at its role and changes nothing else: on purpose, an editor link adds no slates or
+// folders (a link can be passed on to anyone, and new slates in a project count against its owner). That takes a person's
+// or a team's grant, so no action that changes a project takes a link's key.
 export const LINK_ROLES = Object.freeze(['none', 'viewer', 'commenter', 'editor'])
 export const PROJECT_ROLE_RANK = Object.freeze({ none: 0, viewer: 1, commenter: 2, editor: 3, manager: 4, owner: 5 })
 // Folders nest at most this many levels below the drive.

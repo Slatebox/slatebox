@@ -70,6 +70,7 @@ const answers = {
   'slates.open': ({ projectId }) => { const here = world.slates.filter((s) => s.projectId === projectId); return { slates: here, counts: { total: here.length } } },
   'learn.progress': ({ linkKey }) => ({ course: course(roleWith(linkKey)), progress: { steps: [], done: 0, required: 0, percent: 0 } }),
 }
+answers['projects.access'] = () => ({ projectId: 'drive', people: [], teams: [], invitations: [], link: { role: world.link, url: `http://localhost/p/${KEY}` } })
 const answer = async (method, input) => structuredClone(answers[method]?.(input || {}) ?? {})
 globalThis.__paySheetTest = {
   settings: { public: {} }, userId: () => 'me', user: () => ({ _id: 'me', isAnonymous: world?.guest === true, profile: {} }),
@@ -163,4 +164,24 @@ test('a member who follows the link keeps what they may do of their own accord',
 test('without the link nothing changes for a member', async () => {
   assert.deepEqual(offered(await page({ own: 'editor', link: null }, '/projects/drive')), ['Add a slate', 'Add from library', 'New folder', 'Project options', 'Auto-organize with the agent', 'Recipes'])
   assert.deepEqual((await page({ own: 'editor', link: null }, '/projects/drive')).menus.a, ['Make a copy', 'Move to folder…or drag it onto a folder', 'Make a course from this slate', 'Make this a recipe'])
+})
+
+test('Share says what a link for editing gives, and what it does not', async () => {
+  const { default: ProjectShareDialog } = await import('../web/app/imports/ui/components/projects/ProjectShareDialog.jsx')
+  for (const [link, words, note] of [['editor', 'Anyone with the link can edit the slates in this project', true], ['viewer', 'Anyone with the link can view', false]]) {
+    world = { own: 'owner', link, slates: [] }
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    try {
+      await act(async () => { root.render(h(ProjectShareDialog, { open: true, drive: { _id: 'drive', name: 'Biology', ownerId: 'me', ownerName: 'Sam' }, role: 'owner', onClose() {} })) })
+      await wait(60)
+      const said = document.querySelector('[role="dialog"]').textContent
+      assert.ok(said.includes(words), said)
+      assert.equal(said.includes('To add slates or folders, someone needs an invitation.'), note, said)
+    } finally {
+      await act(async () => { root.unmount() })
+      host.remove()
+    }
+  }
 })

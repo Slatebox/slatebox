@@ -23,7 +23,7 @@ import { Organizations } from '../../../api/common/models'
 import projectsApi from '../../../api/client/projects'
 import { useProjectsChanged } from './useProjects'
 import {
-  LINK_ROLES, LINK_WORDS, ROLE_HELP, ROLE_WORDS, accessRows, linkGrant, looksLikeEmail, projectErrorWords, projectLinkUrl, shareRoleOptions,
+  LINK_EDITOR_NOTE, LINK_ROLES, LINK_WORDS, ROLE_HELP, ROLE_WORDS, accessRows, linkGrant, looksLikeEmail, projectErrorWords, projectLinkUrl, shareRoleOptions,
 } from './projectsModel.mjs'
 
 function RoleSelect({ value, options, onChange, label, disabled }) {
@@ -140,9 +140,10 @@ export default function ProjectShareDialog({ open, drive, role, onClose }) {
             <Box sx={{ display: 'grid', gap: 1.5, justifyItems: 'start' }}>
               <Typography fontWeight={650}>Link</Typography>
               <Select size="small" value={link.role} disabled={busy} inputProps={{ 'aria-label': 'Who the link lets in' }}
-                onChange={(e) => share({ link: e.target.value })}>
-                {LINK_ROLES.map((r) => <MenuItem key={r} value={r}>{LINK_WORDS[r]}</MenuItem>)}
+                onChange={(e) => share({ link: e.target.value })} sx={{ maxWidth: '100%', '& .MuiSelect-select': { whiteSpace: 'normal' } }}>
+                {LINK_ROLES.map((r) => <MenuItem key={r} value={r} sx={{ whiteSpace: 'normal' }}>{LINK_WORDS[r]}</MenuItem>)}
               </Select>
+              {link.role === 'editor' && <Typography variant="body2" color="text.secondary">{LINK_EDITOR_NOTE}</Typography>}
               {link.role !== 'none' && linkUrl && (
                 <>
                   <Box component="input" aria-label="Project link" readOnly value={linkUrl} onFocus={(e) => e.target.select()}

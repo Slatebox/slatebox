@@ -43,7 +43,9 @@ API tokens use person and team grants, never links, and never the team-admin man
 - **Your team:** everyone in it gets the role you pick.
 - **The link:** viewer, commenter or editor. The address is `/p/<accessKey>`. "Make a new link"
   rotates the key, and the old address stops working. Someone with no account who opens the link
-  gets viewer at most.
+  gets viewer at most. The role is for the slates in the project, not for the project itself: an
+  editor link lets people edit the slates, but adding slates and folders needs an invitation (or
+  access through your team). A link can be passed on to anyone, so this is on purpose.
 
 Every change is recorded in the activity log (`project.access_changed`, `project.link_changed`).
 

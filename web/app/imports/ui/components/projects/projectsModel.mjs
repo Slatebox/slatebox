@@ -21,8 +21,10 @@ export const LINK_WORDS = Object.freeze({
   none: 'Only people with access',
   viewer: 'Anyone with the link can view',
   commenter: 'Anyone with the link can comment',
-  editor: 'Anyone with the link can edit',
+  editor: 'Anyone with the link can edit the slates in this project',
 })
+// said under an editor link: what it doesn't give (server/projects: a link changes slates, never the project)
+export const LINK_EDITOR_NOTE = 'To add slates or folders, someone needs an invitation.'
 export const NAME_MAX = 120
 export const DESCRIPTION_MAX = 2000
 export const MAX_FOLDER_DEPTH = 6
