@@ -20,15 +20,21 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.70.8] - 2026-12-22
+
 ### Highlights
 
 #### Changed
 
 - Teams with student accounts, or accounts made by a school's roster, can't be exported or moved yet. Their slates stay where they are. Other class teams move as before.
 
-### Security
+#### Security
 
 - Security fixes: update as soon as you can.
+
+### Fixed
+
+- **team-move:** teams with student accounts stay where they are for now ([869a6f7b](https://github.com/Slatebox/slatebox/commit/869a6f7b27a504470006b5cd68f3ca69356aa6a6))
 
 ## [2.70.7] - 2026-12-22
 
@@ -5283,7 +5289,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.70.7...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.70.8...HEAD
+[2.70.8]: https://github.com/Slatebox/slatebox/compare/v2.70.7...v2.70.8
 [2.70.7]: https://github.com/Slatebox/slatebox/compare/v2.70.6...v2.70.7
 [2.70.6]: https://github.com/Slatebox/slatebox/compare/v2.70.5...v2.70.6
 [2.70.5]: https://github.com/Slatebox/slatebox/compare/v2.70.4...v2.70.5
