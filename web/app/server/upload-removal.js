@@ -15,7 +15,7 @@ import { dateFolder } from './common/upload-keys.mjs'
 import { deleteStoredFile, listUploadFolder, listUploadsOf, storedFileCdn } from './common/fileStore'
 import { createCdnInvalidator } from './common/cdn-invalidation.mjs'
 import { isInstanceAdmin } from './permissions'
-import { accountLeft } from './removal-hooks.mjs'
+import { accountLeft, accountPartDone } from './removal-hooks.mjs'
 
 export const UploadRemovals = new Mongo.Collection('uploadRemovals')
 const queueRows = () => UploadRemovals.rawCollection()
@@ -151,7 +151,10 @@ export async function removeUploadsOfAccount(user) {
     log('could not queue the account\'s uploads', { name: error?.name })
     // the daily job queues them (account-data/leftovers.mjs), looking from the first upload day
     await accountLeft(user?._id, ACCOUNT_UPLOADS)
+    return
   }
+  // queued: taken off what is left of the account, if a try before did not queue them (a guest's, run again)
+  await accountPartDone(user?._id, ACCOUNT_UPLOADS)
 }
 /** The part an account's uploads make of what is left of it (account-data/leftovers.mjs). */
 export const ACCOUNT_UPLOADS = 'uploads'

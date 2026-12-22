@@ -5,7 +5,7 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { ACCOUNT_KEPT, createRosterService } from '../web/app/server/roster/service.mjs'
+import { ACCOUNT_KEPT, PARTS_LEFT_WORDS, createRosterService } from '../web/app/server/roster/service.mjs'
 import { createStudentRemoval } from '../web/app/server/roster/student-removal.mjs'
 import { readOneRosterZip } from '../web/app/server/roster/oneroster-csv.mjs'
 import { memoryCollection } from './fixtures/roster/memory-store.mjs'
@@ -18,7 +18,7 @@ const STORES = ['users', 'organizations', 'permissions', 'projects', 'projectAcc
 const OWNED = ['slates', 'slateSnapshots', 'messages', 'learnAttempts']
 
 /** The student removal over these collections; its other steps are only recorded. fail(step, userId) may throw. */
-function removalOver(collection, { steps = [], queued = [], fail = () => {} } = {}) {
+function removalOver(collection, { steps = [], queued = [], fail = () => {}, partsLeft = async () => [] } = {}) {
   const step = (name, run = async () => {}) => async (arg) => {
     const userId = typeof arg === 'string' || arg == null ? arg : arg.userId ?? arg._id
     steps.push([name, userId])
@@ -43,6 +43,7 @@ function removalOver(collection, { steps = [], queued = [], fail = () => {} } = 
     removeAttempts: step('attempts', remove('learnAttempts')),
     removeUploadsOfAccount: step('uploads', async (user) => { queued.push(user._id) }),
     removeUser: step('account', (userId) => collection('users').deleteOne({ _id: userId })),
+    partsLeft,
   })
 }
 
@@ -55,7 +56,7 @@ async function district() {
     return all.get(name)
   }
   const stores = Object.fromEntries(STORES.map((name) => [name, collection(name)]))
-  const w = { stores, collection, audit: [], logged: [], steps: [], queued: [], fail: () => {}, tick: (ms) => { clock += ms }, at: () => clock }
+  const w = { stores, collection, audit: [], logged: [], steps: [], queued: [], fail: () => {}, left: [], tick: (ms) => { clock += ms }, at: () => clock }
   const io = {
     newId: () => `id${(ids += 1)}`,
     now: () => clock,
@@ -72,7 +73,7 @@ async function district() {
     },
     readers: { csv: (bytes) => readOneRosterZip(bytes) },
     endNamedAccess: async () => {}, membershipStarting: async () => {},
-    deleteAccount: removalOver(collection, { steps: w.steps, queued: w.queued, fail: (...args) => w.fail(...args) }),
+    deleteAccount: removalOver(collection, { steps: w.steps, queued: w.queued, fail: (...args) => w.fail(...args), partsLeft: async () => w.left }),
   }
   await stores.users.insertOne({ _id: admin.userId, profile: { firstName: 'Pat', lastName: 'Morgan' }, emails: [] })
   w.service = createRosterService({ stores, io })
@@ -188,6 +189,19 @@ for (const failing of ['uploads', 'account'])
     assert.ok(w.queued.includes(userId), 'their uploads wait for the removal')
     assert.equal(w.deletions().length, 1)
   })
+
+test('a part of the account left by a failed write: the school is told to press Delete again, and that finishes it', async () => {
+  const w = await district()
+  const { userId } = await w.row('u1')
+  w.left = ['shapes']
+  await assert.rejects(w.service.deleteStudent(admin, w.connectionId, 'u1'), { status: 503, code: 'try_again', message: PARTS_LEFT_WORDS })
+  assert.equal(PARTS_LEFT_WORDS, 'Part of this student\'s account could not be deleted just now. Press Delete again to finish.')
+  assert.ok(await w.stores.users.findOne({ _id: userId }), 'the account stays until it is whole')
+  assert.ok((await w.listed()).includes('u1'), 'still listed, to press Delete again')
+  w.left = []
+  assert.deepEqual(await w.service.deleteStudent(admin, w.connectionId, 'u1'), { deleted: true })
+  assert.equal(w.deletions().length, 1)
+})
 
 test('a Delete that stops after the account went is finished and recorded by the next one', async () => {
   const w = await district()

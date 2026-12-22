@@ -29,6 +29,8 @@ async function noteLeft(what) {
 }
 /** A part of an account a path could not finish, for the daily job (the parts' names: account-data/meteor.js). */
 export const accountLeft = (userId, part) => (typeof userId === 'string' && userId ? noteLeft({ kind: 'account', userId, part, whole: false }) : Promise.resolve())
+/** That part is done now (written down before, it is taken off). */
+export const accountPartDone = (userId, part) => (typeof userId === 'string' && userId ? noteLeft({ kind: 'account', userId, part, whole: true }) : Promise.resolve())
 /** The part a hook's listeners make of an account, by how it ended. */
 export const hookPart = (how) => (how?.chatStays === true ? 'hooksChatStays' : 'hooks')
 

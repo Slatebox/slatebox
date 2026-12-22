@@ -435,7 +435,8 @@ test('a connected cluster whose removal fails is not kept: the daily job removes
   const { token } = await createConnections({ store }).issueToken({ ownerId: GOING, connectionId: connection.id })
   failOnce('infraK8sConnections', { of: GOING })
   assert.equal(await quietly(() => meteor.call('users.delete', as(GOING))), true)
-  assert.ok(await createConnections({ store }).authenticate(token), 'the write failed: the connection is still there')
+  assert.equal(await createConnections({ store }).authenticate(token), null, 'its token stopped working first')
+  assert.equal(await db.infraK8sConnections.countDocuments({ ownerId: GOING }), 1, 'the write failed: the connection is still there')
   assert.deepEqual((await db.accountLeftovers.findOne({ _id: GOING })).parts, ['hooks'])
   await finishLeftovers()
   assert.equal(await createConnections({ store }).authenticate(token), null, 'gone with the account')
@@ -480,6 +481,46 @@ test('slates whose listeners failed are written down by their ids only, and told
   await finishLeftovers()
   assert.deepEqual(told('slatesRemoved'), [['slatesRemoved', ['s-going'], undefined]])
   assert.deepEqual(await ids('accountLeftovers'), [])
+})
+
+test('a delete that stopped after the slates\' listeners failed: the slate lives on, and the daily job leaves what is kept about it', async () => {
+  await seed()
+  flaky.slatesRemoved = 1
+  // the delete stops after the listeners were told: the slates are not deleted
+  failOnce('agentSuggestions', { of: 's-going' })
+  await assert.rejects(quietly(() => meteor.call('users.delete', as(GOING))))
+  assert.ok(await db.slates.findOne({ _id: 's-going' }), 'the slate lives on')
+  assert.ok(await db.users.findOne({ _id: GOING }), 'and the account')
+  assert.deepEqual((await db.accountLeftovers.findOne({ _id: 'slates:s-going' })).slateIds, ['s-going'])
+  flaky.seen = []
+  await finishLeftovers()
+  assert.deepEqual(told('slatesRemoved'), [], 'a living slate\'s listeners are not told it went')
+  assert.deepEqual(await ids('accountLeftovers'), [], 'nothing of it is left to do')
+})
+
+test('a guest kept for a purchase whose uploads could not be queued is finished too', async () => {
+  await asAGuestFirst({ guest: { pro: { subscriptionId: 'sub_1' } } })
+  failOnce('uploadRemovals', { op: 'replaceOne', of: 'account:guest' })
+  await quietly(() => meteor.call('users.delete', as(GOING)))
+  assert.deepEqual((await db.accountLeftovers.findOne({ _id: GOING })).parts, ['guests'], 'the guest is not whole')
+  await finishLeftovers()
+  assert.ok(await db.uploadRemovals.findOne({ _id: 'account:guest' }), 'its uploads are queued')
+  assert.ok(await db.users.findOne({ _id: 'guest' }), 'the row stays for the purchase')
+  assert.deepEqual(await ids('accountLeftovers'), [])
+})
+
+test('a cluster\'s token stops working first: a delete after it that fails leaves no connection that lets a cluster in', { skip: !existsSync(new URL('../enterprise/server', import.meta.url)) }, async () => {
+  meteor.resetDb()
+  const { createConnections, forgetConnectionsOf } = await import('../enterprise/server/infra/kubernetes/connections.mjs')
+  const store = { connections: db.infraK8sConnections, codes: db.infraK8sInstallCodes, snapshots: db.infraK8sSnapshots }
+  const connections = createConnections({ store })
+  const { connection } = await connections.create({ ownerId: GOING, name: 'prod' })
+  const { token } = await connections.issueToken({ ownerId: GOING, connectionId: connection.id })
+  for (const name of ['infraK8sInstallCodes', 'infraK8sSnapshots', 'infraK8sConnections']) {
+    failOnce(name)
+    await assert.rejects(forgetConnectionsOf(store, GOING))
+    assert.equal(await connections.authenticate(token), null, `${name} failed: the token works no more`)
+  }
 })
 
 test('a deleted team whose listeners failed is told again', async () => {

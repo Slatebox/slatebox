@@ -66,6 +66,7 @@ import { namePart, shownName } from '../../imports/api/common/person-name.mjs'
 
 export const PAST_TERM_REFUSAL = 'This class is from a past term. Copy it forward to add students.'
 export const PAST_TERM_JOIN_REFUSAL = 'This class is from a past term. Ask your teacher for this term\'s class code.'
+export const PARTS_LEFT_WORDS = 'Part of this student\'s account could not be deleted just now. Press Delete again to finish.'
 export const ACCOUNT_KEPT = 'This person has their own Slatebox account, and it is kept. Your roster decides which classes they are in.'
 export const ATTESTATION_VERSION = '2026-12-03'
 export const ATTESTATION_TEXT = 'My school has authorized using Slatebox for my class.'
@@ -1845,7 +1846,15 @@ export function createRosterService({ stores, io }) {
       }
     }
     await forgetRoles(connection, externalId)
-    if (row.userId && (await io.deleteAccount?.(row.userId)) === 'kept') refuse(409, 'account_kept', ACCOUNT_KEPT)
+    let account
+    try {
+      account = row.userId ? await io.deleteAccount?.(row.userId) : undefined
+    } catch (error) {
+      // a part of the account could not go just now: it is kept, and pressing Delete again finishes it
+      if (error?.code === 'parts_left') refuse(503, 'try_again', PARTS_LEFT_WORDS)
+      throw error
+    }
+    if (account === 'kept') refuse(409, 'account_kept', ACCOUNT_KEPT)
     // two at once: the one that marks the row records it, the other found it already deleted. Marked first, then
     // recorded, so there is never a second entry for one student; the marked row itself keeps when it was done
     const marked = await identities.updateOne({ _id: row._id, tombstone: { $ne: true } }, { $set: { tombstone: true, archivedAt: at(), userId: null, first: '', last: '', email: null }, $unset: CARDS_GONE })

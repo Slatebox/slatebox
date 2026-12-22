@@ -17,6 +17,9 @@
 // people's slates. docs/education/student-privacy.md names what stays: a change here changes that page too.
 import { isStudentAccount } from '../../imports/api/common/classroom.mjs'
 
+/** What deleteAccount throws when a part of the account is left (account-data/leftovers.mjs): the next try finishes it. */
+export const PARTS_LEFT = 'parts_left'
+
 /** → deleteAccount(userId): 'deleted', 'kept' (not a student's account) or 'gone' (there is no such account any more). */
 export function createStudentRemoval({
   findUser, removeIntegrationsOfAccount, releaseUploadsOfSlates, removeSuggestionsOfSlates, deleteSlatesForGood, removeSnapshots, personGone,
@@ -48,7 +51,7 @@ export function createStudentRemoval({
     await forgetGrowthOf(userId)
     await removeAttempts(owner)
     // a part a failed write left (account-data/leftovers.mjs): the account stays, so the next run finishes it
-    if ((await partsLeft(userId)).length) throw new Error('Part of the account is left; the next run finishes it.')
+    if ((await partsLeft(userId)).length) throw Object.assign(new Error('Part of the account is left; the next run finishes it.'), { code: PARTS_LEFT })
     // queued while the account can still be read (the removal looks from the day it was made); a failure here keeps the
     // account, so the next try queues them
     await removeUploadsOfAccount(user)

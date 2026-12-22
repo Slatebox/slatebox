@@ -43,6 +43,8 @@ export function installCommand(origin, code) {
 export async function forgetConnectionsOf({ connections, codes, snapshots }, ownerId) {
   if (typeof ownerId !== 'string' || !ownerId) return 0
   const ids = (await connections.find({ ownerId }).toArray()).map((doc) => doc._id)
+  // first, their tokens stop working: a delete below that fails leaves no connection that still lets a cluster in
+  await connections.updateMany({ ownerId }, { $set: { state: 'revoked', tokenHash: null } })
   await codes.deleteMany({ ownerId })
   await snapshots.deleteMany({ _id: { $in: ids } })
   await connections.deleteMany({ ownerId })

@@ -52,13 +52,14 @@ export const removeGuestsOf = createGuestRemoval({
     // their notifications; and the chat lines they wrote, unless the account's stay (a member removed)
     messages: ({ _id }, { chatStays }) => Messages.removeAsync(chatStays ? { userId: _id, type: { $in: [...NOTICES] } } : { userId: _id }),
     aboutYou: ({ _id }) => removePersonalData(_id),
-    // and, through the accountRemoved hook, the private rows above. A part of them left is written down under the guest's
-    // id: then the guest is not whole, so the account's marker names it and the next run takes the guest again
-    rows: async ({ _id }) => {
-      await removeAccountRows(_id)
+    // and, through the accountRemoved hook, the private rows above
+    rows: ({ _id }) => removeAccountRows(_id),
+    uploads: (guest) => removeUploadsOfAccount(guest),
+    // last: a part the steps above left is written down under the guest's id (its rows, its uploads). Then the guest is not
+    // whole, so the account's marker names it and the next run takes the guest again (one kept for a purchase too)
+    whole: async ({ _id }) => {
       if ((await leftovers.partsOf(_id)).length) throw new Error('Part of the guest is left; the next run finishes it.')
     },
-    uploads: (guest) => removeUploadsOfAccount(guest),
   },
   removeUser: (guestId) => Meteor.users.removeAsync({ _id: guestId, isAnonymous: true }),
   leftovers,
@@ -71,7 +72,14 @@ export const finishLeftovers = () => leftovers.finishGone({
   finish: async (id, parts, marker) => {
     // deleted slates and teams: their listeners told again; the marker goes once they all finish
     if (id.startsWith(SLATES)) {
-      if (await removalHooks.slatesRemoved(marker.slateIds || [])) await leftovers.settle(id, { [SLATES_PART]: true })
+      // only slates that are gone: a delete that stopped after its listeners failed leaves the slate as it was, and what
+      // is kept about it then is its own again
+      const ids = marker.slateIds || []
+      const living = new Set()
+      const there = { _id: { $in: ids } }
+      for (const rows of [collection('slates'), collection('slateTrash')]) for (const { _id } of await rows.find(there, { projection: { _id: 1 } }).toArray()) living.add(_id)
+      const gone = ids.filter((slateId) => !living.has(slateId))
+      if (!gone.length || (await removalHooks.slatesRemoved(gone))) await leftovers.settle(id, { [SLATES_PART]: true })
       return
     }
     if (id.startsWith(TEAM)) {
