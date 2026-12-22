@@ -20,7 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Fixed
+## [2.70.5] - 2026-12-22
+
+### Highlights
+
+#### Fixed
 
 - **Photos are in the picture again.** Download PNG, PDF and PowerPoint, Copy as picture, hosted links, Save to Google Drive,
   a printed grid and a shared slate's preview showed a broken-picture icon where a photo should be. Slates with many
@@ -30,6 +34,24 @@ shipped early. The next release is 2.0.0, which is above both lines.
   printed. The old cards keep working until you say yes.
 - A guest who leaves the cookie notice open is now asked to keep what they made. The card used to wait
   behind the notice and never showed.
+
+### Added
+
+- **classes:** tell a teacher how many slates came from the teacher before ([70fedcc3](https://github.com/Slatebox/slatebox/commit/70fedcc3bc5795d7ccf10359d0b6ce8efe0fdfc5))
+
+### Fixed
+
+- **slatebox:** install the signed 2.70.4 image ([e539211c](https://github.com/Slatebox/slatebox/commit/e539211c0ccb72701c3b035b3aa90e6f78925e58))
+- **export:** photos are in Download PNG, Copy as picture and a printed grid again ([4e8673af](https://github.com/Slatebox/slatebox/commit/4e8673afce3975adb152da8614f275ba3d170114))
+- **export:** photos kept on another address are in every picture of a slate ([eace72fe](https://github.com/Slatebox/slatebox/commit/eace72fe3948a98337e36b778020db377e327c28))
+- **export:** a whole class behind one address can export its photos at once ([50be3c96](https://github.com/Slatebox/slatebox/commit/50be3c9657af32dc2f45a915c4e152372ed822eb))
+- **classes:** ask whether new sign-in cards printed before replacing the old ones ([63d83533](https://github.com/Slatebox/slatebox/commit/63d83533c3635265ac8701875fa1651a91de142a))
+- **classes:** even class-card actions on a phone, and room above the class line ([70d0972c](https://github.com/Slatebox/slatebox/commit/70d0972cf9b6d7e239ed3b3c718bc393ecaa38e3))
+- **classes:** sign-in cards and class notes after review ([beb8aa78](https://github.com/Slatebox/slatebox/commit/beb8aa787a11561cb275c6020e599716fca862b8))
+- **classes:** a plain refusal for a second print, and the class read again after it ([8d4fe0e5](https://github.com/Slatebox/slatebox/commit/8d4fe0e5db7e33eb50ad3b932d41e263a1107e92))
+- **classes:** the page's own words for a print refused while the last is open ([ae8481ed](https://github.com/Slatebox/slatebox/commit/ae8481ed8ced76cd717328dcfab0142b7e5ae286))
+- **classes:** show a refused print's words once the class is read again ([9609157a](https://github.com/Slatebox/slatebox/commit/9609157a084dbdbdb2dbad3d6471c5a4fb4b6f52))
+- **guests:** someone who leaves the cookie notice open is still asked to keep what they made ([2e02c161](https://github.com/Slatebox/slatebox/commit/2e02c1612dec8e0ff976db53d9e6aaee0eeb0120))
 
 ## [2.70.4] - 2026-12-22
 
@@ -5235,7 +5257,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.70.4...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.70.5...HEAD
+[2.70.5]: https://github.com/Slatebox/slatebox/compare/v2.70.4...v2.70.5
 [2.70.4]: https://github.com/Slatebox/slatebox/compare/v2.70.3...v2.70.4
 [2.70.3]: https://github.com/Slatebox/slatebox/compare/v2.70.2...v2.70.3
 [2.70.2]: https://github.com/Slatebox/slatebox/compare/v2.70.1...v2.70.2
