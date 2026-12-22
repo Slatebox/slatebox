@@ -33,12 +33,13 @@ const shut = (again) => again === false || again === null
 /**
  * again: a value that, when it changes, gives a broken part another try. Where it says whether the part is open, a part that
  * breaks while it is shut (false, null) says nothing: nobody asked for it, and it is tried again when it opens.
- * says: words of its own for the line (the payment window's).
+ * says: words of its own for the line, with Close alone (the payment window's while money may be moving: Try again would read
+ * as paying again).
  */
 export function Guarded({ what, says, inside = false, quiet = false, again, onBreak, onClose, children }) {
   return <Beside again={again} onBreak={onBreak} instead={({ error, tryAgain, close }) => (quiet || shut(again) ? null
     : <PartStopped what={what} says={says} inside={inside} error={error} onClose={() => { close(); onClose?.() }}
-      onTryAgain={() => { tryAgain(); if (unreached(error)) askAgain() }} />
+      onTryAgain={says ? null : () => { tryAgain(); if (unreached(error)) askAgain() }} />
   )}>{children}</Beside>
 }
 

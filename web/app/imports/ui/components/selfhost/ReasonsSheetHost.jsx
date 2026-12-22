@@ -16,7 +16,7 @@ import { lazy, lazyInside } from '../../common/guarded'
 const MoveToCloudPanel = lazy(() => import('./MoveToCloudPanel'))
 MoveToCloudPanel.what = 'Move to Cloud'
 const ReasonsSheet = lazy(() => import('./ReasonsSheet'))
-ReasonsSheet.what = 'Upgrade this server'
+ReasonsSheet.what = 'Business for this server'
 const UpgradeCheckout = lazyInside(() => import('./UpgradeCheckout'))
 UpgradeCheckout.what = 'The payment form'
 

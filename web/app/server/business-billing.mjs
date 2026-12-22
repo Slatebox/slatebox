@@ -199,12 +199,13 @@ export function businessCheckoutParams({ orgId, userId, email, customerId = null
   }
 }
 
-/** Makes the Business session. → { ui:'elements', clientSecret, sessionId } | { ui:'hosted', url, sessionId } */
-export async function startBusinessCheckout({ stripe }, { orgId, userId, email, customerId = null, price, interval, members, baseUrl, ui = 'hosted', attemptId, inApp, endPro = null, probe = false, now = Date.now() }) {
+/** Makes the Business session, one per team that can be charged (one: open-payments.mjs onePayment). → { ui:'elements', clientSecret, sessionId } | { ui:'hosted', url, sessionId } */
+export async function startBusinessCheckout({ stripe, one = ({ make }) => make() }, { orgId, userId, email, customerId = null, price, interval, members, baseUrl, ui = 'hosted', attemptId, inApp, endPro = null, probe = false, now = Date.now() }) {
   const mode = sessionUi(ui, inApp)
   const key = businessCheckoutKey(orgId, interval, members, now, { ui: mode, attemptId, endPro })
-  const params = businessCheckoutParams({ orgId, userId, email, customerId, priceId: price.id, members, baseUrl, ui: mode, endPro, probe, now })
-  return sessionAnswer(mode, await stripe.checkout.sessions.create(params, { idempotencyKey: key }))
+  const params = (at) => businessCheckoutParams({ orgId, userId, email, customerId, priceId: price.id, members, baseUrl, ui: mode, endPro, probe, now: at })
+  const make = async (at = now) => sessionAnswer(mode, await stripe.checkout.sessions.create(params(at), { idempotencyKey: key }))
+  return one({ purchase: `business:${orgId}`, key, make })
 }
 
 // A team moved in from a self-hosted server pays for everyone moving before the move starts

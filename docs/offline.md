@@ -119,9 +119,13 @@ keeps its rooms to itself.
   again asks for it again, and so does the connection coming back.
 - These lines show one at a time, and no other popup shows at the foot of the page while one is up
   (`common/bottom-popups.mjs`).
-- If the payment window breaks while a payment is under way, the line says that it may have gone through and to check before
-  paying again. The server is still asked about that payment, and the window does not open again until the line is closed
-  (`billing/pay/sheet-machine.mjs`, `broke`).
+- A payment window that breaks never forgets a payment and never repeats one (`billing/pay/sheet-machine.mjs`). Before Pay,
+  opening it again brings back the same payment. After Pay, the line says "Your payment may still be going through. We're
+  checking.", and so does the window when it is opened again, with no Pay button. The server is asked until it knows. After
+  two minutes it closes a payment that can still be paid, and only then may it be paid again.
+- The server allows one open payment per purchase (`server/open-payments.mjs`: a person's Pro, a person's top-up of one
+  balance, a team's Business). A new one closes the one before it at Stripe first. While that one is paid, is with the bank,
+  or can't be read, the new one is refused (`pay-open`) and the window shows the payment under way.
 - If Listen to a call breaks, listening has stopped: a line says so, and **Listen again** starts over. Inside Zoom the agent
   may still be listening, and the line says that.
 - When the whole page breaks, or Slatebox could not load, a card says so with **Reload**, in place of the loading screen. It

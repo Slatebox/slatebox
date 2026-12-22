@@ -136,7 +136,7 @@ function ConnectAgentSheet() {
 const MoveToCloudButtonChunk = lazy(() => import('./components/selfhost/MoveToCloudButton'))
 MoveToCloudButtonChunk.what = 'Move to Cloud'
 const ReasonsSheetHostChunk = lazy(() => import('./components/selfhost/ReasonsSheetHost'))
-ReasonsSheetHostChunk.what = 'Upgrade this server'
+ReasonsSheetHostChunk.what = 'Business for this server'
 const MovedBannerChunk = lazyQuiet(() => import('./components/selfhost/MovedBanner'))
 const MoveToCloudButton = () => <Suspense fallback={null}><MoveToCloudButtonChunk /></Suspense>
 const ReasonsSheetHost = () => <Suspense fallback={null}><ReasonsSheetHostChunk /></Suspense>

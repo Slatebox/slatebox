@@ -18,9 +18,14 @@
 //   with the choice they made (or ready, hosted, where in-app payments are off) · ─step-aside→ closed (the email form
 //   over the page; not counted as a close). A member's open is unchanged.
 
+// Not known (2026-12-21): the window broke after Pay, it was closed before the server had the payment, or the server refused a
+// new session because the last one may still be charged ('pay-open', server/open-payments.mjs). The payment is kept until
+// its answer is known, and every open shows it:
+//   closed(paid) ─open→ checking (no Pay button) ─summary→ welcome · ─uncharged→ preparing, to pay again · ─close→ closed(paid)
+
 import { accountFirst } from './account-first.mjs'
 
-export const STAGES = Object.freeze(['closed', 'account', 'preparing', 'retry', 'blocked', 'ready', 'confirming', 'finalizing', 'welcome'])
+export const STAGES = Object.freeze(['closed', 'account', 'preparing', 'retry', 'blocked', 'ready', 'confirming', 'checking', 'finalizing', 'welcome'])
 
 // Actions that pay through a Checkout session; 'manage' needs none, the rest are not payments.
 export const SESSION_ACTIONS = Object.freeze(['pro', 'topup', 'card', 'business'])
@@ -31,7 +36,15 @@ const BLOCKED_ACTIONS = new Set(['verify', 'help', 'own-key', 'sign-in', 'none']
 // After a successful confirm the server is asked 1 s apart, then 2 s apart, for 15 s in all.
 export const POLL_DELAYS_MS = Object.freeze([1000, 1000, 1000, 1000, 1000, 2000, 2000, 2000, 2000, 2000])
 
+// A payment whose answer was lost: after this long the server closes its session, so that it is paid or never will be. Time
+// enough for the bank's own window. It is then asked about until it is known (a session lasts 31 minutes).
+export const CLOSE_AFTER_MS = 120_000
+export const KEEP_ASKING = Object.freeze({ everyMs: 15_000, forMs: 45 * 60_000 })
+
 export const COPY = Object.freeze({
+  checking: "Your payment may still be going through. We're checking.",
+  checkingCard: "Your card may still be being saved. We're checking.",
+  uncharged: 'Your last payment did not go through. Nothing was charged.',
   declined: 'Your card was declined.',
   declinedTail: 'Nothing was charged. Try another card.',
   // only when the wallet buttons were shown above the card field (StripeCheckout found one)
@@ -70,6 +83,11 @@ export const initialSheet = Object.freeze({
   quick: false, // preparing: ask for the session at once (an open, Try again, a renewal), else after the change-of-mind debounce
   retrying: false, // preparing after Try again: the spinner is on that button
   stopped: null, // the window broke while a payment or a change was under way: 'payment' | 'change' | 'uncharged' (stoppedPay's line)
+  unsure: false, // Pay was pressed and the answer never came: the server may close the session (CLOSE_AFTER_MS)
+  clearing: false, // closed on 'processing': the bank has it, for days maybe
+  wanted: null, // checking: the open that is waiting for the answer
+  asks: 0, // goes up when the server is to be asked again from the start
+  kept: null, // the window broke before Pay and its line was closed, or nothing was charged: { action, wallet, choice, attemptId } for the next open
 })
 
 /**
@@ -81,6 +99,9 @@ export const awaitsVerification = state => state?.stage === 'blocked' && state.b
 
 /** Whether close, Esc, the backdrop and a swipe may close the sheet. */
 export const canClose = state => state.stage !== 'confirming'
+
+/** Closed, and nobody knows yet whether this payment went through: no other one starts before the answer. */
+const unknownYet = state => Boolean(state.stage === 'closed' && state.paid?.sessionId && !state.confirmed && !state.blocked && !state.clearing)
 
 const sentence = text => {
   const t = String(text || '').trim()
@@ -111,9 +132,9 @@ export function confirmOutcome(result, seen = {}) {
 
 const STOPPED = 'The payment window stopped working.'
 const MAY = {
-  card: `${STOPPED} Your card may have been saved, so check Your Pro before you try again.`,
+  card: `${STOPPED} ${COPY.checkingCard}`,
   change: `${STOPPED} Your change may have gone through, so check Your Pro before you try again.`,
-  payment: `${STOPPED} Your payment may have gone through, so check your account before you pay again.`,
+  payment: `${STOPPED} ${COPY.checking}`,
 }
 /**
  * The line when the window broke and money may have moved; null when it cannot have (the plain line with Try again is right).
@@ -122,7 +143,7 @@ const MAY = {
 export function stoppedPay(state, done = 'Done.') {
   if (state.stopped === 'uncharged') return `${STOPPED} Nothing was charged.`
   if (state.stopped === 'change') return MAY.change
-  const under = state.stopped === 'payment' || ['confirming', 'finalizing', 'welcome'].includes(state.stage)
+  const under = state.stopped === 'payment' || ['confirming', 'checking', 'finalizing', 'welcome'].includes(state.stage)
   if (!under) return null
   if (state.confirmed) return `${done} ${STOPPED}`
   if (state.request?.action === 'manage') return MAY.change
@@ -130,9 +151,9 @@ export function stoppedPay(state, done = 'Done.') {
 }
 
 /**
- * The window broke. While the processor or the server has a payment or a change, nobody can wait for the answer in it: the
- * sheet closes and says what may have happened, and a payment's session is asked about like one closed early (paid), so a
- * payment that went through still says Done and runs the retry.
+ * The window broke while the processor had a payment or a change, so its answer may never come. The sheet closes and says
+ * so, and keeps the payment: the server is asked about it until the answer is known, so one that went through still says
+ * Done and runs the retry, and no other one starts (open).
  */
 function broke(state) {
   if (state.stage !== 'confirming') return state
@@ -140,7 +161,26 @@ function broke(state) {
   if (action === 'manage') return { ...initialSheet, stopped: 'change' }
   // hosted: the card is only asked for on the processor's own page
   if (state.hosted || !state.session?.sessionId) return { ...initialSheet, stopped: 'uncharged' }
-  return { ...initialSheet, request: state.request, paid: { kind: action, sessionId: state.session.sessionId }, retry: 'when-confirmed', stopped: 'payment' }
+  return { ...state, stage: 'closed', paid: { kind: action, sessionId: state.session.sessionId }, retry: 'when-confirmed', stopped: 'payment', unsure: true }
+}
+
+const sameWay = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+/** The same pane opened again takes up what was kept of it: the choice, and the attempt while the choice is the same. */
+function takeUp(kept, event) {
+  const { request } = event
+  if (!kept || request?.action !== kept.action || (request.wallet ?? null) !== kept.wallet) return event
+  if (event.picked && !sameWay(event.choice, kept.choice)) return event
+  return { ...event, choice: kept.choice, attemptId: kept.attemptId || event.attemptId }
+}
+const keep = (state, attemptId) => (SESSION_ACTIONS.includes(state.request?.action)
+  ? { action: state.request.action, wallet: state.request.wallet ?? null, choice: state.choice, attemptId } : null)
+
+/** Nothing was charged for the payment nobody knew about, and nothing can be: it may be paid again. */
+function uncharged(state, attemptId) {
+  if (state.stage === 'closed') return { ...initialSheet, stopped: 'uncharged', kept: keep(state, null) }
+  if (state.stage !== 'checking') return { ...state, stage: 'blocked', blocked: { kind: 'failed', reason: COPY.uncharged }, paid: null, noRetry: true, retry: null }
+  const again = open(initialSheet, takeUp(keep(state, null), state.wanted || { request: state.request, attemptId, choice: state.choice, inApp: !state.hosted }))
+  return SESSION_ACTIONS.includes(again.request.action) ? { ...again, error: { kind: 'uncharged', message: COPY.uncharged, sticky: true } } : again
 }
 
 const fresh = (state, patch) => ({ ...state, error: null, ...patch })
@@ -172,22 +212,25 @@ function afterConfirm(state, result, nextAttemptId, wallets = false) {
   return { ...state, stage: 'ready', error: { kind: out.kind, message: out.message } }
 }
 
-function close(state) {
+function close(state, broken = false) {
   if (!canClose(state)) return state
+  // the payment nobody knows about yet is only out of sight
+  if (state.stage === 'checking') return { ...state, stage: 'closed', wanted: null }
   let retry = null
   if (state.paid && !state.noRetry) retry = state.confirmed ? 'now' : 'when-confirmed'
   // a payment still being confirmed stays known after close, so the background answer can retry
-  return { ...initialSheet, request: state.paid ? state.request : null, paid: state.paid, detail: state.detail, confirmed: state.confirmed, noRetry: state.noRetry, retry }
+  const paid = state.paid && { request: state.request, choice: state.choice, attemptId: state.attemptId, hosted: state.hosted, clearing: state.variant === 'processing' }
+  return { ...initialSheet, ...paid, paid: state.paid, detail: state.detail, confirmed: state.confirmed, noRetry: state.noRetry, retry, ...(broken && ['preparing', 'retry', 'ready'].includes(state.stage) && { kept: keep(state, state.stage === 'retry' ? null : state.attemptId) }) }
 }
 
 export function sheetReducer(state = initialSheet, event = {}) {
   switch (event.type) {
     case 'open':
       // a payment in flight is never dropped by another open
-      if (['confirming', 'finalizing'].includes(state.stage)) return state
-      // nor one that may have gone through: its line is on screen, and closing it says it was read
-      if (state.stopped === 'payment') return state
-      return open(state, event)
+      if (['confirming', 'checking', 'finalizing'].includes(state.stage)) return state
+      // nor one that may have gone through: that payment is shown, and asked about again
+      if (unknownYet(state)) return { ...state, stage: 'checking', stopped: null, wanted: event, asks: state.asks + 1 }
+      return open(state, takeUp(state.kept, event))
     case 'return':
       return { ...initialSheet, stage: 'finalizing', request: { action: event.kind, wallet: null, from: 'profile', reason: '' }, paid: { kind: event.kind, sessionId: event.sessionId } }
     case 'session':
@@ -196,6 +239,10 @@ export function sheetReducer(state = initialSheet, event = {}) {
       return { ...fresh(state, { stage: 'ready', retrying: false, session: { ui: event.ui, clientSecret: event.clientSecret ?? null, url: event.url ?? null, sessionId: event.sessionId } }), ...(state.error?.sticky && { error: state.error }) }
     case 'refused':
       if (event.attemptId && event.attemptId !== state.attemptId) return state
+      // the last payment for the same thing may still be charged: that one is shown, not a new one
+      if (event.code === 'pay-open' && event.sessionId && ['preparing', 'confirming'].includes(state.stage)) {
+        return fresh(state, { stage: 'checking', session: null, paid: { kind: state.request.action, sessionId: event.sessionId }, retry: 'when-confirmed', unsure: true, asks: state.asks + 1 })
+      }
       // no reason from the server (the network, a processor hiccup): the pane stays, in plain words, with Try again
       if (state.stage === 'preparing' && event.transient && RETRY_ACTIONS.includes(state.request?.action)) return { ...state, stage: 'retry', session: null, retrying: false, error: { kind: 'start', message: COPY.startFailed } }
       if (state.stage === 'preparing') return { ...state, stage: 'blocked', blocked: { kind: 'refused', code: event.code ?? null, reason: event.reason || COPY.generic } }
@@ -226,20 +273,25 @@ export function sheetReducer(state = initialSheet, event = {}) {
       if (state.stage !== 'ready') return state
       return fresh(state, { stage: 'confirming' })
     case 'confirmed':
+      // the answer to another payment than this one (a window that broke, paid again since)
+      if (event.attemptId && event.attemptId !== state.attemptId) return state
       // the window broke, and the processor's answer came all the same: refused means nothing was charged
-      if (state.stopped === 'payment') return ['paid', 'processing'].includes(confirmOutcome(event.result).kind) ? state : { ...initialSheet, stopped: 'uncharged' }
+      if (state.unsure && ['closed', 'checking'].includes(state.stage)) return ['paid', 'processing'].includes(confirmOutcome(event.result).kind) ? state : uncharged(state, event.nextAttemptId)
       if (state.stage !== 'confirming') return state
       return afterConfirm(state, event.result, event.nextAttemptId, Boolean(event.wallets))
     case 'expired':
       if (!['ready', 'confirming'].includes(state.stage)) return state
       return expire(state, event.attemptId)
+    case 'uncharged':
+      return state.paid && !state.confirmed ? uncharged(state, event.attemptId) : state
     case 'threw':
-      if (state.stage !== 'confirming') return state
+      if (state.stage !== 'confirming' || (event.attemptId && event.attemptId !== state.attemptId)) return state
       return { ...state, stage: 'ready', error: { kind: 'generic', message: COPY.generic } }
     case 'summary': {
       // detail: what the server confirmed (e.g. { amountCents } of a top-up, { pastDueCleared } of a card)
       const detail = event.detail ? { ...state.detail, ...event.detail } : state.detail
-      if (state.stage === 'closed') return state.paid ? { ...state, detail, confirmed: true, late: true, stopped: null, retry: state.retry === 'when-confirmed' && !state.noRetry ? 'now' : state.retry } : state
+      if (state.stage === 'closed') return state.paid ? { ...state, detail, confirmed: true, late: true, stopped: null, unsure: false, retry: state.retry === 'when-confirmed' && !state.noRetry ? 'now' : state.retry } : state
+      if (state.stage === 'checking') return { ...state, detail, stage: 'welcome', confirmed: true, variant: 'done', unsure: false, wanted: null, noRetry: false }
       if (state.stage === 'finalizing') return { ...state, detail, stage: 'welcome', confirmed: true, variant: 'done' }
       if (state.stage === 'welcome') return { ...state, detail, confirmed: true }
       return state
@@ -248,7 +300,7 @@ export function sheetReducer(state = initialSheet, event = {}) {
       if (state.stage !== 'finalizing') return state
       return { ...state, stage: 'welcome', variant: 'pending', noRetry: true }
     case 'refunded':
-      return { ...state, stage: state.stage === 'closed' ? 'closed' : 'blocked', blocked: { kind: 'refunded', reason: COPY.refunded(event.amountCents || 0) }, noRetry: true, retry: null }
+      return { ...state, stage: state.stage === 'closed' ? 'closed' : 'blocked', blocked: { kind: 'refunded', reason: COPY.refunded(event.amountCents || 0) }, noRetry: true, retry: null, stopped: null, unsure: false }
     case 'failed':
       // the server could not confirm the payment (it answers why); nothing is celebrated or retried
       return { ...state, stage: state.stage === 'closed' ? 'closed' : 'blocked', blocked: { kind: 'failed', reason: event.reason || COPY.generic }, noRetry: true, retry: null, paid: null }
@@ -269,10 +321,10 @@ export function sheetReducer(state = initialSheet, event = {}) {
       return { ...state, stage: 'welcome', variant: 'done', confirmed: true, job: null, bank: null, error: null, paid: { kind: event.kind, sessionId: null }, detail: event.detail || null }
     case 'needs-action':
       // the card is saved, and the past-due payment waits for the bank: Your Pro runs that step
-      if (state.stage === 'closed') return { ...state, paid: null, retry: null, stopped: null }
+      if (state.stage === 'closed') return { ...state, paid: null, retry: null, stopped: null, unsure: false }
       return { ...initialSheet, stage: 'ready', request: { ...state.request, action: 'manage' }, attemptId: state.attemptId, bank: event.kind || 'card' }
     case 'card-declined': {
-      if (state.stage === 'closed') return { ...state, paid: null, retry: null, stopped: null }
+      if (state.stage === 'closed') return { ...state, paid: null, retry: null, stopped: null, unsure: false }
       const message = `${sentence(event.message) || COPY.declined} ${COPY.cardSaved}`
       return { ...initialSheet, stage: 'preparing', quick: true, request: { ...state.request, action: 'card' }, attemptId: event.attemptId, error: { kind: 'declined', message, sticky: true } }
     }
@@ -281,7 +333,7 @@ export function sheetReducer(state = initialSheet, event = {}) {
     case 'stopped-read':
       return { ...state, stopped: null }
     case 'close':
-      return close(state)
+      return close(state, event.broken)
     case 'step-aside':
       // the account step's email form opens over the page: the sheet closes without the person having given up
       // (not a close for the pay funnel; the choice is kept for the tab and the sheet reopens once they are a member)

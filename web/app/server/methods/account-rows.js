@@ -5,6 +5,7 @@
 // About you (removePersonalData) is removed by each path itself, before the account goes.
 import {
   AIChoices,
+  OpenPayments,
   ProviderKeys,
   SlateApiTokens,
   SlateOperationRuns,
@@ -29,6 +30,8 @@ export async function removeAccountRows(userId) {
   // their own AI connections, keys and choices
   await ProviderKeys.removeAsync({ ownerType: 'user', ownerId: userId })
   await AIChoices.removeAsync({ _id: 'user:' + userId })
+  // the last payment session of each of their purchases (server/open-payments.mjs: 'pro:<user>', 'topup:<wallet>:<user>')
+  await OpenPayments.removeAsync({ _id: new RegExp(`:${userId}$`) })
   await removePasskeysOf(userId)
   // what enterprise code keeps of the account (Slatebox Live's calls), where it runs
   await removalHooks.accountRemoved(userId)

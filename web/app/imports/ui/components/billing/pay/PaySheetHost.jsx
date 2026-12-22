@@ -5,7 +5,7 @@ import { atom, useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { useSearchParams } from '../../../router'
 import CONSTANTS from '../../../../api/common/constants'
 import { allowance, globalMessage, registrationDetails } from '../../../jotai/atoms'
-import { POLL_DELAYS_MS, initialSheet, sheetReducer, stoppedPay } from './sheet-machine.mjs'
+import { CLOSE_AFTER_MS, COPY, KEEP_ASKING, POLL_DELAYS_MS, initialSheet, sheetReducer, stoppedPay } from './sheet-machine.mjs'
 import { PAY_PARAMS, payRequestFromQuery } from './pay-url.mjs'
 import { newAttempt, payUi, paymentsHere } from './pay-env'
 import { BILLING_CONTACT_URL } from '../../../../api/common/contact.mjs'
@@ -105,34 +105,38 @@ export function usePaySheet() {
     pending.retry = typeof retry === 'function' ? retry : null
     pending.owner = pending.retry ? owner.current : null
     warmPayments()
-    dispatch({ type: 'open', request: { action, wallet: action === 'topup' ? wallet || 'me' : null, reason, from, ...(surface && { surface }) }, attemptId: newAttempt(), choice: choice || defaultChoice(action, summary), inApp: payUi().inApp, guest: guestHere() })
+    dispatch({ type: 'open', request: { action, wallet: action === 'topup' ? wallet || 'me' : null, reason, from, ...(surface && { surface }) }, attemptId: newAttempt(), choice: choice || defaultChoice(action, summary), picked: Boolean(choice), inApp: payUi().inApp, guest: guestHere() })
   }, [dispatch, summary])
   return { open, prefetch: prefetchPaySheet }
 }
 
-// One question to the server: is the payment on the account yet? → { done, detail } | { refunded, amountCents } | { pending }
-async function askServer(paid) {
+const waitFor = (result) => (result.status === 'uncharged' ? { uncharged: true } : { pending: true })
+
+// One question to the server: is the payment on the account yet? → { done, detail } | { refunded, amountCents } | { uncharged }
+// (nothing was charged and nothing can be) | { pending }. close: one that can still be paid is closed first.
+async function askServer(paid, close) {
+  const args = { sessionId: paid.sessionId, ...(close && { close }) }
   if (paid.kind === 'topup') {
-    const result = await Meteor.callAsync(CONSTANTS.methods.wallet.confirmTopUp, { sessionId: paid.sessionId })
+    const result = await Meteor.callAsync(CONSTANTS.methods.wallet.confirmTopUp, args)
     if (result.status === 'paid') return { done: true, detail: { amountCents: result.amountCents, balanceCents: result.balanceCents } }
     if (result.status === 'refunded') return { refunded: true, amountCents: result.amountCents }
-    return { pending: true }
+    return waitFor(result)
   }
   if (paid.kind === 'business') {
-    const result = await Meteor.callAsync(CONSTANTS.methods.business.confirm, { sessionId: paid.sessionId })
-    return result.status === 'active' ? { done: true, detail: null } : { pending: true }
+    const result = await Meteor.callAsync(CONSTANTS.methods.business.confirm, args)
+    return result.status === 'active' ? { done: true, detail: null } : waitFor(result)
   }
   if (paid.kind === 'card') {
-    const result = await Meteor.callAsync(CONSTANTS.methods.pro.cardConfirm, { sessionId: paid.sessionId })
+    const result = await Meteor.callAsync(CONSTANTS.methods.pro.cardConfirm, args)
     if (result.status === 'updated') return { done: true, detail: { pastDueCleared: Boolean(result.paidInvoice) } }
     // the card is saved; the past-due payment on it waits for the bank, or was declined
     if (result.status === 'needs-action') return { needsAction: true }
     if (result.status === 'declined') return { cardDeclined: true, message: result.message }
-    return { pending: true }
+    return waitFor(result)
   }
-  const result = await Meteor.callAsync(CONSTANTS.methods.pro.confirm, { sessionId: paid.sessionId })
+  const result = await Meteor.callAsync(CONSTANTS.methods.pro.confirm, args)
   // claim: what a guest's email did after paying (server/pro-claim.mjs), for the Welcome's next step
-  return result.status === 'active' ? { done: true, detail: result.claim ? { claim: result.claim } : null } : { pending: true }
+  return result.status === 'active' ? { done: true, detail: result.claim ? { claim: result.claim } : null } : waitFor(result)
 }
 
 const DONE_TOAST = { pro: 'Slatebox Pro is on.', topup: 'Your balance is topped up.', card: 'Your card is updated.', business: 'Slatebox Business is on for your team.' }
@@ -237,17 +241,27 @@ export default function PaySheetHost({ children = null }) {
   }, [state.stage === 'closed', userId])
 
   // Paid: ask the server until it has the payment (1 s, then 2 s, for 15 s; then quietly every 5 s
-  // for two minutes), then refresh meter.summary so every open surface updates, and only then confirm.
+  // for two minutes), then refresh meter.summary so every open surface updates, and only then confirm. A payment nobody
+  // knows about (the window broke, or it is being waited for) is asked about until the answer comes.
   const paidId = state.paid?.sessionId
   const waiting = Boolean(state.paid && !state.confirmed && state.variant !== 'processing' && !state.blocked)
+  const now = useRef(state)
+  now.current = state
+  const unsureSince = useRef({})
+  if (state.unsure && unsureSince.current.id !== paidId) unsureSince.current = { id: paidId, at: Date.now() }
   useEffect(() => {
     if (!waiting || !paidId) return undefined
+    const began = Date.now()
     let stop = false
     let timer = null
     const { paid } = state
     const delays = [...POLL_DELAYS_MS, ...Array(24).fill(5000)]
     const settle = async answer => {
-      if (answer.refunded) return dispatch({ type: 'refunded', amountCents: answer.amountCents })
+      if (answer.uncharged) return dispatch({ type: 'uncharged', attemptId: newAttempt() })
+      if (answer.refunded) {
+        if (closedRef.current) setMessage({ visible: true, severity: 'warning', text: COPY.refunded(answer.amountCents || 0) })
+        return dispatch({ type: 'refunded', amountCents: answer.amountCents })
+      }
       if (answer.needsAction || answer.cardDeclined) {
         const fresh = await Meteor.callAsync(CONSTANTS.methods.meter.summary).catch(() => null)
         if (fresh) setAllowance(fresh)
@@ -263,12 +277,16 @@ export default function PaySheetHost({ children = null }) {
       return stop || dispatch({ type: 'summary', detail: answer.detail })
     }
     const ask = async i => {
-      if (stop || i >= delays.length) return
+      if (stop) return
+      const { unsure, stage } = now.current
+      const lost = unsure || stage === 'checking'
+      if (i >= delays.length && !(lost && Date.now() - began < KEEP_ASKING.forMs)) return
       let answer = { pending: true }
       try {
-        answer = await askServer(paid)
+        answer = await askServer(paid, unsure && Date.now() - unsureSince.current.at >= CLOSE_AFTER_MS)
       } catch (err) {
-        if (err?.error !== 'too-many-requests') {
+        // a payment out of sight is never given up for an answer that failed
+        if (err?.error !== 'too-many-requests' && !['closed', 'checking'].includes(now.current.stage)) {
           if (!stop) dispatch({ type: 'failed', reason: err?.reason || `We could not confirm this payment. If your card was charged, write to us at ${BILLING_CONTACT_URL}.` })
           return
         }
@@ -277,11 +295,11 @@ export default function PaySheetHost({ children = null }) {
       if (!answer.pending) { settle(answer); return }
       // 15 s and not yet: the pending Welcome; the questions go on quietly
       if (i === POLL_DELAYS_MS.length - 1) dispatch({ type: 'timeout' })
-      timer = setTimeout(() => ask(i + 1), delays[i + 1] ?? 0)
+      timer = setTimeout(() => ask(i + 1), delays[i + 1] ?? KEEP_ASKING.everyMs)
     }
     timer = setTimeout(() => ask(0), delays[0])
     return () => { stop = true; clearTimeout(timer) }
-  }, [waiting, paidId])
+  }, [waiting, paidId, state.asks])
 
   // confirmed after the sheet was closed: say so quietly
   const closedEarly = state.stage === 'closed' && state.paid && state.late
@@ -308,10 +326,11 @@ export default function PaySheetHost({ children = null }) {
       {opened.current && (
         <Suspense fallback={null}>
           <PaySheet state={state} dispatch={dispatch} reset={() => setState(initialSheet)}
-            again={state.stage !== 'closed'} says={stoppedPay(state, DONE_TOAST[state.paid?.kind])} onBreak={() => dispatch({ type: 'broke' })} onClose={() => dispatch({ type: 'close' })} />
+            again={state.stage !== 'closed'} says={stoppedPay(state, DONE_TOAST[state.paid?.kind])} onBreak={() => dispatch({ type: 'broke' })} onClose={() => dispatch({ type: 'close', broken: true })} />
         </Suspense>
       )}
-      {/* The window broke while a payment was under way: said until it is read (sheet-machine.mjs broke). */}
+      {/* The window broke while a payment was under way: said until it is read; the payment
+          is kept and asked about all the same (sheet-machine.mjs broke). */}
       {state.stopped && <PartStopped says={stoppedPay(state)} onClose={() => dispatch({ type: 'stopped-read' })} />}
     </>
   )

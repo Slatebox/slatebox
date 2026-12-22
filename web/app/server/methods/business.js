@@ -18,7 +18,8 @@ import {
 import { HELD_STATUSES, proActive } from '../pro-billing.mjs'
 import { probeBuyer } from '../unlinked-subscriptions.mjs'
 import { noteUnlinked } from '../admin/unlinked-meteor'
-import { asMethodError, inAppOn, stripeClient } from './wallet'
+import { asMethodError, inAppOn, openPayments, payOnce, stripeClient } from './wallet'
+import { pendingStatus } from '../open-payments.mjs'
 import { alert, meterOn } from '../metering/meteor'
 import { paymentsOn, requireCloudLicense } from '../cloud-lock-meteor'
 import { classroomRefusal } from '../../imports/api/common/classroom.mjs'
@@ -290,7 +291,7 @@ Meteor.methods({
     const ending = endPro && proActive(user.pro) && HELD_STATUSES.has(user.pro.status) ? user.pro.subscriptionId : null
     // our own probe or audit walk: the session's metadata says so, and the funnel leaves it out
     const probe = probeBuyer({ user, headers: this.connection?.httpHeaders })
-    const session = await managed(async () => startBusinessCheckout({ stripe }, {
+    const session = await managed(async () => startBusinessCheckout({ stripe, one: payOnce(stripe) }, {
       orgId: org._id, userId: user._id, email: user.emails?.[0]?.address, customerId: org.business?.customerId ?? null,
       price, interval, members: await businessStore.countMembers(org._id, { include: ending ? user._id : null }),
       baseUrl: Meteor.settings.public.baseUrl, ui, attemptId, inApp: inAppOn(), endPro: ending, now: Date.now(), probe,
@@ -301,15 +302,17 @@ Meteor.methods({
   },
 
   // The return page asks until the subscription is on the team (the webhook usually arrives first). → { status }
-  async [CONSTANTS.methods.business.confirm]({ sessionId } = {}) {
+  // 'uncharged' and close: as wallet.confirmTopUp has them; only who may buy Business closes its payment.
+  async [CONSTANTS.methods.business.confirm]({ sessionId, close = false } = {}) {
     check(sessionId, String)
+    check(close, Boolean)
     requireCloudLicense()
     if (!cloudReady()) throw new Meteor.Error('business-unavailable', BUSINESS_COPY.unavailable)
-    const { org } = await teamMember()
+    const { org, manager } = await teamMember()
     const deps = businessDeps()
     const session = await readSession(deps.stripe, sessionId)
     if (session.metadata?.product !== 'business' || session.metadata?.orgId !== org._id) throw new Meteor.Error('invalid', BUSINESS_COPY.notYours)
-    if (session.status !== 'complete' || !session.subscription) return { status: 'pending' }
+    if (session.status !== 'complete' || !session.subscription) return { status: await pendingStatus({ stripe: deps.stripe, store: openPayments }, { purchase: `business:${org._id}`, session, close: close && manager }) }
     const subscriptionId = typeof session.subscription === 'string' ? session.subscription : session.subscription.id
     const out = await syncBusinessSubscription(deps, subscriptionId, { orgId: org._id })
     // the buyer's Pro move and the seat count, as the webhook does (either may come first; both are safe to repeat)

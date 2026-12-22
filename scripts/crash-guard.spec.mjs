@@ -143,25 +143,27 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
   }
 }
 
-test('the boards row in the + menu breaks: its line can be read on the dark menu in the light mode, and the shapes stay', async ({ browser }) => {
-  const { context, page } = await openSlate(browser, { mode: 'light' })
-  await page.locator('.sb-add-dock .MuiSpeedDial-fab').click()
-  await expect(page.locator('[data-boards-dock]')).toBeVisible({ timeout: 30000 })
-  await crash(page, '[data-boards-dock]')
-  const line = page.locator('.sb-add-dock [data-part-stopped]')
-  await expect(line).toBeVisible()
-  await expect(page.locator('.sb-undo-redo').first()).toBeVisible()
-  const ratios = await line.evaluate((at) => {
-    const light = (css) => { const [r, g, b] = css.match(/[\d.]+/g).map(Number).map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b }
-    let under = at
-    while (/^(rgba\(.*, 0\)|transparent)$/.test(getComputedStyle(under).backgroundColor)) under = under.parentElement
-    const back = light(getComputedStyle(under).backgroundColor)
-    return [at, at.querySelector('button')].map((one) => { const ink = light(getComputedStyle(one).color); return (Math.max(ink, back) + 0.05) / (Math.min(ink, back) + 0.05) })
+for (const mode of ['light', 'dark']) {
+  test(`the boards row in the + menu breaks: its line can be read on the dark menu, and the shapes stay (${mode})`, async ({ browser }) => {
+    const { context, page } = await openSlate(browser, { mode })
+    await page.locator('.sb-add-dock .MuiSpeedDial-fab').click()
+    await expect(page.locator('[data-boards-dock]')).toBeVisible({ timeout: 30000 })
+    await crash(page, '[data-boards-dock]')
+    const line = page.locator('.sb-add-dock [data-part-stopped]')
+    await expect(line).toBeVisible()
+    await expect(page.locator('.sb-undo-redo').first()).toBeVisible()
+    const ratios = await line.evaluate((at) => {
+      const light = (css) => { const [r, g, b] = css.match(/[\d.]+/g).map(Number).map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b }
+      let under = at
+      while (/^(rgba\(.*, 0\)|transparent)$/.test(getComputedStyle(under).backgroundColor)) under = under.parentElement
+      const back = light(getComputedStyle(under).backgroundColor)
+      return [at, at.querySelector('button')].map((one) => { const ink = light(getComputedStyle(one).color); return (Math.max(ink, back) + 0.05) / (Math.min(ink, back) + 0.05) })
+    })
+    for (const ratio of ratios) expect(ratio).toBeGreaterThan(4.5)
+    await shot(page, `boards-row-stopped-${mode}`)
+    await context.close()
   })
-  for (const ratio of ratios) expect(ratio).toBeGreaterThan(4.5)
-  await shot(page, 'boards-row-stopped')
-  await context.close()
-})
+}
 
 for (const [width, height, mode] of [[1440, 900, 'light'], [390, 844, 'dark']]) {
   test(`Export pressed with the connection gone: a line says so, the slate stays, and Try again opens it (${width}, ${mode})`, async ({ browser }) => {

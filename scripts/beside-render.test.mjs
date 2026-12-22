@@ -240,23 +240,31 @@ test('one press of Close is enough: a part that breaks while it is shut too says
   await page.end()
 })
 
-test('in the + menu, dark in the light mode too, the line has the menu\'s own ink', async () => {
+test('in the + menu, dark in both modes, the line and its button can be read: the app\'s own theme, light and dark', async () => {
   const source = read('components/node/QuickNodeActions.jsx')
   assert.match(source, /<Box sx=\{\{ display: 'contents', color: \(theme\) => dockInk\(theme\)\.text\.primary \}\}><React\.Suspense fallback=\{null\}><BoardsDock /)
   const [, dock] = /const DOCK = '(#\w{6})'/.exec(source)
+  const [, inkFrom] = /const dockInk = (.*)\n/.exec(source)
+  const dockInk = new Function(`return ${inkFrom}`)()
+  const { contrast } = await import('../web/app/imports/ui/common/canvasTheme.mjs')
   const { default: PartStopped } = await import('../web/app/imports/ui/common/PartStopped.jsx')
-  const page = mount()
-  await page.draw(h('div', { style: { color: 'rgb(230, 240, 235)' } }, h(PartStopped, { what: 'Boards and starters', inside: true, onTryAgain() {} })))
-  const light = (rgb) => { const [red, green, blue] = rgb.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)); return 0.2126 * red + 0.7152 * green + 0.0722 * blue }
+  const { ThemeProvider } = await import('app:@mui/material/styles')
+  const { default: Box } = await import('app:@mui/material/Box')
+  const { default: theme } = await import('../web/app/imports/ui/common/muiThemes.js')
   // (jsdom leaves an inherited colour to the reader)
   const inkOf = (one) => { const own = win.getComputedStyle(one).color; return /^rgb|^#/.test(own) ? own : inkOf(one.parentElement) }
-  const back = light([1, 3, 5].map((i) => parseInt(dock.slice(i, i + 2), 16)))
-  for (const part of [line(page), button(page.at, 'Try again')]) {
-    const ink = inkOf(part)
-    const ratio = (light(ink.match(/\d+/g).slice(0, 3).map(Number)) + 0.05) / (back + 0.05)
-    assert.ok(ratio > 4.5, `${part.tagName} ${ink} on ${dock}: ${ratio.toFixed(2)}`)
+  const hex = (color) => (color[0] === '#' ? color : `#${color.match(/\d+/g).slice(0, 3).map((v) => Number(v).toString(16).padStart(2, '0')).join('')}`)
+  const modes = new Set()
+  for (const mode of ['light', 'dark']) {
+    const page = mount()
+    await page.draw(h(ThemeProvider, { theme, defaultMode: mode, storageManager: null, disableNestedContext: true }, h(Box, { sx: { display: 'contents', color: (now) => { modes.add(now.palette.mode); return dockInk(now).text.primary } } }, h(PartStopped, { what: 'Boards and starters', inside: true, onTryAgain() {} }))))
+    for (const part of [line(page), button(page.at, 'Try again')]) {
+      const ratio = contrast(hex(inkOf(part)), dock)
+      assert.ok(ratio >= 4.5, `${mode}: ${part.tagName} ${inkOf(part)} on ${dock}: ${ratio.toFixed(2)}`)
+    }
+    await page.end()
   }
-  await page.end()
+  assert.deepEqual([...modes], ['light', 'dark'], 'both were drawn')
 })
 
 const ui = fileURLToPath(new URL('../web/app/imports/ui/', import.meta.url))

@@ -107,10 +107,13 @@ const Wallets = new Mongo.Collection('wallets')
 const WalletLedger = new Mongo.Collection('walletLedger')
 const ProviderKeys = new Mongo.Collection('providerKeys')
 const HuddleCalls = new Mongo.Collection('huddleCalls')
+// The last payment session made for each purchase, so no two can be charged (server/open-payments.mjs). Never published; a
+// row goes by itself after 14 days.
+const OpenPayments = new Mongo.Collection('openPayments')
 // Which AI connection each feature uses, per person, team and server (server/methods/ai/ai-settings.js). Never published.
 const AIChoices = new Mongo.Collection('aiChoices')
 
-export { MeterEvents, MeterTotals, Wallets, WalletLedger, ProviderKeys, HuddleCalls, AIChoices }
+export { MeterEvents, MeterTotals, Wallets, WalletLedger, OpenPayments, ProviderKeys, HuddleCalls, AIChoices }
 
 // The shared library (server/library): items (smart components, slates, presentations), their
 // immutable versions, and each item's thread and audit. Written by the server only; read through
