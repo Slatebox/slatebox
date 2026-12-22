@@ -72,7 +72,7 @@ function Funnel({ totals }) {
 function BySource({ rows }) {
   return (
     <Section title="By source" detail="The ref or utm_source of the link that first brought a browser, else the site it came from. 'direct': no link, no referring site. 'shared-link': a shared slate or presentation opened straight. 'existing': accounts from before counting began (only their payments count).">
-      <Box component="table" sx={tableSx} data-growth-sources="">
+      <Box component="table" sx={{ ...tableSx, '& tr > :nth-child(2)': { textAlign: 'center', px: 1 } }} data-growth-sources="">
         <thead><tr><th scope="col">Source</th>{STEPS.map((s) => <th scope="col" key={s}>{SHORT[s]}</th>)}<th scope="col">Visit to signup</th></tr></thead>
         <tbody>
           {rows.length === 0 && <tr><td colSpan={STEPS.length + 2}>Nothing counted yet.</td></tr>}
