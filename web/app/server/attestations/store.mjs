@@ -83,6 +83,10 @@ export function createAttestationStore({ attestations, keys }) {
     },
     byId: (id) => attestations.findOne({ _id: id }),
     lastForSlate: (slateId) => attestations.findOne({ slateId }, { sort: { seq: -1 }, projection: { content: 0 } }),
+    // Whether the version a record sealed had a place in a trail (options.up or options.level). Asked of the
+    // sealed text in the database, so up to 8 MB of it is never read here. A quote inside someone's words is
+    // escaped in it, so only a real key matches; the same key elsewhere errs on the side of true.
+    sealedWithPlace: async (id) => Boolean(await attestations.findOne({ _id: id, content: { $regex: '"(up":\\{|level":")' } }, { projection: { _id: 1 } })),
     allForSlate: (slateId) => attestations.find({ slateId }, { sort: { seq: 1 }, projection: { content: 0 } }).toArray(),
     // A deleted slate: its records stay (the hash can still be checked against a copy of the file),
     // without the frozen JSON.

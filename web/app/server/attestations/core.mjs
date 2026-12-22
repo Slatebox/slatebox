@@ -339,6 +339,8 @@ export function createAttestations(deps) {
     if (sha256Hex(Buffer.from(row.content, 'utf8')) !== row.contentHash) throw problem(409, 'content_mismatch', WORDS.mismatch)
   }
 
+  const placedInTrail = async (slate, previous) => Boolean(slate.options?.up || slate.options?.level || (previous && await deps.store.sealedWithPlace(previous._id)))
+
   // Who saved the slate since its last sign-off (the save core's event log), and whether this person
   // changed it. deps.slateChangers answers who saved in the range, as what and through which writer,
   // and how many saves they made: every save counts, however many.
@@ -348,7 +350,9 @@ export function createAttestations(deps) {
   //   'unconfirmed'  the answer unless 'no' is earned;
   //   'no'           earned: every revision since the last sign-off has its row, and every one of those
   //                  rows is of a listed kind (ownWorkOnly); or nothing changed. On a first sign-off,
-  //                  revision 1 is also the slate's creation from nothing.
+  //                  revision 1 is also the slate's creation from nothing. Never for a slate that has a
+  //                  place in a trail, or had one at its last sign-off: the place is sealed with the
+  //                  slate (options.up, options.level), and is written past the log.
   async function changersSince(slate, previous, userId, contentHash) {
     const after = previous?.revision ?? 0
     const upto = slate.revision ?? Number.MAX_SAFE_INTEGER
@@ -369,8 +373,8 @@ export function createAttestations(deps) {
     const unchanged = upto === after && previous?.canonicalVersion === CANONICAL_VERSION && previous.contentHash === contentHash
     const allEarned = upto > after && earned === upto - after && Boolean(previous || created)
     let ownChange = 'unconfirmed'
-    if (unchanged || allEarned) ownChange = 'no'
     if (people.has(userId)) ownChange = 'yes'
+    else if (unchanged || (allEarned && !(await placedInTrail(slate, previous)))) ownChange = 'no'
     return { people, guests, ownChange }
   }
 

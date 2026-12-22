@@ -68,6 +68,31 @@ test('an agent that passes on what others did or said, or that nobody is known f
   }
 })
 
+test('a place in a trail is sealed but written past the log: given, changed or taken away', { skip }, async () => {
+  const place = (w, up) => w.slates.updateOne({ _id: 's' }, up ? { $set: { 'options.up': { shareId: up } } } : { $unset: { 'options.up': '' } })
+  const w = world()
+  const words = note('a')
+  words.options.text = 'He wrote "up":{ and "level":"x" here'
+  await w.core.create({ row: row('s', [words]), actor: agent(), source: 'create' })
+  assert.equal(await w.answer(), 'no', "a note's words are not a place")
+  await w.add('b', agent(), 'operations')
+  assert.equal(await w.answer(), 'no')
+  await place(w, 'above')
+  await w.add('c', agent(), 'operations')
+  assert.equal(await w.answer(), 'unconfirmed', 'given')
+  assert.equal(await w.answer(), 'no', 'nothing at all changed since: the same hash')
+  await place(w, 'another')
+  assert.equal(await w.answer(), 'unconfirmed', 'changed, and nothing saved')
+  await place(w, null)
+  await w.add('d', agent(), 'operations')
+  assert.equal(await w.answer(), 'unconfirmed', 'taken away')
+  await w.add('e', agent(), 'operations')
+  assert.equal(await w.answer(), 'no', 'none then and none now')
+  await w.slates.updateOne({ _id: 's' }, { $set: { 'options.level': 'component' } })
+  await w.add('f', agent(), 'operations')
+  assert.equal(await w.answer(), 'unconfirmed', 'its level')
+})
+
 test("no: made from nothing by someone else's agent, and later saves of the same kind; yes as soon as the log names the reviewer", { skip }, async () => {
   const w = world()
   await w.core.create({ row: row('s', [note('a')]), actor: agent(), source: 'create' })

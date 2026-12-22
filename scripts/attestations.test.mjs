@@ -44,7 +44,12 @@ function fakeCollection() {
     for (const [key, keep] of Object.entries(projection)) if (!keep) delete copy[key]
     return copy
   }
-  const select = (q) => rows.filter((r) => Object.entries(q).every(([k, v]) => (v && typeof v === 'object' && '$in' in v ? v.$in.includes(r[k]) : r[k] === v)))
+  const matches = (value, v) => {
+    if (v && typeof v === 'object' && '$in' in v) return v.$in.includes(value)
+    if (v && typeof v === 'object' && '$regex' in v) return typeof value === 'string' && new RegExp(v.$regex).test(value)
+    return value === v
+  }
+  const select = (q) => rows.filter((r) => Object.entries(q).every(([k, v]) => matches(r[k], v)))
   return {
     rows,
     async insertOne(doc) {
