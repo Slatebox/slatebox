@@ -321,6 +321,21 @@ test('an unpublished course\'s slates go private (only the owner); published aga
   assert.equal(resolveSlateRole(doc, null, false, grantsOf(w, doc), undefined, null), 'READ')
 })
 
+test('a slate that carries a course\'s mark and is not the course\'s keeps its own sharing when the course is hidden and shown', async () => {
+  const w = publishWorld()
+  const out = await w.publisher.publish({ compiled: compiledAI('era'), itemId: ITEM, version: 1 })
+  const root = docOf(w, out.rootSlateId)
+  const other = (_id, options) => ({ ...structuredClone(root), _id, shareId: `sh${_id}`, userId: 'bob', options: { ...structuredClone(root.options), id: _id, ...options } })
+  await w.slates.insertOne(other('moved-private', { isUnlisted: false, isPrivate: true }))
+  await w.slates.insertOne(other('moved-shared', { isUnlisted: true, isPrivate: false }))
+  for (const readable of [false, true]) {
+    assert.equal(await w.publisher.setReadable(ITEM, readable), Object.keys(out.slates).length)
+    assert.equal(docOf(w, out.rootSlateId).options.isUnlisted, readable)
+    assert.deepEqual([docOf(w, 'moved-private').options.isUnlisted, docOf(w, 'moved-private').options.isPrivate], [false, true])
+    assert.deepEqual([docOf(w, 'moved-shared').options.isUnlisted, docOf(w, 'moved-shared').options.isPrivate], [true, false])
+  }
+})
+
 test("saves keep a slate's own settings: a course's slates stay its own, any other slate stays an ordinary one", async () => {
   const w = publishWorld()
   const out = await w.publisher.publish({ compiled: compiledAI('era'), itemId: 'own-course', version: 1, owner: { userId: 'olga' } })

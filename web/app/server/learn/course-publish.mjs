@@ -22,7 +22,7 @@ import { COMPILE_VERSION, slateOperations } from '../../imports/api/common/learn
 import { cleanBeats } from '../../imports/api/common/learn/course-journey.mjs'
 import { leftOutOf } from '../../imports/api/common/left-out.mjs'
 import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
-import { courseSlateId, isCourseSlate } from './course-mark.mjs'
+import { COURSE_MARK_FIELDS, courseSlateId, isCourseSlate } from './course-mark.mjs'
 
 export { courseSlateId, isCourseSlate }
 
@@ -307,16 +307,18 @@ export function createCoursePublisher({ saveCore, slates, access, presentations,
    * private (only the owner). → the number of slates changed.
    */
   async function setReadable(itemId, readable) {
-    const selector = { 'options.learn.itemId': itemId, 'options.learn.compiled': true, 'options.isUnlisted': !readable }
+    const marked = { 'options.learn.itemId': itemId, 'options.learn.compiled': true, 'options.isUnlisted': !readable }
+    // only the course's own slates: another slate may carry its mark (one that was moved here before a move took it off)
+    let own = (await slates.find(marked, { projection: { userId: 1, ...COURSE_MARK_FIELDS } }).toArray()).filter(isCourseSlate)
     if (readable && loadUser) {
       // a student owner's course slates stay private: made readable, they would open to anyone holding the address
-      const owners = [...new Set((await slates.find(selector, { projection: { userId: 1 } }).toArray()).map((row) => row.userId).filter(Boolean))]
-      const kept = []
-      for (const userId of owners) if (await ownerRefusal(userId)) kept.push(userId)
-      if (kept.length) selector.userId = { $nin: kept }
+      const kept = new Set()
+      for (const userId of new Set(own.map((row) => row.userId).filter(Boolean))) if (await ownerRefusal(userId)) kept.add(userId)
+      own = own.filter((row) => !kept.has(row.userId))
     }
+    if (!own.length) return 0
     const out = await slates.updateMany(
-      selector,
+      { ...marked, _id: { $in: own.map((row) => row._id) } },
       // made private: whoever has one open is asked again (link-protection/live-recheck.mjs)
       { $set: { 'options.isUnlisted': readable, 'options.isPrivate': !readable, 'options.isPublic': false }, ...(!readable && { $inc: { sharingRevision: 1 } }) },
     )
