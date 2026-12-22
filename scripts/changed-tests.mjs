@@ -180,7 +180,11 @@ function runSuite({ flags, files }, root) {
   })
 }
 
-/** Runs the chosen tests, one node --test per suite (its own flags), `jobs` suites at a time. → { failed: string[] } */
+/**
+ * Runs the chosen tests, one node --test per suite (its own flags), `jobs` suites at a time. A suite that is red beside
+ * others runs once more with the machine to itself, and that run decides: some tests hold a clock of a few seconds.
+ * → { failed: string[] }
+ */
 export async function runTests(chosen, { root = ROOT, log = console.log, jobs = JOBS } = {}) {
   const bySuite = new Map()
   for (const test of chosen) {
@@ -190,22 +194,27 @@ export async function runTests(chosen, { root = ROOT, log = console.log, jobs = 
   }
   // the suites with the most files first, so a long one does not start last
   const waiting = [...bySuite.values()].sort((one, two) => two.files.length - one.files.length)
-  const failed = []
-  const work = async () => {
-    for (let next = waiting.shift(); next; next = waiting.shift()) {
-      const { suite, files } = next
-      const run = await runSuite(next, root)
-      const pass = /ℹ pass (\d+)/.exec(run.stdout)?.[1] ?? '?'
-      const fail = /ℹ fail (\d+)/.exec(run.stdout)?.[1] ?? '?'
-      log(`${run.status === 0 ? 'ok  ' : 'FAIL'} ${suite}: ${files.length} file(s), ${pass} passed, ${fail} failed`)
-      if (run.status !== 0) {
-        failed.push(suite)
-        const lines = `${run.stdout}\n${run.stderr}`.split('\n').filter((line) => /^not ok|✖|Error|AssertionError|expected|actual/.test(line.trim()))
-        log(lines.slice(0, 40).map((line) => `    ${line}`).join('\n'))
-      }
-    }
+  /** One suite, run and told; true when it is green. */
+  const passes = async (next, how = '') => {
+    const { suite, files } = next
+    const run = await runSuite(next, root)
+    const pass = /ℹ pass (\d+)/.exec(run.stdout)?.[1] ?? '?'
+    const fail = /ℹ fail (\d+)/.exec(run.stdout)?.[1] ?? '?'
+    log(`${run.status === 0 ? 'ok  ' : 'FAIL'} ${suite}${how}: ${files.length} file(s), ${pass} passed, ${fail} failed`)
+    if (run.status === 0) return true
+    const lines = `${run.stdout}\n${run.stderr}`.split('\n').filter((line) => /^not ok|✖|Error|AssertionError|expected|actual/.test(line.trim()))
+    log(lines.slice(0, 40).map((line) => `    ${line}`).join('\n'))
+    return false
   }
-  await Promise.all(Array.from({ length: Math.max(1, jobs) }, work))
+  const beside = Math.max(1, Math.min(jobs, waiting.length))
+  const red = []
+  const work = async () => {
+    for (let next = waiting.shift(); next; next = waiting.shift()) if (!(await passes(next))) red.push(next)
+  }
+  await Promise.all(Array.from({ length: beside }, work))
+  if (beside === 1) return { failed: red.map(({ suite }) => suite).sort() }
+  const failed = []
+  for (const next of red) if (!(await passes(next, ' (again, alone)'))) failed.push(next.suite)
   return { failed: failed.sort() }
 }
 

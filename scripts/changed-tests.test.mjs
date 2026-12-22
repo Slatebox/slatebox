@@ -125,6 +125,30 @@ test('suites run side by side, every one of them, and one that is stopped or can
   } finally { rmSync(root, { recursive: true, force: true }) }
 })
 
+test('a suite that is red beside others runs once more alone, and that run decides', async () => {
+  const root = fixture({
+    'package.json': { scripts: {} },
+    // red the first time it runs, green after: what a clock of a few seconds does on a busy machine
+    'scripts/crowded.test.mjs': "import { test } from 'node:test'\nimport assert from 'node:assert'\nimport { existsSync, writeFileSync } from 'node:fs'\ntest('crowded', () => { const before = existsSync('ran.here'); writeFileSync('ran.here', ''); assert.ok(before) })\n",
+    'scripts/broken.test.mjs': "import { test } from 'node:test'\nimport assert from 'node:assert'\ntest('broken', () => assert.equal(1, 2))\n",
+    'scripts/fine.test.mjs': "import { test } from 'node:test'\ntest('fine', () => {})\n",
+  })
+  try {
+    const log = []
+    const suite = (name) => ({ suite: `test:${name}`, flags: [], file: `scripts/${name}.test.mjs` })
+    const { failed } = await runTests([suite('crowded'), suite('broken'), suite('fine')], { root, jobs: 3, log: (line) => log.push(line) })
+    assert.deepEqual(failed, ['test:broken'], log.join('\n'))
+    const said = log.join('\n')
+    assert.match(said, /^FAIL test:crowded: /m, 'the first red run is told, not hidden')
+    assert.match(said, /^ok {3}test:crowded \(again, alone\): /m)
+    assert.match(said, /^FAIL test:broken \(again, alone\): /m)
+    assert.ok(!/test:fine \(again/.test(said), 'a green suite runs once')
+    // one suite at a time is already alone: a red one is red, with no second try
+    rmSync(join(root, 'ran.here'))
+    assert.deepEqual((await runTests([suite('crowded'), suite('fine')], { root, jobs: 1, log: () => {} })).failed, ['test:crowded'])
+  } finally { rmSync(root, { recursive: true, force: true }) }
+})
+
 test('on this repo: a change to the rooms server core reaches its server tests; static-cache reaches the cache tests', () => {
   const rooms = files(selectTests({ changed: ['web/app/server/rooms/core.mjs'] }))
   for (const file of ['scripts/rooms-server.test.mjs', 'scripts/rooms-http.integration.test.mjs']) assert.ok(rooms.includes(file), file)
