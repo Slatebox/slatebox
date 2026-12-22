@@ -533,6 +533,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A file your agent makes no longer cuts the end off titles that nearly fit.** They are drawn a little smaller instead. When a
   file still leaves something out, such as a drawing, your agent is told and gets the slate's link to pass on.
 - Slates open more reliably.
+- **A recipe's Leave out these paths setting now also covers files such as `package.json`.**
 
 #### Security
 

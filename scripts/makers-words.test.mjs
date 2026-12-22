@@ -415,7 +415,7 @@ test('the list is one file’s, and the doors read it from there', () => {
   const app = (file) => readFileSync(new URL(`../web/app/${file}`, import.meta.url), 'utf8')
   assert.deepEqual(Object.keys(withoutMakersWords({ ...words(), name: 'Plan' })), ['name'])
   assert.deepEqual([...MAKERS_WORDS].sort(), Object.keys(words()).sort(), 'every one of them is marked in these tests')
-  assert.match(app('server/methods/slates.js'), /methods\.slates\.open\] = async opts => \{\n  const user = await Meteor\.userAsync\(\)\n  return openAnswerFor\(await getSlatesForUser\(opts, user\), user\?\._id\)/)
+  assert.match(app('server/methods/slates.js'), /methods\.slates\.open\] = async opts => \{\n  const user = await Meteor\.userAsync\(\)\n  const answer = await getSlatesForUser\(opts, user, \{ inPage: true \}\)\n(?:  \/\/ .*\n)?  if \(answer\?\.accessLevel && opts\.projectKey\) await projectAccess\.arrive\(.*\)\n  return openAnswerFor\(answer, user\?\._id\)\n\}/)
   // the publication of one slate is its owner's alone
   assert.match(app('server/publications.js'), /shareableSlate, async \(slateId\) => \{\n  const user = await Meteor\.userAsync\(\)\n  if \(user\) \{\n    return Slates\.find\(\{ _id: slateId, userId: Meteor\.userId\(\) \}\)/)
   // the page's own first HTML reads named fields, none of these
