@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-import { createRefineAI, personalDataChecks, refinePrompt, refineRequest, refineTool, readRefinement, REFINE_TOOL_NAME } from "../web/app/server/library/refine-ai.mjs";
+import { createRefineAI, emailsIn, longNumbersIn, personalDataChecks, refinePrompt, refineRequest, refineTool, readRefinement, REFINE_TOOL_NAME } from "../web/app/server/library/refine-ai.mjs";
 import { createLibraryNotifier, libraryNotice, MY_LIBRARY_PATH } from "../web/app/server/library/notify.mjs";
 import { localRefinement, checkProposal } from "../web/app/server/library/refine.mjs";
 import { builtinContent } from "../web/app/server/library/builtins.mjs";
@@ -145,4 +145,47 @@ test("the author hears about each decision in the app, with a link to My library
   await quiet({ item, type: "unpublished", message: "Out of date" });
   assert.equal(messages.at(-1).text, 'Your slate "Kickoff notes" was taken out of the library.');
   assert.equal(libraryNotice({ item: { kind: "component", title: "Board" }, type: "comment" }).text, 'Your smart component "Board" has a new message from the reviewer.');
+});
+
+// ─── the scan for personal data on long and odd texts ────────────────
+
+// The patterns the scan used before. They find what is wanted, and take seconds on a long run with nothing in it.
+const OLD_EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
+const OLD_PHONE = /(?:\+?\d[\s().-]?){9,}\d/g;
+const sameAsBefore = (text) => {
+  const said = JSON.stringify(text.slice(0, 200));
+  assert.deepEqual(emailsIn(text), { found: text.match(OLD_EMAIL) || [], rest: text.replace(OLD_EMAIL, " ") }, said);
+  assert.deepEqual(longNumbersIn(text), text.match(OLD_PHONE) || [], said);
+};
+
+test("the scan finds every address and number its old patterns found, on ordinary texts", () => {
+  for (const text of ["", "@", "Ask ada.lovelace@example.test, or bob+list@mail.example.co.uk.", "ADA@EXAMPLE.TEST", "a@b.co.x@c.com", "a@b.com@c.org", "a@b@c.com",
+    "x".repeat(200) + "@example.test", "1".repeat(90) + "@example.test", "a@example.t", "a@.com", "a@-.co1", "a\u017f@example.test", "\u212a@example.test", "é@example.test",
+    "Call +1 (555) 010-0199 or 555.010.0199 x2", "4111 1111 1111 1111", "1+2+3+4+5+6+7+8+9+0", "123456789+0", "1234567890+1", "+1+2345678901", "12345678 90", "1  2345678901", "2026-12-22 10:30"]) sameAsBefore(text);
+});
+
+test("the scan finds the same on 40,000 odd texts", () => {
+  let seed = 1222;
+  const next = (n) => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return Math.floor((seed / 4294967296) * n); };
+  const kinds = [["a", "B", "@", ".", "1", "-"], ["a@b.co", "@", ".", "x", " ", "é", "%", "_"], ["1", "2", "+", " ", "-", "(", ")", "."], ["12345", "+", "\n", "@", "a.b", "com", "."]];
+  let held = 0;
+  for (let i = 0; i < 40000; i += 1) {
+    const parts = kinds[i % kinds.length];
+    const text = Array.from({ length: next(40) }, () => parts[next(parts.length)]).join("");
+    sameAsBefore(text);
+    if (emailsIn(text).found.length || longNumbersIn(text).length) held += 1;
+  }
+  assert.ok(held > 5000, `only ${held} of the texts held anything`);
+});
+
+test("the scan takes no time on a very long text", () => {
+  const n = 200000;
+  const texts = { letters: "a".repeat(n), digits: "1".repeat(n), "signs and digits": "1+".repeat(n / 2), dots: "1.".repeat(n / 2) + "x", "at signs": "@".repeat(n), "letters round an at sign": "a".repeat(n / 2) + "@" + "b".repeat(n / 2),
+    "dots after an at sign": "a".repeat(n / 2) + "@" + "b.".repeat(n / 4), "short words with at signs": "a@".repeat(n / 2), "digits and spaces": "1  ".repeat(n / 3) };
+  for (const [what, text] of Object.entries(texts)) {
+    const from = performance.now();
+    personalDataChecks({ title: "A plan", synonyms: [text] }, null);
+    const took = performance.now() - from;
+    assert.ok(took < 1000, `${what} took ${Math.round(took)} ms`);
+  }
 });

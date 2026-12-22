@@ -133,8 +133,34 @@ export function refineData({ item, board, message }) {
 
 // What the server itself flags before publishing, whatever the AI says: email addresses, phone numbers
 // and long digit runs (account or card numbers) in the item's words or on its board.
-const EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi
-const PHONE = /(?:\+?\d[\s().-]?){9,}\d/g
+// An address is looked for from its @: the letters before it are read backwards, once. One pattern for the whole address
+// (/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi) starts again at every letter of a long run with no address in it, and
+// takes seconds on a long text. Both find exactly the same addresses.
+const BEFORE_AT = /[A-Z0-9._%+-]/i
+const FROM_AT = /@[A-Z0-9.-]+\.[A-Z]{2,}/iy
+/** → { found: the addresses in the text, in order; rest: the text with a space in place of each }. */
+export function emailsIn(text) {
+  const found = []
+  let rest = ''
+  let read = 0
+  for (let at = text.indexOf('@'); at !== -1; at = text.indexOf('@', at + 1)) {
+    let start = at
+    while (start > read && BEFORE_AT.test(text[start - 1])) start -= 1
+    if (start === at) continue
+    FROM_AT.lastIndex = at
+    if (!FROM_AT.test(text)) continue
+    found.push(text.slice(start, FROM_AT.lastIndex))
+    rest += text.slice(read, start) + ' '
+    read = FROM_AT.lastIndex
+  }
+  return { found, rest: rest + text.slice(read) }
+}
+// A long number is looked for once in each run of digits and what separates them: where a run holds none from its first
+// digit, it holds none from a later one either.
+const DIGIT_RUN = /(?:\+?\d[\s().-]?)+/g
+const PHONE = /^(?:\+?\d[\s().-]?){9,}\d/
+/** → the phone, account and card numbers in the text (ten digits or more), in order. */
+export const longNumbersIn = (text) => (text.match(DIGIT_RUN) || []).map((run) => PHONE.exec(run)?.[0]).filter(Boolean)
 const TEXT_KEYS = new Set(['text', 'title', 'label', 'name', 'body', 'note', 'description', 'summary', 'lanes', 'cards'])
 /** → the reviewer's check lines for personal data found in the item and its board ([] when none). */
 export function personalDataChecks(item, board) {
@@ -148,9 +174,10 @@ export function personalDataChecks(item, board) {
   if (board) walk({ title: board.title, lanes: board.lanes, cards: board.cards })
   const all = texts.filter((text) => typeof text === 'string').join('\n')
   const out = []
-  const emails = [...new Set(all.match(EMAIL) || [])]
+  const { found, rest } = emailsIn(all)
+  const emails = [...new Set(found)]
   if (emails.length) out.push(`It holds ${emails.length === 1 ? 'an email address' : `${emails.length} email addresses`}: ${emails.slice(0, 3).join(', ')}. Remove personal data before publishing.`)
-  const numbers = [...new Set((all.replace(EMAIL, ' ').match(PHONE) || []).map((text) => text.trim()))]
+  const numbers = [...new Set(longNumbersIn(rest).map((text) => text.trim()))]
   if (numbers.length) out.push(`It holds ${numbers.length === 1 ? 'a long number' : `${numbers.length} long numbers`} (a phone or account number?): ${numbers.slice(0, 3).join(', ')}. Check before publishing.`)
   return out
 }

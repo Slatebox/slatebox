@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as model from '../web/app/imports/api/common/infographics/model.mjs'
-import { bindingOf, checkCite, checkContent, checkRecord, citeFact, citesOf, computeFact, factMap, hashOf, parseNumber, parseNoteId, readLegacyRecord, readRecord, recompute, recordView } from '../web/app/imports/api/common/infographics/model.mjs'
+import { bindingOf, checkCite, checkContent, checkRecord, citeFact, citesOf, computeFact, factMap, factsOf, hashOf, parseNumber, parseNoteId, readLegacyRecord, readRecord, recompute, recordView } from '../web/app/imports/api/common/infographics/model.mjs'
 import { FULL_SUPPORT, compile } from '../web/app/imports/api/common/infographics/compile.mjs'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { BILL, COMPARE, REMOTE_WORK } from './infographic-compile-fixtures.mjs'
@@ -73,6 +73,59 @@ test('numbers are read from displays without rewriting them', () => {
   assert.equal(parseNumber('5 minutes'), 5)
   assert.equal(parseNumber('3 million'), 3000000)
   assert.equal(parseNumber('two-thirds'), null)
+})
+
+/** What fn answers, and that it answered within ms. The old readings took seconds to minutes on the same texts. */
+const within = (ms, what, fn) => {
+  const from = performance.now()
+  const answer = fn()
+  const took = performance.now() - from
+  assert.ok(took < ms, `${what} took ${Math.round(took)} ms`)
+  return answer
+}
+
+test('a display is read as far as a display may go, so a very long one takes no time', () => {
+  assert.equal(parseNumber('about '.padEnd(78) + '42'), 42)
+  assert.equal(parseNumber(' '.repeat(80) + '42'), null)
+  for (const [what, text] of [['spaces', ' '.repeat(100_000)], ['minus signs and spaces', '- '.repeat(50_000)], ['digits', '1'.repeat(100_000) + 'x']]) within(250, what, () => parseNumber(text))
+})
+
+test('content its schema refuses is not read further; its facts with no source are still listed', () => {
+  const long = copy(COMPARE)
+  long.facts[0].display = ' '.repeat(100_000)
+  long.facts[0].value = 7
+  const checked = within(250, 'a display of spaces', () => checkContent(long))
+  assert.deepEqual(checked, { ok: false, errors: [{ path: 'facts[0].display', message: 'must be at most 40 characters' }], unsourced: ['f-end'] })
+  // a rule of the facts is not reported beside it: that one is found once the content is of the size it may be
+  long.facts[1].value = -987
+  assert.equal(checkContent(long).errors.length, 1)
+  long.facts[0] = copy(COMPARE.facts[0])
+  assert.ok(checkContent(long).errors.some((e) => /but the value is -987/.test(e.message)))
+})
+
+test('a section whose data its schema refuses says so, and the other sections are still checked', () => {
+  const c = copy(REMOTE_WORK)
+  const at = c.sections.findIndex((s) => s.id === 'office')
+  const label = 'x'.repeat(100)
+  c.sections[at].data.items[0] = { ...c.sections[at].data.items[0], label, value: { fact: 'f-nowhere' } }
+  const other = c.sections.findIndex((s, i) => i > at && factsOf(s).length)
+  c.sections[other].data = JSON.parse(JSON.stringify(c.sections[other].data).replace(/"fact":"[^"]+"/, '"fact":"f-elsewhere"'))
+  assert.deepEqual(messages(c).filter((m) => m.startsWith(`sections[${at}]`)), [`sections[${at}].data.items[0].label must be at most 80 characters`])
+  assert.ok(messages(c).some((m) => m.startsWith(`sections[${other}]`) && /names f-elsewhere/.test(m)))
+})
+
+test('the other readings of a text take no time on a very long one', () => {
+  const n = 100_000
+  const fact = (display) => ({ facts: [{ id: 'a', value: 2 }, { id: 'b', status: 'computed', value: 1, display, source: { method: 'sum', from: ['a'] } }] })
+  for (const [what, fn] of [
+    ['a note id of dashes', () => parseNoteId('-'.repeat(n))],
+    ['a note id of parts', () => parseNoteId('--a'.repeat(n / 4))],
+    ['a credit id', () => model.isCreditNote({ id: '--credit-1'.repeat(n / 10) + 'x' })],
+    ['a label of braces', () => model.labelFacts({ labels: ['{'.repeat(n), '{a'.repeat(n / 2)] })],
+    ['a display in a long text', () => model.replaceDisplay('1 '.repeat(n / 2), '1', '2')],
+    ['a display of minus signs', () => recompute(fact('1' + '- '.repeat(n / 2)))],
+    ['a method of spaces', () => computeFact({ source: { method: ' '.repeat(n) + 'x', from: [] } }, new Map())],
+  ]) within(1000, what, fn)
 })
 
 test('the record is v2 provenance, read only at its version and checked by its schema; v1 only by the migration', () => {

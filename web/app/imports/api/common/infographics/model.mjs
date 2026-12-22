@@ -58,12 +58,15 @@ export function validate(schema, value, path = '') {
 
 const SCALE = { k: 1e3, K: 1e3, m: 1e6, M: 1e6, b: 1e9, B: 1e9, bn: 1e9, mn: 1e6, million: 1e6, billion: 1e9, thousand: 1e3 }
 
+const DISPLAY_MAX = 80
+
 /**
  * The number a display string shows ("62%" → 62, "$4.2M" → 4200000, "-23%" → -23, "1,200" →
- * 1200, "2.4" → 2.4), or null. Only reads; the display itself is never rewritten.
+ * 1200, "2.4" → 2.4), or null. Only reads; the display itself is never rewritten. A display is at most 80 letters
+ * (schema.mjs), so only the first 80 are read: the pattern's time grows far faster than the text.
  */
 export function parseNumber(display) {
-  const text = String(display ?? '').replace(/[−–]/g, '-')
+  const text = String(display ?? '').slice(0, DISPLAY_MAX).replace(/[−–]/g, '-')
   const m = /(-)?\s*[$€£¥]?\s*(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+)\s*(bn|mn|million|billion|thousand|[kKmMbB])?\b/.exec(text)
   if (!m) return null
   let value = Number(m[2].replace(/,/g, ''))
@@ -132,7 +135,9 @@ export function factsOf(section) {
 /**
  * Checks content (CONTENT_SCHEMA, each section's data by KIND_DATA_SCHEMAS[kind]) and the fact
  * rules: every FACT_REF names a fact; computed facts recompute in code to their value; parts
- * reconcile with their total; display strings are kept exactly.
+ * reconcile with their total; display strings are kept exactly. Content its schema refuses (a text or a list past its
+ * limit) is not read further: the fact rules run only on content of a known size, and a kind's own check only on data
+ * its schema takes.
  * @returns {{ ok: boolean, errors: Array<{ path: string, message: string }>, unsourced: string[] }}
  *   unsourced: ids of facts with status unsourced and no approval (the person must say yes).
  */
@@ -141,6 +146,8 @@ export function checkContent(content) {
   if (!content || typeof content !== 'object' || !Array.isArray(content.facts) || !Array.isArray(content.sections)) {
     return { ok: false, errors: errors.length ? errors : [{ path: '(root)', message: 'is not infographic content' }], unsourced: [] }
   }
+  const unsourced = content.facts.filter((fact) => fact && fact.status === 'unsourced' && fact.approved !== true).map((fact) => fact.id)
+  if (errors.length) return { ok: false, errors, unsourced }
   const facts = factMap(content)
   const seenFacts = new Set()
   content.facts.forEach((fact, i) => {
@@ -173,7 +180,8 @@ export function checkContent(content) {
     if (seenSections.has(section.id)) errors.push({ path: `sections[${i}].id`, message: `${section.id} is used twice` })
     seenSections.add(section.id)
     const schema = KIND_DATA_SCHEMAS[section.kind]
-    if (schema) errors.push(...validate(schema, section.data, `sections[${i}].data`))
+    const refused = schema ? validate(schema, section.data, `sections[${i}].data`) : []
+    if (refused.length) return errors.push(...refused)
     for (const id of factsOf(section)) {
       if (!facts.has(id)) errors.push({ path: `sections[${i}].data`, message: `names ${id}, which is not on the fact sheet` })
     }
@@ -186,7 +194,6 @@ export function checkContent(content) {
       }
     }
   })
-  const unsourced = content.facts.filter((fact) => fact && fact.status === 'unsourced' && fact.approved !== true).map((fact) => fact.id)
   return { ok: errors.length === 0, errors, unsourced }
 }
 
