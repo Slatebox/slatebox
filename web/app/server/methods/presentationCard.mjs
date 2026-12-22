@@ -60,19 +60,26 @@ const esc = (text) => String(text || '').replace(/[&<>"']/g, (c) => ({ '&': '&am
 // nothing else.
 const FORMS = /[\u180B-\u180D\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/gu
 
-/** read(text), without the invisible letters where the font code cannot read it with them; else `none`: one text never fails a whole picture. */
-function readable(text, read, none) {
+/**
+ * read(text), without the invisible letters where the font code cannot read it with them; else `none`: one text
+ * never fails a whole picture. failed(error) is told of one that is left out. */
+function readable(text, read, none, failed = () => {}) {
+  let why = null
   for (const words of [String(text), String(text).replace(FORMS, '')]) {
-    try { return read(words) } catch { /* the next, or none */ }
+    try { return read(words) } catch (error) { why = error }
   }
+  failed(why)
   return none
 }
 
-/** One line of the card as a path (or, with no font to draw it, as text). */
-export function ogCardText({ text, x, y, size, family, weight = 'normal', fill, opacity = 1 }) {
+// (never the words themselves in the log)
+const cardTextFailed = (error) => console.warn('A line of a share card could not be drawn:', error?.message)
+
+/** One line of the card as a path (or, with no font to draw it, as text). failed(error): told when it cannot be drawn. */
+export function ogCardText({ text, x, y, size, family, weight = 'normal', fill, opacity = 1, failed = cardTextFailed }) {
   const font = face(family, weight)
   if (!font) return `<text x="${x}" y="${y}" font-family="${esc(family)}, sans-serif" font-weight="${weight}" font-size="${size}" fill="${esc(fill)}" opacity="${opacity}">${esc(text)}</text>`
-  const d = readable(text, (words) => font.getPath(words, x, y, size).toPathData(2), '')
+  const d = readable(text, (words) => font.getPath(words, x, y, size).toPathData(2), '', failed)
   return `<path d="${d}" fill="${esc(fill)}" opacity="${opacity}"/>`
 }
 

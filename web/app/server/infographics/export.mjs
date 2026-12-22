@@ -29,6 +29,7 @@ import { canvaHandoffSet, sendFileToCanva, setCanvaHandoff } from '../canva/send
 import { slateToEditablePptx, INFOGRAPHIC_PPTX_MIME } from '../../imports/api/common/infographics/pptx-native.mjs'
 import { LOCAL_REF, loadsNothing, sheetLoadsNothing } from '../../imports/api/common/svg-values.mjs'
 import { lineGeometry } from '../common/slate-export-svg.mjs'
+import { wordlessWarnings } from '../common/slate-export.mjs'
 import { slateViewModel } from '../mcp/slate-view.mjs'
 import { a11yOf, artworkSvgOf, CANVA_LABELS, exportNameOf, frameOf as recordFrameOf, notesInFrame, unapprovedFacts } from '../../imports/ui/components/infographics/infographic-export.mjs'
 import { exportBounds, readRecord, recordView } from '../../imports/api/common/infographics/model.mjs'
@@ -386,7 +387,9 @@ export async function exportInfographicFile(slate, { format = 'pptx', scale = 2 
   if (typeof deps.slateSvg !== 'function' || typeof deps.picture !== 'function') throw new InfographicExportError(503, 'unavailable', 'This server cannot draw infographic pictures.')
   // The server's drawing: each note's box, shape, colors and words (as outlines). Gradients, shadows and artwork are the browser's.
   const serverNote = 'Drawn by the server: words as outlines, flat colors, no artwork. Export from the slate in Slatebox for live text, embedded fonts, gradients and artwork.'
-  const svg = await deps.slateSvg(deps.picture(slate), { frame })
+  const picture = deps.picture(slate)
+  const svg = await deps.slateSvg(picture, { frame })
+  warnings.push(...wordlessWarnings(picture))
   if (format === 'svg' || format === 'svg-design') {
     return { bytes: sized(new TextEncoder().encode(svg)), mimeType: 'image/svg+xml', fileName: exportNameOf(name, format), pages: 1, width: Math.round(frame.width), height: Math.round(frame.height), warnings: [...warnings, serverNote] }
   }

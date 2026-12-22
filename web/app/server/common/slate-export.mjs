@@ -10,7 +10,7 @@ import { PPTX_MIME } from '../../imports/api/common/export-pptx.mjs'
 import { pptxInWorker, PptxWorkerError, PPTX_TIMEOUT_MS } from './pptx-worker.mjs'
 import { exportFileName, PNG_SCALES, slatePages, SMALLER_TILES_NOTE } from '../../imports/api/common/export-layout.mjs'
 import { slidePage } from '../../imports/ui/components/presentations/presentationCamera.mjs'
-import { pictureBounds, slateSvgSteps } from './slate-export-svg.mjs'
+import { pictureBounds, slateSvgSteps, wordlessIn } from './slate-export-svg.mjs'
 import { turns } from './turns.mjs'
 
 // One picture is at most this many pixels (a 4x PNG of a large slate is refused, not cut).
@@ -74,6 +74,19 @@ export function renderProblem(error) {
     if (error.code === 'timeout') return tooSlow()
   }
   return new ExportError(500, 'export_failed', 'The export could not be made.')
+}
+
+/**
+ * What an export says of notes drawn without their words ([] when all were drawn), and one line in the log: the first of
+ * them and why, never the words.
+ */
+export function wordlessWarnings(picture) {
+  const wordless = wordlessIn(picture)
+  if (!wordless.size) return []
+  const [id, why] = wordless.entries().next().value
+  console.warn(`[exports] words that could not be drawn: ${wordless.size} notes or lines, the first ${JSON.stringify(id)}: ${why.slice(0, 200)}`)
+  const names = [...wordless.keys()].slice(0, 5).join(', ') + (wordless.size > 5 ? ', …' : '')
+  return [`Some words could not be drawn and were left out, in ${wordless.size === 1 ? '1 note or line' : `${wordless.size} notes or lines`} (${names}).`]
 }
 
 function warningsOf(picture, hide = null) {
@@ -162,6 +175,7 @@ export async function exportSlateFile(picture, { format = 'pdf', scale = 2, layo
   try {
     if (format === 'svg') {
       const bytes = sized(new TextEncoder().encode(await slateSvgInTime(picture, { frame: bounds }, { deadline, now })))
+      warnings.push(...wordlessWarnings(picture))
       return { bytes, mimeType: MIME.svg, fileName: exportFileName(name, shareId, 'svg'), pages: 1, width: Math.round(bounds.width), height: Math.round(bounds.height), warnings }
     }
     if (format === 'png') {
@@ -170,12 +184,14 @@ export async function exportSlateFile(picture, { format = 'pdf', scale = 2, layo
       const s = drawableScale(bounds, asked)
       if (s < asked) warnings.push(`This slate is too large for ${asked}x: it is drawn at ${Number.isInteger(s) ? `${s}x` : 'the largest size that fits'}.`)
       const out = await drawPicture(picture, bounds, s, draw)
+      warnings.push(...wordlessWarnings(picture))
       // The file is named for the size drawn, never the size asked.
       return { bytes: sized(out.png), mimeType: MIME.png, fileName: exportFileName(name, shareId, 'png', scaleSuffix(s)), pages: 1, width: out.width, height: out.height, scale: s, warnings }
     }
     const { pages, trueSize } = slatePages(bounds, { layout, paper })
     if (!trueSize) warnings.push(SMALLER_TILES_NOTE)
     const pictures = await drawPages(picture, withinPixelBudget(pages), draw)
+    warnings.push(...wordlessWarnings(picture))
     const bytes = sized(await picturesToPdf(pictures, { title: name || 'Slate', date }))
     return { bytes, mimeType: MIME.pdf, fileName: exportFileName(name, shareId, 'pdf'), pages: pages.length, width: pages[0].size[0], height: pages[0].size[1], warnings }
   } catch (error) {
@@ -226,7 +242,7 @@ export async function exportDeckFile(picture, steps, { format = 'pdf', captionAs
       ? await buildPptx(pictures, { title, date, timeoutMs: Math.min(PPTX_TIMEOUT_MS, deadline - now()) })
       : await picturesToPdf(pictures, { title, date }))
     const [width, height] = pictures[0].size
-    return { bytes: file, mimeType: MIME[format], fileName: exportFileName(name, shareId, format, 'presentation'), pages: pictures.length, width, height, warnings: warningsOf(picture) }
+    return { bytes: file, mimeType: MIME[format], fileName: exportFileName(name, shareId, format, 'presentation'), pages: pictures.length, width, height, warnings: [...warningsOf(picture), ...wordlessWarnings(picture)] }
   } catch (error) {
     throw renderProblem(error)
   }

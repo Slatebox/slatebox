@@ -25,7 +25,7 @@ import { runExport } from '../web/app/server/actions/slate-export.mjs'
 import { playedDeckOf } from '../web/app/server/actions/presentations.mjs'
 import { slateViewModel, viewParentActive } from '../web/app/server/mcp/slate-view.mjs'
 import { SvgRenderError } from '../web/app/server/common/render-svg.mjs'
-import { MAX_NOTE_LINES, pictureBounds, slateSvg, wrapWords } from '../web/app/server/common/slate-export-svg.mjs'
+import { pictureBounds, slateSvg, wrapWords } from '../web/app/server/common/slate-export-svg.mjs'
 import { slateLineLayout } from 'slateboxjs/lines'
 import { createExportLane, drawableScale, exportDeckFile, exportSlateFile, ExportError, MAX_FILE_BYTES, MAX_PICTURE_PIXELS, PDF_PIXEL_BUDGET, withinPixelBudget } from '../web/app/server/common/slate-export.mjs'
 import { picturesToPdf } from '../web/app/imports/api/common/export-pdf.mjs'
@@ -945,10 +945,11 @@ test('only the lines a note has room for are looked for, and a long line of shor
   assert.ok(measured < 6000, `${measured} letters measured for one line of 599`)
 })
 
-test('a note as narrow and tall as they come is drawn with at most so many lines; any other note as before', () => {
-  const lines = (options) => (slateSvg(slateViewModel({ ...slateRow(), nodes: [note('n', LONG_WORDS.address, 0, 0, options)] })).match(/<path /g) || []).length
-  assert.equal(lines({ width: 20, height: 20000, fontSize: 4 }), MAX_NOTE_LINES)
-  assert.equal(lines({ width: 100, height: 60 }), 2)
+test('no line of a note is ever left out of an export for how many there are', () => {
+  const lines = (text, options) => (slateSvg(slateViewModel({ ...slateRow(), nodes: [note('n', text, 0, 0, options)] })).match(/<path /g) || []).length
+  assert.equal(lines(LONG_WORDS.letter, { width: 20, height: 20000, fontSize: 4 }), 600, 'a letter a line')
+  assert.equal(lines('a\n'.repeat(300), { width: 200, height: 9000 }), 300)
+  assert.equal(lines(LONG_WORDS.address, { width: 100, height: 60 }), 2)
 })
 
 const longSlate = (count, extra) => slateViewModel({
@@ -1064,6 +1065,28 @@ test('one odd text never fails an export: a slate with it is drawn, all its othe
       if (format === 'svg') assert.equal(words(Buffer.from(made.bytes).toString()), expected, `${name}: the note beside it`)
     }
   }
+})
+
+test('words the font code cannot draw are left out alone: the export says in which note, the log why, never the words', async (t) => {
+  const { Font } = webApp('opentype.js')
+  const draw = Font.prototype.getPath
+  const said = []
+  t.mock.method(console, 'warn', (...parts) => said.push(parts.join(' ')))
+  Font.prototype.getPath = function (text, ...rest) { if (/Secret/.test(text)) throw new Error('no such glyph'); return draw.call(this, text, ...rest) }
+  try {
+    const row = { ...slateRow(), nodes: [note('bad', 'Secret plan', 0, 0), note('fine', 'Ship it', 300, 0)] }
+    const steps = Array.from({ length: 3 }, () => ({ box: null, fill: 0.9 }))
+    const render = async () => ({ png: await png1() })
+    for (const make of [(p) => exportSlateFile(p, { format: 'svg' }), (p) => exportSlateFile(p, { format: 'png', render }), (p) => exportSlateFile(p, { render }), (p) => exportDeckFile(p, steps, { render })]) {
+      said.length = 0
+      const made = await make(slateViewModel(row))
+      assert.deepEqual(made.warnings, ['Some words could not be drawn and were left out, in 1 note or line (bad).'])
+      assert.equal(said.length, 1, 'one line in the log for one export')
+      assert.match(said[0], /"bad": no such glyph/)
+      assert.doesNotMatch(said[0], /Secret/)
+    }
+  } finally { Font.prototype.getPath = draw }
+  assert.deepEqual((await exportSlateFile(slateViewModel(slateRow()), { format: 'svg' })).warnings.filter((w) => /could not be drawn/.test(w)), [])
 })
 
 test('a text cut to its longest ends in a whole emoji or none', () => {
