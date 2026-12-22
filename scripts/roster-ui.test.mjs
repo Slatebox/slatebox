@@ -170,7 +170,7 @@ test('Copy forward is offered only into the teacher\'s own current classes, and 
   assert.deepEqual(copyTargets(classes, { classId: 'x', role: 'student', projectId: 'p9' }), [])
   assert.deepEqual(copyTargets([classes[0]], classes[0]), [], 'no other class: no button')
   const page = read('web/app/imports/ui/pages/Classes.jsx')
-  assert.match(page, /\{targets\.length > 0 && <Button size="small" onClick=\{\(\) => setCopying\(true\)\}>Copy forward<\/Button>\}/)
+  assert.match(page, /\{targets\.length > 0 && <Button size="small" sx=\{actionSx\} onClick=\{\(\) => setCopying\(true\)\}>Copy forward<\/Button>\}/)
   assert.match(page, /Meteor\.callAsync\('classes\.copyForward', \{ fromClassId: cls\.classId, toClassId: to \}\)/)
   assert.match(page, /This class is from a past term and is read-only\./)
   // the district's switch for students' Google or Microsoft sign-in shows only on a district roster

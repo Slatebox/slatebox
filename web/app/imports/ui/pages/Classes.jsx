@@ -39,6 +39,8 @@ const loginToken = () => Accounts._storedLoginToken() || ''
 export const photoRetryable = (error) => Number.isFinite(error?.details?.retryAfter) || Number.isFinite(error?.retryAfter) ||
   error?.error === 'timeout' || /network|timed? ?out|disconnected/i.test(String(error?.message || ''))
 const card = { border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 2, mb: 2 }
+// a class card's actions: one line each; on a phone, no minimum width, so three fit on one row
+const actionSx = { whiteSpace: 'nowrap', minWidth: { xs: 0, sm: 80 }, px: { xs: 0.75, sm: 1 } }
 
 const toBase64 = (file) => new Promise((resolve, reject) => {
   const reader = new FileReader()
@@ -406,10 +408,11 @@ function ClassCard({ cls, classes = [], onChanged }) {
         {cls.sourceLabel && <Chip size="small" label={cls.sourceLabel} />}
         {cls.role === 'coteacher' && <Chip size="small" variant="outlined" label="Co-teacher" />}
         {cls.lastTerm && <Chip size="small" variant="outlined" label="Last term" />}
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'nowrap', ml: 'auto' }} data-class-actions="">
-          {cls.projectId && <Button size="small" sx={{ minWidth: 80 }} component={RouterLink} to={`/projects/${cls.projectId}`}>Open</Button>}
-          {targets.length > 0 && <Button size="small" onClick={() => setCopying(true)}>Copy forward</Button>}
-          {teacher && <Button size="small" sx={{ minWidth: 80 }} onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Students'}</Button>}
+        {/* on a phone the actions take their own row, spread evenly, each on one line */}
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'nowrap', ml: 'auto', flex: { xs: '1 1 100%', sm: '0 0 auto' }, justifyContent: { xs: 'space-between', sm: 'flex-end' } }} data-class-actions="">
+          {cls.projectId && <Button size="small" sx={actionSx} component={RouterLink} to={`/projects/${cls.projectId}`}>Open</Button>}
+          {targets.length > 0 && <Button size="small" sx={actionSx} onClick={() => setCopying(true)}>Copy forward</Button>}
+          {teacher && <Button size="small" sx={actionSx} onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Students'}</Button>}
         </Box>
       </Box>
       {cls.role === 'teacher' && cls.cardsBefore > 0 && (
@@ -429,7 +432,7 @@ function ClassCard({ cls, classes = [], onChanged }) {
           {cls.madePrivate > 0 && <Typography variant="body2" component="p" sx={{ m: 0, mt: cls.heldSlates > 0 ? 1 : 0 }} data-class-made-private="">{madePrivateNote(cls.madePrivate)}</Typography>}
         </Alert>
       )}
-      <Typography variant="body2" color="text.secondary">{classLine(cls)}</Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }} data-class-line="">{classLine(cls)}</Typography>
       {cls.lastTerm && teacher && <Typography variant="body2" color="text.secondary" data-class-archive="">This class is from a past term and is read-only.{targets.length ? ' Copy it forward to keep using your slates.' : ' Add this term\'s class, then copy this one forward to keep using your slates.'}</Typography>}
       {copied && <Alert severity="success" sx={{ mt: 1 }} onClose={() => setCopied(null)}>Copied {copied.copied} {copied.copied === 1 ? 'slate' : 'slates'} into {copied.name}.</Alert>}
       {copying && <CopyForwardDialog cls={cls} targets={targets} onClose={() => setCopying(false)} onDone={(out, target) => { setCopying(false); setCopied({ copied: out.copied, name: target?.name || 'the class' }); onChanged() }} />}
