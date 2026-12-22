@@ -67,6 +67,9 @@ const ROLES = ['NONE', 'READ', 'COMMENT', 'EDIT']
 const VISIBILITY = ['private', 'unlisted', 'public']
 // Who owns a document and how it was imported are set by the importer, never read from a row.
 const OWNERSHIP = ['_id', 'orgId', 'userId', 'teamImportId', 'importedVisibility', 'importPlaceholder', 'createdByUserId']
+// What a slate was to the server it left: its project, its sharing's count, who had it before, a presentation under way,
+// and whether the library there had put it away. Nothing here reads them of a slate that arrives.
+const LEFT_BEHIND = ['projectId', 'sharingRevision', 'formerOwnerId', 'livePresentation', 'archivedDate']
 const owned = (row) => {
   for (const key of OWNERSHIP) delete row[key]
   return row
@@ -344,11 +347,14 @@ export function createTeamImporter({
         const shareId = (isId(d.shareId) && shareIds.get(d.shareId)) || slateShares.get(d._id) || (await newShareId())
         slateShares.set(d._id, shareId)
         const row = owned(rewrite(d))
-        for (const flag of SLATE_FLAGS) delete row[flag]
+        for (const key of [...SLATE_FLAGS, ...LEFT_BEHIND]) delete row[key]
         const options = { ...(row.options || {}) }
         for (const flag of OPTION_FLAGS) delete options[flag]
         // An imported slate has no custom address and belongs to no published course here; how a course's slate is shown stays.
         delete options.url_name
+        delete options.accessKey
+        // The slate above it is one that came along, or none.
+        if (options.up !== undefined && !(isPlain(d.options?.up) && shareIds.has(d.options.up.shareId))) delete options.up
         if (isPlain(options.learn)) delete options.learn.itemId
         const visibility = { isPublic: options.isPublic === true, isUnlisted: options.isUnlisted === true }
         let off = 0

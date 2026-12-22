@@ -5,6 +5,7 @@
 // actions every surface calls.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { projectWorld } from './project-test-stores.mjs'
 import { Buffer } from 'node:buffer'
 import { createRequire } from 'node:module'
 import { generateKeyPairSync } from 'node:crypto'
@@ -643,6 +644,40 @@ test('an imported slate has no custom address and no published course; how a cou
     assert.deepEqual(options.viewPort, { showGrid: true })
     assert.equal(options.isUnlisted === true, confirm, 'its own sharing comes back on confirm')
     assert.equal('url_name' in stored('Two').options, false)
+  }
+})
+
+test('an imported slate is in no project, and keeps nothing of where it was but the slate above it that came along', async () => {
+  const world = seed()
+  const w = projectWorld()
+  const { projectId } = await w.core.create(w.person('ana'), { name: 'Platform' })
+  await w.slate('own', 'ana', projectId)
+  const before = { projectId, sharingRevision: 9, formerOwnerId: 'someone', livePresentation: { sessionId: 'x' }, archivedDate: 5 }
+  const kept = { name: 'One', level: 'Containers', startTalk: { brief: 'A plan', state: 'talk', v: 1 }, styleOriginal: { nodes: [], options: { name: 'Before' } }, viewPort: { showGrid: true } }
+  const bytes = await craft([
+    { t: 'doc', s: 'team', d: { _id: 'team-in', name: 'Moving' } },
+    { t: 'doc', s: 'index', d: { slates: [{ id: 'one', shareId: 'c0c0c0c0c1' }, { id: 'two', shareId: 'c0c0c0c0c2' }, { id: 'three', shareId: 'c0c0c0c0c3' }] } },
+    { t: 'doc', s: 'slates', d: { _id: 'one', shareId: 'c0c0c0c0c1', ...before, description: 'Kept', options: { ...kept, accessKey: 'k1', up: { shareId: 'c0c0c0c0c2' } }, nodes: [] } },
+    { t: 'doc', s: 'slates', d: { _id: 'two', shareId: 'c0c0c0c0c2', options: { name: 'Two', up: { shareId: 's-own' } }, nodes: [] } },
+    { t: 'doc', s: 'slates', d: { _id: 'three', shareId: 'c0c0c0c0c3', projectId, options: { name: 'Three', up: 'c0c0c0c0c2' }, nodes: [] } },
+  ])
+  const importer = importerFor(world)
+  const { importId, report } = await importer.importArchive(readArchive(from(bytes)), { actorUserId: world.root })
+  assert.deepEqual(report.skipped, [])
+  for (const confirm of [false, true]) {
+    if (confirm) await importer.confirm(importId)
+    const arrived = world.db.slates.docs().filter((slate) => slate.teamImportId === importId)
+    const [one, two, three] = ['One', 'Two', 'Three'].map((name) => arrived.find((slate) => slate.options.name === name))
+    for (const slate of [one, two, three]) for (const key of Object.keys(before)) assert.equal(key in slate, false, `${slate.options.name} ${key}`)
+    assert.equal(one.description, 'Kept')
+    for (const [key, value] of Object.entries(kept)) assert.deepEqual(one.options[key], value, key)
+    assert.equal('accessKey' in one.options, false)
+    assert.deepEqual(one.options.up, { shareId: two.shareId }, 'the slate above it came along')
+    assert.deepEqual(['up' in two.options, 'up' in three.options], [false, false])
+    // among the project's own slates it is not listed, and the project's people have no role on it
+    if (!confirm) for (const slate of arrived) await w.slates.insertOne(structuredClone(slate))
+    assert.deepEqual((await w.core.listItems(w.person('ana'), projectId)).map((slate) => slate.shareId), ['s-own'])
+    for (const slate of arrived) assert.equal(await w.access.slateProjectRole(slate, { _id: 'ana', orgId: 't1' }), null)
   }
 })
 
