@@ -88,7 +88,7 @@ const intentOfInvoice = invoice => {
  * the sheet confirms it (actionSecret + handleNextAction); an unconfirmed pending update expires.
  * Year → month: at renewal, through a subscription schedule (the year runs out; nobody is refunded
  * part of it). The same interval while a schedule is pending ("Keep yearly") releases the schedule.
- * → { status: 'switched' | 'needs-action' | 'declined' | 'scheduled' | 'kept', ... }
+ * → { status: 'switched' | 'needs-action' | 'declined' | 'unsure' | 'scheduled' | 'kept', ... }
  *
  * attemptId: the sheet's UUID v4, new on every tap. Stripe keeps a key's first answer for 24 hours,
  * success or failure, so the writes are keyed per attempt: a switch declined on the old card, or a
@@ -124,6 +124,8 @@ export async function switchInterval(deps, { userId, pro, prices, interval, atte
         await store.setProFields(userId, { actionNeeded: { invoiceId: idOf(invoice), at: now(), kind: 'switch' } })
         return { status: 'needs-action', needsAction: true }
       }
+      // Stripe has not said no (still with the bank, or not known here): never called declined
+      if (!['requires_payment_method', 'canceled'].includes(intent?.status)) return { status: 'unsure' }
       // declined: the pending update is left to expire, and Pro stays monthly
       return { status: 'declined', message: intent?.last_payment_error?.message || MANAGE_COPY.declined }
     }

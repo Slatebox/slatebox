@@ -200,6 +200,10 @@ test('each server answer is one sheet event', () => {
   assert.deepEqual(manageOutcome('keep', { status: 'renewing', until: null }, monthly()), { type: 'manage-notice', text: 'Pro renews again on December 22, 2026.' })
   // a refusal from the server is said in its own words
   assert.deepEqual(manageOutcome('stop', { error: 'too-many-requests', reason: 'Wait a moment.' }), { type: 'manage-error', message: 'Wait a moment.' })
+  // a switch to yearly is paid at once: with no answer, nobody knows
+  const unsure = { type: 'manage-error', message: UNSURE }
+  for (const lost of [null, { error: 'x' }, { error: 500, reason: 'Internal server error' }, { status: 'unsure' }]) assert.deepEqual(manageOutcome('to-year', lost, monthly()), unsure)
+  assert.deepEqual(manageOutcome('to-year', { error: 'same', reason: 'Your Pro already renews that way.' }), { type: 'manage-error', message: 'Your Pro already renews that way.' })
   assert.deepEqual(manageOutcome('stop', { error: 'x' }), { type: 'manage-error', message: 'That did not work. Nothing was changed. Try again in a moment.' })
   // what the bank confirmed decides the Welcome
   assert.equal(bankKind(monthly({ proState: { ...monthly().proState, pastDue: true } })), 'card')
@@ -224,14 +228,24 @@ test('the bank step: secret, the bank\'s own confirmation, then the server is as
   // the bank said no: its words, then ours
   assert.deepEqual(await runBankStep({
     askSecret: async () => ({ clientSecret: 's' }),
-    confirmWithBank: async () => ({ error: { message: 'We are unable to authenticate your payment method.' } }),
+    confirmWithBank: async () => ({ error: { message: 'We are unable to authenticate your payment method.', payment_intent: { status: 'requires_payment_method' } } }),
     wait,
   }), { outcome: 'error', message: 'We are unable to authenticate your payment method. Nothing was charged. Try again, or use another card.' })
+  // no no from Stripe: the answer is lost, or an error says nothing about the payment
+  const bank = confirmWithBank => runBankStep({ askSecret: async () => ({ clientSecret: 's' }), confirmWithBank, wait })
+  assert.deepEqual(await bank(async () => ({ error: { type: 'api_connection_error', message: 'We could not reach the bank' } })), { outcome: 'error', message: `We could not reach the bank. ${UNSURE}` })
+  assert.deepEqual(await bank(async () => { throw new Error('') }), { outcome: 'error', message: `Your bank could not confirm this payment. ${UNSURE}` })
+  // the payment's own state goes before the error's code; the code counts only where there is no state
+  const unauthenticated = payment_intent => bank(async () => ({ error: { code: 'payment_intent_authentication_failure', message: 'We are unable to authenticate your payment method.', ...(payment_intent && { payment_intent }) } }))
+  for (const status of ['succeeded', 'processing']) assert.deepEqual(await unauthenticated({ status }), { outcome: 'error', message: `We are unable to authenticate your payment method. ${UNSURE}` })
+  for (const intent of [{ status: 'requires_payment_method' }, null]) assert.match((await unauthenticated(intent)).message, /Nothing was charged\. Try again, or use another card\.$/)
   // confirmed, but the server has not seen it after the tries: said plainly, never celebrated
   assert.deepEqual(await runBankStep({ askSecret: async () => ({ clientSecret: 's' }), confirmWithBank: async () => ({ paymentIntent: {} }), wait, tries: 2 }), { outcome: 'slow' })
   // the server refused the secret
   assert.deepEqual(await runBankStep({ askSecret: async () => { throw Object.assign(new Error('x'), { reason: 'There is nothing to confirm.' }) }, confirmWithBank: async () => ({}), wait }), { outcome: 'error', message: 'There is nothing to confirm.' })
 })
+
+const UNSURE = "We don't know yet whether this payment went through. Wait a minute, then look at Your Pro before you try again."
 
 // ---------- wiring ----------
 

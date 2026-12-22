@@ -135,7 +135,7 @@ export function connectHubRoutes({ hub, on, settings, origin, authenticateDevice
   // refusals keep their code and words (not on sale: 503).
   const upgradeCall = (method, template, verb) => signed(method, template, async ({ install, body }) => {
     const sold = upgrade()
-    if (!sold?.onSale()) throw new HubError(503, 'not_on_sale', 'Slatebox Cloud cannot take this payment just now. Nothing was charged.')
+    if (!sold?.onSale()) throw new HubError(503, 'not_on_sale', 'Slatebox Cloud cannot take this payment just now. Try again later.')
     try {
       return await sold[verb](install, body)
     } catch (error) {

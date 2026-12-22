@@ -5,7 +5,7 @@ import { loadStripe } from '@stripe/stripe-js/pure'
 import { CheckoutElementsProvider, ExpressCheckoutElement, PaymentElement, useCheckoutElements } from '@stripe/react-stripe-js/checkout'
 import { PAY_FONTS, stripeAppearance } from './appearance.mjs'
 import { FieldSkeleton, Fine, OrLine, PayAlert, PayButton, SheetBody, SheetFooter, Totals } from './SheetParts'
-import { COPY } from './sheet-machine.mjs'
+import { COPY, FIELDS } from './sheet-machine.mjs'
 
 // The only file that imports the payment SDK (design §2.1). It holds the Checkout session provider
 // (ui_mode 'elements'), the wallet buttons, the Payment Element, the totals the processor computed
@@ -74,6 +74,11 @@ function CheckoutBody({ mode, before = null, lines, payLabel, fine = null, confi
   const confirm = async extra => {
     onPay()
     try {
+      // a wrong field is found before anything is sent, so it is never taken for a payment without an answer
+      if (!extra.expressCheckoutConfirmEvent && checkout.validateElements) {
+        const checked = await checkout.validateElements().catch(() => null)
+        if (checked?.type === 'error') { onResult({ type: 'error', error: { ...checked.error, code: FIELDS } }, {}); return }
+      }
       // whether the wallet buttons were on screen: a decline offers them only then
       onResult(await checkout.confirm({ redirect: 'if_required', ...extra }), { wallets: mode === 'payment' && wallets })
     } catch (err) {
@@ -105,7 +110,7 @@ function CheckoutBody({ mode, before = null, lines, payLabel, fine = null, confi
               <PaymentElement options={{ layout: phone ? 'accordion' : 'tabs', readOnly: confirming }} onReady={() => setFieldReady(true)} onChange={e => { if (e && e.empty === false && onTouched) onTouched() }} />
             </Box>
           )}
-          {state.type === 'error' && !expired && <PayAlert>Payment is not available just now. Nothing was charged. Close this and try again.</PayAlert>}
+          {state.type === 'error' && !expired && <PayAlert>Payment is not available just now. Close this and try again.</PayAlert>}
         </Box>
         {rows && <Totals rows={rows.rows} today={rows.today === undefined ? total : rows.today} loading={loading} />}
       </SheetBody>

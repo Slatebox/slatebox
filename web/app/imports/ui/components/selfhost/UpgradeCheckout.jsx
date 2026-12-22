@@ -6,7 +6,7 @@
 //      and Stripe's payment fields (StripeCheckout.jsx), from a checkout Slatebox Cloud made;
 //   3. once the fields say done, the server asks Cloud whether it is paid (never the browser's word)
 //      and onPaid runs: the license is on (server), or the move starts (move).
-// A decline stays here with Stripe's words; Cancel closes it, and nothing was charged or moved.
+// A decline stays here with Stripe's words; Cancel closes it, and nothing moved. A payment without an answer says so.
 // The words: imports/api/common/selfhost-upgrade.mjs.
 import React from 'react'
 import { Meteor } from 'meteor/meteor'
@@ -67,7 +67,7 @@ function usePairing(needed) {
 }
 
 /**
- * @param {{ kind: 'server'|'move', paired: boolean, seats: number, onPaid: (answer: object) => void, onCancel: () => void }} props
+ * @param {{ kind: 'server'|'move', paired: boolean, seats: number, onPaid: (answer: object) => void, onCancel: (unsure: boolean) => void }} props
  */
 export default function UpgradeCheckout({ kind, paired, seats, onPaid, onCancel }) {
   const phone = useMediaQuery('(max-width:600px)')
@@ -82,6 +82,12 @@ export default function UpgradeCheckout({ kind, paired, seats, onPaid, onCancel 
   const attempt = React.useRef(newAttempt())
   // a new checkout without a new interval (one that timed out)
   const [round, setRound] = React.useState(0)
+  // a payment tried here has no answer: whoever closes this is told
+  const unsure = React.useRef(false)
+  const noAnswer = (said = '') => {
+    unsure.current = true
+    return [said, UPGRADE_WORDS.unsure].filter(Boolean).join(' ')
+  }
   const again = () => {
     attempt.current = newAttempt()
     setRound((n) => n + 1)
@@ -105,7 +111,7 @@ export default function UpgradeCheckout({ kind, paired, seats, onPaid, onCancel 
     if (!ready) return undefined
     let live = true
     setSession(null)
-    setError(null)
+    setError(unsure.current ? { message: UPGRADE_WORDS.earlier } : null)
     Meteor.callAsync('selfhost.upgradeCheckout', { kind, interval, attemptId: attempt.current }).then(async (answer) => {
       if (!live) return
       // the Cloud team already has Business: nothing to pay, the move may start
@@ -138,13 +144,13 @@ export default function UpgradeCheckout({ kind, paired, seats, onPaid, onCancel 
         }
       } catch (e) {
         setStage('ready')
-        setProblem(reasonOf(e))
+        setProblem(noAnswer())
         return
       }
       await sleep(1500)
     }
     setStage('ready')
-    setProblem('The payment has not come through yet. Wait a minute, then open this again: you will not be charged twice.')
+    setProblem(noAnswer())
   }
 
   const offer = session?.offer || prices?.find((p) => p.interval === interval) || null
@@ -153,16 +159,20 @@ export default function UpgradeCheckout({ kind, paired, seats, onPaid, onCancel 
     publishableKey: session?.publishableKey,
     onPay: () => { setError(null) },
     onResult: (result) => {
-      const out = confirmOutcome(result)
+      const out = confirmOutcome(result, { action: 'server', earlier: unsure.current && UPGRADE_WORDS.earlier })
       if (out.kind === 'paid' || out.kind === 'processing') return settle(out.sessionId || session.sessionId)
       if (out.kind === 'expired') {
         again()
         return undefined
       }
-      setError({ message: kind === 'move' && out.kind === 'declined' ? `${out.message} ${UPGRADE_WORDS.declinedNothingMoved}` : out.message })
+      if (out.kind === 'unknown') {
+        setError({ message: noAnswer(out.said) })
+        return undefined
+      }
+      setError({ message: kind === 'move' && out.kind === 'declined' && !unsure.current ? `${out.message} ${UPGRADE_WORDS.declinedNothingMoved}` : out.message })
       return undefined
     },
-    onThrew: (e) => setError({ message: `${reasonOf(e)} Nothing was charged.` }),
+    onThrew: () => setError({ message: noAnswer() }),
     onExpired: again,
     announce: setAnnounced,
   }
@@ -198,7 +208,7 @@ export default function UpgradeCheckout({ kind, paired, seats, onPaid, onCancel 
           </Box>
         ) : !pairProblem && <CircularProgress size={20} />}
         {pairProblem && <Alert severity="warning" action={<Button color="inherit" size="small" onClick={pair}>Try again</Button>}>{pairProblem}</Alert>}
-        <Button size="small" onClick={onCancel} data-testid="upgrade-cancel" sx={{ justifySelf: 'start', textTransform: 'none' }}>Cancel</Button>
+        <Button size="small" onClick={() => onCancel(false)} data-testid="upgrade-cancel" sx={{ justifySelf: 'start', textTransform: 'none' }}>Cancel</Button>
       </Box>
     )
   }
@@ -228,7 +238,7 @@ export default function UpgradeCheckout({ kind, paired, seats, onPaid, onCancel 
           phone={phone}
         />
       )}
-      <Button size="small" onClick={onCancel} disabled={stage === 'confirming'} data-testid="upgrade-cancel" sx={{ justifySelf: 'start', textTransform: 'none', m: 1 }}>Cancel</Button>
+      <Button size="small" onClick={() => onCancel(unsure.current)} disabled={stage === 'confirming'} data-testid="upgrade-cancel" sx={{ justifySelf: 'start', textTransform: 'none', m: 1 }}>Cancel</Button>
     </Box>
   )
 }

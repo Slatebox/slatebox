@@ -339,7 +339,7 @@ test('a session that could not be made says so in plain words, keeps the pane, a
   const app = await mountApp()
   openSheet({ action: 'pro', choice: { interval: 'month' } })
   await until(() => stage() === 'retry' && document.querySelector('[role="alert"]'), 'the plain-words error')
-  assert.equal(document.querySelector('[role="alert"]').textContent, "We couldn't open the payment form. Nothing was charged. Try again.")
+  assert.equal(document.querySelector('[role="alert"]').textContent, "We couldn't open the payment form. Try again.")
   assert.match(document.querySelector('[data-pay-totals]').textContent, /\$5\.00/, 'our own figures stay')
   assert.equal(world.counts.loadStripe, 0)
   const button = [...document.querySelectorAll('[data-pay-button]')].find(b => b.textContent === 'Try again' && !b.disabled)

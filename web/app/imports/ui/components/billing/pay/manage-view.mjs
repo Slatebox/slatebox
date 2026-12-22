@@ -155,6 +155,8 @@ export function manageView(summary, { preview, invoices } = {}) {
 }
 
 const FALLBACK = 'That did not work. Nothing was changed. Try again in a moment.'
+// no yes and no no from Stripe: the switch, or the payment the bank was asked about, may have gone through
+const UNSURE = "We don't know yet whether this payment went through. Wait a minute, then look at Your Pro before you try again."
 const sentence = text => {
   const t = String(text || '').trim()
   return t && !/[.!?]$/.test(t) ? `${t}.` : t
@@ -165,7 +167,8 @@ const sentence = text => {
  * summaryAfter: meter.summary read after the action.
  */
 export function manageOutcome(job, result, summaryAfter) {
-  if (!result || result.error) return { type: 'manage-error', message: result?.reason || FALLBACK }
+  // a switch to yearly is paid at once: with no answer, or our server's own error (500), nobody knows whether it was
+  if (!result || result.error) return { type: 'manage-error', message: job === 'to-year' && (!result?.reason || result.error === 500) ? UNSURE : result?.reason || FALLBACK }
   const pro = summaryAfter?.proState
   switch (result.status) {
     case 'switched':
@@ -174,6 +177,8 @@ export function manageOutcome(job, result, summaryAfter) {
       return { type: 'manage-bank' }
     case 'declined':
       return { type: 'manage-error', message: `${sentence(result.message) || 'Your card was declined.'} Nothing was charged, and Pro stays monthly.` }
+    case 'unsure':
+      return { type: 'manage-error', message: UNSURE }
     case 'scheduled':
       return { type: 'manage-notice', text: `Pro switches to monthly on ${longDate(result.from || summaryAfter?.proPending?.from)}.` }
     case 'kept':
@@ -191,6 +196,9 @@ export function manageOutcome(job, result, summaryAfter) {
 export const bankKind = summary => (summary?.proState?.pastDue ? 'card' : 'switch')
 
 const BANK_TAIL = 'Nothing was charged. Try again, or use another card.'
+// Stripe says no when the payment is back to waiting for a card, or canceled; anything else is no answer
+const BANK_NO = new Set(['requires_payment_method', 'canceled'])
+const bankSaid = error => `${sentence(error?.message) || 'Your bank could not confirm this payment.'} ${(error?.payment_intent?.status ? BANK_NO.has(error.payment_intent.status) : error?.code === 'payment_intent_authentication_failure') ? BANK_TAIL : UNSURE}`
 
 /**
  * The bank step (design §3.2: pro.actionSecret, then handleNextAction): the recorded payment's
@@ -210,9 +218,9 @@ export async function runBankStep({ askSecret, confirmWithBank, wait, tries = 5 
   try {
     answer = await confirmWithBank(first.clientSecret)
   } catch (err) {
-    return { outcome: 'error', message: `${sentence(err?.message) || 'Your bank could not confirm this payment.'} ${BANK_TAIL}` }
+    return { outcome: 'error', message: bankSaid(err) }
   }
-  if (answer?.error) return { outcome: 'error', message: `${sentence(answer.error.message) || 'Your bank could not confirm this payment.'} ${BANK_TAIL}` }
+  if (answer?.error) return { outcome: 'error', message: bankSaid(answer.error) }
   for (let i = 0; i < tries; i += 1) {
     if (i > 0) await wait(1000) // eslint-disable-line no-await-in-loop
     let again

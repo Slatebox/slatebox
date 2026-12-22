@@ -8,7 +8,7 @@ const PLANS = new Set(['pro', 'business'])
 // the stages in which a pane is on screen to be paid (the Welcome after a payment is not one); a guest's account step is one
 const PAYING = new Set(['account', 'preparing', 'retry', 'ready', 'confirming', 'blocked'])
 // a payment that was tried and failed: what the person typed was refused (an expiry is not one)
-const TRIED = new Set(['declined', 'invalid', 'tax', 'generic', 'refused'])
+const TRIED = new Set(['declined', 'invalid', 'generic', 'refused', 'unknown'])
 
 const payPane = state => PAYING.has(state?.stage) && PLANS.has(state?.request?.action)
 
@@ -27,7 +27,8 @@ export function closeStage(state) {
 }
 
 /**
- * What one change of the sheet's state says to the funnel: → [{ step: 'shown'|'closed', plan, surface, stage? }].
+ * What one change of the sheet's state says to the funnel: → [{ step: 'shown'|'closed', plan, surface, stage?, unsure? }]
+ * (unsure: a payment tried in that window has no answer, so nobody says that the card wasn't charged).
  * A pane is the same while its request is (a change of interval keeps it; a new open, even of the same pane, is a new
  * one). Closed: the pane went without a payment (a payment in flight moves to the Welcome, never counted as a close).
  */
@@ -37,7 +38,7 @@ export function payTransitions(prev, next) {
   const is = payPane(next)
   const same = was && is && prev.request === next.request
   // stepped aside for the account form (account-first.mjs): not given up, so not a close
-  if (was && !same && !next?.paid && !next?.aside) out.push({ step: 'closed', plan: prev.request.action, surface: surfaceOf(prev.request), stage: closeStage(prev) })
+  if (was && !same && !next?.paid && !next?.aside) out.push({ step: 'closed', plan: prev.request.action, surface: surfaceOf(prev.request), stage: closeStage(prev), ...(prev.unsure && { unsure: true }) })
   if (is && !same) out.push({ step: 'shown', plan: next.request.action, surface: surfaceOf(next.request) })
   return out
 }

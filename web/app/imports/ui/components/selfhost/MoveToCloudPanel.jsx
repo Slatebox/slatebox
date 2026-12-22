@@ -290,7 +290,7 @@ function MoveCard({ status, pay = false }) {
             <React.Suspense fallback={null}>
               <UpgradeCheckout kind="move" paired={Boolean(upgrade?.paired)} seats={team?.members || 1}
                 onPaid={() => { setPaidNow(true); setPaying(false); refreshSelfhostStatus(); start() }}
-                onCancel={() => { setPaying(false); setProblem(UPGRADE_WORDS.canceled) }} />
+                onCancel={(unsure) => { setPaying(false); setProblem(unsure ? `${UPGRADE_WORDS.canceled} ${UPGRADE_WORDS.unsure}` : UPGRADE_WORDS.canceled) }} />
             </React.Suspense>
           )}
           {(!flow || ['cancelled'].includes(state)) && !paying && (

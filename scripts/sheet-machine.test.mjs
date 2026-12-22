@@ -63,19 +63,27 @@ test('a decline mentions wallets only when the wallet buttons were shown', () =>
   assert.match(confirmOutcome(result, { wallets: true }).message, /pay with a wallet above/)
 })
 
-test('a thrown error gives the generic message and keeps the form', () => {
+test('a thrown error says that the outcome is not known, and keeps the form', () => {
   const s = run([{ type: 'pay' }, { type: 'threw' }], ready())
   assert.equal(s.stage, 'ready')
-  assert.equal(s.error.kind, 'generic')
-  assert.equal(s.error.message, 'Something went wrong. Nothing was charged.')
+  assert.equal(s.error.kind, 'unknown')
+  assert.equal(s.error.message, "We don't know yet whether this payment went through. Wait a minute, then look at your plan before you pay again.")
+  assert.equal(s.unsure, true)
+  // kept through a change of choice, gone with the next opening
+  assert.equal(sheetReducer(s, { type: 'change', choice: { interval: 'year' }, attemptId: A2 }).unsure, true)
+  assert.equal(sheetReducer(sheetReducer(s, { type: 'close' }), openPro).unsure, false)
   assert.ok(s.session)
 })
 
-test('tax that cannot be worked out is its own message', () => {
+test('an error without a code is never a no, whatever its words are; a card being saved is no payment', () => {
   const s = run([{ type: 'pay' }, { type: 'confirmed', result: { type: 'error', error: { code: null, message: 'failed_tax_calculation: could not calculate tax' } } }], ready())
   assert.equal(s.stage, 'ready')
-  assert.equal(s.error.kind, 'tax')
-  assert.match(s.error.message, /^We couldn.t work out tax for that address/)
+  assert.equal(s.error.kind, 'unknown')
+  assert.doesNotMatch(s.error.message, /nothing was charged/i)
+  const lost = { type: 'error', error: { message: 'Your card could not be saved' } }
+  assert.deepEqual(confirmOutcome(lost, { action: 'card' }), { kind: 'generic', message: 'Your card could not be saved.' })
+  // the card itself has expired: Stripe's no, not a payment form that timed out
+  assert.equal(confirmOutcome({ type: 'error', error: { code: 'paymentFailed', message: 'Your card has expired.' } }).kind, 'declined')
 })
 
 test('an expired session is made again once, silently; a second expiry is shown', () => {
@@ -353,7 +361,7 @@ test('no reason from the server: Pro and Business stay on the pane in plain word
   const failed = run([openPro, { type: 'refused', attemptId: A1, code: null, reason: null, transient: true }])
   assert.equal(failed.stage, 'retry')
   assert.equal(failed.session, null)
-  assert.deepEqual(failed.error, { kind: 'start', message: "We couldn't open the payment form. Nothing was charged. Try again." })
+  assert.deepEqual(failed.error, { kind: 'start', message: "We couldn't open the payment form. Try again." })
   assert.equal(canClose(failed), true)
   // Try again: a new attempt, asked for at once, the spinner on the button; the error goes
   const again = sheetReducer(failed, { type: 'retry', attemptId: A2 })

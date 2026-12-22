@@ -226,6 +226,9 @@ test('shown and closed: once per pane, with where it was opened and how far the 
   const paying = sheetReducer(touched, { type: 'pay' })
   const declined = sheetReducer(paying, { type: 'confirmed', result: { error: { code: 'paymentFailed', message: 'Your card was declined.' } } })
   assert.equal(closeStage(declined), 'after-error')
+  // no answer: counted the same way, and marked, so that nobody says the card wasn't charged
+  const lost = sheetReducer(sheetReducer(ready, { type: 'pay' }), { type: 'threw' })
+  assert.deepEqual(payTransitions(lost, sheetReducer(lost, { type: 'close' })), [{ step: 'closed', plan: 'pro', surface: 'menu', stage: 'after-error', unsure: true }])
   // paid: the Welcome, then its close, is never a close without paying
   const paid = sheetReducer(paying, { type: 'confirmed', result: { type: 'success', session: { id: 'cs_1', status: { type: 'complete', paymentStatus: 'paid' } } } })
   assert.deepEqual(payTransitions(paying, paid), [])
@@ -250,7 +253,7 @@ test('every surface that opens Pro or Business says which, and the host reports 
   assert.match(read('web/app/imports/ui/components/teams/BusinessPanel.jsx'), /open\(\{ action: 'business', surface: 'team', choice: \{ interval: 'month' \} \}\)/)
   const host = read('web/app/imports/ui/components/billing/pay/PaySheetHost.jsx')
   assert.match(host, /surface: asked\.open\.from === 'site' \? 'site' : 'link'/)
-  assert.match(host, /for \(const change of payTransitions\(prev, state\)\) \{\n\s*reportPay\(change\.step, change\)\n\s*if \(change\.step === 'closed' && change\.plan === 'pro' && account === 'member'\) proSheetClosed\(change\.stage\)/)
+  assert.match(host, /for \(const change of payTransitions\(prev, state\)\) \{\n\s*reportPay\(change\.step, change\)\n\s*if \(change\.step === 'closed' && change\.plan === 'pro' && account === 'member' && !change\.unsure\) proSheetClosed\(change\.stage\)/)
   assert.match(host, /surface: 'recovery'/)
   assert.match(read('web/app/imports/ui/components/billing/pay/PaySheet.jsx'), /surface: 'manage' \}/)
   const report = read('web/app/imports/ui/components/billing/report-prompt.js')
@@ -327,7 +330,7 @@ test('the note is in the app only: asked right after this tab\'s own cancelled c
   assert.match(note, /if \(!up \|\| !turn\) return null/)
   assert.match(note, /<BalancedCard kind="pro-offer"/)
   assert.match(note, /Meteor\.callAsync\(CONSTANTS\.methods\.pro\.nudgeOff\)/)
-  assert.match(read('web/app/imports/ui/components/billing/pay/PaySheetHost.jsx'), /account === 'member'\) proSheetClosed\(change\.stage\)/)
+  assert.match(read('web/app/imports/ui/components/billing/pay/PaySheetHost.jsx'), /account === 'member' && !change\.unsure\) proSheetClosed\(change\.stage\)/)
   // never an email: nothing here or in the server's nudge sends one
   for (const text of [note, read('web/app/server/pro-nudge.mjs')]) assert.doesNotMatch(text, /Email\.send|sendEmail|meteor\/email|email\/templates/)
   const pro = read('web/app/server/methods/pro.js')

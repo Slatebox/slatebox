@@ -36,6 +36,7 @@ function world({ sub = subOf(), pro = { subscriptionId: 'sub_1', customerId: 'cu
   const people = new Map([['u1', { _id: 'u1', pro: structuredClone(pro) }]])
   const log = (name, ...args) => calls.push([name, ...structuredClone(args)])
   let payOutcome = 'paid'
+  let payError = null
   let scheduleCount = 0
   // Like Stripe: a key's first answer (or error) is kept and replayed for the same parameters; the
   // same key with other parameters is an idempotency_error. Replays run nothing.
@@ -70,7 +71,7 @@ function world({ sub = subOf(), pro = { subscriptionId: 'sub_1', customerId: 'cu
         if (params.items) {
           if (params.payment_behavior === 'pending_if_incomplete' && payOutcome !== 'paid') {
             s.pending_update = { subscription_items: params.items, expires_at: sec(NOW + DAY) }
-            s.latest_invoice = { id: 'in_switch', status: 'open', payments: { data: [{ status: 'open', payment: { payment_intent: { id: 'pi_s', status: payOutcome } } }] } }
+            s.latest_invoice = { id: 'in_switch', status: 'open', payments: { data: [{ status: 'open', payment: { payment_intent: { id: 'pi_s', status: payOutcome, last_payment_error: payError } } }] } }
             invoices.set('in_switch', { id: 'in_switch', customer: 'cus_1', status: 'open', confirmation_secret: { client_secret: 'pi_s_secret_x', type: 'payment_intent' } })
           } else {
             // a later update that goes through replaces any pending one (as Stripe does)
@@ -163,7 +164,7 @@ function world({ sub = subOf(), pro = { subscriptionId: 'sub_1', customerId: 'cu
     deps, calls, subs, schedules, invoices, setupIntents, customers, people,
     pro: () => structuredClone(people.get('u1').pro),
     named: name => calls.filter(c => c[0] === name),
-    outcome: value => { payOutcome = value },
+    outcome: (value, error = null) => { payOutcome = value; payError = error },
   }
 }
 
@@ -202,6 +203,17 @@ test('month → year that needs 3DS gives needsAction and records actionNeeded; 
   const declined = await switchInterval(d.deps, { userId: 'u1', pro: d.pro(), prices: PRICES, interval: 'year' })
   assert.equal(declined.status, 'declined')
   assert.equal(d.pro().actionNeeded, undefined)
+
+  // still with the bank, or not known here: never called declined
+  for (const status of ['processing', 'succeeded', undefined]) {
+    const u = world()
+    u.outcome(status)
+    assert.deepEqual(await switchInterval(u.deps, { userId: 'u1', pro: u.pro(), prices: PRICES, interval: 'year' }), { status: 'unsure' })
+    // an error left from an earlier try does not make it a no
+    const old = world()
+    old.outcome(status ?? 'processing', { message: 'Your card was declined.' })
+    assert.deepEqual(await switchInterval(old.deps, { userId: 'u1', pro: old.pro(), prices: PRICES, interval: 'year' }), { status: 'unsure' })
+  }
 })
 
 test('year → month builds a two-phase schedule with end_behavior release at renewal, tax kept, and stores scheduleId', async () => {
@@ -582,7 +594,7 @@ test('Stripe\'s idempotency error is a refusal the sheet shows, never a server e
   ]) {
     const refusal = idempotencyRefusal(error)
     assert.equal(refusal.error, 'attempt')
-    assert.match(refusal.reason, /Nothing was charged/)
+    assert.doesNotMatch(refusal.reason, /charged/)
   }
   assert.equal(idempotencyRefusal({ type: 'StripeCardError' }), null)
   assert.equal(idempotencyRefusal(null), null)

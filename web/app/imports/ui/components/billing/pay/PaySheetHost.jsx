@@ -216,14 +216,14 @@ export default function PaySheetHost({ children = null }) {
 
   // The pay funnel: a Pro or Business pane shown, or closed without paying (pay-funnel.mjs). A member whose Pro checkout
   // was cancelled or refused (a card typed, or a payment refused) sees one note about it right after, in this tab
-  // (ProNudge.jsx).
+  // (ProNudge.jsx), unless a payment they tried has no answer: the note says that the card wasn't charged.
   const lastState = useRef(state)
   useEffect(() => {
     const prev = lastState.current
     lastState.current = state
     for (const change of payTransitions(prev, state)) {
       reportPay(change.step, change)
-      if (change.step === 'closed' && change.plan === 'pro' && account === 'member') proSheetClosed(change.stage)
+      if (change.step === 'closed' && change.plan === 'pro' && account === 'member' && !change.unsure) proSheetClosed(change.stage)
     }
   }, [state])
 

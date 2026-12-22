@@ -214,7 +214,7 @@ if (PHASE === 'selfhost') {
     await expect(panel(page).getByTestId('move-flow')).toHaveAttribute('data-state', 'idle')
     for (const popup of context.pages().filter((p) => p !== page)) await popup.close()
     await panel(page).getByTestId('upgrade-cancel').first().click()
-    await expect(panel(page)).toContainText('Canceled. Nothing was charged and nothing moved.')
+    await expect(panel(page)).toContainText('Closed. Nothing moved.')
     await expect(panel(page).getByTestId('move-flow')).toHaveAttribute('data-state', 'idle')
     // the server refuses a move before payment, whatever the browser does
     const refused = await page.evaluate(() => window.Meteor.callAsync('selfhost.startMove', {}).then(() => 'started', (e) => e.error))

@@ -20,6 +20,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The payment window says more clearly what happened when a payment gets no answer.**
+
 ## [2.70.2] - 2026-12-22
 
 ### Highlights

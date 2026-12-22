@@ -143,8 +143,8 @@ that first records the event in `stripeEvents`, so a retried or concurrent deliv
 A signed-in person whose Pro checkout was cancelled or refused (they typed a card, or a payment was refused, and then
 closed Get Pro) sees one small note right after, in the same tab. It says "Your card wasn't charged.", what Pro adds, and
 offers **Get Pro** and **Not now**. **Not now** turns the note off for good. A sheet closed before a card was typed
-never shows it, and neither does a later page load: the server only answers within 2 minutes of the close. It shows at
-most once in 7 days. It takes the bottom of the screen first: while it shows, other bottom popups wait
+never shows it, and neither does one whose payment has no answer from Stripe (it may have gone through), nor a later
+page load: the server only answers within 2 minutes of the close. It shows at most once in 7 days. It takes the bottom of the screen first: while it shows, other bottom popups wait
 (`imports/api/common/bottom-popups.mjs`). The lead says what the pricing page says: Pro credits each month for your
 agent drafts and calls, $5 a month or $50 a year, plus tax where applicable. It never shows to guests, to Pro, to members whose team's
 Business covers them (an active or past-due Business membership), where Pro is not sold (self-host), on a call, over a presentation or over the sheet. It is never

@@ -19,7 +19,7 @@ export const payError = (error, reason) => Object.assign(new Error(reason), { er
 export function idempotencyRefusal(error) {
   const type = error?.type || error?.rawType || error?.raw?.type
   if (type !== 'StripeIdempotencyError' && type !== 'idempotency_error') return null
-  return payError('attempt', 'This payment was already started with other details. Close this and try again. Nothing was charged.')
+  return payError('attempt', 'This payment was already started with other details. Close this and check whether it went through before you try again.')
 }
 
 export const checkoutMinute = now => Math.floor(now / 60_000)

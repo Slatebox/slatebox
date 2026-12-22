@@ -34,7 +34,7 @@ const idOf = (value) => (typeof value === 'string' ? value : value?.id ?? null)
 const ymd = (ms) => new Date(ms).toISOString().slice(0, 10)
 
 export const UPGRADE_WORDS = Object.freeze({
-  notOnSale: 'Slatebox Cloud cannot take this payment just now. Nothing was charged.',
+  notOnSale: 'Slatebox Cloud cannot take this payment just now. Try again later.',
   kind: 'Ask for a server upgrade or a team move.',
   interval: 'Pick monthly or yearly.',
   seats: `The number of people must be between 1 and ${MAX_SEATS}.`,
