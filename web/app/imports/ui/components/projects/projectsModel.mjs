@@ -125,8 +125,13 @@ export function breadcrumb(drive, folders, folderId) {
   return [head]
 }
 
-export function projectPath(driveId, folderId = null) {
-  return `/projects/${encodeURIComponent(driveId)}${folderId && folderId !== driveId ? `/${encodeURIComponent(folderId)}` : ''}`
+/**
+ * A project's page, or a folder's in it. linkKey: for someone who came by the project's link (/p/<key>), its key, kept in
+ * the address (?p=) wherever they go inside that project: the server gives them their role from the key alone, so a folder
+ * opened without it was "not here" for them (2026-12-22). Never for a link to another project.
+ */
+export function projectPath(driveId, folderId = null, linkKey = null) {
+  return `/projects/${encodeURIComponent(driveId)}${folderId && folderId !== driveId ? `/${encodeURIComponent(folderId)}` : ''}${linkKey ? `?p=${encodeURIComponent(linkKey)}` : ''}`
 }
 
 /** The invite link a drive's link grant gives (/p/<accessKey>). */

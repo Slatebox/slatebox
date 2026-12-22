@@ -429,3 +429,86 @@ for (const width of [1440, 900]) {
     await expect(page.locator('[data-project-tree]')).toBeVisible()
   })
 }
+
+// Someone who has only the project's link (/p/<key>, which lands on ?p=<key>): the server gives them their role from the
+// key alone, and every folder's address dropped it, so no folder opened for them (2026-12-22). The page's stand-in for
+// the server refuses a question without the key, as the real one does (project-link-slates.test.mjs).
+const KEY = 'LinkKey0123456789abcdefg'
+const byLink = (over = {}) => small({
+  role: 'viewer', recipes: false, linkKey: KEY,
+  folders: [folder('labs', 'Labs', 'drive', 1, { slateCount: 30, totalCount: 31 }), folder('week1', 'Week 1', 'labs', 2, { slateCount: 1, totalCount: 1 }), folder('left', 'Readings')],
+  slates: [slate('a', 'Lab notes', 'drive', 'teacher'), slate('w', 'Osmosis lab', 'week1', 'teacher'),
+    ...Array.from({ length: 30 }, (_, i) => slate(`l${i}`, `Lab ${i + 1}`, 'labs', 'teacher'))], ...over,
+})
+const place = (page) => { const { pathname, search } = new URL(page.url()); return pathname + search }
+const missing = (page) => page.getByText('This project isn’t here')
+/** Goes to a folder as a person does: in the tree beside the slates, or on a phone in the panel. */
+async function goTo(page, width, name) {
+  if (width >= 900) return page.locator('[data-project-tree]').getByText(name, { exact: true }).click()
+  await button(page).click()
+  await panel(page).getByText(name, { exact: true }).click()
+  return expect(panel(page)).toHaveCount(0)
+}
+
+for (const [who, guest] of [['a guest', true], ['someone signed in who is not a member', false]]) for (const width of [1440, 390]) {
+  test(`${width}px, by the link, ${who}: folders open, and the key stays wherever they go in the project`, async ({ browser }) => {
+    const page = await open(browser, width, byLink({ guest }), { at: `/projects/drive?p=${KEY}` })
+    await goTo(page, width, 'Labs')
+    await expect(page).toHaveURL(`${ORIGIN}/projects/drive/labs?p=${KEY}`)
+    await expect(page.getByText('Lab 1', { exact: true })).toBeVisible()
+    await expect(missing(page)).toHaveCount(0)
+    await shot(page, `by-link-${width}${guest ? '-guest' : ''}`)
+    // a reload, and the address sent to someone else with the link's key in it
+    await page.reload()
+    await expect(page.getByText('Lab 1', { exact: true })).toBeVisible()
+    // the second page stays in the folder
+    await page.getByRole('button', { name: 'Go to page 2' }).click()
+    await expect(page.getByText('Lab 13', { exact: true })).toBeVisible()
+    expect(place(page)).toBe(`/projects/drive/labs?p=${KEY}`)
+    await page.getByRole('button', { name: 'Go to page 1' }).click()
+    await expect(page.getByText('Lab 1', { exact: true })).toBeVisible()
+    // a slate opens with the key, and Back is the folder again
+    await page.getByText('Lab 2', { exact: true }).click()
+    await expect.poll(() => place(page)).toBe(`/canvas/l1?p=${KEY}`)
+    await page.goBack()
+    await expect(page.getByText('Lab 1', { exact: true })).toBeVisible()
+    // a folder in the folder, then up by the breadcrumb (a phone: the panel's first row), then Back
+    await goTo(page, width, 'Week 1')
+    await expect(page.getByText('Osmosis lab', { exact: true })).toBeVisible()
+    if (width >= 900) {
+      await page.locator('[data-crumb="labs"]').click()
+      await expect(page).toHaveURL(`${ORIGIN}/projects/drive/labs?p=${KEY}`)
+      await page.locator('[data-crumb="drive"]').click()
+    } else await goTo(page, width, 'Biology 1 · P3 · Fall 2026')
+    await expect(page).toHaveURL(`${ORIGIN}/projects/drive?p=${KEY}`)
+    await expect(page.getByText('Lab notes', { exact: true })).toBeVisible()
+    await page.goBack()
+    await expect(page.getByText(width >= 900 ? 'Lab 1' : 'Osmosis lab', { exact: true })).toBeVisible()
+    await expect(missing(page)).toHaveCount(0)
+    // every question about the project named the key, and it went nowhere else
+    const all = await page.evaluate(() => window.asked)
+    expect(all.filter(([method, input]) => ['projects.get', 'slates.open'].includes(method) && input.linkKey !== KEY)).toEqual([])
+    expect(all.filter(([method, input]) => !['projects.get', 'slates.open'].includes(method) && JSON.stringify(input ?? null).includes(KEY))).toEqual([])
+  })
+}
+
+test('by the link: folder tiles (the tree hidden) keep the key too', async ({ browser }) => {
+  const page = await open(browser, 1440, byLink({ view: { view: 'grid', sort: 'updated', dir: 'desc', tree: false } }), { at: `/projects/drive?p=${KEY}` })
+  await page.locator('[data-folder-tile="labs"] a').click()
+  await expect(page).toHaveURL(`${ORIGIN}/projects/drive/labs?p=${KEY}`)
+  await expect(page.getByText('Lab 1', { exact: true })).toBeVisible()
+})
+
+test('by the link: once it is changed or turned off, the next step is refused', async ({ browser }) => {
+  const page = await open(browser, 1440, byLink(), { at: `/projects/drive?p=${KEY}` })
+  await page.evaluate(() => { window.world.linkKey = 'AnotherKey0123456789abcd' })
+  await goTo(page, 1440, 'Labs')
+  await expect(missing(page)).toBeVisible()
+  await expect(page.getByText('Lab 1', { exact: true })).toHaveCount(0)
+})
+
+test('a member of the project gets no key in the address', async ({ browser }) => {
+  const page = await open(browser, 1440, small())
+  await goTo(page, 1440, 'Labs')
+  await expect(page).toHaveURL(`${ORIGIN}/projects/drive/labs`)
+})

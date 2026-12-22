@@ -108,6 +108,23 @@ test('projects.slates: a link holder lists the drive\'s slates, whoever owns the
   assert.equal((await run(session('fay'), 'projects.get', { projectId: drive.projectId, linkKey: key })).role, 'viewer')
 })
 
+// 2026-12-22: the page dropped the key when a folder was opened. The server's side of it: a folder opens with the key at
+// the link's role, and with nothing else.
+test('projects.get: a folder opens with the link\'s key at the link\'s role; not without it, by another project\'s, or once it changed', async () => {
+  for (const role of ['viewer', 'editor']) {
+    const { w, drive, folder, other, key } = await linkWorld(role)
+    const { run } = registryWorld(w)
+    const get = (projectId, linkKey) => run(session('fay'), 'projects.get', { projectId, ...(linkKey && { linkKey }) })
+    assert.equal((await get(folder.projectId, key)).role, role)
+    await assert.rejects(get(folder.projectId), { status: 404 })
+    const there = (await w.core.share(w.person('ana'), other.projectId, { link: 'editor' })).link.url.split('/p/')[1]
+    await assert.rejects(get(folder.projectId, there), { status: 404 })
+    await assert.rejects(get(other.projectId, key), { status: 404 })
+    await w.core.share(w.person('ana'), drive.projectId, { link: 'none' })
+    await assert.rejects(get(folder.projectId, key), { status: 404 }, 'the link turned off')
+  }
+})
+
 test('projects.slates: without the key, with a wrong one or as a token, a link holder gets 404', async () => {
   const { w, drive, other, key } = await linkWorld()
   const { run } = registryWorld(w)

@@ -105,8 +105,11 @@ test('the page\'s address names the link, and nothing else does', () => {
   assert.deepEqual(guestFrom(PAGES[2]), { kind: 'library', id: 'water-cycle' })
   assert.deepEqual(guestFrom({ pathname: '/link/GuardKey01' }), { kind: 'link', id: 'GuardKey01' })
   assert.deepEqual(guestFrom({ pathname: '/canvas/Lesson0001', search: '?p=ClassProjectKey0001' }), { kind: 'project', id: 'ClassProjectKey0001' })
+  // the project's own page, or a folder's, at the address copied from inside the project
+  assert.deepEqual(guestFrom({ pathname: '/projects/p1', search: '?p=ClassProjectKey0001' }), { kind: 'project', id: 'ClassProjectKey0001' })
+  assert.deepEqual(guestFrom({ pathname: '/projects/p1/f2', search: '?p=ClassProjectKey0001' }), { kind: 'project', id: 'ClassProjectKey0001' })
   assert.deepEqual(guestFrom({ pathname: '/signup', search: '?course=water-cycle&step=a' }), { kind: 'library', id: 'water-cycle' })
-  for (const place of [{ pathname: '/new', search: '?empty=1' }, { pathname: '/' }, { pathname: '/signup' }, { pathname: '/canvas' }, { pathname: '/p/a%2Fb' }, { pathname: '/library' }, {}]) assert.equal(guestFrom(place), null, JSON.stringify(place))
+  for (const place of [{ pathname: '/new', search: '?empty=1' }, { pathname: '/' }, { pathname: '/signup' }, { pathname: '/canvas' }, { pathname: '/p/a%2Fb' }, { pathname: '/library' }, { pathname: '/projects/p1/f2' }, { pathname: '/projects', search: '?p=ClassProjectKey0001' }, {}]) assert.equal(guestFrom(place), null, JSON.stringify(place))
   const client = readFileSync(new URL('../web/app/imports/api/client/createAnonymousUser.js', import.meta.url), 'utf8')
   assert.match(client, /from = guestFrom\(window\.location\)/)
 })

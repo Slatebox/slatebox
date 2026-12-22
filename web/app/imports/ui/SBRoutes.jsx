@@ -1,7 +1,7 @@
 /* eslint-disable react/jsx-props-no-spreading */
 /* eslint-disable react/jsx-boolean-value */
 /* eslint-disable no-underscore-dangle */
-import React, { Suspense, lazy, useEffect } from 'react'
+import React, { Suspense, lazy, useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { recipeInstallPath } from '../api/common/recipe-install-path.mjs'
 import { Navigate, Route, Routes, useLocation, useParams, useSearchParams } from './router'
@@ -22,6 +22,7 @@ import EnterpriseSlot from './common/EnterpriseSlot'
 import { brandingRedirectPath } from './components/teams/branding-path.mjs'
 import { slicedImport } from '../api/client/sliced-import-meteor'
 import RouteLoading from './components/RouteLoading'
+import { cleanProjectKey } from './common/canvasProjectKey.mjs'
 
 // Every page loads when its route is first opened. The canvas and My Slates too (public routes, 2026-12-11): the
 // library, the course catalog and sign-in never download the canvas; where a slate opens (/new, /canvas/<id>) its
@@ -82,6 +83,7 @@ const Integrations = lazy(() => import('./pages/Integrations'))
 const Projects = lazy(() => import('./pages/Projects'))
 const Project = lazy(() => import('./pages/Project'))
 const ProjectLink = lazy(() => import('./pages/ProjectLink'))
+const GuestByProjectLink = lazy(() => import('./pages/ProjectLink').then((page) => ({ default: page.GuestByProjectLink })))
 // sharing safety (server/link-protection, server/trash): a protected link's gate, and the trash
 const LinkGate = lazy(() => import('./pages/LinkGate'))
 const Trash = lazy(() => import('./pages/Trash'))
@@ -245,6 +247,15 @@ function ProjectFor() {
   return <Project key={`${projectId}/${folderId || ''}`} />
 }
 
+// Someone new at a project's address that carries its link's key (?p=, copied from the address bar) becomes a guest there,
+// as at the link itself (/p/<key>). A member who signed out signs in first, as on any page of theirs.
+function ProjectRoute() {
+  const [params] = useSearchParams()
+  const [byLink] = useState(() => Boolean(cleanProjectKey(params.get('p'))) && !(Meteor.loggingIn() || Meteor.userId()) && !memberSignedOut())
+  const page = <PrivateRoute><ProjectFor /></PrivateRoute>
+  return byLink ? <GuestByProjectLink>{page}</GuestByProjectLink> : page
+}
+
 // /business?plan=monthly|yearly: the site's "Get Slatebox Business". The team page with the sheet
 // preselected; the team page asks a visitor to sign in or make a team first (pay-url.mjs). Someone not signed
 // in at all signs in (or creates an account) first and comes back to the sheet (businessLoginPath).
@@ -289,7 +300,7 @@ export default function SBRoutes() {
       {/* Slatebox Live's side panel inside a Zoom meeting (enterprise code; renders nothing elsewhere) */}
       <Route path="/zoom/panel" element={<EnterpriseSlot name="page.zoomPanel" />} />
       <Route path="/projects" element={<PrivateRoute><Projects /></PrivateRoute>} />
-      <Route path="/projects/:projectId/:folderId?" element={<PrivateRoute><ProjectFor /></PrivateRoute>} />
+      <Route path="/projects/:projectId/:folderId?" element={<ProjectRoute />} />
       <Route path="/p/:accessKey" element={<ProjectLink />} />
       <Route path="/link/:key" element={<LinkGate />} />
       <Route path="/trash" element={<PrivateRoute><Trash /></PrivateRoute>} />

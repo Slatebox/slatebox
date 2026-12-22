@@ -119,6 +119,9 @@ test('paths: the project page, its link, and a slate opened through a link carri
   assert.equal(projectPath('d1'), '/projects/d1')
   assert.equal(projectPath('d1', 'd1'), '/projects/d1')
   assert.equal(projectPath('d1', 'f2'), '/projects/d1/f2')
+  // someone who came by the project's link keeps its key, in a folder too (2026-12-22: no folder opened for them)
+  assert.equal(projectPath('d1', null, 'key1'), '/projects/d1?p=key1')
+  assert.equal(projectPath('d1', 'f2', 'key1'), '/projects/d1/f2?p=key1')
   assert.equal(projectLinkUrl('https://app.slatebox.com', 'K'.repeat(24)), `https://app.slatebox.com/p/${'K'.repeat(24)}`)
   assert.equal(projectLinkUrl('https://app.slatebox.com', null), '')
   assert.equal(slatePathInProject('abc'), '/canvas/abc')
@@ -272,13 +275,14 @@ test('the first save of a new slate carries the project; /new remembers it', () 
 test('routes: /projects, /projects/:projectId/:folderId? (signed in) and /p/:accessKey (anyone)', () => {
   const routes = ui('SBRoutes.jsx')
   assert.match(routes, /<Route path="\/projects" element=\{<PrivateRoute><Projects \/><\/PrivateRoute>\} \/>/)
-  assert.match(routes, /<Route path="\/projects\/:projectId\/:folderId\?" element=\{<PrivateRoute><ProjectFor \/><\/PrivateRoute>\} \/>/)
+  assert.match(routes, /<Route path="\/projects\/:projectId\/:folderId\?" element=\{<ProjectRoute \/>\} \/>/)
+  assert.match(routes, /const page = <PrivateRoute><ProjectFor \/><\/PrivateRoute>/) // a guest first where the address has a link's key: project-link-route.test.mjs
   assert.match(routes, /<Route path="\/p\/:accessKey" element=\{<ProjectLink \/>\} \/>/)
   assert.match(routes, /lazy\(\(\) => import\('\.\/pages\/Project'\)\)/)
   const link = ui('pages/ProjectLink.jsx')
   assert.match(link, /createAnonymousUser\(\)/)
   assert.match(link, /projectsApi\.get\(\{ accessKey \}\)/)
-  assert.match(link, /\?p=\$\{encodeURIComponent\(accessKey\)\}/)
+  assert.match(link, /projectPath\(answer\.drive\._id, null, accessKey\)/)
 })
 
 test('the sidebar has Projects, expanding to the person’s drives and New project', () => {
@@ -623,7 +627,7 @@ test('drag reach: the page scrolls as one column with the crumbs pinned in it an
   assert.match(folders, /<Breadcrumbs aria-label="Where you are in the project">/)
   // sticky only works as a direct child of the scrolling column: the page puts it there, outside any wrapper
   const page = ui('pages/Project.jsx')
-  assert.match(page, /\{header\}\s*\{\/\*[^*]*\*\/\}\s*\{\(!narrow \|\| folderPanel\) && \(\s*<ProjectCrumbs drive=\{drive\} folders=\{folders\} folderId=\{folderId\} judge=\{judge\} onDropItem=\{onDropItem\}/)
+  assert.match(page, /\{header\}\s*\{\/\*[^*]*\*\/\}\s*\{\(!narrow \|\| folderPanel\) && \(\s*<ProjectCrumbs drive=\{drive\} folders=\{folders\} folderId=\{folderId\} linkKey=\{linkKey\} judge=\{judge\} onDropItem=\{onDropItem\}/)
   const tree = ui('components/projects/ProjectTree.jsx')
   assert.match(tree, /data-project-tree="" sx=\{\{ width: 248, flex: 'none', alignSelf: 'stretch', minHeight: 0,[^}]*overflowY: 'auto'/)
 })

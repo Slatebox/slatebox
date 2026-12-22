@@ -53,7 +53,7 @@ export function NameField({ initial = '', label, onSave, onCancel, stacked = fal
   )
 }
 
-function Crumb({ crumb, last, driveId, judge, onDropItem }) {
+function Crumb({ crumb, last, driveId, linkKey, judge, onDropItem }) {
   const [dropProps, drop] = useDropTarget({ judge: (what) => judge(crumb.id, what), onDrop: (what) => onDropItem(crumb.id, what) })
   const sx = dropSx(drop, { px: 0.5, borderRadius: 1, bgcolor: 'transparent' })
   return last
@@ -61,12 +61,12 @@ function Crumb({ crumb, last, driveId, judge, onDropItem }) {
     ? <Typography color="text.primary" aria-current="page" data-crumb={crumb.id} data-drop-ok={drop.over ? String(drop.ok) : undefined} data-drop-armed={drop.armed || undefined} {...dropProps} sx={{ ...sx, fontWeight: 650 }}>{crumb.name}<DropHere drop={drop} /></Typography>
     : (
       // eslint-disable-next-line react/jsx-props-no-spreading
-      <Box component={Link} to={projectPath(driveId, crumb.id)} data-crumb={crumb.id} data-drop-ok={drop.over ? String(drop.ok) : undefined} data-drop-armed={drop.armed || undefined} aria-disabled={drop.over && !drop.ok ? true : undefined} {...dropProps}
+      <Box component={Link} to={projectPath(driveId, crumb.id, linkKey)} data-crumb={crumb.id} data-drop-ok={drop.over ? String(drop.ok) : undefined} data-drop-armed={drop.armed || undefined} aria-disabled={drop.over && !drop.ok ? true : undefined} {...dropProps}
         sx={{ ...sx, color: 'inherit' }}>{crumb.name}<DropHere drop={drop} /></Box>
     )
 }
 
-function FolderTile({ folder, list, driveId, abilities, judge, onDropItem, onMenu }) {
+function FolderTile({ folder, list, driveId, linkKey, abilities, judge, onDropItem, onMenu }) {
   const [dropProps, drop] = useDropTarget({ judge: (what) => judge(folder._id, what), onDrop: (what) => onDropItem(folder._id, what) })
   const Icon = folder.managed ? FolderSpecialOutlinedIcon : FolderOutlinedIcon
   const total = folder.totalCount ?? folder.slateCount ?? 0
@@ -88,7 +88,7 @@ function FolderTile({ folder, list, driveId, abilities, judge, onDropItem, onMen
       })}
     >
       <Icon color="action" />
-      <Box component={Link} to={projectPath(driveId, folder._id)} sx={{ flex: 1, minWidth: 0, color: 'text.primary', textDecoration: 'none', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', '&:hover': { textDecoration: 'underline' } }}
+      <Box component={Link} to={projectPath(driveId, folder._id, linkKey)} sx={{ flex: 1, minWidth: 0, color: 'text.primary', textDecoration: 'none', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', '&:hover': { textDecoration: 'underline' } }}
         aria-label={`${folder.name}, folder, ${total} ${total === 1 ? 'slate' : 'slates'}`}>
         {folder.name}
       </Box>
@@ -152,9 +152,10 @@ export function DropStrip({ drive, folders, recent, tree = false, judge, onDropI
  * one-line hint says slates can be dragged onto a folder (hint). data-project-pinned tells the edge
  * scroll where the list's visible top starts.
  * tree: whether the folder tree shows beside the slates (the strip's words name it only then).
+ * linkKey: the key of the project's link, for someone who came by it (projectPath).
  * place: on a narrow screen, what stands here instead of the crumbs (the folder button and the folder's options).
  */
-export function ProjectCrumbs({ drive, folders, folderId, judge, onDropItem, hint = false, recent = [], tree = false, place = null }) {
+export function ProjectCrumbs({ drive, folders, folderId, linkKey = null, judge, onDropItem, hint = false, recent = [], tree = false, place = null }) {
   const crumbs = breadcrumb(drive, folders, folderId)
   if (place) {
     return (
@@ -170,7 +171,7 @@ export function ProjectCrumbs({ drive, folders, folderId, judge, onDropItem, hin
       sx={{ position: 'sticky', top: 0, zIndex: 3, bgcolor: (theme) => theme.palette.shell?.background || theme.palette.background.default, py: 1, mb: 1.5, borderBottom: 1, borderColor: 'divider',
         display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
       <Breadcrumbs aria-label="Where you are in the project">
-        {crumbs.map((c, i) => <Crumb key={c.id} crumb={c} last={i === crumbs.length - 1} driveId={drive._id} judge={judge} onDropItem={onDropItem} />)}
+        {crumbs.map((c, i) => <Crumb key={c.id} crumb={c} last={i === crumbs.length - 1} driveId={drive._id} linkKey={linkKey} judge={judge} onDropItem={onDropItem} />)}
       </Breadcrumbs>
       {hint && (
         <Typography variant="body2" color="text.secondary" data-drag-hint="" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, ml: 'auto' }}>
@@ -188,7 +189,7 @@ export function MoveHint() {
 }
 
 // compact: on a narrow screen, the folder's options as one icon beside the folder button
-export default function ProjectFolders({ drive, folders, folderId, abilities, slateCount, view = 'grid', tiles = true, compact = false, judge, onDropItem, onMoveFolder, onChanged, onLeaveFolder }) {
+export default function ProjectFolders({ drive, folders, folderId, linkKey = null, abilities, slateCount, view = 'grid', tiles = true, compact = false, judge, onDropItem, onMoveFolder, onChanged, onLeaveFolder }) {
   const theme = useTheme()
   const changed = useProjectsChanged()
   const [adding, setAdding] = useState(false)
@@ -236,7 +237,7 @@ export default function ProjectFolders({ drive, folders, folderId, abilities, sl
           sx={view === 'list' ? { display: 'grid' } : { display: 'grid', gap: 1, gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))' }}>
           {inside.map((f) => (renaming === f._id
             ? <Box role="listitem" key={f._id}><NameField initial={f.name} label="Folder name" onSave={(name) => rename(f, name)} onCancel={() => setRenaming(null)} /></Box>
-            : <Box role="listitem" key={f._id} sx={{ minWidth: 0 }}><FolderTile folder={f} list={view === 'list'} driveId={drive._id} abilities={abilities} judge={judge} onDropItem={onDropItem} onMenu={(anchor, folder) => setMenu({ anchor, folder })} /></Box>))}
+            : <Box role="listitem" key={f._id} sx={{ minWidth: 0 }}><FolderTile folder={f} list={view === 'list'} driveId={drive._id} linkKey={linkKey} abilities={abilities} judge={judge} onDropItem={onDropItem} onMenu={(anchor, folder) => setMenu({ anchor, folder })} /></Box>))}
         </Box>
       )}
       <Box sx={tiles ? { display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' } : { display: 'contents' }}>

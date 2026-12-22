@@ -9,8 +9,13 @@ const driveAnswer = () => ({
   slateCount: world.slates.filter((s) => s.projectId === 'drive').length, totalCount: world.slates.length, course: world.course || null,
   driveFolders: world.folders.map((f) => ({ ...f, driveId: 'drive', kind: 'folder' })), view: world.view || null, ownerName: 'Sam Ortiz',
 })
+// world.linkKey: this person has only the project's link. As the server has it (project-role.mjs), its key, sent with each
+// question, is all that gives them a role; without it, or once the link is changed, the project is not there for them.
+const mayOpen = (input) => !world.linkKey || input?.linkKey === world.linkKey
 const answers = {
-  'projects.get': ({ projectId }) => {
+  'projects.get': (input) => {
+    const { projectId } = input
+    if (!mayOpen(input)) throw new MeteorError('not_found', 'Project not found or unavailable.')
     if (projectId === 'drive') return driveAnswer()
     const folder = world.folders.find((f) => f.projectId === projectId)
     return { ...folder, driveId: 'drive', kind: 'folder', role: world.role, slateCount: world.slates.filter((s) => s.projectId === projectId).length }
@@ -20,7 +25,7 @@ const answers = {
   'projects.organize.moveSlates': ({ moves }) => ({ projectId: 'drive', moved: moves.length, slates: moves.map((m) => { const s = world.slates.find((x) => x.shareId === m.shareId); const from = s.projectId; s.projectId = m.projectId; return { ...m, from, moved: true } }) }),
 }
 class MeteorError extends Error { constructor(error, reason) { super(reason); this.error = error; this.reason = reason } }
-const me = { _id: 'me', profile: { firstName: 'Sam', lastName: 'Ortiz', projectsDragLearned: world.learned }, emails: [{ address: 'sam@example.invalid', verified: true }] }
+const me = { _id: 'me', isAnonymous: world.guest === true, profile: { firstName: 'Sam', lastName: 'Ortiz', projectsDragLearned: world.learned }, emails: [{ address: 'sam@example.invalid', verified: true }] }
 export const Meteor = {
   isClient: true, isServer: false, isProduction: true, isDevelopment: false, isCordova: false, settings: { public: {} }, release: '',
   Error: MeteorError, users: { findOne: () => me, updateAsync: async () => { me.profile.projectsDragLearned = true }, find: () => ({ fetch: () => [me] }) },
@@ -31,7 +36,7 @@ export const Meteor = {
     asked.push([method, input])
     if (method !== 'slates.open') { done?.(null, {}); return }
     const inside = (id) => id === input.projectId || (input.nested && (input.projectId === 'drive' || under(id, input.projectId)))
-    const all = world.slates.filter((s) => inside(s.projectId) && (!input.filterString || s.options.name.toLowerCase().includes(input.filterString.toLowerCase())))
+    const all = !mayOpen(input) ? [] : world.slates.filter((s) => inside(s.projectId) && (!input.filterString || s.options.name.toLowerCase().includes(input.filterString.toLowerCase())))
     setTimeout(() => done(null, { slates: structuredClone(all.slice(input.skip, input.skip + input.limit)), counts: { total: all.length } }), 5)
   },
 }

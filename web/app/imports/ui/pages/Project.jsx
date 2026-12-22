@@ -1,6 +1,7 @@
 // /projects/:projectId/:folderId? — one project (a drive) or a folder in it: its slates with the same
 // cards, live still pictures, search and paging as My slates, its folders, Share, and the Recipes tab
-// where enterprise code runs and recipes are on. /p/:accessKey (a drive's link) lands here with ?p=.
+// where enterprise code runs and recipes are on. /p/:accessKey (a drive's link) lands here with ?p=, and every
+// address inside the project keeps it (projectPath).
 // A phone views a project: it opens slates and changes nothing (projectAbilities with phone).
 //
 // On a narrow screen (a phone, or a window under 900px) the tree would take the slates' room: one button names the folder
@@ -278,13 +279,13 @@ export default function Project() {
     drive, folders, folderId, judge, onDropItem,
     canMoveFolders: abilities.moveFolder,
     onNewFolder: abilities.createFolder && canNestUnder(here) ? async (name) => { await projectsApi.create({ name, parentId: listId }); changed() } : null,
-    onOpen: (id) => history(projectPath(drive._id, id)),
+    onOpen: (id) => history(projectPath(drive._id, id, linkKey)),
   }
   const folderProps = {
-    drive, folders, folderId, abilities, slateCount: here.slateCount, view: view.view, judge, onDropItem,
+    drive, folders, folderId, linkKey, abilities, slateCount: here.slateCount, view: view.view, judge, onDropItem,
     onMoveFolder: (folder) => setMoveWhat({ kind: 'folder', folder }),
     onChanged: refresh,
-    onLeaveFolder: (parentId) => history(projectPath(drive._id, parentId)),
+    onLeaveFolder: (parentId) => history(projectPath(drive._id, parentId, linkKey)),
   }
   const header = (
     <>
@@ -331,7 +332,7 @@ export default function Project() {
                 {header}
                 {/* pinned: a direct child of the page's scrolling column (DisplaySlates), so it sticks all the way down */}
                 {(!narrow || folderPanel) && (
-                  <ProjectCrumbs drive={drive} folders={folders} folderId={folderId} judge={judge} onDropItem={onDropItem}
+                  <ProjectCrumbs drive={drive} folders={folders} folderId={folderId} linkKey={linkKey} judge={judge} onDropItem={onDropItem}
                     hint={canTidy && !learned} recent={recent} tree={showTree}
                     place={folderPanel ? (
                       <>
@@ -375,7 +376,7 @@ export default function Project() {
         </AppPage>
       )}
       {folderPanel && tab === 'slates' && <ProjectFolderPanel {...treeProps} open={foldersOpen} onClose={closeFolders} buttonRef={folderButton}
-        onOpen={(id) => history(projectPath(drive._id, id), { replace: foldersOpen })} />}
+        onOpen={(id) => history(projectPath(drive._id, id, linkKey), { replace: foldersOpen })} />}
       {abilities.share && <ProjectShareDialog open={sharing} drive={drive} role={role} onClose={() => setSharing(false)} />}
       {canTidy && (
         <MoveToFolderDialog open={Boolean(moveWhat)} drive={drive} folders={folders} what={moveWhat} userId={userId} role={role}
