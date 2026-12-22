@@ -286,6 +286,60 @@ test('the sitemap holds listed pages whose address is here, and the pages it nam
   assert.match(read('server/seo/meteor.js'), /pages: siteOrigin\(\) \? \['\/new', '\/schools'\] : \[\]/)
 })
 
+test('a private slate never reaches the sitemap, the library\'s index, llms.txt or any structured data, even as a row handed to them', async () => {
+  const strays = Object.values(SLATES).map((row) => ({ ...row.slate, slug: row.slate.shareId, title: row.slate.options.name, name: row.slate.options.name }))
+  const entries = crawl.crawlEntries([...ITEMS, ...strays], { appOrigin: APP, siteOrigin: SITE, siteSlugs: SITE_SLUGS })
+  const handlers = new Map()
+  crawl.mountLibraryCrawl({ get: (path, handler) => handlers.set(path, handler) }, { origin: () => APP, entries: async () => entries, pages: ['/new', '/schools'] })
+  const sent = []
+  for (const path of ['/sitemap.xml', '/library/index.json', '/robots.txt']) {
+    const res = { setHeader() {}, status() { return this }, type() { return this }, send(body) { sent.push(String(body)) }, json(body) { sent.push(JSON.stringify(body)) } }
+    await handlers.get(path)({ query: {} }, res)
+  }
+  assert.equal(sent.length, 3)
+  const page = world()
+  for (const text of [...sent, crawl.llmsLibrarySection(entries, { appOrigin: APP }), (await page('/library')).html]) {
+    assert.doesNotMatch(text, /Secret|Our cloud|Link cloud|Name pub/)
+    for (const id of Object.keys(SLATES)) assert.ok(!text.includes(`/canvas/${id}`) && !text.includes(`/present/${id}`), id)
+  }
+})
+
+test('a slate made private or unlisted after it was listed is out at once: no canonical, name, words or structured data', async () => {
+  const kept = SLATES.pub
+  try {
+    for (const options of [{ isPrivate: true, isPublic: false }, { isUnlisted: true, isPublic: false }, { isPrivate: true, isPublic: true }]) {
+      SLATES.pub = { ...kept, slate: { ...kept.slate, options: { ...kept.slate.options, ...options } } }
+      for (const address of ['/canvas/pub', '/canvas/pub/-/embed', '/present/pub']) {
+        const got = await world()(address)
+        assert.equal(got.noindex, true, address)
+        assert.deepEqual([got.canonical, got.ld, got.title], [[], [], [APP_TITLE]], address)
+        assert.doesNotMatch(got.description.join(), /A map of our services|How the quarter went/, address)
+        assert.doesNotMatch(got.html, /Where we started/, address)
+      }
+    }
+  } finally { SLATES.pub = kept }
+})
+
+test('a name is only ever text: markup, quotes and $ patterns stay inside the title, the tags and the JSON', async () => {
+  const kept = SLATES.pub
+  const name = '</title></script><script>x()</script> "q" $& $`'
+  try {
+    SLATES.pub = { slate: { ...kept.slate, options: { ...kept.slate.options, name, description: name } }, deck: { ...kept.deck, name, description: name, viewpoints: [{ headline: name }] } }
+    for (const address of ['/canvas/pub', '/present/pub']) {
+      const got = await world()(address)
+      assert.doesNotMatch(got.html, /<script>x\(\)/, address)
+      assert.deepEqual([got.title.length, got.description.length, got.canonical, got.ld.length], [1, 1, [`${APP}${address}`], 1], address)
+      assert.ok(got.ld[0].name.includes('$&'), address)
+    }
+  } finally { SLATES.pub = kept }
+})
+
+test('a deck\'s step with no words for the audience gives none: never its speaker notes', () => {
+  const steps = crawl.deckStepTitles({ speakerNotes: [{ text: 'private aside' }], viewpoints: [{ speakerNotes: 'private aside', notes: 'private aside', nodeIds: ['n1'] }, { narrative: 'Shown. More.' }] })
+  assert.deepEqual(steps, ['', 'Shown.'])
+  assert.doesNotMatch(heads.deckWordsHtml(SLATES.pub.slate, deck(), steps), /<li><\/li>|private aside/)
+})
+
 // ---- the wiring and the app's side -----------------------------------------------------------------------------------
 
 test('the server applies the same rules: noindex-meteor reads the deck its link plays, and one description is sent', () => {
