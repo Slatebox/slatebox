@@ -4,7 +4,7 @@
 // Whoever oversees a school roster sees it below: status, last run, Sync now, its students (and Delete for
 // one of them), Export, Disconnect, the classroom policy and a note for IT. A student sees the classes they are in.
 // The page calls classes.* and rosters.*, the actions an agent calls too.
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
 import { Link as RouterLink } from '../router'
@@ -28,7 +28,7 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
 import AppPage from '../common/AppPage'
 import { qrSvg } from '../../api/common/qr-svg.mjs'
-import { CONFIRM_GONE_QUESTION, REMOVE_STOPPED_QUESTION, deletingNote, missingNote, partialNote, unplacedNote, unsureNote, waitingNote, removeStoppedLabel, stoppedNote, SCHOOL_AGES, movedNote, schoolAgesNote, unattendedNote, cardsBeforeNote, heldNote, madePrivateNote, PRINT_BLOCKED, PRINT_STOPPED, teachersFullNote, LINK_KEY, classLine, copyTargets, itNote, linkQuestion, mayUseCode, noCodeNote, ownAccountNote, rosterStudentLine, schoolLink } from '../classes/school-signin.mjs'
+import { CONFIRM_GONE_QUESTION, REMOVE_STOPPED_QUESTION, deletingNote, missingNote, partialNote, unplacedNote, unsureNote, waitingNote, removeStoppedLabel, stoppedNote, SCHOOL_AGES, movedNote, schoolAgesNote, unattendedNote, cardsBeforeNote, goneNote, notPrintedNote, printQuestion, heldNote, madePrivateNote, PRINT_BLOCKED, PRINT_STOPPED, teachersFullNote, LINK_KEY, classLine, copyTargets, itNote, linkQuestion, mayUseCode, noCodeNote, ownAccountNote, rosterStudentLine, schoolLink } from '../classes/school-signin.mjs'
 import { secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
 const ATTEST = 'My school has authorized using Slatebox for my class.'
@@ -83,8 +83,9 @@ function printCards(win, { className, cards }) {
 }
 
 /**
- * One print: the window first (on the click), then the cards, then, once they are all in it, the new cards replace the
- * old ones (classes.cardsPrinted). Blocked or stopped half way, nothing is replaced and the person is told.
+ * One print: the window first (on the click), then the cards. Nothing is replaced here: a print dialog closes the same
+ * way printed or cancelled, so the class asks whether the cards printed (PrintQuestion), and only a yes replaces the old
+ * ones (classes.cardsPrinted). Blocked or stopped half way, the new cards go and the person is told.
  */
 async function printRun(ask, classId) {
   const win = openPrintWindow()
@@ -100,9 +101,47 @@ async function printRun(ask, classId) {
     win.close()
     return { out }
   }
-  if (!printCards(win, out)) return { out, problem: PRINT_STOPPED }
-  await Meteor.callAsync('classes.cardsPrinted', { classId, studentIds: out.cards.map((c) => c.studentId) })
-  return { out }
+  if (!printCards(win, out)) {
+    // the window closed before the cards were in it: nothing printed, so its new cards go (if this fails, the class asks)
+    if (out.printId) await Meteor.callAsync('classes.cardsNotPrinted', { classId, printId: out.printId }).catch(() => {})
+    return { out, problem: PRINT_STOPPED }
+  }
+  return { out, win }
+}
+
+/**
+ * Did a print of new cards come back? Asked on the class until it is answered, after a reload too; it takes focus only
+ * straight after the print. Yes: the new cards work and the old ones stop. No: the old ones keep working.
+ */
+function PrintQuestion({ print, focus, onAnswer }) {
+  const ref = useRef(null)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => { if (focus) ref.current?.focus() }, [focus])
+  const words = printQuestion(print)
+  const answer = async (printed) => {
+    setBusy(true)
+    try {
+      await onAnswer(printed)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const titleId = `print-question-${print.printId}`
+  return (
+    <Alert severity="info" role="status" ref={ref} tabIndex={-1} aria-labelledby={words.title ? titleId : undefined} sx={{ mt: 1, '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 } }} data-print-question={print.printId}>
+      {words.title && <Typography id={titleId} variant="body2" component="p" sx={{ fontWeight: 600, m: 0 }}>{words.title}</Typography>}
+      {words.text && <Typography variant="body2" component="p" sx={{ m: 0 }}>{words.text}</Typography>}
+      {words.gone && <Typography variant="body2" component="p" sx={{ m: 0, mt: words.title ? 1 : 0 }}>{words.gone}</Typography>}
+      <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mt: 1 }}>
+        {words.yes ? (
+          <>
+            <Button size="small" color="inherit" variant="outlined" disabled={busy} onClick={() => answer(true)}>{words.yes}</Button>
+            <Button size="small" color="inherit" disabled={busy} onClick={() => answer(false)}>{words.no}</Button>
+          </>
+        ) : <Button size="small" color="inherit" variant="outlined" disabled={busy} onClick={() => answer(false)}>Got it</Button>}
+      </Box>
+    </Alert>
+  )
 }
 
 function AddClassDialog({ open, onClose, onMade }) {
@@ -329,11 +368,35 @@ function ClassCard({ cls, classes = [], onChanged }) {
       setProblem(reasonOf(error, 'That did not work.'))
     }
   }
+  // the print just made, whose question takes focus; each print's window, closed on "No" so nobody prints dead cards
+  const [asked, setAsked] = useState(null)
+  const [answered, setAnswered] = useState('')
+  const windows = useRef(new Map())
   const print = async (args = {}) => {
-    const { out, problem: stopped } = await printRun(() => Meteor.callAsync('classes.cards', { classId: cls.classId, ...args }), cls.classId)
+    setAnswered('')
+    const { out, win, problem: stopped } = await printRun(() => Meteor.callAsync('classes.cards', { classId: cls.classId, answerFirst: true, ...args }), cls.classId)
     if (out && !args.studentId) setNote(ownAccountNote(out.skipped))
     if (stopped) throw new Error(stopped)
+    if (out?.asks) {
+      windows.current.set(out.printId, win)
+      setAsked(out.printId)
+    }
   }
+  const answerPrint = (printId, printed) => run(async () => {
+    if (printed) {
+      const back = await Meteor.callAsync('classes.cardsPrinted', { classId: cls.classId, printId })
+      setAnswered(back.gone?.length ? goneNote(back.gone) : '')
+    } else {
+      const back = await Meteor.callAsync('classes.cardsNotPrinted', { classId: cls.classId, printId })
+      const win = windows.current.get(printId)
+      if (win && !win.closed) win.close()
+      setAnswered(back.dropped ? notPrintedNote(back.dropped) : '')
+    }
+    windows.current.delete(printId)
+    setAsked(null)
+  })
+  // one print at a time: the one before is answered first
+  const asking = (cls.openPrints || []).some((p) => p.waiting.length > 0)
   const teacher = cls.role !== 'student'
   const targets = copyTargets(classes, cls)
   return (
@@ -353,11 +416,13 @@ function ClassCard({ cls, classes = [], onChanged }) {
         <Alert severity="info" sx={{ mt: 1 }} data-cards-before="">
           {cardsBeforeNote(cls.cardsBefore)}
           <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mt: 1 }}>
-            <Button size="small" color="inherit" variant="outlined" onClick={() => run(() => print({ before: true }))}>{cls.cardsBefore === 1 ? 'Print a new card' : 'Print new cards'}</Button>
+            <Button size="small" color="inherit" variant="outlined" disabled={asking} onClick={() => run(() => print({ before: true }))}>{cls.cardsBefore === 1 ? 'Print a new card' : 'Print new cards'}</Button>
             <Button size="small" color="inherit" onClick={() => run(() => Meteor.callAsync('classes.cardsSafe', { classId: cls.classId }))}>{cls.cardsBefore === 1 ? 'Keep the old card' : 'Keep the old cards'}</Button>
           </Box>
         </Alert>
       )}
+      {(cls.openPrints || []).map((p) => <PrintQuestion key={p.printId} print={p} focus={asked === p.printId} onAnswer={(printed) => answerPrint(p.printId, printed)} />)}
+      {answered && <Alert severity="info" sx={{ mt: 1 }} onClose={() => setAnswered('')} data-print-answered="">{answered}</Alert>}
       {cls.role === 'teacher' && cls.held && <Alert severity="info" sx={{ mt: 1 }} data-class-held="">{heldNote(cls.heldFor)}</Alert>}
       {cls.role === 'teacher' && cls.madePrivate > 0 && <Alert severity="info" sx={{ mt: 1 }} data-class-made-private="">{madePrivateNote(cls.madePrivate)}</Alert>}
       <Typography variant="body2" color="text.secondary">{classLine(cls)}</Typography>
@@ -367,7 +432,7 @@ function ClassCard({ cls, classes = [], onChanged }) {
       {open && detail && (
         <Box sx={{ mt: 1.5 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', mb: 1 }}>
-            <Button size="small" variant="outlined" onClick={() => run(() => print())}>Print sign-in cards</Button>
+            <Button size="small" variant="outlined" disabled={asking} onClick={() => run(() => print())}>Print sign-in cards</Button>
             {mayUseCode(detail.ageBand) && <Button size="small" variant="outlined" onClick={() => run(async () => setShown(await Meteor.callAsync('classes.rotateCode', { classId: cls.classId })))}>{detail.hasCode ? 'New class code' : 'Make a class code'}</Button>}
             <FormControlLabel sx={{ mx: 0 }} control={<Switch size="small" checked={detail.groupWork} onChange={(e) => run(() => Meteor.callAsync('classes.setGroupWork', { classId: cls.classId, on: e.target.checked }))} />} label="Group work (classmates see each other's first name)" />
           </Box>
@@ -389,7 +454,7 @@ function ClassCard({ cls, classes = [], onChanged }) {
             <Box key={s.studentId} sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 0.5, borderTop: '1px solid', borderColor: 'divider' }}>
               <Typography variant="body2" sx={{ flex: 1 }}>{s.name}</Typography>
               <Typography variant="caption" color="text.secondary">{s.ownAccount ? 'Has their own account' : s.joined ? 'Joined' : 'Not joined yet'}</Typography>
-              {!s.ownAccount && <Button size="small" onClick={() => run(() => print({ studentId: s.studentId }))}>Card</Button>}
+              {!s.ownAccount && <Button size="small" disabled={asking} onClick={() => run(() => print({ studentId: s.studentId }))}>Card</Button>}
               {detail.source === 'manual' && <Button size="small" color="error" onClick={() => run(() => Meteor.callAsync('classes.removeStudent', { classId: cls.classId, studentId: s.studentId }))}>Remove</Button>}
             </Box>
           ))}

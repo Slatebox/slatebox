@@ -155,6 +155,37 @@ export const madePrivateNote = (n) => (n === 1
 export const PRINT_BLOCKED = 'Your browser blocked the print window, so no cards were made and the old ones still work. Allow pop-ups for Slatebox, then print again.'
 /** The print stopped before it was done: the old cards still work beside any new ones. */
 export const PRINT_STOPPED = 'The print did not finish, so the old cards still work. Print them all again.'
+
+/** Names in a line: "Maya", "Maya and Noah", "Ava, Eli and Maya", or the first five "and 3 more". */
+export function namesLine(names = []) {
+  const shown = names.length > 6 ? names.slice(0, 5) : names
+  const more = names.length - shown.length
+  if (more) return `${shown.join(', ')} and ${more} more`
+  return shown.length < 2 ? shown.join('') : `${shown.slice(0, -1).join(', ')} and ${shown[shown.length - 1]}`
+}
+/**
+ * The question after a print of new cards that replace cards out now (classView openPrints): asked until it is answered.
+ * { waiting: [{ name }], gone: [{ name }] } → { title, text, yes, no } while new cards wait, and gone for students whose
+ * card from this print a newer print replaced.
+ */
+export function printQuestion({ waiting = [], gone = [] } = {}) {
+  const one = waiting.length === 1 ? waiting[0].name : null
+  return {
+    ...(waiting.length > 0 && {
+      title: one ? `Did ${one}'s new card print?` : 'Did the new cards print?',
+      text: one
+        ? `Until you answer, both ${one}'s old and new card work. If you say yes, the old one stops, and anyone signed in with it is signed out.`
+        : 'Until you answer, both the old and the new cards work. If you say yes, the old ones stop, and anyone signed in with one is signed out.',
+      yes: one ? 'Yes, use the new card' : 'Yes, use the new cards',
+      no: one ? 'No, keep the old card' : 'No, keep the old cards',
+    }),
+    ...(gone.length > 0 && { gone: goneNote(gone) }),
+  }
+}
+/** Students whose card from a print a newer print replaced: their card that works stays; they need this one again. */
+export const goneNote = (gone = []) => `${namesLine(gone.map((g) => g.name))} ${gone.length === 1 ? 'needs a card' : 'need cards'} printed again: a newer print replaced ${gone.length === 1 ? 'the one' : 'the ones'} from this print.`
+/** After "No": n new cards from the print were dropped. */
+export const notPrintedNote = (n) => (n === 1 ? 'The old card still works. The card from this print won\'t.' : 'The old cards still work. Cards from this print won\'t.')
 /** What the card says while a sync waits because it would take many people out: { title, text, after, classes: [line], more }. */
 export function stoppedNote({ people = 0, of = 0, classCount = 0, classes = [] }) {
   return {

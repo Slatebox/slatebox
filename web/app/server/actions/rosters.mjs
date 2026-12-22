@@ -175,12 +175,12 @@ export const classesCards = defineAction({
   // class sign-in cards are made by a person, on the Classes page
   personOnly: 'Only a person can make sign-in cards, in Slatebox: a student signs in with theirs. The class\'s teacher prints them on the Classes page, under Students.',
   title: 'Sign-in cards',
-  description: 'Printable sign-in cards for a class\'s students (one link each, for a QR code): a student opens theirs to sign in, no email needed. Each print makes new cards; a card that was out before keeps working until the page says the print came back whole (classes.cardsPrinted), then it stops; with studentId, only that student\'s card; with before, only the cards printed before the class came to its teacher now.',
+  description: 'Printable sign-in cards for a class\'s students (one link each, for a QR code): a student opens theirs to sign in, no email needed. Each print makes new cards. A student\'s first card works at once. A card that was out before keeps working, beside the new one, until the person says this print came back (classes.cardsPrinted with its printId); then it and any older one stop. If it did not print, classes.cardsNotPrinted drops its new cards. With answerFirst, the same person cannot print for this class again until one of the two (409 print_open names the print). With studentId, only that student\'s card; with before, only the cards printed before the class came to its teacher now.',
   mounts: { ddp: true, http: { method: 'POST', path: '/classes/{classId}/cards', operationId: 'printClassCards' } },
-  input: { type: 'object', properties: { classId: id, studentId, before: { type: 'boolean', description: 'Only the cards printed before the class came to its teacher now (classView cardsBefore).' } }, required: ['classId'], additionalProperties: false },
-  output: { type: 'object', properties: { className: { type: 'string' }, cards: { type: 'array', items: { type: 'object', properties: { studentId: { type: 'string' }, name: { type: 'string' }, link: { type: 'string' } } } } }, required: ['cards'] },
+  input: { type: 'object', properties: { classId: id, studentId, before: { type: 'boolean', description: 'Only the cards printed before the class came to its teacher now (classView cardsBefore).' }, answerFirst: { type: 'boolean', description: 'The caller answers each print (classes.cardsPrinted or classes.cardsNotPrinted): while its last print for this class is unanswered, it is refused 409 print_open, naming the print.' } }, required: ['classId'], additionalProperties: false },
+  output: { type: 'object', properties: { className: { type: 'string' }, printId: { type: 'string', description: 'This print, when it replaces cards that are out (asks): answer it with classes.cardsPrinted or classes.cardsNotPrinted.' }, asks: { type: 'boolean', description: 'Some cards replace one that is out: say whether the print came back.' }, cards: { type: 'array', items: { type: 'object', properties: { studentId: { type: 'string' }, name: { type: 'string' }, link: { type: 'string' }, replaces: { type: 'boolean', description: 'This student had a card: it works until the print is said printed.' } } } } }, required: ['cards'] },
   audit: INSIDE,
-  tool: { name: 'print_sign_in_cards', title: 'Print sign-in cards', description: 'Make printable sign-in cards for a class\'s students; old cards stop working once the print is confirmed (sign_in_cards_printed).' },
+  tool: { name: 'print_sign_in_cards', title: 'Print sign-in cards', description: 'Make printable sign-in cards for a class\'s students; old cards stop working once the print is confirmed (sign_in_cards_printed with its printId), or keep working if it is not (sign_in_cards_not_printed).' },
   handler: (principal, input, { deps }) => rosters(deps).cards(principal, input.classId, input),
 })
 
@@ -191,13 +191,27 @@ export const classesCardsPrinted = defineAction({
   destructive: true,
   personOnly: 'Only a person prints sign-in cards, on the Classes page.',
   title: 'Sign-in cards printed',
-  description: 'Say that a print of sign-in cards came back whole: each of these students\' new card replaces the one out before, which stops working now, and sessions opened with the old card end. Until then both work.',
+  description: 'Say that a print of sign-in cards came back (printId from classes.cards): its new card works for each student it was for, every older card of theirs stops, and sessions opened with them end. Newer new cards keep working. Students whose card from this print a newer print replaced keep the card that works, and are listed in gone: print theirs again. Without printId, each named student\'s newest new card that you printed.',
   mounts: { ddp: true, http: { method: 'POST', path: '/classes/{classId}/cards/printed', operationId: 'classCardsPrinted' } },
-  input: { type: 'object', properties: { classId: id, studentIds: { type: 'array', items: { type: 'string', maxLength: 128 }, maxItems: 1000 } }, required: ['classId', 'studentIds'], additionalProperties: false },
-  output: { type: 'object', properties: { classId: { type: 'string' }, replaced: { type: 'integer' } }, required: ['classId'] },
+  input: { type: 'object', properties: { classId: id, printId: { type: 'string', maxLength: 64, description: 'The print (classes.cards printId).' }, studentIds: { type: 'array', items: { type: 'string', maxLength: 128 }, maxItems: 1000, description: 'Only these students; without printId, required.' } }, required: ['classId'], additionalProperties: false },
+  output: { type: 'object', properties: { classId: { type: 'string' }, replaced: { type: 'integer' }, gone: { type: 'array', description: 'Students whose card from this print a newer print replaced: print theirs again.', items: { type: 'object', properties: { studentId: { type: 'string' }, name: { type: 'string' } } } } }, required: ['classId'] },
   audit: INSIDE,
   tool: { name: 'sign_in_cards_printed', title: 'Sign-in cards printed', description: 'Confirm a print of sign-in cards came back whole, so the new cards replace the old ones.' },
   handler: (principal, input, { deps }) => rosters(deps).cardsPrinted(principal, input.classId, input),
+})
+
+export const classesCardsNotPrinted = defineAction({
+  ...write,
+  id: 'classes.cardsNotPrinted',
+  personOnly: 'Only a person prints sign-in cards, on the Classes page.',
+  title: 'Sign-in cards not printed',
+  description: 'Say that a print of sign-in cards did not come back (printId from classes.cards): its new cards stop working, and the cards out before keep working. Only whoever printed it says so.',
+  mounts: { ddp: true, http: { method: 'POST', path: '/classes/{classId}/cards/not-printed', operationId: 'classCardsNotPrinted' } },
+  input: { type: 'object', properties: { classId: id, printId: { type: 'string', maxLength: 64, description: 'The print (classes.cards printId).' } }, required: ['classId', 'printId'], additionalProperties: false },
+  output: { type: 'object', properties: { classId: { type: 'string' }, dropped: { type: 'integer' } }, required: ['classId'] },
+  audit: INSIDE,
+  tool: { name: 'sign_in_cards_not_printed', title: 'Sign-in cards not printed', description: 'Say a print of sign-in cards did not come back: its new cards stop, the old ones keep working.' },
+  handler: (principal, input, { deps }) => rosters(deps).cardsNotPrinted(principal, input.classId, input),
 })
 
 export const classesCardsSafe = defineAction({
@@ -421,6 +435,6 @@ export const rostersExport = defineAction({
 })
 
 export default [
-  classesList, classesGet, classesCreate, classesReadPhoto, classesAddStudents, classesRemoveStudent, classesRotateCode, classesCards, classesCardsPrinted, classesCardsSafe, classesSetGroupWork, classesCopyForward,
+  classesList, classesGet, classesCreate, classesReadPhoto, classesAddStudents, classesRemoveStudent, classesRotateCode, classesCards, classesCardsPrinted, classesCardsNotPrinted, classesCardsSafe, classesSetGroupWork, classesCopyForward,
   rostersStatus, rostersSync, rostersDisconnect, rostersConnectOneRoster, rostersImportCsv, rostersSetPolicy, rostersSetSchoolBand, rostersStudents, rostersDeleteStudent, rostersExport,
 ]

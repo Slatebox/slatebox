@@ -41,6 +41,18 @@ import { deletesAt, keepsDays, pastDue, rolloverDue, sweepDue, termCurrent, unsa
 import { CLASS_ACCOUNT_FIELDS, CONFIRM_ADDRESS, OWN_ACCOUNT_CARD, OWN_ACCOUNT_SIGN_IN, classAccount } from './class-account.mjs'
 import { classLink, cardLink, hashOf, newClassCode, newSecret, normalizeCode, sameHash, showCode, validSecret } from './class-codes.mjs'
 import { classBand, schoolKey, schoolsBand, treatedAsUnder13 } from './age-band.mjs'
+
+/** New sign-in cards one student may have waiting to be said printed (classes.cardsPrinted), from all their classes. */
+export const CARDS_WAITING_MAX = 5
+/** A student's card goes: so do the new ones waiting for them, and what was said about them. */
+const CARDS_GONE = { cardHash: '', cardNext: '', cardsWaiting: '', cardsDropped: '' }
+/** Sign-in cards made for a student and not yet said printed, oldest first (a row from before prints had ids keeps one, cardNext). */
+export function waitingCards(identity) {
+  const list = [...(identity?.cardsWaiting || [])]
+  if (identity?.cardNext?.hash) list.push({ printId: null, classId: null, ...identity.cardNext })
+  return list.sort((a, b) => new Date(a.at) - new Date(b.at))
+}
+const firstNameOf = (identity) => identity?.first || studentName(identity)
 import { peopleFromText, cleanPeople } from './photo.mjs'
 import { MAX_TEAMS, TEAM_LIMIT_MESSAGE, activeMemberships, memberSelector, joinUpdate, membershipDisabledUpdate, membershipsOf, ownerSelector } from '../teams/memberships.mjs'
 import { educationActive } from '../../imports/api/education/entitlement.mjs'
@@ -1807,7 +1819,7 @@ export function createRosterService({ stores, io }) {
     if (row.userId && (await io.deleteAccount?.(row.userId)) === 'kept') refuse(409, 'account_kept', ACCOUNT_KEPT)
     // two at once: the one that marks the row records it, the other found it already deleted. Marked first, then
     // recorded, so there is never a second entry for one student; the marked row itself keeps when it was done
-    const marked = await identities.updateOne({ _id: row._id, tombstone: { $ne: true } }, { $set: { tombstone: true, archivedAt: at(), userId: null, first: '', last: '', email: null }, $unset: { cardHash: '' } })
+    const marked = await identities.updateOne({ _id: row._id, tombstone: { $ne: true } }, { $set: { tombstone: true, archivedAt: at(), userId: null, first: '', last: '', email: null }, $unset: CARDS_GONE })
     if (!marked.matchedCount) return { deleted: false, alreadyDeleted: true }
     await record({ action: 'roster.studentDeleted', actor: { kind: 'person', userId: principal.userId }, target: { type: 'connection', id: connection._id, name: connection.name }, details: { count: 1 } })
     return { deleted: true }
@@ -1910,22 +1922,44 @@ export function createRosterService({ stores, io }) {
    * printed (cards, before).
    */
   function cardFromBefore(row, identity, leftBy = new Set()) {
-    if (!identity?.cardHash) return false
-    // its teacher said the cards out now are safe (cardsSafe)
-    if (row.cardsKept?.userId === row.teacherUserId && new Date(identity.cardAt || 0) <= new Date(row.cardsKept.at)) return false
     const moves = (row.movedFrom || []).filter((m) => m?.userId)
-    // printed by someone it moved from (who held it too), or by a co-teacher who left the roster
-    if (identity.cardBy) return identity.cardBy !== row.teacherUserId && (moves.some((m) => m.userId === identity.cardBy) || leftBy.has(identity.cardBy))
-    if (!moves.length) return false
-    const last = Math.max(...moves.map((m) => new Date(m.at).valueOf()))
-    return new Date(identity.cardAt || 0).valueOf() < last
+    const kept = row.cardsKept?.userId === row.teacherUserId ? new Date(row.cardsKept.at) : null
+    const before = (by, when) => {
+      // its teacher said the cards out now are safe (cardsSafe)
+      if (kept && new Date(when || 0) <= kept) return false
+      // printed by someone it moved from (who held it too), or by a co-teacher who left the roster
+      if (by) return by !== row.teacherUserId && (moves.some((m) => m.userId === by) || leftBy.has(by))
+      if (!moves.length) return false
+      return new Date(when || 0).valueOf() < Math.max(...moves.map((m) => new Date(m.at).valueOf()))
+    }
+    // the card that works, or a new one waiting to be said printed: each works until a newer one is
+    return Boolean(identity?.cardHash && before(identity.cardBy, identity.cardAt)) || waitingCards(identity).some((card) => card.by && before(card.by, card.at))
+  }
+
+  /**
+   * The prints of new cards this person made in this class that nobody has said printed yet: each with the students whose
+   * new card waits, and the ones whose card from it a newer print replaced (they need it printed again).
+   */
+  function openPrintsOf(row, people, viewerId) {
+    const prints = new Map()
+    const of = (printId, when) => {
+      if (!prints.has(printId)) prints.set(printId, { printId, at: when, waiting: [], gone: [] })
+      return prints.get(printId)
+    }
+    for (const p of people) {
+      for (const card of waitingCards(p)) if (card.printId && card.by === viewerId && card.classId === row._id) of(card.printId, card.at).waiting.push({ studentId: p.externalId, name: firstNameOf(p) })
+      for (const d of p.cardsDropped || []) if (d.by === viewerId && d.classId === row._id) of(d.printId, d.at).gone.push({ studentId: p.externalId, name: firstNameOf(p) })
+    }
+    const openPrints = [...prints.values()].sort((a, b) => new Date(a.at) - new Date(b.at))
+    return openPrints.length ? { openPrints } : {}
   }
 
   /** Of the people who printed these cards, the ones who left this roster (departed.mjs), but its teacher now. */
   async function printersWhoLeft(connection, row, people) {
     const out = new Set()
     if (!connection) return out
-    for (const by of new Set(people.map((p) => p?.cardBy).filter((by) => by && by !== row.teacherUserId))) if (await departed.leftRoster(by, connection)) out.add(by)
+    const printers = people.flatMap((p) => [p?.cardBy, ...waitingCards(p).map((card) => card.by)])
+    for (const by of new Set(printers.filter((by) => by && by !== row.teacherUserId))) if (await departed.leftRoster(by, connection)) out.add(by)
     return out
   }
 
@@ -1954,6 +1988,8 @@ export function createRosterService({ stores, io }) {
         ...(own.has(p._id) && { ownAccount: true }),
       })),
       studentCount: (row.studentIds || []).length,
+      // for whoever printed new cards here that nobody has said printed yet: the question stays until it is answered
+      ...openPrintsOf(row, [...people.values()].filter((p) => !p.tombstone && !p.archivedAt), viewerId),
       // for its teacher: the cards still out from before the class came to them
       ...(row.teacherUserId === viewerId && await (async () => {
         const out = (row.studentIds || []).map((id) => people.get(id)).filter((p) => p && !p.tombstone && !p.archivedAt && !own.has(p._id))
@@ -2013,24 +2049,75 @@ export function createRosterService({ stores, io }) {
   }
 
   /**
-   * The whole print came back to the page: each of these students' new cards replaces the one out before, which stops
-   * now, and the sessions opened with it end (its student signs in again with the new card).
+   * The person says a print came back: its new card works now for each student it was made for, and every card older
+   * than it stops, with the sessions opened with them (its student signs in again with the new card). Newer waiting
+   * cards still work. A student whose card from this print is gone (a newer print replaced it) keeps the card that works,
+   * and is named in gone: their card is printed again. printId: the print (classes.cards); without it, each named
+   * student's newest waiting card that this person printed (pages and agents from before prints had ids).
    */
-  async function cardsPrinted(principal, classId, { studentIds = [] } = {}) {
+  async function cardsPrinted(principal, classId, { printId = null, studentIds = [] } = {}) {
     const row = await classOf(principal, classId)
+    if (printId !== null && (typeof printId !== 'string' || !printId)) refuse(400, 'invalid_request', 'Name a print.')
     const wanted = new Set((Array.isArray(studentIds) ? studentIds : []).filter((one) => typeof one === 'string' && one))
-    const ids = (row.studentIds || []).filter((id) => wanted.has(id))
+    if (!printId && !wanted.size) refuse(400, 'invalid_request', 'Name a print, or the students it was for.')
+    const ids = (row.studentIds || []).filter((id) => !wanted.size || wanted.has(id))
     const connection = await connections.findOne({ _id: row.connectionId })
     const people = await userIdsOf(connection, ids)
     let replaced = 0
-    for (const identity of people.values()) {
-      if (!identity.cardNext?.hash) continue
-      const done = await identities.updateOne({ _id: identity._id, 'cardNext.hash': identity.cardNext.hash }, { $set: { cardHash: identity.cardNext.hash, cardAt: identity.cardNext.at, cardBy: identity.cardNext.by }, $unset: { cardNext: '' } })
-      if (!done.modifiedCount) continue
-      replaced += 1
-      if (identity.userId) await io.endSessions?.(identity.userId)
+    const gone = []
+    for (const [studentId, first] of people) {
+      let identity = first
+      for (let tries = 0; tries < 3 && identity; tries += 1) {
+        const list = waitingCards(identity)
+        // without a print id: the newest card this person printed for them (a page or agent from before prints had ids
+        // says yes straight after its own print), never another person's
+        const index = printId ? list.findIndex((card) => card.printId === printId) : list.findLastIndex((card) => card.by === principal.userId)
+        if (index < 0) {
+          if (printId && (identity.cardsDropped || []).some((d) => d.printId === printId)) gone.push({ studentId, name: firstNameOf(identity) })
+          break
+        }
+        const card = list[index]
+        // the cards older than this one stop: whoever printed them is told, at their question (openPrintsOf), but not
+        // this person about their own older print in this class, which this one replaces
+        const stopped = list.slice(0, index).filter((one) => one.printId && !(one.by === principal.userId && one.classId === row._id)).map((one) => ({ printId: one.printId, by: one.by, classId: one.classId, at: at() }))
+        const done = await identities.updateOne(
+          { _id: identity._id, ...(card.printId ? { 'cardsWaiting.printId': card.printId } : { 'cardNext.hash': card.hash }) },
+          {
+            $set: { cardHash: card.hash, cardAt: card.at, cardBy: card.by },
+            $unset: { cardNext: '' },
+            $pull: { cardsWaiting: { at: { $lte: card.at } } },
+            ...(stopped.length && { $push: { cardsDropped: { $each: stopped } } }),
+          },
+        )
+        if (done.modifiedCount) {
+          replaced += 1
+          if (identity.userId) await io.endSessions?.(identity.userId)
+          break
+        }
+        // another answer came first: read the row again
+        identity = await identities.findOne({ _id: identity._id })
+      }
     }
-    return { classId, replaced }
+    // answered: what this print says about cards newer prints replaced goes with it
+    if (printId) await identities.updateMany({ _id: { $in: [...people.values()].map((p) => p._id) } }, { $pull: { cardsDropped: { printId } } })
+    return { classId, replaced, ...(gone.length && { gone }) }
+  }
+
+  /**
+   * The person says a print did not come back: its new cards stop, the old ones keep working, nothing else changes.
+   * Only the person who printed it says so.
+   */
+  async function cardsNotPrinted(principal, classId, { printId } = {}) {
+    const row = await classOf(principal, classId)
+    if (typeof printId !== 'string' || !printId) refuse(400, 'invalid_request', 'Name a print.')
+    const connection = await connections.findOne({ _id: row.connectionId })
+    const people = await userIdsOf(connection, row.studentIds || [])
+    let dropped = 0
+    for (const identity of people.values()) {
+      const done = await identities.updateOne({ _id: identity._id }, { $pull: { cardsWaiting: { printId, by: principal.userId }, cardsDropped: { printId, by: principal.userId } } })
+      if (waitingCards(identity).some((card) => card.printId === printId && card.by === principal.userId) && done.modifiedCount) dropped += 1
+    }
+    return { classId, dropped }
   }
 
   /** Its teacher says the sign-in cards out now are safe: the offer to replace them goes, until the class moves again. */
@@ -2064,7 +2151,7 @@ export function createRosterService({ stores, io }) {
    * gets none (skipped names them, and asking for theirs alone is refused): they sign in themselves. A student whose
    * account is gone gets a new one with the card, in each of their classes.
    */
-  async function cards(principal, classId, { studentId = null, before = false } = {}) {
+  async function cards(principal, classId, { studentId = null, before = false, answerFirst = false } = {}) {
     const row = await classOf(principal, classId)
     const connection = await connections.findOne({ _id: row.connectionId })
     let ids = studentId ? (row.studentIds || []).filter((id) => id === studentId) : row.studentIds || []
@@ -2079,6 +2166,27 @@ export function createRosterService({ stores, io }) {
     const own = await ownRows([...people.values()])
     const there = new Set((await users.find({ _id: { $in: [...people.values()].map((one) => one.userId).filter(Boolean) } }, { projection: { _id: 1 } }).toArray()).map((user) => user._id))
     if (studentId && own.has(people.get(studentId)?._id)) refuse(409, 'own_account', OWN_ACCOUNT_CARD)
+    // one print at a time per class and person, for a page that asks the question (answerFirst): the one before is
+    // answered first, and the refusal names it. A page open from before cannot answer: its print goes through, and the
+    // cards waiting stay until the question, shown at its next load, is answered
+    if (answerFirst) {
+      const everyone = await userIdsOf(connection, row.studentIds || [])
+      const open = [...everyone.values()].flatMap((p) => waitingCards(p)).find((card) => card.printId && card.by === principal.userId && card.classId === row._id)
+      if (open) refuse(409, 'print_open', `Say first whether your last print for this class came back: answer "Did the new cards print?" on the class, or call classes.cardsPrinted or classes.cardsNotPrinted with printId ${open.printId}.`)
+    }
+    // a student with as many new cards waiting as they may have: the person's own are answered first; another
+    // person's oldest stops, and that person is told at their question
+    const full = ids.map((id) => people.get(id)).filter((p) => p?.cardHash && !p.archivedAt && !p.tombstone && !own.has(p._id) && waitingCards(p).length >= CARDS_WAITING_MAX)
+    const mine = full.filter((p) => waitingCards(p).some((card) => card.by === principal.userId))
+    if (mine.length) refuse(409, 'cards_waiting', `${mine.map(firstNameOf).join(', ')} ${mine.length === 1 ? 'has' : 'have'} ${CARDS_WAITING_MAX} new cards waiting, some from your prints in other classes. Say whether those printed first.`)
+    for (const p of full) {
+      const oldest = waitingCards(p).slice(0, waitingCards(p).length - CARDS_WAITING_MAX + 1)
+      for (const card of oldest) {
+        if (card.printId) await identities.updateOne({ _id: p._id }, { $pull: { cardsWaiting: { printId: card.printId } }, $push: { cardsDropped: { printId: card.printId, by: card.by, classId: card.classId, at: at() } } })
+        else await identities.updateOne({ _id: p._id }, { $unset: { cardNext: '' } })
+      }
+    }
+    const printId = newSecret().slice(0, 20)
     const out = []
     const skipped = []
     for (const id of ids) {
@@ -2090,10 +2198,14 @@ export function createRosterService({ stores, io }) {
       }
       const secret = newSecret()
       const card = { hash: hashOf(io.codeKey, 'card', `${identity._id}:${secret}`), at: at(), by: principal.userId }
-      // a first card works at once; a new one for a card that is out works beside it until the whole print has come back
-      // (cardsPrinted), so a print that stops half way leaves nobody without a working card
-      if (identity.cardHash) await identities.updateOne({ _id: identity._id }, { $set: { cardNext: card } })
-      else await identities.updateOne({ _id: identity._id }, { $set: { cardHash: card.hash, cardAt: card.at, cardBy: card.by } })
+      // a first card works at once; a new one for a card that is out works beside it, and beside other new ones, until
+      // the person says this print came back (cardsPrinted), so a print that stops, is cancelled or is lost leaves
+      // nobody without a working card. A row from before prints had ids moves its one waiting card into the list.
+      const replaces = Boolean(identity.cardHash)
+      if (replaces) {
+        const before = identity.cardNext?.hash ? [{ printId: null, classId: null, ...identity.cardNext }] : []
+        await identities.updateOne({ _id: identity._id }, { $push: { cardsWaiting: { $each: [...before, { printId, classId: row._id, ...card }] } }, $unset: { cardNext: '' } })
+      } else await identities.updateOne({ _id: identity._id }, { $set: { cardHash: card.hash, cardAt: card.at, cardBy: card.by } })
       if (identity.userId && !there.has(identity.userId) && identity.role === 'student' && !identity.linkedAt) {
         // their classes are marked until the new account is in them, as a class being opened is: one that stops half way
         // is finished by the next sync (unopened). Of two prints at once, only the one that clears the row seats.
@@ -2111,10 +2223,12 @@ export function createRosterService({ stores, io }) {
           }
         }
       }
-      out.push({ studentId: id, name: studentName(identity), link: cardLink(io.origin(), identity._id, secret) })
+      out.push({ studentId: id, name: studentName(identity), link: cardLink(io.origin(), identity._id, secret), ...(replaces && { replaces: true }) })
     }
     await record({ action: 'class.cardsPrinted', orgId: row.orgId, actor: { kind: 'person', userId: principal.userId }, target: { type: 'project', id: row.projectId, name: row.name }, details: { count: out.length, ...(before && { replaced: true }) } })
-    return { className: row.name, cards: out, ...(skipped.length && { skipped }) }
+    // asks: some of these replace a card that is out, so the page asks whether the print came back
+    const asks = out.some((c) => c.replaces)
+    return { className: row.name, cards: out, ...(asks && { printId, asks }), ...(skipped.length && { skipped }) }
   }
 
   /** Adds reviewed names to a class the teacher made. A class from a past term is a read-only archive: no one joins it. */
@@ -2142,7 +2256,7 @@ export function createRosterService({ stores, io }) {
   async function takeStudentOut(connection, row, studentId, by) {
     await seatPeople(connection, row, { students: { add: [], remove: [studentId] } })
     await identities.updateOne({ connectionId: connection._id, externalId: studentId, archivedAt: null }, { $set: { archivedAt: at() } })
-    await identities.updateOne({ connectionId: connection._id, externalId: studentId }, { $unset: { cardHash: '' } })
+    await identities.updateOne({ connectionId: connection._id, externalId: studentId }, { $unset: CARDS_GONE })
     const identity = await identities.findOne({ connectionId: connection._id, externalId: studentId })
     if (identity?.userId) {
       if (await updateStudentAccount(identity, { $set: { 'classroom.archivedAt': identity.archivedAt } })) await io.endSessions?.(identity.userId)
@@ -2293,7 +2407,7 @@ export function createRosterService({ stores, io }) {
     if (!isId(cardId) || !validSecret(secret)) refuse(404, 'not_found', 'That sign-in card does not work. Ask your teacher for a new one.')
     const identity = await identities.findOne({ _id: cardId })
     const hash = hashOf(io.codeKey, 'card', `${identity?._id}:${secret}`)
-    if (!identity || identity.role !== 'student' || identity.archivedAt || identity.tombstone || !(sameHash(identity.cardHash, hash) || (identity.cardNext?.hash && sameHash(identity.cardNext.hash, hash))))
+    if (!identity || identity.role !== 'student' || identity.archivedAt || identity.tombstone || !(sameHash(identity.cardHash, hash) || waitingCards(identity).some((card) => sameHash(card.hash, hash))))
       refuse(404, 'not_found', 'That sign-in card does not work. Ask your teacher for a new one.')
     const connection = await connections.findOne({ _id: identity.connectionId })
     if (!connection || connection.status === 'disconnected') refuse(404, 'not_found', 'That sign-in card does not work. Ask your teacher for a new one.')
@@ -2668,7 +2782,7 @@ export function createRosterService({ stores, io }) {
 
   return Object.freeze({
     run, connectOneRoster, importCsv, syncNow, status, opensFromPortal, disconnect, setPolicy, setSchoolBand, studentsOf, deleteStudent, exportAll, deletionConfirmation,
-    createClass, readPhoto, listClasses, closeMoved, cardsPrinted, cardsSafe, confirmRemoval, confirmGone, putBack, unattendedRosters, missingDistricts, confirmDistricts, rotateCode, cards, addStudents, removeStudent, setGroupWork, copyForward,
+    createClass, readPhoto, listClasses, closeMoved, cardsPrinted, cardsNotPrinted, cardsSafe, confirmRemoval, confirmGone, putBack, unattendedRosters, missingDistricts, confirmDistricts, rotateCode, cards, addStudents, removeStudent, setGroupWork, copyForward,
     lookupCode, claimSeat, signInWithCard, signInRostered, linkAccount, schoolOf, upsertVendorDistrict, vendorDropped,
     dueForSync, sweep, teacherTeam,
     classView: (principal, classId) => classOf(principal, classId).then((row) => classView(row._id, principal.userId)),

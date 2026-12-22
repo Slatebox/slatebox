@@ -7548,7 +7548,7 @@
       "post": {
         "operationId": "printClassCards",
         "summary": "Sign-in cards",
-        "description": "Printable sign-in cards for a class's students (one link each, for a QR code): a student opens theirs to sign in, no email needed. Each print makes new cards; a card that was out before keeps working until the page says the print came back whole (classes.cardsPrinted), then it stops; with studentId, only that student's card; with before, only the cards printed before the class came to its teacher now.",
+        "description": "Printable sign-in cards for a class's students (one link each, for a QR code): a student opens theirs to sign in, no email needed. Each print makes new cards. A student's first card works at once. A card that was out before keeps working, beside the new one, until the person says this print came back (classes.cardsPrinted with its printId); then it and any older one stop. If it did not print, classes.cardsNotPrinted drops its new cards. With answerFirst, the same person cannot print for this class again until one of the two (409 print_open names the print). With studentId, only that student's card; with before, only the cards printed before the class came to its teacher now.",
         "x-required-scope": "classes:write",
         "x-slatebox": {
           "action": "classes.cards",
@@ -7615,6 +7615,10 @@
                   "before": {
                     "type": "boolean",
                     "description": "Only the cards printed before the class came to its teacher now (classView cardsBefore)."
+                  },
+                  "answerFirst": {
+                    "type": "boolean",
+                    "description": "The caller answers each print (classes.cardsPrinted or classes.cardsNotPrinted): while its last print for this class is unanswered, it is refused 409 print_open, naming the print."
                   }
                 },
                 "additionalProperties": false
@@ -7633,6 +7637,14 @@
                     "className": {
                       "type": "string"
                     },
+                    "printId": {
+                      "type": "string",
+                      "description": "This print, when it replaces cards that are out (asks): answer it with classes.cardsPrinted or classes.cardsNotPrinted."
+                    },
+                    "asks": {
+                      "type": "boolean",
+                      "description": "Some cards replace one that is out: say whether the print came back."
+                    },
                     "cards": {
                       "type": "array",
                       "items": {
@@ -7646,6 +7658,10 @@
                           },
                           "link": {
                             "type": "string"
+                          },
+                          "replaces": {
+                            "type": "boolean",
+                            "description": "This student had a card: it works until the print is said printed."
                           }
                         }
                       }
@@ -7671,17 +7687,17 @@
         }
       }
     },
-    "/classes/{classId}/cards/printed": {
+    "/classes/{classId}/cards/not-printed": {
       "post": {
-        "operationId": "classCardsPrinted",
-        "summary": "Sign-in cards printed",
-        "description": "Say that a print of sign-in cards came back whole: each of these students' new card replaces the one out before, which stops working now, and sessions opened with the old card end. Until then both work.",
+        "operationId": "classCardsNotPrinted",
+        "summary": "Sign-in cards not printed",
+        "description": "Say that a print of sign-in cards did not come back (printId from classes.cards): its new cards stop working, and the cards out before keep working. Only whoever printed it says so.",
         "x-required-scope": "classes:write",
         "x-slatebox": {
-          "action": "classes.cardsPrinted",
+          "action": "classes.cardsNotPrinted",
           "toolset": "classes",
           "readOnly": false,
-          "destructive": true,
+          "destructive": false,
           "idempotent": false,
           "openWorld": false,
           "confirm": false,
@@ -7734,18 +7750,133 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "printId": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "description": "The print (classes.cards printId)."
+                  }
+                },
+                "required": [
+                  "printId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "classId": {
+                      "type": "string"
+                    },
+                    "dropped": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "classId"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/classes/{classId}/cards/printed": {
+      "post": {
+        "operationId": "classCardsPrinted",
+        "summary": "Sign-in cards printed",
+        "description": "Say that a print of sign-in cards came back (printId from classes.cards): its new card works for each student it was for, every older card of theirs stops, and sessions opened with them end. Newer new cards keep working. Students whose card from this print a newer print replaced keep the card that works, and are listed in gone: print theirs again. Without printId, each named student's newest new card that you printed.",
+        "x-required-scope": "classes:write",
+        "x-slatebox": {
+          "action": "classes.cardsPrinted",
+          "toolset": "classes",
+          "readOnly": false,
+          "destructive": true,
+          "idempotent": false,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "classId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "printId": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "description": "The print (classes.cards printId)."
+                  },
                   "studentIds": {
                     "type": "array",
                     "items": {
                       "type": "string",
                       "maxLength": 128
                     },
-                    "maxItems": 1000
+                    "maxItems": 1000,
+                    "description": "Only these students; without printId, required."
                   }
                 },
-                "required": [
-                  "studentIds"
-                ],
                 "additionalProperties": false
               }
             }
@@ -7764,6 +7895,21 @@
                     },
                     "replaced": {
                       "type": "integer"
+                    },
+                    "gone": {
+                      "type": "array",
+                      "description": "Students whose card from this print a newer print replaced: print theirs again.",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "studentId": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        }
+                      }
                     }
                   },
                   "required": [

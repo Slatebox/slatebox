@@ -247,7 +247,7 @@ test('the page: a school is linked only after the person says so, and says who g
   assert.ok(effect.length > 20 && effect.includes("schoolLink('GET'") && !effect.includes("'POST'"))
   assert.match(page, /onClick=\{linkSchool\}>Link my school</)
   assert.match(linkQuestion('Example District'), /^Link Example District to this account\? .*signs in to this account/)
-  assert.match(page, /\{!s\.ownAccount && <Button size="small" onClick=\{\(\) => run\(\(\) => print\(\{ studentId: s\.studentId \}\)\)\}>Card<\/Button>\}/)
+  assert.match(page, /\{!s\.ownAccount && <Button size="small" disabled=\{asking\} onClick=\{\(\) => run\(\(\) => print\(\{ studentId: s\.studentId \}\)\)\}>Card<\/Button>\}/)
   assert.equal(ownAccountNote(), '')
   assert.equal(ownAccountNote([{ name: 'Robin O.' }]), 'No card for Robin O.: they have their own Slatebox account and sign in to it themselves.')
   assert.match(ownAccountNote([{ name: 'Robin O.' }, { name: 'Kim R.' }]), /^No cards for Robin O\., Kim R\.: /)

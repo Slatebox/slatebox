@@ -994,19 +994,27 @@ declare namespace slatebox.classes {
 }
 
 declare namespace slatebox.classes {
-  /** Sign-in cards. Printable sign-in cards for a class's students (one link each, for a QR code): a student opens theirs to sign in, no email needed. Each print makes new cards; a card that was out before keeps working until the page says the print came back whole (classes.cardsPrinted), then it stops; with studentId, only that student's card; with before, only the cards printed before the class came to its teacher now. @scope classes:write */
+  /** Sign-in cards. Printable sign-in cards for a class's students (one link each, for a QR code): a student opens theirs to sign in, no email needed. Each print makes new cards. A student's first card works at once. A card that was out before keeps working, beside the new one, until the person says this print came back (classes.cardsPrinted with its printId); then it and any older one stop. If it did not print, classes.cardsNotPrinted drops its new cards. With answerFirst, the same person cannot print for this class again until one of the two (409 print_open names the print). With studentId, only that student's card; with before, only the cards printed before the class came to its teacher now. @scope classes:write */
   function cards(input: {
     classId: string;
     /** (1–256 characters) */
     studentId?: string;
     /** Only the cards printed before the class came to its teacher now (classView cardsBefore). */
     before?: boolean;
+    /** The caller answers each print (classes.cardsPrinted or classes.cardsNotPrinted): while its last print for this class is unanswered, it is refused 409 print_open, naming the print. */
+    answerFirst?: boolean;
   }): Promise<({
     className?: string;
+    /** This print, when it replaces cards that are out (asks): answer it with classes.cardsPrinted or classes.cardsNotPrinted. */
+    printId?: string;
+    /** Some cards replace one that is out: say whether the print came back. */
+    asks?: boolean;
     cards: Array<{
       studentId?: string;
       name?: string;
       link?: string;
+      /** This student had a card: it works until the print is said printed. */
+      replaces?: boolean;
       [key: string]: unknown;
     }>;
     [key: string]: unknown;
@@ -1014,14 +1022,35 @@ declare namespace slatebox.classes {
 }
 
 declare namespace slatebox.classes {
-  /** Sign-in cards printed. Say that a print of sign-in cards came back whole: each of these students' new card replaces the one out before, which stops working now, and sessions opened with the old card end. Until then both work. @scope classes:write @destructive */
+  /** Sign-in cards not printed. Say that a print of sign-in cards did not come back (printId from classes.cards): its new cards stop working, and the cards out before keep working. Only whoever printed it says so. @scope classes:write */
+  function cardsNotPrinted(input: {
+    classId: string;
+    /** The print (classes.cards printId). (at most 64 characters) */
+    printId: string;
+  }): Promise<({
+    classId: string;
+    dropped?: number;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.classes {
+  /** Sign-in cards printed. Say that a print of sign-in cards came back (printId from classes.cards): its new card works for each student it was for, every older card of theirs stops, and sessions opened with them end. Newer new cards keep working. Students whose card from this print a newer print replaced keep the card that works, and are listed in gone: print theirs again. Without printId, each named student's newest new card that you printed. @scope classes:write @destructive */
   function cardsPrinted(input: {
     classId: string;
-    /** (at most 1000 items) */
-    studentIds: string[];
+    /** The print (classes.cards printId). (at most 64 characters) */
+    printId?: string;
+    /** Only these students; without printId, required. (at most 1000 items) */
+    studentIds?: string[];
   }): Promise<({
     classId: string;
     replaced?: number;
+    /** Students whose card from this print a newer print replaced: print theirs again. */
+    gone?: Array<{
+      studentId?: string;
+      name?: string;
+      [key: string]: unknown;
+    }>;
     [key: string]: unknown;
   }) & { mode: "save" }>;
 }
