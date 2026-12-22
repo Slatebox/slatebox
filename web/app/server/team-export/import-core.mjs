@@ -68,8 +68,8 @@ const VISIBILITY = ['private', 'unlisted', 'public']
 // Who owns a document and how it was imported are set by the importer, never read from a row.
 const OWNERSHIP = ['_id', 'orgId', 'userId', 'teamImportId', 'importedVisibility', 'importPlaceholder', 'createdByUserId']
 // What a slate was to the server it left: its project, its sharing's count, who had it before, a presentation under way,
-// and whether the library there had put it away. Nothing here reads them of a slate that arrives.
-const LEFT_BEHIND = ['projectId', 'sharingRevision', 'formerOwnerId', 'livePresentation', 'archivedDate']
+// whether the library there had put it away, and how a class there held it. None of it is so of a slate that arrives.
+const LEFT_BEHIND = ['projectId', 'sharingRevision', 'formerOwnerId', 'livePresentation', 'archivedDate', 'heldOwnerId', 'held', 'leftFrom', 'studentTouched']
 const owned = (row) => {
   for (const key of OWNERSHIP) delete row[key]
   return row

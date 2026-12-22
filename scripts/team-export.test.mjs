@@ -652,7 +652,7 @@ test('an imported slate is in no project, and keeps nothing of where it was but 
   const w = projectWorld()
   const { projectId } = await w.core.create(w.person('ana'), { name: 'Platform' })
   await w.slate('own', 'ana', projectId)
-  const before = { projectId, sharingRevision: 9, formerOwnerId: 'someone', livePresentation: { sessionId: 'x' }, archivedDate: 5 }
+  const before = { projectId, sharingRevision: 9, formerOwnerId: 'someone', livePresentation: { sessionId: 'x' }, archivedDate: 5, heldOwnerId: 'someone', held: { classId: 'c1', projectId }, leftFrom: 'c1', studentTouched: true }
   const kept = { name: 'One', level: 'Containers', startTalk: { brief: 'A plan', state: 'talk', v: 1 }, styleOriginal: { nodes: [], options: { name: 'Before' } }, viewPort: { showGrid: true } }
   const bytes = await craft([
     { t: 'doc', s: 'team', d: { _id: 'team-in', name: 'Moving' } },
