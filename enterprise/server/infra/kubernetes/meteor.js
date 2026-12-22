@@ -5,7 +5,8 @@
 /* eslint-disable no-console */
 import { Meteor } from 'meteor/meteor'
 import { Mongo } from 'meteor/mongo'
-import { COLLECTIONS } from './connections.mjs'
+import { addRemovalHooks } from '/server/removal-hooks.mjs'
+import { COLLECTIONS, forgetConnectionsOf } from './connections.mjs'
 import { createKubernetesService } from './service.mjs'
 
 const collections = Object.fromEntries(Object.entries(COLLECTIONS).map(([key, name]) => [key, new Mongo.Collection(name)]))
@@ -15,5 +16,6 @@ export function startKubernetes({ via }) {
   const store = Object.fromEntries(Object.entries(collections).map(([key, collection]) => [key, collection.rawCollection()]))
   store.codes.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 24 * 3600 }).catch((error) => console.warn('[infra-k8s] index', error?.message))
   store.connections.createIndex({ ownerId: 1, state: 1 }).catch((error) => console.warn('[infra-k8s] index', error?.message))
+  addRemovalHooks({ accountRemoved: (userId) => forgetConnectionsOf(store, userId) })
   return createKubernetesService({ store, origin: appOrigin, via, settings: Meteor.settings, log: (entry) => console.log('[infra-k8s]', JSON.stringify(entry)) })
 }

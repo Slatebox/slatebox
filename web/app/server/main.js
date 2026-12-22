@@ -135,6 +135,7 @@ import './installs/pings-meteor' // the anonymous install count: POST /api/insta
 import './installs/telemetry-meteor' // a self-hosted server's weekly install-count ping and its off switch
 import './education/meteor' // free Slatebox Pro for teachers and staff: verification, Admin › Education (Cloud only)
 import './feedback/meteor' // Send feedback: Admin › Feedback, Cloud's intake for self-hosted installs, the self-host switch
+import './account-data/meteor' // what goes with an account when it ends: library drafts and other private rows
 // The header's Move to Cloud on a self-hosted install: move the team to Slatebox Cloud
 import './selfhost-options/meteor'
 // Slatebox Cloud Connect on a self-hosted install: pair with a Cloud team (off unless settings.public.selfhost.cloudConnect)

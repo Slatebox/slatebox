@@ -47,3 +47,16 @@ export function createRecipeStore(collection) {
   // The indexes are declared in enterprise/server/indexes/recipes.mjs (made once per build, never per server start).
   return store
 }
+
+/**
+ * An account is gone: the runs made for them by recipes that are gone too (their own projects' recipes went before
+ * this). A run is only ever read through its recipe, so nobody else could open these; a recipe of theirs still in
+ * someone's project keeps its runs.
+ */
+export async function forgetRunsOf({ runs, instances }, userId) {
+  if (typeof userId !== 'string' || !userId) return 0
+  const ids = [...new Set((await runs.find({ ownerId: userId }, { projection: { instanceId: 1 } }).toArray()).map((run) => run.instanceId))]
+  if (!ids.length) return 0
+  const there = (await instances.find({ _id: { $in: ids } }, { projection: { _id: 1 } }).toArray()).map((instance) => instance._id)
+  return (await runs.deleteMany({ ownerId: userId, instanceId: { $nin: there } })).deletedCount
+}

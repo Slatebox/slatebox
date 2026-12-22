@@ -39,6 +39,16 @@ export function installCommand(origin, code) {
   return `kubectl apply -f '${origin}${MANIFEST_PATH}?code=${code}'`
 }
 
+/** An account is gone: its clusters' connections, install codes and last snapshots go. A reporter still running in a cluster is refused from then on. */
+export async function forgetConnectionsOf({ connections, codes, snapshots }, ownerId) {
+  if (typeof ownerId !== 'string' || !ownerId) return 0
+  const ids = (await connections.find({ ownerId }).toArray()).map((doc) => doc._id)
+  await codes.deleteMany({ ownerId })
+  await snapshots.deleteMany({ _id: { $in: ids } })
+  await connections.deleteMany({ ownerId })
+  return ids.length
+}
+
 /** deps: { store: { connections, codes, snapshots }, clock, origin() } */
 export function createConnections({ store, clock = Date.now, origin = () => '', limits = CONNECTION_LIMITS }) {
   const { connections, codes, snapshots } = store
