@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { deflateRawSync } from 'node:zlib'
 import { applyPlanToJSON } from 'slateboxjs/operations'
-import { PDFDocument } from 'pdf-lib'
+import { PDFDocument, StandardFonts } from 'pdf-lib'
 import { readFileSync } from 'node:fs'
 import { slateLineLayout } from 'slateboxjs/lines'
 import { canonicalJson, canonicalSlate, checkFile, slateFromCanonical } from '../web/app/server/attestations/canonical.mjs'
@@ -19,12 +19,13 @@ import { readZip, writeZip, ZipError } from '../web/app/server/diagram-import/zi
 import { parseXml, XmlError } from '../web/app/server/diagram-import/xml.mjs'
 import { importPlans as graphPlans, readDiagram, formatOf, DiagramImportError } from '../web/app/server/diagram-import/index.mjs'
 import { parseCsv } from '../web/app/server/diagram-import/readers/lucid-csv.mjs'
-import { attestationPdf, PHOTOS_LEFT_OUT, signedOffPicture, slateSvg, pdfSafe } from '../web/app/server/attestations/render.mjs'
+import { attestationPdf, pdfLines, PHOTOS_LEFT_OUT, signedOffPicture, slateSvg, pdfSafe } from '../web/app/server/attestations/render.mjs'
 import { notFoundPage, verifyPage, verifyHeaders } from '../web/app/server/attestations/verify-page.mjs'
 import { renderSvgToPng } from '../web/app/server/common/render-svg.mjs'
 import { buildEntry } from '../web/app/server/audit/events.mjs'
 import { principalFromVisitor } from '../web/app/server/actions/principal.mjs'
 import { evidenceBundleFor } from '../web/app/server/evidence/bundles.mjs'
+import { pdfWords } from './pdf-words.mjs'
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 import { reviewRetention, SETTINGS } from '../self-host/rootfs/opt/slatebox/lib/settings.mjs'
 import { selfReviewWarning, selfReviewTooltip, SELF_REVIEW_FIRST, SELF_REVIEW_SINCE_LAST, SELF_REVIEW_TOOLTIP_FIRST, SELF_REVIEW_TOOLTIP_SINCE_LAST } from '../web/app/imports/api/common/sign-off-words.mjs'
@@ -752,6 +753,57 @@ test('the server draws the version itself: an SVG with no outside address, a rea
   assert.equal(loaded.getPageCount(), 2)
   assert.equal(loaded.getCreationDate().toISOString(), '2026-11-30T10:00:00.000Z')
   assert.equal(pdfSafe('a – “b” ✓'), 'a - "b" ?')
+})
+
+// The lines as they were first made, by measuring one letter less at a time: what they must still be.
+function linesByLetter(text, font, size, most) {
+  const width = (line) => font.widthOfTextAtSize(line, size)
+  return pdfSafe(text).split('\n').flatMap((paragraph) => {
+    const out = []
+    let line = ''
+    for (const word of paragraph.split(/\s+/).filter(Boolean)) {
+      if (width(line ? `${line} ${word}` : word) <= most) line = line ? `${line} ${word}` : word
+      else {
+        if (line) out.push(line)
+        line = word
+        while (width(line) > most && line.length > 1) {
+          let cut = line.length - 1
+          while (cut > 1 && width(line.slice(0, cut)) > most) cut -= 1
+          out.push(line.slice(0, cut))
+          line = line.slice(cut)
+        }
+      }
+    }
+    return [...out, line]
+  })
+}
+
+test('the lines of a PDF are the ones measured letter by letter, empty lines included', async () => {
+  const pdf = await PDFDocument.create()
+  const fonts = await Promise.all([StandardFonts.Helvetica, StandardFonts.HelveticaBold, StandardFonts.Courier].map((name) => pdf.embedFont(name)))
+  let seed = 7
+  const next = (n) => (seed = (seed * 48271) % 2147483647) % n
+  const letters = 'abcdefghijklmnopqrstuvwxyzAVWTiljm.,-/_éÜß日本0123456789'
+  const word = () => Array.from({ length: next(12) ? 1 + next(14) : 60 + next(90) }, () => letters[next(letters.length)]).join('')
+  const texts = ['', '\n', 'one\n\n\ntwo\n', '  a  b  ', 'W', ...Array.from({ length: 30 }, () => Array.from({ length: next(25) }, () => word() + [' ', ' ', '  ', '\n', '\n\n'][next(5)]).join(''))]
+  for (const text of texts) for (const font of fonts) for (const [size, most] of [[11, 504], [8.5, 492], [20, 60], [11, 5]])
+    assert.deepEqual(pdfLines(text, font, size, most), linesByLetter(text, font, size, most))
+})
+
+test('a review note of thousands of letters without a space is measured a few times over, and is all in the PDF', async () => {
+  const font = await (await PDFDocument.create()).embedFont(StandardFonts.Helvetica)
+  const record = { name: 'Flow', reviewer: { name: 'Ana Lima' }, reviewedAt: '2026-11-30T10:00:00.000Z', revision: 3, seq: 1, contentHash: 'f'.repeat(64), verifyUrl: 'https://app.example/verify/x' }
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+  for (const letters of ['abcdefghij', '日本語の記録です。よし']) for (const length of [4000, 100_000]) {
+    const note = letters.repeat(length / 10 + 1).slice(0, length)
+    let measured = 0
+    const lines = pdfLines(note, { widthOfTextAtSize: (line, size) => { measured += line.length; return font.widthOfTextAtSize(line, size) } }, 11, 504)
+    assert.equal(lines.join(''), pdfSafe(note), 'every letter is there')
+    assert.ok(measured < length * 20, `${measured} letters measured for ${length}`)
+    const words = await pdfWords(await attestationPdf({ ...record, note }, { png, width: 1, height: 1 }))
+    assert.ok(words.join('').includes(pdfSafe(note)))
+    assert.ok(words.includes('Slate version'), 'and what comes after it')
+  }
 })
 
 test('the files of a signed-off version are always made: photos too large together are labelled boxes, and it says so', { timeout: 60_000 }, async () => {

@@ -5,6 +5,7 @@
 // Run with --import ./scripts/enterprise-resolve.mjs.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import {
   createTrainingEvidence, suggestTargets, trainingRecord, seal, csv, recordCsvFiles, recordPdf, pdfName, TRAINING_CONTROLS, EXERCISE_CONTROLS, EVIDENCE_NOTE, REPORT_ID, REUSE_MS, libraryOf,
@@ -21,6 +22,8 @@ import { AUDIT_ACTIONS } from '../web/app/server/audit/events.mjs'
 import { DAY, world } from './learn-test-world.mjs'
 import { learnWorld, toolAnswer, OUTLINE } from './learn-build-world.mjs'
 import { readMultipart, reply } from './evidence-rig.mjs'
+import { pdfSafe } from '../web/app/server/attestations/render.mjs'
+import { pdfWords } from './pdf-words.mjs'
 
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex')
 const unzip = (bytes) => new Map([...readZip(Buffer.from(bytes))].map(([name, open]) => [name, Buffer.from(open())]))
@@ -165,6 +168,22 @@ test('the PDF keeps who a name is when its font cannot draw it (the account id b
   assert.deepEqual(actionItem('Add the insurer to the call tree - Ben'), { text: 'Add the insurer to the call tree', owner: 'Ben' })
   assert.deepEqual(actionItem('Write it down'), { text: 'Write it down', owner: '' })
   assert.deepEqual(actionItem('A - B - C - Dee'), { text: 'A - B - C', owner: 'Dee' })
+})
+
+test('an after-action report holds all of its words, thousands of letters without a space among them', async () => {
+  const source = readFileSync(new URL('../enterprise/server/learn/evidence.mjs', import.meta.url), 'utf8')
+  assert.ok(!source.includes('widthOfTextAtSize'), 'its lines are the sign-off PDF\'s (pdfLines)')
+  const report = (text) => ({
+    kind: 'exercise', team: { id: 't1', name: 'Acme' }, exercise: { title: 'Tabletop', scenario: text, mode: 'live' }, startedAt: null, durationMinutes: null, facilitator: { userId: 'u1', name: 'Ana' },
+    participants: [], injects: [{ n: 1, text, decisions: [{ text, dots: 1 }] }], findings: [text], actionItems: [{ text, owner: 'Cy', dueAt: null }], summary: text,
+    suggestedControls: EXERCISE_CONTROLS, signedBy: { userId: 'u1', name: 'Ana' }, madeBy: { kind: 'person' }, signedAt: '2026-12-06T00:00:00.000Z',
+  })
+  for (const letters of ['abcdefghij', '日本語の記録です。よし']) for (const length of [4000, 100_000]) {
+    const text = letters.repeat(length / 10 + 1).slice(0, length)
+    const drawn = (await pdfWords(await recordPdf(report(text), 'a'.repeat(64)))).join('')
+    assert.equal(drawn.split(pdfSafe(text)).length - 1, 6, 'the scenario, the inject, its decision, the finding, the action and the summary')
+    assert.ok(drawn.includes(EVIDENCE_NOTE.slice(0, 40)), 'and what comes after them')
+  }
 })
 
 // ------------------------------------------------------------------ training evidence over the learn world

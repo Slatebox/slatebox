@@ -9,6 +9,7 @@ import getBounds from 'svg-path-bounds'
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
 import { slatePreview } from '../../imports/api/common/slate-preview.mjs'
 import { slateLineLayout } from 'slateboxjs/lines'
+import { wrapWords } from '../common/slate-export-svg.mjs'
 
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 // eslint-disable-next-line no-control-regex -- control characters are what this removes
@@ -239,27 +240,16 @@ export function pdfSafe(value) {
   return clean(String(value ?? '')).replace(/[^\n\x20-\x7e¡-ÿ]/g, (c) => ASCII[c] ?? '?')
 }
 
-function wrapPdf(text, font, size, maxWidth) {
-  const out = []
-  for (const para of pdfSafe(text).split('\n')) {
-    let line = ''
-    for (const word of para.split(/\s+/).filter(Boolean)) {
-      const next = line ? `${line} ${word}` : word
-      if (font.widthOfTextAtSize(next, size) <= maxWidth) line = next
-      else {
-        if (line) out.push(line)
-        line = word
-        while (font.widthOfTextAtSize(line, size) > maxWidth && line.length > 1) {
-          let cut = line.length - 1
-          while (cut > 1 && font.widthOfTextAtSize(line.slice(0, cut), size) > maxWidth) cut -= 1
-          out.push(line.slice(0, cut))
-          line = line.slice(cut)
-        }
-      }
-    }
-    out.push(line)
-  }
-  return out
+/**
+ * A record's words as the lines a PDF page holds (the sign-off's here, the training and exercise reports'): all of them,
+ * however many lines that is, with every empty line kept.
+ */
+export function pdfLines(text, font, size, maxWidth) {
+  const width = (line) => font.widthOfTextAtSize(line, size)
+  return pdfSafe(text).split('\n').flatMap((paragraph) => {
+    const lines = wrapWords(paragraph, maxWidth, Infinity, width)
+    return lines.length ? lines : ['']
+  })
 }
 
 /**
@@ -285,7 +275,7 @@ export async function attestationPdf(record, { png, width, height, photosLeftOut
   const ink = rgb(0.12, 0.16, 0.2)
   const quiet = rgb(0.35, 0.4, 0.45)
   const write = (text, { size = 11, f = font, color = ink, gap = 4 } = {}) => {
-    for (const line of wrapPdf(text, f, size, 612 - margin * 2)) {
+    for (const line of pdfLines(text, f, size, 612 - margin * 2)) {
       if (y < margin + size) {
         page = pdf.addPage([612, 792])
         y = 792 - margin

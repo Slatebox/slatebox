@@ -23,7 +23,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
 import { canonicalJson } from '/server/attestations/canonical.mjs'
-import { pdfSafe } from '/server/attestations/render.mjs'
+import { pdfLines, pdfSafe } from '/server/attestations/render.mjs'
 import { csvCell } from '/imports/api/common/learn/report.mjs'
 
 export const TRAINING_CONTROLS = Object.freeze([
@@ -264,30 +264,8 @@ export async function recordPdf(record, contentHash) {
   let y = 792 - margin
   const ink = rgb(0.12, 0.16, 0.2)
   const quiet = rgb(0.35, 0.4, 0.45)
-  const wrap = (text, f, size, width) => {
-    const out = []
-    for (const para of pdfSafe(text).split('\n')) {
-      let line = ''
-      for (const word of para.split(/\s+/).filter(Boolean)) {
-        const next = line ? `${line} ${word}` : word
-        if (f.widthOfTextAtSize(next, size) <= width) line = next
-        else {
-          if (line) out.push(line)
-          line = word
-          while (f.widthOfTextAtSize(line, size) > width && line.length > 1) {
-            let cut = line.length - 1
-            while (cut > 1 && f.widthOfTextAtSize(line.slice(0, cut), size) > width) cut -= 1
-            out.push(line.slice(0, cut))
-            line = line.slice(cut)
-          }
-        }
-      }
-      out.push(line)
-    }
-    return out
-  }
   const write = (text, { size = 10.5, f = font, color = ink, gap = 3.5, indent = 0 } = {}) => {
-    for (const line of wrap(text, f, size, 612 - margin * 2 - indent)) {
+    for (const line of pdfLines(text, f, size, 612 - margin * 2 - indent)) {
       if (y < margin + size) {
         page = pdf.addPage([612, 792])
         y = 792 - margin
