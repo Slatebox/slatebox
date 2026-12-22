@@ -34,9 +34,9 @@ flowchart LR
   ga_abn4k2e4ful4 -->|"uses"| ga_q7hgdx5jv3lm
   ga_abn4k2e4ful4 -->|"hosts calls [HTTPS]"| ga_qkdv433onqxk
   ga_abn4k2e4ful4 -->|"reads code [HTTPS]"| ga_sdgyot4mqbhf
-  ga_abn4k2e4ful4 -->|"uses"| ga_v5sk65ifohtw
   ga_mns4kf2ec4yc -->|"uses"| ga_45446wo7p36p
   ga_nimkdlxuwktn -->|"calls methods and subscribes [DDP]"| ga_7raef7lcg7iv
+  ga_pm2aeqk72b2q -->|"uses"| ga_45446wo7p36p
   ga_q7hgdx5jv3lm -->|"uses"| ga_45446wo7p36p
   ga_tvurdsofoaw2 -->|"uses"| ga_45446wo7p36p
   ga_v5sk65ifohtw -->|"uses"| ga_45446wo7p36p
