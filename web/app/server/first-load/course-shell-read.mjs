@@ -13,7 +13,9 @@ import { courseSlateBoards } from '../methods/presentationStepSlateRead.mjs'
 import { courseShellStart, courseShellView } from './course-shell.mjs'
 
 /** The item fields read on every page view (an indexed read by slug). */
-export const SHELL_ITEM_FIELDS = Object.freeze({ _id: 1, slug: 1, kind: 1, status: 1, title: 1, publishedVersion: 1, 'course.reports.hiddenAt': 1 })
+export const SHELL_ITEM_FIELDS = Object.freeze({ _id: 1, slug: 1, kind: 1, status: 1, title: 1, publishedVersion: 1, 'course.reports.hiddenAt': 1,
+  // whether search engines may list it, and where (public-catalog.mjs isIndexable)
+  origin: 1, 'course.visibility': 1, 'course.indexable': 1, 'course.reports.open': 1 })
 /** The course slate fields the first stop is drawn from: the notes as the shell draws them, the boards, the ground. */
 export const SHELL_SLATE_FIELDS = Object.freeze(Object.fromEntries([
   'shareId', 'options.containerStyle.backgroundColor', 'options.learn', 'options.workshopOrigin', 'creative.learn', 'creative.model', 'boards',
@@ -60,7 +62,8 @@ function lru(max, ttl, now) {
 
 /**
  * deps: { findItem(slug, fields), findVersion(itemId, n), findDeck(presentationId), findSlate(shareId, fields) }, each a
- * promise of the document or null. → { read(slug, query) → view | null } (courseShellView's view).
+ * promise of the document or null; canonicalOf(item) the course's page when search engines may list it, else null (read
+ * on every view, never kept: a course taken out of the index leaves at once). → { read(slug, query) → view | null } (courseShellView's view).
  */
 export function createCourseShellReader(deps, { now = () => Date.now(), cache = SHELL_CACHE } = {}) {
   const versions = lru(cache.versions, cache.ttl, now)
@@ -95,6 +98,12 @@ export function createCourseShellReader(deps, { now = () => Date.now(), cache = 
 
   async function read(slug, query = '') {
     const item = await deps.findItem(slug, SHELL_ITEM_FIELDS)
+    const view = await viewOf(item, query)
+    const canonical = view && deps.canonicalOf ? deps.canonicalOf(item) : null
+    return canonical ? { ...view, canonical } : view
+  }
+
+  async function viewOf(item, query) {
     if (!item || item.kind !== 'course' || item.status !== 'published' || !item.publishedVersion || item.course?.reports?.hiddenAt) return null
     const search = shellSearch(new URLSearchParams(typeof query === 'string' ? query : ''))
     const key = `${item._id}:${item.publishedVersion}:${search}`

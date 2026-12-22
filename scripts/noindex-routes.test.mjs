@@ -10,13 +10,17 @@ const NOINDEX_META = '<meta name="robots" content="noindex">';
 test("route table: non-content pages say noindex in a header, content pages say nothing, unknown addresses are 404", async () => {
   const publicSlates = new Set(["pub123"]);
   const indexableSlate = async (id) => publicSlates.has(id);
-  const robots = (path) => pageRobots(path, { indexableSlate });
-  for (const path of ["/canvas/abc", "/canvas/abc/n1", "/canvas/new", "/recipes/install/builtin-recipe-slack-concepts", "/profile", "/teach", "/recipes/new", "/courses/new", "/library/mine", "/trash", "/team/settings", "/admin/ai", "/projects/p1", "/oauth/consent", "/device", "/sso/done", "/lti/pick/l1", "/recover", "/team-move/join", "/c/ABC123", "/p/key1", "/classes", "/classes/signed-in", "/education/verify", "/schools/sign-in", "/integrations", "/integrations/slack/installed", "/zoom/panel", "/ai/my%20prompt"]) {
+  const indexableDeck = async (id) => id === "deck123";
+  const robots = (path) => pageRobots(path, { indexableSlate, indexableDeck });
+  for (const path of ["/canvas/abc", "/canvas/abc/n1", "/canvas/new", "/recipes/install/builtin-recipe-slack-concepts", "/profile", "/teach", "/recipes/new", "/courses/new", "/library/mine", "/trash", "/team/settings", "/admin/ai", "/projects/p1", "/oauth/consent", "/device", "/sso/done", "/lti/pick/l1", "/recover", "/team-move/join", "/c/ABC123", "/p/key1", "/classes", "/classes/signed-in", "/education/verify", "/schools/sign-in", "/integrations", "/integrations/slack/installed", "/zoom/panel", "/ai/my%20prompt",
+    // search indexing 2026-12-21: pages with no words of their own (they lead elsewhere, or make a new slate), a deck's results
+    // and a deck nobody published to everyone
+    "/new/presentation", "/new/workshop", "/workshops", "/classroom", "/pro", "/business", "/library/more", "/library/raci-chart/results", "/present/abc", "/present/abc/"]) {
     assert.deepEqual(await robots(path), { status: null, header: "noindex", meta: "" }, path);
   }
   // indexable: the start page, the library and its items, a course run, a public slate, the home page, /courses (its own
   // noindex tag stays: server/library/item-meta.mjs coursesAppHead)
-  for (const path of ["/", "/new", "/new/presentation", "/library", "/library/raci-chart", "/library/raci-chart/", "/library/incident-response/play", "/courses", "/canvas/pub123", "/canvas/pub123?x=1", "/present/abc", "/plans", "/pro", "/schools", "/workshops", "/start", "/infographics"]) {
+  for (const path of ["/", "/new", "/library", "/library/raci-chart", "/library/raci-chart/", "/library/incident-response/play", "/courses", "/canvas/pub123", "/canvas/pub123?x=1", "/present/deck123", "/present/deck123?step=2", "/plans", "/schools", "/start", "/infographics"]) {
     assert.deepEqual(await robots(path), { status: null, header: null, meta: "" }, path);
   }
   // addresses no client route serves: 404, the page's noindex tag and the header
@@ -73,8 +77,10 @@ test("the page is sent with the status, header and tag: onPageLoad on the app's 
   // wiring: apiHooks.js imports the Meteor side, which registers the callback with the slate rule
   assert.match(read("server/apiHooks.js"), /^import '\.\/seo\/noindex-meteor'$/m);
   const meteor = read("server/seo/noindex-meteor.js");
-  assert.match(meteor, /onPageLoad\(robotsOnPageLoad\(\{ indexableSlate \}\)\)/);
-  assert.match(meteor, /isPublic && !isPrivate && !isUnlisted/);
+  assert.match(meteor, /onPageLoad\(robotsOnPageLoad\(\{ indexableSlate, indexableDeck \}\)\)/);
+  // public, never private or unlisted: the share card's own rule (share-image.mjs publicSlate), and named (page-heads.mjs)
+  assert.match(meteor, /if \(listedSlate\(slate\)\) return true/);
+  assert.match(read("server/seo/page-heads.mjs"), /listedSlate = \(slate\) => publicSlate\(slate\) && /);
   assert.match(meteor, /slatePublicView/);
   assert.doesNotMatch(read("server/startup.js"), /noindex-routes/);
 });

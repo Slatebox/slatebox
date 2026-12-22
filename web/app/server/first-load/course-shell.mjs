@@ -285,12 +285,16 @@ function areaHtml(area, cls) {
   return `<div class="sb-cw ${cls}" data-box="${[b.x, b.y, b.width, b.height].join(' ')}" style="width:${area.w}px;height:${area.h}px">${under}${linesHtml(area.lines, area)}${over}</div>`
 }
 
+// A course search engines may list names its own page (one address for the course, 2026-12-21: Google asks for a canonical
+// link, not noindex, on another address of the same thing); any other course's player is noindex.
+const robotsOf = (view) => (view?.canonical ? `<link rel="canonical" href="${esc(view.canonical)}">` : '<meta name="robots" content="noindex">')
+
 /** For the <head>: the face of the stop's largest words, asked for at once (they wait for it: font-display block). */
 export function courseShellHead(view) {
-  if (!view?.wide && !view?.phone) return '<meta name="robots" content="noindex">'
+  if (!view?.wide && !view?.phone) return robotsOf(view)
   const note = largest(view.phone?.notes || []) || largest(view.wide?.notes || [])
   const face = note ? blockFace(note.font, note.bold) : null
-  return '<meta name="robots" content="noindex">' + (face ? `<link rel="preload" href="${esc(face.url)}" as="font" type="font/woff2" crossorigin>` : '')
+  return robotsOf(view) + (face ? `<link rel="preload" href="${esc(face.url)}" as="font" type="font/woff2" crossorigin>` : '')
 }
 
 /**

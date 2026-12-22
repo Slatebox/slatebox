@@ -10,7 +10,7 @@
 //                        scripts off, the splash steps aside and it reads as a page.
 //   /library             the same, listing the items (links), so a crawler finds each one.
 //   /courses             the public courses (links), read while the course catalog loads (not indexed: noindex).
-//   /sitemap.xml         /library and every crawlable item, with its updated date.
+//   /sitemap.xml         /library, this server's other listed pages and every crawlable item, with its updated date.
 //   /robots.txt          lets crawlers in (not /api, /mcp, /oauth) and names the sitemap.
 //   /library/index.json  the crawlable items as JSON, for an agent.
 //   /llms.txt            gains a Library section (mcp/agent-discovery.mjs llmsText's `library`).
@@ -24,7 +24,10 @@ import { LISTED_KINDS, isIndexedItem, plainText, servedVersion } from '../../imp
 import { courseAuthor, isIndexable, isOpenCourse } from '../../imports/api/common/learn/public-catalog.mjs'
 import { PAGE_LINE as COURSES_LINE, PAGE_TITLE as COURSES_TITLE } from '../../imports/ui/components/learn/catalog/catalogCopy.mjs'
 import { QUICK_WORDS, offersQuick, quickRunPath } from '../../imports/api/common/learn/course-quick.mjs'
+import { relatedFor } from '../../imports/api/common/learn/library-courses/related.mjs'
+import { presentationNext } from '../../imports/api/common/library-decks/listing.mjs'
 import { actionLabel, libraryLead, playPath } from '../../imports/ui/components/library/gallery/galleryCopy.mjs'
+import { NEXT_WORDS, moreLikeThis, nextStepsFor } from '../../imports/ui/components/library/nextSteps.mjs'
 
 export const CRAWL_PATHS = Object.freeze({ robots: '/robots.txt', sitemap: '/sitemap.xml', index: '/library/index.json' })
 export const OUTLINE_LIMITS = Object.freeze({ entries: 80, text: 200, groups: 24, llms: 100, page: 300 })
@@ -67,7 +70,7 @@ export function isCrawlable(item) {
 export const crawlCandidates = () => ({ status: 'published', kind: { $in: [...LISTED_KINDS] } })
 /** The fields isCrawlable and the entries read. */
 export const CRAWL_FIELDS = Object.freeze({
-  _id: 1, slug: 1, kind: 1, format: 1, origin: 1, status: 1, title: 1, summary: 1, description: 1, authorName: 1,
+  _id: 1, slug: 1, kind: 1, format: 1, origin: 1, status: 1, title: 1, summary: 1, description: 1, authorName: 1, category: 1,
   publishedAt: 1, updatedAt: 1, publishedVersion: 1, pinnedVersion: 1, listing: 1, course: 1,
 })
 
@@ -122,6 +125,7 @@ export function crawlEntry(item, { appOrigin, siteOrigin = null, siteSlugs = nul
     kind: item.kind,
     ...(isInfographic(item) && { format: 'infographic' }),
     type: kindWords(item),
+    ...(item.category && { category: item.category }),
     title: clip(item.title, 200),
     summary: clip(item.summary || item.description || '', 400),
     author: authorOf(item),
@@ -138,6 +142,25 @@ export function crawlEntry(item, { appOrigin, siteOrigin = null, siteSlugs = nul
 export function crawlEntries(items, { appOrigin, siteOrigin = null, siteSlugs = null }) {
   return (items || []).filter(isCrawlable).map((item) => crawlEntry(item, { appOrigin, siteOrigin, siteSlugs }))
     .sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')) || a.slug.localeCompare(b.slug))
+}
+
+/**
+ * The items an item's page leads to (search indexing 2026-12-21: a page linked to /library and nothing else): the same
+ * ones the app's page offers under "Keep going". A course's and an infographic's own list, a deck's list then other
+ * decks (its category's first), and for a component or a slate others of its kind and category. Only among
+ * `entries` (crawlEntries), so a draft, a team's, an unlisted or a not indexed item is never named. → entries
+ */
+export const RELATED_MAX = 4
+export function relatedEntries(item, entries) {
+  const list = entries || []
+  const named = item.kind === 'course' ? relatedFor(item.slug) : item.kind === 'presentation' ? presentationNext(item.slug) : nextStepsFor(item).map((step) => ({ slug: step.to ? step.key : null }))
+  const out = named.map(({ slug }) => slug && list.find((entry) => entry.slug === slug)).filter(Boolean)
+  if (item.kind === 'presentation') {
+    const decks = list.filter((entry) => entry.kind === 'presentation')
+    out.push(...decks.filter((entry) => item.category && entry.category === item.category), ...decks)
+  }
+  out.push(...moreLikeThis(item, list))
+  return [...new Set(out)].filter((entry) => entry.slug !== item.slug).slice(0, item.kind === 'presentation' ? 3 : RELATED_MAX)
 }
 
 // ---- the outline ---------------------------------------------------------------------------------------------------
@@ -168,6 +191,12 @@ function stepTitle(step, nodesById) {
     if (text) return text
   }
   return ''
+}
+
+/** A deck's step titles, as its outline lists them (never its speaker notes). `nodes`: its slate's notes. */
+export const deckStepTitles = (deck, nodes = []) => {
+  const byId = new Map(nodes.map((node) => [String(node?.options?.id ?? node?.id ?? ''), node]))
+  return deckSteps(deck).map((step) => stepTitle(step, byId))
 }
 
 function limitGroups(groups) {
@@ -211,8 +240,7 @@ export function itemOutline(item, content) {
     }
   } else if (item.kind === 'presentation') {
     const nodes = content.slate?.nodes || content.deck?.slateJSON?.nodes || []
-    const byId = new Map(nodes.map((node) => [String(node?.options?.id ?? node?.id ?? ''), node]))
-    out = { label: 'Steps', groups: [{ title: null, entries: deckSteps(content.deck).map((step) => stepTitle(step, byId)) }] }
+    out = { label: 'Steps', groups: [{ title: null, entries: deckStepTitles(content.deck, nodes) }] }
   } else if (item.kind === 'component') {
     const board = content.workshop || {}
     const cards = Array.isArray(board.cards) ? board.cards : []
@@ -295,9 +323,10 @@ export const SSR_SCRIPT = '<script>(function(){try{var el=document.getElementByI
 /**
  * The <main> of an item's page. → '' for anything not readable. `outline` is itemOutline's answer (or null); its
  * `quick` (a course that offers a quick run) and `quickFirst` (settings.public.learn.quickFirst) choose the course's
- * actions (itemActions).
+ * actions (itemActions). `phrases` is what a component's board takes in chat, as the app's page lists it ([{ text,
+ * words }]); `related` the entries it leads to (relatedEntries).
  */
-export function itemMainHtml(item, { appOrigin, outline = null, quickFirst = false }) {
+export function itemMainHtml(item, { appOrigin, outline = null, quickFirst = false, phrases = [], related = [] }) {
   if (!isReadable(item)) return ''
   const app = clean(appOrigin)
   const summary = clip(item.summary || '', 600)
@@ -319,6 +348,14 @@ export function itemMainHtml(item, { appOrigin, outline = null, quickFirst = fal
       if (group.entries.length) parts.push(`<ol>${group.entries.map((entry) => `<li>${esc(entry)}</li>`).join('')}</ol>`)
     }
     parts.push('</section>')
+  }
+  if (phrases.length) {
+    parts.push('<section><h2>Say it like this</h2><p>Once it is on your slate, ask Slatebox in chat:</p>'
+      + `<ul>${phrases.map(({ text, words }) => `<li>“${esc(text)}”${words ? ` ${esc(words)}` : ''}</li>`).join('')}</ul></section>`)
+  }
+  if (related.length) {
+    parts.push(`<section><h2>${esc(NEXT_WORDS.heading)}</h2><ul>${related.map((entry) =>
+      `<li><a href="${esc(entry.url)}">${esc(entry.title)}</a>${entry.summary ? ` · ${esc(entry.summary)}` : ''}</li>`).join('')}</ul></section>`)
   }
   parts.push(`<p><a href="${esc(app)}/library">More in the Slatebox library</a></p>`)
   return `${SSR_STYLE}<main id="sb-ssr"><div class="sb-ssr-col">${parts.filter(Boolean).join('')}</div></main>`
@@ -397,9 +434,11 @@ export function itemJsonLd(item, { appOrigin, canonical = null, outline = null }
 
 /**
  * /sitemap.xml: /library and each crawlable item's page whose canonical page is here (a sitemap lists canonical pages
- * only; the marketing site's sitemap lists its own copies).
+ * only; the marketing site's sitemap lists its own copies). `pages`: this server's other listed pages (Cloud: /new and
+ * /schools). People's public slates and presentations may be found by a link to them, but are never listed here: their
+ * owners made them open to anyone, not put them in a catalog.
  */
-export function sitemapXml(all, { appOrigin }) {
+export function sitemapXml(all, { appOrigin, pages = [] }) {
   const app = clean(appOrigin)
   const entries = (all || []).filter(canonicalHere)
   const newest = entries.reduce((max, entry) => (entry.updatedAt && entry.updatedAt > max ? entry.updatedAt : max), '')
@@ -409,6 +448,7 @@ export function sitemapXml(all, { appOrigin }) {
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
     ...elsewhereNotes(all),
     url(`${app}/library`, newest || null),
+    ...pages.map((path) => url(app + path)),
     ...entries.map((entry) => url(entry.url, entry.updatedAt)),
     '</urlset>',
     '',
@@ -463,7 +503,7 @@ export function llmsLibrarySection(entries, { appOrigin }) {
  * Mount /robots.txt, /sitemap.xml and /library/index.json. `entries()` answers the crawlable entries (cached by the
  * caller); `origin()` this server's address. A failed read answers 503, never an empty sitemap a crawler would trust.
  */
-export function mountLibraryCrawl(app, { origin, entries }) {
+export function mountLibraryCrawl(app, { origin, entries, pages = [] }) {
   const get = (path, send) => app.get(path, async (_req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff')
     let list = null
@@ -477,7 +517,7 @@ export function mountLibraryCrawl(app, { origin, entries }) {
     return send(res, clean(origin()), list)
   })
   get(CRAWL_PATHS.robots, (res, at) => res.status(200).type('text/plain; charset=utf-8').send(robotsText({ appOrigin: at })))
-  get(CRAWL_PATHS.sitemap, (res, at, list) => res.status(200).type('application/xml; charset=utf-8').send(sitemapXml(list, { appOrigin: at })))
+  get(CRAWL_PATHS.sitemap, (res, at, list) => res.status(200).type('application/xml; charset=utf-8').send(sitemapXml(list, { appOrigin: at, pages })))
   get(CRAWL_PATHS.index, (res, at, list) => {
     res.setHeader('Access-Control-Allow-Origin', '*')
     return res.status(200).json(libraryIndexJson(list, { appOrigin: at }))

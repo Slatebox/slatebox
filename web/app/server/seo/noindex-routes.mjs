@@ -11,6 +11,11 @@
 //   - /new, /library and its items, a course's /library/<slug>/play and /courses keep what they had (/courses keeps
 //     its own noindex: slatebox.com/courses/ is the page search engines list, server/library/item-meta.mjs).
 //
+// Search indexing 2026-12-21: /present/<id> answered every address, a private slate's and an unlisted one's included, with
+// nothing that kept it out of search. It is listed now only when its deck was published as public on a public slate
+// (page-heads.mjs listedDeck). And the addresses that only send a visitor on (/pro, /business, /workshops), that make a
+// slate when opened (/new/<kind>) or that show nothing without an account (/classroom, a course's results) are noindex.
+//
 // KNOWN_ROUTES is the client router's paths (web/app/client/main.jsx and web/app/imports/ui/SBRoutes.jsx), in its
 // own pattern syntax; scripts/noindex-routes.test.mjs reads both files and fails when a route is missing here, so a
 // new page can never answer 404.
@@ -83,7 +88,11 @@ export const NOINDEX_PREFIXES = Object.freeze([
   // install callbacks, and /ai/<prompt> (a person's prompt in the address)
   '/oauth', '/device', '/sso', '/lti', '/recover', '/team-move', '/c', '/p', '/classes', '/education/verify',
   '/schools/sign-in', '/integrations', '/zoom', '/ai',
+  // nothing to read: a payment or a sign-in, a new slate, a page that is empty without an account
+  '/pro', '/business', '/workshops', '/classroom', '/library/more',
 ])
+// under a page that is listed: /new/<kind> makes a slate, /library/<slug>/results is one course's own learners
+const NOINDEX_PATHS = Object.freeze([/^\/new\/./, /^\/library\/[^/]+\/results$/])
 
 const underPrefix = (path, prefix) => path === prefix || path.startsWith(prefix + '/')
 
@@ -94,20 +103,32 @@ export function canvasSlateId(path) {
   return /^[A-Za-z0-9_-]{1,80}$/.test(parts[2]) ? parts[2] : null
 }
 
+/** The slate id of a /present/<id> page, or null. */
+export function presentSlateId(path) {
+  const parts = normalPath(path).split('/')
+  return parts[1] === 'present' && parts.length === 3 && /^[A-Za-z0-9_-]{1,80}$/.test(parts[2]) ? parts[2] : null
+}
+
 /**
  * What the app's page at this path tells search engines: { status, header, meta }. status is 404 for an address
  * no route serves (else null: the page's own); header is the X-Robots-Tag value or null; meta is a tag for the head
  * or ''. indexableSlate(id) answers whether a slate's page may be listed (a public slate, or a Living architecture
- * slate its owner let search engines list); it is asked only for a /canvas/<id> page.
+ * slate its owner let search engines list); it is asked only for a /canvas/<id> page. indexableDeck(id) answers the same
+ * for /present/<id>. Either one failing, or not saying, keeps the page out.
  */
-export async function pageRobots(path, { indexableSlate = async () => false } = {}) {
+export async function pageRobots(path, { indexableSlate = async () => false, indexableDeck = async () => false } = {}) {
   const bare = normalPath(path)
   if (!isKnownAppPath(bare)) return { status: 404, header: 'noindex', meta: '<meta name="robots" content="noindex">' }
-  if (NOINDEX_PREFIXES.some((prefix) => underPrefix(bare, prefix))) return { status: null, header: 'noindex', meta: '' }
+  if (NOINDEX_PREFIXES.some((prefix) => underPrefix(bare, prefix)) || NOINDEX_PATHS.some((pattern) => pattern.test(bare))) return { status: null, header: 'noindex', meta: '' }
   const slateId = canvasSlateId(bare)
   if (slateId) {
     const listed = await Promise.resolve(indexableSlate(slateId)).catch(() => false)
     return { status: null, header: listed ? null : 'noindex', meta: '' }
+  }
+  if (underPrefix(bare, '/present')) {
+    const deckId = presentSlateId(bare)
+    const listed = deckId ? await Promise.resolve().then(() => indexableDeck(deckId)).catch(() => false) : false
+    return { status: null, header: listed === true ? null : 'noindex', meta: '' }
   }
   if (underPrefix(bare, '/canvas')) return { status: null, header: 'noindex', meta: '' }
   return { status: null, header: null, meta: '' }
@@ -120,9 +141,9 @@ const sinkPath = (sink) => {
 }
 
 /** server-render's onPageLoad callback: the page's status, X-Robots-Tag and head tag from pageRobots. */
-export const robotsOnPageLoad = ({ indexableSlate, log = console.error } = {}) => async (sink) => {
+export const robotsOnPageLoad = ({ indexableSlate, indexableDeck, log = console.error } = {}) => async (sink) => {
   try {
-    const robots = await pageRobots(sinkPath(sink), { indexableSlate })
+    const robots = await pageRobots(sinkPath(sink), { indexableSlate, indexableDeck })
     if (robots.status) sink.setStatusCode(robots.status)
     if (robots.header) sink.setHeader('X-Robots-Tag', robots.header)
     if (robots.meta) sink.appendToHead(robots.meta)

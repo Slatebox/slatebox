@@ -14,9 +14,11 @@ import { coursesAppHead, infographicsIndexHead, libraryItemHead, libraryItemTitl
 import { publicSources } from '../imports/api/common/infographics/public-sources.mjs'
 import { libraryInfographicsHere } from '../imports/api/common/infographics/flag.mjs'
 import { publicCatalog } from './learn/public-catalog-meteor'
+import { courseCanonical, isIndexable } from '../imports/api/common/learn/public-catalog.mjs'
 import { libraryRecipes } from './library/recipe-hooks.mjs'
 import { marketingCanonicalHead } from './seo/marketing-redirects.mjs'
-import { SSR_SCRIPT, coursesMainHtml, itemMainHtml, libraryIndexMainHtml, ssrHead } from './seo/library-crawl.mjs'
+import { SSR_SCRIPT, coursesMainHtml, deckStepTitles, itemMainHtml, libraryIndexMainHtml, ssrHead } from './seo/library-crawl.mjs'
+import { deckPageHead, deckPageTitle, deckWordsHtml, namedSlateHead, namedSlateTitle, publicPageHead, publicPageOf, publicPageTitle, schoolsWordsHtml, slatePageHead, slatePageTitle, withOneDescription } from './seo/page-heads.mjs'
 import { bareCanvasRedirectHandler, homeRedirectHandler, newShellHead, newShellHtml, servesHomeShell, servesNewShell } from './first-load/new-shell.mjs'
 import { DRAW_TITLE, drawShellHead, drawShellHtml, servesDrawShell } from './first-load/draw-shell.mjs'
 import { signInHead, signInWays } from './first-load/sign-in-head.mjs'
@@ -32,7 +34,7 @@ import { createLinkOnlySlate } from './first-load/link-only-slate.mjs'
 import { courseShellHead, courseShellHtml, courseShellSlug } from './first-load/course-shell.mjs'
 import { withPageLead } from './first-load/page-lead.mjs'
 import { createCourseShellReader } from './first-load/course-shell-read.mjs'
-import { libraryCrawlEntries, libraryItemOutline, siteGallery } from './seo/meteor'
+import { libraryCrawlEntries, libraryItemOutline, libraryItemPhrases, libraryRelated, siteGallery } from './seo/meteor'
 import { quickFirst } from '../imports/api/common/learn/course-quick.mjs'
 import { deckSlateFields, oembed } from './oembed/meteor'
 import { slateOpenStores } from './methods/slates'
@@ -258,6 +260,15 @@ WebAppInternals.registerBoilerplateDataCallback('slatebox/page-title', (request,
   return true
 })
 
+// A page with a description of its own (what the callbacks below appended, in data.dynamicHead by now) goes without the
+// static head's generic one: a search engine read both (seo/page-heads.mjs withOneDescription).
+WebAppInternals.registerBoilerplateDataCallback('slatebox/page-description', (_request, data) => {
+  const head = withOneDescription(data.head, data.dynamicHead)
+  if (head === data.head) return false
+  data.head = head
+  return true
+})
+
 // The server's own page (#sb-ssr: the library's pages, /courses) at the start of the body, before the boot splash, so the
 // first frame painted is its words (first-load/page-lead.mjs says why). server-render only appends to the body.
 const pageLeads = new WeakMap()
@@ -282,6 +293,12 @@ const waysToSignIn = {
 
 // The unlisted slate an address opens for anyone who holds it (first-load/link-only-slate.mjs), by the canvas's own rule.
 const linkOnlyShellSlate = createLinkOnlySlate({ ...slateOpenStores, findSlate: (query, fields) => Slates.findOneAsync(query, { fields }) })
+
+// This server's address, and the marketing site whose copies are some items' canonical pages (none on a self-hosted one).
+const pageOrigins = () => ({
+  appOrigin: Meteor.settings.public.baseUrl || Meteor.absoluteUrl().replace(/\/$/, ''),
+  siteOrigin: Meteor.settings.public.env === 'selfhost' ? null : (Meteor.settings.public.marketingOrigin || 'https://slatebox.com'),
+})
 
 onPageLoad(async (sink) => {
   const { url } = sink.request
@@ -330,6 +347,8 @@ onPageLoad(async (sink) => {
   if (pathname === '/library') {
     appendDefaults(sink)
     const entries = await libraryCrawlEntries().catch(() => null)
+    sink.appendToHead(publicPageHead(pathname, { appOrigin: pageOrigins().appOrigin, items: entries?.length }))
+    if (sink.request) pageTitles.set(sink.request, publicPageTitle(pathname))
     if (entries) leadBody(sink, libraryIndexMainHtml(entries, { appOrigin: Meteor.settings.public.baseUrl || Meteor.absoluteUrl().replace(/\/$/, ''), recipes: Boolean(libraryRecipes()) }) + SSR_SCRIPT)
     return
   }
@@ -372,9 +391,32 @@ onPageLoad(async (sink) => {
         sink.appendToHead(libraryPlayHead(item, { appOrigin, siteOrigin, siteSlugs }))
         const title = libraryItemTitle(item)
         if (title && sink.request) pageTitles.set(sink.request, title)
+      } else {
+        // nothing published here, or a course hidden while reports are checked: never a page to list
+        sink.appendToHead('<meta name="robots" content="noindex">')
       }
     } catch {
-      // the player still plays; its head stays the app's own
+      // the player still plays
+      sink.appendToHead('<meta name="robots" content="noindex">')
+    }
+    return
+  }
+
+  // An item's slate over the whole window (/library/<slug>/slate): another view of the item, so its page's head as the
+  // player has it (item-meta.mjs libraryPlayHead: the item's page is the one address to index).
+  const [, viewSlug] = /^\/library\/([a-z0-9-]{1,120})\/slate$/.exec(pathname) || []
+  if (viewSlug) {
+    appendDefaults(sink)
+    try {
+      const item = await LibraryItems.findOneAsync({ slug: viewSlug, status: 'published' },
+        { fields: { slug: 1, status: 1, kind: 1, format: 1, origin: 1, title: 1, summary: 1, authorName: 1, publishedAt: 1, publishedVersion: 1, listing: 1 } })
+      const origins = pageOrigins()
+      const siteSlugs = item && origins.siteOrigin ? await siteGallery.slugs().catch(() => null) : null
+      sink.appendToHead(libraryPlayHead(item, { ...origins, siteSlugs }))
+      const title = libraryItemTitle(item)
+      if (title && sink.request) pageTitles.set(sink.request, title)
+    } catch {
+      sink.appendToHead('<meta name="robots" content="noindex">')
     }
     return
   }
@@ -386,7 +428,7 @@ onPageLoad(async (sink) => {
     appendDefaults(sink)
     try {
       const item = await LibraryItems.findOneAsync({ slug: librarySlug, status: 'published' },
-        { fields: { slug: 1, status: 1, kind: 1, format: 1, origin: 1, title: 1, summary: 1, description: 1, authorName: 1, publishedAt: 1, updatedAt: 1, publishedVersion: 1, pinnedVersion: 1, course: 1, listing: 1, license: 1 } })
+        { fields: { slug: 1, status: 1, kind: 1, format: 1, origin: 1, title: 1, summary: 1, description: 1, authorName: 1, publishedAt: 1, updatedAt: 1, publishedVersion: 1, pinnedVersion: 1, course: 1, listing: 1, license: 1, category: 1 } })
       const appOrigin = Meteor.settings.public.baseUrl || Meteor.absoluteUrl().replace(/\/$/, '')
       const siteOrigin = Meteor.settings.public.env === 'selfhost' ? null : (Meteor.settings.public.marketingOrigin || 'https://slatebox.com')
       // a course's page also carries its Course JSON-LD when indexable (courses.page, the same answer the site renders)
@@ -405,7 +447,9 @@ onPageLoad(async (sink) => {
       const siteSlugs = item && siteOrigin ? await siteGallery.slugs().catch(() => null) : null
       sink.appendToHead(libraryItemHead(item, { appOrigin, siteOrigin, siteSlugs, infographicsOn: libraryInfographicsHere(), coursePage, sources, outline }))
       // the same first action the app draws (a deck's Play, a course's quick run when quickFirst is on)
-      const main = item ? itemMainHtml(item, { appOrigin, outline, quickFirst: quickFirst(Meteor.settings) }) : ''
+      // and what the app's page ends with: a component's phrases, and the items it leads to
+      const [phrases, related] = item ? await Promise.all([libraryItemPhrases(item).catch(() => []), libraryRelated(item).catch(() => [])]) : [[], []]
+      const main = item ? itemMainHtml(item, { appOrigin, outline, quickFirst: quickFirst(Meteor.settings), phrases, related }) : ''
       if (main) leadBody(sink, main + SSR_SCRIPT)
       // the document's <title> names the item too (search results, an agent's citation), the same words as its og:title
       const title = libraryItemTitle(item)
@@ -473,6 +517,17 @@ onPageLoad(async (sink) => {
     sink.appendToHead(presentationMeta({ author: presentation?.author || 'Slatebox', ...(boardImage && !presentation?.imageUrl && { 'twitter:card': 'summary_large_image' }) }, 'name'))
     // oEmbed discovery (server/oembed): Notion, Confluence and other readers find the live embed of a slate or
     // presentation anyone with this link opens. Nothing on a private slate's page.
+    // A page search engines may list (seo/noindex-meteor.js asks the same two rules) names itself: its title, its words
+    // and its one address. Nothing here for a private, unlisted or unnamed slate, or a deck published to its link only.
+    if (pathType === 'present' && presentation) {
+      const slate = await Slates.findOneAsync({ shareId: slateId }, deckSlateFields).catch(() => null)
+      const title = deckPageTitle(slate, presentation)
+      if (title) {
+        sink.appendToHead(deckPageHead(slate, presentation, { appOrigin, shareId: slateId }))
+        sink.appendToBody(deckWordsHtml(slate, presentation, deckStepTitles(presentation)))
+        if (sink.request) pageTitles.set(sink.request, title)
+      }
+    }
     const discovery = await oembed.discoveryHead(urlPath, pathType === 'present' ? { deck: presentation } : {}).catch(() => '')
     if (discovery) sink.appendToHead(discovery)
     // A Living architecture slate anyone with its link opens (a public repository's): search engines are
@@ -487,6 +542,15 @@ onPageLoad(async (sink) => {
     }
     if (!presentation) {
       appendDefaults(sink)
+    }
+    // The slate's own title and head for search engines: a public slate somebody named, or a Living architecture slate its
+    // owner let them list, whatever the slate's own sharing (page-heads.mjs). Its notes' words are added with the shell.
+    if (pathType === 'canvas') {
+      const title = slatePageTitle(shared) || (archView?.indexable && namedSlateTitle(archView.name))
+      if (title && sink.request) pageTitles.set(sink.request, title)
+      if (!slatePageTitle(shared) && title) sink.appendToHead(namedSlateHead({ title: plainShellTitle(archView.name) }, { appOrigin, shareId: slateId }))
+      // (an embed, /canvas/<id>/<note>/<embed>, has no shell: it names the slate's own address all the same)
+      if (canvasShellId(pathname) !== slateId) sink.appendToHead(slatePageHead(shared, { appOrigin, shareId: slateId }))
     }
     // A public slate's name over a quiet board, painted from the HTML while the app and the canvas download (hidden once
     // the app has drawn the slate): server/first-load/canvas-shell.mjs. Never a private slate's name.
@@ -512,6 +576,7 @@ onPageLoad(async (sink) => {
         { fields: { 'options.name': 1, 'options.isPublic': 1, 'options.isPrivate': 1, 'options.isUnlisted': 1 } }).catch(() => null)
       const header = headerSlate ? { share: slateId, ...shellHeaderOf(headerSlate) } : null
       sink.appendToBody(canvasShellHtml(shellTitle, { board, settings: Meteor.settings, header }) + (archView ? archBarShellHtml({ shareId: slateId, repo: archView.repo }) : ''))
+      sink.appendToHead(slatePageHead(shared, { appOrigin, shareId: slateId, words: (board?.notes || []).map((note) => note.text) }))
     } else if (onCanvas) {
       // Nothing may be named here, whatever the reason: the same words for every such address. The browser of the person
       // a private slate belongs to finds its name on its own device (first-load/own-name-shell.mjs).
@@ -519,6 +584,10 @@ onPageLoad(async (sink) => {
     }
   } else {
     appendDefaults(sink)
+    // the start page, its other addresses and views of the library: one title, one description, one canonical address
+    if (publicPageOf(pathname)) sink.appendToHead(publicPageHead(pathname, pageOrigins()))
+    if (publicPageTitle(pathname) && sink.request) pageTitles.set(sink.request, publicPageTitle(pathname))
+    if (pathname === '/schools') sink.appendToBody(schoolsWordsHtml({ origin: pageOrigins().appOrigin, wsUrl: Meteor.settings.public?.wsUrl, videoUrl: Meteor.settings.public?.dailyBaseUrl }))
     // /new: the start page's question in the HTML itself, for a first-time visitor (shown before any script runs;
     // hidden the moment the app draws), and its face asked for from the head: server/first-load/new-shell.mjs
     if (servesNewShell(pathname)) {
@@ -554,6 +623,7 @@ const courseShells = createCourseShellReader({
   findVersion: (itemId, n) => LibraryVersions.findOneAsync({ itemId, n }, { fields: { 'content.kind': 1, 'content.script': 1, 'content.course': 1, 'content.steps': 1, 'content.eras': 1, compiled: 1 } }),
   findDeck: (id) => SlatePresentations.findOneAsync({ _id: id }, { fields: { deck: 1 } }),
   findSlate: (shareId, fields) => Slates.findOneAsync({ shareId }, { fields }),
+  canonicalOf: (item) => (isIndexable(item) ? courseCanonical(item.slug, { ...pageOrigins(), ...(item.origin === 'user' && { siteOrigin: null }) }) : null),
 })
 
 // The request's query as a search string ('?run=quick&step=…'): server-render 0.4.4 gives it as sink.request.url.query.

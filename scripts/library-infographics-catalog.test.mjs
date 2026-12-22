@@ -108,10 +108,10 @@ test('/infographics is the library filtered to infographic slates, keeping a sea
   const res = { headers: {}, setHeader(k, v) { this.headers[k] = v }, redirect(code, to) { this.out = [code, to]; return this } }
   handlers.get('/i/:slug')({ params: { slug: 'how-mcp-works' }, originalUrl: '/i/how-mcp-works?ref=x' }, res)
   assert.deepEqual(res.out, [301, '/library/how-mcp-works?ref=x'])
-  // the head of /infographics: words for a share preview and its own canonical address
+  // the head of /infographics: words for a share preview, and the library as its canonical address: the app sends it there (search indexing 2026-12-21)
   const head = infographicsIndexHead({ appOrigin: 'https://app.slatebox.com/' })
   assert.match(head, /<meta property="og:title" content="Infographics · Slatebox library">/)
-  assert.match(head, /<link rel="canonical" href="https:\/\/app\.slatebox\.com\/infographics">/)
+  assert.match(head, /<link rel="canonical" href="https:\/\/app\.slatebox\.com\/library">/)
   assert.match(app('server/startup.js'), /pathname === '\/infographics' && libraryInfographicsHere\(\)/)
 })
 

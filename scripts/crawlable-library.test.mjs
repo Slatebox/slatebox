@@ -552,7 +552,7 @@ test("the page's actions match the app: a deck's Play, a course's quick run firs
   assert.equal(OUTLINE_FIELDS['content.script.steps.quick'], 1)
   assert.equal(OUTLINE_FIELDS['content.script.steps.kind'], 1)
   const startup = read('web/app/server/startup.js')
-  assert.match(startup, /itemMainHtml\(item, \{ appOrigin, outline, quickFirst: quickFirst\(Meteor\.settings\) \}\)/)
+  assert.match(startup, /itemMainHtml\(item, \{ appOrigin, outline, quickFirst: quickFirst\(Meteor\.settings\), phrases, related \}\)/)
   assert.match(startup, /const siteSlugs = item && siteOrigin \? await siteGallery\.slugs\(\)\.catch\(\(\) => null\) : null/)
   assert.match(startup, /libraryItemHead\(item, \{ appOrigin, siteOrigin, siteSlugs,/)
   assert.match(read('web/app/server/seo/meteor.js'), /crawlEntries\(items, \{ appOrigin: appOrigin\(\), siteOrigin: siteOrigin\(\), siteSlugs \}\)/)

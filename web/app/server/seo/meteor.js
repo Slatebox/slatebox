@@ -7,7 +7,8 @@ import { randomBytes } from 'crypto'
 import { hostname } from 'os'
 import { LibraryItems, LibraryVersions, SystemSettings } from '../../imports/api/common/models'
 import { servedVersion } from '../../imports/api/common/library-model.mjs'
-import { CRAWL_FIELDS, OUTLINE_FIELDS, crawlCandidates, crawlEntries, itemOutline, llmsLibrarySection, mountLibraryCrawl } from './library-crawl.mjs'
+import { boardMoves } from '../../imports/api/common/library.mjs'
+import { CRAWL_FIELDS, OUTLINE_FIELDS, crawlCandidates, crawlEntries, itemOutline, llmsLibrarySection, mountLibraryCrawl, relatedEntries } from './library-crawl.mjs'
 import { createIndexNow, ensureIndexNowKey, indexNowOn, mountIndexNowKey } from './indexnow.mjs'
 import { createSiteGallery } from './site-gallery.mjs'
 
@@ -53,6 +54,24 @@ export async function libraryItemOutline(item) {
   return outline
 }
 
+// What a component's board takes in chat, as its page lists it ("Say it like this", LibraryItem.jsx sayItLikeThis), per
+// version: each phrase is checked on the board by the chat's own parser (5 to 100 ms once per version and server).
+const phrases = new Map()
+export async function libraryItemPhrases(item) {
+  const n = servedVersion(item)
+  if (item?.kind !== 'component' || !item._id || !n) return []
+  const key = `${item._id}:${n}`
+  if (phrases.has(key)) return phrases.get(key)
+  const row = await LibraryVersions.rawCollection().findOne({ itemId: item._id, n }, { projection: { 'content.workshop': 1 } })
+  const said = row?.content?.workshop ? boardMoves(row.content.workshop).slice(0, 6) : []
+  phrases.set(key, said)
+  if (phrases.size > 300) phrases.delete(phrases.keys().next().value)
+  return said
+}
+
+/** The items an item's page leads to, among the crawlable ones only. */
+export const libraryRelated = async (item) => relatedEntries(item, await libraryCrawlEntries())
+
 /** /llms.txt's Library section (agent-discovery.mjs). */
 export const llmsLibrary = async (at) => llmsLibrarySection(await libraryCrawlEntries(), { appOrigin: at })
 
@@ -97,7 +116,8 @@ export function nudgingEvents(events) {
 
 /** /robots.txt, /sitemap.xml, /library/index.json and, with IndexNow on, its key file. */
 export function mountSeo(app) {
-  mountLibraryCrawl(app, { origin: appOrigin, entries: () => libraryCrawlEntries() })
+  // (a self-hosted server's start page may ask for an account, and its /schools is its own network's list: not listed)
+  mountLibraryCrawl(app, { origin: appOrigin, entries: () => libraryCrawlEntries(), pages: siteOrigin() ? ['/new', '/schools'] : [] })
   // read the site's manifest once at startup, so the first item page does not wait on it (null on a self-hosted server)
   Meteor.startup(() => { siteGallery.slugs().catch(() => null) })
   if (!indexNow) return

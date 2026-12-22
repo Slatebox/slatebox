@@ -64,6 +64,7 @@ export const MAKE_YOUR_OWN = Object.freeze({ to: '/new', label: 'Make your own p
 export const NEXT_WORDS = Object.freeze({
   heading: 'Keep going',
   lead: 'Go deeper on the same topic, or make one of your own.',
+  more: 'Others like this one, each free to open and change.',
   makeInfographic: 'Make your own infographic',
   makeInfographicNote: 'Name a topic and the agent drafts one with sources you can check, on a slate of your own.',
   end: 'That was the last step.',
@@ -104,4 +105,18 @@ export function resolveNext(item, lists = {}, { count = NEXT_COUNT } = {}) {
   for (const deck of decks.filter((listed) => item?.category && listed.category === item.category)) add('presentation', deck)
   for (const deck of decks) add('presentation', deck)
   return out
+}
+
+// A smart component or a slate has no list of its own, and its page linked to no other item (search indexing 2026-12-21):
+// it offers others of its kind in its category. An infographic, a deck and a course have theirs.
+
+/** Whether an item's page ends with others of its kind (no list of its own). */
+export const offersMore = (item) => ['component', 'slate'].includes(item?.kind) && !isInfographicSlate(item) && !(INFOGRAPHIC_RELATED[item.slug] || []).length
+/** The library.list read for them: a few of the same kind and category. */
+export const moreQueryFor = (item) => ({ kind: item.kind, ...(item.category && { category: item.category }), origin: 'builtin', limit: item.kind === 'slate' ? 12 : NEXT_COUNT + 1 })
+/** Others of the item's kind and category among `listed`, never itself or an infographic. → listed items */
+export function moreLikeThis(item, listed, { count = NEXT_COUNT } = {}) {
+  if (!offersMore(item)) return []
+  return (listed || []).filter((entry) => entry?.slug && entry.slug !== item.slug && entry.kind === item.kind && entry.format !== 'infographic'
+    && (!item.category || entry.category === item.category)).slice(0, count)
 }

@@ -46,10 +46,10 @@ import { automatedBrowser } from '../../api/common/growth.mjs'
 import { readTeamRequest, teamCanvasPath } from '../../api/common/team-start.mjs'
 import { recipeInstallPath } from '../../api/common/login-return.mjs'
 import { RecipeFace } from '../components/library/gallery/LibraryCard'
-import { hasServerPage, markPageDrawn, pageDrawn, serverItemTitle } from '../../api/client/page-drawn.mjs'
+import { APP_TITLE, hasServerPage, markPageDrawn, pageDrawn, serverItemTitle } from '../../api/client/page-drawn.mjs'
 import { warmCanvas, warmCanvasProps } from '../../api/client/canvas-warm'
 import {
-  authorLine, forkErrorText, KIND_NAMES, licenseLine, playPath, presentationBadge, previewLabel, provenanceLine, readCopyRequest, actionLabel, usesLine, versionLine,
+  authorLine, forkErrorText, KIND_NAMES, licenseLine, playPath, presentationBadge, previewLabel, provenanceLine, readCopyRequest, actionLabel, itemDocTitle, usesLine, versionLine,
 } from '../components/library/gallery/galleryCopy.mjs'
 
 /** How long a component's page waits for its "Say it like this" phrases before it shows without them. */
@@ -99,10 +99,9 @@ export default function LibraryItem() {
   const phoneView = usePhoneView()
   const [linkCopied, setLinkCopied] = useState(false)
 
-  // The item's title is the tab's while the page is open; leaving (to a copy, say) gives the tab its title back.
+  // The item's title is the tab's while the page is open; leaving (to a copy, say) gives the tab the app's title.
   useEffect(() => {
-    const before = document.title
-    return () => { document.title = before }
+    return () => { document.title = APP_TITLE }
   }, [])
 
   useEffect(() => {
@@ -116,7 +115,7 @@ export default function LibraryItem() {
       rememberContent(body.item.id, body.version.content)
       reportLibraryStep('open', body.item, { phone: phoneView })
       reportLibraryDemand('view', body.item)
-      document.title = `${body.item.title} · Library · Slatebox`
+      document.title = itemDocTitle(body.item)
     }, (err) => {
       if (!gone && err?.error === 'course_checking') setChecking(true)
       if (!gone) setError(err?.error === 'not_found' ? 'This item isn’t in the library. It may have been taken down.' : (err?.reason || 'This item could not be loaded.'))

@@ -16,7 +16,7 @@ import LibraryLiveSlate from '../components/library/LibraryLiveSlate'
 import { PlayLoading } from '../components/SlateLoading'
 import { loadingLabel } from '../components/library/playLoading.mjs'
 import { LIVE_SLATE_WORDS, copyDestination, formatChip, itemPagePath, showsLiveSlate } from '../components/library/librarySlateModel.mjs'
-import { forkErrorText } from '../components/library/gallery/galleryCopy.mjs'
+import { forkErrorText, itemDocTitle } from '../components/library/gallery/galleryCopy.mjs'
 import { openMadeSlateEditing } from '../common/phoneView.mjs'
 import reportLibraryStep from '../components/library/libraryGrowth'
 import MadeWithSlatebox from '../components/MadeWithSlatebox'
@@ -36,7 +36,7 @@ export default function LibrarySlateView() {
     library.get({ itemId: slug }).then((body) => {
       if (gone) return
       setAnswer(body)
-      document.title = `${body.item.title} · Slate · Library · Slatebox`
+      document.title = itemDocTitle(body.item)
     }, (err) => {
       if (!gone) setError(err?.error === 'not_found' ? 'This item isn’t in the library. It may have been taken down.' : (err?.reason || 'This item could not be loaded.'))
     })

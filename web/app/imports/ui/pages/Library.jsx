@@ -26,10 +26,10 @@ import ForYou from '../components/personal/ForYou'
 import usePhoneView from '../common/usePhoneView'
 import EnterpriseSlot from '../common/EnterpriseSlot'
 import { INFOGRAPHICS_HIDDEN, infographicsHere, infographicsHiddenHere } from '../../api/common/infographics/flag.mjs'
-import { FORMAT_CHIP, categoryChipsFor, chipAriaLabel, countLine, emptyCategory, emptyTabText, facetScope, galleryQuery, kindTabsFor, libraryLead, listInput, readGalleryQuery, SORTS, tabsShown } from '../components/library/gallery/galleryCopy.mjs'
+import { FORMAT_CHIP, categoryChipsFor, chipAriaLabel, countLine, emptyCategory, emptyTabText, facetScope, galleryQuery, kindTabsFor, libraryLead, listInput, readGalleryQuery, LIBRARY_DOC_TITLE, SORTS, tabsShown } from '../components/library/gallery/galleryCopy.mjs'
 import ContinueCourses from '../components/learn/ContinueCourses'
 import { QuickRunCards, useFeaturedQuickRuns } from '../components/learn/QuickRuns'
-import { markPageDrawn } from '../../api/client/page-drawn.mjs'
+import { APP_TITLE, markPageDrawn } from '../../api/client/page-drawn.mjs'
 import useInTurns from '../common/useInTurns'
 
 /**
@@ -74,11 +74,10 @@ export default function Library() {
   const [added, setAdded] = useState(null)
   const addToProject = !phoneView && drives?.length ? (item) => setAdding(item) : null
 
-  // The tab says Library while it is open, and gets its title back when the person leaves (a slate sets none of its own).
+  // The tab says Library while it is open, and the app's title when the person leaves (a slate sets none of its own).
   useEffect(() => {
-    const before = document.title
-    document.title = 'Library · Slatebox'
-    return () => { document.title = before }
+    document.title = LIBRARY_DOC_TITLE
+    return () => { document.title = APP_TITLE }
   }, [])
   useEffect(() => { libraryApi.stats().then(setStats, () => setStats(null)).finally(() => setStatsSettled(true)) }, [])
 

@@ -58,6 +58,17 @@ export function presentationBadge(item) {
     playLabel: `Play the presentation of ${item.title || `this ${what}`}`,
   }
 }
+// The tab's title, the same on the server's page and once the app has drawn it (search indexing 2026-12-21: the app put
+// "<title> · Library · Slatebox" over the server's own, so a crawler that ran the page read a second, vaguer title).
+const TITLE_KINDS = Object.freeze({ component: 'Smart component', slate: 'Slate', presentation: 'Presentation', recipe: 'Recipe' })
+/** An item page's document title: "<title> · <Kind> · Slatebox library", a course's and an infographic's their own. */
+export function itemDocTitle(item) {
+  if (item?.kind === 'course') return `${item.title} · Free course · Slatebox`
+  if (item?.format === 'infographic' || item?.kind === 'infographic') return `${item.title} · Infographic · Slatebox`
+  return `${item?.title} · ${TITLE_KINDS[item?.kind] ?? 'Library'} · Slatebox library`
+}
+/** The library page's own. */
+export const LIBRARY_DOC_TITLE = 'Library: free slates, presentations and courses · Slatebox'
 /** Where Play opens a library item's presentation: full screen, no copy made. */
 export const playPath = (item) => `/library/${encodeURIComponent(item?.slug ?? '')}/play`
 

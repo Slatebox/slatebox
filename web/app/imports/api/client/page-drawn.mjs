@@ -12,6 +12,15 @@
 // MIT, no Meteor, no React (scripts/first-load.test.mjs).
 
 export const DRAWN_CLASS = 'sb-drawn'
+/** The app's own document title, as client/main.html has it (scripts/public-page-heads.test.mjs keeps them equal). */
+export const APP_TITLE = 'Slatebox | The free, open-source team canvas with agents'
+/**
+ * The person went elsewhere in the app from a page the server titled (/new, /schools, a public slate): the tab gets
+ * the app's title, unless the page they went to has named itself.
+ */
+export function leaveServerTitle(arrival, doc = globalThis.document) {
+  if (doc && arrival && doc.title === arrival) doc.title = APP_TITLE
+}
 /** The course shell's id (server/first-load/course-shell.mjs: a course's first stop in the HTML of /library/<slug>/play). */
 export const COURSE_SHELL_ID = 'sb-course'
 /** Whether this page arrived with a course's first stop in it (the course player marks it drawn once its own stop is). */

@@ -12,8 +12,8 @@
 // noindex and says nothing about itself.
 import { presentationMeta } from '../common/presentationMeta.mjs'
 import { courseAuthor, courseCanonical, isIndexable, isOpenCourse, jsonLdText } from '../../imports/api/common/learn/public-catalog.mjs'
-import { isIndexedItem } from '../../imports/api/common/library-model.mjs'
-import { canonicalUrl, itemJsonLd } from '../seo/library-crawl.mjs'
+import { canonicalUrl, isCrawlable, itemJsonLd } from '../seo/library-crawl.mjs'
+import { itemDocTitle } from '../../imports/ui/components/library/gallery/galleryCopy.mjs'
 
 // A person's item (origin user) has no page on the marketing site (the site keeps pages for Slatebox's own items only),
 // so its canonical is the app's own /library/<slug>; Slatebox's own items keep the site's page (owner 2026-12-06).
@@ -34,8 +34,6 @@ export function librarySlugOf(pathname) {
   return slug === 'mine' || !/^[a-z0-9-]{1,120}$/.test(slug) ? null : slug
 }
 
-const KIND_NAME = { component: 'Smart component', slate: 'Slate', presentation: 'Presentation', infographic: 'Infographic' }
-
 /**
  * An item page's title, the one its document <title> and its og:title both carry (search results and an agent's citation
  * name the item, never the app's generic title): "<title> · <Kind> · Slatebox library" for a slate, component or
@@ -47,12 +45,8 @@ export function libraryItemTitle(item) {
   if (item.kind === 'course' && !isOpenCourse(item)) return null
   return headTitle(item)
 }
-// the title each head below names in og:title (the published check is libraryItemTitle's)
-function headTitle(item) {
-  if (item.kind === 'course') return `${item.title} · Free course · Slatebox`
-  if (item.format === 'infographic' || item.kind === 'infographic') return `${item.title} · Infographic · Slatebox`
-  return `${item.title} · ${KIND_NAME[item.kind] ?? 'Library'} · Slatebox library`
-}
+// the title each head below names in og:title (the published check is libraryItemTitle's), and the app's page keeps
+const headTitle = itemDocTitle
 
 const TITLE_TAG = /<title\b[^>]*>[\s\S]*?<\/title>/i
 const titleText = (value) => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
@@ -77,7 +71,9 @@ export function libraryItemHead(item, { appOrigin, siteOrigin, siteSlugs = null,
   // generation switch says (it never hides a slate). infographicsOn is no longer read.
   void infographicsOn
   if (item.format === 'infographic' || item.kind === 'infographic') return infographicHead(item, { appOrigin, siteOrigin, siteSlugs, sources })
-  const held = isIndexedItem(item) ? [] : [NOT_INDEXED]
+  // one rule with the sitemap (isCrawlable): a link-only item, and a recipe or an integration (no page of words here;
+  // the site has the recipes' pages), stay out of search too
+  const held = isCrawlable(item) ? [] : [NOT_INDEXED]
   const app = String(appOrigin || '').replace(/\/$/, '')
   const author = item.origin === 'builtin' ? 'Slatebox' : item.authorName || 'A Slatebox user'
   const title = headTitle(item)
@@ -138,7 +134,7 @@ export function infographicHead(item, { appOrigin, siteOrigin, siteSlugs = null,
   const image = `${app}/library/${slug}/og.png${item.publishedVersion ? `?v=${item.publishedVersion}` : ''}`
   // its own page here until the site has built a gallery page for it (seo/library-crawl.mjs canonicalUrl)
   const canonical = canonicalUrl(item, { appOrigin: app, siteOrigin: sitePageFor(item, siteOrigin), siteSlugs })
-  const indexed = isIndexedItem(item)
+  const indexed = isCrawlable(item)
   const license = LICENSE_URLS[item.license?.id || item.license] || LICENSE_URLS['CC-BY-4.0']
   const cited = (Array.isArray(sources) ? sources : []).slice(0, 20)
   const jsonLd = {
@@ -148,7 +144,8 @@ export function infographicHead(item, { appOrigin, siteOrigin, siteSlugs = null,
     genre: 'Infographic',
     name: item.title,
     ...(description && { description }),
-    url: page,
+    url: canonical,
+    mainEntityOfPage: page,
     image,
     license,
     isAccessibleForFree: true,
@@ -172,13 +169,14 @@ export function infographicHead(item, { appOrigin, siteOrigin, siteSlugs = null,
 }
 
 /**
- * /infographics (the library's Infographics tab): a title and words for a share preview. Its own address is canonical
- * (Cloud and self-host alike) until the site's /infographics/ page is live.
+ * /infographics (the library's Infographics tab): a title and words for a share preview. The app sends the address on to
+ * /library?format=infographic, one view of the library, so the library is the page to index (search indexing 2026-12-21:
+ * it named itself, while the page a crawler ended on named nothing).
  */
 export function infographicsIndexHead({ appOrigin }) {
   const app = String(appOrigin || '').replace(/\/$/, '')
   const description = 'Free infographics you can copy and edit: every number with its source, on a real Slatebox slate. Search by topic, open one, make it yours.'
-  const canonical = `${app}/infographics`
+  const canonical = `${app}/library`
   return [
     presentationMeta({ description }, 'name'),
     presentationMeta({ 'og:title': 'Infographics · Slatebox library', 'og:description': description, 'og:type': 'website', 'og:url': `${app}/infographics`, 'og:site_name': 'Slatebox' }),

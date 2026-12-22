@@ -304,7 +304,7 @@ test('/courses is titled "Courses · Slatebox" on the server and in the page', (
   assert.equal(DOC_TITLE, `${PAGE_TITLE} · Slatebox`)
   assert.equal(DOC_TITLE, 'Courses · Slatebox')
   // as Library and My courses name theirs
-  assert.match(app('imports/ui/pages/Library.jsx'), /document\.title = 'Library · Slatebox'/)
+  assert.match(app('imports/ui/pages/Library.jsx'), /document\.title = LIBRARY_DOC_TITLE\n/)
   assert.match(app('imports/ui/pages/Courses.jsx'), /useEffect\(\(\) => \{ document\.title = DOC_TITLE \}, \[\]\)/)
   // the server's page (what a crawler, a share preview and the browser tab read before the app runs)
   const startup = app('server/startup.js')
