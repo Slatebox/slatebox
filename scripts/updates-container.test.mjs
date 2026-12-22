@@ -2,19 +2,19 @@
 // in-memory database: the host updater's view of the same record the app writes.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { fileURLToPath } from 'node:url'
 import { fakeDb } from './updates-test-store.mjs'
 import { FakeGitHub, testKey } from '../packages/slatebox/test/updater-kit.mjs'
+import { tempDir } from '../packages/slatebox/test/temp-dir.mjs'
 
 process.env.SLATEBOX_INSTALLER_DIR = fileURLToPath(new URL('../packages/slatebox/', import.meta.url))
 const { run, updateSettings, currentVersion } = await import('../self-host/rootfs/opt/slatebox/lib/updates.mjs')
 
 const key = testKey()
-const home = mkdtempSync(join(tmpdir(), 'sbx-home-'))
+const home = tempDir('sbx-home-')
 writeFileSync(join(home, 'identity.json'), JSON.stringify({ version: '2.0.0', app: 'abc' }))
 
 async function cmd(db, args, { now = Date.parse('2026-11-25T04:30:00Z'), gh, env = {}, stdin } = {}) {

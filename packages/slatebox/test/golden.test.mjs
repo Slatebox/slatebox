@@ -6,8 +6,7 @@
 // SLATEBOX_UPDATE_GOLDEN=1 rewrites the golden files.
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -18,6 +17,7 @@ import { renderHelmChart } from '../src/render/helm.mjs'
 import { renderK8s, renderSecret } from '../src/render/k8s.mjs'
 import { settingsFor } from '../src/render/settings.mjs'
 import { parse, stringify, stringifyAll } from '../src/yaml.mjs'
+import { tempDir } from './temp-dir.mjs'
 
 const GOLDEN = fileURLToPath(new URL('./golden/', import.meta.url))
 const IMAGE = 'ghcr.io/slatebox/slatebox@sha256:' + '0123456789abcdef'.repeat(4)
@@ -98,7 +98,7 @@ for (const [name, flags] of Object.entries(COMPOSE_PRESETS)) {
     const settings = settingsFor(a, caps)
     const path = golden(`${name}.yaml`, renderCompose(a, { image: IMAGE, hostGateway: settings.hostGateway }))
     if (!DOCKER) return t.skip('docker compose is not installed')
-    const dir = mkdtempSync(join(tmpdir(), 'sbx-compose-'))
+    const dir = tempDir('sbx-compose-')
     writeFileSync(join(dir, 'compose.yaml'), readFileSync(path))
     writeFileSync(join(dir, 'slatebox.env'), '')
     writeFileSync(join(dir, 'secrets.env'), '')
@@ -125,7 +125,7 @@ test('helm chart: lints, and renders exactly the objects install k8s applies', a
   if (!HELM) return t.skip('helm is not installed')
   const flags = K8S_PRESETS['k8s-ingress-tls']
   const { a, settings, objects } = k8sDocs(flags)
-  const dir = mkdtempSync(join(tmpdir(), 'sbx-chart-'))
+  const dir = tempDir('sbx-chart-')
   for (const [path, text] of Object.entries(renderHelmChart(a, { image: IMAGE, env: settings.env, version: '0.1.0', appVersion: '0123456789abcdef' }))) {
     mkdirSync(dirname(join(dir, 'slatebox', path)), { recursive: true })
     writeFileSync(join(dir, 'slatebox', path), text)

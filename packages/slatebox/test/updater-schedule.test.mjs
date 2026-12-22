@@ -3,7 +3,7 @@
 // own cron line is ever touched.
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -11,6 +11,7 @@ import { test } from 'node:test'
 import { HOST_SCRIPT_OPTIONS, updaterScript } from '../src/updater/host-script.mjs'
 import { writeHostScript } from '../src/updater/run.mjs'
 import { CRON_MARK, cronFile, cronLine, nextCrontab, systemdService, systemdTimer, updaterAgentText } from '../src/updater/schedule.mjs'
+import { tempDir } from './temp-dir.mjs'
 
 const golden = fileURLToPath(new URL('./golden/updater/', import.meta.url))
 function matches(name, text) {
@@ -97,7 +98,7 @@ esac
 `
 
 function hostWorld() {
-  const root = mkdtempSync(join(tmpdir(), 'sbx-updater-sh-'))
+  const root = tempDir('sbx-updater-sh-')
   const dir = join(root, 'install')
   const state = join(root, 'state')
   mkdirSync(join(dir, 'updates'), { recursive: true })
@@ -179,7 +180,7 @@ esac
 `
 
 function answeringWorld({ socket } = {}) {
-  const root = mkdtempSync(join(tmpdir(), 'sbx-updater-ask-'))
+  const root = tempDir('sbx-updater-ask-')
   const dir = join(root, 'install')
   const state = join(root, 'state')
   mkdirSync(join(dir, 'updates'), { recursive: true })

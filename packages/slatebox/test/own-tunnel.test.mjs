@@ -2,8 +2,7 @@
 // nothing here reaches Cloudflare). Host names, connector tokens, the answers and what they render,
 // the wizard, moving an existing install, and slatebox tunnel.
 import assert from 'node:assert/strict'
-import { mkdtempSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { LEGACY_SETTINGS } from '../src/ai/settings-adapter.mjs'
@@ -14,6 +13,7 @@ import { secretValues } from '../src/secret-values.mjs'
 import { Redactor } from '../src/secrets.mjs'
 import { CLOUDFLARE_API, ensureTunnel, pasteSteps, tunnelHostProblem, tunnelName, tunnelTokenInfo, zoneCandidates } from '../src/targets/cloudflare.mjs'
 import { addressChange, tunnelCommand } from '../src/tunnel.mjs'
+import { tempDir } from './temp-dir.mjs'
 
 const CAPS = { settings: [...LEGACY_SETTINGS, 'SLATEBOX_TUNNEL_TOKEN', 'SLATEBOX_MOBILE', 'SLATEBOX_SIGNUP', 'SLATEBOX_SSO_ADMIN_PUBLIC'], commands: [] }
 const token = (t = '6ff42ae2-765d-4adf-8112-31c55c1551ef') => Buffer.from(JSON.stringify({ a: 'f0e1d2c3b4a5968778695a4b3c2d1e0f', t, s: 'c2VjcmV0LXRoYXQtaXMtbG9uZy1lbm91Z2gtdG8tbG9vay1yZWFs' })).toString('base64')
@@ -86,7 +86,7 @@ test('own tunnel answers that are refused', () => {
 })
 
 test('a pasted connector token is checked before anything is written, and only its tunnel id is shown', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'sbx-tunnel-'))
+  const dir = tempDir('sbx-tunnel-')
   const good = join(dir, 'good'), bad = join(dir, 'bad')
   writeFileSync(good, `${token()}\n`)
   writeFileSync(bad, 'eyJ-not-really-a-token-0123456789\n')
@@ -233,7 +233,7 @@ test('slatebox tunnel: status from inside and outside, a new token checked and s
   assert.equal(code, 0)
   assert.deepEqual(status.said, ['Tunnel      connected (4 connections)', 'Address     https://boards.example.com: answers as this Slatebox from outside'])
 
-  const dir = mkdtempSync(join(tmpdir(), 'sbx-rotate-'))
+  const dir = tempDir('sbx-rotate-')
   const fresh = token('11111111-2222-3333-4444-555555555555')
   writeFileSync(join(dir, 'new'), fresh)
   const applied = []

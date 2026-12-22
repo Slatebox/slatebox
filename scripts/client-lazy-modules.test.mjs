@@ -8,6 +8,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { tempDir } from "../packages/slatebox/test/temp-dir.mjs";
 
 const app = resolve(dirname(fileURLToPath(import.meta.url)), "../web/app");
 const extensions = ["", ".js", ".jsx", ".mjs", ".ts", ".tsx", "/index.js", "/index.jsx"];
@@ -304,7 +305,7 @@ test("check-client-bundle finds the packed engine's .mjs boards and rules among 
   const { mkdtempSync, mkdirSync, writeFileSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const { execFileSync } = await import("node:child_process");
-  const out = mkdtempSync(join(tmpdir(), "client-bundle-shape-"));
+  const out = tempDir("client-bundle-shape-");
   const browser = join(out, "bundle/programs/web.browser");
   const put = (path, body) => { mkdirSync(dirname(join(browser, path)), { recursive: true }); writeFileSync(join(browser, path), body); };
   put("app.js", "console.log('shell')\n");

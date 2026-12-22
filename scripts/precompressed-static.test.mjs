@@ -4,14 +4,14 @@
 // The course and learn code leaves the first load: the course bar, a check's strip, courses left part way and a
 // followed deck (with the course player behind it) load when first shown.
 import assert from 'node:assert/strict'
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { PassThrough, Readable } from 'node:stream'
 import { test } from 'node:test'
 import { brotliDecompressSync } from 'node:zlib'
 import { acceptsBrotli, precompressedHandler } from '../web/app/imports/api/common/precompressed-static.mjs'
 import { filesToCompress, precompressPrograms } from '../web/app/scripts/precompress-static.mjs'
+import { tempDir } from '../packages/slatebox/test/temp-dir.mjs'
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
 const HASH = 'a'.repeat(40)
@@ -26,7 +26,7 @@ test('brotli is taken when the browser says br, never with q=0', () => {
 })
 
 test('the build compresses only the hashed JS and CSS of each browser build, and the copy is the same bytes', async () => {
-  const programs = mkdtempSync(join(tmpdir(), 'precompress-'))
+  const programs = tempDir('precompress-')
   const big = 'function f(){return "slatebox"}\n'.repeat(4000)
   for (const arch of ['web.browser', 'web.browser.legacy']) {
     mkdirSync(join(programs, arch, 'dynamic'), { recursive: true })

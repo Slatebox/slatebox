@@ -4,11 +4,11 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import module from 'node:module'
-import { mkdtempSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { tempDir } from './temp-dir.mjs'
 
 const SRC = fileURLToPath(new URL('../src/', import.meta.url))
 const BIN = fileURLToPath(new URL('../bin/slatebox.mjs', import.meta.url))
@@ -30,7 +30,7 @@ test('no module in src/ statically imports @clack/core or the wizard (only the w
 })
 
 test('--version, --help, --json and a pipe never resolve @clack/core or the wizard', { skip: typeof module.registerHooks !== 'function' && 'this Node.js has no module.registerHooks' }, () => {
-  const home = mkdtempSync(join(tmpdir(), 'sbx-lazy-'))
+  const home = tempDir('sbx-lazy-')
   const env = { PATH: process.env.PATH, HOME: home, SLATEBOX_INSTALL_HOME: home }
   for (const args of [['--version'], ['--help'], ['plan', '--target', 'export', '--ai', 'none', '--json'], ['install', '--target', 'export', '--ai', 'none', '--yes', '--out', join(home, 'out')]]) {
     const result = spawnSync(process.execPath, ['--import', HOOK, BIN, ...args], { env, cwd: home, encoding: 'utf8' })

@@ -6,11 +6,11 @@
 // SLATEBOX_UPDATE_GOLDEN=1 rewrites the plain transcript.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { tempDir } from './temp-dir.mjs'
 
 // drive.py needs python3 with the pty, termios and fcntl modules: not on Windows.
 const PYTHON = spawnSync('python3', ['-c', 'import pty, termios, fcntl'], { stdio: 'ignore' }).status === 0 ? 'python3' : null
@@ -24,7 +24,7 @@ const DOWN = '\x1b[B'
 const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g
 
 function drive(cmd, steps, { cols = 100, rows = 40, env = {} } = {}) {
-  const home = mkdtempSync(join(tmpdir(), 'sbx-pty-'))
+  const home = tempDir('sbx-pty-')
   const spec = {
     cmd, cols, rows, cwd: home, timeout: 30, steps,
     // A desktop session whatever runs the tests (an SSH session on a build box included): the

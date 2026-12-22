@@ -1,13 +1,13 @@
 // Release signatures and the signed feed: canonical JSON, good / tampered / unknown-key signatures,
 // keys added (never swapped), replayed and expired feeds, withdrawn versions, digests, chains.
 import assert from 'node:assert/strict'
-import { mkdtempSync, writeFileSync, mkdirSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { writeFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { canonicalJson, RELEASE_KEYS, signDocument, trustedKeys, verifyDocument } from '../src/updater/verify.mjs'
 import { checkManifest, imageRefFor, manifestUrl, readFeed, resolveTarget, upgradeChain } from '../src/updater/feed.mjs'
 import { FakeGitHub, FEED_URL, manifest, testKey } from './updater-kit.mjs'
+import { tempDir } from './temp-dir.mjs'
 
 const key = testKey('test-key-1')
 const sign = doc => signDocument(doc, { keyId: key.id, privateKeyPem: key.privateKeyPem })
@@ -41,7 +41,7 @@ test('keys are added, never swapped: a document signed with the old key still ve
 
 test('the production key list is public halves only, and test keys come only from a test build\'s folder', () => {
   for (const spki of Object.values(RELEASE_KEYS)) assert.match(spki, /^[A-Za-z0-9+/=]+$/)
-  const dir = mkdtempSync(join(tmpdir(), 'sbx-keys-'))
+  const dir = tempDir('sbx-keys-')
   assert.deepEqual(trustedKeys({ keys: {}, dir: join(dir, 'missing') }), {})
   mkdirSync(join(dir, 'd'))
   writeFileSync(join(dir, 'd', 'test.json'), JSON.stringify(key.keys))

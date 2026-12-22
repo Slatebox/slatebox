@@ -1,8 +1,7 @@
 // Registration: opt-in only, consent from the command line only, the exact fields sent, the local
 // file and the server's record, removal, and the update an upgrade sends.
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync, statSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { test } from 'node:test'
@@ -14,6 +13,7 @@ import {
 import { AGENT_PROMPT } from '../src/agent-prompt.mjs'
 import { LEGACY_SETTINGS } from '../src/ai/settings-adapter.mjs'
 import { FakeDocker, cli, sandbox } from './fakes.mjs'
+import { tempDir } from './temp-dir.mjs'
 
 const TOKEN = 'R'.repeat(43)
 
@@ -45,7 +45,7 @@ function server() {
 }
 
 function setup({ target = 'local', size = { memory: '2Gi', cpu: '2', storage: '20Gi' } } = {}) {
-  const home = mkdtempSync(join(tmpdir(), 'sbx-register-'))
+  const home = tempDir('sbx-register-')
   const record = { name: 'slatebox', target, size, address: { url: 'http://localhost:7070' }, state: 'installed' }
   writeRecord(home, record)
   return { home, record }

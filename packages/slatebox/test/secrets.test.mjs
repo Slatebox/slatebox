@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
-import { mkdtempSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { envFileText, generateKek, parseEnvFile, Redactor, resolveRef } from '../src/secrets.mjs'
+import { tempDir } from './temp-dir.mjs'
 
 test('the key encryption key is 32 random bytes in standard base64', () => {
   const a = generateKek(), b = generateKek()
@@ -14,7 +14,7 @@ test('the key encryption key is 32 random bytes in standard base64', () => {
 })
 
 test('references resolve from the environment, a file or a prompt, never from a literal', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'sbx-ref-'))
+  const dir = tempDir('sbx-ref-')
   writeFileSync(join(dir, 'key'), 'from-file\n')
   assert.equal(await resolveRef('env:K', { env: { K: 'from-env' } }), 'from-env')
   assert.equal(await resolveRef(`file:${join(dir, 'key')}`, { env: {} }), 'from-file')

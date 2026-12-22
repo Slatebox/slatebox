@@ -2,14 +2,14 @@
 // the feed's sequence only goes up, its expiry moves, withdrawals stay; keys are generated once.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { buildFeed, buildManifest, main, sha256 } from './release-manifest.mjs'
 import { canonicalJson, verifyDocument } from '../packages/slatebox/src/updater/verify.mjs'
 import { readFeed } from '../packages/slatebox/src/updater/feed.mjs'
 import { testKey } from '../packages/slatebox/test/updater-kit.mjs'
+import { tempDir } from '../packages/slatebox/test/temp-dir.mjs'
 
 const d = tag => `sha256:${tag.repeat(64).slice(0, 64)}`
 const platforms = { 'linux/arm64': d('b'), 'linux/amd64': d('a') }
@@ -54,7 +54,7 @@ test('the feed: sequence + 1 each time, a new expiry, channels kept, withdrawals
 })
 
 test('keygen, build, sign, verify, feed: end to end with a test key; the updater reads what it wrote', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'sbx-rel-'))
+  const dir = tempDir('sbx-rel-')
   const gen = await run(['keygen', '--id', 'test-rel-1', '--out', dir])
   assert.equal(gen.code, 0)
   assert.equal(statSync(join(dir, 'test-rel-1.pem')).mode & 0o777, 0o600)
@@ -84,7 +84,7 @@ test('keygen, build, sign, verify, feed: end to end with a test key; the updater
 })
 
 test('sign refuses a file that is not canonical JSON', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'sbx-rel-'))
+  const dir = tempDir('sbx-rel-')
   const key = testKey('test-rel-2')
   writeFileSync(join(dir, 'x.json'), JSON.stringify({ b: 1, a: 2 }, null, 2))
   await assert.rejects(run(['sign', join(dir, 'x.json')], { SLATEBOX_RELEASE_KEY: key.privateKeyPem, SLATEBOX_RELEASE_KEY_ID: key.id }), /not canonical/)

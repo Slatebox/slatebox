@@ -1,13 +1,13 @@
 // `npx slatebox` with no command: the guided install, and its failure paths
 // with stand-ins for Docker (missing, port taken, never healthy) and --dry-run.
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { HELP } from '../src/cli.mjs'
 import { cli, FakeDocker, sandbox } from './fakes.mjs'
+import { tempDir } from './temp-dir.mjs'
 
 const IMAGE = 'slatebox-test:guided'
 const BASE = ['--image', IMAGE, '--ai', 'none', '--backups', 'off']
@@ -29,7 +29,7 @@ async function heldPort() {
 const noDocker = (cmd) => (cmd === 'docker' ? { code: 127, stdout: '', stderr: 'docker is not installed' } : { code: 1, stdout: '', stderr: `${cmd} is not installed` })
 
 function pathWith(...programs) {
-  const dir = mkdtempSync(join(tmpdir(), 'sbx-path-'))
+  const dir = tempDir('sbx-path-')
   for (const name of programs) {
     writeFileSync(join(dir, name), '#!/bin/sh\nexit 0\n')
     chmodSync(join(dir, name), 0o755)

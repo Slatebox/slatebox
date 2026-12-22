@@ -1,12 +1,12 @@
 // Stand-ins for docker, kubectl, ssh and crontab, so the CLI's orchestration
 // can be tested in process. They record every call (arguments and standard
 // input) so tests can check what was run and that no secret was in arguments.
-import { mkdtempSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { LEGACY_SETTINGS } from '../src/ai/settings-adapter.mjs'
 import { main } from '../src/cli.mjs'
+import { tempDir } from './temp-dir.mjs'
 
 // A setup link token has the real shape: 43 base64url characters.
 export const SETUP_TOKEN_PREFIX = 'SetupToken0123456789abcdefghijklmnopqrst'
@@ -205,7 +205,7 @@ export class FakeDocker {
 }
 
 export function sandbox() {
-  return mkdtempSync(join(tmpdir(), 'sbx-cli-'))
+  return tempDir('sbx-cli-')
 }
 
 /** Run the CLI in process. Returns { code, stdout, stderr, events }. */
