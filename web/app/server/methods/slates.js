@@ -8,7 +8,6 @@ import { Random } from 'meteor/random'
 import { Meteor } from 'meteor/meteor'
 import { check, Match } from 'meteor/check'
 import { SVGPathData } from 'svg-pathdata'
-import stringSimilarity from 'string-similarity'
 
 import slateFilter from '../../imports/api/common/slateFilter'
 import rawMongoSearch from '../common/rawMongoSearch'
@@ -29,6 +28,7 @@ import { saveNativeSlate } from './native-slate-save.mjs'
 import { slateSaveCore } from '../slate-save'
 import CONSTANTS from '../../imports/api/common/constants'
 import { boardEmbed } from '../../imports/api/common/slate-embed.mjs'
+import { keepVersion } from '../slate-versions/keep.mjs'
 import { audit, withAuditContext } from '../audit/recorder.mjs'
 import { principalFromUser } from '../actions/principal.mjs'
 import { API_TOKEN_SCOPES } from '../api-token-core.mjs'
@@ -324,26 +324,15 @@ method[CONSTANTS.methods.slates.createSnapshot] = async (opts) => {
     const slate = await Slates.findOneAsync(opts.slateId)
     // a slate not saved yet (undefined) keeps none
     if (!await keepsVersions(slate, await Meteor.userAsync())) return false
-    const last = await SlateSnapshots.findOneAsync(
-      { slateId: opts.slateId },
-      { sort: { created: -1 } }
-    )
-    const ps = stringSimilarity.compareTwoStrings(
-      opts.snapshot,
-      last ? last.snapshot : ''
-    )
-    // console.log('percentSimilar', ps)
-    // 0.9985405384644929
-    const threshold = 0.998 // isFree ? 0.95 : 0.998
-    if (ps < threshold) {
-      // snapshot every 5% change if paid or 20% change if free
-      await SlateSnapshots.insertAsync({
+    await keepVersion(opts.slateId, opts.snapshot, {
+      last: async () => (await SlateSnapshots.findOneAsync({ slateId: opts.slateId }, { sort: { created: -1 } }))?.snapshot,
+      insert: () => SlateSnapshots.insertAsync({
         slateId: opts.slateId,
         userId: Meteor.userId(),
         snapshot: opts.snapshot,
         created: new Date(),
-      })
-    }
+      }),
+    })
     return true
   }
 
