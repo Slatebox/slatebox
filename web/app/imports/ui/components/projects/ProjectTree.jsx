@@ -8,6 +8,8 @@
 // reachable from any slate. While a drag is on, every row that takes it shows a dashed outline and the
 // rest dim (dropSx). New folder is in its header: the tree is the one way to see and open folders
 // (no second row of folder tiles beside it). Which folders are open is kept per project in this browser.
+// panel: the same tree over a narrow page (ProjectFolderPanel.jsx): as wide as the panel, rows a finger's height, long
+// names on as many lines as they need, and a cross that closes it.
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
@@ -18,6 +20,7 @@ import FolderSpecialOutlinedIcon from '@mui/icons-material/FolderSpecialOutlined
 import ChevronRightIcon from '@mui/icons-material/ChevronRight'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import DashboardOutlinedIcon from '@mui/icons-material/DashboardOutlined'
+import CloseIcon from '@mui/icons-material/Close'
 import KeyboardDoubleArrowLeftIcon from '@mui/icons-material/KeyboardDoubleArrowLeft'
 import CreateNewFolderOutlinedIcon from '@mui/icons-material/CreateNewFolderOutlined'
 import { ancestorsOf, folderTreeRows, treeRowFolder } from './projectsModel.mjs'
@@ -35,7 +38,7 @@ function saveOpen(driveId, open) {
   try { window.localStorage.setItem(STORE(driveId), JSON.stringify([...open].slice(0, 500))) } catch { /* private mode */ }
 }
 
-function TreeRow({ row, selected, focused, onOpen, onToggle, onFocusRow, judge, onDropItem, draggableFolder, onDragFolder, rowRef }) {
+function TreeRow({ row, selected, focused, onOpen, onToggle, onFocusRow, judge, onDropItem, draggableFolder, onDragFolder, rowRef, panel }) {
   const [dropProps, drop] = useDropTarget({ judge: (what) => judge(row.id, what), onDrop: (what) => onDropItem(row.id, what), onHold: row.hasChildren && !row.expanded ? () => onToggle(row, true) : null, holdMs: TREE_HOLD_MS })
   return (
     <Box
@@ -58,7 +61,7 @@ function TreeRow({ row, selected, focused, onOpen, onToggle, onFocusRow, judge, 
       // eslint-disable-next-line react/jsx-props-no-spreading
       {...dropProps}
       sx={dropSx(drop, {
-        display: 'flex', alignItems: 'center', gap: 0.5, pl: row.level * 1.5, pr: 1, py: 0.25, borderRadius: 1,
+        display: 'flex', alignItems: 'center', gap: 0.5, pl: row.level * (panel ? 1 : 1.5), pr: 1, py: 0.25, borderRadius: 1, ...(panel && { minHeight: 44 }),
         bgcolor: selected && !drop.over ? 'action.selected' : 'transparent',
         cursor: 'pointer',
         '&:hover': { bgcolor: drop.over ? undefined : 'action.hover' },
@@ -66,18 +69,18 @@ function TreeRow({ row, selected, focused, onOpen, onToggle, onFocusRow, judge, 
       })}
     >
       {row.hasChildren ? (
-        <IconButton size="small" tabIndex={-1} aria-hidden="true" onClick={(e) => { e.stopPropagation(); onToggle(row, !row.expanded) }} sx={{ p: 0.25 }}>
+        <IconButton size="small" tabIndex={-1} aria-hidden="true" onClick={(e) => { e.stopPropagation(); onToggle(row, !row.expanded) }} sx={{ p: panel ? 1 : 0.25 }}>
           {row.expanded ? <ExpandMoreIcon fontSize="small" /> : <ChevronRightIcon fontSize="small" />}
         </IconButton>
-      ) : <Box sx={{ width: 24, flex: 'none' }} />}
+      ) : <Box sx={{ width: panel ? 36 : 24, flex: 'none' }} />}
       {row.managed ? <FolderSpecialOutlinedIcon fontSize="small" color="action" /> : <FolderOutlinedIcon fontSize="small" color="action" />}
-      <Typography variant="body2" noWrap sx={{ flex: 1, minWidth: 0, fontWeight: selected ? 650 : 400 }} title={row.name}>{row.name}</Typography>
+      <Typography variant="body2" noWrap={!panel} sx={{ flex: 1, minWidth: 0, fontWeight: selected ? 650 : 400, ...(panel && { overflowWrap: 'anywhere' }) }} title={row.name}>{row.name}</Typography>
       {drop.over && drop.ok ? <DropHere drop={drop} /> : <Typography variant="caption" color="text.secondary" aria-hidden="true">{row.total}</Typography>}
     </Box>
   )
 }
 
-export default function ProjectTree({ drive, folders, folderId, onOpen, judge, onDropItem, canMoveFolders, onHide, onNewFolder = null }) {
+export default function ProjectTree({ drive, folders, folderId, onOpen, judge, onDropItem, canMoveFolders, onHide, onNewFolder = null, panel = false }) {
   const [adding, setAdding] = useState(false)
   const [open, setOpen] = useState(() => loadOpen(drive._id))
   const [focus, setFocus] = useState(folderId || drive._id)
@@ -131,9 +134,15 @@ export default function ProjectTree({ drive, folders, folderId, onOpen, judge, o
   }
   const [rootDrop, rootState] = useDropTarget({ judge: (what) => judge(drive._id, what), onDrop: (what) => onDropItem(drive._id, what) })
   const navRef = useRef(null)
+  // opened over the page: it starts at the folder you are in, once the folders above it are open and its row is drawn
+  const started = useRef(!panel)
+  useEffect(() => {
+    const row = started.current ? null : refs.current.get(current)
+    if (row) { started.current = true; row.focus() }
+  }, [rows, current])
   useEdgeAutoScroll(navRef)
   return (
-    <Box component="nav" ref={navRef} aria-label="Folders" data-project-tree="" sx={{ width: 248, flex: 'none', alignSelf: 'stretch', minHeight: 0, borderRight: 1, borderColor: 'divider', pr: 1, mr: 2, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
+    <Box component="nav" ref={navRef} aria-label="Folders" data-project-tree="" sx={{ width: 248, flex: 'none', alignSelf: 'stretch', minHeight: 0, borderRight: 1, borderColor: 'divider', pr: 1, mr: 2, overflowY: 'auto', display: 'flex', flexDirection: 'column', ...(panel && { width: '100%', boxSizing: 'border-box', flex: '1 1 auto', borderRight: 0, mr: 0, px: 1.5, py: 1.5 }) }}>
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 0.5 }}>
         <Typography variant="overline" color="text.secondary">Folders</Typography>
         <Box sx={{ display: 'flex', alignItems: 'center' }}>
@@ -142,8 +151,8 @@ export default function ProjectTree({ drive, folders, folderId, onOpen, judge, o
               <IconButton size="small" aria-label="New folder" data-tree-new-folder="" onClick={() => setAdding(true)}><CreateNewFolderOutlinedIcon fontSize="small" /></IconButton>
             </Tooltip>
           )}
-          <Tooltip title="Hide folders">
-            <IconButton size="small" aria-label="Hide the folder tree" onClick={onHide}><KeyboardDoubleArrowLeftIcon fontSize="small" /></IconButton>
+          <Tooltip title={panel ? 'Close' : 'Hide folders'}>
+            <IconButton size="small" aria-label={panel ? 'Close the folders' : 'Hide the folder tree'} onClick={onHide}>{panel ? <CloseIcon fontSize="small" /> : <KeyboardDoubleArrowLeftIcon fontSize="small" />}</IconButton>
           </Tooltip>
         </Box>
       </Box>
@@ -167,13 +176,13 @@ export default function ProjectTree({ drive, folders, folderId, onOpen, judge, o
           // eslint-disable-next-line react/jsx-props-no-spreading
           {...rootDrop}
           sx={dropSx(rootState, {
-            display: 'flex', alignItems: 'center', gap: 0.75, px: 1, py: 0.5, borderRadius: 1, cursor: 'pointer',
+            display: 'flex', alignItems: 'center', gap: 0.75, px: 1, py: 0.5, borderRadius: 1, cursor: 'pointer', ...(panel && { minHeight: 44 }),
             bgcolor: here === drive._id && !rootState.over ? 'action.selected' : 'transparent',
             '&:hover': { bgcolor: rootState.over ? undefined : 'action.hover' }, '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' },
           })}
         >
           <DashboardOutlinedIcon fontSize="small" color="action" />
-          <Typography variant="body2" noWrap sx={{ flex: 1, fontWeight: 650 }} title={drive.name}>{drive.name}</Typography>
+          <Typography variant="body2" noWrap={!panel} sx={{ flex: 1, fontWeight: 650, ...(panel && { minWidth: 0, overflowWrap: 'anywhere' }) }} title={drive.name}>{drive.name}</Typography>
           <DropHere drop={rootState} />
         </Box>
         <Box role="group">
@@ -181,7 +190,7 @@ export default function ProjectTree({ drive, folders, folderId, onOpen, judge, o
             <TreeRow key={row.id} row={row} selected={current === row.id} focused={tabStop === row.id}
               rowRef={(el) => refs.current.set(row.id, el)}
               onOpen={(id) => onOpen(id)} onToggle={toggle} onFocusRow={setFocus} judge={judge} onDropItem={onDropItem}
-              draggableFolder={canMoveFolders}
+              draggableFolder={canMoveFolders} panel={panel}
               onDragFolder={(event, row) => startDrag(event, { kind: 'folder', folder: treeRowFolder(folders, row) })} />
           ))}
         </Box>

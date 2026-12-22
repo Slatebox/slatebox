@@ -623,7 +623,7 @@ test('drag reach: the page scrolls as one column with the crumbs pinned in it an
   assert.match(folders, /<Breadcrumbs aria-label="Where you are in the project">/)
   // sticky only works as a direct child of the scrolling column: the page puts it there, outside any wrapper
   const page = ui('pages/Project.jsx')
-  assert.match(page, /\{header\}\s*\{\/\*[^*]*\*\/\}\s*<ProjectCrumbs drive=\{drive\} folders=\{folders\} folderId=\{folderId\} judge=\{judge\} onDropItem=\{onDropItem\}/)
+  assert.match(page, /\{header\}\s*\{\/\*[^*]*\*\/\}\s*\{\(!narrow \|\| folderPanel\) && \(\s*<ProjectCrumbs drive=\{drive\} folders=\{folders\} folderId=\{folderId\} judge=\{judge\} onDropItem=\{onDropItem\}/)
   const tree = ui('components/projects/ProjectTree.jsx')
   assert.match(tree, /data-project-tree="" sx=\{\{ width: 248, flex: 'none', alignSelf: 'stretch', minHeight: 0,[^}]*overflowY: 'auto'/)
 })
@@ -648,7 +648,7 @@ test('drag reach: the list and the tree scroll by themselves near their edges wh
   const page = ui('pages/Project.jsx')
   assert.match(page, /const canTidy = Boolean\(drive\) && !phone && !linkKey && abilities\.moveOwnSlates/)
   assert.match(page, /onDragSlates=\{canTidy \? onDragSlates : null\}/)
-  assert.match(page, /const showTree = view\.tree && !phone/)
+  assert.match(page, /const showTree = view\.tree && !narrow/)
 })
 
 test('drag reach: resting 600 ms on a closed folder in the tree opens it', () => {
@@ -669,7 +669,7 @@ test('drag clarity: cards and rows show a grab cursor and a handle; Move to fold
   assert.match(table, /cursor: 'grab'/)
   assert.match(table, /data-drag-handle=""/)
   const menu = ui('components/SlateMenu.jsx')
-  assert.match(menu, /<Typography>Move to folder…<\/Typography>\s*<Typography[^>]*data-move-drag-note="">or drag it onto a folder<\/Typography>/)
+  assert.match(menu, /<Typography>Move to folder…<\/Typography>\s*\{dragNote && <Typography[^>]*data-move-drag-note="">or drag it onto a folder<\/Typography>/)
 })
 
 test('drag clarity: the hint shows until the person has moved a slate once, kept on them', async () => {
@@ -745,8 +745,9 @@ test('drag clarity: while dragging every target says if it takes the drop; a Mov
 
 test('one way to see folders and one toolbar row: the tree (with New folder), no tiles beside it', () => {
   const page = ui('pages/Project.jsx')
-  assert.match(page, /\{!showTree && \(\s*<ProjectFolders/, 'tiles only where the tree is not shown (hidden, or a phone)')
-  assert.match(page, /onNewFolder=\{abilities\.createFolder && canNestUnder\(here\)/)
+  assert.match(page, /\{showFolders && <ProjectFolders/, 'tiles only where the tree is not shown (hidden by choice)')
+  assert.match(page, /const showFolders = !showTree && !folderPanel && \(!narrow \|\| abilities\.createFolder\)/)
+  assert.match(page, /onNewFolder: abilities\.createFolder && canNestUnder\(here\)/)
   assert.match(page, /<ProjectViewBar view=\{view\} onView=\{chooseView\} phone=\{phone\} inline/)
   assert.match(page, /tiles=\{false\}/)
   const tree = ui('components/projects/ProjectTree.jsx')
@@ -761,4 +762,19 @@ test('one way to see folders and one toolbar row: the tree (with New folder), no
   assert.match(title, /if \(compact\) \{/)
   assert.match(title, /inputProps=\{\{ 'aria-label': 'Slates per page' \}\}/)
   assert.match(ui('components/projects/ProjectViewBar.jsx'), /inputProps=\{\{ 'aria-label': 'Include subfolders' \}\}/)
+})
+
+// 2026-12-22: on a 390px screen the tree beside the slates cut off the title, the buttons and the cards.
+// The page itself is measured in scripts/project-phone.spec.mjs.
+test('a narrow screen: one button names the folder and opens the tree over the page; the wide choice is not touched', async () => {
+  const page = ui('pages/Project.jsx')
+  assert.match(page, /const narrow = phone \|\| narrowWindow/)
+  assert.match(page, /useMediaQuery\(useTheme\(\)\.breakpoints\.down\('md'\), \{ noSsr: true \}\)/)
+  assert.match(page, /const folderPanel = narrow && folders\.length > 0/)
+  assert.match(page, /showTreeToggle=\{!view\.tree && !narrow\}/)
+  assert.match(page, /<ProjectFolderPanel \{\.\.\.treeProps\} open=\{foldersOpen\} onClose=\{\(\) => setFoldersOpen\(false\)\}/)
+  assert.equal(page.match(/tree: (true|false)/g).length, 2, 'only Hide and Show on a wide screen save the choice')
+  const { MOVE_HINT } = await import('../web/app/imports/ui/components/projects/projectsModel.mjs')
+  assert.equal(MOVE_HINT, 'To move a slate, open its menu and choose Move to folder.')
+  assert.match(page, /\{folderPanel && canTidy && !learned && here\.slateCount > 0 && <MoveHint \/>\}/)
 })

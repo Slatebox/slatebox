@@ -3,7 +3,10 @@
 // where enterprise code runs and recipes are on. /p/:accessKey (a drive's link) lands here with ?p=.
 // A phone views a project: it opens slates and changes nothing (projectAbilities with phone).
 //
-// Folders (2026-11-30): the folder tree on the left (hidden by choice, never on a phone), breadcrumbs
+// On a narrow screen (a phone, or a window under 900px) the tree would take the slates' room: one button names the folder
+// you are in and opens the same tree over the page (ProjectFolderPanel); the rest has the full width.
+//
+// Folders (2026-11-30): the folder tree on the left (hidden by choice, never on a narrow screen), breadcrumbs
 // always, both pinned while the page scrolls as one column (and it scrolls by itself near its top
 // and bottom edges while dragging, the tree too, so every folder is reachable from any slate), the
 // folders here as tiles or rows, Grid / List / Large views and the sort (kept per person
@@ -28,6 +31,8 @@ import Alert from '@mui/material/Alert'
 import Button from '@mui/material/Button'
 import CircularProgress from '@mui/material/CircularProgress'
 import Snackbar from '@mui/material/Snackbar'
+import useMediaQuery from '@mui/material/useMediaQuery'
+import { useTheme } from '@mui/material/styles'
 import { useAtomValue } from 'jotai'
 import DisplaySlates from '../components/DisplaySlates'
 import EmptyState from '../components/EmptyState'
@@ -38,8 +43,9 @@ import projectsApi from '../../api/client/projects'
 import { useProjectLiveRole } from '../../api/client/projectSlateChanges'
 import { enterpriseSlots } from '../../api/client/enterprise-slots.mjs'
 import ProjectHeader from '../components/projects/ProjectHeader'
-import ProjectFolders, { ProjectCrumbs } from '../components/projects/ProjectFolders'
+import ProjectFolders, { MoveHint, ProjectCrumbs } from '../components/projects/ProjectFolders'
 import ProjectTree from '../components/projects/ProjectTree'
+import ProjectFolderPanel, { ProjectFolderButton } from '../components/projects/ProjectFolderPanel'
 import ProjectViewBar from '../components/projects/ProjectViewBar'
 import MoveToFolderDialog from '../components/projects/MoveToFolderDialog'
 import OrganizeDialog from '../components/projects/OrganizeDialog'
@@ -48,7 +54,7 @@ import CoursePanel from '../components/projects/CoursePanel'
 import { useProjectsChanged } from '../components/projects/useProjects'
 import { currentDrag, startDrag, subscribeDrag } from '../components/projects/projectDrag'
 import {
-  DRAG_LEARNED_FIELD, canDropFolder, canDropSlates, canNestUnder, dragStartWords, folderPath, pushRecent, mayMoveSlate, githubReturnNote, mergeView, movedWords, newSlatePath, projectAbilities, projectEmptyState,
+  DRAG_LEARNED_FIELD, canDropFolder, canDropSlates, canNestUnder, childFolders, dragStartWords, folderPath, pushRecent, mayMoveSlate, githubReturnNote, mergeView, movedWords, newSlatePath, projectAbilities, projectEmptyState,
   projectErrorWords, projectPath, reorganizedWords, selectSlates, undoneWords,
 } from '../components/projects/projectsModel.mjs'
 import { projectsVersion } from '../jotai/atoms'
@@ -61,6 +67,11 @@ export default function Project() {
   const linkKey = params.get('p') || null
   const history = useNavigate()
   const phone = usePhoneView()
+  const narrowWindow = useMediaQuery(useTheme().breakpoints.down('md'), { noSsr: true })
+  const narrow = phone || narrowWindow
+  const [foldersOpen, setFoldersOpen] = useState(false)
+  const folderButton = useRef(null)
+  useEffect(() => { if (!narrow) setFoldersOpen(false) }, [narrow])
   const version = useAtomValue(projectsVersion)
   const changed = useProjectsChanged()
   const [answer, setAnswer] = useState(null)
@@ -243,11 +254,27 @@ export default function Project() {
   const refresh = () => setListKey((k) => k + 1)
   const empty = projectEmptyState({ abilities, folder: Boolean(folderId) })
   const githubNote = githubReturnNote(params.toString())
-  const showTree = view.tree && !phone
+  const showTree = view.tree && !narrow
+  // narrow, with folders to show: the folder button, and the tree in a panel. With none: New folder, for who may make one.
+  const folderPanel = narrow && folders.length > 0
+  const showFolders = !showTree && !folderPanel && (!narrow || abilities.createFolder)
+  const hasSubfolders = childFolders(folders, listId).length > 0
+  const treeProps = {
+    drive, folders, folderId, judge, onDropItem,
+    canMoveFolders: abilities.moveFolder,
+    onNewFolder: abilities.createFolder && canNestUnder(here) ? async (name) => { await projectsApi.create({ name, parentId: listId }); changed() } : null,
+    onOpen: (id) => history(projectPath(drive._id, id)),
+  }
+  const folderProps = {
+    drive, folders, folderId, abilities, slateCount: here.slateCount, view: view.view, judge, onDropItem,
+    onMoveFolder: (folder) => setMoveWhat({ kind: 'folder', folder }),
+    onChanged: refresh,
+    onLeaveFolder: (parentId) => history(projectPath(drive._id, parentId)),
+  }
   const header = (
     <>
       <ProjectHeader drive={drive} here={here} role={role} abilities={abilities} tab={tab} onTab={chooseTab} linkKey={linkKey}
-        onShare={() => setSharing(true)} onChanged={refresh}
+        onShare={() => setSharing(true)} onChanged={refresh} folderNamed={folderPanel && tab === 'slates'}
         onAddedFromLibrary={linkKey || phone ? null : (made) => { setNotice({ text: made.words }); say(made.words); changed(); refresh() }} />
       {githubNote && (
         <Alert severity={githubNote.severity} sx={{ my: 1 }} data-github-returned="" onClose={() => { params.delete('github'); setParams(params, { replace: true }) }}>{githubNote.text}</Alert>
@@ -282,38 +309,33 @@ export default function Project() {
               setSelected((had) => had.filter((id) => pageSlates.current.has(id)))
             }}
             folderLabel={folderLabel}
-            aside={showTree ? (
-              <ProjectTree drive={drive} folders={folders} folderId={folderId} judge={judge} onDropItem={onDropItem}
-                canMoveFolders={abilities.moveFolder}
-                onNewFolder={abilities.createFolder && canNestUnder(here) ? async (name) => { await projectsApi.create({ name, parentId: listId }); changed() } : null}
-                onOpen={(id) => history(projectPath(drive._id, id))}
-                onHide={() => chooseView({ ...view, tree: false })} />
-            ) : null}
+            aside={showTree ? <ProjectTree {...treeProps} onHide={() => chooseView({ ...view, tree: false })} /> : null}
+            toolbarWhenEmpty={!narrow || hasSubfolders}
             header={(
               <>
                 {header}
                 {/* pinned: a direct child of the page's scrolling column (DisplaySlates), so it sticks all the way down */}
-                <ProjectCrumbs drive={drive} folders={folders} folderId={folderId} judge={judge} onDropItem={onDropItem}
-                  hint={canTidy && !learned} recent={recent} />
-                {/* folder tiles only where the tree is not shown (hidden, or a phone): one way to see folders */}
-                {!showTree && (
-                  <ProjectFolders drive={drive} folders={folders} folderId={folderId} abilities={abilities} slateCount={here.slateCount}
-                    view={view.view} judge={judge} onDropItem={onDropItem}
-                    onMoveFolder={(folder) => setMoveWhat({ kind: 'folder', folder })}
-                    onChanged={refresh} onLeaveFolder={(parentId) => history(projectPath(drive._id, parentId))} />
+                {(!narrow || folderPanel) && (
+                  <ProjectCrumbs drive={drive} folders={folders} folderId={folderId} judge={judge} onDropItem={onDropItem}
+                    hint={canTidy && !learned} recent={recent}
+                    place={folderPanel ? (
+                      <>
+                        <ProjectFolderButton buttonRef={folderButton} open={foldersOpen} onOpen={() => setFoldersOpen(true)}
+                          name={folderId ? folders.find((f) => f._id === folderId)?.name || here.name : 'Whole project'} path={folderId ? folderPath(drive, folders, folderId) : drive.name} />
+                        <ProjectFolders {...folderProps} tiles={false} compact />
+                      </>
+                    ) : null} />
                 )}
+                {folderPanel && canTidy && !learned && here.slateCount > 0 && <MoveHint />}
+                {/* folder tiles only where neither the tree nor its button shows (the tree hidden by choice): one way to see folders */}
+                {showFolders && <ProjectFolders {...folderProps} />}
               </>
             )}
             toolbar={(
               <>
-                {showTree && (
-                  <ProjectFolders drive={drive} folders={folders} folderId={folderId} abilities={abilities} slateCount={here.slateCount}
-                    view={view.view} tiles={false} judge={judge} onDropItem={onDropItem}
-                    onMoveFolder={(folder) => setMoveWhat({ kind: 'folder', folder })}
-                    onChanged={refresh} onLeaveFolder={(parentId) => history(projectPath(drive._id, parentId))} />
-                )}
-                <ProjectViewBar view={view} onView={chooseView} phone={phone} inline
-                  showTreeToggle={!view.tree} onShowTree={() => chooseView({ ...view, tree: true })}
+                {showTree && <ProjectFolders {...folderProps} tiles={false} />}
+                <ProjectViewBar view={view} onView={chooseView} phone={phone} inline narrow={narrow} showNested={!narrow || hasSubfolders}
+                  showTreeToggle={!view.tree && !narrow} onShowTree={() => chooseView({ ...view, tree: true })}
                   canOrganize={!linkKey && abilities.createFolder} onOrganize={() => setOrganizing(true)}
                   selected={selected.length}
                   onMoveSelected={() => openMove(selected.map((id) => pageSlates.current.get(id)).filter(Boolean))}
@@ -337,6 +359,7 @@ export default function Project() {
           </Box>
         </AppPage>
       )}
+      {folderPanel && tab === 'slates' && <ProjectFolderPanel {...treeProps} open={foldersOpen} onClose={() => setFoldersOpen(false)} buttonRef={folderButton} />}
       {abilities.share && <ProjectShareDialog open={sharing} drive={drive} role={role} onClose={() => setSharing(false)} />}
       {canTidy && (
         <MoveToFolderDialog open={Boolean(moveWhat)} drive={drive} folders={folders} what={moveWhat} userId={userId} role={role}

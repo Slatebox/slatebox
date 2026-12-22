@@ -1,6 +1,7 @@
 // The project page's List view: one row per slate, with its kind (a slate, infographic, smart component or deck), its name, its folder (when subfolders are
 // listed too), when it changed, its owner and who can open it, a box to select it and its menu. Rows
-// are dragged like cards (the selection when the row is selected).
+// are dragged like cards (the selection when the row is selected). narrow: one column, the rest a line under the name,
+// so a phone never scrolls sideways (&&: the library's own rule for a small table's checkbox cells would win over one &).
 import React from 'react'
 import { Meteor } from 'meteor/meteor'
 import Table from '@mui/material/Table'
@@ -10,6 +11,7 @@ import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
 import Checkbox from '@mui/material/Checkbox'
 import Link from '@mui/material/Link'
+import Typography from '@mui/material/Typography'
 import Box from '@mui/material/Box'
 import DragIndicatorIcon from '@mui/icons-material/DragIndicator'
 import getUserName from '../../../api/common/getUserName'
@@ -22,18 +24,18 @@ import { projectItemKind } from '../../../api/common/project-items.mjs'
 
 const visuallyHidden = { position: 'absolute', width: '1px', height: '1px', p: 0, m: '-1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap', border: 0 }
 
-export default function ProjectSlateTable({ slates, projectRole, projectSharedByLink, selectedIds, onSelect, canSelect, onDragSlates, onMoveToFolder, folderLabel, onOpen }) {
+export default function ProjectSlateTable({ slates, projectRole, projectSharedByLink, selectedIds, onSelect, canSelect, onDragSlates, onMoveToFolder, folderLabel, onOpen, narrow = false }) {
   const me = Meteor.userId()
   return (
-    <Table size="small" aria-label="Slates" data-slates-view="list">
+    <Table size="small" aria-label="Slates" data-slates-view="list" sx={narrow ? { tableLayout: 'fixed', '&& .MuiTableCell-root': { px: 0.5 }, '&& .MuiTableCell-paddingCheckbox': { width: 44 } } : undefined}>
       <TableHead>
         <TableRow>
           {canSelect && <TableCell padding="checkbox"><Box component="span" sx={visuallyHidden}>Select</Box></TableCell>}
           <TableCell>Name</TableCell>
-          {folderLabel && <TableCell>Folder</TableCell>}
-          <TableCell>Updated</TableCell>
-          <TableCell>Owner</TableCell>
-          <TableCell>Shared</TableCell>
+          {!narrow && folderLabel && <TableCell>Folder</TableCell>}
+          {!narrow && <TableCell>Updated</TableCell>}
+          {!narrow && <TableCell>Owner</TableCell>}
+          {!narrow && <TableCell>Shared</TableCell>}
           <TableCell padding="checkbox"><Box component="span" sx={visuallyHidden}>Options</Box></TableCell>
         </TableRow>
       </TableHead>
@@ -57,7 +59,7 @@ export default function ProjectSlateTable({ slates, projectRole, projectSharedBy
               )}
               <TableCell sx={{ maxWidth: 360 }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
-                {canSelect && onDragSlates && (
+                {canSelect && onDragSlates && !narrow && (
                   <Box data-drag-handle="" aria-hidden="true" title="Drag onto a folder to move it" sx={{ display: 'flex', color: 'text.secondary', opacity: 0, transition: 'opacity .15s', ml: -0.5 }}>
                     <DragIndicatorIcon fontSize="small" />
                   </Box>
@@ -65,12 +67,17 @@ export default function ProjectSlateTable({ slates, projectRole, projectSharedBy
                 <Box component="span" sx={{ display: 'flex', color: 'text.secondary', flex: 'none' }}><ProjectItemIcon kind={projectItemKind(slate)} /></Box>
                 <Link component="button" type="button" underline="hover" onClick={() => onOpen(slate)} sx={{ fontWeight: 600, textAlign: 'left', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '100%', display: 'block' }}>{name}</Link>
                 </Box>
+                {narrow && (
+                  <Typography variant="caption" color="text.secondary" component="div" data-slate-row-facts="" sx={{ overflowWrap: 'anywhere' }}>
+                    {[folderLabel?.(slate.projectId), shortDate(slate.lastSaved), owner, sharedLabel(slate.options, { projectSharedByLink })].filter(Boolean).join(' · ')}
+                  </Typography>
+                )}
               </TableCell>
-              {folderLabel && <TableCell sx={{ color: 'text.secondary' }}>{folderLabel(slate.projectId)}</TableCell>}
-              <TableCell sx={{ color: 'text.secondary', whiteSpace: 'nowrap' }}>{shortDate(slate.lastSaved)}</TableCell>
-              <TableCell sx={{ color: 'text.secondary' }}>{owner}</TableCell>
-              <TableCell sx={{ color: 'text.secondary' }}>{sharedLabel(slate.options, { projectSharedByLink })}</TableCell>
-              <TableCell padding="checkbox"><SlateMenu slate={slate} projectRole={projectRole} onMoveToFolder={canSelect && onMoveToFolder ? () => onMoveToFolder(slate) : null} /></TableCell>
+              {!narrow && folderLabel && <TableCell sx={{ color: 'text.secondary' }}>{folderLabel(slate.projectId)}</TableCell>}
+              {!narrow && <TableCell sx={{ color: 'text.secondary', whiteSpace: 'nowrap' }}>{shortDate(slate.lastSaved)}</TableCell>}
+              {!narrow && <TableCell sx={{ color: 'text.secondary' }}>{owner}</TableCell>}
+              {!narrow && <TableCell sx={{ color: 'text.secondary' }}>{sharedLabel(slate.options, { projectSharedByLink })}</TableCell>}
+              <TableCell padding="checkbox"><SlateMenu slate={slate} projectRole={projectRole} dragNote={!narrow} onMoveToFolder={canSelect && onMoveToFolder ? () => onMoveToFolder(slate) : null} /></TableCell>
             </TableRow>
           )
         })}

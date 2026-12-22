@@ -92,6 +92,8 @@ export default function DisplaySlates({
   aside = null,
   // a project page's one toolbar row: its view controls (the paging and filter join them on the right)
   toolbar = null,
+  // whether that row shows over an empty list too (a narrow page leaves out controls that would do nothing)
+  toolbarWhenEmpty = true,
 }) {
   const history = useNavigate()
   const location = useLocation()
@@ -461,10 +463,12 @@ export default function DisplaySlates({
           <>
             {header}
             {/* one row: view controls on the left, paging and the filter on the right */}
-            <Box data-slates-header="" data-project-toolbar="" sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', pb: 1.5, mb: 2 }}>
-              {toolbar}
-              {titleBar}
-            </Box>
+            {(toolbarWhenEmpty || view !== 'empty' || Boolean(slateFilter.filterString)) && (
+              <Box data-slates-header="" data-project-toolbar="" sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', pb: 1.5, mb: 2 }}>
+                {toolbar}
+                {titleBar}
+              </Box>
+            )}
           </>
         )}
         {/* For you: ideas made for this person's work (server/personal); "See ideas made for you" after a talk asks afresh */}
@@ -507,7 +511,7 @@ export default function DisplaySlates({
           <EmptyState variant="empty" title={empty.title} body={empty.body} action={empty.action}
             secondary={empty.secondary} onClear={empty.clear ? clearFilter : undefined} />
         ) : type === 'project' && projectView?.view === 'list' ? (
-          <ProjectSlateTable slates={slates} linkKey={linkKey} projectRole={projectRole} projectSharedByLink={projectSharedByLink}
+          <ProjectSlateTable narrow={!mdmq} slates={slates} linkKey={linkKey} projectRole={projectRole} projectSharedByLink={projectSharedByLink}
             selectedIds={selectedIds || []} onSelect={onSelect} canSelect={canSelect && !phoneView} onDragSlates={onDragSlates}
             onMoveToFolder={onMoveToFolder} folderLabel={projectView?.nested ? folderLabel : null}
             onOpen={(slate) => { setMainDrawerOpen(false); history(slatePathInProject(slate.shareId, linkKey)) }} />
@@ -571,7 +575,7 @@ export default function DisplaySlates({
                       </Typography>
                     </Box>
                     {/* A phone views slates: no Delete, privacy or selection on its cards (phoneView.mjs). */}
-                    {!phoneView && <SlateMenu slate={slate} projectRole={projectRole} onMoveToFolder={selectable && onMoveToFolder ? () => onMoveToFolder(slate) : null} />}
+                    {!phoneView && <SlateMenu slate={slate} projectRole={projectRole} dragNote={mdmq} onMoveToFolder={selectable && onMoveToFolder ? () => onMoveToFolder(slate) : null} />}
                     {selectable && (
                       <Checkbox size="small" checked={picked} inputProps={{ 'aria-label': `Select ${name}` }}
                         onClick={(e) => { e.stopPropagation(); onSelect(slate.shareId, { shift: e.shiftKey }) }} />

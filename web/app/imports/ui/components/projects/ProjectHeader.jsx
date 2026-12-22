@@ -39,7 +39,7 @@ export function ProjectTab({ id, selected, onSelect, children }) {
   )
 }
 
-export default function ProjectHeader({ drive, here, role, abilities, tab, onTab, onShare, onChanged, linkKey, onAddedFromLibrary = null }) {
+export default function ProjectHeader({ drive, here, role, abilities, tab, onTab, onShare, onChanged, linkKey, onAddedFromLibrary = null, folderNamed = false }) {
   const theme = useTheme()
   const history = useNavigate()
   const changed = useProjectsChanged()
@@ -115,7 +115,7 @@ export default function ProjectHeader({ drive, here, role, abilities, tab, onTab
                 {role && role !== 'owner' && <Chip size="small" variant="outlined" label={linkKey ? `${ROLE_WORDS[role]} by link` : ROLE_WORDS[role]} />}
               </Box>
               {drive.description && <Typography color="text.secondary" sx={{ mt: 0.5, whiteSpace: 'pre-line' }}>{drive.description}</Typography>}
-              {here && here._id !== drive._id && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>In the folder “{here.name}”</Typography>}
+              {here && here._id !== drive._id && !folderNamed && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>In the folder “{here.name}”</Typography>}
             </>
           )}
         </Box>

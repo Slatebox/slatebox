@@ -38,8 +38,8 @@ import {
 // project, delete it, make it public or private. projectRole: the person's role on the project the list
 // shows (a manager moves any slate within it, and takes others' slates out).
 // onMoveToFolder: on a project page, Move to folder… (another folder of the same project; the keyboard's
-// way to do what dragging a card does).
-export default function SlateMenu({ slate, projectRole = null, onMoveToFolder = null }) {
+// way to do what dragging a card does). dragNote: whether it also says a card can be dragged (not on a narrow screen).
+export default function SlateMenu({ slate, projectRole = null, onMoveToFolder = null, dragNote = true }) {
   const theme = useTheme()
   const navigate = useNavigate()
   const [, setRerender] = useAtom(slateRererender)
@@ -154,7 +154,7 @@ export default function SlateMenu({ slate, projectRole = null, onMoveToFolder = 
                 {/* the keyboard's way; the second line says the same can be done by dragging */}
                 <Box>
                   <Typography>Move to folder…</Typography>
-                  <Typography variant="caption" color="text.secondary" component="div" data-move-drag-note="">or drag it onto a folder</Typography>
+                  {dragNote && <Typography variant="caption" color="text.secondary" component="div" data-move-drag-note="">or drag it onto a folder</Typography>}
                 </Box>
               </MenuItem>
             )}

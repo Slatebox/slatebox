@@ -251,6 +251,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
 #### Fixed
 
 - **The payment window says more clearly what happened when a payment gets no answer.**
+- **A project's page fits a phone.** On a narrow screen the folders no longer take up most of the page: one button names
+  the folder you are in and opens the list of folders over the page. The title, the buttons and your slates use the full
+  width.
 
 ### Fixed
 

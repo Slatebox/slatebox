@@ -76,7 +76,7 @@ export default function Title({
   // page numbers go under its slates)
   if (compact) {
     return (
-      <Box data-title-compact="" sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'nowrap', ml: 'auto' }}>
+      <Box data-title-compact="" sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'nowrap', ml: { xs: 0, md: 'auto' }, flex: { xs: '1 1 140px', md: '0 1 auto' } }}>
         {showPaging && !pinSlatePerPageCount && (
           <Select size="small" id="rpp-select" value={recordsPerPage} onChange={onChangePageSize} inputProps={{ 'aria-label': 'Slates per page' }}
             renderValue={(v) => `${v} / page`} sx={{ minWidth: 96, fontSize: 14 }}>
@@ -88,7 +88,7 @@ export default function Title({
           </Select>
         )}
         {showSearch && (
-          <TextField size="small" id="search-text" placeholder="Filter" value={inputValue} sx={{ width: 150 }}
+          <TextField size="small" id="search-text" placeholder="Filter" value={inputValue} sx={{ width: { xs: 'auto', md: 150 }, flex: { xs: '1 1 120px', md: '0 1 auto' }, minWidth: { xs: 120, md: 0 } }}
             slotProps={{
               htmlInput: { 'aria-label': 'Filter slates' },
               input: {

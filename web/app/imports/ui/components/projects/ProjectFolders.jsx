@@ -24,7 +24,7 @@ import { useTheme } from '@mui/material/styles'
 import confirmService from '../../common/confirm'
 import projectsApi from '../../../api/client/projects'
 import { useProjectsChanged } from './useProjects'
-import { DRAG_HINT, NAME_MAX, breadcrumb, canNestUnder, childFolders, deleteFolderCopy, projectErrorWords, projectPath, stripTargets, validateProjectName } from './projectsModel.mjs'
+import { DRAG_HINT, MOVE_HINT, NAME_MAX, breadcrumb, canNestUnder, childFolders, deleteFolderCopy, projectErrorWords, projectPath, stripTargets, validateProjectName } from './projectsModel.mjs'
 import DragIndicatorIcon from '@mui/icons-material/DragIndicator'
 import { dropSx, endDrag, startDrag, useCurrentDrag, useDropTarget } from './projectDrag'
 import DropHere from './DropHere'
@@ -149,9 +149,19 @@ export function DropStrip({ drive, folders, recent, judge, onDropItem }) {
  * target, with the drop strip under it while dragging. Until the person has moved a slate once, a
  * one-line hint says slates can be dragged onto a folder (hint). data-project-pinned tells the edge
  * scroll where the list's visible top starts.
+ * place: on a narrow screen, what stands here instead of the crumbs (the folder button and the folder's options).
  */
-export function ProjectCrumbs({ drive, folders, folderId, judge, onDropItem, hint = false, recent = [] }) {
+export function ProjectCrumbs({ drive, folders, folderId, judge, onDropItem, hint = false, recent = [], place = null }) {
   const crumbs = breadcrumb(drive, folders, folderId)
+  if (place) {
+    return (
+      <Box data-project-pinned="" data-project-crumbs=""
+        sx={{ position: 'sticky', top: 0, zIndex: 3, bgcolor: (theme) => theme.palette.shell?.background || theme.palette.background.default, py: 1, mb: 1, display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+        {place}
+        <DropStrip drive={drive} folders={folders} recent={recent} judge={judge} onDropItem={onDropItem} />
+      </Box>
+    )
+  }
   return (
     <Box data-project-pinned="" data-project-crumbs=""
       sx={{ position: 'sticky', top: 0, zIndex: 3, bgcolor: (theme) => theme.palette.shell?.background || theme.palette.background.default, py: 1, mb: 1.5, borderBottom: 1, borderColor: 'divider',
@@ -169,7 +179,13 @@ export function ProjectCrumbs({ drive, folders, folderId, judge, onDropItem, hin
   )
 }
 
-export default function ProjectFolders({ drive, folders, folderId, abilities, slateCount, view = 'grid', tiles = true, judge, onDropItem, onMoveFolder, onChanged, onLeaveFolder }) {
+/** On a narrow screen, how a slate is moved there: by its menu (no tree to drag onto). Until they have moved one. */
+export function MoveHint() {
+  return <Typography variant="body2" color="text.secondary" data-move-hint="" sx={{ mb: 1.5 }}>{MOVE_HINT}</Typography>
+}
+
+// compact: on a narrow screen, the folder's options as one icon beside the folder button
+export default function ProjectFolders({ drive, folders, folderId, abilities, slateCount, view = 'grid', tiles = true, compact = false, judge, onDropItem, onMoveFolder, onChanged, onLeaveFolder }) {
   const theme = useTheme()
   const changed = useProjectsChanged()
   const [adding, setAdding] = useState(false)
@@ -224,10 +240,11 @@ export default function ProjectFolders({ drive, folders, folderId, abilities, sl
         {tiles && abilities.createFolder && canNestUnder(here) && (adding
           ? <NameField label="New folder" onSave={addFolder} onCancel={() => setAdding(false)} />
           : <Button size="small" startIcon={<CreateNewFolderOutlinedIcon />} onClick={() => setAdding(true)}>New folder</Button>)}
-        {folderId && abilities.renameFolder && renaming !== folderId && (
-          <Button size="small" onClick={(e) => setMenu({ anchor: e.currentTarget, folder: here })}>This folder…</Button>
+        {folderId && abilities.renameFolder && renaming !== folderId && (compact
+          ? <IconButton aria-label={`Options for the folder ${here?.name}`} onClick={(e) => setMenu({ anchor: e.currentTarget, folder: here })} sx={{ width: 44, height: 44, flex: 'none' }}><MoreVertIcon /></IconButton>
+          : <Button size="small" onClick={(e) => setMenu({ anchor: e.currentTarget, folder: here })}>This folder…</Button>
         )}
-        {folderId && renaming === folderId && <NameField initial={here?.name} label="Folder name" onSave={(name) => rename(here, name)} onCancel={() => setRenaming(null)} />}
+        {folderId && renaming === folderId && <NameField stacked={compact} initial={here?.name} label="Folder name" onSave={(name) => rename(here, name)} onCancel={() => setRenaming(null)} />}
       </Box>
       {error && <Typography role="alert" color="error" variant="body2">{error}</Typography>}
       <Menu anchorEl={menu?.anchor} open={Boolean(menu)} onClose={() => setMenu(null)}>
