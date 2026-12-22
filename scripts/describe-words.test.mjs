@@ -8,14 +8,16 @@
 //   3. a question about who can open this slate is told whose step it is (ACCESS), and no other request is; security.set is
 //      never the first answer to who can see something, no method is taken out, and ordinary requests keep their first answer
 //   4. a WAITING request is tested from the day the first of its methods is in the registry
-//   5. the package's copy of the search is the app's; the words name real methods and reach no tool list
+//   5. a request about a slate's people never finds slates.delete first, and one to delete the slate does; no request is slow to read
+//   6. the package's copy of the search is the app's; the words name real methods and reach no tool list
 // Run: node --import ./scripts/one-engine.mjs --import ./scripts/enterprise-resolve.mjs --test scripts/describe-words.test.mjs
 import './enterprise-resolve.mjs'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import test from 'node:test'
 import { coreRegistry, fullRegistry } from './advertised-surface.mjs'
-import { ACCESS, LIVE, NOT_ACCESS, NO_WORD_OF_SHARE, ORDINARY, WAITING, WHO_CAN_SEE } from './describe-words.cases.mjs'
+import { ACCESS, LIVE, NOT_ACCESS, NO_WORD_OF_SHARE, ORDINARY, PEOPLE_TAKEN_OFF, SLATE_THROWN_AWAY, WAITING, WHO_CAN_SEE } from './describe-words.cases.mjs'
 import { PROMPTS } from './agent-pick-eval.mjs'
 import { NOT_BY_AGENTS, OUTSIDE_THE_REGISTRY } from './agent-coverage.table.mjs'
 
@@ -80,6 +82,9 @@ test('who can open this slate: the ordinary answer, and whose step it is', () =>
   assert.match(ACCESS_NEXT, /a person changes this in the slate's Share dialog/)
   assert.match(ACCESS_NEXT, /No method makes a slate public, takes a public one back to private, lists who has access, or changes or removes one person/)
   assert.match(ACCESS_NEXT, /slates\.revokeInvite turns it off, and people added by name keep their access/)
+  // and what is done another way: a slate in a shared project opens for the project's people
+  assert.match(ACCESS_NEXT, /A slate in a shared project also opens for the project's people: projects\.access lists them and projects\.share changes them\.$/)
+  for (const name of ['slates.issueInvite', 'slates.revokeInvite', 'projects.access', 'projects.share']) assert.ok(names(core).has(name) && !refused.has(name), name)
   // the sentence is true while these gaps are open: whoever closes one takes its words out of the sentence, and gives the new method its words
   for (const name of ['configureLink', 'get', 'configureMember']) assert.ok(OUTSIDE_THE_REGISTRY.some(({ kind, methods }) => kind === 'gap' && methods.split(/\s+/).includes(`slateAccess.${name}`)), `an agent can do slateAccess.${name} now: change ACCESS_NEXT`)
 })
@@ -103,6 +108,36 @@ test('security.set is never the first answer to who can see or open something, a
   assert.doesNotMatch(FIND_WORDS['security.set'], /\b(?:public|private|who|see|open|lock|access|visib\w*|share|personal|sensitive|data)\b/)
   // and it still answers what it is for
   assert.equal(found(cloud, 'mark the customer data as encrypted')[0], 'security.set')
+})
+
+test('deleting the slate is never the first answer to a request about its people', () => {
+  for (const [edition, manifest] of editions) {
+    for (const q of [...PEOPLE_TAKEN_OFF, ...ACCESS, ...WHO_CAN_SEE]) {
+      assert.ok(!['slates.delete', 'trash.purge', 'trash.purgeAll'].includes(found(manifest, q)[0]), `${edition}: ${q}`)
+    }
+    for (const q of SLATE_THROWN_AWAY) assert.equal(found(manifest, q)[0], 'slates.delete', `${edition}: ${q}`)
+  }
+  // it stays in the answer, second: nothing is taken out
+  assert.equal(found(cloud, 'remove everyone from this board')[1], 'slates.delete')
+  assert.deepEqual(findMethods(cloud.methods.filter(({ name }) => name === 'slates.delete'), 'remove everyone from this board').map(({ name }) => name), ['slates.delete'])
+})
+
+test('no request is slow to read, the first one a server is asked included', (t) => {
+  const file = new URL('../web/app/server/actions/describe-find.mjs', import.meta.url).href
+  // processor time, so a busy machine changes little; a new process each time, since the first request also prepares the patterns
+  const script = `const { aboutThisSlatesAccess: read } = await import(${JSON.stringify(file)})
+    const parts = ['who can see ', 'everyone my the other ', 'this slate ', 'the my our ', 'is it public private ', 'only a a a a ', 'a@', 'a@b.c ', '. ', 'let sam and ', 'remove the his her ', 'draw ', 'so that ', '" ']
+    const took = (q) => { const from = process.cpuUsage(); read(q.slice(0, 200)); const { user, system } = process.cpuUsage(from); return (user + system) / 1000 }
+    const first = took(parts[0].repeat(40))
+    for (let i = 0; i < 4; i++) read('who can see this')
+    let worst = 0
+    for (const a of parts) for (const b of parts) for (const c of parts) { const q = (a + b + c).repeat(60); worst = Math.max(worst, Math.min(took(q), took(q), took(q))) }
+    console.log(JSON.stringify({ first, worst }))`
+  const runs = Array.from({ length: 5 }, () => JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8' })))
+  const least = (key) => Math.min(...runs.map((run) => run[key]))
+  t.diagnostic(`first ${least('first').toFixed(1)} ms, later at most ${least('worst').toFixed(1)} ms`)
+  assert.ok(least('first') < 45, `the first request took ${least('first')} ms`)
+  assert.ok(least('worst') < 20, `a request took ${least('worst')} ms`)
 })
 
 test('ordinary requests keep the first answer they had on 9b35291a2', () => {

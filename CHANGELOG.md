@@ -525,6 +525,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 - **Copy link gives the slate's own address.** When that opens only for invited people, one line says so, and on a slate
   opened through a project's link it offers **Copy the project's link** beside it.
+- **Agents find what Slatebox can do from plain words.** Ask your agent for "a flowchart of our signup", "a slide deck" or
+  "what changed since last week", and `describe` gives it the methods that do it, best first. Asked who can open a slate,
+  it says which part is yours to change in the Share dialog.
+- **One page lists every method an agent can call.** [docs/agent-tools.md](docs/agent-tools.md) has each method of the
+  open-source app by area, with its MCP tool and its REST address.
 
 #### Fixed
 

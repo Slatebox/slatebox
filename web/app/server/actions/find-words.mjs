@@ -7,7 +7,7 @@
 // person the step has them (places.saveTo, not google.exportSlides).
 export const FIND_WORDS = Object.freeze({
   'slates.create': 'new blank whiteboard board canvas start flowchart flow chart diagram mind map mindmap org chart architecture decision tree timeline gantt roadmap plan kanban retro retrospective brainstorm sticky notes journey map workspace draw sketch',
-  'slates.applyOperations': 'edit change add move remove note sticky box shape arrow line connector connect color text rename resize layout align group flowchart diagram org chart mind map draw tidy',
+  'slates.applyOperations': 'edit change translate add move remove note sticky box shape arrow line connector connect color text rename resize layout align group flowchart diagram org chart mind map draw tidy',
   'slates.importMermaid': 'flowchart flow chart diagram mind map mindmap org chart gantt sequence kanban timeline paste code convert editable',
   'slates.get': 'read open look canvas whiteboard board contents notes what is on it',
   'slates.view': 'see look picture preview canvas whiteboard board',
@@ -33,7 +33,7 @@ export const FIND_WORDS = Object.freeze({
   'comments.list': 'read feedback replies',
   'trash.list': 'deleted bin recover',
   'trash.restore': 'deleted undelete recover get back bin',
-  'versions.list': 'history older earlier yesterday previous',
+  'versions.list': 'history older earlier yesterday previous changed since',
   'versions.restore': 'history go back older earlier yesterday previous roll back',
   'brand.get': 'logo colors fonts style guide company',
   'brand.apply': 'logo colors fonts style guide company',
@@ -57,6 +57,7 @@ export const FIND_WORDS = Object.freeze({
   'components.list': 'template templates ready made board kanban retro retrospective timeline roadmap pros cons decision matrix okr goals budget hiring poll starter',
   'components.get': 'template board kanban retro retrospective',
   'library.list': 'template templates ready made example gallery starter board kanban retro swot journey browse',
+  'library.submit': 'publish our template to the library community send in contribute',
   'library.fork': 'template use copy starter example',
   'smartComponents.draft': 'interactive board rules kanban custom build own',
   'huddle.link': 'video call meeting audio talk',
@@ -95,6 +96,7 @@ export const FIND_WORDS = Object.freeze({
   'recipes.create': 'automation automate schedule every day week monday morning recurring agent',
   'recipes.draft': 'automation automate schedule every day week monday morning recurring agent whenever',
   'recipes.run': 'now automation again',
+  'recipes.runs': 'fail failed error night log history',
   'recipes.pause': 'stop hold automation',
   'recipes.setRepoSync': 'github repo repository keep in sync pull request docs',
   'architecture.drill': 'architecture diagram code service zoom in detail',
