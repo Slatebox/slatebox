@@ -194,27 +194,35 @@ export async function runTests(chosen, { root = ROOT, log = console.log, jobs = 
   }
   // the suites with the most files first, so a long one does not start last
   const waiting = [...bySuite.values()].sort((one, two) => two.files.length - one.files.length)
-  /** One suite, run and told; true when it is green. */
-  const passes = async (next, how = '') => {
+  /** One suite, run and told: null when it is green, else the names of its red tests. */
+  const redIn = async (next, how = '') => {
     const { suite, files } = next
     const run = await runSuite(next, root)
     const pass = /ℹ pass (\d+)/.exec(run.stdout)?.[1] ?? '?'
     const fail = /ℹ fail (\d+)/.exec(run.stdout)?.[1] ?? '?'
     log(`${run.status === 0 ? 'ok  ' : 'FAIL'} ${suite}${how}: ${files.length} file(s), ${pass} passed, ${fail} failed`)
-    if (run.status === 0) return true
+    if (run.status === 0) return null
     const lines = `${run.stdout}\n${run.stderr}`.split('\n').filter((line) => /^not ok|✖|Error|AssertionError|expected|actual/.test(line.trim()))
     log(lines.slice(0, 40).map((line) => `    ${line}`).join('\n'))
-    return false
+    const names = lines.map((line) => /^\s*✖ (.+?)(?: \([\d.]+ms\))?$/.exec(line)?.[1]).filter((name) => name && name !== 'failing tests:')
+    return [...new Set(names)]
   }
   const beside = Math.max(1, Math.min(jobs, waiting.length))
   const red = []
   const work = async () => {
-    for (let next = waiting.shift(); next; next = waiting.shift()) if (!(await passes(next))) red.push(next)
+    for (let next = waiting.shift(); next; next = waiting.shift()) {
+      const tests = await redIn(next)
+      if (tests) red.push({ ...next, tests })
+    }
   }
   await Promise.all(Array.from({ length: beside }, work))
   if (beside === 1) return { failed: red.map(({ suite }) => suite).sort() }
   const failed = []
-  for (const next of red) if (!(await passes(next, ' (again, alone)'))) failed.push(next.suite)
+  for (const next of red) {
+    if (await redIn(next, ' (again, alone)')) failed.push(next.suite)
+    // the ship shows the lines that start with "changed-tests:", so a test that is red now and then keeps its name in the report
+    else log(`changed-tests: ${next.suite} was red beside other suites and green alone: ${next.tests.join('; ') || 'the run was stopped'}`)
+  }
   return { failed: failed.sort() }
 }
 

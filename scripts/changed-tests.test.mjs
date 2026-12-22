@@ -141,7 +141,9 @@ test('a suite that is red beside others runs once more alone, and that run decid
     const said = log.join('\n')
     assert.match(said, /^FAIL test:crowded: /m, 'the first red run is told, not hidden')
     assert.match(said, /^ok {3}test:crowded \(again, alone\): /m)
+    assert.match(said, /^changed-tests: test:crowded was red beside other suites and green alone: crowded$/m, 'the test keeps its name in the ship report')
     assert.match(said, /^FAIL test:broken \(again, alone\): /m)
+    assert.ok(!/^changed-tests: test:broken/m.test(said))
     assert.ok(!/test:fine \(again/.test(said), 'a green suite runs once')
     // one suite at a time is already alone: a red one is red, with no second try
     rmSync(join(root, 'ran.here'))
