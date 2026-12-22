@@ -19,6 +19,7 @@ import { MAIN_BOARD, boardSummary, slateAsBoard, slateBoards } from '../imports/
 import { boardEmbed } from '../imports/api/common/slate-embed.mjs'
 import { readableFont } from '../imports/api/common/offered-font.mjs'
 import { leftOutOfRead, readerNotices } from './common/slate-for-reader.mjs'
+import { slateForReader } from '../imports/api/common/makers-words.mjs'
 
 const LIST = /^[^,]+(,[^,]+)*$/
 export const SELECTION_INPUT = {
@@ -128,7 +129,8 @@ export function createSlateReader({ listComments, findPresentation, appOrigin, e
   return async function readSlate(stored, access, input = {}) {
     // The slate as it was before its first style (options.styleOriginal) is the author's to go back
     // to in the browser, never read: it may hold notes deleted since, and is a second copy of each note.
-    const slate = withoutStyleOriginal(stored)
+    // The words it was made from are for its owner and whoever may edit it (brief is null for anyone else).
+    const slate = slateForReader(withoutStyleOriginal(stored), { isOwner: access.isOwner === true, canEdit: access.canEdit === true })
     const { selection, wantComments } = selectionFrom(input)
     const workshop = isWorkshop(slate)
     // A workshop's lanes and cards are drawn as notes beside the slate's own; read them where

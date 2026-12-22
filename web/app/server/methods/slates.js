@@ -31,6 +31,7 @@ import CONSTANTS from '../../imports/api/common/constants'
 import { outsideSearchOffered } from '../classroom/outside-search-meteor.js'
 import { boardEmbed } from '../../imports/api/common/slate-embed.mjs'
 import { keepVersion } from '../slate-versions/keep.mjs'
+import { openAnswerFor } from '../../imports/api/common/makers-words.mjs'
 import { audit, withAuditContext } from '../audit/recorder.mjs'
 import { principalFromUser } from '../actions/principal.mjs'
 import { API_TOKEN_SCOPES } from '../api-token-core.mjs'
@@ -172,6 +173,8 @@ method[CONSTANTS.methods.slates.update] = async function updateSlate(sent) {
   }, await Meteor.userAsync(), request)
 }
 
+// getSlatesForUser answers the server's own callers with the stored slate; a page gets what its person may have of it
+// (makers-words.mjs: the words its maker started from are not a viewer's).
 method[CONSTANTS.methods.slates.open] = async opts => {
   const user = await Meteor.userAsync()
   const answer = await getSlatesForUser(opts, user, { inPage: true })
@@ -180,9 +183,10 @@ method[CONSTANTS.methods.slates.open] = async opts => {
   if (opts?.roomSays !== undefined) return answer?.slateBase ? { stored: await replacedValues.storedInstead(answer.slateBase, opts.roomSays) } : null
   // opened with its project's link: remembered, so the page's other doors know how this person came (projects/arrivals.mjs)
   if (answer?.accessLevel && opts.projectKey) await projectAccess.arrive(user, answer.slateBase?.projectId, opts.projectKey)
+  const theirs = openAnswerFor(answer, user?._id)
   // whether this page has the picture and icon searches to show, with its first answer, so none shows and then goes
-  if (!opts?.shareId || !(answer?.slateBase || answer?.exists === false)) return answer
-  return { ...answer, outsideSearch: await outsideSearchOffered({ userId: user?._id, shareId: opts.shareId }) }
+  if (!opts?.shareId || !(theirs?.slateBase || theirs?.exists === false)) return theirs
+  return { ...theirs, outsideSearch: await outsideSearchOffered({ userId: user?._id, shareId: opts.shareId }) }
 }
 
 // inPage: a person asks from a page, so the project link they came by before counts too (projects/arrivals.mjs).

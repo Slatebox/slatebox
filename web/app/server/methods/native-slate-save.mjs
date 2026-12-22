@@ -7,11 +7,10 @@ import { applySavePatch, validSavePatch } from '../../imports/api/common/slate-s
 import { SAVE_NAMES } from '../slate-save-core.mjs'
 import { uncheckedPatch } from '../replaced-values.mjs'
 import { protectedOptions, retiredFlags } from '../../imports/api/common/protected-options.mjs'
+import { isReadersAi } from '../../imports/api/common/makers-words.mjs'
 
 export { protectedOptions }
 
-// A first save stores neither: a slate's custom address and its course are never the page's to say.
-const notOnFirstSave = ['url_name', 'learn']
 // The ids the course publisher gives its slates (learn/course-publish.mjs courseSlateId).
 const COURSE_SLATE_ID = /^crs[0-9a-f]{21}$/
 
@@ -153,13 +152,18 @@ export async function saveNativeSlate({ slates, saveCore, replaced = null, acces
         throw denied()
       }
     }
+    // A first save makes a private slate at its own address. Sharing it and the like have actions of their own
+    // (protectedOptions, sharing/sharing-refusal.mjs).
+    const own = {
+      ...Object.fromEntries(Object.entries(options).filter(([key]) => !protectedOptions.has(key))),
+      id, ...('shareId' in options && { shareId: snapshot.shareId }), isPrivate: true, isUnlisted: false, isPublic: false,
+    }
     const orgId = placed ? placed.orgId : user.orgId
     // Insert only, through the save core (revision 1, search fields, a create event). A racing
     // save must reauthorize against the winning document.
     const made = await saveCore.create({
       row: { _id: id, userId: user._id, ...(orgId && { orgId }), ...(placed?.projectId && { projectId: placed.projectId }),
-        shareId: snapshot.shareId, created: now, lastSaved: now, nodes: snapshot.nodes,
-        options: Object.fromEntries(Object.entries(options).filter(([key]) => !notOnFirstSave.includes(key))) },
+        shareId: snapshot.shareId, created: now, lastSaved: now, nodes: snapshot.nodes, options: own },
       actor: browserActor(user, request),
       source: 'create',
     })
@@ -227,7 +231,11 @@ export async function saveNativeSlate({ slates, saveCore, replaced = null, acces
   const { _id: _slateId, ...holding } = conditions
   try {
     const saved = await saveCore.save({ slateId: id, actor: browserActor(user, request), source: 'autosave', conditions: holding, ...saveNames(request),
-      build: async current => ({ set: { nodes: await notesFor(current), ...fields } }) })
+      build: async current => {
+        const { 'options.ai': ai, ...rest } = fields
+        // the state a reader's page was sent never replaces the documents and answers it was made from
+        return { set: { nodes: await notesFor(current), ...rest, ...(ai !== undefined && !isReadersAi(ai, current?.options?.ai) && { 'options.ai': ai }) } }
+      } })
     refused = saved?.refused
     left = checked?.left() ?? []
   } catch (error) {

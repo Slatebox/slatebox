@@ -10,6 +10,7 @@
 // prints the hash the record holds.
 import { createHash } from 'node:crypto'
 import { canonicalSecurity, readSecurity } from '../../imports/api/common/security/model.mjs'
+import { MAKERS_WORDS } from '../../imports/api/common/makers-words.mjs'
 
 export const CANONICAL_FORMAT = 'slatebox.slate'
 export const CANONICAL_VERSION = 1
@@ -39,10 +40,12 @@ export function canonicalJson(value) {
 export const sha256Hex = (bytes) => createHash('sha256').update(bytes).digest('hex')
 
 /** The document a version is: what the slate shows, nothing the server keeps for itself. */
-export function canonicalDocument(slate) {
+export function canonicalDocument(slate, { makersWords = false } = {}) {
   if (!slate || typeof slate !== 'object') throw new TypeError('A slate is an object.')
   const options = { ...(slate.options || {}) }
   for (const key of VOLATILE_OPTION_KEYS) delete options[key]
+  // What its maker typed to make it is not what it shows, nor is the address of the slate above it (up).
+  if (!makersWords) for (const key of [...MAKERS_WORDS, 'up']) delete options[key]
   // The app opens a slate with options.id set to its _id; a token's read takes the stored row as it is.
   if (typeof slate._id === 'string') options.id = slate._id
   const doc = {
@@ -64,9 +67,9 @@ export function canonicalDocument(slate) {
   return doc
 }
 
-/** → { text, hash, bytes } for a stored slate. */
-export function canonicalSlate(slate) {
-  const text = canonicalJson(canonicalDocument(slate))
+/** → { text, hash, bytes } for a stored slate. makersWords: as older versions have it. */
+export function canonicalSlate(slate, options) {
+  const text = canonicalJson(canonicalDocument(slate, options))
   return { text, hash: sha256Hex(Buffer.from(text, 'utf8')), bytes: Buffer.byteLength(text, 'utf8') }
 }
 

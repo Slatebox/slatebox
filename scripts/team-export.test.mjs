@@ -589,7 +589,7 @@ test('a hostile archive cannot choose ids, take over documents, smuggle secrets 
     { t: 'doc', s: 'members', d: { _id: 'm3', email: 'y@evil.test', firstName: 'Sneaky', services: { password: { bcrypt: 'x' } } } },
     { t: 'doc', s: 'members', d: { _id: 'm4', email: 'z@evil.test', firstName: 'Dollar', roles: [], $where: 'x' } },
     { t: 'doc', s: 'index', d: { slates: [{ id: 'slateB1', shareId: 'bbbb000001' }, { id: 'slateA1', shareId: 'aaaa000001' }] } },
-    { t: 'doc', s: 'slates', d: { _id: 'slateB1', shareId: 'bbbb000001', userId: world.carol, orgId: world.B, options: { name: 'Overwritten?' }, nodes: [] } },
+    { t: 'doc', s: 'slates', d: { _id: 'slateB1', shareId: 'bbbb000001', userId: world.carol, orgId: world.B, options: { name: 'Overwritten?', url_name: 'aaaa000001', accessKey: 'aaaa000001' }, nodes: [] } },
     { t: 'doc', s: 'slates', d: { _id: 'slateA1', shareId: 'aaaa000001', userId: world.alice, orgId: world.A, options: { name: 'Bad keys' }, nodes: [{ $gt: 1 }] } },
     { t: 'doc', s: 'slates', d: { _id: 'slateX', options: { name: 'Not listed' } } },
     { t: 'doc', s: 'comments', d: { _id: 'c2', slateId: 'slateB1', text: 'hi', orgId: world.A, teamImportId: 'someone-else' } },
@@ -606,6 +606,8 @@ test('a hostile archive cannot choose ids, take over documents, smuggle secrets 
   assert.deepEqual(made.map((s) => s.options.name), ['Overwritten?'])
   assert.notEqual(made[0]._id, 'slateB1')
   assert.notEqual(made[0].shareId, 'bbbb000001')
+  // its address here is a new one
+  assert.ok(!('url_name' in made[0].options) && !('accessKey' in made[0].options))
   const reasons = Object.fromEntries(report.skipped.map((row) => [row.id, row.reason]))
   assert.equal(reasons.m2, 'role_refused')
   assert.equal(reasons.m3, 'carries_secrets')

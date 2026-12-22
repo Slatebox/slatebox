@@ -38,6 +38,8 @@ async function insertSlate(client, visibility, extra = {}) {
   // the canvas's own method (slates.update) through the save core. Its team is its owner's: the
   // method takes none from the caller, so `orgId` in extra is not sent.
   await client.call('slates.update', { slate: { options: doc.options, shareId: doc.shareId, nodes: doc.nodes } })
+  // a new slate is private; the Share dialog's own method opens it
+  if (visibility !== 'private') await client.call('slateAccess.configureLink', { slateId: _id, type: visibility, permission: 'READ' })
   return doc
 }
 

@@ -190,7 +190,9 @@ try {
   const draft = await slates.findOne({ _id: 'authored' })
   // The template gallery, community list and featuring are retired (the shared library replaced
   // them): a browser save writes none of their flags, for anyone.
-  assert.equal(draft.options.isPublic, true)
+  // a new slate is private; the Share dialog opens it
+  assert.equal(draft.options.isPublic, false)
+  assert.equal(draft.options.isPrivate, true)
   assert.ok(!('isTemplate' in draft.options) && !('templateApproved' in draft.options) && !('isFeatured' in draft.options))
   console.log('PASS native saves, concurrent creation, retries, stale identity and visibility, copy, private and public grants, and board-bound guest access')
   // An old browser snapshot cannot erase notes appended by a newer conversation.

@@ -41,6 +41,7 @@ import { nativeLibraryContent } from '../migrations/infographic-native.mjs'
 import { LIBRARY_FORMAT, LIBRARY_TAG } from '../../imports/api/common/infographics/contract.mjs'
 import { linkCredit, readRecord } from '../../imports/api/common/infographics/model.mjs'
 import { checkSize, contentHash, snapshotDeck, snapshotRecipe, snapshotSlate, snapshotWorkshop } from './snapshot.mjs'
+import { libraryContentForReader } from '../../imports/api/common/makers-words.mjs'
 import { checkProposal, localRefinement } from './refine.mjs'
 import { personalDataChecks } from './refine-ai.mjs'
 import { checkAllowance, countUse, spendAllowance } from './uses.mjs'
@@ -271,7 +272,9 @@ export function createLibraryCore(deps) {
   const lastMessage = (by, text) => (text ? { lastMessage: { at: at(), by, text: text.slice(0, 300) } } : {})
 
   async function versionOf(item, n) {
-    return n ? versions.findOne({ itemId: item._id, n }) : null
+    const row = n ? await versions.findOne({ itemId: item._id, n }) : null
+    // read, previewed, copied or reviewed: never the words its author made the slate from (contentHash stays the stored one's)
+    return row?.content ? { ...row, content: libraryContentForReader(row.content) } : row
   }
   // A recipe under review: the reviewer's kept change when it was made to this very version, else the version as sent.
   const reviewedSpec = (item, version) => (item.reviewSpec && version && item.reviewSpecVersion === version.n ? item.reviewSpec : version?.content?.spec)
@@ -292,7 +295,7 @@ export function createLibraryCore(deps) {
     // A team member reads the version shared with the team when the item is not published.
     const chosen = privileged ? item.pendingVersion ?? item.publishedVersion ?? item.team?.version : item.publishedVersion ?? teamVersion
     if (chosen) return versionOf(item, chosen)
-    if (privileged && item.draft) return { n: 0, meta: metaOf(item), content: item.draft, source: 'draft' }
+    if (privileged && item.draft) return { n: 0, meta: metaOf(item), content: libraryContentForReader(item.draft), source: 'draft' }
     throw fail(404, 'not_found', 'This item has no version yet.')
   }
 

@@ -106,7 +106,7 @@ export function verifyPage(record, { nonce, appName = 'Slatebox', badge = '', sh
     record.slateDeleted && ['Slate', 'Deleted. This record stays, so a copy of the file can still be checked.'],
   ].filter(Boolean)
   const files = full && record.downloads
-    ? `<p class="small">Download: <a href="${esc(record.downloads['slate.json'])}">slate JSON</a> · <a href="${esc(record.downloads['report.pdf'])}">report (PDF)</a> · <a href="${esc(record.downloads['picture.png'])}">picture (PNG)</a> · <a href="${esc(record.downloads['evidence.zip'])}">evidence bundle (ZIP)</a></p>`
+    ? `<p class="small">Download: ${record.downloads['slate.json'] ? `<a href="${esc(record.downloads['slate.json'])}">slate JSON</a> · ` : ''}<a href="${esc(record.downloads['report.pdf'])}">report (PDF)</a> · <a href="${esc(record.downloads['picture.png'])}">picture (PNG)</a> · <a href="${esc(record.downloads['evidence.zip'])}">evidence bundle (ZIP)</a>${record.downloads['slate.json'] ? '' : '<br>The full file is available to people who can edit the slate.'}</p>`
     : full && record.filesNote ? `<p class="small">${esc(record.filesNote)}</p>` : ''
   return `<!doctype html>
 <html lang="en">

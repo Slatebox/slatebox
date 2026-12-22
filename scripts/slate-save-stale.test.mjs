@@ -255,3 +255,19 @@ test('a stroke a run tidied into a shape: Undo brings the stroke back, and it is
   await p.save(s, owner)
   assert.deepEqual(s.board.nodes.map(n => n.options.id).filter(id => ['stroke', 'shape'].includes(id)), ['stroke'])
 })
+
+test('a first save makes a private slate at its own address, with the settings a save holds', async () => {
+  const made = []
+  const user = { _id: 'kid', orgId: 'school', classroom: { role: 'student' } }
+  const options = {
+    id: 'mine', shareId: 'other', name: 'My slate', background: '#fff', isPublic: true, isUnlisted: true, isPrivate: false,
+    url_name: 'name', accessKey: 'key', userId: 'kid', orgId: 'school', allowCopy: false, up: { shareId: 'above' }, level: 'Code', startTalk: { v: 1, state: 'built' },
+  }
+  await saveNativeSlate({
+    slates: { findOne: async () => null }, access: { findOne: async () => null }, denied: () => new Error('denied'), now: 5,
+    saveCore: { create: async ({ row }) => { made.push(row); return { created: true } } },
+  }, user, { slate: { shareId: 'share', nodes: [], options } })
+  assert.equal(made.length, 1)
+  assert.equal(made[0].shareId, 'share')
+  assert.deepEqual(made[0].options, { name: 'My slate', background: '#fff', id: 'mine', shareId: 'share', isPrivate: true, isUnlisted: false, isPublic: false })
+})

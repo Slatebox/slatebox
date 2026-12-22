@@ -20,6 +20,7 @@ import { PACKAGE_KINDS, buildPackage, inlineAssets, rehostAssets, signPackage, v
 import { DrawingUnreadable, drawingsLeft, newReading, plainDeckInTurns, plainSetInTurns } from '../common/plain-stored.mjs'
 import { LEFT_OUT, leftOutOf } from '../../imports/api/common/left-out.mjs'
 import { checkSize, contentHash, snapshotDeck, snapshotSlate, snapshotWorkshop } from './snapshot.mjs'
+import { libraryContentForReader } from '../../imports/api/common/makers-words.mjs'
 import { checkAllowance, spendAllowance } from './uses.mjs'
 import { validateWorkshop } from 'slateboxjs/workshops/model'
 import { searchPattern } from '../../imports/api/common/library-search-words.mjs'
@@ -158,7 +159,7 @@ export function createLibraryPackages(deps) {
       course = { entry, compilerVersion: h.compilerVersion ?? 1, ...(version.content.course?.badge && { badge: version.content.course.badge }) }
     }
     // a course's compiled boards are made again where it lands: the package carries its source, not this server's slates
-    const { compiled: _compiled, ...content } = version.content
+    const { compiled: _compiled, ...content } = libraryContentForReader(version.content)
     const inlined = await inlineAssets(content, { isAsset: h.isAsset, readAsset: h.readAsset })
     const did = h.did ? await h.did() : null
     const pkg = buildPackage({ item: await withLineage(item), version, origin: origin(), did, course, assets: inlined.assets, content: inlined.content })

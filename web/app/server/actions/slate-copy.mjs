@@ -5,6 +5,7 @@ import { problem } from './errors.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { copyAllowed } from '../../imports/api/common/viewer-copy.mjs'
 import { holdsWaiting } from '../common/slate-for-reader.mjs'
+import { MAKERS_WORDS } from '../../imports/api/common/makers-words.mjs'
 
 // What belongs to the source, not to a copy: its identity, sharing, links, counters and history.
 // `library` (a builder or review slate's mode) is the source's; `libraryOrigin` (the library item a
@@ -12,13 +13,13 @@ import { holdsWaiting } from '../common/slate-for-reader.mjs'
 // `projectId` (the project the source sits in) is the source's: a copy goes where its maker puts it.
 export const sourceOnly = ['_id', 'shareId', 'userId', 'orgId', 'created', 'lastSaved', 'revision', 'recentTouches',
   'sharingRevision', 'nativeConversationRevision', 'lastNativeCanvasProposal', 'livePresentation', 'archivedDate', 'library', 'projectId']
-// The source's own sharing and search fields, and what belongs to its author's work on it: the
-// AI conversation it started (welcomeAid) and the files attached to that conversation, and the
+// The source's own sharing and search fields, and what belongs to its author's work on it: their own
+// words to the agent and the files they gave it (makers-words.mjs), the address of their slate above it (up), the
 // Google Doc it was last exported to with that export's rendered images, and the slate as it was before
 // its first style (styleOriginal: it may hold notes its author deleted since; a copy's original is the
 // copy as made, kept when the copy first wears a style).
 export const sourceOnlyOptions = ['url_name', 'accessKey', 'allowCollaboration', 'allowCopy', 'isSharing', 'searchName', 'searchDescription', 'searchText',
-  'welcomeAid', 'uploadedFiles', 'lastSavedGoogleDocUrl', 'staticImage', 'staticImageTimestamp', 'staticFrameImage', 'styleOriginal',
+  ...MAKERS_WORDS, 'up', 'lastSavedGoogleDocUrl', 'staticImage', 'staticImageTimestamp', 'staticFrameImage', 'styleOriginal',
   // a published course's slate mark (server/learn/course-publish.mjs): a copy is an ordinary slate its maker shares as
   // they like, never one capped at READ for everyone but its owner
   'learn']

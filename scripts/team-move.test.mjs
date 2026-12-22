@@ -29,6 +29,8 @@ import { createPlaceholderInvite, hashJoinToken } from '../web/app/server/team-e
 import { mountTeamTransfer } from '../web/app/server/team-export/routes.mjs'
 import { classifyUpload } from '../web/app/server/common/upload-kinds.mjs'
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
+import { openAnswerFor, libraryContentForReader } from '../web/app/imports/api/common/makers-words.mjs'
+import { openSlateRole } from '../web/app/server/common/slate-open-role.mjs'
 
 const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
 appRequire('slateboxjs/workshops/behaviour')
@@ -296,6 +298,43 @@ test('self-host to Cloud: the moved team arrives with identical slates, its file
 
   // Invites are the mover's choice, afterwards (teamImports.invite flow for a confirmed import).
   assert.equal((await transfer.getMove(sky.alice, result.importId)).state, 'confirmed')
+})
+
+test('the words a slate was made from arrive with it, for its maker and people who may edit it; anyone else opens it without them', async () => {
+  const MARK = 'only my own agent may know we close the Oslo office'
+  const self = selfHosted()
+  const sky = cloud()
+  const mine = self.db.slates.rows.get('slateA2')
+  Object.assign(mine.options, { creationBrief: MARK, startTalk: { v: 1, state: 'talk', brief: MARK }, up: { shareId: 'aaaa000001' } })
+  self.db.libraryItems.rows.set('li3', { _id: 'li3', kind: 'slate', origin: 'user', status: 'draft', authorId: self.bob, title: 'Notes', summary: 'Notes', draft: { kind: 'slate', slate: { options: { name: 'Notes', creationBrief: MARK }, nodes: [] } } })
+  const { result, transfer } = await move(sky, sky.alice, await exportTeam(self, self.alice))
+  await transfer.confirmMove(sky.alice, result.importId)
+  const slate = sky.db.slates.docs().find((row) => row.options.name === 'Notes')
+  assert.deepEqual([slate.options.creationBrief, slate.options.startTalk.brief], [MARK, MARK], 'kept')
+  assert.notEqual(slate.options.up.shareId, 'aaaa000001', 'the slate above by its new address')
+  const maker = slate.userId
+  assert.equal(sky.db.users.docs().find((row) => row._id === maker).importPlaceholder.email, 'bob@acme.test')
+  for (const shared of [false, true]) {
+    const row = { ...slate, options: { ...slate.options, ...(shared && { isPublic: true, isPrivate: false }) } }
+    const type = shared ? 'public' : 'private'
+    // who, whether they may open it, whether they get the words, and the talk
+    for (const [who, opens, words, talk] of [[maker, true, true, true], ['editor', true, true, false], ['viewer', true, false, false], [sky.erin, shared, false, false], [null, shared, false, false]]) {
+      const opened = await openSlateRole({
+        findSlate: async () => structuredClone(row), findGrant: async () => null, isTeamAdmin: async () => false,
+        listGrants: async () => [['editor', 'EDIT'], ['viewer', 'READ']].map(([userId, role]) => ({ _id: userId, slateId: row._id, type, userId, orgId: row.orgId, slateAccessPermissionId: role })),
+      }, row.shareId, who ? { _id: who, orgId: who === sky.erin ? sky.D : row.orgId } : null)
+      const name = `${who} ${type}`
+      assert.equal(Boolean(opened), opens, name)
+      if (!opened) continue
+      const { options } = openAnswerFor({ accessLevel: opened.accessLevel, slateBase: opened.slate }, who).slateBase
+      assert.equal(options.creationBrief ?? null, words ? MARK : null, name)
+      assert.equal(JSON.stringify(options.startTalk ?? null).includes(MARK), talk, name)
+      assert.equal(JSON.stringify(options).includes(MARK), words, name)
+    }
+  }
+  const item = sky.db.libraryItems.docs().find((row) => row.kind === 'slate')
+  const version = sky.db.libraryVersions.docs().find((row) => row.itemId === item._id)
+  assert.ok(!JSON.stringify([libraryContentForReader(version?.content ?? item.draft), item.preview]).includes(MARK))
 })
 
 test('a pending move puts nothing in the review queue, and a discarded one leaves no library rows', async () => {

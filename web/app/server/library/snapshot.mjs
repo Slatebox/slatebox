@@ -13,11 +13,11 @@ const PRIVATE_FIELDS = ['comments', 'collaborators', 'chatHistory', 'aiHistory',
   'library', 'libraryOrigin', 'libraryRef', 'teamImportId', 'importedVisibility', 'importedFrom', 'boardSeq', 'guestEditKey', 'invitationLease',
   // the project the author's slate sits in (also in sourceOnly; named here so it never depends on it)
   'projectId']
-// creationBrief is the prompt the person first wrote to make the slate; collabBaseline is the slate as
+// What its author typed to make it is left behind by sourceOnlyOptions (makers-words.mjs); collabBaseline is the slate as
 // a collaboration session started; the search fields index the author's own copy.
 const PRIVATE_OPTIONS = ['isPrivate', 'isPublic', 'isUnlisted', 'isTemplate', 'templateApproved', 'templateMarkdown', 'templateTags',
-  'tags', 'basedOnTemplate', 'templateName', 'templatePrompt', 'userNameOverride', 'id',
-  'creationBrief', 'collabBaseline', 'textSearch', 'nameSearch', 'descriptionSearch']
+  'tags', 'basedOnTemplate', 'templateName', 'userNameOverride', 'id',
+  'collabBaseline', 'textSearch', 'nameSearch', 'descriptionSearch']
 // Who set a rule is a person on the author's slate (a collaborator, a reviewer): the published board
 // says "The author" instead. A rule that came with the board keeps its preset mark.
 export const RULE_SETTER = 'The author'

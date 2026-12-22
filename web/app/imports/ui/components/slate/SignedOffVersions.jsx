@@ -140,12 +140,15 @@ export default function SignedOffVersions({ shareId, open, canRestore, onRestore
                   <Button size="small" variant="outlined" href={item.downloads['evidence.zip']}>Evidence bundle</Button>
                   <Button size="small" href={item.downloads['report.pdf']}>PDF</Button>
                   <Button size="small" href={item.downloads['picture.png']}>PNG</Button>
-                  <Button size="small" href={item.downloads['slate.json']}>JSON</Button>
+                  {item.downloads['slate.json'] && <Button size="small" href={item.downloads['slate.json']}>JSON</Button>}
                 </>
               )}
               {canRestore && !item.slateDeleted && <Button size="small" onClick={() => restore(item.attestationId)}>Restore</Button>}
             </Stack>
             {item.filesNote && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{item.filesNote}</Typography>}
+            {item.downloads && !item.downloads['slate.json'] && (
+              <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>The full file is available to people who can edit the slate.</Typography>
+            )}
             {/* Send to compliance tool (enterprise/client/SendToCompliance.jsx): only where enterprise code runs */}
             {item.downloads && !item.slateDeleted && (
               <Box sx={{ '&:not(:empty)': { mt: 1.5 } }}><EnterpriseSlot name="attestation.sendEvidence" attestationId={item.attestationId} /></Box>
