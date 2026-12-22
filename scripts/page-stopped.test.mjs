@@ -37,7 +37,12 @@ test('the app went: a card in the splash\'s place, with what happened, what is t
   assert.deepEqual(words(card()), ['This page stopped working', 'Something in Slatebox broke. Reload the page to carry on.',
     'Slatebox saves a slate as you work. Check your last changes when it opens again.'])
   assert.deepEqual([...card().querySelectorAll('button')].map((one) => [one.type, one.textContent]), [['button', 'Reload']])
-  assert.equal(card().querySelectorAll('rect').length, 5, 'the mark')
+  // the mark, with as much room on each side of it (the splash's own has room for its dots)
+  const [x, y, width, height] = card().querySelector('svg').getAttribute('viewBox').split(' ').map(Number)
+  const sides = [...card().querySelectorAll('rect')].map((one) => ['x', 'y', 'width', 'height'].map((name) => Number(one.getAttribute(name))))
+  assert.equal(sides.length, 5)
+  const room = [Math.min(...sides.map((s) => s[0])) - x, x + width - Math.max(...sides.map((s) => s[0] + s[2])), Math.min(...sides.map((s) => s[1])) - y, y + height - Math.max(...sides.map((s) => s[1] + s[3]))]
+  for (const side of room) assert.ok(side > 0 && side < 1.5, `even room: ${room}`)
   // over the splash and whatever else is left
   assert.match(html, /#sb-stopped \{[^}]*position: fixed; inset: 0; z-index: 2147483000;/s)
   // a screen reader: a dialog with a name and its words, and the keyboard in it, but not on the button (a key being typed)

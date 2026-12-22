@@ -45,9 +45,11 @@ test('the file: one that loaded on its own is named by the browser; one that cam
     '    at AgentStarters (https://app.slatebox.com/imports/ui/components/AgentStarters.jsx:2:4120)']
   for (const row of own) assert.equal(await fileOf(`\n${row}\n    at Canvas (/imports/ui/pages/Canvas.jsx:1:1)`, () => null), 'ui/components/AgentStarters.jsx', row)
   assert.deepEqual(framesOf('Error: a\n    at div (<anonymous>)\n    at x'), [])
+  // the guard around a part is never what broke
+  assert.equal(await fileOf('at Beside (/imports/ui/common/Beside.jsx:1:9)\nat Canvas (/imports/ui/pages/Canvas.jsx:1:9)', () => null), 'ui/pages/Canvas.jsx')
   // a library's own file is passed over for the app's file that uses it
   assert.equal(await fileOf('at Portal (/node_modules/@mui/material/Portal/Portal.js:1:9)\nat Bar (/enterprise/client/Bar.jsx:1:9)', () => null), 'enterprise/client/Bar.jsx')
-  const script = ['meteorInstall({"imports":{"ui":{"Main.jsx":["react",function(r,e,m){one()}],"Later.jsx":["react"],',
+  const script = ['meteorInstall({"imports":{"ui":{"Main.jsx":["react",function(r,e,m){one()}],"Beside.jsx":["react",function(r,e,m){four()}],"Later.jsx":["react"],',
     '"common":{"atoms.js":["jotai",function(r,e,m){two()}]}}},"node_modules":{"react-dom":{"index.js":function(r,e,m){three()}}}})'].join('\n')
   const at = (word) => { const before = script.slice(0, script.indexOf(word)).split('\n'); return [before.length, before.at(-1).length + 1] }
   assert.equal(fileInScript(script, ...at('one()')), 'Main.jsx')
@@ -57,6 +59,7 @@ test('the file: one that loaded on its own is named by the browser; one that cam
   const stack = ['three()', 'two()', 'one()'].map((word) => `at t (${url}:${at(word).join(':')})`).join('\n')
   assert.equal(await fileOf(stack, async (asked) => { assert.equal(asked, url); return script }), 'Main.jsx', 'a component before the library under it')
   assert.equal(await fileOf(stack.split('\n')[0], () => script), 'index.js')
+  assert.equal(await fileOf(`at t (${url}:${at('four()').join(':')})\n${stack.split('\n')[2]}`, () => script), 'Main.jsx')
   assert.equal(await fileOf(stack, () => null), 'other', 'the script is not to be had')
 })
 

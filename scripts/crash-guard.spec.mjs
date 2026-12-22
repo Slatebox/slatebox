@@ -75,6 +75,7 @@ test('a nudge that breaks goes by itself, and the slate goes on', async ({ brows
   await expect.poll(() => noteCount(page)).toBe(before + 1)
   await expect.poll(() => reports.length).toBeGreaterThan(0)
   expect(reports.map((one) => reportOf(one).how)).toEqual(reports.map(() => 'part'))
+  expect(reports.map((one) => reportOf(one).file).join(' '), 'what broke, never its guard').not.toContain('Beside')
   await context.close()
 })
 

@@ -70,14 +70,21 @@ export function fileInScript(text, line, column) {
  */
 export async function fileOf(stack, read) {
   let first = null
+  // (the guard around a part is never what broke)
+  const guard = (name) => name.endsWith('Beside.jsx')
   for (const { url, line, column } of framesOf(stack)) {
     const own = OWN_FILE.exec(url)
-    if (own) return own[1].replace(/^imports\//, '')
+    if (own) {
+      if (guard(own[1])) continue // eslint-disable-line no-continue
+      return own[1].replace(/^imports\//, '')
+    }
     if (/^https?:/.test(url)) {
       const text = await read(url) // eslint-disable-line no-await-in-loop
       const name = text ? fileInScript(text, line, column) : null
-      if (name?.endsWith('.jsx')) return name
-      first ??= name
+      if (name && !guard(name)) {
+        if (name.endsWith('.jsx')) return name
+        first ??= name
+      }
     }
   }
   return first ?? OTHER

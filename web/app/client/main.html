@@ -45,7 +45,7 @@
     #sb-stopped.sb-dark { --page: #17251f; --paper: #23362d; --edge: #475e50; --ink: #f5f3e9; --soft: #bdcdbd; --main: #f2ce8b; --on: #17251f; color-scheme: dark; }
     #sb-stopped > div { margin: auto; width: 100%; max-width: 440px; box-sizing: border-box; padding: 32px 24px; border: 1px solid var(--edge);
       border-radius: 12px; background: var(--paper); text-align: center; outline: 0; }
-    #sb-stopped svg { display: block; width: 72px; height: 60px; margin: 0 auto 20px; overflow: visible; }
+    #sb-stopped svg { display: block; width: 52px; height: 48px; margin: 0 auto 20px; }
     #sb-stopped rect { fill: #fbcc88; stroke: var(--soft); stroke-width: .9; stroke-opacity: .6; vector-effect: non-scaling-stroke; }
     #sb-stopped h1 { margin: 0; font-size: 22px; line-height: 1.3; font-weight: 700; }
     #sb-stopped p { margin: 12px 0 0; color: var(--soft); text-wrap: balance; }
@@ -145,7 +145,8 @@
         card.setAttribute('aria-labelledby', 'sb-stopped-title')
         card.setAttribute('aria-describedby', 'sb-stopped-words')
         card.tabIndex = -1
-        if (mark) card.appendChild(mark)
+        // the mark alone, without the splash's room around it (its dots), so it stands in the middle
+        if (mark) { mark.setAttribute('viewBox', '-26 -24 52 48'); card.appendChild(mark) }
         add('h1', loading ? 'Slatebox did not finish loading' : 'This page stopped working', 'sb-stopped-title')
         var words = card.appendChild(d.createElement('div'))
         words.id = 'sb-stopped-words'
