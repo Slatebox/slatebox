@@ -24,7 +24,7 @@ import { projectItemKind } from '../../../api/common/project-items.mjs'
 
 const visuallyHidden = { position: 'absolute', width: '1px', height: '1px', p: 0, m: '-1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap', border: 0 }
 
-export default function ProjectSlateTable({ slates, projectRole, projectSharedByLink, selectedIds, onSelect, canSelect, onDragSlates, onMoveToFolder, folderLabel, onOpen, narrow = false }) {
+export default function ProjectSlateTable({ slates, projectRole, linkOnly = false, projectSharedByLink, selectedIds, onSelect, canSelect, onDragSlates, onMoveToFolder, folderLabel, onOpen, narrow = false }) {
   const me = Meteor.userId()
   return (
     <Table size="small" aria-label="Slates" data-slates-view="list" sx={narrow ? { tableLayout: 'fixed', '&& .MuiTableCell-root': { px: 0.5 }, '&& .MuiTableCell-paddingCheckbox': { width: 44 } } : undefined}>
@@ -77,7 +77,7 @@ export default function ProjectSlateTable({ slates, projectRole, projectSharedBy
               {!narrow && <TableCell sx={{ color: 'text.secondary', whiteSpace: 'nowrap' }}>{shortDate(slate.lastSaved)}</TableCell>}
               {!narrow && <TableCell sx={{ color: 'text.secondary' }}>{owner}</TableCell>}
               {!narrow && <TableCell sx={{ color: 'text.secondary' }}>{sharedLabel(slate.options, { projectSharedByLink })}</TableCell>}
-              <TableCell padding="checkbox"><SlateMenu slate={slate} projectRole={projectRole} dragNote={!narrow} onMoveToFolder={canSelect && onMoveToFolder ? () => onMoveToFolder(slate) : null} /></TableCell>
+              <TableCell padding="checkbox"><SlateMenu slate={slate} projectRole={projectRole} linkOnly={linkOnly} dragNote={!narrow} onMoveToFolder={canSelect && onMoveToFolder ? () => onMoveToFolder(slate) : null} /></TableCell>
             </TableRow>
           )
         })}

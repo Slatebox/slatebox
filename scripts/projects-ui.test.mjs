@@ -298,8 +298,8 @@ test('the sidebar has Projects, expanding to the person’s drives and New proje
 
 test('the project page lists slates with the same cards, and its own header, folders, Share and Recipes slot', () => {
   const page = ui('pages/Project.jsx')
-  assert.match(page, /<DisplaySlates [^>]*type="project" projectId=\{listId\} linkKey=\{linkKey\} projectRole=\{role\}/)
-  assert.match(page, /projectAbilities\(role, \{ phone \}\)/)
+  assert.match(page, /<DisplaySlates [^>]*type="project" projectId=\{listId\} linkKey=\{linkKey\} projectRole=\{ownRole\} linkOnly=\{Boolean\(linkKey\) && !ownRole\}/)
+  assert.match(page, /projectAbilities\(ownRole, \{ phone \}\)/)
   assert.match(page, /<EnterpriseSlot name="project\.recipes"/)
   assert.match(page, /<EnterpriseSlot name="project\.addRecipe"/)
   assert.match(page, /\{abilities\.share && <ProjectShareDialog/)

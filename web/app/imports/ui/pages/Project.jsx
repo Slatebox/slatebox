@@ -55,7 +55,7 @@ import CoursePanel from '../components/projects/CoursePanel'
 import { useProjectsChanged } from '../components/projects/useProjects'
 import { currentDrag, startDrag, subscribeDrag } from '../components/projects/projectDrag'
 import {
-  DRAG_LEARNED_FIELD, canDropFolder, canDropSlates, canNestUnder, childFolders, dragStartWords, folderPath, pushRecent, mayMoveSlate, githubReturnNote, mergeView, movedWords, newSlatePath, projectAbilities, projectEmptyState,
+  DRAG_LEARNED_FIELD, ROLE_RANK, canDropFolder, canDropSlates, canNestUnder, childFolders, dragStartWords, folderPath, pushRecent, mayMoveSlate, githubReturnNote, mergeView, movedWords, newSlatePath, projectAbilities, projectEmptyState,
   projectErrorWords, projectPath, reorganizedWords, selectSlates, undoneWords,
 } from '../components/projects/projectsModel.mjs'
 import { projectsVersion } from '../jotai/atoms'
@@ -98,7 +98,8 @@ export default function Project() {
   const recipesHere = useSyncExternalStore(enterpriseSlots.subscribe, () => Boolean(enterpriseSlots.get('project.recipes')))
   // A project that is a course (Slatebox Learn) opens on its Course tab, its slates under Files; in a folder, on its slates.
   const hasCourse = Boolean(answer?.drive?.course)
-  const tab = chosenTab === 'recipes' && recipesHere ? 'recipes'
+  const ownRole = answer?.ownRole || null
+  const tab = chosenTab === 'recipes' && recipesHere && ownRole ? 'recipes'
     : hasCourse && (chosenTab === 'course' || (!chosenTab && !folderId)) ? 'course' : 'slates'
   const [sharing, setSharing] = useState(false)
   const [listKey, setListKey] = useState(0)
@@ -116,7 +117,13 @@ export default function Project() {
   const learned = useTracker(() => Boolean(Meteor.user()?.profile?.projectsDragLearned), [])
   const [recent, setRecent] = useState([])
 
-  const load = () => projectsApi.get({ projectId: folderId || projectId, ...(linkKey && { linkKey }) })
+  // ownRole: what they may do to the project. By its link they look, and open its slates at the link's role; the project
+  // itself (folders, new slates in it, its course, its recipes) the server lets nobody change by a link.
+  const load = async () => {
+    const at = folderId || projectId
+    const [got, own] = await Promise.all([projectsApi.get({ projectId: at, ...(linkKey && { linkKey }) }), linkKey ? projectsApi.ownRole({ projectId: at }) : null])
+    return { ...got, ownRole: linkKey ? own : got.drive.role || got.project?.role || null }
+  }
   useEffect(() => {
     let live = true
     setFailed('')
@@ -155,7 +162,7 @@ export default function Project() {
   useEffect(() => subscribeDrag(() => { const what = currentDrag(); if (what) say(dragStartWords(what)) }), [])
   const folders = answer?.folders || []
   const role = drive ? (drive.role || answer?.project?.role || null) : null
-  const abilities = projectAbilities(role, { phone })
+  const abilities = projectAbilities(ownRole, { phone })
   const canTidy = Boolean(drive) && !phone && !linkKey && abilities.moveOwnSlates
 
   // A view chosen is kept for this person (debounced), and the address's ?view= ?sort= give way to it.
@@ -289,7 +296,7 @@ export default function Project() {
   }
   const header = (
     <>
-      <ProjectHeader drive={drive} here={here} role={role} abilities={abilities} tab={tab} onTab={chooseTab} linkKey={linkKey}
+      <ProjectHeader drive={drive} here={here} role={role} ownRole={ownRole} abilities={abilities} tab={tab} onTab={chooseTab} linkKey={linkKey}
         onShare={() => setSharing(true)} onChanged={refresh} folderNamed={folderPanel && tab === 'slates'}
         onAddedFromLibrary={linkKey || phone ? null : (made) => { setNotice({ text: made.words }); say(made.words); changed(); refresh() }} />
       {githubNote && (
@@ -303,7 +310,7 @@ export default function Project() {
         <Button key={a.id} variant="contained" disableElevation size="large" sx={{ borderRadius: 6, px: 3 }} onClick={() => history(newSlatePath(listId))}>{a.label}</Button>
       ))}
       {/* Add a recipe: only where enterprise code runs and recipes are on (renders nothing elsewhere). */}
-      {empty.recipes && <EnterpriseSlot name="project.addRecipe" projectId={drive._id} role={role} onAdded={() => setTab('recipes')} />}
+      {empty.recipes && <EnterpriseSlot name="project.addRecipe" projectId={drive._id} role={ownRole} onAdded={() => setTab('recipes')} />}
     </EmptyState>
   )
 
@@ -311,7 +318,7 @@ export default function Project() {
     <>
       {tab === 'slates' ? (
         <Box role="tabpanel" id="project-panel-slates" aria-labelledby="project-tab-slates" sx={{ height: '100%' }} data-project-page={drive._id}>
-          <DisplaySlates key={`${listId}:${listKey}`} type="project" projectId={listId} linkKey={linkKey} projectRole={role} projectSharedByLink={Boolean(drive.sharedByLink)}
+          <DisplaySlates key={`${listId}:${listKey}`} type="project" projectId={listId} linkKey={linkKey} projectRole={ownRole} linkOnly={Boolean(linkKey) && !ownRole} projectSharedByLink={Boolean(drive.sharedByLink)}
             projectView={view}
             selectedIds={selected}
             onSelect={onSelect}
@@ -364,14 +371,14 @@ export default function Project() {
         <AppPage data-project-page={drive._id}>
           {header}
           <Box role="tabpanel" id="project-panel-course" aria-labelledby="project-tab-course">
-            <CoursePanel drive={drive} linkKey={linkKey} onChanged={changed} />
+            <CoursePanel drive={drive} linkKey={linkKey} mayEdit={(ROLE_RANK[ownRole] ?? 0) >= ROLE_RANK.editor} onChanged={changed} />
           </Box>
         </AppPage>
       ) : (
         <AppPage data-project-page={drive._id}>
           {header}
           <Box role="tabpanel" id="project-panel-recipes" aria-labelledby="project-tab-recipes">
-            <EnterpriseSlot name="project.recipes" projectId={drive._id} project={drive} role={role} />
+            <EnterpriseSlot name="project.recipes" projectId={drive._id} project={drive} role={ownRole} />
           </Box>
         </AppPage>
       )}

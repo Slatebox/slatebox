@@ -39,7 +39,7 @@ export function ProjectTab({ id, selected, onSelect, children }) {
   )
 }
 
-export default function ProjectHeader({ drive, here, role, abilities, tab, onTab, onShare, onChanged, linkKey, onAddedFromLibrary = null, folderNamed = false }) {
+export default function ProjectHeader({ drive, here, role, ownRole = role, abilities, tab, onTab, onShare, onChanged, linkKey, onAddedFromLibrary = null, folderNamed = false }) {
   const theme = useTheme()
   const history = useNavigate()
   const changed = useProjectsChanged()
@@ -136,8 +136,9 @@ export default function ProjectHeader({ drive, here, role, abilities, tab, onTab
         {/* A course (Slatebox Learn): its path first, the slates under Files. */}
         {drive.course && <ProjectTab id="course" selected={tab === 'course'} onSelect={() => onTab('course')}>Course</ProjectTab>}
         <ProjectTab id="slates" selected={tab === 'slates'} onSelect={() => onTab('slates')}>{drive.course ? 'Files' : 'Slates'}</ProjectTab>
-        {/* Recipes: agents that keep this project's slates up to date (enterprise code; nothing where it does not run). */}
-        <EnterpriseSlot name="project.recipesTab" projectId={drive._id} role={role} selected={tab === 'recipes'} onSelect={() => onTab('recipes')} Tab={ProjectTab} />
+        {/* Recipes: agents that keep this project's slates up to date (enterprise code; nothing where it does not run).
+            Not for someone here by the project's link alone: the server shows them no recipes. */}
+        {ownRole && <EnterpriseSlot name="project.recipesTab" projectId={drive._id} role={ownRole} selected={tab === 'recipes'} onSelect={() => onTab('recipes')} Tab={ProjectTab} />}
       </Box>
       {abilities.addSlates && onAddedFromLibrary && (
         <AddFromLibraryDialog open={fromLibrary} projectId={drive._id} folderId={here?._id || null} placeName={here && here._id !== drive._id ? here.name : drive.name}

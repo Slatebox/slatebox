@@ -125,6 +125,24 @@ test('projects.get: a folder opens with the link\'s key at the link\'s role; not
   }
 })
 
+// Why the project's page offers them no such button (project-link-offers.test.mjs): whatever the link's role, the server
+// takes its key for looking and for the slates, not for a change to the project. A person of their own accord may.
+test('a link\'s holder changes nothing in the project itself, on a link that lets people edit too', async () => {
+  const { w, drive, folder, key } = await linkWorld('editor')
+  const { run } = registryWorld(w)
+  const changes = {
+    'projects.create': { name: 'New', parentId: drive.projectId },
+    'projects.update': { projectId: folder.projectId, name: 'Other' },
+  }
+  for (const [action, input] of Object.entries(changes)) {
+    await assert.rejects(run(session('fay'), action, input), { status: 404 }, action)
+    await assert.rejects(run(session('fay'), action, { ...input, linkKey: key }), (error) => error.status >= 400 && error.status < 500, `${action} with the key`)
+  }
+  await assert.rejects(w.core.createSlate(w.person('fay'), drive.projectId, { name: 'Mine' }), 'a new slate in it')
+  await w.core.share(w.person('ana'), drive.projectId, { userId: 'fay', role: 'editor' })
+  for (const [action, input] of Object.entries(changes)) assert.ok(await run(session('fay'), action, input), action)
+})
+
 test('projects.slates: without the key, with a wrong one or as a token, a link holder gets 404', async () => {
   const { w, drive, other, key } = await linkWorld()
   const { run } = registryWorld(w)

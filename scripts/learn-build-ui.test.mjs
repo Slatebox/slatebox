@@ -48,7 +48,8 @@ test('the exercise strip: the facilitator\'s controls only for them, a learner\'
 
 test('the wiring: the Course tab builds with the agent for editors; the course bar runs an exercise; every call is a learn.* action', () => {
   const panel = ui('components/projects/CoursePanel.jsx')
-  assert.match(panel, /course\.canEdit && !linkKey && <CourseBuilder/)
+  assert.match(panel, /const canEdit = course\.canEdit && mayEdit\n/)
+  assert.match(panel, /\{canEdit && !linkKey && <CourseBuilder/)
   const builder = ui('components/projects/CourseBuilder.jsx')
   for (const call of ['learnApi.build.propose', 'learnApi.build.apply', 'learnApi.build.undo', 'learnApi.build.draftStep', 'learnApi.build.revise', 'learnApi.build.review', 'keep: []']) assert.ok(builder.includes(call), call)
   const bar = ui('components/learn/LearnBar.jsx')

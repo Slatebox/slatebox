@@ -78,6 +78,11 @@ const projectsApi = {
   /** @param {{projectId?: string, accessKey?: string, linkKey?: string}} input  accessKey: a drive's link (/p/<accessKey>)
    *  @returns {Promise<{project: Project, drive: Project, folders: Project[]}>} */
   get: getProject,
+  /**
+   * The person's role in a project of their own accord (owner, named, their team's), without the link they came by, or
+   * null. Every change to a project asks for this role: the server takes a link's key for looking and for the slates only.
+   */
+  ownRole: ({ projectId }) => call('projects.get', { projectId }).then((answer) => answer?.role || null, () => null),
   /** @param {{name: string, description?: string, color?: number|null, parentId?: string|null}} input  (no owner: the team's when the person is in one)
    *  @returns {Promise<Project>} a drive, or a folder when parentId is given */
   create: async (input) => toProject(await call('projects.create', input)),

@@ -28,6 +28,7 @@ import AuthManager from '../../api/common/AuthManager'
 import MoveToProjectDialog from './projects/MoveToProjectDialog'
 import EnterpriseSlot from '../common/EnterpriseSlot'
 import { ROLE_RANK } from './projects/projectsModel.mjs'
+import { copyAllowed } from '../../api/common/viewer-copy.mjs'
 
 import {
   globalMessage,
@@ -35,11 +36,12 @@ import {
 } from '../jotai/atoms'
 
 // The menu on a slate in your own lists (My slates, Team slates, a project): make a copy, move it to a
-// project, delete it, make it public or private. projectRole: the person's role on the project the list
-// shows (a manager moves any slate within it, and takes others' slates out).
+// project, delete it, make it public or private. projectRole: the person's own role on the project the list
+// shows (a manager moves any slate within it, and takes others' slates out). linkOnly: they are there by the project's link
+// alone, which opens its slates and gives nothing to copy or read elsewhere: only a public slate, or their own, has a menu.
 // onMoveToFolder: on a project page, Move to folder… (another folder of the same project; the keyboard's
 // way to do what dragging a card does). dragNote: whether it also says a card can be dragged (not on a narrow screen).
-export default function SlateMenu({ slate, projectRole = null, onMoveToFolder = null, dragNote = true }) {
+export default function SlateMenu({ slate, projectRole = null, linkOnly = false, onMoveToFolder = null, dragNote = true }) {
   const theme = useTheme()
   const navigate = useNavigate()
   const [, setRerender] = useAtom(slateRererender)
@@ -94,6 +96,10 @@ export default function SlateMenu({ slate, projectRole = null, onMoveToFolder = 
   const signedIn = Boolean(Meteor.userId()) && !Meteor.user()?.isAnonymous
   const canMove = signedIn && (Meteor.userId() === slate.userId || (slate.projectId && (ROLE_RANK[projectRole] ?? 0) >= ROLE_RANK.manager))
 
+  const reads = !linkOnly || Meteor.userId() === slate.userId || slate.options?.isPublic === true
+  const mayCopy = reads && (!linkOnly || Meteor.userId() === slate.userId || copyAllowed(slate.options))
+  if (!mayCopy && !(reads && signedIn)) return null
+
   function showSlateMenu(e) {
     e.stopPropagation()
     setSlateAnchorEl(e.currentTarget)
@@ -129,17 +135,19 @@ export default function SlateMenu({ slate, projectRole = null, onMoveToFolder = 
               hideSlateMenu(e)
             }}
           >
-            <MenuItem
-              onClick={(e) => {
-                hideSlateMenu(e)
-                copy()
-              }}
-            >
-              <ListItemIcon>
-                <FileCopyIcon />
-              </ListItemIcon>
-              <Typography>Make a copy</Typography>
-            </MenuItem>
+            {mayCopy && (
+              <MenuItem
+                onClick={(e) => {
+                  hideSlateMenu(e)
+                  copy()
+                }}
+              >
+                <ListItemIcon>
+                  <FileCopyIcon />
+                </ListItemIcon>
+                <Typography>Make a copy</Typography>
+              </MenuItem>
+            )}
             {onMoveToFolder && (
               <MenuItem
                 data-move-to-folder-item=""
@@ -187,7 +195,7 @@ export default function SlateMenu({ slate, projectRole = null, onMoveToFolder = 
               </MenuItem>
             )}
             {/* A recipe that keeps this slate up to date, where recipes run (enterprise slot slate.makeRecipe) */}
-            {signedIn && slate.projectId && (
+            {signedIn && !linkOnly && slate.projectId && (
               <EnterpriseSlot name="slate.makeRecipe" slate={slate} editor={Meteor.userId() === slate.userId || (ROLE_RANK[projectRole] ?? 0) >= ROLE_RANK.editor} onPicked={hideSlateMenu} />
             )}
             {(Meteor.userId() === slate.userId ||

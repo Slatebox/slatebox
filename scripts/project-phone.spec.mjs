@@ -440,6 +440,7 @@ const byLink = (over = {}) => small({
   slates: [slate('a', 'Lab notes', 'drive', 'teacher'), slate('w', 'Osmosis lab', 'week1', 'teacher'),
     ...Array.from({ length: 30 }, (_, i) => slate(`l${i}`, `Lab ${i + 1}`, 'labs', 'teacher'))], ...over,
 })
+const CHANGES = ['Add a slate', 'New folder', 'Share', 'Project options', 'This folder…'].map((one) => `button:text-is("${one}"), [aria-label="${one}"]`).join(', ') + ', [aria-label^="Options for"]'
 const place = (page) => { const { pathname, search } = new URL(page.url()); return pathname + search }
 const missing = (page) => page.getByText('This project isn’t here')
 /** Goes to a folder as a person does: in the tree beside the slates, or on a phone in the panel. */
@@ -485,10 +486,27 @@ for (const [who, guest] of [['a guest', true], ['someone signed in who is not a 
     await page.goBack()
     await expect(page.getByText(width >= 900 ? 'Lab 1' : 'Osmosis lab', { exact: true })).toBeVisible()
     await expect(missing(page)).toHaveCount(0)
-    // every question about the project named the key, and it went nowhere else
+    // every list of slates named the key, and it went nowhere else (projects.get is asked once more without it: what they may
+    // do of their own accord)
     const all = await page.evaluate(() => window.asked)
-    expect(all.filter(([method, input]) => ['projects.get', 'slates.open'].includes(method) && input.linkKey !== KEY)).toEqual([])
+    expect(all.filter(([method, input]) => method === 'slates.open' && input.linkKey !== KEY)).toEqual([])
+    // nothing on the page changes the project for them
+    await expect(page.locator(CHANGES)).toHaveCount(0)
     expect(all.filter(([method, input]) => !['projects.get', 'slates.open'].includes(method) && JSON.stringify(input ?? null).includes(KEY))).toEqual([])
+  })
+}
+
+for (const width of [1440, 390]) {
+  test(`${width}px, by a link that lets people edit: no button that the server would refuse`, async ({ browser }) => {
+    const page = await open(browser, width, byLink({ role: 'editor', recipes: true }), { at: `/projects/drive?p=${KEY}` })
+    await expect(page.getByText('Lab notes', { exact: true })).toBeVisible()
+    await expect(page.locator(CHANGES)).toHaveCount(0)
+    await expect(page.getByRole('tab', { name: 'Recipes' })).toHaveCount(0)
+    await shot(page, `by-link-editor-${width}`)
+    await goTo(page, width, 'Readings')
+    await expect(page.getByText('Nothing in this folder yet')).toBeVisible()
+    await expect(page.locator(CHANGES)).toHaveCount(0)
+    await shot(page, `by-link-editor-empty-${width}`)
   })
 }
 
