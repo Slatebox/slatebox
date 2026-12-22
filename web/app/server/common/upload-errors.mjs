@@ -18,7 +18,8 @@ export function uploadErrorResponse(error) {
   }
   // An SVG that is too large, too slow or unreadable to draw (server/common/render-svg.mjs).
   if (error instanceof SvgRenderError) {
-    if (error.code === 'busy') return { status: 503, text: error.message }
+    // (worth trying again: it says nothing about the file)
+    if (error.code === 'busy' || error.code === 'failed') return { status: 503, text: error.message }
     if (error.code === 'too-large') return { status: 413, text: error.message }
     return { status: 415, text: error.message }
   }

@@ -460,6 +460,7 @@ export function createAttestations(deps) {
       '  report.pdf           the record and the picture, drawn by the Slatebox server from slate.json',
       '  slate.json           the signed-off version (canonical JSON; its SHA-256 is the hash above)',
       '  picture.png          the picture alone',
+      ...(picture.photosLeftOut ? ['                       (its photos together are too large to draw: they are left out of it, and are in slate.json)'] : []),
       '  record.json          this sign-off, with its place in the slate\'s chain of sign-offs',
       '  review-history.json  every sign-off of this slate up to this one',
       '',

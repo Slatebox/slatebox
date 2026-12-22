@@ -20,7 +20,7 @@ import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 import { readDiagram } from '../web/app/server/diagram-import/index.mjs'
 import { LEFT_OUT, PICTURE_LIMITS, pictureKind, pictureTaker, settlePictures } from '../web/app/server/diagram-import/pictures.mjs'
 import { writeZip } from '../web/app/server/diagram-import/zip.mjs'
-import { cleanPhoto } from '../web/app/server/common/photo-clean.mjs'
+import { cleanPhoto, PhotoRefused } from '../web/app/server/common/photo-clean.mjs'
 import { uploadKey } from '../web/app/server/common/upload-keys.mjs'
 import { releasedUploadKeys, uploadKeysIn } from '../web/app/server/common/upload-removal.mjs'
 
@@ -106,10 +106,11 @@ function photoService() {
   }
 }
 
-function world({ fetchPicture, failCreate = false } = {}) {
+function world({ fetchPicture, failCreate = false, clean } = {}) {
   const made = []
   const saves = []
   const photos = photoService()
+  if (clean) Object.assign(photos.service, { clean, cleanPicture: clean })
   const fetched = []
   const slate = { _id: 'slate-1', shareId: 'board', userId: ANA, revision: 3, options: { name: 'Board' }, nodes: [] }
   const deps = {
@@ -387,7 +388,7 @@ test('a linked picture is fetched only through the SSRF-safe fetcher, https only
   assert.match(mount, /fetchPicture: \(url, \{ maxBytes, timeoutMs \}\) => fetchPublicImage\(url,/)
   assert.match(mount, /import \{ fetchPublicImage \} from '\.\.\/common\/safe-fetch\.mjs'/)
   // ...and each picture is cleaned as a phone's photo is, a GIF's first frame too.
-  assert.match(mount, /cleanPicture: \(bytes\) => cleanPhoto\(bytes, \{ kinds: PICTURE_KINDS \}\)/)
+  assert.match(mount, /cleanPicture: \(bytes, \{ who \} = \{\}\) => cleanPhoto\(bytes, \{ kinds: PICTURE_KINDS, who \}\)/)
 })
 
 // ---- what is stored is removed when nothing uses it ----------------------------------------------------
@@ -397,6 +398,15 @@ test('an import that is not saved removes what it stored', async () => {
   await assert.rejects(importAs(w, 'team.drawio', fixture('team.drawio')))
   assert.equal(w.photos.removed.length, 1)
   assert.equal(w.photos.stored.size, 0)
+})
+
+test('a picture that must wait too long, or whose reading went wrong, says to try again; the import is not made without it', async () => {
+  for (const [code, message] of [['busy', 'Too many photos are being added right now. Try again shortly.'], ['not_read', "That didn't work this time. Try again."]]) {
+    const asked = []
+    const w = world({ clean: async (_bytes, { who }) => { asked.push(who); throw new PhotoRefused(503, code, message) } })
+    await assert.rejects(importAs(w, 'team.drawio', fixture('team.drawio')), { status: 503, code, message })
+    assert.deepEqual([asked, w.made.length, w.photos.stored.size], [[ANA], 0, 0])
+  }
 })
 
 test('an imported photo is released with its note and with its slate (the upload-removal hooks)', async () => {

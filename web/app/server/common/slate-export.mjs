@@ -48,7 +48,7 @@ export function renderProblem(error) {
   if (error instanceof ExportError) return error
   if (error instanceof SvgRenderError) {
     if (error.code === 'too-large') return new ExportError(413, 'too_large', 'That export is too large to draw. Try a smaller scale, or One page instead of tiles.')
-    if (error.code === 'busy' || error.code === 'timeout') return new ExportError(503, 'busy', 'The export could not be drawn right now. Try again shortly.')
+    if (['busy', 'timeout', 'failed'].includes(error.code)) return new ExportError(503, 'busy', 'The export could not be drawn right now. Try again shortly.')
     if (error.code === 'unavailable') return new ExportError(503, 'unavailable', 'This server cannot draw exports.')
   }
   if (error instanceof PptxWorkerError) {

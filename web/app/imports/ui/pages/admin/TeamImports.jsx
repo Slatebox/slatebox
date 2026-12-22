@@ -22,6 +22,8 @@ const base64url = (text) =>
     .replace(/\//g, '_')
     .replace(/=+$/, '')
 
+// Why a file was not imported, in words.
+const FILE_REASONS = { server_busy: 'this server was too busy to read it; import it again', too_large: 'too large to read', not_allowed_kind: 'not a kind of file that can be imported' }
 const SECTION_NAMES = {
   team: 'Team',
   members: 'People',
@@ -104,7 +106,7 @@ function Report({ report }) {
           <Typography variant="subtitle2" sx={{ mt: SPACE.tight }}>Not imported</Typography>
           <Box component="ul" sx={{ m: 0, pl: 3 }}>
             {report.skipped.slice(0, 50).map((row) => (
-              <li key={`${row.section}|${row.id}|${row.reason}`}>{SECTION_NAMES[row.section] || row.section}: {row.reason}</li>
+              <li key={`${row.section}|${row.id}|${row.reason}`}>{SECTION_NAMES[row.section] || row.section}{row.section === 'files' && row.id ? ` ${row.id.split('/').pop()}` : ''}: {FILE_REASONS[row.reason] || row.reason}</li>
             ))}
           </Box>
         </>

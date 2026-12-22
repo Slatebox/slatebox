@@ -66,6 +66,8 @@ async function storePictures(principal, model, { deps, mode }, fetchVia = {}) {
     return fetcher(url, { maxBytes, timeoutMs })
   }
   return settlePictures(model, { photos: deps.photos, userId: principal.userId, fetchLink, dryRun: mode === 'preview' })
+    // (no fault of the diagram's: too many pictures are waiting, or reading one went wrong)
+    .catch((error) => { throw error?.name === 'PhotoRefused' ? problem(error.status, error.code, error.message) : error })
 }
 
 /**
@@ -208,11 +210,11 @@ async function suggestOnto(principal, input, slate, model, source, ctx, said = n
 }
 
 /** What the agent reads of a file: a picture cleaned first (upright, at most 2560 pixels, no metadata), as every photo is. */
-async function sourceFor(format, bytes, deps) {
+async function sourceFor(principal, format, bytes, deps) {
   if (format !== 'picture' || !deps.pictureReader?.clean) return sourceOf(format, bytes)
   let cleaned
   try {
-    cleaned = await deps.pictureReader.clean(bytes)
+    cleaned = await deps.pictureReader.clean(bytes, { who: principal.userId })
   } catch (error) {
     throw problem(Number.isInteger(error?.status) ? error.status : 415, error?.code || 'diagram_unsupported', error?.message || 'That picture could not be read.')
   }
@@ -221,7 +223,7 @@ async function sourceFor(format, bytes, deps) {
 
 /** A picture or document read by the agent: its plan (planOnly), or drawn on a new slate or as suggestions on one. */
 async function readByAgent(principal, input, { format, bytes, fileName }, ctx, checked) {
-  const source = bytes ? await sourceFor(format, bytes, ctx.deps) : null
+  const source = bytes ? await sourceFor(principal, format, bytes, ctx.deps) : null
   const { draft, cost } = await agentDraft(principal, input, source, ctx.deps, format)
   const sha256 = bytes ? createHash('sha256').update(bytes).digest('hex') : undefined
   const told = { format, label: format, fileName, ...(sha256 && { sha256 }) }

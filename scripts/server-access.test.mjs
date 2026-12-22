@@ -110,7 +110,7 @@ test('upload errors: every multer error is the request\'s fault (413 for size, 4
     assert.equal(uploadErrorResponse(new multer.MulterError(code))?.status, 400, code)
   }
   assert.equal(uploadErrorResponse(new multer.MulterError('LIMIT_FILE_SIZE'))?.status, 413)
-  assert.deepEqual(['busy', 'too-large', 'unreadable'].map((code) => uploadErrorResponse(new SvgRenderError(code, 'x'))?.status), [503, 413, 415])
+  assert.deepEqual(['busy', 'failed', 'too-large', 'unreadable'].map((code) => uploadErrorResponse(new SvgRenderError(code, 'x'))?.status), [503, 503, 413, 415])
   assert.equal(uploadErrorResponse(new Error('disk full')), null, 'the server\'s own failures stay a logged 500')
   assert.equal(uploadErrorResponse(Object.assign(new Error('x'), { code: 'LIMIT_FILE_SIZE' })), null, 'only multer\'s own errors are the request\'s')
 

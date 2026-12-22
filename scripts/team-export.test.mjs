@@ -737,6 +737,16 @@ test('an archive out of order, without its team or with a damaged file is refuse
   const { report } = await importer.importArchive(readArchive(from(bad)), { actorUserId: world.root })
   assert.equal(report.skipped[0].reason, 'not_allowed_kind')
   assert.equal(world.files.size, files)
+  // A busy server says nothing about the file: it is tried again, and when that never helps, the report names the file and why.
+  const waits = []
+  let made = 0
+  const again = (codes) => importerFor(world, { newId: () => 'R' + String(++made).padStart(16, '0'), pause: async (ms) => { waits.push(ms) }, classifyFile: async (body, ext) => { const code = codes.shift(); if (code) throw Object.assign(new Error('x'), { code }); return { body, ext, type: 'image/png' } } }).importArchive(readArchive(from(bad)), { actorUserId: world.root })
+  assert.deepEqual((await again(['busy', 'failed'])).report.skipped, [])
+  assert.equal(waits.length, 2)
+  assert.equal(world.files.size, files + 1)
+  assert.deepEqual((await again(Array(9).fill('busy'))).report.skipped, [{ section: 'files', id: 'https://x.test/a.png', reason: 'server_busy' }])
+  assert.equal(waits.length, 5)
+  assert.equal((await again(['too-large'])).report.skipped[0].reason, 'too_large')
 })
 
 test('AI addresses on a private network are not public endpoints', () => {

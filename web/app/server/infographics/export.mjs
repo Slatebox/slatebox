@@ -18,6 +18,7 @@
 //   here by setCanvaHandoff when it runs; without it, or without a Canva connection, the answer is
 //   needsConnect with the file to download instead.
 import { spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { sanitizeArtwork } from 'slateboxjs/operations'
 import { existsSync, readFileSync } from 'node:fs'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
@@ -48,6 +49,8 @@ export const EXPORT_LIMITS = Object.freeze({
   subsetMs: 15000,
   /** Most bytes one file may be (export-files keeps 12 MB a file in practice). */
   fileBytes: 12 * 1024 * 1024,
+  /** Most bytes of pictures one PPTX holds while it is made. (A file packs a loosely stored picture smaller, so more than fileBytes.) */
+  heldBytes: 36 * 1024 * 1024,
   /** A picture note's art is drawn this many pixels per canvas unit for its PNG fallback. */
   fallbackScale: 2,
   /** Most picture notes drawn into one PPTX. */
@@ -273,6 +276,18 @@ export async function picturesOf(slate, frame, { render, fetchImage = async () =
   let count = 0
   let unsafe = 0
   const until = clock() + budgetMs
+  // Each picture once, however many notes show it; past what a file may be, the export stops at once.
+  const held = new Map()
+  let bytesHeld = 0
+  const hold = (bytes) => {
+    const name = createHash('sha256').update(bytes).digest('base64')
+    if (!held.has(name)) {
+      bytesHeld += bytes.length
+      if (bytesHeld > EXPORT_LIMITS.heldBytes) throw new InfographicExportError(413, 'too_large', 'That export is larger than 12 MB.')
+      held.set(name, bytes)
+    }
+    return held.get(name)
+  }
   for (const o of notesInFrame(slate, frame)) {
     if (!o.svgContent && !o.image) continue
     if (count >= EXPORT_LIMITS.pictures) {
@@ -295,19 +310,20 @@ export async function picturesOf(slate, frame, { render, fetchImage = async () =
       }
       const svg = artworkSvgOf({ ...o, svgContent: clean.svg })
       if (!svg) continue
+      let png = null
       try {
         const drawn = render ? await render(svg, { density: 72 * scale, maxInputBytes: EXPORT_LIMITS.pictureBytes, limitInputPixels: EXPORT_LIMITS.picturePixels }) : null
-        const png = drawn?.png ? new Uint8Array(drawn.png) : null
-        if (png && isPng(png)) out[id] = { svg, png }
+        png = drawn?.png ? new Uint8Array(drawn.png) : null
       } catch {
         /* said by the builder: a picture it could not draw is left out */
       }
+      if (png && isPng(png)) out[id] = { svg, png: hold(png) }
       continue
     }
     const bytes = dataUrlBytes(o.image) || (await Promise.resolve(fetchImage(String(o.image))).catch(() => null))
     const b = bytes ? new Uint8Array(bytes) : null
-    if (b && isPng(b)) out[id] = { png: b }
-    else if (b && isJpeg(b)) out[id] = { jpeg: b }
+    if (b && isPng(b)) out[id] = { png: hold(b) }
+    else if (b && isJpeg(b)) out[id] = { jpeg: hold(b) }
   }
   if (unsafe) warnings.push(`${unsafe} ${unsafe === 1 ? 'drawing was' : 'drawings were'} left out: only checked artwork is exported.`)
   return { pictures: out, warnings }

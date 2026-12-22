@@ -1,5 +1,6 @@
 // Mounts every action that declares an HTTP route under /api/v1, plus the generated OpenAPI
 // document. Each request is turned into (principal, input, key) and handed to registry.run.
+import { announced, answerUnread, createBodyPlaces, limitBytes } from './body-places.mjs'
 import { requestAddress, requestBucket } from '../metering/client-address.mjs'
 import { ActionError, errorBody, problem, requestFault } from './errors.mjs'
 import { pathParams } from './registry.mjs'
@@ -68,6 +69,7 @@ export function readHttpInput(action, req, components) {
 function sendError(res, error) {
   const failure = error instanceof ActionError ? error : problem(500, 'internal_error', 'The request could not be completed.')
   if (failure.retryAfter !== undefined) res.setHeader('Retry-After', String(failure.retryAfter))
+  if (res.req && !res.req.complete && hasBody(res.req)) return answerUnread(res.req, res, failure.status, errorBody(failure))
   return res.status(failure.status).json(errorBody(failure))
 }
 
@@ -96,6 +98,7 @@ export function publicHeaders(res, action) {
   res.setHeader('Cache-Control', `public, max-age=${action.publicCache.browserMaxAge ?? 60}, s-maxage=${action.publicCache.maxAge}`)
 }
 
+// withPlace: gives a large body its place before it is read (body-places.mjs).
 // onAgentCall(principal, action, req): told of every call a token makes (agent-reach counts it by
 // action and User-Agent); never fails the request.
 // origin(): this server's address. The served OpenAPI document names it in servers, so a client that
@@ -104,7 +107,7 @@ export function publicHeaders(res, action) {
 /** What GET /api/v1 answers: where the API's description, the MCP server and the docs are. */
 export const API_INDEX = Object.freeze({ openapi: '/api/v1/openapi.json', mcp: '/mcp', docs: 'https://docs.slatebox.com' })
 
-export function mountHttp(app, registry, { express, authenticate, forwardedCount, onAgentCall = null, origin = null }) {
+export function mountHttp(app, registry, { express, authenticate, forwardedCount, onAgentCall = null, origin = null, withPlace = createBodyPlaces() }) {
   const router = express.Router()
   const openApi = buildOpenApi(registry) // a bad schema stops the server at start
   // The base URL answers what is here (claims P2-8, 2026-12-13): agents probe /api/v1 first, and it was a 404.
@@ -134,7 +137,11 @@ export function mountHttp(app, registry, { express, authenticate, forwardedCount
     const http = action.mounts.http
     if (!http) return
     const router = actionRoutes // eslint-disable-line no-shadow
-    const parse = express.json({ limit: action.bodyLimit })
+    const parser = express.json({ limit: action.bodyLimit })
+    const limit = limitBytes(action.bodyLimit)
+    const read = (req, res) => new Promise((resolve, reject) => {
+      parser(req, res, (error) => (error ? reject(Object.assign(error, { unread: true })) : resolve()))
+    })
     // A browser on another origin asks first: GET only, no credentials.
     if (action.publicCache)
       router.options(expressPath(http.path), (_req, res) => {
@@ -144,7 +151,7 @@ export function mountHttp(app, registry, { express, authenticate, forwardedCount
         res.setHeader('Cache-Control', 'no-store')
         res.status(204).end()
       })
-    router[http.method.toLowerCase()](expressPath(http.path), parse, async (req, res) => {
+    router[http.method.toLowerCase()](expressPath(http.path), async (req, res, next) => {
       res.setHeader('Cache-Control', 'no-store')
       // A public read's refusal is readable from another origin too (it is never cached).
       if (action.publicCache && !req.get('authorization')) res.setHeader('Access-Control-Allow-Origin', '*')
@@ -157,35 +164,47 @@ export function mountHttp(app, registry, { express, authenticate, forwardedCount
           principal = principalFromVisitor(requestBucket(req, { forwardedCount }))
         // Authentication answers first, so a stranger learns nothing about the request shape.
         if (!principal) throw problem(401, 'unauthorized', 'A valid Slatebox API token is required.')
-        if (onAgentCall && principal.kind === 'agent') await Promise.resolve(onAgentCall(principal, action, req)).catch(() => {})
-        const input = readHttpInput(action, req, registry.components)
-        const key = req.get('idempotency-key')
-        // A call from a local exec script carries Slatebox-Exec-* headers; the gated registry
-        // (mount.js) sends it through the exec gate. Without them an agent's save still meets the
-        // gate's holds (gate.directCall), and a person's call is an ordinary call.
-        const x = (name) => req.get('slatebox-exec-' + name)
-        const exec = x('id') === undefined ? undefined
-          : { id: x('id'), key: x('key'), call: x('call'), codeSha256: x('code-sha256'), mode: x('mode'), intent: x('intent'), confirm: x('confirm') }
-        // An agent's save the gate held is sent again, once the person agreed, with the
-        // confirmation id it answered with.
-        const confirm = req.get('slatebox-confirm')
-        // The activity log's door and address for what this call records (server/audit/recorder.mjs).
-        const result = await withAuditContext({ via: exec ? 'exec' : 'api', address: requestAddress(req, { forwardedCount }) }, () =>
-          registry.run(principal, action.id, input, {
-            idempotencyKey: key === undefined ? undefined : key.trim(),
-            ...(exec && { exec }),
-            ...(confirm !== undefined && { confirm: confirm.trim() }),
-          }))
-        setRateHeaders(res, result.meta?.rateLimit)
-        if (result.meta?.replayed) res.setHeader('Idempotent-Replayed', 'true')
-        if (action.publicCache && principal.kind === 'visitor') publicHeaders(res, action)
-        return res.status(result.status).json(result.body)
+        // Who calls and what they may do come first; then, for a large body, a place; only then is it read.
+        const size = announced(req, limit)
+        if (size) {
+          await registry.mayStart?.(principal, action.id, req.params)
+          return await withPlace(req, { who: principal.userId || principal.address || '', size }, () => read(req, res), () => answer(principal, req, res))
+        }
+        await read(req, res)
+        return await answer(principal, req, res)
       } catch (error) {
+        // (a body that cannot be read is answered below, with an address that cannot be)
+        if (error.unread) return next(error)
         setRateHeaders(res, error.meta?.rateLimit)
         if (error.meta?.execHeld) res.setHeader('Slatebox-Exec-Held', error.meta.execHeld)
         return sendError(res, error)
       }
     })
+    async function answer(principal, req, res) {
+      if (onAgentCall && principal.kind === 'agent') await Promise.resolve(onAgentCall(principal, action, req)).catch(() => {})
+      const input = readHttpInput(action, req, registry.components)
+      const key = req.get('idempotency-key')
+      // A call from a local exec script carries Slatebox-Exec-* headers; the gated registry
+      // (mount.js) sends it through the exec gate. Without them an agent's save still meets the
+      // gate's holds (gate.directCall), and a person's call is an ordinary call.
+      const x = (name) => req.get('slatebox-exec-' + name)
+      const exec = x('id') === undefined ? undefined
+        : { id: x('id'), key: x('key'), call: x('call'), codeSha256: x('code-sha256'), mode: x('mode'), intent: x('intent'), confirm: x('confirm') }
+      // An agent's save the gate held is sent again, once the person agreed, with the
+      // confirmation id it answered with.
+      const confirm = req.get('slatebox-confirm')
+      // The activity log's door and address for what this call records (server/audit/recorder.mjs).
+      const result = await withAuditContext({ via: exec ? 'exec' : 'api', address: requestAddress(req, { forwardedCount }) }, () =>
+        registry.run(principal, action.id, input, {
+          idempotencyKey: key === undefined ? undefined : key.trim(),
+          ...(exec && { exec }),
+          ...(confirm !== undefined && { confirm: confirm.trim() }),
+        }))
+      setRateHeaders(res, result.meta?.rateLimit)
+      if (result.meta?.replayed) res.setHeader('Idempotent-Replayed', 'true')
+      if (action.publicCache && principal.kind === 'visitor') publicHeaders(res, action)
+      return res.status(result.status).json(result.body)
+    }
   }
   for (const action of registry.list()) mountAction(action)
   router.use((_req, res) => {

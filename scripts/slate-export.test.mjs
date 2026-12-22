@@ -659,10 +659,10 @@ test('one time budget per export: a slow renderer stops a tiled PDF when the bud
   assert.ok(asked.every((o) => o.timeoutMs <= 1000 && o.waitMs <= 1000), 'no page may run or wait past the budget')
 })
 
-test('the renderer busy or timing out midway through tiles: 503, and no more pages are drawn', async () => {
+test('the renderer busy, failing or timing out midway through tiles: 503, and no more pages are drawn', async () => {
   const picture = slateViewModel(slateRow())
   const far = { ...picture, nodes: [...picture.nodes, { ...picture.nodes[1], id: 'far', x: 6000, y: 4000 }] }
-  for (const code of ['busy', 'timeout']) {
+  for (const code of ['busy', 'timeout', 'failed']) {
     let calls = 0
     const render = async () => {
       calls += 1

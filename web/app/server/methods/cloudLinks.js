@@ -4,8 +4,8 @@
 import { Meteor } from 'meteor/meteor'
 import { check } from 'meteor/check'
 import { requireEditableSlate } from '../common/slate-access'
-import sharp from 'sharp'
-import { isRasterImage } from '../common/upload-kinds.mjs'
+import { drawPicture } from '../common/picture-worker.mjs'
+import { photoKind } from '../common/photo-clean.mjs'
 import CONSTANTS from '../../imports/api/common/constants'
 import { APILinks, Slates } from '../../imports/api/common/models'
 import { storeExport, storeImage } from '../common/fileStore'
@@ -96,22 +96,13 @@ method[CONSTANTS.methods.utils.getCloudLink] = async (
       if (isSvg) {
         imgBuffer = imgData
       } else {
-        // Never an SVG in PNG's clothing: sharp would draw it here, with no time limit.
-        if (!isRasterImage(Buffer.from(imgData.replace('data:image/png;base64,', '').trim(), 'base64'))) {
+        // A PNG by its first bytes, as every client sends (up to 64 megapixels: slatePdf.js MAX_PNG_PIXELS).
+        const bytes = Buffer.from(imgData.replace('data:image/png;base64,', '').trim(), 'base64')
+        if (photoKind(bytes) !== 'png') {
           throw new Meteor.Error('invalid-image', 'That preview is not a PNG image.')
         }
-        const picture = sharp(
-          Buffer.from(
-            imgData.replace('data:image/png;base64,', '').trim(),
-            'base64'
-          )
-        )
         // A share card's picture (a public slate's link): small enough for every crawler (some stop at 5 MB).
-        if (forShare === true) picture.resize({ width: 1200, height: 1200, fit: 'inside', withoutEnlargement: true })
-        imgBuffer = await picture
-          .toBuffer()
-          .catch((err) => console.log('err is', err))
-
+        imgBuffer = (await drawPicture(bytes, { who: user._id, maxPngInOrder: 68_000_000, failOn: 'warning', ...(forShare === true && { maxSide: 1200 }) })).data
       }
 
       // A hosted link opens in the browser (stored-file-headers.mjs). The SVG came from the browser, so
@@ -162,6 +153,7 @@ method[CONSTANTS.methods.utils.getCloudLink] = async (
       console.log('Err is ', err.message)
       if (err instanceof Meteor.Error) throw err
       if (err instanceof SvgSanitizeError) throw new Meteor.Error('invalid-image', 'That SVG could not be read.')
+      if (err?.code === 'busy' || err?.code === 'too-many-pixels') throw new Meteor.Error(err.code, err.message)
       throw new Meteor.Error('cloud-link-failed', 'The cloud link could not be made. Try again.')
     }
   }

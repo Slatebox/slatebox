@@ -478,7 +478,7 @@ test("one name for every upload: the editor's and the phone's, which images.remo
   assert.match(read("sbImages.js"), /export const uploadKeyOf = \(url, userId\) => uploadKeyFor\(storedFileKey\(url\), userId\)/);
   // The app wires the real service: cleaned, stored in the one file store, removed when its note is not saved.
   const mount = read("actions/mount.js");
-  assert.match(mount, /photos: \{\s*clean: \(bytes\) => cleanPhoto\(bytes\),/);
+  assert.match(mount, /photos: \{\s*clean: \(bytes, \{ who \} = \{\}\) => cleanPhoto\(bytes, \{ who \}\),/);
   assert.match(mount, /const key = newUploadKey\(userId, ext\)/);
   assert.match(mount, /storeFile\(\{ body: bytes, key, contentType: type \}\)/);
   assert.match(mount, /remove: \(key\) => deleteStoredFile\(key\)/);

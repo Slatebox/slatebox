@@ -34,7 +34,7 @@ export const pictureReader = {
     }
   },
   /** A picture as the agent sees it: upright, at most 2560 pixels, written again from its pixels (no location, no metadata). */
-  clean: (bytes) => cleanPhoto(bytes, { kinds: PICTURE_KINDS }),
+  clean: (bytes, { who } = {}) => cleanPhoto(bytes, { kinds: PICTURE_KINDS, who }),
   /** A picture or document at a public https address (the SSRF-safe fetcher). → { bytes, contentType } */
   fetch: (url) => safeFetch(url, { contentTypes: LINK_TYPES, maxBytes: VISION_LIMITS.bytes, timeoutMs: 10000 }),
 }

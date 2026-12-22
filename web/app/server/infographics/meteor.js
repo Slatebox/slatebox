@@ -116,20 +116,31 @@ async function makePictureWith(storePicture, principal, { prompt, width, height 
       // a picture priced from the tokens its answer reports (GPT Image models: the model's prices in AI control);
       // a picture with no token count takes the surface's estimate (context.mjs chargeProviderCall)
       const usage = made.usage || null
-      if (!chosen?.own) {
-        await chargeProviderCall(usage
-          ? { ref: `infographic_hero_${Random.id()}`, provider: chosen.provider || chosen.connection.type || 'images', model, usage, connection: chosen.ref ?? null }
-          : { ref: `infographic_hero_${Random.id()}`, provider: chosen?.connection?.provider || 'images', model })
+      const pay = (more) => (chosen?.own ? null : chargeProviderCall({
+        ref: `infographic_hero_${Random.id()}`, model, ...more,
+        ...(usage ? { provider: chosen.provider || chosen.connection.type || 'images', usage, connection: chosen.ref ?? null } : { provider: chosen?.connection?.provider || 'images' }),
+      }))
+      let cleaned
+      let stored
+      try {
+        // written again from its pixels as every photo is (no metadata), at its true size
+        cleaned = await cleanPhoto(bytes, { who: userId })
+        stored = await storePicture({ userId, bytes: cleaned.bytes, type: cleaned.type, ext: cleaned.ext })
+      } catch (error) {
+        // Nobody got a picture. A free request goes back and what it cost counts on the day (runAIAction allOrNothing);
+        // for one paid with credits, Slatebox pays.
+        await pay(action?.hold?.agent ? {} : { absorbed: true })
+        throw error
       }
-      // written again from its pixels as every photo is (no metadata), at its true size
-      const cleaned = await cleanPhoto(bytes)
-      const stored = await storePicture({ userId, bytes: cleaned.bytes, type: cleaned.type, ext: cleaned.ext })
+      await pay()
       return { url: stored.url, key: stored.key, width: cleaned.width, height: cleaned.height, model, cost: { route: action?.route || 'unmetered', micros: Math.round(action?.spentMicros || 0) } }
     })
   } catch (error) {
     const refusal = meterRefusal(error)
     if (refusal instanceof InfographicError) return { refused: 'allowance', status: 402, message: refusal.message, ...(refusal.details && { details: refusal.details }) }
     if (error?.name === 'ImageConnectionError' || error?.constructor?.name === 'ImageConnectionError') return { refused: 'failed', status: 502, message: `${model}: ${error.message}` }
+    // (the picture was made but could not be read here: nothing was charged)
+    if (error?.name === 'PhotoRefused') return { refused: 'failed', status: error.status, message: error.message }
     throw error
   }
 }

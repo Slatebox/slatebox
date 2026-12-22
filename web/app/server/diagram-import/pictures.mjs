@@ -277,7 +277,7 @@ export async function settlePictures(model, { photos, userId, fetchLink = null, 
         }
         let cleaned
         try {
-          cleaned = await (photos.cleanPicture ? photos.cleanPicture(picture.bytes) : photos.clean(picture.bytes, { kinds: PICTURE_KINDS }))
+          cleaned = await (photos.cleanPicture ? photos.cleanPicture(picture.bytes, { who: userId }) : photos.clean(picture.bytes, { kinds: PICTURE_KINDS, who: userId }))
         } catch (error) {
           const reason = refusedAs(error)
           if (!reason) throw error

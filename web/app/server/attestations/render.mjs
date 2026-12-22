@@ -94,7 +94,10 @@ const nodeText = (o) => {
   return clean(tagged.replace(/<\/?(b|i|u|s|em|strong|span|div|p|font|sub|sup)(\s[^>]*)?>/gi, '') + text.slice(tagged.length))
 }
 
-function noteSvg(node) {
+// (a photo stored in the slate itself; one at an address is never fetched)
+const isDrawn = (image) => typeof image === 'string' && (image.startsWith('data:image/png;base64,') || image.startsWith('data:image/jpeg;base64,'))
+
+function noteSvg(node, { photos = true } = {}) {
   const o = node.options || {}
   const box = boxOf(node)
   const fill = colorOr(o.backgroundColor, '#ffffff')
@@ -106,7 +109,7 @@ function noteSvg(node) {
   const parts = [`<g>`]
   parts.push(`<path d="${esc(d)}" transform="${transform}" fill="${fill}" fill-opacity="${opacity}" stroke="${stroke}" stroke-opacity="${strokeWidth ? Math.max(0, Math.min(1, num(o.borderOpacity, 1))) : 0}" stroke-width="${strokeWidth}" vector-effect="non-scaling-stroke"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`)
   const image = typeof o.image === 'string' ? o.image : ''
-  if (image.startsWith('data:image/png;base64,') || image.startsWith('data:image/jpeg;base64,')) {
+  if (photos && isDrawn(image)) {
     parts.push(`<image href="${esc(image)}" x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}" preserveAspectRatio="xMidYMid meet"/>`)
   } else if (image) {
     parts.push(`<rect x="${box.x + 4}" y="${box.y + 4}" width="${Math.max(1, box.width - 8)}" height="${Math.max(1, box.height - 8)}" fill="#eef1f5" stroke="#9aa8ba" stroke-dasharray="4 3"/>`)
@@ -175,12 +178,15 @@ function lineSvg(assoc, drawn) {
 }
 
 export const MAX_SIDE = 4000
+/** Said under the picture and in the report when the photos together are too large to draw. */
+export const PHOTOS_LEFT_OUT = 'Photos are left out of this picture; they are in slate.json.'
 
 /**
  * The SVG of a slate (its stored JSON: options, nodes, creative). footer: a line drawn under the
- * picture (who signed it off, when, the hash). → { svg, width, height }
+ * picture (who signed it off, when, the hash). photos false: a photo stored in the slate is a labelled box too, and a second
+ * line under the picture says so. → { svg, width, height }
  */
-export function slateSvg(slate, { footer = '' } = {}) {
+export function slateSvg(slate, { footer = '', photos = true } = {}) {
   const drawn = slatePreview({ options: slate.options || {}, nodes: slate.nodes || [], ...(slate.creative && { creative: slate.creative }) })
   const nodes = drawn.nodes.filter((node) => node?.options?.id)
   const boxes = new Map(nodes.map((node) => [node.options.id, boxOf(node)]))
@@ -190,7 +196,7 @@ export function slateSvg(slate, { footer = '' } = {}) {
   const minY = all.length ? Math.min(...all.map((b) => b.y)) - pad : 0
   const maxX = all.length ? Math.max(...all.map((b) => b.x + b.width)) + pad : 400
   const maxY = all.length ? Math.max(...all.map((b) => b.y + b.height)) + pad : 300
-  const footerHeight = footer ? 44 : 0
+  const footerHeight = (footer ? 44 : 0) + (photos ? 0 : 28)
   // Wide enough for the footer line under the picture (about 8 units a character at 15).
   const viewW = Math.max(200, maxX - minX, footer ? Math.min(2400, clean(footer).slice(0, 300).length * 8 + 40) : 0)
   const viewH = Math.max(120, maxY - minY) + footerHeight
@@ -205,10 +211,24 @@ export function slateSvg(slate, { footer = '' } = {}) {
     .map((a) => lineSvg(a, drawnLines.get(String(a.id ?? `${a.parentId}->${a.childId}`)))))
   const background = colorOr(drawn.options?.containerStyle?.backgroundColor, '#ffffff')
   const footerSvg = footer
-    ? `<rect x="${minX}" y="${maxY}" width="${viewW}" height="${footerHeight}" fill="#f3f6fa"/><text x="${minX + 16}" y="${maxY + 27}" font-size="15" font-family="Arial, sans-serif" fill="#2c3a4b">${esc(clean(footer).slice(0, 300))}</text>`
+    ? `<rect x="${minX}" y="${maxY}" width="${viewW}" height="${footerHeight}" fill="#f3f6fa"/><text x="${minX + 16}" y="${maxY + 27}" font-size="15" font-family="Arial, sans-serif" fill="#2c3a4b">${esc(clean(footer).slice(0, 300))}</text>${photos ? '' : `<text x="${minX + 16}" y="${maxY + 55}" font-size="15" font-family="Arial, sans-serif" fill="#2c3a4b">${PHOTOS_LEFT_OUT}</text>`}`
     : ''
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${minX} ${minY} ${viewW} ${viewH}"><rect x="${minX}" y="${minY}" width="${viewW}" height="${viewH}" fill="${background}"/>${nodes.filter((node) => under.has(String(node.options.id))).map(noteSvg).join('')}${lines.join('')}${nodes.filter((node) => !under.has(String(node.options.id))).map(noteSvg).join('')}${footerSvg}</svg>`
+  const drawnNote = (node) => noteSvg(node, { photos })
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${minX} ${minY} ${viewW} ${viewH}"><rect x="${minX}" y="${minY}" width="${viewW}" height="${viewH}" fill="${background}"/>${nodes.filter((node) => under.has(String(node.options.id))).map(drawnNote).join('')}${lines.join('')}${nodes.filter((node) => !under.has(String(node.options.id))).map(drawnNote).join('')}${footerSvg}</svg>`
   return { svg, width, height }
+}
+
+/**
+ * The picture of a signed-off version, always made: when its photos together are too large to draw, each is a labelled box
+ * and the picture says so. draw(svg): the drawing (renderSvgToPng). → { png, width, height, photosLeftOut? }
+ */
+export async function signedOffPicture(slate, footer, draw) {
+  try {
+    return await draw(slateSvg(slate, { footer }).svg)
+  } catch (error) {
+    if (error?.code !== 'too-large' || !(slate?.nodes || []).some((node) => isDrawn(node?.options?.image))) throw error
+    return { ...await draw(slateSvg(slate, { footer, photos: false }).svg), photosLeftOut: true }
+  }
 }
 
 // ------------------------------------------------------------------ PDF
@@ -247,7 +267,7 @@ function wrapPdf(text, font, size, maxWidth) {
  * and where to check it) and a page of the picture.
  *   record: the public record (core.mjs publicRecord); png: the picture's bytes and size.
  */
-export async function attestationPdf(record, { png, width, height }) {
+export async function attestationPdf(record, { png, width, height, photosLeftOut = false }) {
   const pdf = await PDFDocument.create()
   const at = new Date(record.reviewedAt)
   pdf.setTitle(pdfSafe(`Signed-off version: ${record.name}`))
@@ -294,6 +314,7 @@ export async function attestationPdf(record, { png, width, height }) {
   field('SHA-256 of the slate JSON', record.contentHash, mono)
   field('Check it', record.verifyUrl)
   write('Anyone can check this record at the address above: drop the slate JSON file on that page, or run shasum -a 256 slate.json and compare the result with the hash. The picture on the next page was drawn by the Slatebox server from the signed-off JSON.', { size: 9, color: quiet })
+  if (photosLeftOut) write(PHOTOS_LEFT_OUT, { size: 9, color: quiet, gap: 3 })
 
   const image = await pdf.embedPng(png)
   const landscape = width > height

@@ -102,6 +102,9 @@ export function isPublicEndpoint(baseUrl) {
   return true
 }
 
+// How long to wait before a file is tried again when the server was too busy to read it.
+const FILE_RETRY_MS = [2000, 10_000, 30_000]
+
 /**
  * db: driver collections { organizations, users, permissions, slates, events, snapshots, comments,
  *     presentations, presentationChats, slateAccess, orgSettings, providerKeys, aiChoices,
@@ -127,6 +130,7 @@ export function createTeamImporter({
   newAccessKey,
   createSlate,
   classifyFile,
+  pause = (ms) => new Promise((done) => { setTimeout(done, ms) }),
   storeFile,
   deleteFile = async () => {},
   validateBoard = null,
@@ -649,14 +653,27 @@ export function createTeamImporter({
       file.parts.push(bytes)
       if (file.size === file.meta.size) await finishFile()
     }
+    // The file as this server stores it, or why not. A busy server says nothing about the file: it is tried again.
+    async function readFile(bytes, ext) {
+      for (let tries = 0; ; tries += 1) {
+        try {
+          return await classifyFile(bytes, ext) || 'not_allowed_kind'
+        } catch (error) {
+          if (error?.code === 'too-large') return 'too_large'
+          if (!['busy', 'failed', 'timeout'].includes(error?.code)) return 'not_allowed_kind'
+          if (tries >= FILE_RETRY_MS.length) return 'server_busy'
+          await pause(FILE_RETRY_MS[tries])
+        }
+      }
+    }
     async function finishFile() {
       const { meta, parts } = file
       file = null
       const bytes = Buffer.concat(parts)
       if (createHash('sha256').update(bytes).digest('hex') !== meta.sha256) throw new ArchiveError('corrupt', 'A file in the archive does not match its hash.')
       fileNames.set(meta.url, 'sbx-file:' + meta.sha256)
-      const kind = await classifyFile(bytes, meta.ext).catch(() => null)
-      if (!kind) return skip('files', meta.url, 'not_allowed_kind')
+      const kind = await readFile(bytes, meta.ext)
+      if (typeof kind === 'string') return skip('files', meta.url, kind)
       const owner = /\/u_([A-Za-z0-9]{17})_[A-Za-z0-9]{17}\.[a-z]+$/.exec(meta.url)
       const stored = await storeFile({ body: kind.body, ext: kind.ext, type: kind.type, ownerUserId: (owner && members.get(owner[1])?.newId) || ownerId })
       await remember('files', meta.url, stored.key)

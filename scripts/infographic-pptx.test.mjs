@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import { runInNewContext } from 'node:vm'
 import { test } from 'node:test'
 import { infographicPptxBuilder, slateToEditablePptx } from '../web/app/imports/api/common/infographics/pptx-native.mjs'
-import { buildInfographicPptx } from '../web/app/server/infographics/export.mjs'
+import { buildInfographicPptx, EXPORT_LIMITS, picturesOf } from '../web/app/server/infographics/export.mjs'
 import { crc32, readZip } from '../web/app/server/diagram-import/zip.mjs'
 import { sampleSlate } from './fixtures-infographic-export.mjs'
 
@@ -224,4 +224,24 @@ test('buildInfographicPptx draws each artwork\'s PNG fallback from its token-pai
   const parts = unzip(made.bytes)
   assert.match(parts.get('ppt/media/image2.svg').toString(), /fill="#0f766e"/, 'the SVG picture carries the painted tokens too')
   assert.ok(made.warnings.some((w) => /grain/.test(w)))
+})
+
+test('the pictures of one file are held once each, and the export stops as soon as they pass what a file may be', async () => {
+  const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
+  const picture = (i) => { const bytes = Buffer.alloc(4 * 1024 * 1024, i); bytes.set(PNG); return bytes }
+  const noteWith = (i, more) => ({ options: { id: `n${i}`, text: '', xPos: i * 100, yPos: 0, width: 90, height: 90, ...more }, relationships: { associations: [] } })
+  const drawing = { artwork: { kind: 'svg' }, svgContent: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="#123456"/></svg>' }
+  const kinds = { drawings: () => drawing, photos: (i) => ({ image: `https://cdn.example/${i}.png` }) }
+  const frame = { x: 0, y: 0, width: 5000, height: 100 }
+  for (const [kind, more] of Object.entries(kinds)) {
+    const slate = { shareId: 's', options: {}, nodes: Array.from({ length: 40 }, (_, i) => noteWith(i, more(i))) }
+    let made = 0
+    const next = (same) => async () => { made += 1; return same ? picture(1) : picture(made) }
+    const deps = (one) => ({ render: async () => ({ png: await one() }), fetchImage: one })
+    await assert.rejects(picturesOf(slate, frame, deps(next(false))), { status: 413, code: 'too_large' }, kind)
+    assert.equal(made, EXPORT_LIMITS.heldBytes / picture(1).length + 1, `${kind}: no more are made`)
+    const same = Object.values((await picturesOf(slate, frame, deps(next(true)))).pictures)
+    assert.equal(same.length, 40)
+    assert.equal(new Set(same.map(({ png }) => png)).size, 1, `${kind}: one copy in memory`)
+  }
 })

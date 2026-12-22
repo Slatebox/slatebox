@@ -31,6 +31,7 @@ export const AGENT_LEFT_OUT = Object.freeze({
   total: (n) => `${pictures(n)} left out: one answer brings in up to 16 MB of pictures.`,
   noStore: (n) => `${pictures(n)} left out: there is no file store here to keep ${n === 1 ? 'it' : 'them'} in.`,
   missing: (n) => `${pictures(n)} left out.`,
+  later: (n) => `${pictures(n)} left out: Slatebox could not read ${n === 1 ? 'it' : 'them'} just now. Ask again to get ${n === 1 ? 'it' : 'them'}.`,
 })
 
 const sentences = (counts) => Object.entries(counts).filter(([, n]) => n > 0).map(([reason, n]) => (AGENT_LEFT_OUT[reason] || AGENT_LEFT_OUT.missing)(n))
@@ -65,7 +66,14 @@ export async function settleAgentPictures(entries, { photos, userId, dryRun = fa
     }
   }
   if (!holders.length) return { notes: [], stored: [], left: sentences(taker.counts) }
-  const settled = await settlePictures({ type: 'graph', notes: holders }, { photos, userId, fetchLink: null, dryRun, limits })
+  let settled
+  try {
+    settled = await settlePictures({ type: 'graph', notes: holders }, { photos, userId, fetchLink: null, dryRun, limits })
+  } catch (error) {
+    // Too many pictures at once, or a reading that went wrong: the rest of the answer, already paid for, still lands.
+    if (error?.name !== 'PhotoRefused' || error.status !== 503) throw error
+    return { notes: [], stored: [], left: sentences({ ...taker.counts, later: holders.length }) }
+  }
   const counts = { ...taker.counts }
   for (const [reason, n] of Object.entries(settled.counts || {})) counts[reason] = (counts[reason] || 0) + n
   // Each photo note the size a photo note is (its long side PHOTO_NOTE_LONG_SIDE), the picture's own shape.

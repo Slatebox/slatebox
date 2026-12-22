@@ -34,7 +34,7 @@ app.post('/sbupload/image', async (req, res) => {
     if (!user) return res.status(401).type('text/plain').send('Sign in to upload.')
     await new Promise((resolve, reject) => upload(req, res, (error) => (error ? reject(error) : resolve())))
     if (!req.file?.buffer?.length) return res.status(400).type('text/plain').send('No file was sent.')
-    const kind = await classifyUpload(req.file.buffer, req.file.originalname)
+    const kind = await classifyUpload(req.file.buffer, req.file.originalname, { who: user._id })
     if (!kind) return res.status(415).type('text/plain').send('Upload a PNG, JPG, GIF, WEBP, SVG, PDF or text file.')
     const key = newUploadKey(user._id, kind.ext)
     const url = await storeFile({ body: kind.body, key, contentType: kind.type })

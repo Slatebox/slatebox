@@ -17,7 +17,7 @@ import { quarantine, resultsEnvelope, resultsSummary } from '../enterprise/serve
 import { AGENT_LEFT_OUT, settleAgentPictures } from '../enterprise/server/result-pictures.mjs'
 import { createConnectorService, memoryStore } from '../enterprise/server/service.mjs'
 import { sanitizeClientName } from '../web/app/imports/api/common/agent-label.mjs'
-import { cleanPhoto } from '../web/app/server/common/photo-clean.mjs'
+import { cleanPhoto, PhotoRefused } from '../web/app/server/common/photo-clean.mjs'
 import { PICTURE_KINDS } from '../web/app/server/diagram-import/pictures.mjs'
 import { connectorSuggestions } from './connector-suggestions-world.mjs'
 
@@ -227,6 +227,19 @@ test('without a file store the picture is left out and said, the words still lan
   const answer = await world.ask({ content: [{ type: 'text', text: 'Logo' }, image(await png(100, 50))] })
   assert.equal(world.photoOps().length, 0)
   assert.ok(answer.left.includes('1 picture was left out: there is no file store here to keep it in.'), answer.left.join(' | '))
+})
+
+test('too many pictures being read at once: the picture is left out and said, the words still land, and nothing stays stored', async () => {
+  const photos = photoService()
+  const world = makeWorld({ photos })
+  const { cleanPicture } = photos.service
+  let n = 0
+  photos.service.cleanPicture = async (bytes) => { if ((n += 1) === 2) throw new PhotoRefused(503, 'busy', 'Too many photos are being added right now. Try again shortly.'); return cleanPicture(bytes) }
+  const answer = await world.ask({ content: [{ type: 'text', text: 'Logo' }, image(await png(100, 50)), image(await png(60, 50))] })
+  assert.equal(world.photoOps().length, 0)
+  assert.ok(answer.items > 0, 'the words landed')
+  assert.ok(answer.left.includes('2 pictures were left out: Slatebox could not read them just now. Ask again to get them.'), answer.left.join(' | '))
+  assert.equal(photos.stored.size, 0)
 })
 
 test('settleAgentPictures: past 12 pictures or 16 MB in one answer, the rest is left out', async () => {

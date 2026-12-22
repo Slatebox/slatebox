@@ -347,9 +347,9 @@ export const deps = {
     // slates.addPhoto (actions/photos.mjs): cleaned (no location data), stored in the one file store
     // under the editor's upload names, removed again when its note is not saved.
     photos: {
-      clean: (bytes) => cleanPhoto(bytes),
+      clean: (bytes, { who } = {}) => cleanPhoto(bytes, { who }),
       // A diagram import's pictures (diagram-import/pictures.mjs): cleaned the same way, a GIF's first frame too.
-      cleanPicture: (bytes) => cleanPhoto(bytes, { kinds: PICTURE_KINDS }),
+      cleanPicture: (bytes, { who } = {}) => cleanPhoto(bytes, { kinds: PICTURE_KINDS, who }),
       async store({ userId, bytes, type, ext, dryRun = false }) {
         const key = newUploadKey(userId, ext)
         const url = dryRun ? `${storedFileBase()}/${key}` : await storeFile({ body: bytes, key, contentType: type })

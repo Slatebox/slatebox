@@ -146,7 +146,7 @@ async function deleteProject(projectId) {
 async function readPhoto(principal, bytes) {
   let clean
   try {
-    clean = await cleanPhoto(bytes)
+    clean = await cleanPhoto(bytes, { who: principal.userId })
   } catch (error) {
     throw problem(error.status || 415, error.code || 'unsupported_photo', error.message)
   }

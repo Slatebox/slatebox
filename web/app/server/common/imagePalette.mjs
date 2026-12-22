@@ -1,5 +1,5 @@
 import { extractColors } from 'extract-colors'
-import sharp from 'sharp'
+import { drawPicture } from './picture-worker.mjs'
 import { isRasterImage } from './upload-kinds.mjs'
 
 function decodeImageDataUri(imageDataUri) {
@@ -11,22 +11,13 @@ function decodeImageDataUri(imageDataUri) {
   return bytes
 }
 
-export default async function extractImagePalette(imageDataUri, limit = 10) {
-  const { data, info } = await sharp(decodeImageDataUri(imageDataUri))
-    .resize({
-      width: 256,
-      height: 256,
-      fit: 'inside',
-      withoutEnlargement: true,
-    })
-    .ensureAlpha()
-    .raw()
-    .toBuffer({ resolveWithObject: true })
+export default async function extractImagePalette(imageDataUri, limit = 10, { who } = {}) {
+  const { data, width, height } = await drawPicture(decodeImageDataUri(imageDataUri), { who, failOn: 'warning', maxSide: 256, as: 'raw' })
 
   const colors = await extractColors({
     data: Array.from(data),
-    width: info.width,
-    height: info.height,
+    width,
+    height,
   })
 
   return colors.slice(0, limit).map(({ hex }) => hex)

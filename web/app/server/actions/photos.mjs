@@ -115,9 +115,9 @@ export const slatesAddPhoto = defineAction({
     if (!photos.limit.take(principal.userId)) throw problem(429, 'rate_limited', 'Too many photos added in the last hour. Try again later.')
     let cleaned
     try {
-      cleaned = await photos.clean(bytes)
+      cleaned = await photos.clean(bytes, { who: principal.userId })
     } catch (error) {
-      if (error?.name === 'PhotoRefused') throw problem(error.status, error.code, error.message)
+      if (error?.name === 'PhotoRefused') throw problem(error.status, error.code, error.message, error.status === 503 ? { retryAfter: 5 } : {})
       throw error
     }
     const preview = ctx.mode === 'preview'

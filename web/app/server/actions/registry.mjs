@@ -568,6 +568,17 @@ export function createRegistry({
     return checked && typeof checked.then === 'function' ? checked.then(() => principal) : principal
   }
 
+  // Whether this caller may send this call its input, asked before a large body is read (http.mjs): who calls, the action's
+  // permission and, when the address names the slate, the right to it. run asks all of it again.
+  async function mayStart(caller, id, params = {}) {
+    const action = byId.get(id)
+    if (!action) throw problem(404, 'unknown_action', 'There is no such action.')
+    const principal = admit(action, caller)
+    refuseGated(action)
+    if (action.load && action.mounts.http && pathParams(action.mounts.http.path).includes('shareId'))
+      await action.load(principal, { ...params }, { action, deps, mode: 'save', now, idempotencyKey: null, resource: null })
+  }
+
   // What a call would do, read without saving (the action's peek), or null when the action cannot say.
   // Runs the call's own checks (who calls, its input, loading the slate) and throws their refusal.
   async function peek(caller, id, rawInput = {}) {
@@ -600,7 +611,7 @@ export function createRegistry({
     // What a surface lists as callable here: every action this server has turned on.
     available: () => [...byId.values()].filter(turnedOn),
     turnedOn: (id) => (byId.has(id) ? turnedOn(byId.get(id)) : false),
-    admits,
+    admits, mayStart,
     peek,
     components,
     scopes,

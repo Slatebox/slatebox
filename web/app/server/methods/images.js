@@ -94,7 +94,11 @@ method[CONSTANTS.methods.images.getColors] = async ({ imgUrl, imgType } = {}) =>
       { type: iType, url: imgUrl }
     )
     // console.log('base64', base64)
-    return extractImagePalette(base64, 10)
+    try {
+      return await extractImagePalette(base64, 10, { who: user._id })
+    } catch (error) {
+      throw new Meteor.Error('colors-failed', error.message)
+    }
   }
   return null
 }

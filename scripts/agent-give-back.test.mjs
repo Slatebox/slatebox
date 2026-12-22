@@ -147,6 +147,19 @@ test('what was made uses its request: a draft, a chat\'s reply, a picture', asyn
   assert.equal(day(w)[AGENT_FIELD], 3)
 })
 
+test('a hero picture paid with credits that cannot be read or stored costs the person nothing; one that is made costs what it did', async () => {
+  const w = await meterWorld({ wallet: { balanceMicros: 5_000_000, refundableMicros: 5_000_000 }, person: member, settings: { ...cloud(), agentAllowance: { ...DEFAULT_AGENT_ALLOWANCE, cloudMicrosPerDay: 1 } }, address: '203.0.113.9' })
+  const left = () => { const { balanceMicros, heldMicros = 0 } = w.stores.wallets.get('user:u1'); return [balanceMicros, heldMicros] }
+  picture = png
+  storing = async () => { throw new Error('storage is down') }
+  await quiet(() => assert.rejects(service.makePicture(principal, { prompt: 'bees', width: 512, height: 512 }), /storage is down/))
+  assert.deepEqual(left(), [5_000_000, 0])
+  assert.ok(w.stores.counters.get(`global:${dayKey(NOW)}`)?.absorbedMicros > 0, 'Slatebox paid for it')
+  storing = async () => ({ url: '/p.png', key: 'k' })
+  assert.equal((await service.makePicture(principal, { prompt: 'bees', width: 512, height: 512 })).url, '/p.png')
+  assert.ok(left()[0] < 5_000_000)
+})
+
 test('a request inside another is the outer one\'s: a part that failed beside something made gives nothing back', async () => {
   const w = await world()
   answers = [FAILED]

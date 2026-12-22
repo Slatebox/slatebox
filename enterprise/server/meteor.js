@@ -86,7 +86,7 @@ import { miroCallbackRefusal } from '../common/miro-words.mjs'
 import { microsoftCallbackRefusal } from '../common/microsoft-words.mjs'
 import { microsoftImportHere, microsoftImportOn } from '/imports/api/common/microsoft-import/flag.mjs'
 import { randomBytes } from 'node:crypto'
-import sharp from 'sharp'
+import { drawPicture } from '/server/common/picture-worker.mjs'
 import { deleteStoredFile, storedFileBase, storeImage, storedFileKey } from '/server/common/fileStore'
 import { emailsOfUser } from '/imports/api/common/pasted-secret.mjs'
 
@@ -623,10 +623,10 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     applyOperations: agentSave,
     presence,
     // Docs and Slides fetch a picture from a public address once (they keep their own copy): the
-    // app's image store, drawn again by sharp (only a real PNG survives, at most 2400 px a side),
+    // app's image store, drawn again (only a real PNG survives, at most 2400 px a side),
     // removed as soon as Google has it.
     publishImage: async ({ buffer, slateId }) => {
-      const png = await sharp(buffer, { limitInputPixels: 64e6 }).resize({ width: 2400, height: 2400, fit: 'inside', withoutEnlargement: true }).png().toBuffer()
+      const { data: png } = await drawPicture(buffer, { maxPngInOrder: 64e6, failOn: 'warning', maxSide: 2400, as: 'png' })
       const url = await storeImage(png, `g_${slateId}_${randomBytes(6).toString('hex')}`)
       return { url, remove: () => deleteStoredFile(storedFileKey(url)) }
     },

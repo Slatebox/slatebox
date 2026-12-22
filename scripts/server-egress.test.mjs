@@ -70,7 +70,8 @@ test('a slow SVG is drawn in a killable child: it times out, and this process st
   // While six uploads are in flight, the thread pool (password hashing) and event loop still answer.
   for (let i = 0; i < 3; i++) assert.ok(await hashOnce() < 1000, 'password hashing waited on SVG drawing')
   const outcomes = await Promise.all(renders)
-  assert.ok(outcomes.every((o) => o === 'timeout' || o === 'busy'), JSON.stringify(outcomes))
+  // too-large: on Linux the limit on its memory ends it before its time does
+  assert.ok(outcomes.every((o) => ['timeout', 'busy', 'too-large'].includes(o)), JSON.stringify(outcomes))
   assert.ok(Date.now() - started < 30000, 'took ' + (Date.now() - started) + ' ms')
   // The renderer is free again afterwards.
   const small = await renderSvgToPng('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8"/></svg>')

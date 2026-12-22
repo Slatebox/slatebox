@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createHash } from 'node:crypto'
+import { createRequire } from 'node:module'
 import { deflateRawSync } from 'node:zlib'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { PDFDocument } from 'pdf-lib'
@@ -18,7 +19,7 @@ import { readZip, writeZip, ZipError } from '../web/app/server/diagram-import/zi
 import { parseXml, XmlError } from '../web/app/server/diagram-import/xml.mjs'
 import { importPlans as graphPlans, readDiagram, formatOf, DiagramImportError } from '../web/app/server/diagram-import/index.mjs'
 import { parseCsv } from '../web/app/server/diagram-import/readers/lucid-csv.mjs'
-import { attestationPdf, slateSvg, pdfSafe } from '../web/app/server/attestations/render.mjs'
+import { attestationPdf, PHOTOS_LEFT_OUT, signedOffPicture, slateSvg, pdfSafe } from '../web/app/server/attestations/render.mjs'
 import { notFoundPage, verifyPage, verifyHeaders } from '../web/app/server/attestations/verify-page.mjs'
 import { renderSvgToPng } from '../web/app/server/common/render-svg.mjs'
 import { buildEntry } from '../web/app/server/audit/events.mjs'
@@ -751,6 +752,37 @@ test('the server draws the version itself: an SVG with no outside address, a rea
   assert.equal(loaded.getPageCount(), 2)
   assert.equal(loaded.getCreationDate().toISOString(), '2026-11-30T10:00:00.000Z')
   assert.equal(pdfSafe('a – “b” ✓'), 'a - "b" ?')
+})
+
+test('the files of a signed-off version are always made: photos too large together are labelled boxes, and it says so', { timeout: 60_000 }, async () => {
+  const sharp = createRequire(new URL('../web/app/package.json', import.meta.url))('sharp')
+  // nine photos of 5 megapixels, each its own
+  const photo = async (i) => `data:image/jpeg;base64,${(await sharp({ create: { width: 2600, height: 1950, channels: 3, background: `rgb(${i * 20} 90 200)` } }).jpeg({ quality: 40 }).toBuffer()).toString('base64')}`
+  const photos = await Promise.all(Array.from({ length: 9 }, (_, i) => photo(i)))
+  const slate = (n) => ({ nodes: photos.slice(0, n).map((image, i) => ({ options: { id: `p${i}`, text: `Photo ${i}`, image, x: i * 220, y: 0, width: 200, height: 150 } })) })
+  const drawn = []
+  const draw = (svg) => { drawn.push(svg); return renderSvgToPng(svg, { timeoutMs: 30_000, maxInputBytes: 24 * 1024 * 1024, limitInputPixels: 20e6 }) }
+  const few = await signedOffPicture(slate(2), 'Signed off by Ana', draw)
+  assert.deepEqual([few.photosLeftOut, drawn.length, drawn[0].includes(PHOTOS_LEFT_OUT)], [undefined, 1, false])
+  const many = await signedOffPicture(slate(9), 'Signed off by Ana', draw)
+  assert.deepEqual([many.photosLeftOut, drawn.length], [true, 3])
+  assert.ok(!drawn[2].includes('data:image') && drawn[2].includes('>Photo 8<') && drawn[2].includes(`>${PHOTOS_LEFT_OUT}<`) && drawn[2].includes('Signed off by Ana'))
+  // any other failure is still one, and so is a picture with no photos in it that is too large
+  await assert.rejects(signedOffPicture(slate(9), '', async () => { throw Object.assign(new Error('x'), { code: 'busy' }) }), { code: 'busy' })
+  await assert.rejects(signedOffPicture({ nodes: [] }, '', async () => { throw Object.assign(new Error('x'), { code: 'too-large' }) }), { code: 'too-large' })
+  // the bundle: all six files, the reason in plain words, and the signed JSON with its photos as it was
+  const w = makeWorld()
+  w.slates.set('plan', { ...w.slates.get('plan'), nodes: slate(9).nodes })
+  w.deps.render = (doc, footer) => signedOffPicture(doc, footer, draw)
+  w.deps.pdf = async (record, picture) => { const pdf = await attestationPdf(record, picture); assert.equal(picture.photosLeftOut, true); return pdf }
+  const core = createAttestations(w.deps)
+  const { attestation } = await core.attest(person('ana'), { shareId: 'plan', note: 'Checked.' })
+  const bundle = await core.bundleFor(person('ana'), attestation.attestationId)
+  const files = readZip(bundle.bytes)
+  assert.deepEqual([...files.keys()].sort(), ['README.txt', 'picture.png', 'record.json', 'report.pdf', 'review-history.json', 'slate.json'])
+  assert.match(files.get('README.txt')().toString(), /photos together are too large to draw/)
+  assert.ok(files.get('slate.json')().toString().includes(photos[8]))
+  assert.equal(createHash('sha256').update(files.get('slate.json')()).digest('hex'), attestation.contentHash)
 })
 
 // ------------------------------------------------------------------ zip and XML

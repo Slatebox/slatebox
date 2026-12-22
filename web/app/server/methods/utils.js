@@ -2,7 +2,8 @@
 import { Meteor } from 'meteor/meteor'
 import { check, Match } from 'meteor/check'
 import { optimize } from '../common/svgo.cjs'
-import sharp from 'sharp'
+import { drawPicture } from '../common/picture-worker.mjs'
+import { turns } from '../common/picture-turns.mjs'
 import CONSTANTS from '../../imports/api/common/constants'
 import { fetchPublicImage, safeFetch } from '../common/safe-fetch.mjs'
 import { readStoredFile } from '../common/fileStore'
@@ -10,6 +11,14 @@ import { isRasterImage } from '../common/upload-kinds.mjs'
 import { base64Cache } from '../common/base64-cache.mjs'
 
 const imageTypes = { png: 'image/png', jpeg: 'image/jpeg', jpg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' }
+
+// A file from an address is held here twice for a moment (its bytes, and the text the browser gets), so few are fetched
+// at once and one is turned into text at a time. People take turns; one that waits holds nothing but its address.
+const fetching = turns({ running: 4, each: { count: 100 }, all: { count: 2000 } })
+const answering = turns({ all: { count: 4 } })
+// The longer side of a picture sent back, as a photo's is (photo-clean.mjs), and the most bytes of one.
+const MAX_SIDE = 2560
+const MAX_BYTES = 16 * 1024 * 1024
 
 const method = {}
 
@@ -28,30 +37,27 @@ method[CONSTANTS.methods.utils.base64StringFromRemoteUrl] = async (opts) => {
   const cacheKey = `${opts.type}:${url}`
   const cachedResult = base64Cache.get(cacheKey)
   if (cachedResult) return cachedResult
-  let base64
-  try {
+  const encode = async () => {
     // A file this app stored in its database is read from there (fileStore.js).
     const stored = await readStoredFile(url)
     if (stored && !(isPdf ? stored.contentType === 'application/pdf' : Object.values(imageTypes).includes(stored.contentType))) throw new Error('That file is not of the type asked for.')
     if (isPdf) {
       const { bytes } = stored ?? await safeFetch(url, { contentTypes: ['application/pdf'] })
-      base64 = `data:application/pdf;base64,${bytes.toString('base64')}`
-    } else {
-      const { bytes } = stored ?? await fetchPublicImage(url)
-      if (imgType === 'gif') {
-        base64 = `data:image/gif;base64,${bytes.toString('base64')}`
-      } else {
-        // The bytes are the remote server's, whatever type it claimed: never an SVG, which sharp
-        // would draw here with no time limit (render-svg.mjs).
-        if (!isRasterImage(bytes)) throw new Error('That address is not a PNG, JPEG, GIF or WEBP image.')
-        const image = sharp(bytes, { limitInputPixels: 40e6 })
-        let encoded
-        if (imgType === 'png') encoded = await image.png({ compressionLevel }).toBuffer()
-        else if (imgType === 'webp') encoded = await image.webp({ quality }).toBuffer()
-        else encoded = await image.jpeg({ quality }).toBuffer()
-        base64 = `data:${imageTypes[imgType]};base64,${encoded.toString('base64')}`
-      }
+      return answering({}, () => `data:application/pdf;base64,${bytes.toString('base64')}`)
     }
+    const { bytes } = stored ?? await fetchPublicImage(url)
+    return answering({}, async () => {
+      if (imgType === 'gif') return `data:image/gif;base64,${bytes.toString('base64')}`
+      // The bytes are the remote server's, whatever type it claimed: never an SVG, which sharp would draw.
+      if (!isRasterImage(bytes)) throw new Error('That address is not a PNG, JPEG, GIF or WEBP image.')
+      const as = imgType === 'jpg' ? 'jpeg' : imgType
+      const { data } = await drawPicture(bytes, { who: user._id, failOn: 'warning', maxSide: MAX_SIDE, maxMadeBytes: MAX_BYTES, as, options: as === 'png' ? { compressionLevel } : { quality } })
+      return `data:${imageTypes[imgType]};base64,${data.toString('base64')}`
+    })
+  }
+  let base64
+  try {
+    base64 = await fetching({ who: user._id }, encode)
   } catch (err) {
     throw new Meteor.Error('base64-conversion-failed', err.message)
   }

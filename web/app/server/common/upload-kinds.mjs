@@ -24,11 +24,11 @@ export function isRasterImage(buffer) {
 
 const isPlainText = (b) => !b.includes(0) && !/<\s*(html|script|svg|iframe|body|meta)\b/i.test(b.toString('utf8'))
 
-export async function classifyUpload(buffer, declaredName = '') {
+export async function classifyUpload(buffer, declaredName = '', { who } = {}) {
   const kind = kinds.find((k) => k.test(buffer))
   if (kind) return { body: buffer, ext: kind.ext, type: kind.type }
   if (startsAsSvg(buffer)) {
-    const { png } = await renderSvgToPng(buffer, { density: 200, maxInputBytes: 2 * 1024 * 1024, timeoutMs: 8000 })
+    const { png } = await renderSvgToPng(buffer, { who, density: 200, maxInputBytes: 2 * 1024 * 1024, timeoutMs: 8000, waitMs: 20000 })
     return { body: png, ext: 'png', type: 'image/png' }
   }
   if (/\.txt$/i.test(declaredName) && isPlainText(buffer)) return { body: buffer, ext: 'txt', type: 'text/plain; charset=utf-8' }
