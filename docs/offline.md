@@ -130,7 +130,8 @@ keeps its rooms to itself.
   check the last changes: it cannot know whether they arrived.
 - The page tells its own server that it broke, over the connection reports' method: whether the page, a part, a script or a
   promise broke, the error's name from a fixed list (or React's number for it, or `Unreached`: code that could not be
-  fetched), the app's own file, the page's pattern (`/canvas/:id`) and the build. Never the error's message, an address, a user
+  fetched), the app's own file (in Safari, which gives no place for code that loaded on its own, the nearest one that came with
+  the page), the page's pattern (`/canvas/:id`) and the build. Never the error's message, an address, a user
   or a slate. A page tells at most two broken parts, one script and one promise, and the one that ended it; nothing with Do Not
   Track or Global Privacy Control on. The server writes one `[page-errors]` line per kind per 5 minutes (the 20 most frequent,
   the rest as one count), in its own log and nowhere else, so a self-hosted server's stay there.

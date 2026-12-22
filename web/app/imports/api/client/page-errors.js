@@ -21,7 +21,8 @@ const build = () => [release.version, window.__meteor_runtime_config__?.autoupda
 let script = null
 const read = (url) => {
   const src = document.querySelector('script[src*="meteor_js_resource=true"]')?.src
-  if (!src || url !== src) return null
+  // (Safari writes it into a stack without what follows its "?")
+  if (!src || (url !== src && url !== src.split('?')[0])) return null
   script ??= fetch(src, { cache: 'force-cache' }).then((answer) => (answer.ok ? answer.text() : null)).catch(() => null)
   return script
 }

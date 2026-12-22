@@ -178,6 +178,27 @@ test('a page sends a few at most and keeps room for each sort, each kind once, t
   delete globalThis.module
 })
 
+test('in Safari too: its stacks leave out what follows the "?" of the script, and give no place for code that came on its own', async () => {
+  const src = 'https://app.slatebox.com/3aed.js?meteor_js_resource=true'
+  const script = 'meteorInstall({"imports":{"ui":{"SBRoutes.jsx":["react",function(r,e,m){one()}]}}})'
+  const asked = []
+  const sent = []
+  globalThis.window = { location: { origin: 'https://app.slatebox.com' }, __meteor_runtime_config__: { autoupdate: { versions: { 'web.browser': { version: '3aed3a065eefc28c' } } } } }
+  globalThis.document = { querySelector: () => ({ src }) }
+  globalThis.module = { resolve: (id) => id }
+  globalThis.fetch = async (url) => { asked.push(url); return new Response(script) }
+  Object.defineProperty(globalThis, 'navigator', { value: {}, configurable: true })
+  globalThis.__paySheetTest = { settings: { public: {} }, userId: () => null, user: () => null, call: async (name, args) => { sent.push(args.broke.file) } }
+  // as JavaScriptCore writes them (macOS 26)
+  const at = script.indexOf('one()') + 1
+  globalThis.window.sbPage = { errors: [{ how: 'page', error: new Error(SECRET), stack: `\nCanvas@\nSBRoutes@https://app.slatebox.com/3aed.js:1:${at}\ndiv@unknown:0:0`, path: '/canvas/a1b2c3' },
+    { how: 'part', error: new Error(SECRET), stack: `\nx@https://app.slatebox.com/other.js:1:${at}`, path: '/canvas/a1b2c3' }] }
+  await import('../web/app/imports/api/client/page-errors.js?safari')
+  await new Promise((resolve) => { setTimeout(resolve, 20) })
+  assert.deepEqual([sent.sort(), asked], [['SBRoutes.jsx', 'other'], [src]])
+  for (const name of ['window', 'document', 'module', 'fetch']) delete globalThis[name]
+})
+
 test('10,000 errors full of secrets: nothing of theirs leaves the page, and nothing named in one is asked for', async () => {
   let seed = 20261221
   const random = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648 }

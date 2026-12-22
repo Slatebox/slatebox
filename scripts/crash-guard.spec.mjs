@@ -70,6 +70,9 @@ async function openSlate(browser, { width = 1440, height = 900, mode, dnt = fals
 }
 const addNote = (page, id) => page.evaluate((nid) => { window.slate.v2.addNode({ id: nid, text: 'A note', x: 220, y: 220, width: 160, height: 90 }) }, id)
 const noteCount = (page) => page.evaluate(() => window.slate.v2.nodes.allNodes.length)
+const boxOf = async (at) => (await at.count() && await at.first().isVisible() ? at.first().boundingBox() : null)
+const overlap = (a, b) => Boolean(a && b && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height)
+const CONTROLS = ['[data-cookie-notice]', 'header', '.sb-undo-redo', '[aria-label="Zoom in"]', '[aria-label="Zoom out"]', '[aria-label="Fit to screen"]', '.sb-add-dock .MuiSpeedDial-fab', 'aside[aria-label="Ask Slatebox"] textarea']
 const card = (page) => page.getByRole('alertdialog', { name: 'This page stopped working' })
 const reportOf = (raw) => JSON.parse(/\{\\*"how.*?\}/.exec(raw)[0].replaceAll('\\', ''))
 
@@ -115,7 +118,7 @@ test('Ask Slatebox that breaks says so beside the slate, and Try again brings it
   }
 })
 
-for (const [width, height] of [[1440, 900], [390, 844]]) {
+for (const [width, height] of [[1440, 900], [390, 844], [360, 740]]) {
   for (const mode of ['light', 'dark']) {
     test(`the page itself breaks: a card with Reload, and the note added just before is kept (${width}, ${mode})`, async ({ browser }) => {
       const { context, page, reports } = await openSlate(browser, { width, height, mode })
@@ -179,7 +182,7 @@ for (const mode of ['light', 'dark']) {
 }
 
 // (a guest who presses Export is asked to save their work first: it is the account form that opens, so that is what the line names)
-for (const [width, height, mode, account] of [[1440, 900, 'light', true], [390, 844, 'dark', true], [390, 844, 'light', false]]) {
+for (const [width, height, mode, account] of [[1440, 900, 'light', true], [390, 844, 'dark', true], [390, 844, 'light', false], [360, 740, 'light', true], [360, 740, 'dark', false]]) {
   test(`Export pressed with the connection gone: a line says so, the slate stays, and Try again opens it (${width}, ${mode}, ${account ? 'an account' : 'a guest'})`, async ({ browser }) => {
     const { context, page, reports } = await openSlate(browser, { width, height, mode, account })
     let refused = 0
@@ -195,6 +198,8 @@ for (const [width, height, mode, account] of [[1440, 900, 'light', true], [390, 
     const box = await line.boundingBox()
     expect(box.x).toBeGreaterThanOrEqual(16)
     expect(box.x + box.width).toBeLessThanOrEqual(width - 16)
+    // the longest line there is, on as many rows as it takes: over no control
+    for (const under of CONTROLS) expect(overlap(box, await boxOf(page.locator(under))), `over ${under}`).toBe(false)
     await shot(page, `export-not-loaded-${width}-${account ? 'account' : 'guest'}`)
     await expect.poll(() => reports.length).toBe(1)
     expect(reportOf(reports[0])).toMatchObject({ how: 'part', error: 'Unreached' })
@@ -225,10 +230,8 @@ test('the app\'s script does not come: the page says so', async ({ browser }) =>
 })
 
 // ---- more than one at a time, a call, two people, a slow phone, the keyboard (review of 2026-12-21) ----
-const boxOf = async (at) => (await at.count() && await at.first().isVisible() ? at.first().boundingBox() : null)
-const overlap = (a, b) => Boolean(a && b && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height)
 
-for (const [width, height] of [[1440, 900], [390, 844]]) {
+for (const [width, height] of [[1440, 900], [390, 844], [360, 740]]) {
   test(`three parts break at once with the cookie notice up: one line at a time, over nothing (${width})`, async ({ browser }) => {
     const { context, page } = await openSlate(browser, { width, height })
     const cookie = page.locator('[data-cookie-notice]')
@@ -251,7 +254,7 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
       const at = await line.boundingBox()
       expect(at.x).toBeGreaterThanOrEqual(16)
       expect(at.x + at.width).toBeLessThanOrEqual(width - 16)
-      for (const under of ['[data-cookie-notice]', 'header', '.sb-undo-redo', '[aria-label="Zoom in"]', '[aria-label="Zoom out"]', '[aria-label="Fit to screen"]', '.sb-add-dock .MuiSpeedDial-fab', 'aside[aria-label="Ask Slatebox"] textarea']) expect(overlap(at, await boxOf(page.locator(under))), `over ${under}`).toBe(false)
+      for (const under of CONTROLS) expect(overlap(at, await boxOf(page.locator(under))), `over ${under}`).toBe(false)
       if (left === here.length) await shot(page, `three-stopped-${width}`)
       await line.getByRole('button', { name: 'Try again' }).click()
     }
