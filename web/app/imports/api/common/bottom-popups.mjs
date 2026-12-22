@@ -11,19 +11,22 @@
  *             did not come, and the line says so, with Try again
  *   feedback  the Send feedback dialog (FeedbackDialog.jsx), while the person has it open: they asked for it, so every
  *             popup at the foot, the cookie notice too, waits behind it and comes back when it closes
- *   cookie    the cookie notice (CookieNotice.jsx): first, for a first-time visitor (owner 2026-12-17: it shows first and
- *             the architecture bar waits until it is answered). Its words stay as they are. Answered, it is gone for good.
  *   proOffer  the note right after this person's own cancelled or refused Pro checkout (ProNudge.jsx): it answers what
  *             they just did, so nothing below talks over it
  *   saveCard  a guest's growth card in the canvas's corner dock (save your work, keep what you made, make it your own,
- *             worked together, bring a teammate: corner-dock.mjs GROWTH_CARDS)
+ *             worked together, bring a teammate: corner-dock.mjs GROWTH_CARDS). Never on arrival, only once they have done
+ *             something, so it goes before a cookie notice nobody pressed: behind it, a guest who left the notice alone was never asked
+ *             to keep their work
+ *   cookie    the cookie notice (CookieNotice.jsx): what a first-time visitor sees first (owner 2026-12-17: the architecture
+ *             bar waits until it is answered). It says something, it asks nothing, so it waits for an answer to what the
+ *             person just did. Its words stay as they are. Answered, it is gone for good.
  *   archBar   the bar on a Living architecture slate anyone with its link opens (ArchitectureViewerBar.jsx), with its
  *             own "Make one for your repo". The server paints it unseen while the cookie notice is unanswered
  *             (arch-bar-shell.mjs), so a first visit never sees both, not even before the app has started.
  *   madeWith  the "Made with Slatebox · Make your own" mark (MadeWithSlatebox.jsx): the quietest, and the bar says the
  *             same thing
  */
-export const BOTTOM_POPUPS = Object.freeze(['stopped', 'feedback', 'cookie', 'proOffer', 'saveCard', 'archBar', 'madeWith'])
+export const BOTTOM_POPUPS = Object.freeze(['stopped', 'feedback', 'proOffer', 'saveCard', 'cookie', 'archBar', 'madeWith'])
 
 /** The popup whose turn it is among those that want one (any list or Set of names), or null. Unknown names never win. */
 export function bottomTurn(wanting) {

@@ -20,6 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Fixed
+
+- A guest who leaves the cookie notice open is now asked to keep what they made. The card used to wait
+  behind the notice and never showed.
+
 ## [2.70.4] - 2026-12-22
 
 ### Highlights

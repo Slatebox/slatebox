@@ -27,7 +27,9 @@ test('a guest keeps a change from Ask Slatebox and is asked once to save their w
   await page.waitForURL(/\/canvas\/[A-Za-z0-9]+$/, { timeout: 120000 })
   expect(await page.evaluate(() => window.Meteor?.user()?.isAnonymous ?? true)).toBe(true)
   console.log('guest:', await page.evaluate(() => window.Meteor.userId()))
-  await page.getByRole('button', { name: 'Got it' }).click({ timeout: 3000 }).catch(() => {})
+  // The cookie notice is left alone, as many people leave it: the save card used to wait behind it for good.
+  const notice = page.locator('[data-cookie-notice]')
+  await expect(notice).toBeVisible({ timeout: 30000 })
 
   // A blank slate asks nothing before a Keep.
   await expect(nudge(page)).toHaveCount(0)
@@ -43,6 +45,7 @@ test('a guest keeps a change from Ask Slatebox and is asked once to save their w
   // Right after the Keep: the after-Keep nudge, with the meter's numbers on Cloud (or the plain line without a meter).
   const card = page.locator('[data-guest-save-nudge="kept"]')
   await expect(card).toBeVisible({ timeout: 20000 })
+  await expect(notice, 'one popup at the foot at a time').toBeHidden()
   // save-v2: the slate's own name (or 'this slate' for an untitled one)
   await expect(card.getByRole('heading', { name: /^Keep (this slate|\u201c.+\u201d)$/ })).toBeVisible()
   const body = await card.innerText()
@@ -61,6 +64,7 @@ test('a guest keeps a change from Ask Slatebox and is asked once to save their w
   await expect(box).toBeEditable()
   await card.getByRole('button', { name: 'Not now' }).click()
   await expect(nudge(page)).toHaveCount(0)
+  await expect(notice, 'the notice is back once the card is gone').toBeVisible()
   // save-v2: Not now folds it into a small Save button, which opens it again
   const pill = page.locator('[data-guest-save-pill]')
   await expect(pill).toBeVisible()

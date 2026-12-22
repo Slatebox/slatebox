@@ -6,7 +6,7 @@
 //   - a signed-in viewer in another team sees no word about joining; after a press, a refusal is plain, with a next step;
 //   - the Pro offer never shows on a page load, nor after a pane closed before a card; it shows right after a cancelled
 //     or refused checkout in this tab;
-//   - at most one bottom popup at a time, in order: cookie notice, Pro offer, architecture bar, Made with mark
+//   - at most one bottom popup at a time, in order: Pro offer, a guest's save card, cookie notice, architecture bar, Made with mark
 //     (bottom-popups.mjs); a first visit sees the cookie notice and the bar only once it is answered.
 // Run: node --test scripts/bottom-clutter-render.test.mjs
 import './pay-sheet-render-hooks.mjs'
@@ -100,15 +100,18 @@ const click = async (el) => {
 }
 const VIEW = (join) => ({ repo: 'Slatebox/slatebox', team: { id: 't1', name: 'slatebox' }, join, member: false })
 
-test('the order of the foot of the screen: an open Send feedback dialog, cookie notice, Pro offer, save card, architecture bar, Made with mark; one at a time', () => {
+test('the order of the foot of the screen: an open Send feedback dialog, Pro offer, save card, cookie notice, architecture bar, Made with mark; one at a time', () => {
   // Restated (2026-12-18): Send feedback, while a person has it open, goes over all of them, so one popup shows.
-  assert.deepEqual([...BOTTOM_POPUPS], ['stopped', 'feedback', 'cookie', 'proOffer', 'saveCard', 'archBar', 'madeWith'])
+  assert.deepEqual([...BOTTOM_POPUPS], ['stopped', 'feedback', 'proOffer', 'saveCard', 'cookie', 'archBar', 'madeWith'])
   // owner 2026-12-17: a first visit saw the cookie notice beside the architecture bar; the notice shows first and the
   // bar (and everything else at the foot) waits until it is answered
   assert.equal(bottomTurn(['cookie', 'archBar']), 'cookie')
   assert.equal(bottomTurn(['cookie', 'archBar', 'feedback']), 'feedback')
   assert.equal(bottomTurn(['madeWith', 'cookie']), 'cookie')
-  assert.equal(mayShow('cookie', ['saveCard', 'archBar', 'proOffer']), true)
+  // a guest who never pressed the notice was never asked to keep what they made: the save card waited behind it for good
+  assert.equal(bottomTurn(['cookie', 'saveCard']), 'saveCard')
+  assert.equal(mayShow('cookie', ['saveCard']), false)
+  assert.equal(mayShow('cookie', ['archBar', 'madeWith']), true)
   assert.equal(mayShow('archBar', ['cookie']), false)
   assert.equal(bottomTurn(['madeWith', 'archBar', 'proOffer']), 'proOffer')
   assert.equal(bottomTurn(['madeWith', 'archBar']), 'archBar')

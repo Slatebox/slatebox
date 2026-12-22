@@ -29,9 +29,9 @@ export default function CookieNotice({ sx }) {
     answerCookieNotice()
     setAnswered(true)
   }, [])
-  // One popup at the foot at a time (bottom-popups.mjs): the notice goes first and every other popup at the foot (the
-  // architecture bar, a guest's save card, a Pro offer, Made with) waits until it is answered. Should it ever have to
-  // wait, it waits hidden but in its place (the room the pages keep for it stays, so nothing moves when it shows).
+  // One popup at the foot at a time (bottom-popups.mjs): the architecture bar and Made with wait until the notice is
+  // answered; it waits itself for what answers something the person just did (a guest's save card, a Pro offer). Then it
+  // waits hidden but in its place (the room the pages keep for it stays, so nothing moves when it shows).
   const turn = useBottomTurn('cookie', !answered)
   if (answered) return null
   // A press on the notice is the notice's own: the canvas under it never starts a pan or a selection from it.
