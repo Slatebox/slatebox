@@ -9,7 +9,7 @@
 // else names them).
 const FILES = 'files'
 // The types of a notification; a chat line has another.
-const NOTICES = ['system', 'ai']
+export const NOTICES = Object.freeze(['system', 'ai'])
 export const PRIVATE_ROWS = Object.freeze([
   // My shapes; one shared with a team stays the team's
   ['shapes', (userId) => ({ ownerId: userId, visibility: 'private' })],

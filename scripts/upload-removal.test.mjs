@@ -553,7 +553,7 @@ test("every account removal removes the account's tokens, presentations, AI keys
   ]) assert.ok(rows.includes(line), line);
   for (const [file, call, removal] of [
     ["server/methods/organizations.js", "await removeAccountRows(user._id)", "Meteor.users.removeAsync({ _id: user._id })"],
-    ["server/methods/team-member-slates.js", "await removeAccountRows(memberId)", "Meteor.users.removeAsync({ _id: memberId, $or: [{ orgId }, { 'teams.orgId': orgId }] })"],
+    ["server/methods/team-member-slates.js", "await removeAccountRows(memberId, { chatStays: true })", "Meteor.users.removeAsync({ _id: memberId, $or: [{ orgId }, { 'teams.orgId': orgId }] })"],
   ]) {
     const text = app(file);
     assert.match(text, /import \{ removeAccountRows \} from '\.\/account-rows'/, file);

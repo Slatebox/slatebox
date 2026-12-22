@@ -16,7 +16,8 @@ import { removePasskeysOf } from '../passkeys/meteor'
 import { removalHooks } from '../removal-hooks.mjs'
 import { namedAccess } from '../sharing/named-access-meteor'
 
-export async function removeAccountRows(userId) {
+// how: { chatStays: true } from a member removed, whose chat lines on others' slates stay (methods/team-member-slates.js)
+export async function removeAccountRows(userId, how = {}) {
   const owner = { userId }
   await JoinedSlates.removeAsync(userId)
   // their names on other people's slates
@@ -31,5 +32,5 @@ export async function removeAccountRows(userId) {
   await AIChoices.removeAsync({ _id: 'user:' + userId })
   await removePasskeysOf(userId)
   // what enterprise code keeps of the account (Slatebox Live's calls), where it runs
-  await removalHooks.accountRemoved(userId)
+  await removalHooks.accountRemoved(userId, how)
 }

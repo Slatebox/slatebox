@@ -146,8 +146,9 @@ Meteor.methods({
     await endTeamRoles({ userId: memberId, orgId })
     // About you: every fact they kept and their personalization switches
     await removePersonalData(memberId)
-    // their tokens, presentations, AI keys and choices and passkeys, as users.delete does
-    await removeAccountRows(memberId)
+    // their tokens, presentations, AI keys and choices and passkeys, as users.delete does; the chat lines they wrote on
+    // others' slates stay, and so do the ones they wrote as a guest before they signed in (account-data/meteor.js)
+    await removeAccountRows(memberId, { chatStays: true })
     // in this team only (a member in other teams too kept their account above)
     // (their current team may be another, or none, when this team turned their membership off)
     await Meteor.users.removeAsync({ _id: memberId, $or: [{ orgId }, { 'teams.orgId': orgId }] })

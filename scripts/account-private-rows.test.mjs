@@ -307,6 +307,45 @@ test('a roster student: the account is kept until every part is gone, so the nex
   assert.deepEqual(await ids('accountLeftovers'), [])
 })
 
+// ---------- a member removed: the chat lines they wrote on others' slates stay, as a guest too ----------
+async function aMemberWhoWasAGuest() {
+  await asAGuestFirst()
+  await db.users.updateOne({ _id: GOING }, { $set: { orgId: 'T', isOrgOwner: false, teams: [{ orgId: 'T', owner: false }] } })
+  await db.users.insertOne(person('owner', { orgId: 'T', isOrgOwner: true, teams: [{ orgId: 'T', owner: true }] }))
+  await db.permissions.insertOne({ _id: 'p', userId: 'owner', orgId: 'T', claimId: 'admin' })
+  await db.messages.insertMany([
+    { _id: 'line-as-guest', userId: 'guest', type: 'chat', slateShareId: 'otherShare', text: 'written as a guest' },
+    { _id: 'line-signed-in', userId: GOING, type: 'chat', slateShareId: 'otherShare', text: 'written signed in' },
+  ])
+}
+
+test('a member removed: the chat lines they wrote on a teammate\'s slate as a guest stay, as the ones written signed in do; the guest\'s notifications go', async () => {
+  await aMemberWhoWasAGuest()
+  await meteor.call('organizations.removeMember', as('owner'), GOING)
+  assert.equal(await db.users.findOne({ _id: GOING }), null, 'the account goes')
+  assert.deepEqual(await ids('messages'), ['line-as-guest', 'line-signed-in', 'messages-guest-now', 'messages-guest-of-other', 'messages-other'])
+  assert.equal(await db.users.findOne({ _id: 'guest' }), null, 'the guest goes')
+})
+
+test('their own delete: the chat lines they wrote go, signed in and as a guest', async () => {
+  await aMemberWhoWasAGuest()
+  await db.users.updateOne({ _id: GOING }, { $set: { orgId: null, teams: [] } })
+  assert.equal(await meteor.call('users.delete', as(GOING)), true)
+  assert.deepEqual(await ids('messages'), ['messages-guest-now', 'messages-guest-of-other', 'messages-other'])
+})
+
+test('a member removed whose guest\'s step failed: the daily job finishes it the same way, the guest\'s chat lines kept', async () => {
+  await aMemberWhoWasAGuest()
+  failOnce('personalTiles', { of: 'guest' })
+  await quietly(() => meteor.call('organizations.removeMember', as('owner'), GOING))
+  assert.deepEqual((await db.accountLeftovers.findOne({ _id: GOING })).parts, ['guestsChatStays'])
+  await finishLeftovers()
+  assert.equal(await db.users.findOne({ _id: 'guest' }), null)
+  assert.ok(await db.messages.findOne({ _id: 'line-as-guest' }), 'still kept')
+  assert.equal(await db.messages.findOne({ _id: 'messages-guest' }), null)
+  assert.deepEqual(await ids('accountLeftovers'), [])
+})
+
 test('the roster gives its student delete what is left, and its daily job finishes the rest', () => {
   const roster = readFileSync(new URL('../web/app/server/roster/meteor.js', import.meta.url), 'utf8')
   assert.match(roster, /partsLeft: accountPartsLeft,/)

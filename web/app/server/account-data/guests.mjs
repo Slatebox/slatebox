@@ -11,25 +11,27 @@
  */
 export const holdsPurchase = (guest) => Boolean(guest?.pro?.subscriptionId) || guest?.checkoutClaim?.kind === 'existing'
 
-// The part leftovers.mjs writes down when a guest is not whole.
-export const GUEST_PART = 'guests'
+// The part leftovers.mjs writes down when a guest is not whole, by how the account ended: a member removed keeps the chat
+// lines they wrote on others' slates (methods/team-member-slates.js), so their guest's stay too.
+export const GUEST_PARTS = Object.freeze({ all: 'guests', chatStays: 'guestsChatStays' })
 
 /**
  * guestsOf(userId) → the guests handed over to the account ({ _id, createdAt, pro, checkoutClaim }); steps: { name:
- * fn(guest) }, run in order; removeUser(guestId). A step that fails is
+ * fn(guest, how) }, run in order; removeUser(guestId). how: { chatStays }, as the account ends. A step that fails is
  * logged and the others go on, and the guest's row then stays, so what is left still says whose it was; it is written
  * down (leftovers.mjs) so the next run finishes it. → how many guests are gone.
  */
 export function createGuestRemoval({ guestsOf, steps, removeUser, leftovers = null, log = console }) {
-  return async function removeGuestsOf(userId) {
+  return async function removeGuestsOf(userId, how = {}) {
     if (typeof userId !== 'string' || !userId) return 0
+    const chatStays = how?.chatStays === true
     let gone = 0
     let whole = true
     for (const guest of await guestsOf(userId)) {
       let all = true
       for (const [name, step] of Object.entries(steps)) {
         try {
-          await step(guest)
+          await step(guest, { chatStays })
         } catch (error) {
           all = false
           log.warn(`[account-data] guest ${name} not removed`, error?.message)
@@ -46,7 +48,7 @@ export function createGuestRemoval({ guestsOf, steps, removeUser, leftovers = nu
       }
       whole &&= all
     }
-    await leftovers?.settle(userId, { [GUEST_PART]: whole })
+    await leftovers?.settle(userId, { [chatStays ? GUEST_PARTS.chatStays : GUEST_PARTS.all]: whole })
     return gone
   }
 }

@@ -186,7 +186,7 @@ test('the removal runs on every server, on the hook each way an account ends cal
   assert.match(read('web/app/server/main.js'), /^import '\.\/account-data\/meteor'/m)
   assert.match(read('web/app/server/account-data/meteor.js'), /addRemovalHooks\(\{ accountRemoved: removePrivateRows \}\)/)
   assert.match(read('web/app/server/account-data/meteor.js'), /addRemovalHooks\(\{ accountRemoved: removeGuestsOf \}\)/)
-  assert.match(read('web/app/server/methods/account-rows.js'), /await removalHooks\.accountRemoved\(userId\)/)
+  assert.match(read('web/app/server/methods/account-rows.js'), /await removalHooks\.accountRemoved\(userId, how\)/)
   assert.match(read('web/app/server/methods/users.js'), /await removalHooks\.accountRemoved\(user\._id\)/)
   for (const path of ['web/app/server/methods/organizations.js', 'web/app/server/methods/team-member-slates.js', 'web/app/server/roster/student-removal.mjs', 'web/app/server/social-signin/connect.js'])
     assert.match(read(path), /await removeAccountRows\(/, path)

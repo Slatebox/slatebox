@@ -4,8 +4,9 @@
 //   slatesRemoved(ids)      agents/suggestions-removal.js removeSuggestionsOfSlates, which every
 //                           slate-deleting path calls (deleteOwnedSlate, users.delete, a member
 //                           removed, a team deleted) while the slates still exist
-//   accountRemoved(userId)  methods/account-rows.js removeAccountRows (a member removed, a team
-//                           deleted) and users.delete
+//   accountRemoved(userId, how)  methods/account-rows.js removeAccountRows (a member removed, a team
+//                           deleted) and users.delete. how: { chatStays: true } when the chat lines they wrote on
+//                           others' slates stay (a member removed), {} otherwise
 //   teamRemoved(orgId)      methods/organizations.js, once a team is deleted (its owner's account with
 //                           it, or the team only)
 // Where no enterprise code runs, nothing listens. A listener that fails is logged and never stops
@@ -17,10 +18,10 @@ export function addRemovalHooks(hooks = {}) {
   for (const name of Object.keys(listeners)) if (typeof hooks[name] === 'function') listeners[name].push(hooks[name])
 }
 
-async function tell(name, arg) {
+async function tell(name, arg, how) {
   for (const fn of listeners[name]) {
     try {
-      await fn(arg)
+      await fn(arg, how)
     } catch (error) {
       console.warn(`[removal] ${name} failed`, error?.message) // eslint-disable-line no-console
     }
@@ -29,6 +30,6 @@ async function tell(name, arg) {
 
 export const removalHooks = Object.freeze({
   slatesRemoved: (ids) => (Array.isArray(ids) && ids.length ? tell('slatesRemoved', ids) : Promise.resolve()),
-  accountRemoved: (userId) => (typeof userId === 'string' && userId ? tell('accountRemoved', userId) : Promise.resolve()),
+  accountRemoved: (userId, how = {}) => (typeof userId === 'string' && userId ? tell('accountRemoved', userId, { chatStays: how?.chatStays === true }) : Promise.resolve()),
   teamRemoved: (orgId) => (typeof orgId === 'string' && orgId ? tell('teamRemoved', orgId) : Promise.resolve()),
 })

@@ -14,9 +14,9 @@ import { projectsCore } from '../projects/meteor'
 import { addRemovalHooks } from '../removal-hooks.mjs'
 import { purgeTrashOf } from '../trash/meteor'
 import { releaseUploadsOfDocs, releaseUploadsOfSlates, removeUploadsOfAccount } from '../upload-removal'
-import { GUEST_PART, createGuestRemoval } from './guests.mjs'
+import { GUEST_PARTS, createGuestRemoval } from './guests.mjs'
 import { createLeftovers } from './leftovers.mjs'
-import { createPrivateRemoval } from './private-rows.mjs'
+import { NOTICES, createPrivateRemoval } from './private-rows.mjs'
 
 const collection = (name) => MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection(name)
 
@@ -42,7 +42,8 @@ export const removeGuestsOf = createGuestRemoval({
     snapshots: ({ _id }) => SlateSnapshots.removeAsync({ userId: _id }),
     projects: ({ _id }) => projectsCore.personGone(_id),
     trash: ({ _id }) => purgeTrashOf(_id),
-    messages: ({ _id }) => Messages.removeAsync({ userId: _id }),
+    // their notifications; and the chat lines they wrote, unless the account's stay (a member removed)
+    messages: ({ _id }, { chatStays }) => Messages.removeAsync(chatStays ? { userId: _id, type: { $in: [...NOTICES] } } : { userId: _id }),
     aboutYou: ({ _id }) => removePersonalData(_id),
     // and, through the accountRemoved hook, the private rows above
     rows: ({ _id }) => removeAccountRows(_id),
@@ -57,7 +58,9 @@ addRemovalHooks({ accountRemoved: removeGuestsOf })
 export const finishLeftovers = () => leftovers.finishGone({
   accountExists: async (userId) => Boolean(await Meteor.users.findOneAsync({ _id: userId }, { fields: { _id: 1 } })),
   finish: async (userId, parts) => {
-    if (parts.some((part) => part !== GUEST_PART)) await removePrivateRows(userId)
-    if (parts.includes(GUEST_PART)) await removeGuestsOf(userId)
+    const guests = Object.values(GUEST_PARTS)
+    if (parts.some((part) => !guests.includes(part))) await removePrivateRows(userId)
+    if (parts.includes(GUEST_PARTS.all)) await removeGuestsOf(userId)
+    if (parts.includes(GUEST_PARTS.chatStays)) await removeGuestsOf(userId, { chatStays: true })
   },
 })
