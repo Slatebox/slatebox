@@ -534,6 +534,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
   file still leaves something out, such as a drawing, your agent is told and gets the slate's link to pass on.
 - Slates open more reliably.
 - **A recipe's Leave out these paths setting now also covers files such as `package.json`.**
+- **Someone made an editor of a slate they have open can edit it without a reload.**
+- **A plan too tall for one slate is refused with a message that says to split it.**
 
 #### Security
 
