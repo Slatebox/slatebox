@@ -17,6 +17,8 @@ import { libraryItemHead, courseHead } from '../web/app/server/library/item-meta
 import { KIND_FILTERS, QUEUE_TABS, QUEUE_CARD_STATES, QUEUE_CARD_FINE, authorStatus, canPublishAgain, publishLineFor, publishedWords, queueCardLine } from '../web/app/imports/ui/components/library/libraryCopy.mjs'
 import { queueCourseActions } from '../web/app/imports/ui/components/learn/coursePage/courseModeration.mjs'
 import { readFileSync } from 'node:fs'
+import { createPresentationOg, pathBox } from '../web/app/server/library/presentation-og.mjs'
+import { createInfographicOg } from '../web/app/server/library/infographic-og.mjs'
 
 const visitor = { kind: 'visitor', userId: null, scopes: [] }
 const DECK = { _id: 'deck1', userId: 'owner', name: 'Welcome tour', viewpoints: [{ nodeIds: ['welcome'] }, { nodeIds: ['second'] }], direction: { steps: [{}, {}] }, showNarrative: false, isPublished: true, isPublic: true }
@@ -197,4 +199,47 @@ test('the page head reads the listing, so a presentation published at once is no
   assert.ok(fields, 'the library page head reads its item')
   assert.match(fields[1], /\blisting: 1\b/)
   assert.equal(isIndexedItem({ origin: 'user', kind: 'presentation', status: 'published', listing: { indexable: false } }), false)
+})
+
+// ─── The share pictures of what people publish ─────────────────────────
+
+const pictures = (env) => {
+  const drawn = []
+  const stores = { items: env.world.library.items, versions: env.world.library.versions, render: async (svg) => { drawn.push(svg); return Buffer.from('png') } }
+  return { drawn, presentation: createPresentationOg(stores), infographic: createInfographicOg(stores) }
+}
+const slugOf = (env, sent) => env.world.library.items.docs.find((item) => item._id === sent.itemId).slug
+
+test('the share picture of a published presentation whose first step has a very long outline is drawn, once', async (t) => {
+  const env = await setup(t)
+  const node = env.world.slates.find((slate) => slate.shareId === 'demo').nodes.find((n) => n.options.id === 'welcome')
+  Object.assign(node.options, { vectorPath: `M0 0${'h1'.repeat(130_000)}v9z`, backgroundColor: '#ff0000', xPos: 0, yPos: 0, width: 200, height: 100 })
+  const sent = await env.run(env.person('owner'), 'library.submit', { kind: 'presentation', shareId: 'demo', title: 'Long outline', summary: 'One note, one long outline' })
+  assert.equal(sent.status, 'published')
+  const og = pictures(env)
+  const slug = slugOf(env, sent)
+  assert.equal(String((await og.presentation.picture(slug)).png), 'png')
+  assert.match(og.drawn[0], /viewBox="0 0 130000 9"/, 'the outline fitted to its own place')
+  await og.presentation.picture(slug)
+  assert.equal(og.drawn.length, 1)
+})
+
+test('the box of an outline: every command, absolute and relative, and null for one that cannot be read', () => {
+  const box = (d) => { const b = pathBox(d); return b && [b.x, b.y, b.width, b.height] }
+  assert.deepEqual(box('M10 10 h20 v30 l-40 0 z m5 5 l1 1'), [-10, 10, 40, 30])
+  assert.deepEqual(box('M0 0 C0 -10 50 -20 40 0 S70 90 60 5 Q1 2 3 4 T100 7'), [0, -20, 100, 110])
+  assert.deepEqual(box('M0 0 A10 10 0 0 1 20 0').map(Math.round), [0, -10, 20, 10])
+  for (const bad of ['', 'M', 'M0 0 X1', 'M0 0 L1', 'M0 0 h1e999', '5 5']) assert.equal(pathBox(bad), null, bad)
+})
+
+test('the share picture of an infographic says as much of its words as it has room for', async (t) => {
+  const env = await setup(t)
+  const slate = env.world.slates.find((row) => row.shareId === 'remote')
+  slate.options.infographic.provenance.content.kicker = 'Kicker '.repeat(60_000)
+  const sent = await env.run(env.person('owner'), 'library.submit', { kind: 'slate', shareId: 'remote', title: 'Remote work', summary: 'What the numbers say about it' })
+  const og = pictures(env)
+  const row = env.world.library.items.docs.find((item) => item._id === sent.itemId)
+  row.authorName = 'Ada '.repeat(60_000)
+  assert.equal(String((await og.infographic.picture(slugOf(env, sent))).png), 'png')
+  assert.ok(og.drawn[0].length < 400_000, `a picture of ${og.drawn[0].length} letters`)
 })

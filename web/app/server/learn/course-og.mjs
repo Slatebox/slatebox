@@ -78,6 +78,9 @@ function runsOf(fonts, text) {
   return out
 }
 
+/** The first `most` letters of a text: a picture has room for no more, however long the one stored is. */
+export const firstLetters = (value, most) => Array.from(String(value ?? '').trim().slice(0, 2 * most)).slice(0, most).join('')
+
 /** How wide a line is drawn at `size` in a face (0 with no face: the caller keeps its own guess). */
 export function measure(fonts, text, size, tracking = 0) {
   if (!fonts?.length) return String(text).length * size * 0.55
@@ -149,7 +152,7 @@ export function factsLine(card) {
   const parts = []
   if (card.minutes) parts.push(`${card.minutes} min`)
   if (card.questions) parts.push(`${card.questions} ${card.questions === 1 ? 'question' : 'questions'}`)
-  parts.push(`by ${card.author}`)
+  parts.push(`by ${firstLetters(card.author, 60)}`)
   return parts.join(' · ')
 }
 

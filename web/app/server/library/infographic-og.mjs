@@ -15,7 +15,7 @@ import { EXPLAINERS } from '../../imports/api/common/infographics/kit/explainers
 import { SCENES, findScenes, paintTokens } from '../../imports/api/common/infographics/kit/index.mjs'
 import { sceneTokens } from '../../imports/api/common/learn/course-script.mjs'
 import { publicSources } from '../../imports/api/common/infographics/public-sources.mjs'
-import { OG_SIZE, loadFaces, measure, textPath, wrapTitle } from '../learn/course-og.mjs'
+import { OG_SIZE, firstLetters, loadFaces, measure, textPath, wrapTitle } from '../learn/course-og.mjs'
 
 export const INFOGRAPHIC_OG = Object.freeze({ width: OG_SIZE.width, height: OG_SIZE.height, left: 72 })
 
@@ -54,10 +54,10 @@ export function ogCard(item, slate) {
   const content = record.content || {}
   const custom = content.sections?.find(s => s?.kind === 'hero')?.data?.svg
   const sources = publicSources(slate?.options?.infographic).length
-  const author = item.origin === 'builtin' ? 'Slatebox' : String(item.authorName || '').trim() || 'a Slatebox user'
+  const author = item.origin === 'builtin' ? 'Slatebox' : firstLetters(item.authorName, 60) || 'a Slatebox user'
   return {
-    title: String(item.title || content.title || 'Infographic'),
-    kicker: String(content.kicker || 'Infographic').toUpperCase(),
+    title: firstLetters(item.title || content.title || 'Infographic', 200),
+    kicker: firstLetters(content.kicker || 'Infographic', 80).toUpperCase(),
     scene: ogScene(content),
     ...(custom && { custom }),
     ...(item.origin === 'builtin' && content.sections?.some(s => s.kind === 'hero' && s.data?.pieces) && slate?.nodes?.some(n => n.options?.sbPart?.slot === 'key')

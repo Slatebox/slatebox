@@ -11,7 +11,7 @@
 // (course-og.mjs textPath), so the PNG renderer needs no font. Kept once per published version.
 import { notePos } from 'slateboxjs/operations'
 import { createHash } from 'node:crypto'
-import { OG_SIZE, loadFaces, measure, textPath, wrapTitle } from '../learn/course-og.mjs'
+import { OG_SIZE, firstLetters, loadFaces, measure, textPath, wrapTitle } from '../learn/course-og.mjs'
 
 export const PRESENTATION_OG = Object.freeze({ width: OG_SIZE.width, height: OG_SIZE.height, left: 64, band: 214 })
 
@@ -63,8 +63,19 @@ function arcPoints(x1, y1, rx, ry, rotation, large, sweep, x2, y2, count = 16) {
 export function pathBox(d) {
   const tokens = String(d || '').match(/[a-zA-Z]|-?(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?/g)
   if (!tokens?.length) return null
-  const xs = []
-  const ys = []
+  // the box so far (a published path may have hundreds of thousands of points: each is looked at once)
+  let x0 = Infinity
+  let x1 = -Infinity
+  let y0 = Infinity
+  let y1 = -Infinity
+  let readable = true
+  const seen = (px, py) => {
+    if (!Number.isFinite(px) || !Number.isFinite(py)) readable = false
+    if (px < x0) x0 = px
+    if (px > x1) x1 = px
+    if (py < y0) y0 = py
+    if (py > y1) y1 = py
+  }
   let x = 0
   let y = 0
   let startX = 0
@@ -73,8 +84,8 @@ export function pathBox(d) {
   let i = 0
   const num = () => Number(tokens[i++])
   const isNum = () => i < tokens.length && !/^[a-zA-Z]$/.test(tokens[i])
-  const at = (nx, ny) => { x = nx; y = ny; xs.push(x); ys.push(y) }
-  while (i < tokens.length) {
+  const at = (nx, ny) => { x = nx; y = ny; seen(x, y) }
+  while (readable && i < tokens.length) {
     if (/^[a-zA-Z]$/.test(tokens[i])) cmd = tokens[i++]
     if (!cmd) return null
     const rel = cmd === cmd.toLowerCase()
@@ -90,23 +101,21 @@ export function pathBox(d) {
       }
       case 'H': at(base(num(), x), y); break
       case 'V': at(x, base(num(), y)); break
-      case 'C': { const ox = x; const oy = y; xs.push(base(num(), ox)); ys.push(base(num(), oy)); xs.push(base(num(), ox)); ys.push(base(num(), oy)); at(base(num(), ox), base(num(), oy)); break }
-      case 'S': case 'Q': { const ox = x; const oy = y; xs.push(base(num(), ox)); ys.push(base(num(), oy)); at(base(num(), ox), base(num(), oy)); break }
+      case 'C': { const ox = x; const oy = y; seen(base(num(), ox), base(num(), oy)); seen(base(num(), ox), base(num(), oy)); at(base(num(), ox), base(num(), oy)); break }
+      case 'S': case 'Q': { const ox = x; const oy = y; seen(base(num(), ox), base(num(), oy)); at(base(num(), ox), base(num(), oy)); break }
       case 'A': {
         const ox = x; const oy = y
         const rx = num(); const ry = num(); const rot = num(); const large = num(); const sweep = num()
         const nx = base(num(), ox); const ny = base(num(), oy)
-        for (const [px, py] of arcPoints(ox, oy, rx, ry, rot, large, sweep, nx, ny)) { xs.push(px); ys.push(py) }
+        for (const [px, py] of arcPoints(ox, oy, rx, ry, rot, large, sweep, nx, ny)) seen(px, py)
         at(nx, ny)
         break
       }
       default: return null
     }
-    if (xs.some((v) => !Number.isFinite(v)) || ys.some((v) => !Number.isFinite(v))) return null
   }
-  if (!xs.length) return null
-  const x0 = Math.min(...xs); const y0 = Math.min(...ys)
-  return { x: x0, y: y0, width: Math.max(1e-6, Math.max(...xs) - x0), height: Math.max(1e-6, Math.max(...ys) - y0) }
+  if (!readable || x0 === Infinity) return null
+  return { x: x0, y: y0, width: Math.max(1e-6, x1 - x0), height: Math.max(1e-6, y1 - y0) }
 }
 
 /** The notes a deck's first step shows (its framed notes and the ones it lights), as stored on the slate. */
@@ -140,9 +149,9 @@ export function presentationCard(item, content) {
     if (shapes.length >= 24) break
   }
   const accent = shapes.map((s) => s.fill).find((fill) => Math.abs(lightness(fill) - lightness(background)) > 0.3) || '#ffd166'
-  const author = item?.origin === 'builtin' ? 'Slatebox' : String(item?.authorName || '').trim() || 'a Slatebox user'
+  const author = item?.origin === 'builtin' ? 'Slatebox' : firstLetters(item?.authorName, 60) || 'a Slatebox user'
   return {
-    title: String(item?.title || options.name || 'Presentation'),
+    title: firstLetters(item?.title || options.name || 'Presentation', 200),
     kicker: steps ? `PRESENTATION · ${steps} ${steps === 1 ? 'STEP' : 'STEPS'}` : 'PRESENTATION',
     line: item?.origin === 'builtin' ? BUILTIN_LINE : `by ${author} · play it free, or copy it and make it yours`,
     background, accent, shapes,
