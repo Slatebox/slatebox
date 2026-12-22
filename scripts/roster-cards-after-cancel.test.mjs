@@ -320,8 +320,10 @@ test('the page: a print never says yes by itself; the question is asked, and rep
   const from = page.indexOf('  const run = async (fn) => {')
   const runs = page.slice(from, page.indexOf('\n  }\n', from) + 4).trimEnd()
   // a print refused for an open one: the page's own words, never the server's, and the question gets the focus
-  assert.match(runs, /if \(error\?\.error === 'print_open'\) \{[\s\S]*setRefused\(\{ printId \}\)\n\s+setAsked\(printId \|\| null\)\n\s+\} else setProblem/)
+  assert.match(runs, /if \(error\?\.error === 'print_open'\) \{\n\s+refusal = \{ printId: [^\n]+\}\n\s+setAsked\(refusal\.printId \|\| null\)\n\s+\} else setProblem/)
+  // its words only once the class is read again, so the reload words never show first
+  assert.match(runs, /if \(open\) await load\(\)\n\s+await onChanged\(\)\n\s+if \(refusal\) setRefused\(refusal\)\n\s+\}$/)
   assert.match(page, /\? printOpenNote\('above'\) : PRINT_OPEN_RELOAD\}/)
   assert.ok(page.indexOf('<PrintQuestion key=') < page.indexOf('data-print-open='), 'the question is above the words that say "above"')
-  assert.match(runs, /catch \(error\) \{[\s\S]*\}\n[\s\S]*if \(open\) await load\(\)\n\s+onChanged\(\)\n\s+\}$/, 'the class is read again after a refused or stopped print too')
+  assert.match(runs, /catch \(error\) \{[\s\S]*\}\n[\s\S]*if \(open\) await load\(\)\n\s+await onChanged\(\)/, 'the class is read again after a refused or stopped print too')
 })

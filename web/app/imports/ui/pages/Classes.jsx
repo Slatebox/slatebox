@@ -366,19 +366,20 @@ function ClassCard({ cls, classes = [], onChanged }) {
   const run = async (fn) => {
     setProblem('')
     setRefused(null)
+    let refusal = null
     try {
       await fn()
     } catch (error) {
       if (error?.error === 'print_open') {
-        const printId = error.details?.details?.printId || error.details?.printId || ''
-        setRefused({ printId })
-        setAsked(printId || null)
+        refusal = { printId: error.details?.details?.printId || error.details?.printId || '' }
+        setAsked(refusal.printId || null)
       } else setProblem(reasonOf(error, 'That did not work.'))
     }
     // read the class again either way: a print refused or stopped may have a question to show (another tab's print,
-    // or a "no" that did not reach the server)
+    // or a "no" that did not reach the server). The refusal shows once it is read, so its words match what is on screen
     if (open) await load()
-    onChanged()
+    await onChanged()
+    if (refusal) setRefused(refusal)
   }
   // the print just made, whose question takes focus; each print's window, closed on "No" so nobody prints dead cards
   const [answered, setAnswered] = useState('')
