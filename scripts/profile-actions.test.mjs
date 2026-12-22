@@ -273,8 +273,15 @@ test("privacy: removed with the account, never published, not in a team export",
     .filter((file) => /Meteor\.users\.removeAsync\(/.test(readFileSync(new URL(file, server), "utf8")))
     .map((file) => `server/${file}`)
     .sort();
-  assert.deepEqual(removers, ["server/methods/creative-slates.js", "server/methods/kept-native-slate.js", "server/methods/organizations.js", "server/methods/team-member-slates.js", "server/methods/users.js", "server/roster/meteor.js", "server/social-signin/connect.js"],
+  assert.deepEqual(removers, ["server/account-data/meteor.js", "server/account-data/register.mjs", "server/methods/creative-slates.js", "server/methods/kept-native-slate.js", "server/methods/organizations.js", "server/methods/team-member-slates.js", "server/methods/users.js", "server/roster/meteor.js", "server/social-signin/connect.js"],
     "a new path that removes accounts must remove About you too (or be a just-made guest)");
+  // the guests a person was before they signed in end with their account: About you is one of the steps, and the guest's
+  // row goes only after every step is done (account-data/guests.mjs)
+  const guests = app("server/account-data/meteor.js");
+  assert.match(guests, /import \{ removePersonalData \} from '\.\.\/profile\/meteor'/);
+  assert.match(guests, /createGuestRemoval\(\{[\s\S]*?\n {4}aboutYou: \(\{ _id \}\) => removePersonalData\(_id\),[\s\S]*?\n {2}removeUser: \(guestId\) => Meteor\.users\.removeAsync\(\{ _id: guestId, isAnonymous: true \}\),/);
+  // the register only names users.delete's line, in quotes, for its own check (scripts/account-data.test.mjs)
+  assert.deepEqual(app("server/account-data/register.mjs").match(/.*Meteor\.users\.removeAsync\(.*/g).map((line) => /'Meteor\.users\.removeAsync\(\{ _id: user\._id \}\)'/.test(line)), [true]);
   for (const file of ["server/methods/creative-slates.js", "server/methods/kept-native-slate.js"])
     assert.match(app(file), /Meteor\.users\.removeAsync\(\{ _id: guest\._id/, `${file} removes only the guest it just made`);
 
