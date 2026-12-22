@@ -24,7 +24,8 @@ export const POLYGONS = Object.freeze({
 })
 
 const PAD = 40
-const esc = (text) => String(text ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+// (without the few letters no SVG may hold: one in a name or an id would fail the whole picture)
+const esc = (text) => String(text ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 const r = (n) => Math.round(n * 100) / 100
 const f = (n) => r(n).toString()
 const attrs = (pairs) => Object.entries(pairs).filter(([, v]) => v !== null && v !== undefined && v !== false).map(([k, v]) => ` ${k}="${esc(v)}"`).join('')
@@ -115,6 +116,21 @@ function mostThatFits(fits, least, all, guess) {
   return low
 }
 
+// Letters as people see them: a heart and what makes it red, a family, an accent on its letter. One of more than
+// LONGEST_LETTER parts (no real one is) is taken apart again.
+const LONGEST_LETTER = 40
+const letterOf = new Intl.Segmenter('en', { granularity: 'grapheme' })
+const PLAIN = /^[\x20-\x7e]*$/
+
+/** Where each letter of a word ends. */
+function letterEnds(word) {
+  const ends = []
+  let at = 0
+  const parts = PLAIN.test(word) ? word : Array.from(letterOf.segment(word), ({ segment }) => segment)
+  for (const part of parts) for (const letter of part.length > LONGEST_LETTER ? part : [part]) ends.push(at += letter.length)
+  return ends
+}
+
 // A word up to this long is measured whole first.
 const SHORT_WORD = 40
 
@@ -126,14 +142,25 @@ const PAST = 6
 export function wrapWords(text, maxWidth, maxLines, width) {
   const out = []
   let letters = 8 // that fitted the last line a word was cut for: the next one's guess
-  // how many of a word's letters go on a line of their own (all of them, when it fits)
-  const cutOf = (word) => {
-    if (word.length <= 1 || (word.length <= SHORT_WORD && width(word) <= maxWidth)) return word.length
-    const fits = (n) => width(word.slice(0, n)) <= maxWidth
-    const all = word.length <= SHORT_WORD ? word.length - 1 : word.length
-    const cut = mostThatFits(fits, 1, all, letters)
-    for (let n = Math.min(all, cut + PAST); n > cut; n--) if (fits(n)) return n
-    return cut
+  // the lines a word fills, each as many of its letters as fit, but for its last, which other words may follow
+  const cutWord = (word) => {
+    const ends = letterEnds(word)
+    for (let from = 0, done = 0; out.length < maxLines;) {
+      const left = ends.length - done
+      const rest = word.slice(from)
+      if (left <= 1 || (left <= SHORT_WORD && width(rest) <= maxWidth)) return rest
+      const part = (n) => word.slice(from, ends[done + n - 1])
+      const fits = (n) => width(part(n)) <= maxWidth
+      const all = left <= SHORT_WORD ? left - 1 : left
+      let cut = mostThatFits(fits, 1, all, letters)
+      for (let n = Math.min(all, cut + PAST); n > cut; n--) if (fits(n)) cut = n
+      if (cut === left) return rest
+      out.push(part(cut))
+      letters = cut
+      done += cut
+      from = ends[done - 1]
+    }
+    return ''
   }
   for (const paragraph of String(text || '').split(/\r?\n/)) {
     if (out.length >= maxLines) break
@@ -146,14 +173,8 @@ export function wrapWords(text, maxWidth, maxLines, width) {
     for (let i = 0; i < words.length && out.length < maxLines;) {
       if (!line) {
         // a line begins with a word, or with what is left of one too long for a line of its own
-        let word = words[i]
-        for (let cut = cutOf(word); cut < word.length && out.length < maxLines; cut = cutOf(word)) {
-          out.push(word.slice(0, cut))
-          word = word.slice(cut)
-          letters = cut
-        }
+        line = cutWord(words[i])
         if (out.length >= maxLines) break
-        line = word
         i += 1
       }
       // then as many of the next words as fit
@@ -172,7 +193,7 @@ export function wrapWords(text, maxWidth, maxLines, width) {
   while (out.length && out[out.length - 1] === '') out.pop()
   const all = String(text || '').replace(/\s+/g, ' ').trim()
   const shown = out.join(' ').replace(/\s+/g, ' ').trim()
-  if (out.length && shown.length < all.length) out[out.length - 1] = out[out.length - 1].replace(/.?$/, '…')
+  if (out.length && shown.length < all.length) out[out.length - 1] = `${out[out.length - 1].slice(0, letterEnds(out[out.length - 1]).at(-2) ?? 0)}…`
   return out
 }
 

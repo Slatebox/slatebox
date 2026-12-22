@@ -142,7 +142,11 @@ const num = (value, fallback, min = -1e7, max = 1e7) => {
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback
 }
 const unit = (value) => (value === undefined || value === null ? null : num(value, null, 0, 1))
-const text = (value, max = MAX_TEXT) => String(value ?? '').slice(0, max)
+// (a text cut to its longest never ends in half an emoji, which draws as an empty box)
+const text = (value, max = MAX_TEXT) => {
+  const all = String(value ?? '')
+  return all.length > max ? all.slice(0, max).replace(/[\uD800-\uDBFF]$/, '') : all
+}
 
 function shapeOf(options) {
   const raw = String(options.shape || options.shapeHint || options.vectorPath || 'rectangle').trim().toLowerCase()

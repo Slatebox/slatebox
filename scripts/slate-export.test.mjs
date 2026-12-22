@@ -915,7 +915,8 @@ test('a line with letters that have no width of their own is the longest that fi
   // an accent alone is measured as one letter, after a letter as none
   const width = (t) => (/^\u0301+$/.test(t) ? t.length * 9 : t.replace(/\u0301/g, '').length * 9)
   assert.deepEqual(wrapWords('\u0301\u0301office', 10, 9, width), ['\u0301\u0301o', 'f', 'f', 'i', 'c', 'e'])
-  assert.deepEqual(wrapWords('n \u0301\u0301', 10, 9, width), ['n', '\u0301', '\u0301'])
+  // (the two accents are one letter as people see them, so they stay together)
+  assert.deepEqual(wrapWords('n \u0301\u0301', 10, 9, width), ['n', '\u0301\u0301'])
 })
 
 test('a word far longer than its note is cut where the last letter fits, and little of it is measured', () => {
@@ -1028,4 +1029,44 @@ test('an infographic and Save to Canva draw in turns too, until the export\'s ow
   await assert.rejects(infographicDrawing({}, Date.now() - 1).slateSvg(picture, {}), (e) => e.code === 'too_slow')
   for (const file of ['infographics/export.mjs', 'infographics/canva.mjs', 'slate-canva.mjs'])
     assert.match(app(`server/actions/${file}`), /infographicDrawing\(deps, deadline\)/, file)
+})
+
+// ─── Emoji and other letters of several parts ──────────────────────────
+
+test('a word is cut between letters as people see them, never inside one', () => {
+  const width = (t) => t.length * 9
+  assert.deepEqual(wrapWords('❤️❤️❤️', 10, 9, width), ['❤️', '❤️', '❤️'])
+  assert.deepEqual(wrapWords('ab👩‍👩‍👧‍👦cd', 20, 9, width), ['ab', '👩‍👩‍👧‍👦', 'cd'])
+  assert.deepEqual(wrapWords('3️⃣👍🏽', 10, 9, width), ['3️⃣', '👍🏽'])
+  assert.deepEqual(wrapWords('🚀🚀🚀🚀', 20, 2, width), ['🚀', '…'], 'the … takes the place of a whole one')
+  // one "letter" of hundreds of parts is taken apart: it can fill no line past the note
+  const chain = wrapWords('👩' + '\u200D👩'.repeat(150), 40, 200, width)
+  assert.ok(chain.length > 50 && chain.every((line) => line.length <= 5))
+})
+
+test('one odd text never fails an export: a slate with it is drawn, all its other words too', async () => {
+  const beside = note('beside', 'Ship it', 700, 0)
+  const joined = (label) => [{ ...note('a', 'Plan', 0, 0), relationships: { associations: [{ id: 'l', parentId: 'a', childId: 'beside', label }] } }]
+  const slates = {
+    'the second half of an emoji as a word': [note('a', 'Done \uFE0F today', 0, 0)],
+    'and as all of a note': [note('a', '\uFE0F', 0, 0)],
+    'and as a label': joined('\uFE0F'),
+    'a heart wider than its note': [note('a', '❤️', 0, 0, { width: 36, height: 140, fontSize: 48 })],
+    'a keycap wider than its note': [note('a', '3️⃣', 0, 0, { width: 60, height: 300, fontSize: 90 })],
+    'a letter no SVG may hold in an id': [note('a\u0001', 'Plan', 0, 0)],
+  }
+  const words = (svg) => svg.slice(svg.indexOf('data-note="beside"'))
+  const expected = words(slateSvg(slateViewModel({ ...slateRow(), nodes: [beside] })))
+  for (const [name, nodes] of Object.entries(slates)) {
+    for (const format of ['svg', 'png', 'pdf']) {
+      const made = await exportSlateFile(slateViewModel({ ...slateRow(), options: { name: 'a\u0001b' }, nodes: [...nodes, beside] }), { format, scale: 1 })
+      assert.ok(made.bytes.length > 0, `${name}: ${format}`)
+      if (format === 'svg') assert.equal(words(Buffer.from(made.bytes).toString()), expected, `${name}: the note beside it`)
+    }
+  }
+})
+
+test('a text cut to its longest ends in a whole emoji or none', () => {
+  const picture = slateViewModel({ ...slateRow(), nodes: [note('a', 'x'.repeat(599) + '🚀🚀', 0, 0), note('b', 'x'.repeat(598) + '🚀🚀', 0, 0), note('c', 'half \uD83D', 0, 0)] })
+  assert.deepEqual(picture.nodes.map((n) => n.text), ['x'.repeat(599), 'x'.repeat(598) + '🚀', 'half \uD83D'])
 })
