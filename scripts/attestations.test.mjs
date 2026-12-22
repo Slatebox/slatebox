@@ -74,21 +74,24 @@ function fakeCollection() {
   }
 }
 
-// The save core's event log as the aggregate store.mjs runs on it ($match on slateId and a revision
-// range, $group by the actor's user id with $addToSet of the actor's kind).
+// The save core's event log as the aggregate store.mjs runs on it ($match on slateId and a revision range, $group by
+// person, kind, writer and way in). The aggregate itself runs in attestations-mongo.test.mjs.
 function fakeEvents(events) {
   return {
     aggregate(pipeline) {
       const [{ $match: match }, { $group: group }] = pipeline
       assert.equal(pipeline.length, 2, 'no $sort or $limit: every save counts')
-      assert.deepEqual(group, { _id: '$actor.userId', kinds: { $addToSet: '$actor.kind' }, saves: { $sum: 1 } })
+      assert.deepEqual([Object.keys(group), Object.keys(group._id)], [['_id', 'saves', 'first'], ['userId', 'kind', 'source', 'via']])
       const groups = new Map()
       for (const e of events) {
         if (e.slateId !== match.slateId || !(e.revision > match.revision.$gt && e.revision <= match.revision.$lte)) continue
-        const row = groups.get(e.actor?.userId) || { _id: e.actor?.userId, kinds: [], saves: 0 }
+        const token = e.actor?.tokenId
+        const _id = { userId: e.actor?.userId, kind: e.actor?.kind, source: e.source, via: typeof token !== 'string' ? null : token.includes(':') ? token.split(':')[0] : 'token' }
+        const key = JSON.stringify(_id)
+        const row = groups.get(key) || { _id, saves: 0, first: e.revision }
         row.saves += 1
-        if (!row.kinds.includes(e.actor?.kind)) row.kinds.push(e.actor?.kind)
-        groups.set(e.actor?.userId, row)
+        row.first = Math.min(row.first, e.revision)
+        groups.set(key, row)
       }
       return { toArray: async () => [...groups.values()] }
     },
@@ -453,10 +456,7 @@ test('Reviewed own change counts every save since the last sign-off, the newest 
   const { attestation } = await w.core.attest(person('ana'), { shareId: 'plan', note: 'Busy slate.' })
   assert.equal(attestation.selfReview, true, "the reviewer's own agent saved last")
   assert.deepEqual(attestation.changedBy.map((p) => [p.name, Boolean(p.agent)]).sort(), [['Ana Lima', true], ['Ben Ode', false]])
-  assert.deepEqual(slateChangersPipeline('s', { after: 1, upto: 9 }), [
-    { $match: { slateId: 's', revision: { $gt: 1, $lte: 9 } } },
-    { $group: { _id: '$actor.userId', kinds: { $addToSet: '$actor.kind' }, saves: { $sum: 1 } } },
-  ])
+  assert.deepEqual(slateChangersPipeline('s', { after: 1, upto: 9 })[0], { $match: { slateId: 's', revision: { $gt: 1, $lte: 9 } } })
 })
 
 // ------------------------------------------------ whether the reviewer changed the slate: yes, no, could not be confirmed
@@ -465,7 +465,7 @@ test('Reviewed own change counts every save since the last sign-off, the newest 
 async function nextSignOff(saves, { by = 'ben', input = {}, revision = 3 + saves.length } = {}) {
   const w = makeWorld()
   await w.core.attest(person(by), { shareId: 'plan', note: 'The first one.' })
-  saves.forEach((actor, i) => actor && w.events.push({ slateId: 's-plan', revision: 4 + i, actor }))
+  saves.forEach((actor, i) => actor && w.events.push({ slateId: 's-plan', revision: 4 + i, source: actor.source ?? (actor.kind === 'agent' ? 'operations' : 'autosave'), actor: (({ source: _source, ...rest }) => rest)(actor) }))
   w.slates.get('plan').revision = revision
   const attest = () => w.core.attest(person(by), { shareId: 'plan', note: 'The next one.', ...input })
   return { w, attest }
@@ -473,7 +473,7 @@ async function nextSignOff(saves, { by = 'ben', input = {}, revision = 3 + saves
 const ANA = { kind: 'person', userId: 'ana' }
 const BEN = { kind: 'person', userId: 'ben' }
 const ANAS_AGENT = { kind: 'agent', userId: 'ana', tokenId: 't1' }
-const SERVER = { kind: 'system', userId: null }
+const SERVER = { kind: 'system', userId: null, source: 'migration' }
 
 for (const [title, saves, ownChange, revision] of [
   ['the log names the reviewer', [ANA, BEN], 'yes'],
@@ -488,6 +488,13 @@ for (const [title, saves, ownChange, revision] of [
   ['the slate went back to an earlier revision', [], 'unconfirmed', 2],
   ['the slate has no revision', [], 'unconfirmed', undefined],
   ['only an agent and the server saved', [ANAS_AGENT, SERVER], 'no'],
+  ['someone else\'s agent, through their own chat and conversation', [{ ...ANAS_AGENT, tokenId: 'chat:c1' }, { ...ANAS_AGENT, tokenId: 'session:c1' }, { ...ANAS_AGENT, source: 'settings' }], 'no'],
+  ...['cards:linear', 'agent:live:s1', 'agent:slatebox:t1', 'recipe:r1', 'connector:slack:ana', 'something-new:1', undefined]
+    .map((tokenId) => [`an agent that may pass on other people's work saved (${tokenId})`, [{ ...ANAS_AGENT, tokenId }], 'unconfirmed']),
+  ...['copy', 'import', 'library', 'mermaid', 'workshop', 'restore', 'something-new', undefined]
+    .map((source) => [`an agent brought something in (${source})`, [{ kind: 'agent', userId: 'ana', tokenId: 't1', source: source ?? 'none' }], 'unconfirmed']),
+  ['an agent of nobody known saved', [{ kind: 'agent', userId: null, tokenId: 't1' }], 'unconfirmed'],
+  ['the server saved something that is not its own upkeep', [{ ...SERVER, source: 'learn-publish' }], 'unconfirmed'],
   ['nothing changed', [], 'no'],
 ]) {
   test(`own change is '${ownChange}': ${title}`, async () => {
@@ -501,6 +508,26 @@ for (const [title, saves, ownChange, revision] of [
     assert.equal('statement' in attestation, false, 'nobody made one')
   })
 }
+
+test('a first sign-off says no only when the log goes back to a creation from nothing', async () => {
+  for (const [title, sources, ownChange] of [
+    ['created by an agent', ['create', 'operations'], 'no'],
+    ['there before the log: the first row is a save', ['operations', 'operations'], 'unconfirmed'],
+    ['a copy', ['copy', 'operations'], 'unconfirmed'],
+    ['a creation that is not the first row', ['operations', 'create'], 'unconfirmed'],
+  ]) {
+    const w = makeWorld()
+    w.events.length = 0
+    sources.forEach((source, i) => w.events.push({ slateId: 's-plan', revision: i + 1, source, actor: ANAS_AGENT }))
+    w.slates.get('plan').revision = sources.length
+    assert.equal((await w.core.attest(person('ben'), { shareId: 'plan', note: 'The first one.' })).attestation.ownChange, ownChange, title)
+  }
+})
+
+test('beside our own no, a statement is not kept', async () => {
+  const { attestation } = await (await nextSignOff([ANAS_AGENT], { input: { noChanges: true } })).attest()
+  assert.deepEqual([attestation.ownChange, 'statement' in attestation], ['no', false])
+})
 
 test('the content moved with no revision for it: could not be confirmed', async () => {
   const { w, attest } = await nextSignOff([])
@@ -575,6 +602,7 @@ test('who saved: others may be missing wherever a person saved; an earlier recor
   const { attestation } = await (await nextSignOff([ANA, { kind: 'guest', userId: null }])).attest()
   assert.deepEqual(saversWords(attestation), { label: 'Saved since the last sign-off by', text: 'A guest, Ana Lima. Others may have made changes too.' })
   assert.deepEqual(saversWords((await (await nextSignOff([ANAS_AGENT])).attest()).attestation), { label: 'Changed since the last sign-off by', text: "Ana Lima's agent" })
+  assert.deepEqual(saversWords((await (await nextSignOff([ANAS_AGENT, null, ANAS_AGENT])).attest()).attestation), { label: 'Saved since the last sign-off by', text: "Ana Lima's agent. Others may have made changes too." }, 'a lost row, only agents named')
   assert.match(unconfirmedNotice(attestation), /could not be confirmed whether you changed this slate\.$/)
   // A record from before: nothing new is said about it, and its hash still checks out.
   const w = makeWorld()

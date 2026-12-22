@@ -22,13 +22,30 @@ export async function ensureAttestationIndexes({ attestations, keys }) {
 
 /**
  * Who saved a slate in a range of revisions, from the save core's event log (slateEvents): one row
- * per person with the kinds of actor they saved as and how many saves they made (so a save the log
- * lost is seen: core.mjs changersSince). An aggregate with no limit, so the newest saves (most
- * likely the reviewer's own) always count, however many there are.
+ * per person, kind of actor, writer (source) and way in (via: 'token' for a real access token or
+ * connection, whose id holds no colon; the word before the colon for one the server makes, such as
+ * 'chat', 'cards' or 'agent'; null for none), with how many saves they made (so a save the log lost
+ * is seen: core.mjs changersSince) and the first revision among them. An aggregate with no limit, so
+ * the newest saves (most likely the reviewer's own) always count, however many there are.
  */
 export const slateChangersPipeline = (slateId, { after, upto }) => [
   { $match: { slateId, revision: { $gt: after, $lte: upto } } },
-  { $group: { _id: '$actor.userId', kinds: { $addToSet: '$actor.kind' }, saves: { $sum: 1 } } },
+  { $group: {
+    _id: {
+      userId: '$actor.userId',
+      kind: '$actor.kind',
+      source: '$source',
+      via: { $switch: {
+        branches: [
+          { case: { $ne: [{ $type: '$actor.tokenId' }, 'string'] }, then: null },
+          { case: { $eq: [{ $indexOfCP: ['$actor.tokenId', ':'] }, -1] }, then: 'token' },
+        ],
+        default: { $arrayElemAt: [{ $split: ['$actor.tokenId', ':'] }, 0] },
+      } },
+    },
+    saves: { $sum: 1 },
+    first: { $min: '$revision' },
+  } },
 ]
 export const slateChangersFrom = (events) => (slateId, range) => events.aggregate(slateChangersPipeline(slateId, range)).toArray()
 

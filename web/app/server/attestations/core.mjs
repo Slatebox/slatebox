@@ -36,8 +36,14 @@ export const SOURCES_MAX = 20
 export const CONTENT_MAX_BYTES = 8 * 1024 * 1024
 export const DOWNLOAD_TTL_MS = 60 * 60 * 1000
 export const RECORD_VERSION = 2
-// The kinds of actor whose saves hold only their own changes: written on the server, never from a page in the live room.
-const OWN_SAVES_ONLY = new Set(['agent', 'system'])
+// The only saves known to hold their own maker's changes and nobody else's. Whatever is not listed here, a new connector
+// or a new writer included, leaves the answer at 'unconfirmed': a page's save (it carries what others did in the live
+// room), a copy, an import or a library item (someone else may have made what it brings), a workshop, and an agent that
+// passes on other people's work or words (synced cards, Slatebox Live, recipes, connectors, @Slatebox tasks).
+const AGENT_VIA = new Set(['token', 'chat', 'session'])
+const AGENT_SOURCES = new Set(['create', 'operations', 'settings'])
+const ownWorkOnly = ({ userId, kind, source, via }) => (kind === 'agent' && typeof userId === 'string' && userId !== '' && AGENT_VIA.has(via) && AGENT_SOURCES.has(source))
+  || (kind === 'system' && source === 'migration')
 // Records made before RECORD_VERSION 2 (from this day) keep no expiry of the record before them.
 // None of them can have expired before this day plus MIN_RETENTION_DAYS.
 export const V1_FROM = Date.parse('2026-11-29T00:00:00Z')
@@ -193,7 +199,7 @@ export function sourcesOf(slate, given = []) {
  *   authorizeTokenForSlate(token, shareId, write) → { slate, authorized }
  *   loadUser(userId)      → { _id, orgId, isAnonymous, profile, emails } | null
  *   loadUsers(ids)        → [user]
- *   slateChangers(slateId, { after, upto }) → [{ _id: userId, kinds: [actor kind], saves: how many }] (store.mjs slateChangersFrom)
+ *   slateChangers(slateId, { after, upto }) → [{ _id: { userId, kind, source, via }, saves, first }] (store.mjs slateChangersFrom)
  *   lastAttested({ shareId, orgId }) → the newest diagram.attested entry the activity log holds for
  *                         the slate, as { seq, chain, at }, or null
  *   findSlate(shareId)    → the stored slate (any reader: the public verifier's "is it public")
@@ -334,34 +340,36 @@ export function createAttestations(deps) {
   }
 
   // Who saved the slate since its last sign-off (the save core's event log), and whether this person
-  // changed it. deps.slateChangers answers each person who saved in the range with the kinds of actor
-  // they saved as and how many saves they made: every save counts, however many.
+  // changed it. deps.slateChangers answers who saved in the range, as what and through which writer,
+  // and how many saves they made: every save counts, however many.
   //
   // ownChange, about the person who signs off:
   //   'yes'          the log names them (or their agent);
-  //   'no'           certain: nothing changed, or only agents and the server saved, whose saves hold
-  //                  their own changes and nobody else's;
-  //   'unconfirmed'  the log cannot say. A page's save also carries what others just did in the live
-  //                  room, and names only the person whose page it was; and a save may have lost its row.
+  //   'no'           certain: nothing changed, or every save is one that holds only its own maker's
+  //                  changes (ownWorkOnly), and on a first sign-off the log goes back to the slate's
+  //                  creation, from nothing;
+  //   'unconfirmed'  anything else: the log cannot say, or a save may have lost its row.
   async function changersSince(slate, previous, userId, contentHash) {
     const after = previous?.revision ?? 0
     const upto = slate.revision ?? Number.MAX_SAFE_INTEGER
-    const changers = await deps.slateChangers(slate._id, { after, upto })
     const people = new Map()
     let guests = false
     let counted = 0
-    let pages = false
-    for (const changer of changers) {
-      const kinds = Array.isArray(changer?.kinds) ? changer.kinds : []
-      counted += changer?.saves ?? NaN // a count nobody gave is never a whole log
-      if (!kinds.length || kinds.some((kind) => !OWN_SAVES_ONLY.has(kind))) pages = true
-      const id = changer?._id
-      if (typeof id === 'string' && id) people.set(id, { agent: kinds.includes('agent'), person: kinds.some((kind) => kind !== 'agent') })
-      else if (kinds.includes('guest')) guests = true
+    let certain = true
+    let created = false
+    for (const { _id, saves, first } of await deps.slateChangers(slate._id, { after, upto })) {
+      const { userId: id, kind, source } = _id ?? {}
+      counted += saves ?? NaN // a count nobody gave is never a whole log
+      if (!ownWorkOnly(_id ?? {})) certain = false
+      if (source === 'create' && first === 1) created = true
+      if (typeof id === 'string' && id) {
+        const how = people.get(id) ?? { agent: false, person: false }
+        people.set(id, { agent: how.agent || kind === 'agent', person: how.person || kind !== 'agent' })
+      } else if (kind === 'guest') guests = true
     }
     // One row per revision; with none since, the content is still what was signed off.
     const whole = counted === upto - after && (upto > after || (previous?.canonicalVersion === CANONICAL_VERSION && previous.contentHash === contentHash))
-    let ownChange = pages || !whole ? 'unconfirmed' : 'no'
+    let ownChange = certain && whole && (previous || created) ? 'no' : 'unconfirmed'
     if (people.has(userId)) ownChange = 'yes'
     return { people, guests, ownChange }
   }
@@ -396,6 +404,8 @@ export function createAttestations(deps) {
       const since = await changersSince(slate, last, user._id, canonical.hash)
       const { ownChange } = since
       if (input.noChanges && ownChange === 'yes') throw problem(409, 'own_change_logged', WORDS.ownChangeLogged)
+      // offered only where the log cannot say; beside our own 'no' it would add nothing
+      const stated = input.noChanges && ownChange === 'unconfirmed'
       const seq = (last?.seq ?? 0) + 1
       const at = new Date(now())
       const days = deps.retention()
@@ -417,7 +427,7 @@ export function createAttestations(deps) {
         // Never an email address: the record's public page shows this name. ownChange (changersSince) and
         // the reviewer's own statement stand here, so the record's hash covers them, also on a server
         // that does not know them yet. The statement is theirs: it never changes ownChange.
-        reviewer: { userId: user._id, name: authorNameOf(user), ownChange, ...(input.noChanges && { statement: noChangesStatement(seq) }) },
+        reviewer: { userId: user._id, name: authorNameOf(user), ownChange, ...(stated && { statement: noChangesStatement(seq) }) },
         reviewedAt: at,
         note,
         sources,

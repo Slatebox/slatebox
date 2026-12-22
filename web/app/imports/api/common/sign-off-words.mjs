@@ -32,6 +32,7 @@ export const OWN_CHANGE_WORDS = Object.freeze({
   unconfirmed: 'Could not be confirmed. The save log cannot tell whether the person who signed off also changed this slate.',
 })
 export const OWN_CHANGE_UNCONFIRMED_CHIP = 'Own change: could not be confirmed'
+export const OWN_CHANGE_NO_CHIP = 'Own change: no'
 
 // The reviewer's own statement, offered only where ownChange is 'unconfirmed'. The record keeps these words as theirs.
 export const NO_CHANGES_FIRST = 'I made no changes to this slate.'
@@ -54,7 +55,7 @@ export function saversWords(attestation) {
   const list = names.join(', ')
   if (!attestation.ownChange) return { label: 'Changed since the last sign-off by', text: list }
   const first = attestation.seq === 1
-  if (attestation.changedBy.every((p) => p.agent)) return { label: first ? 'Changed by' : 'Changed since the last sign-off by', text: list }
+  if (attestation.ownChange === 'no') return { label: first ? 'Changed by' : 'Changed since the last sign-off by', text: list }
   return { label: first ? 'Saved by' : 'Saved since the last sign-off by', text: `${list}. Others may have made changes too.` }
 }
 

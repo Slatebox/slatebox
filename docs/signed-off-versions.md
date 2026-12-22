@@ -55,11 +55,13 @@ The record gives one of three answers:
 
 - **Yes** (**Reviewed own change** in Versions): the save log names the reviewer, by hand or through
   their own agent. An auditor may ask for a second reviewer.
-- **No**: nothing changed since the last sign-off, or only agents and the server saved the slate,
-  and none of those agents is the reviewer's.
-- **Could not be confirmed**: another person or a guest saved the slate, or a save is missing from
-  the log. When people edit together, one person's save can carry a change another person just made,
-  so the log cannot tell.
+- **No**: nothing changed since the last sign-off, or every save since then was made by someone
+  else's agent working on the slate itself, or by the server's own upkeep. On a first sign-off, the
+  save log must also go back to the slate's creation as a new slate.
+- **Could not be confirmed**: everything else. When people edit together, one person's save can carry
+  a change another person just made. The same goes for copies, imports and library items, workshops,
+  synced cards, Slatebox Live, recipes, connectors and @Slatebox tasks, which can bring in other
+  people's work, and for a save that is missing from the log.
 
 Where it could not be confirmed, the reviewer can add a statement: "I made no changes since the last
 sign-off." The record shows it as their own statement, which Slatebox did not check. It never turns
