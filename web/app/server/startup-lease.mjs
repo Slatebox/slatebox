@@ -78,19 +78,22 @@ export function createStartupLease({ locks, holder, now = Date.now, ttlMs = 5 * 
  *               once that run is recorded as done (or seeds, if it failed or its holder died)
  *   'error'     the lease could not be read or taken (logged by the caller from `settled`)
  */
-export function seedOnce({ lease, name, build, seed, retryMs = 10_000, giveUpMs = 20 * 60_000, renewMs = null, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), log = () => {}, now = Date.now }) {
+export function seedOnce({ lease, name, build, seed, retryMs = 10_000, giveUpMs = 20 * 60_000, renewMs = null, sleep = null, log = () => {}, now = Date.now }) {
   let settleWhy
   const why = new Promise((resolve) => { settleWhy = resolve })
   const first = why.then((reason) => reason === 'seeding')
   const settleFirst = (reason) => settleWhy(reason)
   const startedAt = now()
+  // Between renewals. By itself this timer never keeps a process open: the seed it renews for does that.
+  const pause = sleep ?? ((ms) => new Promise((resolve) => { setTimeout(resolve, ms).unref?.() }))
+  const wait = sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)))
 
   async function runHeld() {
     const every = renewMs ?? Math.max(1_000, Math.floor(lease.ttlMs / 3))
     let stop = false
     const renewing = (async () => {
       while (!stop) {
-        await sleep(every)
+        await pause(every)
         if (!stop) await lease.renew(name).catch(() => false)
       }
     })()
@@ -125,7 +128,7 @@ export function seedOnce({ lease, name, build, seed, retryMs = 10_000, giveUpMs 
         log('gave_up', null)
         return { ran: false, skipped: 'gave_up', waited }
       }
-      await sleep(retryMs)
+      await wait(retryMs)
     }
   })()
   settled.catch(() => settleFirst('error'))
