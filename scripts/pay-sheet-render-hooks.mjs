@@ -107,7 +107,7 @@ registerHooks({
       // each stand-in reads what the test put on globalThis.__paySheetTest
       const name = url.slice(STUB_URL.length)
       const source = {
-        meteor: 'const h = () => globalThis.__paySheetTest; export const Meteor = { get settings() { return h().settings }, userId: () => h().userId(), user: () => h().user(), subscribe: n => h().subscribe(n), callAsync: (n, a) => h().call(n, a), loggingIn: () => false, loginWithToken: (t, cb) => h().loginWithToken(t, cb), isClient: true, isServer: false, startup: f => f() }',
+        meteor: 'const h = () => globalThis.__paySheetTest; export const Meteor = { get settings() { return h().settings }, userId: () => h().userId(), user: () => h().user(), subscribe: n => h().subscribe(n), callAsync: (n, a) => h().call(n, a), loggingIn: () => h().loggingIn?.() ?? false, loginWithToken: (t, cb) => h().loginWithToken(t, cb), isClient: true, isServer: false, startup: f => f() }',
         tracker: "import React from 'react'; export const useTracker = fn => { const [, bump] = React.useState(0); React.useEffect(() => globalThis.__paySheetTest.watch(() => bump(n => n + 1)), []); return fn() }",
         mongo: 'const rows = n => (globalThis.__paySheetTest.collections || {})[n]; export const Mongo = { Collection: class { constructor(name) { this._name = name } findOne(selector) { const f = rows(this._name); return typeof f === "function" ? f(selector) : null } find(selector) { const f = rows(this._name); const all = typeof f === "function" ? [].concat(f(selector) ?? []) : []; return { fetch: () => all, count: () => all.length } } } }',
         autorun: 'export const Tracker = { autorun: fn => { const c = { stop() {} }; fn(c); return c } }',

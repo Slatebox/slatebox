@@ -2,7 +2,7 @@
 // the app's collections and Stripe client). Plain methods for the admin pages, not registry
 // actions: nothing a token or an agent should reach (like enterprise.status).
 //
-// admin.status answers for the signed-in account only: { admin } (the uberMensch claim alone, no
+// admin.status answers for the signed-in account only: { admin, userId } (the uberMensch claim alone, no
 // team needed). The browser uses it to draw the Admin links; every admin method still checks the
 // claim itself (permissions.js isInstanceAdmin).
 import { Meteor } from 'meteor/meteor'

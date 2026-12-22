@@ -341,9 +341,9 @@ function dashboard({ payments = () => ({ on: false, mode: null }), stripe, io = 
 
 test('admin.status and admin.dashboard: a team-less administrator yes; a team admin, a guest and nobody are refused', async () => {
   const d = dashboard()
-  assert.deepEqual(await d.status('tim'), { admin: true })
-  assert.deepEqual(await d.status('ann'), { admin: false })
-  assert.deepEqual(await d.status(null), { admin: false })
+  assert.deepEqual(await d.status('tim'), { admin: true, userId: 'tim' })
+  assert.deepEqual(await d.status('ann'), { admin: false, userId: 'ann' })
+  assert.deepEqual(await d.status(null), { admin: false, userId: null })
   for (const who of ['ann', 'guest', null, '']) await assert.rejects(d.dashboard(who), { code: 'denied' }, String(who))
   const out = await d.dashboard('tim')
   assert.equal(out.people.members, 40)

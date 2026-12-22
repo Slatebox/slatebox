@@ -38,6 +38,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
   starts, and its log says what doesn't work.
 - **A presentation's step lights up when the window changes size on the way to it.** Before, its words could stay dim
   until the next step.
+- Administrators no longer get "This page isn't here" when they open an admin page by its address or reload it.
 
 ## [2.70.14] - 2026-12-24
 

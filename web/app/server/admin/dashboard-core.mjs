@@ -233,8 +233,10 @@ export function createAdminDashboard({ isAdmin, payments, stripe, plans, io, met
   let cached = null
   let pending = null
 
+  // names the account the answer is for (null: nobody was signed in yet), so a browser never takes
+  // an answer given before its sign-in was through for its own (common/server-admin-asked.mjs)
   async function status(userId) {
-    return { admin: Boolean(userId) && (await isAdmin(userId)) === true }
+    return { admin: Boolean(userId) && (await isAdmin(userId)) === true, userId: userId || null }
   }
 
   async function build() {
