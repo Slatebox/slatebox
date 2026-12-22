@@ -489,7 +489,8 @@ export function createAttestations(deps) {
         sources,
         selfReview: ownChange === 'yes',
         changedBy: await namesOf(since),
-        ...(slate.importedFrom && { imported: { format: slate.importedFrom.format, fileName: slate.importedFrom.fileName, fileSha256: slate.importedFrom.sha256, ...(slate.importedFrom.sourceUrl && { sourceUrl: slate.importedFrom.sourceUrl }) } }),
+        // (never what a team export's file said of it: team-export/fields.mjs)
+        ...(slate.importedFrom && !slate.importedFrom.fromArchive && !slate.teamImportId && { imported: { format: slate.importedFrom.format, fileName: slate.importedFrom.fileName, fileSha256: slate.importedFrom.sha256, ...(slate.importedFrom.sourceUrl && { sourceUrl: slate.importedFrom.sourceUrl }) } }),
         previous: last?.chain ?? GENESIS,
         ...(last && { previousExpiresAt: last.expiresAt ? new Date(last.expiresAt) : null }),
         publicAtSignOff: slate.options?.isPublic === true,

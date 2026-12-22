@@ -131,7 +131,7 @@ function selfHosted() {
       { _id: 'slateA2', shareId: 'aaaa000002', userId: bob, orgId: A, options: { id: 'slateA2', shareId: 'aaaa000002', name: 'Notes', isPrivate: true }, nodes: [{ options: { id: 'n3', text: 'Plain note' } }] },
     ],
     comments: [{ _id: 'c1', slateId: 'slateA1', nodeId: 'n1', text: 'Looks good', createdByUserId: bob, mentionedTeamMembers: [alice] }],
-    presentations: [{ _id: 'pr1', slateShareId: 'aaaa000001', userId: bob, orgId: A, isPublic: true, isPublished: true, name: 'Roadmap talk', slides: [{ image: `${origin}/files/${deckPicture}` }] }],
+    presentations: [{ _id: 'pr1', slateShareId: 'aaaa000001', userId: bob, orgId: A, isPublic: true, isPublished: true, name: 'Roadmap talk', direction: { steps: [{ image: { url: `${origin}/files/${deckPicture}` } }] } }],
     orgSettings: [
       { _id: 's1', orgId: A, type: 'logo', value: { logoType: 'squareLogo', name: 'acme.png', url: `${origin}/files/${logo}` }, deleted: false },
       { _id: 's2', orgId: A, type: 'color', value: { role: 'primary', hex: '#123456' } },
@@ -273,7 +273,7 @@ test('self-host to Cloud: the moved team arrives with identical slates, its file
   assert.ok(logo.value.url.startsWith('https://app.slatebox.test/files/'))
   assert.ok(sky.files.get(logo.value.url.slice(sky.origin.length + 7)).equals(LOGO))
   const deck = sky.db.presentations.docs().find((row) => row.orgId === team._id)
-  assert.ok(sky.files.get(deck.slides[0].image.slice(sky.origin.length + 7)).equals(DECK))
+  assert.ok(sky.files.get(deck.direction.steps[0].image.url.slice(sky.origin.length + 7)).equals(DECK))
   assert.deepEqual([deck.isPublic, deck.isPublished], [true, true])
 
   // Library items wait in Cloud's review queue, each its author's submission (version 1);

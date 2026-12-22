@@ -130,6 +130,8 @@ The file is treated as hostile.
   - A person record with sign-in secrets, a server-wide role or unknown fields is refused.
 - **Slates:**
   - Slates arrive private. Their visibility comes back when the import is confirmed.
+  - A slate, a version, a comment and a presentation bring the fields this server knows, each in
+    its shape. Any other field is left out and counted in the import's report.
   - Template and directory flags are dropped.
   - Every board rule arrives switched off.
   - Links between imported slates and to imported files are rewritten.

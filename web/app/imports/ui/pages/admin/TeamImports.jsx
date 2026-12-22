@@ -64,6 +64,9 @@ function Report({ report }) {
         ))}
         <li>Links rewritten: {report.links?.rewritten ?? 0}</li>
         <li>Board rules switched off: {report.rulesSwitchedOff ?? 0}</li>
+        {report.leftOut?.length > 0 && (
+          <li>Fields this server does not take from a file, left out: {report.leftOut.map(({ name, count }) => `${name} (${count})`).join(', ')}</li>
+        )}
       </Box>
       {report.people?.length > 0 && (
         <>

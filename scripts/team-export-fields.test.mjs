@@ -1,0 +1,102 @@
+// What a team import takes of each row (server/team-export/fields.mjs): the fields it names, in their shapes; the rest is
+// left out and counted. Run: node --import ./scripts/one-engine.mjs --import ./scripts/enterprise-resolve.mjs --test scripts/team-export-fields.test.mjs
+import assert from 'node:assert/strict'
+import { readFileSync, readdirSync } from 'node:fs'
+import test from 'node:test'
+import { leftOut, listedFields, listedSlate } from '../web/app/server/team-export/fields.mjs'
+
+const slate = (options = {}, more = {}) => ({ options: { name: 'Plan', ...options }, nodes: [{ options: { id: 'a', text: 'A' }, relationships: { associations: [] } }], ...more })
+const read = (row, kind) => {
+  const left = leftOut()
+  const out = kind ? listedFields(kind, row, left.add) : listedSlate(row, left.add)
+  return { out, left: Object.fromEntries(left.list().map(({ name, count }) => [name, count])) }
+}
+
+test('a slate keeps what the app stores with one, as it was', () => {
+  const whole = slate({
+    description: 'About', containerStyle: { backgroundColor: '#fff' }, viewPort: { showGrid: true }, defaultLineColor: '#333333', style: { id: 'ink', v: 1 }, styleOriginal: { nodes: [], options: {} },
+    nodeOrder: ['a'], layoutType: { val: 'none' }, mindMapMode: true, autoResizeNodesBasedOnText: false, followMe: true, huddleType: 'audio', huddleEnabled: false,
+    infographic: { v: 2 }, workshopOrigin: { x: 1, y: 2 }, basedOnTemplate: true, templatePrompt: 'x', creationBrief: 'A plan', briefSource: 'home', startTalk: { brief: 'A plan', state: 'talk', v: 1 },
+    firstRun: { key: 'k', v: 1 }, educatorStart: { start: 'poll', v: 1 }, ai: { isConversation: { active: true } }, uploadedFiles: [{ name: 'a.pdf' }], welcomeAid: 'c1',
+    allowCopy: false, learn: { compiled: true }, up: { shareId: 'x' }, level: 'Containers', staticImage: 'https://x.example/a.png', staticImageTimestamp: 5,
+  }, {
+    description: 'Older', creative: { revision: 3, model: { kind: 'workshop' } }, boards: { b1: { revision: 1 } }, boardSeq: 2, boardsRevision: 0, nativeConversationRevision: 4, nativeCanvasDrawing: true,
+    security: { v: 1, notes: {} },
+  })
+  const left = leftOut()
+  assert.deepEqual(listedSlate(structuredClone(whole), left.add, { aboveCame: true }), whole)
+  assert.deepEqual(left.list(), [])
+  // the slate above it, only when that one came along
+  assert.equal('up' in read(structuredClone(whole)).out.options, false)
+})
+
+test('what this server would trust, and any other name, is left out and counted', () => {
+  const { out, left } = read(slate(
+    { userNameOverride: 'Slatebox', madeByAgent: 'Claude', guess: 1, 'odd name!': 1 },
+    { libraryRef: { itemId: 'i' }, lastNativeCanvasProposal: 'p', guestEditKey: 'k', comments: [], collaborators: [], chatHistory: [], isPublic: true, graph: {}, managedBy: { key: 'x' }, heldOwnerId: 'u' },
+  ))
+  assert.deepEqual(out, slate())
+  assert.deepEqual(left, {
+    'options.userNameOverride': 1, 'options.madeByAgent': 1, 'options.guess': 1, 'options.(another name)': 1, 'slates.libraryRef': 1, 'slates.lastNativeCanvasProposal': 1, 'slates.guestEditKey': 1,
+    'slates.comments': 1, 'slates.collaborators': 1, 'slates.chatHistory': 1, 'slates.isPublic': 1, 'slates.graph': 1, 'slates.managedBy': 1, 'slates.heldOwnerId': 1,
+  })
+  // what is set again here is no loss, nor is a field that held nothing
+  assert.deepEqual(read(slate({ id: 'x', isPublic: true, searchText: 'plan', accessKey: 'k', userNameOverride: null }, { _id: 's', userId: 'u', revision: 9 })), { out: slate(), left: {} })
+})
+
+test('a field of the wrong shape is left out: a name that is an object, a counter that is words, a note that is no note', () => {
+  const { out, left } = read({ ...slate({ name: { $: 1 }, viewPort: 'big', mindMapMode: 'yes', uploadedFiles: {} }, { boardSeq: 'many', boardsRevision: -1, nativeConversationRevision: 1.5, creative: [], nativeCanvasDrawing: 1 }), nodes: [null, 'words', 7, [], { options: 'x' }, { options: { id: 'a' } }, { id: 'flat', text: 'An older note' }] })
+  assert.deepEqual(out, { options: {}, nodes: [{ options: { id: 'a' } }, { id: 'flat', text: 'An older note' }] })
+  assert.deepEqual(left, {
+    'slates.nodes': 4, 'options.name': 1, 'options.viewPort': 1, 'options.mindMapMode': 1, 'options.uploadedFiles': 1, 'slates.boardSeq': 1, 'slates.boardsRevision': 1,
+    'slates.nativeConversationRevision': 1, 'slates.creative': 1, 'slates.nativeCanvasDrawing': 1,
+  })
+})
+
+test('where a slate came from stays on it as what a file said', () => {
+  const from = { format: 'Visio', fileName: 'a.vsdx', sha256: 'f'.repeat(64), sourceUrl: 'https://x.example/a' }
+  assert.deepEqual(read(slate({}, { importedFrom: from })).out.importedFrom, { ...from, fromArchive: true })
+  const odd = read(slate({}, { importedFrom: { format: { a: 1 }, sourceUrl: 'javascript:alert(1)', fromArchive: false, more: 1 } }))
+  assert.deepEqual([odd.out.importedFrom, odd.left], [{ fromArchive: true }, { 'slates.importedFrom.format': 1, 'slates.importedFrom.sourceUrl': 1 }])
+})
+
+test('comments, presentations and their chats keep the fields they are made with', () => {
+  const comment = { text: 'Hi', timestamp: 5, nodeId: 'a', createdByUserName: 'Ana', read: false, resolved: true, priority: 5, fromAgent: true, mentionedTeamMembers: ['u'] }
+  assert.deepEqual(read({ ...comment, _id: 'c', slateId: 's', createdByUserId: 'u', pinned: true }, 'comments'), { out: comment, left: { 'comments.pinned': 1 } })
+  const deck = {
+    name: 'Talk', description: '', version: 2, timestamp: 5, created: new Date(5), updated: new Date(6), author: 'Ana', viewpoints: [], direction: { steps: [] }, style: { id: 'ink' }, deck: { version: 5, steps: [] },
+    presentationData: '{}', slateJSON: '{}', speakerNotes: [], quality: {}, showNarrative: true, playOnHover: false, isEmbedded: false, automatic: false, imagesDay: '2026-12-22', imagesFound: 1, planVersion: 5, layoutKey: 'k', promptsKey: 'p',
+  }
+  assert.deepEqual(read({ ...deck, _id: 'p', slateShareId: 's', userId: 'u', sourceOwnerId: 'someone', isPublished: true, learn: { itemId: 'i' } }, 'presentations'), { out: deck, left: { 'presentations.learn': 1 } })
+  const chat = { version: 1, prompt: { role: 'user', content: 'x' } }
+  assert.deepEqual(read({ ...chat, _id: 'x', slateShareId: 's', userId: 'u' }, 'presentationChats'), { out: chat, left: {} })
+})
+
+test('a file with a great many names makes a short report', () => {
+  const left = leftOut({ most: 3 })
+  for (let i = 0; i < 5000; i++) left.add(`options.n${i}`)
+  assert.deepEqual(left.list(), [{ name: '(other names)', count: 4997 }, { name: 'options.n0', count: 1 }, { name: 'options.n1', count: 1 }, { name: 'options.n2', count: 1 }])
+})
+
+test('every setting the server stores on a slate is one an import takes, sets again, or refuses on purpose', () => {
+  const refused = new Set(['madeByAgent', 'userNameOverride', 'drawLink', 'textSearch', 'nameSearch', 'descriptionSearch', 'isSharing', 'allowCollaboration', 'lastSavedGoogleDocUrl', 'staticFrameImage'])
+  const notes = new Set(['text', 'id', 'xPos', 'yPos', 'link', 'image', 'backgroundColor', 'name_text_options']) // a note's own
+  const names = new Set()
+  const walk = (dir) => {
+    for (const item of readdirSync(new URL(dir, import.meta.url), { withFileTypes: true })) {
+      if (item.isDirectory()) { if (item.name !== 'node_modules') walk(`${dir}${item.name}/`) }
+      else if (/\.m?js$/.test(item.name)) for (const [, name] of readFileSync(new URL(dir + item.name, import.meta.url), 'utf8').matchAll(/['"`]options\.([A-Za-z]\w*)/g)) names.add(name)
+    }
+  }
+  walk('../web/app/server/')
+  assert.ok(names.size > 20)
+  const said = (name) => {
+    for (const value of ['x', true, 1, {}, []]) {
+      const left = leftOut()
+      const out = listedFields('options', { [name]: value }, left.add)
+      if (name in out || !left.list().length) return true
+    }
+    return false
+  }
+  assert.deepEqual([...names].filter((name) => !said(name) && !refused.has(name) && !notes.has(name)), [], 'add it to server/team-export/fields.mjs, or a team that moves loses it')
+})

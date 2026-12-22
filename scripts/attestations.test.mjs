@@ -1230,6 +1230,13 @@ test('importing makes a private slate that remembers the file and its hash, and 
   w.slates.get('plan').importedFrom = made[0].importedFrom
   const { attestation } = await w.core.attest(person('ana'), { shareId: 'plan', note: 'Imported and checked.' })
   assert.deepEqual(attestation.imported, { format: 'draw.io', fileName: 'pay.drawio', fileSha256: sha(file) })
+  // Of a slate a team export brought, the file's own word for it is no part of the record.
+  for (const brought of [{ importedFrom: { ...made[0].importedFrom, fromArchive: true } }, { teamImportId: 'import' }]) {
+    const other = makeWorld()
+    Object.assign(other.slates.get('plan'), { importedFrom: made[0].importedFrom }, brought)
+    const { attestation: signed } = await other.core.attest(person('ana'), { shareId: 'plan', note: 'Checked.' })
+    assert.equal('imported' in signed && signed.imported != null, false)
+  }
 })
 
 test('the evidence a connector sends is the real version\'s PDF, through the evidence registry, for someone who may have its files', async () => {

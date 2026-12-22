@@ -368,7 +368,8 @@ test('a watcher that polls, where change streams can\'t be had, joins no stream 
 
 test('the server puts it in place before anything can watch a record', () => {
   const imports = [...read('web/app/server/main.js').matchAll(/^import (?:.* from )?'(.+)'/gm)].map(found => found[1])
-  assert.ok(imports.indexOf('./common/own-record-watch-meteor') >= 0 && imports.indexOf('./common/own-record-watch-meteor') <= 2)
+  // exactly these come before it, and none of them watches a record: the answer to an address that is too long, and the file keys
+  assert.deepEqual(imports.slice(0, imports.indexOf('./common/own-record-watch-meteor') + 1), ['meteor/meteor', './long-address-meteor', './file-keys-writes', './common/own-record-watch-meteor'])
 })
 
 test('the app uses the version of Meteor\'s mongo package this was written for', () => { assert.equal(installed, UPSTREAM.mongo) })

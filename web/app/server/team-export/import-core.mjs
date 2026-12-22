@@ -12,6 +12,8 @@
 //   found by. Roles are the team's own (admin of this team at most); a server-wide claim, sign-in
 //   secrets or any field a person record does not have refuses that person.
 // - Every row is checked: its shape, its size and its keys (no "$" or "." keys).
+// - A slate, a version, a comment and a presentation bring only the fields fields.mjs names, each in its shape; what else
+//   a file says of one is left out and counted in the report.
 // - Files are told by their first bytes (classifyFile) and must match their hash and size.
 // - Slates arrive private; what they were (public, unlisted) is kept and given back on confirm.
 //   Template and directory flags are dropped. Every board rule arrives switched off.
@@ -40,7 +42,8 @@ import { ArchiveError } from './archive.mjs'
 import { addressQuery } from './invite.mjs'
 import { encodeUseKeys } from '../methods/ai/connection-store.mjs'
 import { USE_KEYS } from '../methods/ai/connections.mjs'
-import { LIMITS, MAY_HOLD_STUDENTS, OPTION_FLAGS, SECTIONS, SLATE_FLAGS, UPDATE_THIS_SERVER, contentHash, eachObject, matchesContentHash, mapStrings, mayBeStudent, replaceUrls } from './format.mjs'
+import { leftOut, listedFields, listedSlate } from './fields.mjs'
+import { LIMITS, MAY_HOLD_STUDENTS, SECTIONS, UPDATE_THIS_SERVER, contentHash, eachObject, matchesContentHash, mapStrings, mayBeStudent, replaceUrls } from './format.mjs'
 import { SETTING_TYPES, plainSetting } from '../../imports/api/common/team-style.mjs'
 import { DrawingUnreadable, drawingsLeft, newReading, plainDeckInTurns, plainSetInTurns, plainValueInTurns } from '../common/plain-stored.mjs'
 import { LEFT_OUT, leftOutOf } from '../../imports/api/common/left-out.mjs'
@@ -72,9 +75,6 @@ const ROLES = ['NONE', 'READ', 'COMMENT', 'EDIT']
 const VISIBILITY = ['private', 'unlisted', 'public']
 // Who owns a document and how it was imported are set by the importer, never read from a row.
 const OWNERSHIP = ['_id', 'orgId', 'userId', 'teamImportId', 'importedVisibility', 'importPlaceholder', 'createdByUserId']
-// What a slate was to the server it left: its project, its sharing's count, who had it before, a presentation under way,
-// whether the library there had put it away, and how a class there held it. None of it is so of a slate that arrives.
-const LEFT_BEHIND = ['projectId', 'sharingRevision', 'formerOwnerId', 'livePresentation', 'archivedDate', 'heldOwnerId', 'held', 'leftFrom', 'studentTouched']
 const owned = (row) => {
   for (const key of OWNERSHIP) delete row[key]
   return row
@@ -198,6 +198,7 @@ export function createTeamImporter({
       tokens: [],
       library: [],
       skipped: [],
+      leftOut: [],
     }
     // Said once, however many pictures or drawings of the archive could not be kept.
     const tell = (refused) => { if (leftOutOf(refused)) report.warnings = [LEFT_OUT] }
@@ -208,6 +209,9 @@ export function createTeamImporter({
       tell(drawingsLeft(read))
       return plain
     }
+    const left = leftOut()
+    // The slate above this one (options.up), as the archive names it, is one that came along.
+    const aboveCame = (slate) => isPlain(slate.options?.up) && shareIds.has(slate.options.up.shareId)
     const count = (section, outcome = 'created', n = 1) => {
       if (!report.sections[section]) report.sections[section] = { created: 0, skipped: 0 }
       report.sections[section][outcome] += n
@@ -365,17 +369,9 @@ export function createTeamImporter({
         const id = slateIds.get(d._id)
         const shareId = (isId(d.shareId) && shareIds.get(d.shareId)) || slateShares.get(d._id) || (await newShareId())
         slateShares.set(d._id, shareId)
-        const row = owned(rewrite(d))
-        for (const key of [...SLATE_FLAGS, ...LEFT_BEHIND]) delete row[key]
+        const row = listedSlate(owned(rewrite(d)), left.add, { aboveCame: aboveCame(d) })
         const options = { ...(row.options || {}) }
-        for (const flag of OPTION_FLAGS) delete options[flag]
-        // An imported slate has no custom address and belongs to no published course here; how a course's slate is shown stays.
-        delete options.url_name
-        delete options.accessKey
-        // The slate above it is one that came along, or none.
-        if (options.up !== undefined && !(isPlain(d.options?.up) && shareIds.has(d.options.up.shareId))) delete options.up
-        if (isPlain(options.learn)) delete options.learn.itemId
-        const visibility = { isPublic: options.isPublic === true, isUnlisted: options.isUnlisted === true }
+        const visibility = { isPublic: d.options?.isPublic === true, isUnlisted: d.options?.isUnlisted === true }
         let off = 0
         eachObject(row, (item) => {
           if (isPlain(item.behaviour) && Array.isArray(item.behaviour.rules))
@@ -400,8 +396,6 @@ export function createTeamImporter({
           importedVisibility: visibility,
           teamImportId: importId,
         }
-        delete slate.revision
-        delete slate.recentTouches
         tell((await createSlate(slate, { kind: 'person', userId: owner }))?.refused)
         await remember('slates', d._id, id)
         report.rulesSwitchedOff += off
@@ -427,12 +421,16 @@ export function createTeamImporter({
         }
         // its keys are checked as they were read
         if (typeof content !== 'string' && unsafeKeyPath(content)) return skip('versions', d._id, 'unsafe_keys')
+        const was = isPlain(content) ? content : {}
         content = rewrite(content ?? null)
         if (isPlain(content)) {
           if (unsafeKeyPath(content)) return skip('versions', d._id, 'unsafe_keys')
+          if ('nodes' in was || 'options' in was) content = listedSlate(content, left.add, { aboveCame: aboveCame(was) })
           content = await reading((read) => plainSetInTurns(content, { read }))
           if (isPlain(content.options)) content.options.id = slateId
-          if ('shareId' in content) content.shareId = slateShares.get(d.slateId) ?? null
+          // whose it is, as the slate itself says it here
+          const here = { _id: slateId, shareId: slateShares.get(d.slateId) ?? null, userId: members.get(was.userId)?.newId || ownerId, orgId }
+          for (const name of Object.keys(here)) if (name in was) content[name] = here[name]
         }
         await db.snapshots.insertOne({
           _id: newId(),
@@ -453,7 +451,7 @@ export function createTeamImporter({
         const reason = checkDoc('comments', d)
         if (reason) return skip('comments', d?._id, reason)
         if (!slateIds.has(d.slateId)) return skip('comments', d._id, 'slate_missing')
-        const row = owned(rewrite({ ...d }))
+        const row = listedFields('comments', owned(rewrite({ ...d })), left.add)
         await db.comments.insertOne({
           ...row,
           _id: newId(),
@@ -470,8 +468,7 @@ export function createTeamImporter({
         if (!shareIds.has(d.slateShareId)) return skip('presentations', d._id, 'slate_missing')
         const deck = await readable(reading((read) => plainDeckInTurns(rewrite({ ...d }), read)))
         if (!deck) return skip('presentations', d._id, 'drawing_unreadable')
-        const row = owned(deck)
-        delete row.isFeatured
+        const row = listedFields('presentations', owned(deck), left.add)
         await db.presentations.insertOne({
           ...row,
           _id: newId(),
@@ -480,6 +477,8 @@ export function createTeamImporter({
           orgId,
           isPublic: false,
           isPublished: false,
+          // (published by someone who might edit the slate, as methods/published-deck.mjs asks)
+          ...(d.publishedFor === d.slateShareId && { publishedFor: shareIds.get(d.slateShareId) }),
           importedVisibility: { isPublic: d.isPublic === true, isPublished: d.isPublished === true },
           teamImportId: importId,
         })
@@ -489,7 +488,7 @@ export function createTeamImporter({
         const reason = checkDoc('presentationChats', d)
         if (reason) return skip('presentationChats', d?._id, reason)
         if (!shareIds.has(d.slateShareId)) return skip('presentationChats', d._id, 'slate_missing')
-        const row = owned(rewrite({ ...d }))
+        const row = listedFields('presentationChats', owned(rewrite({ ...d })), left.add)
         await db.presentationChats.insertOne({ ...row, _id: newId(), slateShareId: shareIds.get(d.slateShareId), userId: members.get(d.userId)?.newId || ownerId, teamImportId: importId })
         count('presentationChats')
       },
@@ -594,15 +593,14 @@ export function createTeamImporter({
           })
           if (broken) return skip('library', d._id, 'invalid_board')
         }
-        const content = owned(rewrite(structuredClone(d.content)))
+        const content = listedFields('library', owned(rewrite(structuredClone(d.content))), left.add)
         if (isPlain(content.slate)) {
-          for (const flag of SLATE_FLAGS) delete content.slate[flag]
           eachObject(content, (item) => {
             if (isPlain(item.behaviour) && Array.isArray(item.behaviour.rules)) for (const rule of item.behaviour.rules) if (isPlain(rule)) rule.on = false
           })
         }
-        if (isPlain(content.slate)) content.slate = await reading((read) => plainSetInTurns(content.slate, { read }))
-        if (isPlain(content.deck)) content.deck = await readable(reading((read) => plainDeckInTurns(content.deck, read)))
+        if (isPlain(content.slate)) content.slate = await reading((read) => plainSetInTurns(listedSlate(content.slate, left.add, { aboveCame: aboveCame(d.content.slate) }), { read }))
+        if (isPlain(content.deck)) content.deck = await readable(reading((read) => plainDeckInTurns(listedFields('presentations', content.deck, left.add), read)))
         if (content.deck === null && isPlain(d.content.deck)) return skip('library', d._id, 'drawing_unreadable')
         const id = newId()
         const author = (isId(d.authorId) && members.get(d.authorId)) || null
@@ -797,6 +795,7 @@ export function createTeamImporter({
     }
     // Never the source ids in what is returned: the map stays on the server.
     report.people = report.people.map(({ newId: _id, ...person }) => person)
+    report.leftOut = left.list()
     await db.imports.updateOne(
       { _id: importId },
       {

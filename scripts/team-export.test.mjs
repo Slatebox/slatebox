@@ -1054,3 +1054,37 @@ test('the report says, once, when drawings of the archive could not be kept', as
   assert.deepEqual((await report(cut)).warnings, [LEFT_OUT], 'a version')
   assert.deepEqual((await report(cut, { message: 'x', notes: ['a'] })).warnings, [LEFT_OUT], 'a slate and a version: said once')
 })
+
+test('an archive that says more than it may: the slate, its version, its library draft, comment and deck take only the listed fields, counted', async () => {
+  const world = seed()
+  const odd = { userNameOverride: 'Slatebox', madeByAgent: 'Claude', name: 'One', up: { shareId: 'someoneelse' }, learn: { itemId: 'course', compiled: true } }
+  const from1 = { format: 'Visio', fileName: 'audited.vsdx', sha256: 'a'.repeat(64), sourceUrl: 'https://x.example/a' }
+  const slate = { options: odd, nodes: [{ options: { id: 'a', text: 'A' } }, 'words'], libraryRef: { itemId: 'i' }, importedFrom: from1 }
+  const bytes = await craft([
+    { t: 'doc', s: 'team', d: { _id: 'team-in', name: 'Moving' } },
+    { t: 'doc', s: 'index', d: { slates: [{ id: 'one', shareId: 'c0c0c0c0c1' }] } },
+    { t: 'doc', s: 'slates', d: { _id: 'one', shareId: 'c0c0c0c0c1', ...slate } },
+    { t: 'doc', s: 'versions', d: { _id: 'v1', slateId: 'one', snapshot: JSON.stringify({ _id: 'one', ...slate }) } },
+    { t: 'doc', s: 'comments', d: { _id: 'c1', slateId: 'one', text: 'Hi', fromAgent: true, approvedBy: 'someone' } },
+    { t: 'doc', s: 'presentations', d: { _id: 'p1', slateShareId: 'c0c0c0c0c1', name: 'Talk', viewpoints: [], publishedFor: 'c0c0c0c0c1', sourceOwnerId: 'someone', learn: { itemId: 'course' } } },
+    { t: 'doc', s: 'library', d: { _id: 'l1', kind: 'presentation', title: 'Item', content: { kind: 'presentation', slate, deck: { name: 'Talk', viewpoints: [], sourceOwnerId: 'someone', learn: {} }, readOnly: true } } },
+  ])
+  const { importId, report } = await importerFor(world).importArchive(readArchive(from(bytes)), { actorUserId: world.root })
+  const mine = (name) => world.db[name].docs().find((row) => row.teamImportId === importId)
+  const taken = [mine('slates'), JSON.parse(mine('snapshots').snapshot), mine('libraryItems').draft.slate]
+  for (const made of taken) {
+    for (const name of ['userNameOverride', 'madeByAgent', 'up']) assert.equal(name in made.options, false, name)
+    assert.deepEqual(made.options.learn, { compiled: true })
+    assert.equal('libraryRef' in made, false)
+    assert.deepEqual(made.nodes.map((node) => node.options.id), ['a'])
+    assert.deepEqual(made.importedFrom, { ...from1, fromArchive: true })
+  }
+  assert.deepEqual(['approvedBy' in mine('comments'), mine('comments').text], [false, 'Hi'])
+  assert.deepEqual([mine('presentations').publishedFor, 'sourceOwnerId' in mine('presentations'), 'learn' in mine('presentations')], [mine('slates').shareId, false, false])
+  assert.deepEqual(mine('libraryItems').draft.deck, { name: 'Talk', viewpoints: [] })
+  assert.equal('readOnly' in mine('libraryItems').draft, false)
+  assert.deepEqual(Object.fromEntries(report.leftOut.map(({ name, count }) => [name, count])), {
+    'options.userNameOverride': 3, 'options.madeByAgent': 3, 'slates.libraryRef': 3, 'slates.nodes': 3, 'presentations.learn': 2, 'comments.approvedBy': 1, 'library.readOnly': 1,
+  })
+  assert.deepEqual(world.db.imports.docs().find((row) => row._id === importId).report.leftOut, report.leftOut)
+})
