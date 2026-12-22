@@ -34,7 +34,7 @@
     "@babel/runtime": "^7.29.17",
     "@cdxoo/dbscan": "^1.1.1",
     "@daily-co/daily-js": "^0.95.0",
-    "@daily-co/daily-react": "^0.26.1",
+    "@daily-co/daily-react": "^0.26.2",
     "@digitalbazaar/data-integrity": "2.5.0",
     "@digitalbazaar/eddsa-rdfc-2022-cryptosuite": "1.3.0",
     "@emotion/react": "^11.13.3",
