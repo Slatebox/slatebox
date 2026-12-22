@@ -17,10 +17,8 @@ import { headerEntry } from '../../../api/common/selfhost-reasons.mjs'
 import useSelfhostStatus from './useSelfhostStatus'
 import HeaderMoveEntry from './HeaderMoveEntry'
 import { openMovePanel, openReasonsSheet } from './reasonsSheetStore'
-import { lazy } from '../../common/guarded'
 
-const MoveToCloudPanel = lazy(() => import('./MoveToCloudPanel'))
-MoveToCloudPanel.what = 'Move to Cloud'
+const MoveToCloudPanel = React.lazy(() => import('./MoveToCloudPanel'))
 
 export default function MoveToCloudButton() {
   const status = useSelfhostStatus()

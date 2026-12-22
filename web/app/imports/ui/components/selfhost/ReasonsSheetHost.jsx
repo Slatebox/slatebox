@@ -11,14 +11,10 @@ import { useNavigate } from '../../router'
 import { reasonsOffer } from '../../../api/common/selfhost-reasons.mjs'
 import useSelfhostStatus, { refreshSelfhostStatus } from './useSelfhostStatus'
 import { onReasonsSheetRequest } from './reasonsSheetStore'
-import { lazy, lazyInside } from '../../common/guarded'
 
-const MoveToCloudPanel = lazy(() => import('./MoveToCloudPanel'))
-MoveToCloudPanel.what = 'Move to Cloud'
-const ReasonsSheet = lazy(() => import('./ReasonsSheet'))
-ReasonsSheet.what = 'Business for this server'
-const UpgradeCheckout = lazyInside(() => import('./UpgradeCheckout'))
-UpgradeCheckout.what = 'The payment form'
+const MoveToCloudPanel = React.lazy(() => import('./MoveToCloudPanel'))
+const ReasonsSheet = React.lazy(() => import('./ReasonsSheet'))
+const UpgradeCheckout = React.lazy(() => import('./UpgradeCheckout'))
 
 export default function ReasonsSheetHost() {
   const status = useSelfhostStatus()

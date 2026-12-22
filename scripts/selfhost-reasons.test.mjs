@@ -306,7 +306,7 @@ test('rendered: a hint\'s focus marks its line or chip', () => {
 
 test('the host: Upgrade this server pays in the sheet, Move your team opens the move with its payment first', () => {
   const host = read('web/app/imports/ui/components/selfhost/ReasonsSheetHost.jsx')
-  assert.match(host, /^const UpgradeCheckout = lazyInside\(\(\) => import\('\.\/UpgradeCheckout'\)\)$/m)
+  assert.match(host, /React\.lazy\(\(\) => import\('\.\/UpgradeCheckout'\)\)/)
   assert.match(host, /<UpgradeCheckout kind="server"/)
   assert.match(host, /onMove=\{\(\) => setOpen\(\{ move: true, pay: true \}\)\}/)
   assert.match(host, /<MoveToCloudPanel open [\s\S]*?pay=\{Boolean\(open\.pay\)\}/)

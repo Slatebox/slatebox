@@ -119,8 +119,9 @@ keeps its rooms to itself.
   again asks for it again, and so does the connection coming back.
 - These lines show one at a time, and no other popup shows at the foot of the page while one is up
   (`common/bottom-popups.mjs`).
-- The payment window has no guard yet, so if it breaks the whole page does, and says so. A guard that shut it could let the
-  same thing be paid twice, until the server allows one open payment per purchase.
+- The payment window, and a self-hosted server's own payment form (Move to Cloud), have no guard yet, so if one breaks the
+  whole page does, and says so. A guard with Try again could let the same thing be paid twice, until the server allows one
+  open payment per purchase.
 - If Listen to a call breaks, listening has stopped: a line says so, and **Listen again** starts over. Inside Zoom the agent
   may still be listening, and the line says that.
 - When the whole page breaks, or Slatebox could not load, a card says so with **Reload**, in place of the loading screen. It

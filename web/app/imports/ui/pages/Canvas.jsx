@@ -2560,7 +2560,7 @@ export default function Canvas() {
               <GridPrintButton key={board.boardId} board={board} engine={slate.current?.v2} />)}
             </Guarded>
             <Beside again={id}>
-            {!overlayKind && <MadeWithSlatebox surface={madeWithSurface} show={madeWithShown} tone={theme.palette.mode} />}
+            {!overlayKind && <Beside><MadeWithSlatebox surface={madeWithSurface} show={madeWithShown} tone={theme.palette.mode} /></Beside>}
             {/* Make this slate your own (viewer-copy.mjs): a guest who only views someone else's slate, once engaged. Granted
                 read-only by the server (a workshop's visitor before joining is not: they were invited to take part). */}
             {!overlayKind && id && <ViewerCopyCard key={`viewer-copy-${id}`} shareId={id} name={slate.current?.options?.name} loaded={boardLoaded && Boolean(slate.current)}
@@ -2695,7 +2695,7 @@ export default function Canvas() {
         <div style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
           <CreativeSlate key={id} shareId={id} readOnly={Boolean(asEmbed) || phoneView} guestAdmitted={guestEditLink === id} />
         </div>
-        <MadeWithSlatebox surface={madeWithSurface} show={madeWithShown} tone={theme.palette.mode} />
+        <Beside><MadeWithSlatebox surface={madeWithSurface} show={madeWithShown} tone={theme.palette.mode} /></Beside>
       </div>}
       {newerDrawing && <div role="status" style={{position:'fixed',left:16,bottom:72,zIndex:6,background:theme.palette.background.paper,padding:8}}>A teammate updated this drawing. <button onClick={()=>window.location.reload()}>Reload drawing</button></div>}
       <Beside again={id}>

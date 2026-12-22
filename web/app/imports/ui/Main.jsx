@@ -133,10 +133,10 @@ function ConnectAgentSheet() {
 }
 // A self-hosted server's Move to Cloud button, its reasons sheet and its moved banner: each draws nothing on Slatebox
 // Cloud, so they load after the page instead of with it.
-const MoveToCloudButtonChunk = lazy(() => import('./components/selfhost/MoveToCloudButton'))
-MoveToCloudButtonChunk.what = 'Move to Cloud'
-const ReasonsSheetHostChunk = lazy(() => import('./components/selfhost/ReasonsSheetHost'))
-ReasonsSheetHostChunk.what = 'Business for this server'
+// The first two hold a payment form, so they are not guarded yet, for the reason in App.jsx: Try again would make a second
+// payment (server-upgrade.mjs; fix/one-payment-1221).
+const MoveToCloudButtonChunk = React.lazy(() => import('./components/selfhost/MoveToCloudButton'))
+const ReasonsSheetHostChunk = React.lazy(() => import('./components/selfhost/ReasonsSheetHost'))
 const MovedBannerChunk = lazyQuiet(() => import('./components/selfhost/MovedBanner'))
 const MoveToCloudButton = () => <Suspense fallback={null}><MoveToCloudButtonChunk /></Suspense>
 const ReasonsSheetHost = () => <Suspense fallback={null}><ReasonsSheetHostChunk /></Suspense>

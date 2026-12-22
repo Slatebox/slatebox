@@ -32,10 +32,8 @@ import ContentCopyIcon from '@mui/icons-material/ContentCopy'
 import { COMPARE_LABEL, COMPARE_URL, FLOW_WORDS, FREE_HERE, MOVE_LABEL, MOVE_WHAT_CHANGES, MOVE_WHAT_MOVES, MOVE_WHAT_YOU_GET } from '../../../api/common/selfhost-options.mjs'
 import { refreshSelfhostStatus } from './useSelfhostStatus'
 import { MOVE_ACTION, UPGRADE_WORDS } from '../../../api/common/selfhost-upgrade.mjs'
-import { lazyInside as lazy } from '../../common/guarded'
 
-const UpgradeCheckout = lazy(() => import('./UpgradeCheckout'))
-UpgradeCheckout.what = 'The payment form'
+const UpgradeCheckout = React.lazy(() => import('./UpgradeCheckout'))
 
 const INK = '#193c2f'
 const GOLD = '#f2cf87'

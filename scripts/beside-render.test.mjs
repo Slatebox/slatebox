@@ -271,34 +271,131 @@ const ui = fileURLToPath(new URL('../web/app/imports/ui/', import.meta.url))
 const enterprise = fileURLToPath(new URL('../enterprise/client/', import.meta.url))
 const files = [ui, enterprise].flatMap((dir) => readdirSync(dir, { recursive: true }).filter((name) => /\.(?:jsx?|mjs)$/.test(name)).map((name) => [name, readFileSync(dir + name, 'utf8')]))
 
-test('no part of the app that loads later is without a guard: React.lazy is only the routes\' own', () => {
-  // a page's own code: without it there is no page, and the page says so itself (client/main.html)
-  const ROUTES = new Set(['SBRoutes.jsx', 'pages/LibraryPlay.jsx', 'common/guarded.jsx', 'common/ready-part.mjs'])
-  // The payment window is as it was, unguarded: a guard that shut a broken one would let the same thing be paid twice, until
-  // the server allows one open payment per purchase (fix/one-payment-1221). One part in each file, and no other.
-  const UNGUARDED = { 'App.jsx': 'PaySheetHost', 'components/billing/pay/PaySheetHost.jsx': 'PaySheet' }
-  let guardedParts = 0
-  for (const [name, source] of files) {
-    const code = source.replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '')
-    if (!/\blazy\b/i.test(code) || ROUTES.has(name)) continue
-    if (UNGUARDED[name]) {
-      assert.deepEqual([...code.matchAll(/const (\w+) ?= ?lazy\w*\(/g)].map((m) => m[1]), [UNGUARDED[name]], name)
-      continue
-    }
-    assert.doesNotMatch(code, /import React,? ?\{[^}]*\blazy\b[^}]*\} from ['"]react['"]/, `${name} takes lazy from React: take it from common/guarded`)
-    // (Canvas's three conversations go through readyPart, and stand in Ask Slatebox's own guard, below)
-    const bare = code.split('\n').filter((row) => /React\.lazy\b/.test(row) && !(name === 'pages/Canvas.jsx' && /^const (?:nativeTalk|workshopTalk|startTalk) = readyPart\(/.test(row)))
-    assert.deepEqual(bare, [], name)
-    const made = [...code.matchAll(/const (\w+) ?= ?lazy(?:Inside|Quiet)?\(/g)].map((m) => m[1])
-    if (made.length) assert.match(code, /import \{[^}]*\blazy[^}]*\} from ['"][./\w]*common\/guarded['"]/, name)
-    for (const part of made) {
-      guardedParts += 1
-      const quiet = new RegExp(`const ${part} = lazyQuiet\\(`).test(code) || /lazyQuiet as lazy/.test(code)
-      // one that says so says what it is
-      if (!quiet) assert.match(code, new RegExp(`^${part}\\.what = `, 'm'), `${name}: ${part} has no name to say`)
-    }
+// The code itself is read, not its text: however lazy is taken from React, and whatever it is called, it is found.
+const { parseSync, traverse } = appRequire('@babel/core')
+const client = fileURLToPath(new URL('../web/app/client/', import.meta.url))
+const pathOf = (call) => /import\(\s*['"]([^'"]+)['"]/.exec(call)?.[1]
+/** Every part a file loads later: { by: 'react' (no guard) | 'guarded', of: lazy…, name: the constant it is, path, says }. */
+function laterParts(source) {
+  const ast = parseSync(source, { babelrc: false, configFile: false, sourceType: 'module', parserOpts: { plugins: ['jsx'] } })
+  const lazies = new Map() // local name → { by, of }
+  const whole = new Map() // import React, import * as R
+  const out = []
+  const named = new Set()
+  traverse(ast, {
+    ImportDeclaration({ node }) {
+      const by = node.source.value === 'react' ? 'react' : /(^|\/)guarded$/.test(node.source.value) ? 'guarded' : null
+      if (!by) return
+      for (const one of node.specifiers) {
+        if (one.type !== 'ImportSpecifier') whole.set(one.local.name, by)
+        else if (/^lazy/.test(one.imported.name)) lazies.set(one.local.name, { by, of: one.imported.name })
+      }
+    },
+    AssignmentExpression({ node: { left } }) { if (left.type === 'MemberExpression' && left.property.name === 'what') named.add(left.object.name) },
+  })
+  const found = (path, kind) => {
+    const { parentPath: at } = path
+    const call = at.isCallExpression() && at.node.callee === path.node ? at : null
+    const holder = path.findParent((one) => one.isVariableDeclarator())
+    out.push({ ...kind, name: holder?.node.id.name ?? null, own: Boolean(call && holder?.node.init === call.node), path: call ? pathOf(source.slice(call.node.start, call.node.end)) : undefined })
   }
-  assert.ok(guardedParts > 45, `${guardedParts}`)
+  traverse(ast, {
+    Identifier(path) { if (lazies.has(path.node.name) && path.isReferencedIdentifier()) found(path, lazies.get(path.node.name)) },
+    MemberExpression(path) {
+      const { object, property } = path.node
+      if (whole.has(object.name) && /^lazy/.test(property.name ?? property.value ?? '')) found(path, { by: whole.get(object.name), of: property.name ?? property.value })
+    },
+    VariableDeclarator({ node: { id, init } }) {
+      // const { lazy } = React
+      if (id.type === 'ObjectPattern' && whole.has(init?.name) && id.properties.some((one) => /^lazy/.test(one.key?.name))) out.push({ by: whole.get(init.name), of: 'lazy', name: null, own: false })
+    },
+  })
+  return out.map((one) => ({ ...one, says: named.has(one.name) }))
+}
+// The payment forms are as they were, unguarded: a guard's Try again on one that broke would let the same thing be paid
+// twice, until the server allows one open payment per purchase (fix/one-payment-1221). These parts and no other.
+const PAYMENT = {
+  'App.jsx': ['PaySheetHost'], 'components/billing/pay/PaySheetHost.jsx': ['PaySheet'], 'Main.jsx': ['MoveToCloudButtonChunk', 'ReasonsSheetHostChunk'],
+  'components/selfhost/MoveToCloudButton.jsx': ['MoveToCloudPanel'], 'components/selfhost/MoveToCloudPanel.jsx': ['UpgradeCheckout'],
+  'components/selfhost/ReasonsSheetHost.jsx': ['MoveToCloudPanel', 'ReasonsSheet', 'UpgradeCheckout'],
+}
+/** What is wrong with the parts a file loads later; [] when each has its guard. */
+function unguarded(name, source) {
+  if (!/lazy/i.test(source)) return []
+  // guards themselves
+  if (['common/guarded.jsx', 'common/ready-part.mjs'].includes(name)) return []
+  // (the player's two pages; Canvas's three conversations, through readyPart in Ask Slatebox's own guard, below)
+  const WHOLE = { 'pages/LibraryPlay.jsx': ['CoursePlayer', 'Present'], 'pages/Canvas.jsx': ['nativeTalk', 'workshopTalk', 'startTalk'] }
+  // A page's own code: without it there is no page, and the page says so itself (client/main.html).
+  const ROUTES = { 'client/main.jsx': /^\.\.\/imports\/ui\/(pages|lti)\//, 'SBRoutes.jsx': /^\.\/(pages\/|components\/(ai\/Unicorn|SimulateUrlAction)$)/ }
+  return laterParts(source).flatMap(({ by, of, name: part, own, path, says }) => {
+    if (by === 'react') return PAYMENT[name]?.includes(part) || (path && ROUTES[name]?.test(path)) || WHOLE[name]?.includes(part) ? [] : [`${name}: ${part ?? 'a part'} is React's lazy: take it from common/guarded`]
+    if (!own) return [`${name}: a guarded part needs a constant of its own`]
+    return says || of === 'lazyQuiet' ? [] : [`${name}: ${part} has no name to say`]
+  })
+}
+
+test('no part of the app that loads later is without a guard: React.lazy is only the routes\' own, and the payment forms\'', () => {
+  const all = [...files, ...readdirSync(client).filter((name) => /\.jsx?$/.test(name)).map((name) => [`client/${name}`, readFileSync(client + name, 'utf8')])]
+  assert.deepEqual(all.flatMap(([name, source]) => unguarded(name, source)), [])
+  const guardedParts = all.filter(([name]) => name !== 'common/guarded.jsx').flatMap(([, source]) => (/lazy/.test(source) ? laterParts(source) : [])).filter(({ by }) => by === 'guarded')
+  assert.ok(guardedParts.length > 45, `${guardedParts.length}`)
+  // and none of them has a guard put back before the server's rule is there
+  for (const [name, parts] of Object.entries(PAYMENT)) assert.deepEqual(laterParts(read(name)).filter(({ by }) => by === 'react').map((one) => one.name).sort(), [...parts].sort(), name)
+  // the forms that take a payment, each loaded by the parts listed above alone: a new one gets no guard with Try again either
+  const holding = (what) => files.filter(([, source]) => what.test(source)).map(([name]) => name).sort()
+  assert.deepEqual(holding(/from '@stripe\//), ['components/billing/pay/StripeCheckout.jsx'])
+  assert.deepEqual(holding(/['"][./\w]*\/StripeCheckout['"]/), ['components/billing/pay/ManagePane.jsx', 'components/billing/pay/PayArea.jsx', 'components/billing/pay/PaySheetHost.jsx', 'components/selfhost/UpgradeCheckout.jsx'])
+})
+
+test('the check above finds one however it is written', () => {
+  const load = "() => import('./x')"
+  for (const source of [
+    `import React from 'react'\nconst A = React.lazy(${load})`,
+    `import { lazy } from 'react'\nconst A = lazy(${load})`,
+    `import { lazy as later } from 'react'\nconst A = later(${load})`,
+    `import * as R from 'react'\nconst A = R.lazy(${load})`,
+    `import React from 'react'\nconst A = React['lazy'](${load})`,
+    `import React from 'react'\nconst { lazy } = React\nconst A = lazy(${load})`,
+    `import { lazy } from 'react'\nexport default lazy(${load})`,
+    `import { lazy } from '../common/guarded'\nexport default lazy(${load})`,
+    `import { lazy } from '../common/guarded'\nconst A = lazy(${load})`,
+  ]) assert.equal(unguarded('components/New.jsx', source).length, 1, source)
+  assert.deepEqual(unguarded('components/New.jsx', `import { lazy } from '../common/guarded'\nconst A = lazy(${load})\nA.what = 'A'`), [])
+  // in the start file only a page may be React's own
+  assert.deepEqual(unguarded('client/main.jsx', "import { lazy } from 'react'\nconst A = lazy(() => import('../imports/ui/pages/A'))"), [])
+  assert.equal(unguarded('client/main.jsx', "import { lazy } from 'react'\nconst A = lazy(() => import('../imports/ui/components/A'))").length, 1)
+  assert.equal(unguarded('Main.jsx', "import React from 'react'\nconst A = React.lazy(() => import('./components/A'))").length, 1)
+})
+
+/** Slatebox's own parts drawn with no guard around them and none of their own, by name. */
+function bareParts(source) {
+  const ast = parseSync(source, { babelrc: false, configFile: false, sourceType: 'module', parserOpts: { plugins: ['jsx'] } })
+  const from = new Map()
+  const own = new Set(laterParts(source).filter(({ by }) => by === 'guarded').map(({ name }) => name))
+  const GUARD = /^(Guarded|GuardedOpen|Beside)$/
+  const bare = new Set()
+  traverse(ast, { ImportDeclaration({ node }) { for (const one of node.specifiers) from.set(one.local.name, node.source.value) } })
+  traverse(ast, { JSXOpeningElement(path) {
+    const { name } = path.node.name
+    if (!/^[A-Z]/.test(name || '') || GUARD.test(name) || own.has(name) || !/^\./.test(from.get(name) ?? '.') || /\/router$/.test(from.get(name))) return
+    if (!path.findParent((up) => up.isJSXElement() && up.node !== path.parent && GUARD.test(up.node.openingElement.name.name || ''))) bare.add(name)
+  } })
+  return [...bare].sort()
+}
+
+test('a new part of the canvas page has a guard, or is named here: these are drawn with none', () => {
+  assert.deepEqual(bareParts(read('pages/Canvas.jsx')), [
+    'CollaborationUsers', // the huddle: its part has its own guard
+    'CreativeSlate', // the slate itself
+    'LibrarySlot', // the build bar and the review panel: each has its own
+    'Part', // a conversation, in Ask Slatebox's own guard
+    'PhoneModeButton', // handed on as a prop, drawn in the bar
+    'SlateLoading', 'SlateOperationListener', // the slate's own work
+    'StartStalled', // what is said when a slate does not open
+  ])
+  assert.deepEqual(bareParts("import LaterPart from '../common/LaterPart'\nconst Page = () => <div>{x && <LaterPart load={y} />}</div>"), ['LaterPart'])
+  assert.deepEqual(bareParts("import LaterPart from '../common/LaterPart'\nimport { Guarded } from '../common/guarded'\nconst Page = () => <Guarded what=\"X\"><LaterPart load={y} /></Guarded>"), [])
 })
 
 test('where the guards are: every part of the canvas page and the app\'s shell that is not the slate itself', () => {
@@ -335,6 +432,8 @@ test('where the guards are: every part of the canvas page and the app\'s shell t
   for (const part of ['<AgentStack ref', '<AgentsMenu id', '<PeopleList anchorEl', '<AgentDetails agent', '<AgentTasksPanel shareId']) assert.equal(guard(corner, part), 'says', part)
   for (const part of ['<GuestSaveNudge', '<TeammateNudge', '<FoundUsCard']) assert.equal(guard(read('components/MainPaper.jsx'), part), 'quiet', part)
   for (const part of ['<MovedBanner />}', '<CookieNotice sx']) assert.equal(guard(read('Main.jsx'), part), 'quiet', part)
+  // nor is there a guard around what holds a payment form (unguarded, above)
+  for (const [file, part] of [['Main.jsx', '<MoveToCloudButton />}'], ['Main.jsx', '<ReasonsSheetHost />}'], ['App.jsx', '<PaySheetMount />']]) assert.equal(guard(read(file), part), null, part)
   // Send feedback and Connect your agent: each its own, and shut by its Close, so it opens again
   for (const part of ['FeedbackDialogChunk', 'ConnectAgentSheetChunk']) assert.match(read('Main.jsx'), new RegExp(`<${part} again=\\{Boolean\\(opened\\)\\} onClose=\\{\\(\\) => setOpened\\(`))
 })
