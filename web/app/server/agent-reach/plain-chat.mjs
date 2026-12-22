@@ -52,6 +52,32 @@ export function responsesCitations(json) {
   return [...seen.values()]
 }
 
+// Pages in the order first cited, once per address, http(s) only.
+const pages = (list) => {
+  const seen = new Map()
+  for (const { url, ...rest } of list) if (typeof url === 'string' && /^https?:\/\//i.test(url) && !seen.has(url)) seen.set(url, { url, ...rest })
+  return [...seen.values()]
+}
+const words = (value) => (typeof value === 'string' ? value : '')
+
+/** The pages an Anthropic reply cites (its text blocks' citations), with the words it quotes. → [{ url, title, quote }] */
+export function anthropicCitations(json) {
+  return pages((Array.isArray(json?.content) ? json.content : [])
+    .flatMap((block) => (Array.isArray(block?.citations) ? block.citations : []))
+    .map((c) => ({ url: c?.url, title: words(c?.title), quote: words(c?.cited_text) })))
+}
+
+/**
+ * The pages a chat reply cites: OpenRouter's url_citation annotations on the message, or Perplexity's search_results
+ * (or its older citations, a list of addresses). → [{ url, title }]
+ */
+export function chatCitations(json) {
+  const notes = json?.choices?.[0]?.message?.annotations
+  if (Array.isArray(notes) && notes.length) return pages(notes.map((n) => ({ url: n?.url_citation?.url, title: words(n?.url_citation?.title) })))
+  if (Array.isArray(json?.search_results) && json.search_results.length) return pages(json.search_results.map((r) => ({ url: r?.url, title: words(r?.title) })))
+  return pages((Array.isArray(json?.citations) ? json.citations : []).map((url) => ({ url, title: '' })))
+}
+
 /** How many web searches a Responses reply ran: its web_search_call output items (each one is billed). */
 export function responsesSearches(json) {
   return (Array.isArray(json?.output) ? json.output : []).filter((item) => item?.type === 'web_search_call').length
@@ -85,8 +111,11 @@ function requestFor({ connection, system, user, maxTokens, search, maxUses, reas
       body: { model: connection.model, max_tokens: maxTokens, system, messages: [{ role: 'user', content: user }], ...(search === 'anthropic-tool' && { tools: [{ ...ANTHROPIC_WEB_SEARCH, ...(Number.isInteger(maxUses) && maxUses > 0 && { max_uses: maxUses }) }] }) },
     }
   }
+  // OpenAI's own API: its thinking models refuse max_tokens and a temperature of their own, and every chat model it has
+  // takes max_completion_tokens (scripts/ai-reasoning-effort.test.mjs)
+  const limits = /^https:\/\/api\.openai\.com(\/|$)/i.test(base) ? { max_completion_tokens: maxTokens } : { max_tokens: maxTokens, temperature: 0 }
   const model = search === 'openrouter-online' && !String(connection.model).endsWith(':online') ? `${connection.model}:online` : connection.model
-  return { url: `${base}/chat/completions`, kind: 'chat', body: { model, max_tokens: maxTokens, temperature: 0, ...(reasoningEffort && { reasoning_effort: reasoningEffort }), messages: [{ role: 'system', content: system }, { role: 'user', content: user }] } }
+  return { url: `${base}/chat/completions`, kind: 'chat', body: { model, ...limits, ...(reasoningEffort && { reasoning_effort: reasoningEffort }), messages: [{ role: 'system', content: system }, { role: 'user', content: user }] } }
 }
 
 /**
@@ -94,8 +123,8 @@ function requestFor({ connection, system, user, maxTokens, search, maxUses, reas
  * -> { text, usage } (and, for a Responses search, citations, searches, incomplete) ; throws Error('HTTP 4xx: ...') with the key scrubbed. search:
  * one of SEARCH_MODES to answer with a live web search, or null (the model's own knowledge). maxUses: how many
  * searches the web search may run (default 3 on Anthropic's tool, its max_uses; a Responses search is told it in its
- * instructions; the public course research asks for 6 to 10). citations: the pages a Responses reply cites
- * (url_citation); searches: the web searches it ran (metered per search, usage.webSearches); incomplete: the reply
+ * instructions; the public course research asks for 6 to 10). citations: the pages the reply cites, where the provider
+ * returns them (always a list for a Responses search; left out of any other reply that has none); searches: the web searches it ran (metered per search, usage.webSearches); incomplete: the reply
  * stopped at the token limit (its text is what it wrote so far).
  */
 export async function plainChat({ connection, system, user, fetchImpl = fetch, timeoutMs = 120000, maxTokens = 4096, retries = 1, search = null, maxUses = null, reasoningEffort = null }) {
@@ -127,9 +156,13 @@ export async function plainChat({ connection, system, user, fetchImpl = fetch, t
       // Anthropic's web search tool bills per search too: its count is usage.server_tool_use.web_search_requests (edges B17)
       if (kind === 'anthropic') {
         const searches = anthropicSearches(json)
-        return searches ? { ...out, searches } : out
+        const citations = anthropicCitations(json)
+        return { ...out, ...(citations.length && { citations }), ...(searches && { searches }) }
       }
-      if (kind !== 'responses') return out
+      if (kind !== 'responses') {
+        const citations = chatCitations(json)
+        return citations.length ? { ...out, citations } : out
+      }
       return { ...out, citations: responsesCitations(json), searches: responsesSearches(json), incomplete: json?.status === 'incomplete' }
     } catch (error) {
       if (error === lastError && !retryable(error.status)) throw error

@@ -188,8 +188,8 @@ test('share of voice asks Meta a second time with web search, under its own swit
   assert.equal(off.length, 1, 'SLATEBOX_SHARE_OF_VOICE_WEB=off leaves the plain ask only')
   const glue = read('web/app/server/agent-reach/sov-meteor.js')
   assert.match(glue, /const webSearchOn = \(\) => !\/\^off\$\/i\.test\(String\(process\.env\.SLATEBOX_SHARE_OF_VOICE_WEB/)
-  assert.match(glue, /maxTokens: search \? SEARCH_MAX_TOKENS : 1200/)
-  assert.match(glue, /const SEARCH_MAX_TOKENS = 4000/)
+  assert.match(glue, /maxTokens: ANSWER_MAX_TOKENS/)
+  assert.match(glue, /const ANSWER_MAX_TOKENS = 4000/)
 })
 
 // posture 2026-12-11, edges B17: Anthropic-provider research ran web searches the meter never counted (searches was

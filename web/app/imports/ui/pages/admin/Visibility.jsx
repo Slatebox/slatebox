@@ -83,7 +83,8 @@ export default function Visibility({ report }) {
         <Stat name="ChatGPT to Pro" value={chat ? chat.paid_pro : '—'} note="First Pro upgrades in this group" />
       </Box>
       <Typography variant="body2" color="text.secondary">
-        {answered} of {expected} unbranded questions answered across three engines. A mention can be neutral or negative.
+        {answered} of {expected} unbranded questions answered across three engines that can search the web. Rates count
+        answers only, never a question an engine did not answer. A mention can be neutral or negative.
         These are API samples. Referral counts come from the app.
       </Typography>
       <GridTable label="Unbranded discovery" columns={['Engine', 'Answered', 'Mentions', 'Citations', 'Mention rate']}

@@ -40,6 +40,7 @@ Welcome! This documentation provides technical details, architectural insights, 
   - [Evidence: sending signed-off diagrams to your compliance tool](evidence.md) (Vanta, Drata, Sprinto, Strike Graph, Oneleet and others; how to attach the file where a tool has no API)
 - **Operations:**
   - [Launch-day runbook](launch-day-runbook.md) (what a first visit costs, what to watch during a launch, how to add capacity, the busy page and the load test)
+  - [Share of voice](share-of-voice.md) (Admin › Overview: how often models name Slatebox, with web search and from memory; what is counted, failing providers, cited sites, how the model is chosen)
 - **Flows:** Detailed walkthroughs of specific processes or data flows.
   - [AI Slate Generation](flows/ai-slate-generation.md)
 - **Components:** Documentation for specific UI or backend components.

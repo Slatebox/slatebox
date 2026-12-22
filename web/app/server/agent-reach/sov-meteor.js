@@ -18,35 +18,25 @@ import { guardedFetch, hosted } from '../methods/ai/ai-settings'
 import { operatorConfig } from '../methods/ai/connections.mjs'
 import { endpointRules } from '../methods/ai/endpoint-policy.mjs'
 import { plainChat } from './plain-chat.mjs'
-import { createShareOfVoice, ensureShareOfVoiceIndexes, searchModeOf } from './sov-core.mjs'
+import { chooseProviders, createShareOfVoice, ensureShareOfVoiceIndexes } from './sov-core.mjs'
 
 const ShareOfVoiceRuns = new Mongo.Collection('shareOfVoiceRuns')
 const runs = ShareOfVoiceRuns.rawCollection()
-const CHAT = new Set(['openai-chat', 'anthropic-messages'])
 const TICK_MS = 60 * 60 * 1000
-// An answer with web search reads its results first: a Responses reply (OpenAI's, Meta's) cut off at 1200 tokens can
-// stop before it writes a word, so a search ask gets more room (the stored answer is trimmed to 1500 characters anyway).
-const SEARCH_MAX_TOKENS = 4000
+// A model that thinks or reads search results first can spend 1200 tokens before it writes a word, and an empty answer
+// counts as failed, so every ask gets this much room (the answer is asked to stay under 200 words, and stored trimmed).
+const ANSWER_MAX_TOKENS = 4000
 
 export const shareOfVoiceOn = () => cloudOn() || /^on$/i.test(String(process.env.SLATEBOX_SHARE_OF_VOICE || ''))
 const webSearchOn = () => !/^off$/i.test(String(process.env.SLATEBOX_SHARE_OF_VOICE_WEB || ''))
 
-// Every model provider with a key and a chat model: the default's model where the default is that
-// provider's, else its first enabled model.
-async function providers() {
+// Every model provider with a key, and the chat model it is asked with (sov-core chooseProviders).
+function chosen() {
   const snap = aiControl.snapshot()
-  const fallback = defaultRoute(snap)
-  const out = []
-  for (const provider of Object.values(snap.providers || {})) {
-    if (!CHAT.has(provider.protocol) || provider.status === 'disabled' || !provider.baseUrl) continue
-    if (!snap.keys?.[provider._id] && !(await aiKeys.hasKey(provider._id))) continue
-    const model = fallback?.provider === provider._id && !fallback.error
-      ? fallback.model
-      : Object.values(snap.models || {}).find((m) => m.provider === provider._id && m.status !== 'disabled')?.model
-    if (model) out.push({ provider: provider._id, label: provider.label || provider._id, model, baseUrl: provider.baseUrl, search: searchModeOf(provider) })
-  }
-  return out
+  return chooseProviders(snap, { fallback: defaultRoute(snap), hasKey: async (id) => Boolean(snap.keys?.[id]) || aiKeys.hasKey(id) })
 }
+const providers = async () => (await chosen()).ask
+const skipped = async () => (await chosen()).skipped
 
 const rules = () => endpointRules({ hosted, level: 'server', privateEndpoints: operatorConfig(Meteor.settings).privateEndpoints })
 
@@ -55,13 +45,14 @@ async function ask({ provider, model, question, system, search = null }) {
   if (!target) throw new Error('This provider has no key or model now.')
   const key = await aiKeys.keyFor(provider)
   if (key.error) throw new Error(key.error)
-  return plainChat({ connection: { type: provider, baseUrl: target.baseUrl, apiKey: key.apiKey, model }, system, user: question, fetchImpl: guardedFetch(rules()), maxTokens: search ? SEARCH_MAX_TOKENS : 1200, search })
+  return plainChat({ connection: { type: provider, baseUrl: target.baseUrl, apiKey: key.apiKey, model }, system, user: question, fetchImpl: guardedFetch(rules()), maxTokens: ANSWER_MAX_TOKENS, search })
 }
 
 export const shareOfVoice = createShareOfVoice({
   runs,
   settings: SystemSettings.rawCollection(),
   providers,
+  skipped,
   ask,
   enabled: shareOfVoiceOn,
   webSearch: webSearchOn,

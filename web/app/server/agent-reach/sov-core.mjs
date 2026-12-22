@@ -7,10 +7,18 @@
 // Where a provider can answer with a live web search (searchModeOf: OpenAI's own API, Meta's own
 // API, Anthropic's own API, OpenRouter; Perplexity always searches), each question is asked a second time that way,
 // because that is what people asking in a chat app with search see. Its row is named "<provider>
-// with web search" so both are counted apart.
+// with web search" so both are counted apart: with web search is what people see today, from memory
+// is what a model knew when it was trained.
+//
+// An ask that got no answer (an error, or an empty reply) is never counted as "did not name
+// Slatebox": every number is named out of answered, and the provider that failed is shown once with
+// its reason and what to do (problemsOf). Only a model that can chat is asked (chooseProviders).
 //
 // Pure: the Meteor glue (sov-meteor.js) hands in the collections, the providers and ask(); the
 // tests hand in fakes.
+import { surface as surfaceById } from '../ai-control/catalogue.mjs'
+import { PROVIDER_PRESETS } from '../ai-control/provider-presets.mjs'
+import { isGptImage } from '../methods/ai/image-connection.mjs'
 
 export const WEEK_MS = 7 * 86_400_000
 export const LEASE_MS = 2 * 60 * 60 * 1000
@@ -18,6 +26,8 @@ export const ANSWER_CHARS = 1500
 export const MAX_QUESTIONS = 80
 export const QUESTION_CHARS = 300
 export const RUNS_KEPT = 60
+export const CITATIONS_PER_ANSWER = 12
+export const SITES_SHOWN = 12
 export const SETTINGS_ID = 'shareOfVoice'
 
 // Asked as a person would, naming no product, so the answer shows what a model recommends.
@@ -86,8 +96,74 @@ export const COMPETITORS = Object.freeze([
   ['Microsoft Whiteboard', /\b(microsoft|ms) whiteboard\b/i], ['Creately', /\bcreately\b/i], ['Gamma', /\bgamma(\.app)?\b/i],
   ['ClickUp', /\bclickup\b/i], ['Eraser', /\beraser(\.io)?\b/i], ['Napkin', /\bnapkin( ai)?\b/i], ['Obsidian', /\bobsidian\b/i],
   ['Freeform', /\bfreeform\b/i], ['Mermaid Chart', /\bmermaid ?chart\b/i], ['Penpot', /\bpenpot\b/i], ['WiseMapping', /\bwisemapping\b/i],
-  ['Freeplane', /\bfreeplane\b/i], ['Heptabase', /\bheptabase\b/i], ['Scrintal', /\bscrintal\b/i],
+  ['AFFiNE', /\b(AFFiNE|AFFINE|Affine)\b/], ['WBO', /\b(wbo|whitebophir)\b/i], ['Freeplane', /\bfreeplane\b/i], ['Heptabase', /\bheptabase\b/i], ['Scrintal', /\bscrintal\b/i],
 ].map(([name, pattern]) => Object.freeze({ name, pattern })))
+
+const hostOf = (url) => {
+  try {
+    return new URL(String(url || '')).hostname.toLowerCase()
+  } catch {
+    return ''
+  }
+}
+
+// ---------- which model each provider is asked with ----------
+const CHAT_PROTOCOLS = new Set(['openai-chat', 'anthropic-messages'])
+// The ids AI control's presets list as voice, listening or transcription models: a row saved under a chat provider
+// with one of them is still a speech model.
+const SPEECH_MODELS = new Set(Object.values(PROVIDER_PRESETS).flatMap((p) => p.models)
+  .flatMap((m) => [(m.capabilities?.voice || m.capabilities?.listen) && m.model, m.transcriptionModel]).filter(Boolean))
+
+/**
+ * Whether a model row of AI control can answer a question in text. An image, voice or listening model cannot. A row
+ * marked for images counts only when it is also bound to a part that needs text (textModels: those row ids), because
+ * the flags alone do not tell a picture model from a chat model that draws too.
+ */
+export function canChat(row, textModels = new Set()) {
+  const caps = row?.capabilities || {}
+  if (!row?.model || caps.voice || caps.listen || SPEECH_MODELS.has(row.model) || isGptImage(row)) return false
+  const pictures = caps.images === true || (Number.isFinite(row.prices?.imageEach) && !Number.isFinite(row.prices?.inputPerM))
+  return !pictures || textModels.has(row._id)
+}
+
+/**
+ * The providers a run asks, from AI control's snapshot: each chat provider that is on and has a key, with the default's
+ * model where the default is that provider's, else a chat model bound to a part of Slatebox, else its first chat model.
+ * OpenAI's own API comes first (its answers are the closest to what most people's assistant says), and two entries of
+ * one service with the same model are asked once. fallback: the default route; hasKey(id) -> boolean.
+ * -> { ask: [{ provider, label, model, baseUrl, search }], skipped: [{ provider, label, models }] }: skipped are
+ *    providers with a key but no chat model (unless another entry of the same service is asked).
+ */
+export async function chooseProviders(snap, { fallback = null, hasKey }) {
+  const rows = Object.values(snap?.models || {}).filter((m) => m.status !== 'disabled')
+  const textModels = new Set(Object.values(snap?.bindings || {})
+    .filter((b) => b.use === 'model' && !(surfaceById(b.surface)?.needs || []).some((need) => ['images', 'voice', 'listen'].includes(need)))
+    .map((b) => b.model))
+  const ask = []
+  const skipped = []
+  const usable = Object.values(snap?.providers || {})
+    .filter((p) => CHAT_PROTOCOLS.has(p.protocol) && !['disabled', 'archived'].includes(p.status) && p.baseUrl)
+    .sort((a, b) => (hostOf(b.baseUrl) === 'api.openai.com') - (hostOf(a.baseUrl) === 'api.openai.com'))
+  for (const provider of usable) {
+    if (!(await hasKey(provider._id))) continue
+    const label = provider.label || provider._id
+    const own = rows.filter((m) => m.provider === provider._id)
+    const chat = own.filter((m) => canChat(m, textModels))
+    const isDefault = fallback && !fallback.error && fallback.provider === provider._id
+    // the built-in default has no row until an administrator saves one
+    const noRow = !Object.values(snap.models || {}).some((m) => m.provider === provider._id && m.model === fallback?.model)
+    const model = isDefault && (noRow || chat.some((m) => m.model === fallback.model))
+      ? fallback.model
+      : (chat.find((m) => textModels.has(m._id)) || chat[0])?.model
+    if (!model) skipped.push({ provider: provider._id, label, host: hostOf(provider.baseUrl), models: own.map((m) => m.model) })
+    else if (!ask.some((t) => t.model === model && hostOf(t.baseUrl) === hostOf(provider.baseUrl))) ask.push({ provider: provider._id, label, model, baseUrl: provider.baseUrl, search: searchModeOf(provider) })
+  }
+  return {
+    ask,
+    skipped: skipped.filter((s) => !ask.some((t) => hostOf(t.baseUrl) === s.host)).map(({ provider, label, models }) => ({ provider, label, models })),
+  }
+}
+
 /**
  * How a provider AI control holds answers with a live web search, from the provider itself (its
  * preset, protocol and address), never from a model list: 'openai-responses', 'meta-responses' (Meta's
@@ -95,12 +171,7 @@ export const COMPETITORS = Object.freeze([
  * 'native' (it always searches: Perplexity), or null (no web search).
  */
 export function searchModeOf(provider) {
-  let host = ''
-  try {
-    host = new URL(String(provider?.baseUrl || '')).hostname.toLowerCase()
-  } catch {
-    return null
-  }
+  const host = hostOf(provider?.baseUrl)
   if (host === 'api.perplexity.ai') return 'native'
   if (provider?.protocol === 'anthropic-messages') return host === 'api.anthropic.com' ? 'anthropic-tool' : null
   if (provider?.protocol !== 'openai-chat') return null
@@ -176,44 +247,194 @@ async function pool(items, limit, work) {
   return out
 }
 
-/** Per provider: questions asked, answered, Slatebox mentioned, its mean place; and every other product's count. */
-export function summarizeResults(results) {
-  const byProvider = {}
-  const competitors = {}
-  for (const r of results) {
-    const row = (byProvider[r.provider] ??= { provider: r.provider, label: r.label ?? r.provider, model: r.model, asked: 0, answered: 0, mentioned: 0, positionSum: 0 })
-    if (r.web) row.web = true
-    row.asked += 1
-    if (r.error) continue
-    row.answered += 1
-    if (r.mentioned) {
-      row.mentioned += 1
-      row.positionSum += r.position || 0
-    }
-    for (const name of r.competitors || []) competitors[name] = (competitors[name] || 0) + 1
+// ---------- counting ----------
+export const EMPTY_ANSWER = 'The model sent an empty answer.'
+const WEB_SUFFIX = ' with web search'
+// An empty reply says nothing about who gets named (runs before 2026-12-21 stored it as an answer).
+const failureText = (r) => r.error || (typeof r.answer === 'string' && !r.answer.trim() ? EMPTY_ANSWER : null)
+const answeredBy = (r) => !failureText(r)
+
+function tally(results) {
+  const answers = results.filter(answeredBy)
+  const mentioned = answers.filter((r) => r.mentioned).length
+  return { asked: results.length, answered: answers.length, mentioned, rate: answers.length ? mentioned / answers.length : null }
+}
+
+function counted(names) {
+  const counts = new Map()
+  for (const name of names) counts.set(name, (counts.get(name) || 0) + 1)
+  return [...counts].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+}
+
+/** A stored summary's numbers in two: with web search and from memory (its rows say which they are). */
+export function splitOf(summary) {
+  const half = (web) => {
+    const rows = (summary?.providers || []).filter((p) => Boolean(p.web) === web)
+    const sum = (key) => rows.reduce((n, p) => n + (p[key] || 0), 0)
+    return { asked: sum('asked'), answered: sum('answered'), mentioned: sum('mentioned'), rate: sum('answered') ? sum('mentioned') / sum('answered') : null }
   }
-  const providers = Object.values(byProvider).map(({ positionSum, ...row }) => ({
-    ...row,
-    rate: row.answered ? row.mentioned / row.answered : 0,
-    meanPosition: row.mentioned ? Math.round((positionSum / row.mentioned) * 10) / 10 : null,
-  }))
-  const asked = results.length
-  const answered = results.filter((r) => !r.error).length
-  const mentioned = results.filter((r) => !r.error && r.mentioned).length
+  return { web: half(true), memory: half(false) }
+}
+
+/**
+ * Why an ask failed, in plain words, and what to do. message: what the provider said (plainChat's error).
+ * → { kind: 'credits' | 'key' | 'model' | 'busy' | 'time' | 'down' | 'empty' | 'other', text, fix }
+ */
+export function failureOf(message, { label = 'The provider', model = 'The model' } = {}) {
+  const said = String(message || '')
+  const status = Number(said.match(/^HTTP (\d{3})/)?.[1]) || null
+  const again = 'Nothing to do now. The next run asks again.'
+  const why = (kind, text, fix) => ({ kind, text, fix })
+  if (status === 402 || /no credits|credit balance|insufficient[ _](credits?|balance|funds|quota)|exceeded your current quota/i.test(said)) {
+    return why('credits', `${label} has no credits left, or its spending limit is reached.`, 'Add credits on the provider\'s billing page, then press Run now.')
+  }
+  if (status === 401 || /\bno key\b|api key/i.test(said)) return why('key', `${label} did not accept its key.`, 'Replace the key in AI control, under Providers and keys.')
+  if (status === 404 || /not a chat model|model\b.*\b(not found|does not exist|not supported)/i.test(said)) {
+    return why('model', `${model} cannot be asked: it is not a chat model, or this key may not use it.`, `Add a chat model for ${label} in AI control, under Models.`)
+  }
+  if (status === 403) return why('key', `${label} refused the request.`, 'Check what its key may do in AI control, under Providers and keys.')
+  if (status === 429) return why('busy', `${label} was asked too often and refused.`, again)
+  if (said === EMPTY_ANSWER) return why('empty', `${model} sent an empty answer.`, `If it keeps happening, choose another chat model for ${label} in AI control, under Models.`)
+  if (/in time|timed? ?out/i.test(said)) return why('time', `${label} did not answer in time.`, again)
+  if (status >= 500 || /fetch failed|ECONN|ENOTFOUND|network/i.test(said)) return why('down', `${label} could not be reached or had a problem of its own.`, again)
+  return why('other', `${label} answered with an error.`, 'Test its key in AI control, under Providers and keys.')
+}
+
+/** Each provider with asks that got no answer, once, however many ways it was asked, with every reason. */
+export function failuresOf(results) {
+  const byProvider = new Map()
+  for (const r of results) {
+    const provider = String(r.provider).replace(/:web$/, '')
+    const label = String(r.label ?? r.provider).replace(WEB_SUFFIX, '')
+    if (!byProvider.has(provider)) byProvider.set(provider, { provider, label, asked: 0, failed: 0, reasons: new Map() })
+    const row = byProvider.get(provider)
+    row.asked += 1
+    const said = failureText(r)
+    if (!said) continue
+    row.failed += 1
+    const { kind, text, fix } = failureOf(said, { label, model: r.model })
+    const reason = row.reasons.get(kind) || { kind, text, fix, count: 0, said }
+    reason.count += 1
+    row.reasons.set(kind, reason)
+  }
+  return [...byProvider.values()].filter((row) => row.failed).map((row) => ({ ...row, reasons: [...row.reasons.values()].sort((a, b) => b.count - a.count) }))
+}
+
+/** What needs an administrator: the last run's failing providers, and those not asked for want of a chat model. */
+export function problemsOf(summary, skipped = []) {
+  const failures = summary?.failures || []
+  return [...failures, ...skipped.filter((s) => !failures.some((f) => f.provider === s.provider)).map((s) => ({
+    provider: s.provider, label: s.label, asked: 0, failed: 0,
+    reasons: [{
+      kind: 'model', count: 0, said: null,
+      text: s.models?.length ? `${s.label} is not asked: ${s.models.join(', ')} cannot chat.` : `${s.label} is not asked: it has no model.`,
+      fix: `Add a chat model for ${s.label} in AI control, under Models.`,
+    }],
+  }))]
+}
+
+// ---------- the pages answers cite ----------
+/** The pages an answer cites, as they are stored: at most 12, no tracking, and whether the title, address or quoted words name Slatebox. */
+export function cleanCitations(list) {
+  const out = new Map()
+  for (const item of Array.isArray(list) ? list : []) {
+    let url
+    try {
+      url = new URL(item?.url)
+    } catch {
+      continue
+    }
+    if (!/^https?:$/.test(url.protocol)) continue
+    url.hash = ''
+    url.username = ''
+    url.password = ''
+    for (const key of [...url.searchParams.keys()]) if (/^utm_/i.test(key)) url.searchParams.delete(key)
+    const href = url.href
+    if (href.length > 500) continue
+    const names = SLATEBOX_PATTERN.test(`${href} ${item.title || ''} ${item.quote || ''}`)
+    const seen = out.get(href)
+    if (seen) { if (names) seen.names = true } else if (out.size < CITATIONS_PER_ANSWER) out.set(href, { url: href, title: String(item.title || '').slice(0, 160), ...(names && { names }) })
+  }
+  return [...out.values()]
+}
+
+// A site as people know it: the host without www, and on GitHub the repository (each is somebody else's page).
+function siteOf(href) {
+  const url = new URL(href)
+  const host = url.hostname.toLowerCase().replace(/^www\./, '')
+  const [owner, repo] = url.pathname.split('/').filter(Boolean)
+  return host === 'github.com' && owner ? `github.com/${[owner, repo].filter(Boolean).join('/')}`.toLowerCase() : host
+}
+const isOurs = (site) => /(^|\.)slatebox\.com$/.test(site) || /^github\.com\/slatebox(\/|$)/.test(site)
+
+/**
+ * The sites answers with web search cite most, each counted once per answer. names: true where a cited page's title,
+ * address or quoted words name Slatebox; null where that is not known (never false: the page itself is not read).
+ * → { answers (with web search, that kept their pages), sites: [{ site, answers, url, ours, names }] }, or null for a
+ *   run from before the pages were kept
+ */
+export function citedSites(results) {
+  const kept = results.filter((r) => answeredBy(r) && Array.isArray(r.citations))
+  if (!kept.length) return null
+  const sites = new Map()
+  for (const { citations } of kept) {
+    const here = new Set()
+    for (const { url, names } of citations) {
+      const site = siteOf(url)
+      const row = sites.get(site) || { site, answers: 0, url, ours: isOurs(site), names: null }
+      if (names) row.names = true
+      if (!here.has(site)) row.answers += 1
+      here.add(site)
+      sites.set(site, row)
+    }
+  }
+  return { answers: kept.length, sites: [...sites.values()].sort((a, b) => b.answers - a.answers || a.site.localeCompare(b.site)).slice(0, SITES_SHOWN) }
+}
+
+/** Per question, with web search and from memory: named out of answered, and who the answers that left Slatebox out named instead. */
+export function byQuestion(results) {
+  const half = (rows) => {
+    const { asked, answered, mentioned } = tally(rows)
+    return { asked, answered, mentioned, instead: counted(rows.filter((r) => answeredBy(r) && !r.mentioned).flatMap((r) => r.competitors || [])) }
+  }
+  const groups = new Map()
+  for (const r of results) groups.set(r.question, [...(groups.get(r.question) || []), r])
+  return [...groups].map(([question, rows]) => ({ question, web: half(rows.filter((r) => r.web)), memory: half(rows.filter((r) => !r.web)) }))
+}
+
+/**
+ * A run in numbers: asked, answered and named (rate: named out of answered, null when nothing answered), in total, with
+ * web search, from memory and per provider (with its mean place); every other product's count; the providers that
+ * failed, with why; and the sites cited.
+ */
+export function summarizeResults(results) {
+  const rows = new Map()
+  for (const r of results) rows.set(r.provider, [...(rows.get(r.provider) || []), r])
+  const providers = [...rows.values()].map((list) => {
+    const [r] = list
+    const numbers = tally(list)
+    const places = list.filter((x) => answeredBy(x) && x.mentioned).reduce((n, x) => n + (x.position || 0), 0)
+    return {
+      provider: r.provider, label: r.label ?? r.provider, model: r.model, ...numbers, ...(r.web && { web: true }),
+      meanPosition: numbers.mentioned ? Math.round((places / numbers.mentioned) * 10) / 10 : null,
+    }
+  })
   return {
-    asked, answered, mentioned, rate: answered ? mentioned / answered : 0, providers,
-    competitors: Object.entries(competitors).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([name, count]) => ({ name, count })),
+    ...tally(results), web: tally(results.filter((r) => r.web)), memory: tally(results.filter((r) => !r.web)), providers,
+    competitors: counted(results.filter(answeredBy).flatMap((r) => r.competitors || [])),
+    failures: failuresOf(results), cited: citedSites(results),
   }
 }
 
 /**
  * The job. deps:
  *   runs, settings: raw collections (settings holds { _id: SETTINGS_ID, questions, nextRunAt, leaseUntil })
- *   providers() -> [{ provider, label, model }] (only those with a key and a chat model)
- *   ask({ provider, model, question, system }) -> { text } (throws on failure)
+ *   providers() -> [{ provider, label, model, search }] (only those with a key and a chat model: chooseProviders ask)
+ *   skipped() -> [{ provider, label, models }] (those with a key and no chat model)
+ *   ask({ provider, model, question, system, search }) -> { text, citations? } (throws on failure)
  *   enabled() -> boolean (Slatebox Cloud, or the operator's switch)
  */
-export function createShareOfVoice({ runs, settings, providers, ask, enabled = () => true, webSearch = () => true, now = () => Date.now(), newId, concurrency = 3, log = console }) {
+export function createShareOfVoice({ runs, settings, providers, skipped = () => [], ask, enabled = () => true, webSearch = () => true, now = () => Date.now(), newId, concurrency = 3, log = console }) {
   const targetsNow = async () => expandTargets(await providers(), { web: webSearch() })
 
   async function questions() {
@@ -262,8 +483,9 @@ export function createShareOfVoice({ runs, settings, providers, ask, enabled = (
     const results = await pool(jobs, concurrency, async (job) => {
       const base = { provider: targetKey(job), label: job.label, model: job.model, question: job.question, ...(job.web && { web: true }) }
       try {
-        const { text } = await ask({ provider: job.provider, model: job.model, question: job.question, system: ASK_SYSTEM, search: job.search ?? null })
-        return { ...base, ...analyzeAnswer(text), answer: String(text ?? '').slice(0, ANSWER_CHARS) }
+        const { text, citations } = await ask({ provider: job.provider, model: job.model, question: job.question, system: ASK_SYSTEM, search: job.search ?? null })
+        if (!String(text ?? '').trim()) throw new Error(EMPTY_ANSWER)
+        return { ...base, ...analyzeAnswer(text), answer: String(text).slice(0, ANSWER_CHARS), ...(job.web && { citations: cleanCitations(citations) }) }
       } catch (error) {
         return { ...base, mentioned: false, position: null, competitors: [], error: String(error?.message || 'failed').slice(0, 200) }
       }
@@ -293,7 +515,7 @@ export function createShareOfVoice({ runs, settings, providers, ask, enabled = (
   /** Run now: starts at once and answers without waiting; refused while a run is going. */
   async function runNow(actor) {
     if (!enabled()) throw Object.assign(new Error('Share of voice runs on Slatebox Cloud only.'), { code: 'off' })
-    if (!(await providers()).length) throw Object.assign(new Error('No model provider in AI control has a key. Add one there first.'), { code: 'no-providers' })
+    if (!(await providers()).length) throw Object.assign(new Error('No model provider in AI control has a key and a chat model. Add one there first.'), { code: 'no-providers' })
     if (!(await claim({ scheduled: false }))) throw Object.assign(new Error('A run is already going. Wait for it to finish.'), { code: 'busy' })
     const done = execute({ trigger: 'manual', actor })
       .catch((error) => log.warn?.(`share-of-voice: the run failed (${error?.message})`))
@@ -303,12 +525,16 @@ export function createShareOfVoice({ runs, settings, providers, ask, enabled = (
 
   /** What the admin page shows: settings, the trend (oldest first) and the latest run in full. */
   async function view({ trend = 12 } = {}) {
-    const [doc, recent, latest] = await Promise.all([
+    const [doc, recent, [latest = null], left] = await Promise.all([
       settings.findOne({ _id: SETTINGS_ID }),
       runs.find({ status: 'done' }, { projection: { results: 0 } }).sort({ startedAt: -1 }).limit(trend).toArray(),
-      runs.find({}).sort({ startedAt: -1 }).limit(1).toArray(),
+      runs.find({ status: 'done' }).sort({ startedAt: -1 }).limit(1).toArray(), // not a run still going: it has no numbers yet
+      Promise.resolve().then(skipped).catch(() => []),
     ])
     const at = now()
+    // counted again from the answers, so a run stored before these numbers existed shows them too
+    const results = latest?.results || []
+    const summary = latest ? (results.length ? summarizeResults(results) : { ...latest.summary, ...splitOf(latest.summary) }) : null
     return {
       enabled: enabled(),
       providers: await targetsNow().then((list) => list.map((t) => ({ provider: targetKey(t), label: t.label, model: t.model, ...(t.web && { web: true }) }))).catch(() => []),
@@ -316,8 +542,9 @@ export function createShareOfVoice({ runs, settings, providers, ask, enabled = (
       customQuestions: Array.isArray(doc?.questions) && doc.questions.length > 0,
       nextRunAt: doc?.nextRunAt ?? null,
       running: Boolean(doc?.leaseUntil && new Date(doc.leaseUntil).getTime() > at),
-      trend: recent.reverse().map((r) => ({ id: r._id, startedAt: r.startedAt, trigger: r.trigger, summary: r.summary })),
-      latest: latest[0] ?? null,
+      trend: recent.reverse().map((r) => ({ id: r._id, startedAt: r.startedAt, trigger: r.trigger, summary: { ...r.summary, ...splitOf(r.summary) } })),
+      latest: latest && { ...latest, summary, byQuestion: byQuestion(results) },
+      problems: problemsOf(summary, left),
     }
   }
 

@@ -452,6 +452,7 @@ test('the questions: about 50 by default, asked as people ask; an edited list is
   assert.equal(cleanQuestions(['y'.repeat(500)])[0].length, 300)
 })
 
+const NONE = { asked: 0, answered: 0, mentioned: 0, rate: null }
 function sovWorld({ providers = [{ provider: 'meta', label: 'Meta (Muse)', model: 'muse-ember-1.0' }, { provider: 'anthropic', label: 'Anthropic', model: 'claude' }], enabled = true, answer } = {}) {
   const runs = fakeCollection()
   const settings = fakeCollection()
@@ -533,7 +534,7 @@ test('the panel: questions, trend oldest first, the latest run in full; answers 
   assert.equal(view.running, false)
   assert.deepEqual(view.providers.map((p) => p.provider), ['meta', 'anthropic'])
   assert.deepEqual(await w.sov.resetQuestions('admin'), [...DEFAULT_QUESTIONS])
-  assert.deepEqual(summarizeResults([]), { asked: 0, answered: 0, mentioned: 0, rate: 0, providers: [], competitors: [] })
+  assert.deepEqual(summarizeResults([]), { ...NONE, web: NONE, memory: NONE, providers: [], competitors: [], failures: [], cited: null })
 })
 
 test('the questions cover what people ask about Miro, FigJam, open-source whiteboards, meetings, MCP and integrations', () => {
@@ -616,7 +617,7 @@ test('share of voice in the app: administrators only, Cloud or the operator\'s s
   assert.equal(glue.match(/await requireAdmin\(this\.userId\)/g).length, 3)
   assert.match(glue, /aiKeys\.keyFor\(provider\)/, 'the keys AI control holds')
   assert.match(glue, /guardedFetch\(rules\(\)\)/, 'through the endpoint rules')
-  assert.match(glue, /search: searchModeOf\(provider\)/, 'web search from the provider AI control holds')
+  assert.match(glue, /chooseProviders\(snap, \{ fallback: defaultRoute\(snap\)/, 'the model and web search from the rows AI control holds')
   assert.match(glue, /SLATEBOX_SHARE_OF_VOICE_WEB/)
   assert.doesNotMatch(glue, /process\.env\.[A-Z_]*KEY/)
   assert.match(read('server/main.js'), /import '\.\/agent-reach\/sov-meteor'/)
