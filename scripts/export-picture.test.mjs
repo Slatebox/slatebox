@@ -7,10 +7,11 @@
 //    in it, or says what went wrong, with a Close button. Never blank.
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { JSDOM } from 'jsdom'
 import {
-  charactersIn, embedFonts, faceRule, facesFor, familiesIn, firstUrl, forExport, liveOverlays, NEVER, pageFontFaces, parseUnicodeRange, withStyle,
+  charactersIn, embedFonts, faceRule, facesFor, familiesIn, firstUrl, forExport, liveOverlays, loadInlinePictures, NEVER, pageFontFaces, parseUnicodeRange, withStyle,
 } from '../web/app/imports/ui/common/slatePicture.mjs'
 import { openExportWindow, pendingPage, sameOriginTarget } from '../web/app/imports/api/client/exportWindow.mjs'
 
@@ -278,4 +279,23 @@ test('a slow export says it is still working; a closed slate page or a tab that 
   const plain = fakeTab()
   openExportWindow({ title: 't', steps: ['a'], win: opener(plain), slowMs: 1e6 }).fail('no')
   assert.equal(plain.document.querySelector('[data-link-row]').hasAttribute('hidden'), true)
+})
+
+test('a PNG and a printed grid have the slate\'s photos in them: the engine\'s own way to write them in is found', async () => {
+  assert.equal(typeof await loadInlinePictures(), 'function')
+  assert.match(read('web/app/imports/ui/components/workshop/gridPrint.js'), /await loadInlinePictures\(\)/)
+})
+
+test('nothing asks the engine for a name it does not have at its front door', async () => {
+  const engine = await import('slateboxjs')
+  const files = execFileSync('git', ['ls-files', 'web/app/imports', 'web/app/client'], { cwd: new URL('..', import.meta.url), encoding: 'utf8' }).split('\n').filter((f) => /\.(?:m?js|jsx)$/.test(f))
+  const missing = []
+  for (const file of files) {
+    const code = read(file)
+    for (const m of code.matchAll(/\{([^{}]+)\}\s*(?:=\s*await import\(['"]slateboxjs['"]\)(?!\.then)|from\s*['"]slateboxjs['"])/g)) {
+      for (const name of m[1].split(',').map((n) => n.split(/\s+as\s+|:/)[0].trim()).filter(Boolean)) if (!(name in engine)) missing.push(`${file}: ${name}`)
+    }
+    for (const m of code.matchAll(/import\('slateboxjs'\)\.then\(\((\w+)\) => \1\.(\w+)/g)) if (!(m[2] in engine)) missing.push(`${file}: ${m[2]}`)
+  }
+  assert.deepEqual(missing, [])
 })

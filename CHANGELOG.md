@@ -35,6 +35,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 #### Fixed
 
 - **The payment window says more clearly what happened when a payment gets no answer.**
+- **Photos are in the picture again.** Download PNG, Copy as picture and a printed grid showed a broken-picture icon where a photo should be.
 
 ### Fixed
 

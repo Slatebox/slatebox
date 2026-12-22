@@ -365,8 +365,9 @@ export async function drawPng(svg, { scale = 2, background = '#ffffff', alpha = 
 }
 
 let enginePictures = null
-const loadInlinePictures = () => {
-  enginePictures ??= import('slateboxjs').then((m) => m.inlinePictures ?? null).catch(() => null)
+/** The engine's inlinePictures: it is in ExportModule, not among the engine's own names. */
+export const loadInlinePictures = () => {
+  enginePictures ??= import('slateboxjs').then((m) => m.ExportModule?.inlinePictures ?? null).catch(() => null)
   return enginePictures
 }
 

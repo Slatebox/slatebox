@@ -7,7 +7,7 @@
 //   A4 595.28 × 841.89), named after the sheet.
 // Before either, what would print badly is asked about (gridPrintProblems): "Page 2 needs a heading. Print anyway?"
 
-import { embedFonts, forExport, slatePng } from '../../common/slatePicture.mjs'
+import { embedFonts, forExport, loadInlinePictures, slatePng } from '../../common/slatePicture.mjs'
 import { picturesToPdf } from '../../../api/common/export-pdf.mjs'
 
 /** The slate's note for a board part (`column-page-1`, `card-tile-3`), on a slate of one board or many (`b2:…`, `…--2`). */
@@ -38,7 +38,7 @@ const confirmPrint = (problems, ask) => !problems.length || (ask ?? globalThis.c
 
 /** Each page as an SVG at its printed size (8.5in × 11in), its pictures written into it. */
 export async function gridPageSvgs(engine, job) {
-  const { inlinePictures } = await import('slateboxjs').catch(() => ({}))
+  const inlinePictures = await loadInlinePictures()
   const svgs = []
   for (const page of job.pages) {
     // The slate's own export (Slate.svg, as the style bar's Copy as SVG uses it), in the page's ink, not a dark canvas's.
