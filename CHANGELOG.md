@@ -26,7 +26,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
   a printed grid and a shared slate's preview showed a broken-picture icon where a photo should be. Slates with many
   photos, and very large photos, now come out whole. A picture that can't be read leaves a gray box, and the export says
   how many there were.
-- **A cancelled print no longer stops a class's sign-in cards.** After printing new cards, the class page asks whether they
+- **A canceled print no longer stops a class's sign-in cards.** After printing new cards, the class page asks whether they
   printed. The old cards keep working until you say yes.
 - A guest who leaves the cookie notice open is now asked to keep what they made. The card used to wait
   behind the notice and never showed.
