@@ -25,7 +25,7 @@ const NEVER = [
   /^\/api(\/|$)/, /^\/mcp(\/|$)/, /^\/oauth(\/|$)/, /^\/\.well-known\//, /^\/sockjs(\/|$)/, /^\/websocket(\/|$)/,
   /^\/__meteor__\//, /^\/sbimages\//, /^\/scim(\/|$)/, /^\/sso(\/|$)/, /^\/saml(\/|$)/, /^\/livez$/, /^\/readyz$/, /^\/healthz$/,
   /^\/export(s)?(\/|$)/, /^\/webhooks?(\/|$)/, /^\/hooks(\/|$)/, /^\/llms/, /^\/openapi/, /^\/cdn-cgi\//, /^\/sw\.js$/,
-  /^\/_oauth\//, /^\/attestations?(\/|$)/, /^\/installs?(\/|$)/, /^\/setup(\/|$)/, /^\/upload/, /^\/files?(\/|$)/,
+  /^\/_oauth\//, /^\/attestations?(\/|$)/, /^\/installs?(\/|$)/, /^\/setup(\/|$)/, /^\/upload/, /^\/files?(\/|$)/, /^\/stored-photo$/,
 ]
 const STATIC = /^\/(fonts|brand|images|packages|integration-logos)\//
 

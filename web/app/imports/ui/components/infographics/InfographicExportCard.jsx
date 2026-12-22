@@ -18,6 +18,7 @@ import ToggleButton from '@mui/material/ToggleButton'
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
 import { PNG_SCALES, THEME_FONTS } from '../../../api/common/infographics/contract.mjs'
+import { missingPicturesWords } from '../../common/exportPictures.mjs'
 import { a11yOf, CANVA_LABELS, EXPORT_LABELS, exportNameOf, frameOf, recordOf, unapprovedFacts, usedFontsOf } from './infographic-export.mjs'
 
 const svgText = (out) => (typeof out === 'string' ? out : out?.svg || '')
@@ -45,9 +46,10 @@ export default function InfographicExportCard({ slateJSON, shareId, onExport, sa
     }
   }
   // The engine draws: svg hands back the SVG text, png a data URL (Canvas.jsx onExport).
+  let missing = 0
   const draw = (type, opts) => new Promise((resolve, reject) => {
     let done = false
-    const finish = (value) => { if (!done) { done = true; resolve(value) } }
+    const finish = (value, said) => { if (!done) { done = true; missing = said?.missing || 0; resolve(value) } }
     Promise.resolve(onExport(type, opts, finish)).catch(reject)
   })
   const fonts = async () => {
@@ -72,7 +74,7 @@ export default function InfographicExportCard({ slateJSON, shareId, onExport, sa
     a.href = dataUrl
     a.download = exportNameOf(name, 'png', scale)
     a.click()
-    say(`Saved the PNG (${scale}x).`)
+    say(`Saved the PNG (${scale}x).`, missingPicturesWords(missing) || undefined)
   })
   const downloadPptx = () => run('pptx', async () => {
     const made = await Meteor.callAsync('infographics.export', { shareId, format: 'pptx' })

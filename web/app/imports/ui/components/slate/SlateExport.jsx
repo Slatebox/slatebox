@@ -24,6 +24,7 @@ import { currentSlate, globalMessage, mermaidDialog, slateOutputOpen } from '../
 import EnterpriseSlot from '../../common/EnterpriseSlot'
 import noteDownload from '../../../api/client/noteDownload'
 import { exportFileName, SMALLER_TILES_NOTE } from '../../../api/common/export-layout.mjs'
+import { missingPicturesWords, slatePictures, withPictures } from '../../common/slatePicture.mjs'
 import { contentBounds, deckPdfBytes, deckPptxBytes, drawableScale, drawnDataUrl, presentationSteps, saveFile, slatePdfBytes } from './slatePdf'
 import { slateToDiagram } from '../../../api/common/diagram-export/index.mjs'
 import { PPTX_MIME } from '../../../api/common/export-pptx.mjs'
@@ -110,8 +111,9 @@ export default function SlateExport({ onExport, slate: canvasSlate }) {
       saveFile(made.bytes, fileName('pdf', kind === 'deck' ? 'presentation' : ''), 'application/pdf')
       noteDownload(slate?.shareId, 'pdf')
       const saved = made.pages === 1 ? 'Saved the PDF (1 page).' : `Saved the PDF (${made.pages} pages).`
-      if (made.trueSize === false) msg(SMALLER_TILES_NOTE, saved)
-      else msg(saved)
+      const gray = missingPicturesWords(made.missing)
+      if (made.trueSize === false) msg(SMALLER_TILES_NOTE, `${saved} ${gray}`.trim())
+      else msg(saved, gray)
     } catch (error) {
       msg(error?.message || 'The PDF could not be made.')
     } finally {
@@ -145,7 +147,7 @@ export default function SlateExport({ onExport, slate: canvasSlate }) {
       const made = await deckPptxBytes(engine(), await stepsNow(), { title: slate?.options?.name || 'Presentation', onPage })
       saveFile(made.bytes, fileName('pptx', 'presentation'), PPTX_MIME)
       noteDownload(slate?.shareId, 'pptx')
-      msg(made.pages === 1 ? 'Saved the PowerPoint file (1 slide).' : `Saved the PowerPoint file (${made.pages} slides).`)
+      msg(made.pages === 1 ? 'Saved the PowerPoint file (1 slide).' : `Saved the PowerPoint file (${made.pages} slides).`, missingPicturesWords(made.missing))
     } catch (error) {
       msg(error?.message || 'The PowerPoint file could not be made.')
     } finally {
@@ -158,14 +160,14 @@ export default function SlateExport({ onExport, slate: canvasSlate }) {
     switch (index) {
       case 1: {
         msg('Making a hosted link to the PNG…')
-        onExport('png', { base64: true }, async (base64) => {
+        onExport('png', { base64: true }, async (base64, said) => {
           const urlDetails = await Meteor.callAsync(
             CONSTANTS.methods.utils.getCloudLink,
             slate.options.id,
             base64
           )
           navigator.clipboard.writeText(urlDetails.slateImageUrl)
-          msg('Copied the hosted link.', urlDetails.slateImageUrl)
+          msg(`Copied the hosted link. ${missingPicturesWords(said?.missing)}`.trim(), urlDetails.slateImageUrl)
         })
         break
       }
@@ -188,7 +190,7 @@ export default function SlateExport({ onExport, slate: canvasSlate }) {
         }
         const failed = () => finish() && msg('The PNG could not be made.')
         try {
-          Promise.resolve(onExport('png', { scale }, (dataUrl) => {
+          Promise.resolve(onExport('png', { scale }, (dataUrl, said) => {
             finish()
             if (!drawnDataUrl(dataUrl)) {
               msg('The PNG could not be drawn at this size. Try a smaller size.')
@@ -199,7 +201,9 @@ export default function SlateExport({ onExport, slate: canvasSlate }) {
             dl.download = fileName('png', Number.isInteger(scale) && scale > 1 ? `${scale}x` : '')
             dl.click()
             noteDownload(slate?.shareId, 'png')
-            if (scale < pngScale) msg(`This slate is too large for ${pngScale}x here. Saved it at ${scaleWord(scale)}.`)
+            const gray = missingPicturesWords(said?.missing)
+            if (scale < pngScale) msg(`This slate is too large for ${pngScale}x here. Saved it at ${scaleWord(scale)}.`, gray)
+            else if (gray) msg('Saved the PNG.', gray)
           })).then(failed, failed)
         } catch {
           failed()
@@ -216,8 +220,8 @@ export default function SlateExport({ onExport, slate: canvasSlate }) {
         onExport('svg', {}, async (opts) => {
           // The hosted SVG opens in the browser and loads nothing from outside itself (the server keeps
           // only data addresses), so its pictures are written into it first, as the PNG's are.
-          const { inlinePictures } = await import('slateboxjs').then((m) => m.ExportModule ?? m).catch(() => ({}))
-          const svg = inlinePictures ? await inlinePictures(opts.svg).catch(() => opts.svg) : opts.svg
+          const pictures = slatePictures()
+          const svg = await withPictures(opts.svg, engine(), { pictures }).catch(() => opts.svg)
           let urlDetails
           try {
             urlDetails = await Meteor.callAsync(
@@ -231,7 +235,7 @@ export default function SlateExport({ onExport, slate: canvasSlate }) {
             return
           }
           navigator.clipboard.writeText(urlDetails.slateImageUrl)
-          msg('Copied the hosted link.', urlDetails.slateImageUrl)
+          msg(`Copied the hosted link. ${missingPicturesWords(pictures.missing)}`.trim(), urlDetails.slateImageUrl)
         })
         break
       }
@@ -261,7 +265,13 @@ export default function SlateExport({ onExport, slate: canvasSlate }) {
     shareId: slate?.shareId,
     title: slate?.options?.name || 'Slate',
     pdf: { layout, paper },
-    png: () => new Promise((resolve) => { onExport('png', { base64: true }, resolve) }),
+    png: () => new Promise((resolve) => {
+      onExport('png', { base64: true }, (data, said) => {
+        if (said?.missing) msg(missingPicturesWords(said.missing))
+        resolve(data)
+      })
+    }),
+    onMissing: (count) => msg(missingPicturesWords(count)),
   })
 
   return (

@@ -1,0 +1,246 @@
+// The photos in a picture of the slate. A picture drawn from an SVG loads nothing from outside that SVG, so every photo
+// is written into it first; one left as an address comes out as the browser's broken-picture icon.
+//   - A photo this app keeps on another address (files.slatebox.com) is asked for through this app (stored-photo.mjs):
+//     that address does not let a page read it. Any other is fetched from where it is.
+//   - Each address is fetched once, a few at a time, and shrunk one at a time to what the picture needs: a slate of 45
+//     large photos would otherwise be hundreds of megabytes of text.
+//   - One that cannot be read (gone, too slow, a site that does not allow it, not a picture) leaves a quiet gray box in
+//     the note's own shape, and is counted, so the export can say so (missingPictures).
+// The engine does the writing (ExportModule.inlinePictures): at most 40 pictures of 8 MB a call, so it is called again
+// until all are in, each time with pictures already here. slatePicture.mjs is the door to this file.
+import { storedPhotoAddress } from '../../api/common/stored-photo.mjs'
+
+export const PICTURE_LIMITS = Object.freeze({
+  atOnce: 4, readMs: 30_000, tries: 3, retryMs: 1500,
+  // a site that let this many run out of time is not asked again
+  strikes: 4,
+  bytes: 40 * 1024 * 1024, // what is read at all
+  written: 7.5 * 1024 * 1024, // the engine writes up to 8 MB
+  small: 400 * 1024, // written as it is
+  side: 4096, pixels: 16e6, // what every browser can draw, phones too
+  unknown: 2048, // the longer side of a picture whose note is not known
+})
+
+const IMAGE = /<image\b[^>]*>/g
+const HREF = /\s(?:xlink:)?href="([^"]*)"/g
+/** A picture that is here and waiting to be written: an address no browser ever asks for. */
+const HERE = 'https://picture.invalid/'
+const NOTHING = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
+
+const decode = (text) => text.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+const resolved = (address, base) => { try { return new URL(address, base).href } catch { return null } }
+const pageBase = () => globalThis.document?.baseURI ?? globalThis.location?.href
+
+/** The address an <image> tag draws, or null when it is written in already. */
+function addressIn(tag, base) {
+  const raw = [...tag.matchAll(HREF)].map((m) => decode(m[1]).trim()).find(Boolean)
+  return !raw || /^data:/i.test(raw) ? null : resolved(raw, base) ?? raw
+}
+
+/** The tag with this address as its only one. */
+function withAddress(tag, address) {
+  let written = false
+  return tag.replace(HREF, (whole) => {
+    if (written) return ''
+    written = true
+    return whole.replace(/"[^"]*"/, () => `"${address}"`)
+  })
+}
+
+const numberIn = (tag, name) => Number(new RegExp(`\\s${name}="([\\d.eE+-]+)`).exec(tag)?.[1]) || 0
+
+/** The gray box for a picture that cannot be read: the picture's own proportions, a faint outline of a photo in it. */
+export function placeholder(width, height) {
+  const w = width > 0 && height > 0 ? Math.round((300 * width) / Math.max(width, height)) || 1 : 300
+  const h = width > 0 && height > 0 ? Math.round((300 * height) / Math.max(width, height)) || 1 : 300
+  const s = Math.min(w, h) / 100
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" fill="#e8eaed"/>` +
+    `<g transform="translate(${w / 2 - 20 * s} ${h / 2 - 15 * s}) scale(${s})" fill="none" stroke="#b4bac2" stroke-width="2" stroke-linejoin="round"><rect x="1" y="1" width="38" height="28" rx="3"/><circle cx="12" cy="10" r="3"/><path d="M3 26 15 16l7 6 6-5 9 8"/></g></svg>`
+  return `data:image/svg+xml;base64,${btoa(svg)}`
+}
+
+/** What an export says about them, or '' when all are in. */
+export const missingPicturesWords = (count) => (count > 0
+  ? `${count === 1 ? '1 picture' : `${count} pictures`} could not be included. A gray box marks ${count === 1 ? 'its place' : 'each place'}.`
+  : '')
+
+/**
+ * How large each photo is on the slate, by its address: { width, height, seen }, in the slate's units. seen is false when
+ * no note showing it reaches into the frame, so a page of a PDF asks for its own photos only.
+ */
+export function pictureSizes(engine, frame, base = pageBase()) {
+  const sizes = new Map()
+  for (const node of engine?.nodes?.allNodes ?? []) {
+    const o = node?.options
+    if (!o?.image) continue
+    const address = resolved(o.image, base)
+    const [x, y, width, height] = [o.x ?? o.xPos, o.y ?? o.yPos, o.width, o.height].map(Number)
+    if (!address || !(width > 0 && height > 0)) continue
+    // turned any way round its middle, it stays within this reach
+    const reach = Math.hypot(width, height) / 2
+    const seen = !frame || ![x, y].every(Number.isFinite) ||
+      (Math.abs(x + width / 2 - frame.x - frame.width / 2) <= reach + frame.width / 2 && Math.abs(y + height / 2 - frame.y - frame.height / 2) <= reach + frame.height / 2)
+    const before = sizes.get(address)
+    sizes.set(address, { width: Math.max(seen ? width : 0, before?.width || 0), height: Math.max(seen ? height : 0, before?.height || 0), seen: seen || Boolean(before?.seen) })
+  }
+  return sizes
+}
+
+/** The scale (at most 1) that makes a photo no larger than its place needs, filling it, and small enough to draw. */
+export function shrinkBy({ width, height }, need, limits = PICTURE_LIMITS) {
+  const wanted = need ? Math.max(need.width / width, need.height / height) : limits.unknown / Math.max(width, height)
+  return Math.min(1, wanted, limits.side / Math.max(width, height), Math.sqrt(limits.pixels / (width * height)))
+}
+
+/**
+ * The photo as it is written in: itself when small enough, else drawn again at the size its place needs; null when the
+ * browser cannot open it. (An <img> turns a phone's photo the right way up, as the slate shows it.)
+ */
+export async function shrinkPicture(blob, need, limits = PICTURE_LIMITS) {
+  const url = URL.createObjectURL(blob)
+  try {
+    const img = new Image()
+    await new Promise((resolve, reject) => { img.onload = resolve; img.onerror = reject; img.src = url })
+    const size = { width: img.naturalWidth, height: img.naturalHeight }
+    const fits = blob.size <= limits.written
+    if (/svg/.test(blob.type) || !(size.width > 0 && size.height > 0)) return fits ? blob : null
+    let scale = shrinkBy(size, need, limits)
+    if (fits && (blob.size <= limits.small || scale > 0.9)) return blob
+    const type = blob.type === 'image/jpeg' ? 'image/jpeg' : 'image/png'
+    const canvas = document.createElement('canvas')
+    try {
+      for (let tries = 0; tries < 8; tries += 1, scale *= 0.7) {
+        canvas.width = Math.max(1, Math.round(size.width * scale))
+        canvas.height = Math.max(1, Math.round(size.height * scale))
+        const ink = canvas.getContext('2d')
+        ink.imageSmoothingQuality = 'high'
+        ink.drawImage(img, 0, 0, canvas.width, canvas.height)
+        const made = await new Promise((resolve) => canvas.toBlob(resolve, type, 0.9))
+        if (made?.size && made.size <= limits.written) return made.size < blob.size || !fits ? made : blob
+      }
+      return fits ? blob : null
+    } finally {
+      // a phone's browser keeps a canvas's memory until it is emptied
+      canvas.width = 0
+      canvas.height = 0
+    }
+  } catch {
+    return null
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+
+/**
+ * The photos of one export, however many pages it has: → { write(svg, { sizes, scale }), missing }.
+ *   write    the SVG with every photo written in; sizes: pictureSizes(); scale: pixels per slate unit of what is drawn
+ *   missing  how many could not be read so far
+ * pages: more pages follow, which may need a photo larger (its file is kept until the export is done).
+ * inline: () → the engine's inlinePictures or null.
+ */
+export function createPictures({ inline, pages = false, fetcher = globalThis.fetch?.bind(globalThis), shrink = shrinkPicture, base = pageBase(), limits = PICTURE_LIMITS }) {
+  const photos = new Map()
+  const missing = new Set()
+  const strikes = new Map()
+  const origin = (() => { try { return new URL(base).origin } catch { return null } })()
+  const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
+
+  // → the file, null when it cannot be read
+  async function ask(address) {
+    const site = new URL(address).origin
+    for (let tries = 1; tries <= limits.tries; tries += 1) {
+      if ((strikes.get(site) || 0) >= limits.strikes) return null
+      const stop = new AbortController()
+      let timer
+      try {
+        const late = new Promise((_, reject) => { timer = setTimeout(() => { strikes.set(site, (strikes.get(site) || 0) + 1); stop.abort(); reject(new Error('late')) }, limits.readMs) })
+        const answer = (async () => {
+          const response = await fetcher(address, { mode: 'cors', credentials: 'omit', signal: stop.signal })
+          return { status: response.status, blob: response.ok ? await response.blob() : null }
+        })()
+        const { status, blob } = await Promise.race([answer, late])
+        if (blob) return blob.size && blob.size <= limits.bytes && /^image\//.test(blob.type) ? blob : null
+        // the server is handing over all it can at once: a moment later there is room
+        if (status !== 503) return null
+      } catch {
+        return null
+      } finally {
+        clearTimeout(timer)
+      }
+      if (tries < limits.tries) await pause(limits.retryMs * tries)
+    }
+    return null
+  }
+  async function read(address) {
+    if (!/^(?:https?|blob):/.test(address)) return null
+    const ours = origin && storedPhotoAddress(address, origin)
+    return (ours && await ask(ours)) || ask(address)
+  }
+
+  let line = Promise.resolve()
+  const oneAtATime = (work) => {
+    const done = line.then(work)
+    line = done.catch(() => {})
+    return done
+  }
+  const larger = (a, b) => !b || (a && (a.width > b.width * 1.05 || a.height > b.height * 1.05))
+  async function ready(address, need) {
+    let photo = photos.get(address)
+    if (!photo) {
+      photo = { file: read(address), made: null, need: null }
+      photos.set(address, photo)
+    }
+    const file = photo.file && await photo.file
+    if (file && (!photo.made || (photo.need && larger(need, photo.need)))) {
+      photo.made = await oneAtATime(() => shrink(file, need, limits)).catch(() => null)
+      photo.need = need
+    }
+    if (!pages) photo.file = null
+    return photo.made
+  }
+
+  async function write(svg, { sizes = new Map(), scale = 2 } = {}) {
+    if (typeof svg !== 'string' || !svg.includes('<image')) return svg
+    const used = new Set([...svg.matchAll(/url\((?:&quot;|["'])?#([^)"'&]+)/g)].map((m) => m[1]))
+    // A photo fills its note through a <pattern>; the pattern of a note left out of the picture is still in the file.
+    const left = new Set([...svg.matchAll(/<pattern\b[^>]*?\sid="([^"]+)"[^>]*>\s*(<image\b[^>]*>)/g)].filter((m) => !used.has(m[1])).map((m) => m.index + m[0].length - m[2].length))
+    const wanted = new Map()
+    const skip = (address, at) => left.has(at) || sizes.get(address)?.seen === false
+    for (const m of svg.matchAll(IMAGE)) {
+      const address = addressIn(m[0], base)
+      if (address && !skip(address, m.index) && !wanted.has(address)) wanted.set(address, null)
+    }
+    const queue = [...wanted.keys()]
+    await Promise.all(Array.from({ length: limits.atOnce }, async () => {
+      while (queue.length) {
+        const address = queue.shift()
+        const size = sizes.get(address)
+        wanted.set(address, await ready(address, size ? { width: size.width * scale, height: size.height * scale } : null))
+      }
+    }))
+
+    const names = [...wanted.keys()]
+    const grayFor = (tag, address) => {
+      missing.add(address)
+      return withAddress(tag, placeholder(numberIn(tag, 'width'), numberIn(tag, 'height')))
+    }
+    let out = svg.replace(IMAGE, (tag, at) => {
+      const address = addressIn(tag, base)
+      if (!address) return tag
+      if (skip(address, at)) return withAddress(tag, NOTHING)
+      return wanted.get(address) ? withAddress(tag, `${HERE}${names.indexOf(address)}`) : grayFor(tag, address)
+    })
+    const waiting = () => out.includes(`"${HERE}`)
+    const nameOf = (address) => names[Number(address.slice(HERE.length))]
+    const engineWrites = waiting() ? await inline() : null
+    while (engineWrites && waiting()) {
+      const next = await engineWrites(out, async (address) => ({ ok: true, blob: async () => wanted.get(nameOf(address)) }))
+      if (next === out) break
+      out = next
+    }
+    // the engine could not be loaded, or would not take one: a gray box, never a broken picture
+    if (waiting()) out = out.replace(IMAGE, (tag) => { const address = addressIn(tag, base); return address?.startsWith(HERE) ? grayFor(tag, nameOf(address)) : tag })
+    return out
+  }
+  return { write, get missing() { return missing.size } }
+}

@@ -10,6 +10,7 @@ import test from 'node:test'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { JSDOM } from 'jsdom'
+import ts from 'typescript'
 import {
   charactersIn, embedFonts, faceRule, facesFor, familiesIn, firstUrl, forExport, liveOverlays, loadInlinePictures, NEVER, pageFontFaces, parseUnicodeRange, withStyle,
 } from '../web/app/imports/ui/common/slatePicture.mjs'
@@ -283,19 +284,121 @@ test('a slow export says it is still working; a closed slate page or a tab that 
 
 test('a PNG and a printed grid have the slate\'s photos in them: the engine\'s own way to write them in is found', async () => {
   assert.equal(typeof await loadInlinePictures(), 'function')
-  assert.match(read('web/app/imports/ui/components/workshop/gridPrint.js'), /await loadInlinePictures\(\)/)
 })
 
-test('nothing asks the engine for a name it does not have at its front door', async () => {
-  const engine = await import('slateboxjs')
-  const files = execFileSync('git', ['ls-files', 'web/app/imports', 'web/app/client'], { cwd: new URL('..', import.meta.url), encoding: 'utf8' }).split('\n').filter((f) => /\.(?:m?js|jsx)$/.test(f))
+// ─── What the app asks the engine for ──────────────────────────────────────────────────────────────
+
+/**
+ * The names a file reads from the engine's modules that they do not have. Follows `import { a } from`, `await import()`,
+ * `.then((m) => …)`, `Promise.all([import(), …])`, `m.ExportModule?.name` and `m.ExportModule ?? m`; a value that goes
+ * further (into a function, a ref) is not followed.
+ */
+async function wrongEngineNames(code, file = 'a.jsx', load = (name) => import(name)) {
+  const source = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.JSX)
+  const wrong = []
+  const modules = new Map()
+  const engine = /^slateboxjs(?:\/|$)/
+  const each = (node, fn) => { fn(node); ts.forEachChild(node, (child) => each(child, fn)) }
+  const specifiers = new Set()
+  each(source, (node) => { if (ts.isStringLiteral(node) && engine.test(node.text)) specifiers.add(node.text) })
+  for (const name of specifiers) modules.set(name, await load(name).catch(() => null))
+  const holds = (value) => value !== null && ['object', 'function'].includes(typeof value)
+
+  // what `name` is in any of the values it may be read from
+  const take = (values, name, node) => {
+    const from = values.filter(holds)
+    if (!from.length) return []
+    const found = from.filter((value) => name in value).map((value) => value[name])
+    if (!found.length) wrong.push(`${file}:${source.getLineAndCharacterOfPosition(node.getStart()).line + 1} ${name}`)
+    return found
+  }
+  // a name (or a pattern of names) holds these values; `list`: it holds an array of them
+  const bind = (pattern, values, scope, list) => {
+    if (!pattern) return
+    if (ts.isArrayBindingPattern(pattern)) {
+      if (list) pattern.elements.forEach((one, i) => ts.isBindingElement(one) && bind(one.name, list[i] ?? [], scope))
+    } else if (ts.isObjectBindingPattern(pattern)) {
+      if (!list) for (const one of pattern.elements) if (!one.dotDotDotToken) bind(one.name, take(values, (one.propertyName ?? one.name).text, one), scope)
+    } else if (!list) each(scope, (node) => {
+      const parent = node.parent
+      const naming = (ts.isPropertyAccessExpression(parent ?? node) && parent.name === node) || (parent && 'name' in parent && parent.name === node) || (parent && ts.isPropertyAssignment(parent) && parent.name === node)
+      if (ts.isIdentifier(node) && node.text === pattern.text && node !== pattern && !naming) follow(node, values)
+    })
+  }
+  const scopeOf = (node) => { let at = node.parent; while (at.parent && !ts.isBlock(at) && !ts.isFunctionLike(at)) at = at.parent; return at }
+  // where an expression that is one of these values goes next
+  function follow(node, values, list) {
+    const parent = node.parent
+    if (ts.isAwaitExpression(parent) || ts.isParenthesizedExpression(parent)) return follow(parent, values, list)
+    if (ts.isConditionalExpression(parent) && parent.condition !== node) return follow(parent, values, list)
+    if (ts.isBinaryExpression(parent) && ['??', '||'].includes(parent.operatorToken.getText())) {
+      // `m.A ?? m` is either of the two: followed once, from its left side
+      if (parent.right === node && ts.isIdentifier(node) && known.has(node.text)) return undefined
+      return follow(parent, [...values, ...(ts.isIdentifier(parent.right) ? known.get(parent.right.text) ?? [] : [])], list)
+    }
+    if (ts.isVariableDeclaration(parent) && parent.initializer === node) return bind(parent.name, values, scopeOf(parent), list)
+    if (ts.isArrayLiteralExpression(parent) && ts.isCallExpression(parent.parent) && /^Promise\.all(?:Settled)?$/.test(parent.parent.expression.getText())) {
+      return parent.parent.expression.getText() === 'Promise.all' ? follow(parent.parent, [], parent.elements.map((one) => (one === node ? values : []))) : undefined
+    }
+    if (ts.isPropertyAccessExpression(parent) && parent.expression === node) {
+      const call = ts.isCallExpression(parent.parent) && parent.parent.expression === parent ? parent.parent : null
+      if (call && ['catch', 'finally'].includes(parent.name.text)) return follow(call, values, list)
+      if (call && parent.name.text === 'then') {
+        const fn = call.arguments[0]
+        if (!fn || !ts.isArrowFunction(fn)) return undefined
+        const param = fn.parameters[0]?.name
+        if (param && ts.isIdentifier(param)) known.set(param.text, values)
+        return bind(param, values, fn.body, list)
+      }
+      if (!list) return follow(parent, take(values, parent.name.text, parent.name))
+    }
+    // the value a .then() gives on
+    if (ts.isArrowFunction(parent) && parent.body === node && ts.isCallExpression(parent.parent) && /\.then$/.test(parent.parent.expression.getText())) return follow(parent.parent, values)
+    return undefined
+  }
+  const known = new Map()
+  each(source, (node) => {
+    if (ts.isImportDeclaration(node) && modules.has(node.moduleSpecifier.text)) {
+      const names = node.importClause?.namedBindings
+      const values = [modules.get(node.moduleSpecifier.text)]
+      if (names && ts.isNamedImports(names)) names.elements.forEach((one) => take(values, (one.propertyName ?? one.name).text, one))
+      else if (names) bind(names.name, values, source)
+    }
+    if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword && modules.has(node.arguments[0]?.text)) follow(node, [modules.get(node.arguments[0].text)])
+  })
+  return [...new Set(wrong)]
+}
+
+test('a name the engine does not have is found however it is asked for', async () => {
+  const load = async (name) => (name === 'slateboxjs' ? { Slate: {}, ExportModule: { inlinePictures() {} } } : { gridPrintPages() {} })
+  const wrong = (code) => wrongEngineNames(code, 'a.jsx', load).then((found) => found.map((one) => one.split(' ')[1]))
+  for (const [code, names] of [
+    ["import { Slate, nope as x } from 'slateboxjs'", ['nope']],
+    ["import * as E from 'slateboxjs'; E.Slate; E.nope", ['nope']],
+    ["async () => { const { Slate, nope } = await import('slateboxjs') }", ['nope']],
+    ["async () => { const m = await import('slateboxjs/boards/grid'); m.gridPrintPages(); m.nope() }", ['nope']],
+    ["async () => { const [{ Slate, nope }, b] = await Promise.all([import('slateboxjs'), import('./b')]) }", ['nope']],
+    ["Promise.all([x ? import('slateboxjs/boards/grid') : null, import('slateboxjs')]).then(([grid, { nope }]) => grid.gone())", ['nope', 'gone']],
+    ["import('slateboxjs').then((m) => m.inlinePictures ?? null)", ['inlinePictures']],
+    ["import('slateboxjs').then((m) => m.ExportModule?.inlinePictures ?? null)", []],
+    ["import('slateboxjs').then((m) => m.ExportModule?.nope)", ['nope']],
+    ["import('slateboxjs').then(({ ExportModule }) => ExportModule.nope)", ['nope']],
+    ["async () => { const { inlinePictures } = await import('slateboxjs').then((m) => m.ExportModule ?? m).catch(() => ({})) }", []],
+    ["async () => { const { nope } = await import('slateboxjs').then((m) => m.ExportModule ?? m).catch(() => ({})) }", ['nope']],
+    ["import('slateboxjs').then((m) => { m.nope = 1; other.nope2 })", ['nope']],
+  ]) assert.deepEqual((await wrong(code)).sort(), names.sort(), code)
+})
+
+test('nothing asks the engine for a name it does not have, at its front door or at a side one', async () => {
+  const files = execFileSync('git', ['ls-files', 'web/app/imports', 'web/app/client', 'enterprise/client'], { cwd: new URL('..', import.meta.url), encoding: 'utf8' }).split('\n').filter((f) => /\.(?:m?js|jsx)$/.test(f))
   const missing = []
+  let asking = 0
   for (const file of files) {
     const code = read(file)
-    for (const m of code.matchAll(/\{([^{}]+)\}\s*(?:=\s*await import\(['"]slateboxjs['"]\)(?!\.then)|from\s*['"]slateboxjs['"])/g)) {
-      for (const name of m[1].split(',').map((n) => n.split(/\s+as\s+|:/)[0].trim()).filter(Boolean)) if (!(name in engine)) missing.push(`${file}: ${name}`)
-    }
-    for (const m of code.matchAll(/import\('slateboxjs'\)\.then\(\((\w+)\) => \1\.(\w+)/g)) if (!(m[2] in engine)) missing.push(`${file}: ${m[2]}`)
+    if (!/['"]slateboxjs/.test(code)) continue
+    asking += 1
+    missing.push(...await wrongEngineNames(code, file))
   }
+  assert.ok(asking > 40, `${asking} files ask the engine for something`)
   assert.deepEqual(missing, [])
 })

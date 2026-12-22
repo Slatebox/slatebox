@@ -1,0 +1,197 @@
+// The photos in a picture of the slate (web/app/imports/ui/common/exportPictures.mjs through slatePicture.mjs), written by
+// the engine's own inlinePictures. Slatebox Cloud keeps uploads at files.slatebox.com, which lets a page show a photo but
+// not read it: every export came out with the browser's broken-picture icon (2026-12-22).
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { readFileSync } from 'node:fs'
+import { createPictures, missingPicturesWords, PICTURE_LIMITS, pictureSizes, placeholder, shrinkBy } from '../web/app/imports/ui/common/exportPictures.mjs'
+import { loadInlinePictures, onceFound } from '../web/app/imports/ui/common/slatePicture.mjs'
+import { sanitizeExportSvg } from '../web/app/imports/api/common/export-svg-sanitize.mjs'
+
+const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
+
+// what the engine reads a picture with, in a browser
+globalThis.FileReader ??= class {
+  readAsDataURL(blob) {
+    blob.arrayBuffer().then((bytes) => { this.result = `data:${blob.type};base64,${Buffer.from(bytes).toString('base64')}`; this.onload?.() }, () => this.onerror?.())
+  }
+}
+
+const APP = 'https://app.slatebox.com'
+const CLOUD = 'https://files.slatebox.com'
+const id = (n) => String(n).padStart(17, '0')
+const upload = (n, ext = 'jpg') => `${CLOUD}/2026/12/22/u_${id(1)}_${id(n)}.${ext}`
+const through = (address) => `${APP}/stored-photo?of=${encodeURIComponent(address)}`
+const escaped = (s) => s.replace(/&/g, '&amp;')
+// a note's photo as the engine exports it: a pattern the note's shape is filled with
+const svgOf = (addresses, { fill = addresses } = {}) => `<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 400 200"><defs>${addresses.map((a, i) =>
+  `<pattern x="0" y="0" width="100%" height="100%" patternUnits="objectBoundingBox" id="SvgjsPattern${i}" viewBox="0 0 1 0.5"><image width="1" height="0.5" xlink:href="${escaped(a)}" preserveAspectRatio="xMidYMid slice"></image></pattern>`).join('')}</defs>${addresses.map((a, i) => (fill.includes(a) ? `<g data-node-id="n${i}"><path d="M0 0h9v9z" fill="url(&quot;#SvgjsPattern${i}&quot;)"/></g>` : '')).join('')}</svg>`
+const addressesIn = (svg) => [...svg.matchAll(/<image\b[^>]*?href="([^"]*)"/g)].map((m) => m[1])
+const isGray = (address) => address.startsWith('data:image/svg+xml;base64,')
+
+/** A browser's fetch: what each address answers; a site that does not allow reading throws, as fetch does. */
+function web(answers) {
+  const asked = []
+  let now = 0
+  const fetcher = async (address, init) => {
+    asked.push(address)
+    fetcher.most = Math.max(fetcher.most, now += 1)
+    try {
+      await new Promise((done) => { setTimeout(done, 1) })
+      const answer = typeof answers === 'function' ? answers(address, init) : answers[address]
+      if (!answer) throw new TypeError('Failed to fetch')
+      return answer instanceof Promise ? await answer : answer
+    } finally { now -= 1 }
+  }
+  fetcher.most = 0
+  return { fetcher, asked }
+}
+const photo = (words, type = 'image/jpeg') => new Response(new Blob([words], { type }), { headers: { 'content-type': type } })
+const pictures = (fetcher, more = {}) => createPictures({ inline: loadInlinePictures, fetcher, base: `${APP}/canvas/abc`, shrink: async (blob) => blob, limits: { ...PICTURE_LIMITS, readMs: 60, retryMs: 5 }, ...more })
+const written = (words, type = 'image/jpeg') => `data:${type};base64,${Buffer.from(words).toString('base64')}`
+
+test('Slatebox Cloud: a photo at files.slatebox.com is asked for through the app, once, and written in', async () => {
+  const { fetcher, asked } = web({ [through(upload(1))]: photo('sea') })
+  const made = pictures(fetcher)
+  const out = await made.write(svgOf([upload(1), upload(1)]))
+  assert.deepEqual(addressesIn(out), [written('sea'), written('sea')])
+  assert.deepEqual(asked, [through(upload(1))])
+  assert.equal(made.missing, 0)
+  // what the hosted SVG is stored as keeps them
+  assert.equal(addressesIn(sanitizeExportSvg(out).svg).length, 2)
+})
+
+test('a self-hosted app reads its own files where they are, and another site that allows it as before', async () => {
+  const own = `/files/2026/12/22/u_${id(1)}_${id(2)}.png`, other = 'https://images.example/a.jpg?w=2&h=3', icon = '/sbimages/icons/aws-icons/lambda.svg'
+  const { fetcher, asked } = web({ [APP + own]: photo('own', 'image/png'), [other]: photo('other'), [APP + icon]: photo('<svg/>', 'image/svg+xml') })
+  const out = await pictures(fetcher).write(svgOf([own, other, icon]))
+  assert.deepEqual(addressesIn(out), [written('own', 'image/png'), written('other'), written('<svg/>', 'image/svg+xml')])
+  assert.deepEqual(asked.sort(), [APP + own, APP + icon, other].sort())
+})
+
+test('an address that only looks like one of ours is asked for where it is', async () => {
+  const look = `https://photos.example/2026/12/22/u_${id(1)}_${id(3)}.jpg`
+  const { fetcher, asked } = web((address) => (address === look ? photo('theirs') : new Response(null, { status: 404 })))
+  assert.deepEqual(addressesIn(await pictures(fetcher).write(svgOf([look]))), [written('theirs')])
+  assert.deepEqual(asked, [through(look), look])
+})
+
+test('45 photos are all in, each fetched once, four at a time, though the first ones cannot be read', async () => {
+  const all = Array.from({ length: 45 }, (_, i) => upload(i))
+  const { fetcher, asked } = web((address) => { const n = all.findIndex((a) => through(a) === address); return n >= 3 ? photo(`p${n}`) : null })
+  const made = pictures(fetcher)
+  const found = addressesIn(await made.write(svgOf(all)))
+  assert.deepEqual(found.slice(3), all.slice(3).map((_, i) => written(`p${i + 3}`)))
+  assert.ok(found.slice(0, 3).every(isGray))
+  assert.equal(made.missing, 3)
+  assert.equal(asked.filter((a) => a.startsWith(APP)).length, 45)
+  assert.ok(fetcher.most <= 4, `${fetcher.most} at once`)
+})
+
+test('a 15 MB photo is made as large as its note needs before it is written, one at a time', async () => {
+  const big = new Uint8Array(15 * 1024 * 1024).fill(7)
+  const needs = []
+  let now = 0, most = 0
+  const shrink = async (blob, need) => { most = Math.max(most, now += 1); await new Promise((done) => { setTimeout(done, 5) }); now -= 1; needs.push([blob.size, need]); return new Blob(['small'], { type: 'image/jpeg' }) }
+  const { fetcher } = web(() => photo(big))
+  const engine = { nodes: { allNodes: [{ options: { image: upload(1), x: 0, y: 0, width: 300, height: 200 } }, { options: { image: upload(1), x: 900, y: 0, width: 100, height: 400 } }, { options: { image: upload(2), x: 0, y: 500, width: 50, height: 50 } }] } }
+  const made = pictures(fetcher, { shrink })
+  const out = await made.write(svgOf([upload(1), upload(1), upload(2)]), { sizes: pictureSizes(engine, null, APP), scale: 2 })
+  assert.deepEqual(addressesIn(out), Array(3).fill(written('small')))
+  assert.deepEqual(needs.sort((a, b) => b[1].width - a[1].width), [[big.length, { width: 600, height: 800 }], [big.length, { width: 100, height: 100 }]])
+  assert.equal(most, 1)
+  // as large as its place, filling it; never larger than it is, nor than a phone can draw
+  assert.equal(shrinkBy({ width: 6000, height: 4000 }, { width: 600, height: 800 }), 0.2)
+  assert.equal(shrinkBy({ width: 300, height: 200 }, { width: 600, height: 800 }), 1)
+  assert.equal(shrinkBy({ width: 8000, height: 2000 }, { width: 9000, height: 9000 }), 0.512)
+  assert.ok(shrinkBy({ width: 5000, height: 5000 }, { width: 9000, height: 9000 }) * 5000 <= 4000)
+})
+
+test('gone, not a picture, too slow, cannot be opened: a gray box in the note\'s shape, never a broken picture, and counted', async () => {
+  const [gone, page, slow, broken, fine] = ['gone', 'page', 'slow', 'broken', 'fine'].map((n) => `https://images.example/${n}.jpg`)
+  const { fetcher } = web((address) => ({ [gone]: new Response(null, { status: 404 }), [page]: photo('<html>', 'text/html'), [slow]: new Promise(() => {}), [broken]: photo('cut short'), [fine]: photo('fine') })[address])
+  const made = pictures(fetcher, { shrink: async (blob) => ((await blob.text()) === 'cut short' ? null : blob) })
+  const out = await made.write(svgOf([gone, page, slow, broken, fine]))
+  const found = addressesIn(out)
+  assert.ok(found.slice(0, 4).every(isGray), found.map((a) => a.slice(0, 30)).join())
+  assert.equal(found[4], written('fine'))
+  assert.equal(made.missing, 4)
+  assert.doesNotMatch(out, /picture\.invalid|images\.example/)
+  // its own proportions, so the note crops it as it cropped the photo
+  assert.match(Buffer.from(found[0].split(',')[1], 'base64').toString(), /viewBox="0 0 300 150"/)
+  assert.equal(addressesIn(sanitizeExportSvg(out).svg).length, 5, 'the hosted SVG keeps the gray boxes')
+})
+
+test('a site that keeps timing out is not waited for again and again', async () => {
+  const { fetcher, asked } = web(() => new Promise(() => {}))
+  const at = Date.now()
+  const made = pictures(fetcher)
+  await made.write(svgOf(Array.from({ length: 30 }, (_, i) => `https://slow.example/${i}.jpg`)))
+  assert.equal(made.missing, 30)
+  assert.ok(asked.length <= 8, `${asked.length} asked`)
+  assert.ok(Date.now() - at < 1000)
+})
+
+test('the server is busy: asked again a moment later', async () => {
+  let times = 0
+  const { fetcher } = web((address) => (address !== through(upload(1)) ? null : (times += 1) < 3 ? new Response(null, { status: 503 }) : photo('sea')))
+  assert.deepEqual(addressesIn(await pictures(fetcher).write(svgOf([upload(1)]))), [written('sea')])
+  assert.equal(times, 3)
+})
+
+test('only the photos in the picture are read: not those of notes left out, nor outside the page', async () => {
+  const { fetcher, asked } = web(() => photo('sea'))
+  const engine = { nodes: { allNodes: [1, 2, 3].map((n) => ({ options: { image: upload(n), x: n * 1000, y: 0, width: 100, height: 100 } })) } }
+  // Copy as picture of the first note: the engine leaves the other notes' patterns in the file
+  const made = pictures(fetcher)
+  const out = await made.write(svgOf([upload(1), upload(2), upload(3)], { fill: [upload(1), upload(3)] }), { sizes: pictureSizes(engine, { x: 900, y: 0, width: 300, height: 300 }, APP) })
+  assert.deepEqual(asked, [through(upload(1))])
+  assert.equal(addressesIn(out)[0], written('sea'))
+  assert.ok(addressesIn(out).slice(1).every((a) => a.startsWith('data:image/gif;base64,')))
+  assert.equal(made.missing, 0)
+  // turned 45 degrees, a corner reaches in
+  assert.equal(pictureSizes(engine, { x: 1115, y: 0, width: 10, height: 100 }, APP).get(upload(1)).seen, true)
+})
+
+test('the pages of one PDF share their photos: fetched once, made again only when a page needs one larger', async () => {
+  const { fetcher, asked } = web(() => photo('sea'))
+  const needs = []
+  const engine = { nodes: { allNodes: [{ options: { image: upload(1), x: 0, y: 0, width: 100, height: 100 } }] } }
+  const made = pictures(fetcher, { pages: true, shrink: async (blob, need) => { needs.push(need.width); return blob } })
+  for (const scale of [2, 1, 2, 4]) assert.deepEqual(addressesIn(await made.write(svgOf([upload(1)]), { sizes: pictureSizes(engine, null, APP), scale })), [written('sea')])
+  assert.equal(asked.length, 1)
+  assert.deepEqual(needs, [200, 400])
+})
+
+test('the engine cannot be loaded: gray boxes, and it is asked for again the next time', async () => {
+  const { fetcher } = web(() => photo('sea'))
+  const made = pictures(fetcher, { inline: async () => null })
+  assert.ok(addressesIn(await made.write(svgOf([upload(1)]))).every(isGray))
+  assert.equal(made.missing, 1)
+  let times = 0
+  const load = onceFound(async () => { times += 1; if (times === 1) throw new Error('offline'); return times === 2 ? undefined : 'found' })
+  assert.deepEqual([await load(), await load(), await load(), await load()], [null, null, 'found', 'found'])
+  assert.equal(times, 3)
+})
+
+test('a picture already written in, or none at all, is left as it is', async () => {
+  const { fetcher, asked } = web({})
+  for (const svg of ['<svg><rect/></svg>', svgOf(['data:image/png;base64,AAAA']), '']) assert.equal(await pictures(fetcher).write(svg), svg)
+  assert.deepEqual(asked, [])
+  assert.ok(isGray(placeholder(0, 0)))
+})
+
+test('every export writes its photos through the one door, and says in plain words what is not there', () => {
+  assert.equal(missingPicturesWords(0), '')
+  assert.equal(missingPicturesWords(undefined), '')
+  assert.equal(missingPicturesWords(1), '1 picture could not be included. A gray box marks its place.')
+  assert.equal(missingPicturesWords(3), '3 pictures could not be included. A gray box marks each place.')
+  const ui = (path) => read(`web/app/imports/ui/${path}`)
+  const png = ui('common/slatePicture.mjs')
+  assert.match(png, /svg = await withPictures\(svg, engine, \{ frame: opts\.frame, scale: opts\.scale \|\| 2, pictures \}\)/)
+  assert.match(png, /callback\?\.\(result, \{ missing: pictures\.missing \}\)/)
+  assert.match(ui('components/workshop/gridPrint.js'), /svg = await withPictures\(svg, engine, \{ frame: page\.frame, scale: PRINT_SCALE, pictures \}\)/)
+  assert.match(ui('components/slate/SlateExport.jsx'), /await withPictures\(opts\.svg, engine\(\), \{ pictures \}\)/)
+  for (const file of ['components/slate/SlateExport.jsx', 'components/workshop/GridPrintButton.jsx', 'components/stylebar/NoteBar.jsx', 'components/infographics/InfographicExportCard.jsx']) assert.match(ui(file), /missingPicturesWords\(/, file)
+  for (const file of ['components/slate/SlateExport.jsx', 'components/workshop/gridPrint.js', 'components/slate/slatePdf.js', 'components/slate/placeDraw.js', 'components/stylebar/NoteBar.jsx']) assert.doesNotMatch(ui(file), /inlinePictures/i, file)
+})

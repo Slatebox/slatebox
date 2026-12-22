@@ -1,5 +1,5 @@
 import React from 'react'
-import { forExport, slatePng } from '../../common/slatePicture.mjs'
+import { forExport, missingPicturesWords, slatePictures, slatePng } from '../../common/slatePicture.mjs'
 import { Meteor } from 'meteor/meteor'
 import { infographicsHere } from '../../../api/common/infographics/flag.mjs'
 import { Slatebox } from 'slateboxjs'
@@ -351,14 +351,22 @@ export default function NoteBar({
 
   function copyPicture(kind) {
     const ids = nodes.map((n) => n.id)
-    const done = (what) => setMessage({ visible: true, text: `${several ? 'These notes' : 'This note'} ${what} copied to the clipboard.`, severity: 'info', autoHide: 6000 })
+    const done = (what, line2) => setMessage({ visible: true, text: `${several ? 'These notes' : 'This note'} ${what} copied to the clipboard.`, line2, severity: 'info', autoHide: 6000 })
     const failed = (err) => setMessage({ visible: true, text: `Could not copy to the clipboard: ${err?.message ?? err}`, severity: 'error', autoHide: 8000 })
     if (kind === 'png') {
       // The picture holds the note's own colours, not the ink lifted for the dark canvas, in its own
       // faces and without the live overlays (slatePicture.mjs).
-      slatePng(v2, { nodes: ids, noBackground: true, asBinary: true }, (blob) => {
-        navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]).then(() => done('as a picture was'), failed)
+      // The clipboard is asked inside the click and given the picture when it is drawn: photos take a moment to read,
+      // and Safari refuses a write that starts later.
+      const pictures = slatePictures()
+      const drawn = slatePng(v2, { nodes: ids, noBackground: true, asBinary: true }, null, { pictures }).then((blob) => {
+        if (!blob?.size) throw new Error('The picture could not be drawn.')
+        return blob
       })
+      drawn.catch(() => {})
+      try {
+        navigator.clipboard.write([new ClipboardItem({ 'image/png': drawn })]).then(() => done('as a picture was', missingPicturesWords(pictures.missing)), failed)
+      } catch (err) { failed(err) }
     } else {
       // Written to the clipboard inside the click (no wait for the faces): a browser may refuse a later write.
       forExport(() => v2.svg({ nodes: ids, noBackground: true }, (res) => {

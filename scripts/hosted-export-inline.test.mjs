@@ -296,5 +296,5 @@ test('source: the hosted SVG link is stored only as the sanitized export; nothin
   }
   // The browser writes the pictures into the SVG first, so the hosted file shows them.
   const dialog = read('web/app/imports/ui/components/slate/SlateExport.jsx')
-  assert.match(dialog, /const svg = inlinePictures \? await inlinePictures\(opts\.svg\)\.catch\(\(\) => opts\.svg\) : opts\.svg\n[\s\S]{0,200}CONSTANTS\.methods\.utils\.getCloudLink,\n\s+slate\.options\.id,\n\s+svg,/)
+  assert.match(dialog, /const svg = await withPictures\(opts\.svg, engine\(\), \{ pictures \}\)\.catch\(\(\) => opts\.svg\)\n[\s\S]{0,200}CONSTANTS\.methods\.utils\.getCloudLink,\n\s+slate\.options\.id,\n\s+svg,/)
 })

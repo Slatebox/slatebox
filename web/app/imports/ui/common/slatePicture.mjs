@@ -18,6 +18,9 @@
 // drawing happens inside one synchronous call (withNativeInk's rule); the fonts and the drawing come after.
 
 import { withNativeInk } from './canvasTheme.mjs'
+import { createPictures, missingPicturesWords, pictureSizes } from './exportPictures.mjs'
+
+export { missingPicturesWords }
 
 export const NEVER = 'data-export-never'
 /** Marked by this module for one export only, so the mark is taken off again after. */
@@ -364,12 +367,29 @@ export async function drawPng(svg, { scale = 2, background = '#ffffff', alpha = 
   return base64 ? dataUrl.split(',')[1] : dataUrl
 }
 
-let enginePictures = null
-/** The engine's inlinePictures: it is in ExportModule, not among the engine's own names. */
-export const loadInlinePictures = () => {
-  enginePictures ??= import('slateboxjs').then((m) => m.ExportModule?.inlinePictures ?? null).catch(() => null)
-  return enginePictures
+/** () → what load() finds, kept once found. One that failed (a dropped connection) is tried again the next time. */
+export function onceFound(load) {
+  let found = null
+  return () => {
+    found ??= Promise.resolve().then(load).catch(() => null).then((value) => {
+      if (!value) found = null
+      return value ?? null
+    })
+    return found
+  }
 }
+/** The engine's inlinePictures: it is in ExportModule, not among the engine's own names. */
+export const loadInlinePictures = onceFound(() => import('slateboxjs').then((m) => m.ExportModule?.inlinePictures))
+
+/**
+ * The photos of one export (exportPictures.mjs): hand the same one to every page of it, with pages: true, so each photo is
+ * fetched once; .missing is how many could not be read (missingPicturesWords says it).
+ */
+export const slatePictures = ({ pages = false } = {}) => createPictures({ inline: loadInlinePictures, pages })
+
+/** An SVG the slate's engine drew, with its photos written into it, large enough for `scale` pixels per slate unit. */
+export const withPictures = (svg, slate, { frame, scale = 2, pictures = slatePictures() } = {}) =>
+  pictures.write(svg, { sizes: pictureSizes(engineOf(slate), frame), scale })
 
 /**
  * The slate as SVG text, its faces in it (Download SVG, its hosted link). Same options as the engine's
@@ -386,9 +406,10 @@ export async function slateSvg(slate, opts = {}, { doc, fetcher } = {}) {
 /**
  * The slate as a PNG, in its own faces and without the live overlays: Slate.png's options
  * (scale, base64, asBinary, alpha, frame, nodes, noBackground, backgroundOnly) and result (a data URL,
- * its base64, or a Blob; empty when it cannot be drawn), and the same callback. Returns a promise.
+ * its base64, or a Blob; empty when it cannot be drawn), and the same callback, which also hears { missing }: how many
+ * photos could not be read. pictures: slatePictures(), when this is one page of several. Returns a promise.
  */
-export async function slatePng(slate, opts = {}, callback) {
+export async function slatePng(slate, opts = {}, callback, { pictures = slatePictures() } = {}) {
   const engine = engineOf(slate)
   // Where no picture can be drawn here (no page: a test's stand-in engine, a worker), the engine's own.
   if (typeof document === 'undefined' || typeof engine?.svg !== 'function') return forExport(() => engine.png(opts, callback), { slate: engine })
@@ -399,11 +420,8 @@ export async function slatePng(slate, opts = {}, callback) {
     const drawn = forExport(() => engine.svg({ ...opts, size: undefined }), { slate: engine })
     let svg = typeof drawn === 'string' ? drawn : drawn?.svg || ''
     if (svg) {
-      if (/<image\b[^>]*?\s(?:xlink:)?href="(?!data:)[^"]+"/.test(svg)) {
-        const inline = await loadInlinePictures()
-        if (inline) svg = await inline(svg)
-      }
       svg = await embedFonts(svg)
+      svg = await withPictures(svg, engine, { frame: opts.frame, scale: opts.scale || 2, pictures })
       let fallback
       try { fallback = engine.canvas?.viewbox?.() } catch { fallback = undefined }
       result = await drawPng(svg, {
@@ -418,6 +436,6 @@ export async function slatePng(slate, opts = {}, callback) {
   } catch {
     result = empty
   }
-  callback?.(result)
+  callback?.(result, { missing: pictures.missing })
   return result
 }

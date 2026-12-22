@@ -7,7 +7,7 @@
 //   A4 595.28 × 841.89), named after the sheet.
 // Before either, what would print badly is asked about (gridPrintProblems): "Page 2 needs a heading. Print anyway?"
 
-import { embedFonts, forExport, loadInlinePictures, slatePng } from '../../common/slatePicture.mjs'
+import { embedFonts, forExport, slatePictures, slatePng, withPictures } from '../../common/slatePicture.mjs'
 import { picturesToPdf } from '../../../api/common/export-pdf.mjs'
 
 /** The slate's note for a board part (`column-page-1`, `card-tile-3`), on a slate of one board or many (`b2:…`, `…--2`). */
@@ -34,30 +34,32 @@ export async function gridPrintJob(engine, workshop, pageIds) {
   return { pages: out, problems: grid.gridPrintProblems(workshop, pageIds) }
 }
 
+// 300 dpi, of a sheet drawn at 96 units an inch
+const PRINT_SCALE = 300 / 96
+
 const confirmPrint = (problems, ask) => !problems.length || (ask ?? globalThis.confirm)?.(problems.join(' ') + ' Print anyway?') !== false
 
 /** Each page as an SVG at its printed size (8.5in × 11in), its pictures written into it. */
-export async function gridPageSvgs(engine, job) {
-  const inlinePictures = await loadInlinePictures()
+export async function gridPageSvgs(engine, job, pictures = slatePictures({ pages: true })) {
   const svgs = []
   for (const page of job.pages) {
     // The slate's own export (Slate.svg, as the style bar's Copy as SVG uses it), in the page's ink, not a dark canvas's.
     // Its faces written in: the print frame has none of the page's stylesheets (slatePicture.mjs).
     let svg = forExport(() => engine.svg({ nodes: page.nodes, frame: page.frame, size: { width: page.size.in[0] + 'in', height: page.size.in[1] + 'in' }, noBackground: true }), { slate: engine })
     svg = svg.replace(/^<\?xml[^>]*>\s*/, '')
-    if (inlinePictures) svg = await inlinePictures(svg)
     svg = await embedFonts(svg)
+    svg = await withPictures(svg, engine, { frame: page.frame, scale: PRINT_SCALE, pictures })
     svgs.push({ ...page, svg })
   }
   return svgs
 }
 
 /** Print the pages: a hidden frame, one SVG a page, the browser's print dialog. Resolves with the frame (removed after printing). */
-export async function printGrid({ engine, workshop, pageIds, ask }) {
+export async function printGrid({ engine, workshop, pageIds, ask, pictures = slatePictures({ pages: true }) }) {
   const job = await gridPrintJob(engine, workshop, pageIds)
   if (!job) throw new Error('This sheet is not on the canvas yet.')
   if (!confirmPrint(job.problems, ask)) return null
-  const pages = await gridPageSvgs(engine, job)
+  const pages = await gridPageSvgs(engine, job, pictures)
   const [w, h] = pages[0].size.in
   const frame = document.createElement('iframe')
   frame.setAttribute('data-grid-print', '')
@@ -70,6 +72,8 @@ export async function printGrid({ engine, workshop, pageIds, ask }) {
     `.page{width:${w}in;height:${h}in;page-break-after:always;break-after:page;overflow:hidden}.page:last-child{page-break-after:auto;break-after:auto}.page svg{display:block}</style></head><body>` +
     pages.map(page => `<div class="page" data-page="${page.pageId}">${page.svg}</div>`).join('') + '</body></html>')
   doc.close()
+  // the photos are read before the dialog opens (a large sheet takes a moment)
+  for (let waited = 0; waited < 10_000 && doc.readyState !== 'complete'; waited += 50) await new Promise(resolve => setTimeout(resolve, 50))
   await new Promise(resolve => setTimeout(resolve, 50))
   frame.contentWindow.focus()
   frame.contentWindow.print()
@@ -81,21 +85,21 @@ export async function printGrid({ engine, workshop, pageIds, ask }) {
 export const pdfName = title => (String(title || 'Printable page').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100) || 'Printable page') + '.pdf'
 
 /** The PDF of the pages, as bytes: each page a 300 dpi picture filling a page sized in points (export-pdf.mjs). */
-export async function gridPdfBytes(engine, job, { title = '', date = new Date() } = {}) {
-  const pictures = []
+export async function gridPdfBytes(engine, job, { title = '', date = new Date(), pictures = slatePictures({ pages: true }) } = {}) {
+  const pagePictures = []
   for (const page of job.pages) {
-    const png = await slatePng(engine, { nodes: page.nodes, frame: page.frame, scale: 300 / 96, asBinary: true, noBackground: true })
-    pictures.push({ size: page.size.pt, png: new Uint8Array(await png.arrayBuffer()) })
+    const png = await slatePng(engine, { nodes: page.nodes, frame: page.frame, scale: PRINT_SCALE, asBinary: true, noBackground: true }, null, { pictures })
+    pagePictures.push({ size: page.size.pt, png: new Uint8Array(await png.arrayBuffer()) })
   }
-  return picturesToPdf(pictures, { title, date })
+  return picturesToPdf(pagePictures, { title, date })
 }
 
 /** Save the pages as a PDF named after the sheet. Resolves with the bytes. */
-export async function downloadGridPdf({ engine, workshop, pageIds, ask }) {
+export async function downloadGridPdf({ engine, workshop, pageIds, ask, pictures = slatePictures({ pages: true }) }) {
   const job = await gridPrintJob(engine, workshop, pageIds)
   if (!job) throw new Error('This sheet is not on the canvas yet.')
   if (!confirmPrint(job.problems, ask)) return null
-  const bytes = await gridPdfBytes(engine, job, { title: workshop.title })
+  const bytes = await gridPdfBytes(engine, job, { title: workshop.title, pictures })
   const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }))
   const link = document.createElement('a')
   link.href = url

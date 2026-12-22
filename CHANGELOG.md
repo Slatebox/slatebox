@@ -35,7 +35,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
 #### Fixed
 
 - **The payment window says more clearly what happened when a payment gets no answer.**
-- **Photos are in the picture again.** Download PNG, Copy as picture and a printed grid showed a broken-picture icon where a photo should be.
+- **Photos are in the picture again.** Download PNG, PDF and PowerPoint, Copy as picture, hosted links, Save to Google Drive,
+  a printed grid and a shared slate's preview showed a broken-picture icon where a photo should be. Slates with many
+  photos, and very large photos, now come out whole. A picture that can't be read leaves a gray box, and the export says
+  how many there were.
 
 ### Fixed
 

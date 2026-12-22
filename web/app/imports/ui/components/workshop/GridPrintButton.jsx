@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { useAtomValue } from 'jotai'
 import { Button, ButtonGroup, Menu, MenuItem, Paper, Typography } from '@mui/material'
 import { downloadGridPdf, printGrid } from './gridPrint'
+import { missingPicturesWords, slatePictures } from '../../common/slatePicture.mjs'
 import { currentSlate, isPresentOpen } from '../../jotai/atoms'
 import noteDownload from '../../../api/client/noteDownload'
 
@@ -30,8 +31,9 @@ export default function GridPrintButton({ board, engine, docked = false }) {
     setBusy(true)
     setSaid('')
     try {
-      const made = await (pdf ? downloadGridPdf : printGrid)({ engine: slate, workshop: now.visible ?? now.model, pageIds: pages })
-      if (made) setSaid(pdf ? 'Saved the PDF.' : 'Opened the print dialog.')
+      const pictures = slatePictures({ pages: true })
+      const made = await (pdf ? downloadGridPdf : printGrid)({ engine: slate, workshop: now.visible ?? now.model, pageIds: pages, pictures })
+      if (made) setSaid(`${pdf ? 'Saved the PDF.' : 'Opened the print dialog.'} ${missingPicturesWords(pictures.missing)}`.trim())
       if (made && pdf) noteDownload(latestShareId.current, 'pdf')
     } catch (error) { setSaid(error?.message || 'The page could not be printed.') }
     finally { setBusy(false) }

@@ -177,6 +177,9 @@ import './vendor-icons'
 // a course video's picture, fetched once from YouTube's picture server: /sbimages/media-posters/youtube/<id>.jpg
 import './media/poster-route'
 
+// a picture this app keeps, handed to its own page so an export can read it: /stored-photo?of=<its address>
+import './media/stored-photo-route'
+
 // manage heartbeats
 import './heartbeats/manage'
 

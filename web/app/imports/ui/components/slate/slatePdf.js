@@ -9,7 +9,7 @@
 //   PNG at 1x, 2x or 4x.
 // All free, on every plan, with nothing added to the picture.
 import { withNativeInk } from '../../common/canvasTheme.mjs'
-import { slatePng } from '../../common/slatePicture.mjs'
+import { slatePictures, slatePng } from '../../common/slatePicture.mjs'
 import { picturesToPdf } from '../../../api/common/export-pdf.mjs'
 import { picturesToPptx } from '../../../api/common/export-pptx.mjs'
 import { notesForSteps } from '../../../api/common/speaker-notes.mjs'
@@ -49,9 +49,9 @@ export function drawableScale(bounds, scale) {
 /** A PNG data URL the engine drew, or null when it came back empty ("data:," or nothing). */
 export const drawnDataUrl = (dataUrl) => (typeof dataUrl === 'string' && dataUrl.startsWith('data:image/png') && dataUrl.length >= 32 ? dataUrl : null)
 
-async function framedPng(engine, frame, scale, nodes) {
+async function framedPng(engine, frame, scale, nodes, pictures) {
   // In the slate's own faces, without the live overlays (slatePicture.mjs).
-  const blob = await slatePng(engine, { frame, scale, asBinary: true, ...(nodes && { nodes }) })
+  const blob = await slatePng(engine, { frame, scale, asBinary: true, ...(nodes && { nodes }) }, null, { pictures })
   if (!blob || !blob.size) throw new Error('The picture could not be drawn.')
   return new Uint8Array(await blob.arrayBuffer())
 }
@@ -61,9 +61,9 @@ async function framedPng(engine, frame, scale, nodes) {
  * a level frame, as the presenter turns it. The engine draws the level box that holds the turned
  * frame (page.bounds); a canvas turns it and keeps the frame.
  */
-async function rolledPng(engine, page, scale, nodes) {
+async function rolledPng(engine, page, scale, nodes, photos) {
   const { frame, bounds, roll } = page
-  const drawn = await framedPng(engine, bounds, scale, nodes)
+  const drawn = await framedPng(engine, bounds, scale, nodes, photos)
   const width = Math.max(1, Math.round(frame.width * scale))
   const height = Math.max(1, Math.round(frame.height * scale))
   const picture = await createImageBitmap(new Blob([drawn], { type: 'image/png' }))
@@ -89,18 +89,20 @@ const pageScale = (page) => {
 
 /**
  * The slate as a PDF: { layout: 'fit' | 'tiled', paper: 'letter' | 'a4' } → bytes, page count, and
- * trueSize (false when tiles had to be drawn smaller to fit 48 pages). onPage(n, total) before each page.
+ * trueSize (false when tiles had to be drawn smaller to fit 48 pages), and missing (photos that could not be read).
+ * onPage(n, total) before each page.
  */
 export async function slatePdfBytes(engine, { layout = 'fit', paper = 'letter', title = '', onPage = null } = {}) {
   const bounds = contentBounds(engine)
   if (!bounds) throw new Error('This slate has nothing to export yet.')
   const { pages, trueSize } = slatePages(bounds, { layout, paper })
   const pictures = []
+  const photos = slatePictures({ pages: true })
   for (const [i, page] of pages.entries()) {
     onPage?.(i + 1, pages.length)
-    pictures.push({ size: page.size, place: page.place, png: await framedPng(engine, page.frame, pageScale(page)) })
+    pictures.push({ size: page.size, place: page.place, png: await framedPng(engine, page.frame, pageScale(page), null, photos) })
   }
-  return { bytes: await picturesToPdf(pictures, { title, date: new Date() }), pages: pages.length, trueSize }
+  return { bytes: await picturesToPdf(pictures, { title, date: new Date() }), pages: pages.length, trueSize, missing: photos.missing }
 }
 
 /**
@@ -150,6 +152,7 @@ async function deckPictures(engine, steps, onPage) {
   const bounds = contentBounds(engine)
   const all = engine?.nodes?.allNodes ?? []
   const pictures = []
+  const photos = slatePictures({ pages: true })
   for (const [i, step] of steps.entries()) {
     onPage?.(i + 1, steps.length)
     // Where the presenter's camera comes to rest on this step: the player's own frame, no pan, no zoom.
@@ -159,24 +162,24 @@ async function deckPictures(engine, steps, onPage) {
     const nodes = hidden.size ? all.filter((node) => !hidden.has(node.id)) : null
     const scale = pageScale(page)
     pictures.push({
-      size: page.size, place: page.place, png: page.roll ? await rolledPng(engine, page, scale, nodes) : await framedPng(engine, page.frame, scale, nodes),
+      size: page.size, place: page.place, png: page.roll ? await rolledPng(engine, page, scale, nodes, photos) : await framedPng(engine, page.frame, scale, nodes, photos),
       kicker: step.kicker || '', caption: step.caption || '', notes: step.speakerNotes || '', captionAsText: Boolean(step.captionAsText),
     })
   }
   if (!pictures.length) throw new Error('This slate has nothing to export yet.')
-  return pictures
+  return { pictures, missing: photos.missing }
 }
 
 /** The presentation as a PDF: one 16:9 page per step. */
 export async function deckPdfBytes(engine, steps, { title = '', onPage = null } = {}) {
-  const pictures = await deckPictures(engine, steps, onPage)
-  return { bytes: await picturesToPdf(pictures, { title, date: new Date() }), pages: pictures.length }
+  const { pictures, missing } = await deckPictures(engine, steps, onPage)
+  return { bytes: await picturesToPdf(pictures, { title, date: new Date() }), pages: pictures.length, missing }
 }
 
 /** The presentation as a PowerPoint file: one 16:9 slide per step, its speaker notes on its notes page. */
 export async function deckPptxBytes(engine, steps, { title = '', onPage = null } = {}) {
-  const pictures = await deckPictures(engine, steps, onPage)
-  return { bytes: picturesToPptx(pictures, { title, date: new Date() }), pages: pictures.length }
+  const { pictures, missing } = await deckPictures(engine, steps, onPage)
+  return { bytes: picturesToPptx(pictures, { title, date: new Date() }), pages: pictures.length, missing }
 }
 
 const dataUrlOf = (bytes) => {
@@ -188,10 +191,11 @@ const dataUrlOf = (bytes) => {
 /**
  * The presentation's slides as pictures for a tool that makes a deck of them (a place entry in Export or
  * the Present menu): one 16:9 picture per step (the same pages as the PDF and PowerPoint), each with a
- * title from its kicker or caption. At most `max` slides.
+ * title from its kicker or caption. At most `max` slides. onMissing(count) when photos could not be read.
  */
-export async function deckSlideImages(engine, steps, { max = 30, onPage = null } = {}) {
-  const pictures = await deckPictures(engine, steps.slice(0, max), onPage)
+export async function deckSlideImages(engine, steps, { max = 30, onPage = null, onMissing = null } = {}) {
+  const { pictures, missing } = await deckPictures(engine, steps.slice(0, max), onPage)
+  if (missing) onMissing?.(missing)
   return pictures.map((picture, i) => ({
     title: String(picture.kicker || picture.caption || `Slide ${i + 1}`).replace(/\s+/g, ' ').trim().slice(0, 200),
     image: dataUrlOf(picture.png),
