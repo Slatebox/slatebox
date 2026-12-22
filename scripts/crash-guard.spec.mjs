@@ -181,25 +181,30 @@ for (const mode of ['light', 'dark']) {
   })
 }
 
-// (a guest who presses Export is asked to save their work first: it is the account form that opens, so that is what the line names)
+// (Export's window opens, and the line stands in it. A guest is asked to save their work first: it is the account form that does
+// not come, so that is what the line names, over the slate)
 for (const [width, height, mode, account] of [[1440, 900, 'light', true], [390, 844, 'dark', true], [390, 844, 'light', false], [360, 740, 'light', true], [360, 740, 'dark', false]]) {
   test(`Export pressed with the connection gone: a line says so, the slate stays, and Try again opens it (${width}, ${mode}, ${account ? 'an account' : 'a guest'})`, async ({ browser }) => {
     const { context, page, reports } = await openSlate(browser, { width, height, mode, account })
     let refused = 0
+    // (what tells us of it comes after the page; without it the report would go a minute later)
+    await page.waitForFunction(() => Boolean(window.sbPage.send), null, { timeout: 30000 })
     // what is asked for from here on does not come; the slate's own socket stays, so the report can be read
     await page.route(/dynamic-import/, (route) => { refused += 1; return route.abort('internetdisconnected') })
     await page.getByRole('button', { name: 'Slate settings and actions' }).first().click()
     await page.getByText('Export', { exact: true }).first().click()
     const line = page.locator('[data-part-stopped]')
-    await expect(line).toHaveText(account ? /^Export and Embed did not load\. Check your connection, then try again\./ : /^The account form did not load\. Check your connection, then try again\./, { timeout: 60000 })
+    await expect(line).toHaveText(account ? /^Export did not load\. Check your connection, then try again\./ : /^The account form did not load\. Check your connection, then try again\./, { timeout: 60000 })
     expect(refused).toBeGreaterThan(0)
     await expect(card(page)).toHaveCount(0)
     expect(await page.evaluate(() => Boolean(window.slate?.v2?.canvas))).toBe(true)
     const box = await line.boundingBox()
     expect(box.x).toBeGreaterThanOrEqual(16)
     expect(box.x + box.width).toBeLessThanOrEqual(width - 16)
+    const inWindow = page.getByRole('dialog').locator('[data-part-stopped]')
+    await expect(inWindow).toHaveCount(account ? 1 : 0)
     // the longest line there is, on as many rows as it takes: over no control
-    for (const under of CONTROLS) expect(overlap(box, await boxOf(page.locator(under))), `over ${under}`).toBe(false)
+    if (!account) for (const under of CONTROLS) expect(overlap(box, await boxOf(page.locator(under))), `over ${under}`).toBe(false)
     await shot(page, `export-not-loaded-${width}-${account ? 'account' : 'guest'}`)
     await expect.poll(() => reports.length).toBe(1)
     expect(reportOf(reports[0])).toMatchObject({ how: 'part', error: 'Unreached' })
@@ -290,8 +295,9 @@ test('Listen to a call breaks while it listens: it says that listening stopped, 
     }
     return false
   }, how)
+  const bar = page.getByRole('region', { name: 'Slatebox agent listening' })
   await expect.poll(() => listen('live'), { timeout: 30000, message: 'Listen to a call is on the slate' }).toBe(true)
-  await expect(page.locator('[data-live]')).toBeVisible()
+  await expect(bar).toBeVisible()
   await shot(page, 'listening-before')
   await listen('break')
   const stopped = page.locator('[data-live-stopped="listening"]')
@@ -302,7 +308,7 @@ test('Listen to a call breaks while it listens: it says that listening stopped, 
   await expect(stopped).toHaveCount(0)
   // it is there again, not listening; and a second time, Close puts the line away
   await expect.poll(() => listen('live'), { timeout: 30000 }).toBe(true)
-  await expect(page.locator('[data-live]')).toBeVisible()
+  await expect(bar).toBeVisible()
   await listen('break')
   await stopped.getByRole('button', { name: 'Close' }).click()
   await expect(stopped).toHaveCount(0)
