@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { publicLookup, safeFetch } from '../web/app/server/common/safe-fetch.mjs'
 import {
-  SITE_LIMITS, charsetOf, cleanHost, createSiteReader, decodePage, extractText, navLinks, pickLinks, robotsAllow, siteHostsFromText, siteHostsFromTurns, siteReaderSettings,
+  SITE_LIMITS, charsetOf, cleanHost, createSiteReader, decodePage, extractText, navLinks, pickLinks, robotsAllow, ruleMatches, siteHostsFromText, siteHostsFromTurns, siteReaderSettings,
 } from '../web/app/server/common/site-reader.mjs'
 
 let tls = null
@@ -72,6 +72,18 @@ test('robots.txt: Disallow for everyone or for Slatebox is kept; others are not 
   assert.equal(robotsAllow('User-agent: *\nDisallow: /private\n', '/about'), true)
   assert.equal(robotsAllow('User-agent: *\nDisallow: /private\n', '/private/x'), false)
   assert.equal(robotsAllow('User-agent: *\nDisallow:\n', '/'), true)
+})
+
+test('robots.txt: a star stands for any text and a $ for the end of the address', () => {
+  const rules = [
+    ['/', '/', true], ['/about', '/about/team', true], ['/about', '/abou', false], ['/about$', '/about', true], ['/about$', '/about/team', false],
+    ['/*.pdf', '/files/a.pdf', true], ['/*.pdf', '/files/a.html', false], ['/*.pdf$', '/files/a.pdf?x=1', false], ['/*.pdf$', '/a.pdf.pdf', true],
+    ['*/private', '/team/private/x', true], ['/a*b*c', '/a-b-c', true], ['/a*b*c', '/a-c-b', false], ['/ab*b$', '/ab', false], ['/*', '/', true], ['/a**b', '/a1b', true],
+    ['/a.c', '/abc', false], ['/(a+)', '/(a+)/x', true],
+  ]
+  for (const [rule, path, covers] of rules) assert.equal(ruleMatches(rule, path), covers, `${rule} and ${path}`)
+  assert.equal(robotsAllow('User-agent: *\nDisallow: /*?\nAllow: /shop', '/shop?page=2'), true)
+  assert.equal(robotsAllow('User-agent: *\nDisallow: /*/drafts$', '/blog/drafts'), false)
 })
 
 test('text: title, meta, headings and list items kept; scripts, styles and nav dropped', () => {

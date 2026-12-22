@@ -97,6 +97,22 @@ export function siteHostsFromTurns(turns, max = SITE_READER_DEFAULTS.hostsPerTal
 
 // --- robots.txt --------------------------------------------------------------------------------
 
+/** Whether a robots.txt rule covers `path`. A star stands for any text, a $ at the end for the end of the address. */
+export function ruleMatches(rule, path) {
+  const whole = rule.endsWith('$')
+  const parts = (whole ? rule.slice(0, -1) : rule).split('*')
+  if (parts.length === 1) return whole ? path === parts[0] : path.startsWith(parts[0])
+  if (!path.startsWith(parts[0])) return false
+  let at = parts[0].length
+  const last = parts.pop()
+  for (const part of parts.slice(1)) {
+    const found = path.indexOf(part, at)
+    if (found < 0) return false
+    at = found + part.length
+  }
+  return whole ? path.length - last.length >= at && path.endsWith(last) : path.indexOf(last, at) >= 0
+}
+
 /** Whether robots.txt lets Slatebox read `path`: the rules for "Slatebox" if any, else for "*". Longest match wins; Allow wins a tie. */
 export function robotsAllow(robots, path = '/') {
   const groups = []
@@ -123,8 +139,7 @@ export function robotsAllow(robots, path = '/') {
   let best = null
   for (const rule of chosen.flatMap((group) => group.rules)) {
     if (!rule.path) continue // "Disallow:" with nothing allows everything
-    const pattern = new RegExp('^' + rule.path.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\\\$$/, '$'))
-    if (!pattern.test(path)) continue
+    if (!ruleMatches(rule.path, path)) continue
     if (!best || rule.path.length > best.path.length || (rule.path.length === best.path.length && rule.allow)) best = rule
   }
   return best ? best.allow : true
