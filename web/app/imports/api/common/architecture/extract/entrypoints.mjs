@@ -33,7 +33,7 @@ export function extract(path, text) {
   if (typeof pkg.bin === 'string') add('bin', pkg.bin, pkg.name)
   else if (pkg.bin && typeof pkg.bin === 'object') for (const [name, file] of Object.entries(pkg.bin).sort()) add('bin', file, name)
   // "start": "node server.js" (the first file the script names)
-  const start = typeof pkg.scripts?.start === 'string' ? pkg.scripts.start.match(/(?:^|\s)(?:node|tsx|ts-node|bun|deno run)\s+(?:--?\S+\s+)*([\w./-]+\.(?:[cm]?[jt]sx?))/)?.[1] : null
+  const start = typeof pkg.scripts?.start === 'string' ? pkg.scripts.start.match(/(?:^|\s)(?:node|tsx|ts-node|bun|deno run)\s+(?:-\S+\s+)*([\w./-]+\.(?:[cm]?[jt]sx?))/)?.[1] : null
   if (start) add('start', start)
   const meteor = pkg.meteor?.mainModule
   if (meteor && typeof meteor === 'object') {

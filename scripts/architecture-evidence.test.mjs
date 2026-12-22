@@ -14,6 +14,7 @@ import { vendorIcon } from '../web/app/imports/api/common/vendor-icons/index.mjs
 import * as dockerfile from '../web/app/imports/api/common/architecture/extract/dockerfile.mjs'
 import * as meteor from '../web/app/imports/api/common/architecture/extract/meteor.mjs'
 import * as envkeys from '../web/app/imports/api/common/architecture/extract/envkeys.mjs'
+import * as entrypoints from '../web/app/imports/api/common/architecture/extract/entrypoints.mjs'
 
 const SECRET = 'value-that-must-never-be-kept-7d1f9a'
 
@@ -54,6 +55,13 @@ test('a Java repository, whose extractor names each file\'s package, is read lik
   })))
   const model = buildModel({ repo: 'acme/shop', facts, context })
   assert.ok(model.evidence.packages.every((p) => p && typeof p === 'object' && Array.isArray(p.entries)), 'a package is a manifest\'s, never a word')
+})
+
+test('a start script names its first file, whatever flags come before it', () => {
+  const file = (start) => entrypoints.extract('package.json', JSON.stringify({ name: 'x', scripts: { start } })).package.entries.map((entry) => entry.path)
+  assert.deepEqual(file('node server.js'), ['server.js'])
+  assert.deepEqual(file(`NODE_ENV=production node ${'--a -b '.repeat(2000)}src/server.mjs --port 80`), ['src/server.mjs'])
+  assert.deepEqual(file(`node ${'--a '.repeat(2000)}`), [])
 })
 
 test('a scan gathers the evidence: entry points, deploy units, Meteor names, env keys and vendors (STRIPE_SECRET_KEY is Stripe, its value is nowhere)', () => {

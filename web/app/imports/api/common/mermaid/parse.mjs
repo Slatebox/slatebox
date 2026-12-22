@@ -450,9 +450,12 @@ function parseFlowchart(text, headLine) {
     let id = null
     let title
     let m
-    if ((m = line.match(/^([^\s[\]"]+)\s*\[\s*("(?:[^"]*)"|[^\]]*)\s*\]\s*$/))) {
-      id = m[1]
-      title = decodeLabel(m[2])
+    // id [title] or id ["title"]: only a quoted title may hold a ]
+    const named = line.match(/^([^\s[\]"]+)\s*\[([^]*)\]$/)
+    const inside = named?.[2].trim()
+    if (named && (/^"[^"]*"$/.test(inside) || !inside.includes(']'))) {
+      id = named[1]
+      title = decodeLabel(inside)
     } else if ((m = line.match(/^"([^"]*)"\s*$/))) title = decodeLabel(m[1])
     else if ((m = line.match(/^([^\s"[\]]+)\s*$/))) {
       id = m[1]

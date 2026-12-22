@@ -1,7 +1,7 @@
 // Made by scripts/draw-page.mjs (that script says what these are). Do not edit by hand: node scripts/draw-page.mjs --write
 export const DRAW_FILES = Object.freeze({
-  'page': '/draw-link/page.20cd2500fa.js',
-  'layout': '/draw-link/layout.3d5bde106a.js',
+  'page': '/draw-link/page.4c46b416d7.js',
+  'layout': '/draw-link/layout.23488ffa6a.js',
   'code': '/draw-link/code.a8802747fb.js',
 })
 /** Each source and a hash of it: the check (scripts/draw-page.mjs) compares them. */
@@ -39,13 +39,14 @@ export const DRAW_SOURCES = Object.freeze({
   'imports/api/common/mermaid/export.mjs': '724c98e00822',
   'imports/api/common/mermaid/kinds.mjs': '7e3d528e7e3b',
   'imports/api/common/mermaid/layout.mjs': '0552771d0b75',
-  'imports/api/common/mermaid/parse.mjs': '6edeccf974ce',
+  'imports/api/common/mermaid/parse.mjs': 'cae2ab1ef5d5',
   'imports/api/common/mermaid/plan.mjs': '9bad3622e057',
   'imports/api/common/mermaid/sync.mjs': '636024cdf246',
   'imports/api/common/mermaid/text.mjs': 'b40286bb61ba',
   'imports/api/common/note-look.mjs': '4da362b726d8',
   'imports/api/common/offered-font.mjs': '54b30c0f5494',
   'imports/api/common/page-mode.mjs': '89942ec1b438',
+  'imports/api/common/privacy-signal.mjs': '55a584685b74',
   'imports/api/common/shape-packs.mjs': '0471b13a79a6',
   'imports/api/common/vendor-icons/index.mjs': '4c7925a806e4',
   'imports/api/common/vendor-icons/info.mjs': '18292ec6e05d',

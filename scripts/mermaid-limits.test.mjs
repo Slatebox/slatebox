@@ -274,3 +274,17 @@ test('a replayed run is waited for while it keeps drawing, and let go only once 
   // A run that fails is reported, not thrown.
   assert.equal(await waitForRun(Promise.reject(new Error('x')), { progress: () => 0, stallMs: 50 }), 'failed')
 })
+
+test('a subgraph is named by its id, its title in brackets, or its quoted title, however it is spaced', () => {
+  const titled = (header) => {
+    const { subgraphs } = parseMermaid(`flowchart TD\n  subgraph ${header}\n    A --> B\n  end\n`)
+    return [subgraphs[0].id, subgraphs[0].title]
+  }
+  const wide = ' '.repeat(20000)
+  assert.deepEqual(titled('one [First part]'), ['one', 'First part'])
+  assert.deepEqual(titled(`one${wide}[${wide}First part${wide}]${wide}`), ['one', 'First part'])
+  assert.deepEqual(titled('one["Parts [a] and b"]'), ['one', 'Parts [a] and b'])
+  assert.deepEqual(titled('one'), ['one', 'one'])
+  // a bracket that never closes is part of the words
+  assert.match(titled(`one [${wide}two[`)[1], /^one \[\s*two\[$/)
+})
