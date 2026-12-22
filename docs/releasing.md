@@ -111,9 +111,11 @@ before anything is built:
    (they point at a commit on no branch; nothing deploys them).
 
 **The image TEST proved goes to PROD.** `ship --test --prepare app:patch` cuts the release commit
-before TEST, so TEST builds, tests and runs the release itself. Nothing of the release is public yet:
-`main` is pushed at the commit below it, and the release commit and its tag wait in the ship's own
-checkout. When that TEST ship ends green, `ship --prod --release app:patch` sends the very same image
+before TEST, so TEST builds, tests and runs the release itself. Only the release commit and its tag wait,
+in the ship's own checkout: `main` is pushed at the commit below them, so **the fixes themselves are
+public from TEST on**, as with every TEST ship. A security release therefore needs the yes for PROD
+before its TEST ship starts, and its PROD ship right after TEST; never leave one between the two.
+When that TEST ship ends green, `ship --prod --release app:patch` sends the very same image
 to PROD and pushes the release commit and the tag together, without a second build. If anything
 differs from what TEST proved (a new commit, the engine, a tool, a ship script, the image TEST runs),
 the ship says what, and builds and tests everything itself as described above. After a fix on `main`,
