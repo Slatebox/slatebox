@@ -1,5 +1,5 @@
 /* eslint-disable no-underscore-dangle */
-import React, { Suspense, useEffect, useRef } from 'react'
+import React, { Suspense, lazy, useEffect, useRef } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import { useSetAtom } from 'jotai'
@@ -13,7 +13,6 @@ import Main from './Main'
 import { isMobileOrTouchDevice } from './jotai/atoms'
 import InitSubscriptions from './InitSubscriptions'
 import { usePayHostWanted } from './common/payHostWanted'
-import { lazy } from './common/guarded'
 
 // The one pay sheet's host (?pay= links, the return from a payment, the sheet itself, Pro's one note): a chunk of its own,
 // mounted for anyone with a session, or as soon as a surface that opens the sheet has loaded its module
@@ -21,8 +20,9 @@ import { lazy } from './common/guarded'
 // An address that names the sheet or an agent's offer (?pay=, a payment's return, ?offer=agent-limit.sign-up on /signup)
 // mounts it too, signed out included: the host takes those out of the address and keeps an offer for after sign-up
 // (report-prompt.js useOfferLinkReport), so the click still counts once the account exists.
+// Not guarded yet (common/guarded.jsx), nor is the window inside it: a guard that shut a broken window would let the same
+// thing be paid twice, until the server allows one open payment per purchase (fix/one-payment-1221).
 const PaySheetHost = lazy(() => import('./components/billing/pay/PaySheetHost'))
-PaySheetHost.what = 'The payment window'
 const PAY_LINK = /[?&](pay|pro|topup|card|business|offer)=/
 function PaySheetMount() {
   const someone = useTracker(() => Boolean(Meteor.userId()), [])

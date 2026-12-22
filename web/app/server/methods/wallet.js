@@ -5,11 +5,10 @@ import { Random } from 'meteor/random'
 import { check, Match } from 'meteor/check'
 import Stripe from 'stripe'
 import CONSTANTS from '../../imports/api/common/constants'
-import { HuddleCalls, OpenPayments, Permissions, WalletLedger, Wallets } from '../../imports/api/common/models'
+import { HuddleCalls, Permissions, WalletLedger, Wallets } from '../../imports/api/common/models'
 import { assertUsableStripeKey, handleWalletEvent, refundBalanceOnce, startTopUp, topUpQuote } from '../wallet-stripe.mjs'
 import { stripeClientOptions } from '../pay-settings.mjs'
 import { idempotencyRefusal } from '../pay-attempt.mjs'
-import { mongoOpenPayments, onePayment, pendingStatus } from '../open-payments.mjs'
 import { microsToCents } from '../metering/ledger.mjs'
 import { cardFeeMode } from '../../imports/api/billing/top-up.mjs'
 import { guardFilter } from '../metering/holds.mjs'
@@ -39,13 +38,9 @@ export const inAppOn = () => Meteor.settings.public.stripe?.inApp === true
 export function asMethodError(error) {
   const keyed = idempotencyRefusal(error)
   if (keyed) return new Meteor.Error(keyed.error, keyed.reason)
-  if (error?.error && error?.reason && !(error instanceof Meteor.Error)) return new Meteor.Error(error.error, error.reason, error.details)
+  if (error?.error && error?.reason && !(error instanceof Meteor.Error)) return new Meteor.Error(error.error, error.reason)
   return error
 }
-
-// The one open payment of each purchase (open-payments.mjs), for Pro, Business and top-ups.
-export const openPayments = mongoOpenPayments(() => OpenPayments.rawCollection())
-export const payOnce = (stripe) => (purchase) => onePayment({ stripe, store: openPayments, newToken: () => Random.id() }, purchase)
 
 // The payer's own Stripe customer, made once (users.pro.customerId, shared with Pro). Top-ups are
 // always on the payer's customer, also for a team wallet: saved cards are the payer's, never the
@@ -117,8 +112,6 @@ export const walletIo = {
   alert,
   now: () => Date.now(),
 }
-
-const settledTopUp = async (walletId, sessionId) => (await Wallets.rawCollection().findOne({ _id: walletId }, { projection: { settledTopUps: 1 } }))?.settledTopUps?.[sessionId]
 
 async function walletFor(which, write) {
   const user = await Meteor.userAsync()
@@ -219,9 +212,8 @@ Meteor.methods({
     const { user, walletId } = await walletFor(wallet, true)
     if (!user.emails?.[0]?.verified) throw new Meteor.Error('unverified', 'Confirm your email address before you top up.')
     const settings = await meterSettings()
-    const stripe = stripeClient()
     try {
-      return await startTopUp({ stripe, customerFor: payerCustomer, one: payOnce(stripe), settled: settledTopUp }, {
+      return await startTopUp({ stripe: stripeClient(), customerFor: payerCustomer }, {
         user, walletId, wallet: await Wallets.findOneAsync({ _id: walletId }), settings: { ...settings.topUp, cardFee: cardFeeMode(settings.topUp) },
         amountCents, ui, attemptId, baseUrl: Meteor.settings.public.baseUrl, inApp: inAppOn(), now: Date.now(),
       })
@@ -230,24 +222,21 @@ Meteor.methods({
     }
   },
 
-  // The return page asks until the payment is in the ledger (the webhook usually arrives first). 'uncharged': nothing was
-  // charged and nothing can be; close: the person waits to pay again, so a session still open is closed first.
-  async [CONSTANTS.methods.wallet.confirmTopUp]({ sessionId, close = false } = {}) {
+  // The return page asks until the payment is in the ledger (the webhook usually arrives first).
+  async [CONSTANTS.methods.wallet.confirmTopUp]({ sessionId } = {}) {
     check(sessionId, String)
-    check(close, Boolean)
     requireMeter()
     const user = await Meteor.userAsync()
     if (!user) throw new Meteor.Error('sign-in', 'Sign in to see your balance.')
     if (!/^cs_[A-Za-z0-9_]+$/.test(sessionId)) throw new Meteor.Error('invalid', 'This payment link is not valid.')
     const known = await WalletLedger.findOneAsync({ idempotencyKey: 'topup:' + sessionId })
-    const settledOn = walletId => settledTopUp(walletId, sessionId)
+    const settledOn = async walletId => (await Wallets.rawCollection().findOne({ _id: walletId }, { projection: { settledTopUps: 1 } }))?.settledTopUps?.[sessionId]
     // not in the ledger yet, or in it but not credited or refunded (a delivery stopped half way)
     if (!known || !await settledOn(known.walletId)) {
-      const stripe = stripeClient()
-      const session = await stripe.checkout.sessions.retrieve(sessionId, { expand: ['payment_intent'] })
+      const session = await stripeClient().checkout.sessions.retrieve(sessionId, { expand: ['payment_intent'] })
       const allowed = [`user:${user._id}`, ...(user.orgId ? [`org:${user.orgId}`] : [])]
       if (!allowed.includes(session.metadata?.walletId)) throw new Meteor.Error('invalid', 'This payment is not yours.')
-      if (session.payment_status !== 'paid') return { status: await pendingStatus({ stripe, store: openPayments }, { purchase: `topup:${session.metadata.walletId}:${user._id}`, session, close }) }
+      if (session.payment_status !== 'paid') return { status: 'pending' }
       const settledNow = await handleWalletEvent({ type: 'checkout.session.completed', data: { object: session } }, walletIo)
       if (settledNow?.credited) growthTopUp(session.metadata?.walletId)
     }

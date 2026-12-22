@@ -33,13 +33,11 @@ const shut = (again) => again === false || again === null
 /**
  * again: a value that, when it changes, gives a broken part another try. Where it says whether the part is open, a part that
  * breaks while it is shut (false, null) says nothing: nobody asked for it, and it is tried again when it opens.
- * says: words of its own for the line, with Close alone (the payment window's while money may be moving: Try again would read
- * as paying again).
  */
-export function Guarded({ what, says, inside = false, quiet = false, again, onBreak, onClose, children }) {
+export function Guarded({ what, inside = false, quiet = false, again, onBreak, onClose, children }) {
   return <Beside again={again} onBreak={onBreak} instead={({ error, tryAgain, close }) => (quiet || shut(again) ? null
-    : <PartStopped what={what} says={says} inside={inside} error={error} onClose={() => { close(); onClose?.() }}
-      onTryAgain={says ? null : () => { tryAgain(); if (unreached(error)) askAgain() }} />
+    : <PartStopped what={what} inside={inside} error={error} onClose={() => { close(); onClose?.() }}
+      onTryAgain={() => { tryAgain(); if (unreached(error)) askAgain() }} />
   )}>{children}</Beside>
 }
 
@@ -56,11 +54,11 @@ const guardedLazy = ({ inside = false, quiet = false } = {}) => (load) => {
     const [Part] = React.useState(() => part.now() ?? part.lazy)
     return <Part {...props} />
   }
-  /** GuardedPart.what names it in the line (Export.what = 'Export'); `again` and `says` as Guarded has them, `onBreak` is called once it broke; every other prop is the part's. */
-  function GuardedPart({ again, says, onBreak, ...props }) {
+  /** GuardedPart.what names it in the line (Export.what = 'Export'); `again` as Guarded has it; every other prop is the part's. */
+  function GuardedPart({ again, ...props }) {
     const { open, onClose } = props
-    return <Guarded what={GuardedPart.what} says={says} inside={inside} quiet={quiet || open === false || shut(again)} again={`${useBack()} ${again === undefined ? open : again}`}
-      onBreak={() => { part.again(); onBreak?.() }}
+    return <Guarded what={GuardedPart.what} inside={inside} quiet={quiet || open === false || shut(again)} again={`${useBack()} ${again === undefined ? open : again}`}
+      onBreak={() => part.again()}
       onClose={() => onClose?.()}><Drawn {...props} /></Guarded>
   }
   return GuardedPart

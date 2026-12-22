@@ -84,22 +84,20 @@ export const topUpKey = ({ walletId, userId, amountCents, ui, attemptId, now }) 
  * The amount must be one the sheet offers and within the limits. The customer is always the payer's
  * own (customerFor(user)), also for a team wallet: the credit is routed by metadata.walletId, and a
  * shared team customer would show every admin the cards other admins saved there.
- * deps: { stripe, customerFor(user) → customer id, one: open-payments.mjs onePayment (no two of the payer's top-ups of this
- *   wallet can be charged at once), settled(walletId, sessionId) → the paid one is in the balance, or was refunded }
+ * deps: { stripe, customerFor(user) → customer id }
  */
-export async function startTopUp({ stripe, customerFor, one = ({ make }) => make(), settled = async () => false }, { user, walletId, wallet, settings, amountCents, ui = 'hosted', attemptId, baseUrl, inApp, now = Date.now() }) {
+export async function startTopUp({ stripe, customerFor }, { user, walletId, wallet, settings, amountCents, ui = 'hosted', attemptId, baseUrl, inApp, now = Date.now() }) {
   if (!TOP_UP_AMOUNTS.includes(amountCents)) throw payError('amount', 'Choose one of the amounts shown.')
   const mode = sessionUi(ui, inApp)
   const key = topUpKey({ walletId, userId: user._id, amountCents, ui: mode, attemptId, now })
   const problem = validateTopUp({ wallet: wallet || emptyWallet(), amountCents, settings, now })
   if (problem) throw payError(problem.code, problem.message)
   const customerId = await customerFor(user)
-  const params = (at) => checkoutParams({
+  const params = checkoutParams({
     walletId, ledgerKey: `topup-request:${attemptId || key}`, amountCents, baseUrl, email: user.emails?.[0]?.address,
-    customerId, ui: mode, attemptId, cardFee: settings?.cardFee, now: at,
+    customerId, ui: mode, attemptId, cardFee: settings?.cardFee, now,
   })
-  const make = async (at = now) => sessionAnswer(mode, await stripe.checkout.sessions.create(params(at), { idempotencyKey: key }))
-  return one({ purchase: `topup:${walletId}:${user._id}`, key, make, finished: (session) => settled(walletId, session.id) })
+  return sessionAnswer(mode, await stripe.checkout.sessions.create(params, { idempotencyKey: key }))
 }
 
 /**

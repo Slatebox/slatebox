@@ -274,10 +274,17 @@ const files = [ui, enterprise].flatMap((dir) => readdirSync(dir, { recursive: tr
 test('no part of the app that loads later is without a guard: React.lazy is only the routes\' own', () => {
   // a page's own code: without it there is no page, and the page says so itself (client/main.html)
   const ROUTES = new Set(['SBRoutes.jsx', 'pages/LibraryPlay.jsx', 'common/guarded.jsx', 'common/ready-part.mjs'])
+  // The payment window is as it was, unguarded: a guard that shut a broken one would let the same thing be paid twice, until
+  // the server allows one open payment per purchase (fix/one-payment-1221). One part in each file, and no other.
+  const UNGUARDED = { 'App.jsx': 'PaySheetHost', 'components/billing/pay/PaySheetHost.jsx': 'PaySheet' }
   let guardedParts = 0
   for (const [name, source] of files) {
     const code = source.replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '')
     if (!/\blazy\b/i.test(code) || ROUTES.has(name)) continue
+    if (UNGUARDED[name]) {
+      assert.deepEqual([...code.matchAll(/const (\w+) ?= ?lazy\w*\(/g)].map((m) => m[1]), [UNGUARDED[name]], name)
+      continue
+    }
     assert.doesNotMatch(code, /import React,? ?\{[^}]*\blazy\b[^}]*\} from ['"]react['"]/, `${name} takes lazy from React: take it from common/guarded`)
     // (Canvas's three conversations go through readyPart, and stand in Ask Slatebox's own guard, below)
     const bare = code.split('\n').filter((row) => /React\.lazy\b/.test(row) && !(name === 'pages/Canvas.jsx' && /^const (?:nativeTalk|workshopTalk|startTalk) = readyPart\(/.test(row)))

@@ -15,9 +15,8 @@ import { noteUnlinked } from '../admin/unlinked-meteor'
 import { HELD_STATUSES, PRO_COPY, checkProPrice, handleBillingEvent, proActiveFlipped, proOnSale, startProCheckout, syncSubscription } from '../pro-billing.mjs'
 import { actionSecret, applyDefaultCard, cardOf, cardSessionKey, cardSessionParams, handleSetupEvent, invoiceRows, previewSwitch, setRenewal, switchInterval } from '../pro-manage.mjs'
 import { sessionAnswer } from '../pay-attempt.mjs'
-import { closeSession, pendingStatus } from '../open-payments.mjs'
 import { canSetFirstPassword, claimAnswer, claimGuestPurchase, mergeGuestPurchase, MERGE_LINK_DAYS } from '../pro-claim.mjs'
-import { asMethodError, inAppOn, openPayments, payOnce, stripeClient } from './wallet'
+import { asMethodError, inAppOn, stripeClient } from './wallet'
 import { alert, educatorNow, meterOn, meterSettings, setProCardReader } from '../metering/meteor'
 import { BILLING_CONTACT_URL } from '../../imports/api/common/contact.mjs'
 import { handleBusiness, membersChanged, setProSync } from './business'
@@ -326,7 +325,7 @@ Meteor.methods({
     const price = await proPrice(stripe, interval)
     // our own probe or audit walk: the session's metadata says so, and the funnel leaves it out
     const probe = probeBuyer({ user, headers: this.connection?.httpHeaders })
-    const session = await managed(() => startProCheckout({ stripe, one: payOnce(stripe) }, {
+    const session = await managed(() => startProCheckout({ stripe }, {
       userId: user._id, email: guest ? null : user.emails?.[0]?.address, customerId: user.pro?.customerId ?? null, price, interval,
       baseUrl: Meteor.settings.public.baseUrl, ui, attemptId, inApp: inAppOn(), guest, now: Date.now(), probe,
     }))
@@ -380,18 +379,15 @@ Meteor.methods({
     return sessionAnswer(ui, session)
   },
 
-  // After the card setup (the webhook does the same): { status: 'pending' | 'updated' | 'needs-action' | 'declined' | 'uncharged' }.
-  // close: the person waits to try again, so a setup still open is closed first (it charges nothing by itself).
-  async [CONSTANTS.methods.pro.cardConfirm]({ sessionId, close = false } = {}) {
+  // After the card setup (the webhook does the same): { status: 'pending' | 'updated' | 'needs-action' | 'declined' }.
+  async [CONSTANTS.methods.pro.cardConfirm]({ sessionId } = {}) {
     check(sessionId, String)
-    check(close, Boolean)
     requireCloud()
     const user = await signedIn()
     const deps = billingDeps()
     const session = await readSession(deps.stripe, sessionId, { expand: ['setup_intent'] })
     const out = await managed(() => applyDefaultCard(deps, { userId: user._id, pro: user.pro, session }))
     if (out.status !== 'pending') forgetCard(user._id)
-    else if (session.status === 'expired' || (close && session.status === 'open' && await closeSession(deps.stripe, sessionId))) return { status: 'uncharged' }
     return out
   },
 
@@ -411,17 +407,15 @@ Meteor.methods({
   },
 
   // The return page asks until the subscription is on the account (the webhook usually arrives first).
-  // → { status, claim }: claim says what a guest's email did (pro-claim.mjs), for the Welcome's next step. 'uncharged' and
-  // close: as wallet.confirmTopUp has them.
-  async [CONSTANTS.methods.pro.confirm]({ sessionId, close = false } = {}) {
+  // → { status, claim }: claim says what a guest's email did (pro-claim.mjs), for the Welcome's next step.
+  async [CONSTANTS.methods.pro.confirm]({ sessionId } = {}) {
     check(sessionId, String)
-    check(close, Boolean)
     requireCloud()
     const user = await buyer()
     const stripe = stripeClient()
     const session = await readSession(stripe, sessionId)
     if (session.client_reference_id !== user._id || session.metadata?.product !== 'pro') throw new Meteor.Error('invalid', PRO_COPY.notYours)
-    if (session.status !== 'complete' || !session.subscription) return { status: await pendingStatus({ stripe, store: openPayments }, { purchase: `pro:${user._id}`, session, close }) }
+    if (session.status !== 'complete' || !session.subscription) return { status: 'pending' }
     const deps = billingDeps()
     if (session.customer) await billingStore.setProCustomer(user._id, typeof session.customer === 'string' ? session.customer : session.customer.id)
     await syncSubscription(deps, typeof session.subscription === 'string' ? session.subscription : session.subscription.id, { userId: user._id })

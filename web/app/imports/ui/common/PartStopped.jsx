@@ -48,8 +48,7 @@ function Floating(props) {
   return first && turn ? <Line {...props} /> : null
 }
 
-/** says: words of its own, in place of the line for `what` and `error`. Without onTryAgain there is no Try again. */
-export default function PartStopped({ what, says, inside = false, error, onTryAgain, onClose }) {
+export default function PartStopped({ what, inside = false, error, onTryAgain, onClose }) {
   const Shown = inside ? Line : Floating
-  return <Shown says={says || stoppedLine(what, error)} inside={inside} onTryAgain={onTryAgain} onClose={onClose} />
+  return <Shown says={stoppedLine(what, error)} inside={inside} onTryAgain={onTryAgain} onClose={onClose} />
 }

@@ -38,7 +38,6 @@ export default function BlockedPane({ blocked: given, onClose }) {
     <>
       <SheetBody>
         <Typography data-pay-blocked={blocked.kind}><ContactLinkText text={blocked.reason || TEXT[blocked.kind] || TEXT.none} /></Typography>
-        {blocked.kind === 'checking' && <Typography variant="body2" sx={{ mt: 1.5, color: 'text.secondary' }}>You can close this and keep working. We&apos;ll tell you how it went.</Typography>}
         {sent?.text && <Typography variant="body2" sx={{ mt: 1.5, color: 'text.secondary' }}>{sent.text}</Typography>}
       </SheetBody>
       <SheetFooter>

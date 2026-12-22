@@ -191,15 +191,12 @@ export function proCheckoutParams({ userId, email, customerId = null, priceId, b
 /**
  * Makes the Pro session. → { ui:'elements', clientSecret, sessionId } | { ui:'hosted', url, sessionId }.
  * The sheet's mode only where in-app payments are on (inApp); otherwise today's redirect.
- * one: open-payments.mjs onePayment, so that no two sessions for one person's Pro can be charged. A paid one is over only
- * when a guest's purchase moved to another account (pro-claim.mjs).
  */
-export async function startProCheckout({ stripe, one = ({ make }) => make() }, { userId, email, customerId = null, price, interval, baseUrl, ui = 'hosted', attemptId, inApp, guest = false, probe = false, now = Date.now() }) {
+export async function startProCheckout({ stripe }, { userId, email, customerId = null, price, interval, baseUrl, ui = 'hosted', attemptId, inApp, guest = false, probe = false, now = Date.now() }) {
   const mode = sessionUi(ui, inApp)
   const key = proCheckoutKey(userId, interval, now, { ui: mode, attemptId })
-  const params = (at) => proCheckoutParams({ userId, email, customerId, priceId: price.id, baseUrl, ui: mode, guest, probe, now: at })
-  const make = async (at = now) => sessionAnswer(mode, await stripe.checkout.sessions.create(params(at), { idempotencyKey: key }))
-  return one({ purchase: `pro:${userId}`, key, make, finished: async (session) => session.subscription.metadata?.userId !== userId })
+  const params = proCheckoutParams({ userId, email, customerId, priceId: price.id, baseUrl, ui: mode, guest, probe, now })
+  return sessionAnswer(mode, await stripe.checkout.sessions.create(params, { idempotencyKey: key }))
 }
 
 /** The catalogue price for an interval, checked against Stripe's: product and amount must match. */

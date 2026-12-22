@@ -10,7 +10,7 @@ import { useTheme } from '@mui/material/styles'
 import CONSTANTS from '../../../../api/common/constants'
 import { useNavigate } from '../../../router'
 import { allowance } from '../../../jotai/atoms'
-import { COPY, awaitsVerification, canClose } from './sheet-machine.mjs'
+import { awaitsVerification, canClose } from './sheet-machine.mjs'
 import { businessBrings, liveIncluded, liveWaits, sheetHeader, tryNow, welcomeCopy } from './pay-copy.mjs'
 import { makeSession, newAttempt, payUi } from './pay-env'
 import { CheckList, SheetBody, SheetFooter, SheetHeader, visuallyHidden } from './SheetParts'
@@ -83,7 +83,7 @@ export default function PaySheet({ state, dispatch }) {
         // Pro is already on (another tab, a ?pay=pro link): never a second purchase, show Your Pro
         if (err.error === 'pro-already') dispatch({ type: 'open', request: { action: 'manage', from: state.request.from }, attemptId: newAttempt(), inApp: true })
         // no code from the server (the network, a processor hiccup, an internal error): Try again in the pane
-        else dispatch({ type: 'refused', attemptId, code: err.error ?? null, reason: err.reason || null, sessionId: err.details?.sessionId, transient: typeof err?.error !== 'string' })
+        else dispatch({ type: 'refused', attemptId, code: err.error ?? null, reason: err.reason || null, transient: typeof err?.error !== 'string' })
       }
     }, delay)
     return () => { live = false; clearTimeout(timer) }
@@ -91,7 +91,7 @@ export default function PaySheet({ state, dispatch }) {
 
   // the first Pro gets the burst; what the person held when they started paying decides it
   const firstPro = useRef(true)
-  if (PAYING.has(state.stage) || state.stage === 'checking') firstPro.current = !summary?.proState
+  if (PAYING.has(state.stage)) firstPro.current = !summary?.proState
 
   const pay = {
     publishableKey,
@@ -99,8 +99,8 @@ export default function PaySheet({ state, dispatch }) {
     announce,
     onPay: () => { dispatch({ type: 'pay' }); announce('Paying') },
     onRetry: () => { dispatch({ type: 'retry', attemptId: newAttempt() }); announce('Opening payment') },
-    onResult: (result, seen) => dispatch({ type: 'confirmed', result, attemptId: state.attemptId, wallets: Boolean(seen?.wallets), nextAttemptId: newAttempt() }),
-    onThrew: err => { console.error('pay sheet: confirm failed', err?.message) /* eslint-disable-line no-console */; dispatch({ type: 'threw', attemptId: state.attemptId }) },
+    onResult: (result, seen) => dispatch({ type: 'confirmed', result, wallets: Boolean(seen?.wallets), nextAttemptId: newAttempt() }),
+    onThrew: err => { console.error('pay sheet: confirm failed', err?.message) /* eslint-disable-line no-console */; dispatch({ type: 'threw' }) },
     onExpired: () => dispatch({ type: 'expired', attemptId: newAttempt() }),
     // the card field has something in it: only that it does, for the pay funnel's close stage (pay-funnel.mjs)
     onTouched: () => dispatch({ type: 'card-touched' }),
@@ -113,7 +113,7 @@ export default function PaySheet({ state, dispatch }) {
           : (await makeSession({ ...state.request, choice: state.choice, attemptId: state.attemptId, ui: 'hosted' })).url
         window.location.assign(url)
       } catch (err) {
-        dispatch({ type: 'refused', attemptId: state.attemptId, code: err.error ?? null, sessionId: err.details?.sessionId, reason: err.reason || 'The payment page could not be opened. Try again.' })
+        dispatch({ type: 'refused', attemptId: state.attemptId, code: err.error ?? null, reason: err.reason || 'The payment page could not be opened. Try again.' })
       }
     },
   }
@@ -209,14 +209,12 @@ export default function PaySheet({ state, dispatch }) {
   }
 
   const renderPane = s => {
-    const header = sheetHeader({ ...s.request, checking: s.stage === 'checking', balanceCents: (s.request?.wallet === 'team' ? summary?.teamBalanceCents : summary?.balanceCents) || 0 })
+    const header = sheetHeader({ ...s.request, balanceCents: (s.request?.wallet === 'team' ? summary?.teamBalanceCents : summary?.balanceCents) || 0 })
     const head = <SheetHeader eyebrow={header.eyebrow} title={header.title} titleId={TITLE_ID} onClose={close} closable={closable} />
     let body = null
     // a person without a team asked for Business: they name one here (the checkout said business-no-team)
     // a guest's Business: what it brings and costs, then the account step (the team comes once they are signed in)
-    // the last payment's answer is not known yet: no Pay button until it is
-    if (s.stage === 'checking') body = <BlockedPane blocked={{ kind: 'checking', reason: s.paid?.kind === 'card' ? COPY.checkingCard : COPY.checking }} onClose={close} />
-    else if (s.stage === 'account' && s.request?.action === 'business') body = <><SheetBody><BusinessPrice /><CheckList rows={businessBrings({ live: liveOn })} /></SheetBody><SheetFooter>{pay.account}</SheetFooter></>
+    if (s.stage === 'account' && s.request?.action === 'business') body = <><SheetBody><BusinessPrice /><CheckList rows={businessBrings({ live: liveOn })} /></SheetBody><SheetFooter>{pay.account}</SheetFooter></>
     else if (s.stage === 'blocked' && s.request?.action === 'business' && s.blocked?.code === 'business-no-team') body = <TeamStep onMade={teamMade} onClose={close} />
     // refused only for an unconfirmed email: Resend and I've verified, then on to the payment (never the blocked pane's dead end)
     else if (awaitsVerification(s) && !guest) body = <VerifyStep action={s.request.action} onVerified={verified} onClose={close} />

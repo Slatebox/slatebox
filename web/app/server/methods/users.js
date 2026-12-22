@@ -55,7 +55,6 @@ import {
   APILinks,
   ProviderKeys,
   AIChoices,
-  OpenPayments,
   SlateSnapshots,
 } from '../../imports/api/common/models'
 import utils from '../../imports/api/common/utils'
@@ -611,7 +610,6 @@ method[CONSTANTS.methods.users.delete] = async function removeOwnAccount() {
   // the person's own AI connections, keys and choices
   await ProviderKeys.removeAsync({ ownerType: 'user', ownerId: user._id })
   await AIChoices.removeAsync({ _id: 'user:' + user._id })
-  await OpenPayments.removeAsync({ _id: new RegExp(`:${user._id}$`) })
   // About you: every fact they kept and their personalization switches
   await removePersonalData(user._id)
   // their passkeys (the devices keep theirs until the browser is told the account is gone)

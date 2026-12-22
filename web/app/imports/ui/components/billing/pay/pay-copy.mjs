@@ -77,8 +77,7 @@ const GOALS = {
 }
 
 /** The sheet's eyebrow and heading. */
-export function sheetHeader({ action, from, wallet, balanceCents = 0, checking = false } = {}) {
-  if (checking) return { eyebrow: 'Slatebox', title: action === 'card' ? 'Checking your card' : 'Checking your payment' }
+export function sheetHeader({ action, from, wallet, balanceCents = 0 } = {}) {
   if (action === 'topup') {
     const team = wallet === 'team'
     return { eyebrow: `${team ? 'Team balance' : 'Your balance'} · ${money(balanceCents)}`, title: team ? 'Top up the team balance' : 'Top up your balance' }
