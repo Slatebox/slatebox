@@ -51,7 +51,8 @@ const SAFE = {
   'the element\'s own style put back as it was': [
     'web/app/imports/ui/common/canvasTheme.mjs | attribute | style | style',
   ],
-  'a file made in the page': [
+  'a file made in the page, or one it has already read': [
+    'web/app/imports/ui/common/exportPictures.mjs | address | src | url',
     'web/app/imports/ui/common/slatePicture.mjs | address | src | url',
   ],
   'written in the code: a table, a helper or a package\'s own sheet': [
