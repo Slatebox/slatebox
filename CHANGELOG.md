@@ -34,6 +34,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
   presentation has one title, one description and one main address. Presentations of private and unlisted slates ask
   search engines to leave them out.
 
+### Security
+
+- Security fixes: update as soon as you can.
+
 ## [2.70.1] - 2026-12-22
 
 ### Highlights
