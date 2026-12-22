@@ -20,6 +20,16 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Highlights
+
+#### Changed
+
+- Teams with student accounts, or accounts made by a school's roster, can't be exported or moved yet. Their slates stay where they are. Other class teams move as before.
+
+### Security
+
+- Security fixes: update as soon as you can.
+
 ## [2.70.7] - 2026-12-22
 
 ### Highlights

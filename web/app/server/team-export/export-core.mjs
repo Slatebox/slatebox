@@ -8,7 +8,7 @@
 // shows another team's file keeps its address and the file stays where it is.
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
-import { LIMITS, canonicalJson, contentHash, scrubSecrets, uploadKey, urlsIn } from './format.mjs'
+import { LIMITS, ROSTER_STAYS, STUDENTS_STAY, canonicalJson, contentHash, scrubSecrets, uploadKey, urlsIn } from './format.mjs'
 import { decodeUseKeys } from '../methods/ai/connection-store.mjs'
 import { activeMemberships, asMemberOf, withMembers } from '../teams/memberships.mjs'
 import { isClassesTeamDoc } from '../teams/classes-team.mjs'
@@ -44,10 +44,24 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
     })
   }
 
+  // Refuses a team with student accounts or roster-made people in it (turned-off memberships too), or with slates of a
+  // student who has left it.
+  async function refuseStudents(orgId) {
+    const refuse = (message) => { throw Object.assign(new Error(message), { status: 409, code: 'student_accounts' }) }
+    const here = { $or: [{ orgId }, { 'teams.orgId': orgId }] }
+    const one = { projection: { _id: 1 } }
+    if (await db.users.findOne({ $or: [{ $and: [here, { 'classroom.student': true }] }, { teams: { $elemMatch: { orgId, role: 'student' } } }] }, one)) refuse(STUDENTS_STAY)
+    const owners = new Set()
+    for await (const slate of db.slates.find({ orgId }, { projection: { userId: 1 } })) if (slate.userId) owners.add(slate.userId)
+    for (const batch of chunks([...owners])) if (await db.users.findOne({ _id: { $in: batch }, 'classroom.student': true }, one)) refuse(STUDENTS_STAY)
+    if (await db.users.findOne({ $or: [{ $and: [here, { createdByRoster: true }] }, { teams: { $elemMatch: { orgId, role: 'coteacher' } } }] }, one)) refuse(ROSTER_STAYS)
+  }
+
   /** What an export of the team holds, by section, before it is written. */
   async function preflight(orgId) {
     const team = await db.organizations.findOne({ _id: orgId }, { projection: { _id: 1, name: 1 } })
     if (!team) return null
+    await refuseStudents(orgId)
     const people = await members(orgId)
     return {
       team: { name: team.name || '' },
@@ -71,9 +85,10 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
   async function* records(orgId, { skipped = [] } = {}) {
     const team = await db.organizations.findOne({ _id: orgId })
     if (!team) return
+    await refuseStudents(orgId)
     // classes: it holds a teacher's classes (teams/classes-team.mjs), so the imported team keeps students' work as this one does
     const classes = isClassesTeamDoc(team) || Boolean(await db.ltiPlatforms?.findOne({ orgId }, { projection: { _id: 1 } }))
-    yield { t: 'doc', s: 'team', d: { _id: team._id, name: String(team.name || '').slice(0, 120), createdOn: team.createdOn ?? null, ...(classes && { classes: true }) } }
+    yield { t: 'doc', s: 'team', d: { _id: team._id, name: String(team.name || '').slice(0, 120), createdOn: team.createdOn ?? null, ...(classes && { classes: true }), students: false } }
 
     const people = await members(orgId)
     if (people.length > limits.members) throw Object.assign(new Error('The team has more people than an export may hold.'), { status: 413, code: 'too_large' })

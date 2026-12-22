@@ -40,7 +40,7 @@ import { ArchiveError } from './archive.mjs'
 import { addressQuery } from './invite.mjs'
 import { encodeUseKeys } from '../methods/ai/connection-store.mjs'
 import { USE_KEYS } from '../methods/ai/connections.mjs'
-import { LIMITS, OPTION_FLAGS, SECTIONS, SLATE_FLAGS, UPDATE_THIS_SERVER, contentHash, eachObject, matchesContentHash, mapStrings, replaceUrls } from './format.mjs'
+import { LIMITS, MAY_HOLD_STUDENTS, OPTION_FLAGS, SECTIONS, SLATE_FLAGS, UPDATE_THIS_SERVER, contentHash, eachObject, matchesContentHash, mapStrings, mayBeStudent, replaceUrls } from './format.mjs'
 import { SETTING_TYPES, plainSetting } from '../../imports/api/common/team-style.mjs'
 import { DrawingUnreadable, plainDeckInTurns, plainSetInTurns, plainValueInTurns } from '../common/plain-stored.mjs'
 import { LIBRARY_LICENSE, slugify, transition } from '../../imports/api/common/library-model.mjs'
@@ -63,6 +63,9 @@ const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{1,60}$/
 const CONNECTION_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/
 const LIBRARY_KINDS = ['component', 'slate', 'presentation', 'infographic']
 const MEMBER_FIELDS = new Set(['_id', 'email', 'emailVerified', 'firstName', 'lastName', 'owner', 'roles', 'createdAt'])
+// a person record is a name, an address and roles: far below this
+const MEMBER_BYTES = 16 * 1024
+const refuseStudents = () => { throw new ImportError(409, 'student_accounts', MAY_HOLD_STUDENTS) }
 const ROLES = ['NONE', 'READ', 'COMMENT', 'EDIT']
 const VISIBILITY = ['private', 'unlisted', 'public']
 // Who owns a document and how it was imported are set by the importer, never read from a row.
@@ -663,12 +666,40 @@ export function createTeamImporter({
       count('files')
     }
 
+    // The team and its people wait here until all of them are read, so a team that may have student accounts is refused
+    // before any of it is written.
+    let waiting = []
+    let held = null // the team line
+    let students = false
+    const settle = async () => {
+      if (!waiting) return
+      const records = waiting
+      waiting = null
+      if (held && held.students !== false && (students || held.classes === true || held.students !== undefined)) refuseStudents()
+      for (const record of records) {
+        await enter(record.s)
+        await handlers[record.s](record.d, record)
+      }
+    }
+    const wait = (record) => {
+      if (record.s === 'team') {
+        if (held) throw new ImportError(422, 'corrupt', 'The archive has two teams.')
+        held = record.d || {}
+      } else {
+        if (mayBeStudent(record.d)) students = true
+        if (waiting.length > limits.members) return skip('members', record.d?._id, 'too_many')
+        if (Buffer.byteLength(JSON.stringify(record.d ?? null), 'utf8') > MEMBER_BYTES) return skip('members', record.d?._id, 'too_large')
+      }
+      waiting.push(record)
+    }
+
     const iterator = archive[Symbol.asyncIterator]()
     try {
       for (;;) {
         const next = await iterator.next()
         if (next.done) {
           if (file) throw new ArchiveError('corrupt', 'A file in the archive is incomplete.')
+          await settle()
           const verified = next.value || {}
           digest = typeof verified.end?.digest === 'string' ? verified.end.digest : null
           if (!report.team) throw new ImportError(422, 'team_missing', 'The archive has no team.')
@@ -691,6 +722,11 @@ export function createTeamImporter({
           skip(SECTIONS.includes(record.s) ? record.s : 'other', record.id, 'left_out_by_export:' + shortText(record.reason, 40))
           continue
         }
+        if (waiting && record.t === 'doc' && (record.s === 'team' || record.s === 'members')) {
+          wait(record)
+          continue
+        }
+        await settle()
         if (record.t === 'file') {
           await enter('files')
           if (file) throw new ArchiveError('corrupt', 'A file in the archive is incomplete.')
@@ -739,6 +775,7 @@ export function createTeamImporter({
           updatedAt: new Date(finishedAt),
           expiresAt: new Date(finishedAt + PENDING_DAYS * 86400000),
           report,
+          students: false,
         },
       }
     )
@@ -754,6 +791,13 @@ export function createTeamImporter({
     return db.imports
       .find({ state: { $in: ['pending', 'confirmed', 'failed', 'running'] } }, { sort: { createdAt: -1 }, limit, projection: { report: 0 } })
       .toArray()
+  }
+
+  // An import read before this server checked for student accounts is asked now, before it goes live. It can be discarded.
+  async function refuseUnchecked(found) {
+    if (found?.state !== 'pending' || found.students === false) return
+    const team = await db.organizations.findOne({ _id: found.orgId }, { projection: { classroom: 1 } })
+    if (team?.classroom?.classes === true || (found.report?.people || []).some(mayBeStudent)) refuseStudents()
   }
 
   async function claim(importId, to) {
@@ -831,6 +875,7 @@ export function createTeamImporter({
   async function confirm(importId, { invite: sendInvites = false } = {}) {
     const found = await get(importId)
     if (found?.move) throw new ImportError(409, 'is_a_move', 'This import is a move: the person moving the team confirms it.')
+    await refuseUnchecked(found)
     const { orgId } = await claim(importId, 'confirming')
     await restoreVisibility(importId, orgId)
     await db.organizations.updateOne({ _id: orgId }, { $set: { 'teamImport.state': 'confirmed' }, $unset: { hidden: 1 } })
@@ -874,6 +919,7 @@ export function createTeamImporter({
     const found = await get(importId)
     if (!found) throw new ImportError(404, 'not_found', 'There is no such move.')
     if (!found.move) throw new ImportError(409, 'not_a_move', 'This import is not a move.')
+    await refuseUnchecked(found)
     const { orgId: staging, move } = await claim(importId, 'confirming')
     const into = move.intoOrgId || null
     const team = into || staging

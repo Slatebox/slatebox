@@ -5,7 +5,7 @@
 //
 // Lines, in this order (the importer refuses an archive whose sections go backwards):
 //   {"t":"head", ...}                         format, version, when, the source instance and team
-//   {"t":"doc","s":"team","d":{...}}          the team: its name
+//   {"t":"doc","s":"team","d":{...}}          the team: its name; students: false once it was checked to have no student accounts
 //   {"t":"doc","s":"members","d":{...}}       one per person: name, email, roles, owner (never a password)
 //   {"t":"doc","s":"index","d":{...}}         the source ids of every slate that follows
 //   {"t":"file","d":{...}} + {"t":"chunk"}... one per uploaded file the slates, brand kit, presentations
@@ -32,12 +32,22 @@ import { createHash } from 'node:crypto'
 
 export const FORMAT = 'slatebox-team-export'
 // The version this server writes. It reads every version from OLDEST_VERSION up to it, so an
-// archive from an older server always imports here; one from a newer server is refused with
+// archive from an older server imports here (but see MAY_HOLD_STUDENTS); one from a newer server is refused with
 // "update this server" (archive.mjs), as is a section this server does not know (import-core).
 // A change an older reader can skip safely (a new optional section) keeps the version.
 export const VERSION = 2
 export const OLDEST_VERSION = 2
 export const UPDATE_THIS_SERVER = 'This archive was written by a newer Slatebox than this server runs. Update this server to the latest Slatebox, then import it again.'
+
+// A team with student accounts, or accounts a school's roster made, is neither exported nor imported:
+// this format doesn't support them yet (docs/team-export.md).
+const STAYS = "which can't be moved yet. Your slates stay where they are. For the school's own records, open Classes on the server the team is on and press Export everything on its roster."
+export const STUDENTS_STAY = `This team has student accounts, ${STAYS}`
+export const ROSTER_STAYS = `This team has accounts made by a school's roster, ${STAYS}`
+export const MAY_HOLD_STUDENTS = "This file was made by an older Slatebox and may hold student accounts, which can't be moved yet. Your slates stay where they are. Update the server the team is on, then export the team again."
+// A file from a server that checked says so in its team line (students: false). For one that doesn't: a team that held
+// classes, or a person with neither an address nor a role, as a student's account is.
+export const mayBeStudent = (person) => !(typeof person?.email === 'string' && person.email.trim()) && !person?.roles?.length && person?.owner !== true
 
 export const SECTIONS = Object.freeze([
   'team',

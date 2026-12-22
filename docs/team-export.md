@@ -32,7 +32,7 @@ is open: this page describes every part of it. The code is `web/app/server/team-
 | Line | Holds |
 |---|---|
 | `{"t":"head"}` | `format: "slatebox-team-export"`, `version: 2`, `createdAt`, `source {instance, name, team}`, `encrypted` |
-| `{"t":"doc","s":"team"}` | `_id`, `name`, `createdOn` |
+| `{"t":"doc","s":"team"}` | `_id`, `name`, `createdOn`, `classes` (it holds a teacher's classes), `students: false` (checked: no student accounts) |
 | `{"t":"doc","s":"members"}` | one per person: `_id`, `email`, `emailVerified`, `firstName`, `lastName`, `owner`, `roles` (team claims), `createdAt` |
 | `{"t":"doc","s":"index"}` | `slates: [{id, shareId}]` for every slate that follows |
 | `{"t":"file"}` + `{"t":"chunk"}`… | an uploaded file the slates, the brand kit, the presentations or the library items use: `id`, `url`, `ext`, `size`, `sha256`; then its bytes as base64 in chunks of up to 512 KiB |
@@ -97,6 +97,20 @@ older reader can skip safely keeps the version. A file from a newer server, or w
 server does not know, is refused with "update this server to the latest Slatebox, then import it
 again" (`version_unknown`, `section_unknown`). A file older than the server reads is refused with
 `version_too_old`. Slatebox Cloud is updated first, so it reads files from any older server.
+
+## Teams with student accounts
+
+A team with student accounts, or with accounts made by a school's roster, can't be moved yet. Neither end takes it, and
+nothing is written first (409 `student_accounts`):
+
+- **Export and move:** refused before a file is made and before anything is paid. So is a team that holds slates of a
+  student who has left it.
+- **Import:** a file from an older server doesn't say whether it was checked. It is refused when its team held classes,
+  or when a person in it has neither an address nor a role. Update that server and export again.
+- **An import already waiting** is asked the same when someone confirms it. It can still be discarded.
+
+The slates stay where they are. The school's own data export is on the Classes page of the server the team is on: Export
+everything, on the school's roster. A class team without student accounts moves like any other.
 
 ## Import
 

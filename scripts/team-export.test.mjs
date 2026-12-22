@@ -250,7 +250,7 @@ test('an export holds everything the team owns and no secret', async () => {
     assert.equal(text.includes(field), false, `the export has a ${field} field`)
   const { records } = await lines(bytes)
   const of = (section) => records.filter((record) => record.t === 'doc' && record.s === section).map((record) => record.d)
-  assert.deepEqual(of('team'), [{ _id: world.A, name: 'Acme', createdOn: 1 }])
+  assert.deepEqual(of('team'), [{ _id: world.A, name: 'Acme', createdOn: 1, students: false }])
   assert.deepEqual(of('members').map((m) => [m.email, m.owner, m.roles]), [['alice@acme.test', true, ['admin']], ['bob@acme.test', false, ['canViewUsers']]])
   assert.deepEqual(of('slates').map((s) => s.options.name), ['Roadmap', 'Notes'])
   assert.equal(of('versions').length, 1)
