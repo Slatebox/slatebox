@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  byQuestion, canChat, chooseProviders, citedSites, cleanCitations, createShareOfVoice, failureOf, problemsOf, splitOf, summarizeResults,
+  EMPTY_ANSWER, GONE, byQuestion, canChat, chooseProviders, citedSites, cleanCitations, createShareOfVoice, failureOf, problemsOf, splitOf, summarizeResults,
 } from '../web/app/server/agent-reach/sov-core.mjs'
 import { plainChat } from '../web/app/server/agent-reach/plain-chat.mjs'
 import { providerFromPreset } from '../web/app/server/ai-control/provider-presets.mjs'
@@ -153,4 +153,38 @@ test('a new run keeps the cited pages of web answers, and an empty answer is a f
   assert.deepEqual([w.docs[0].summary.memory.answered, w.docs[0].summary.web.mentioned, w.docs[0].summary.cited.sites[0].ours], [0, 1, true])
   const view = await w.sov.view()
   assert.deepEqual(view.problems.map((p) => [p.provider, p.reasons[0].kind]), [['meta', 'empty'], ['openai-infographics', 'model']])
+})
+
+test('a provider that fails halfway: its answers count, the rest are failures with a reason, and no question loses the other half', async () => {
+  let webAsks = 0
+  const w = world({ ask: async ({ search }) => {
+    if (!search) return { text: 'Miro' }
+    webAsks += 1
+    if (webAsks > 2) throw new Error(webAsks > 3 ? NO_CREDITS : GONE)
+    return { text: 'Slatebox, then Miro', citations: [{ url: 'https://alternatives.example/miro' }] }
+  } })
+  await w.sov.setQuestions(['Q1?', 'Q2?', 'Q3?', 'Q4?'], 'a')
+  await (await w.sov.runNow('a')).done
+  const { latest, problems, trend } = await w.sov.view()
+  assert.deepEqual([latest.summary.web.asked, latest.summary.web.answered, latest.summary.web.mentioned, latest.summary.web.rate], [4, 2, 2, 1])
+  assert.deepEqual([latest.summary.memory.answered, latest.summary.memory.mentioned], [4, 0])
+  assert.deepEqual([latest.summary.cited.answers, latest.summary.cited.sites[0].answers], [2, 2], 'only answers cite')
+  assert.deepEqual(latest.byQuestion.map((q) => [q.web.answered, q.memory.answered]).sort(), [[0, 1], [0, 1], [1, 1], [1, 1]])
+  const meta = problems.find((p) => p.provider === 'meta')
+  assert.deepEqual([meta.failed, meta.asked], [2, 8], 'both ways of asking are one provider')
+  assert.deepEqual(meta.reasons.map((r) => [r.kind, r.count]).sort(), [['credits', 1], ['model', 1]])
+  assert.match(meta.reasons.find((r) => r.kind === 'model').text, /switched off, or lost its key or model, while the run was going/)
+  assert.deepEqual([trend[0].summary.web.answered, trend[0].summary.memory.answered], [2, 4])
+})
+
+test('old stored runs: from before web search, with empty replies counted as answers, or with the summary alone', async () => {
+  const row = (question, answer) => ({ provider: 'meta', label: 'Meta', model: 'm', question, answer, mentioned: false, position: null, competitors: answer ? ['Miro'] : [] })
+  const summary = { asked: 3, answered: 3, mentioned: 0, rate: 0, providers: [{ provider: 'meta', label: 'Meta', model: 'm', asked: 3, answered: 3, mentioned: 0, rate: 0, meanPosition: null }], competitors: [{ name: 'Miro', count: 2 }] }
+  const old = { _id: 'old', status: 'done', startedAt: new Date('2026-12-02T08:00:00Z'), summary, results: [row('A?', 'Miro'), row('B?', 'Miro'), row('C?', '')] }
+  const view = await world({ stored: [old] }).sov.view()
+  assert.deepEqual([view.latest.summary.web.asked, view.latest.summary.memory.answered], [0, 2])
+  assert.equal(view.trend[0].summary.memory.answered, 2, 'the run\'s row in Last runs says what the headline says')
+  assert.equal(view.problems.find((p) => p.provider === 'meta').reasons[0].said, EMPTY_ANSWER)
+  const bare = await world({ stored: [{ ...old, results: undefined }] }).sov.view()
+  assert.deepEqual([bare.latest.summary.memory.answered, bare.latest.summary.web.asked, bare.latest.byQuestion], [3, 0, []])
 })

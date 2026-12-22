@@ -18,7 +18,7 @@ import { guardedFetch, hosted } from '../methods/ai/ai-settings'
 import { operatorConfig } from '../methods/ai/connections.mjs'
 import { endpointRules } from '../methods/ai/endpoint-policy.mjs'
 import { plainChat } from './plain-chat.mjs'
-import { chooseProviders, createShareOfVoice, ensureShareOfVoiceIndexes } from './sov-core.mjs'
+import { GONE, chooseProviders, createShareOfVoice, ensureShareOfVoiceIndexes } from './sov-core.mjs'
 
 const ShareOfVoiceRuns = new Mongo.Collection('shareOfVoiceRuns')
 const runs = ShareOfVoiceRuns.rawCollection()
@@ -42,7 +42,7 @@ const rules = () => endpointRules({ hosted, level: 'server', privateEndpoints: o
 
 async function ask({ provider, model, question, system, search = null }) {
   const target = (await providers()).find((p) => p.provider === provider)
-  if (!target) throw new Error('This provider has no key or model now.')
+  if (!target) throw new Error(GONE)
   const key = await aiKeys.keyFor(provider)
   if (key.error) throw new Error(key.error)
   return plainChat({ connection: { type: provider, baseUrl: target.baseUrl, apiKey: key.apiKey, model }, system, user: question, fetchImpl: guardedFetch(rules()), maxTokens: ANSWER_MAX_TOKENS, search })

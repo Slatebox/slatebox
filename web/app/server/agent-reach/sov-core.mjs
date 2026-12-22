@@ -249,6 +249,8 @@ async function pool(items, limit, work) {
 
 // ---------- counting ----------
 export const EMPTY_ANSWER = 'The model sent an empty answer.'
+/** What sov-meteor's ask() throws for a provider that was there when the run began. */
+export const GONE = 'This provider has no key or model now.'
 const WEB_SUFFIX = ' with web search'
 // An empty reply says nothing about who gets named (runs before 2026-12-21 stored it as an answer).
 const failureText = (r) => r.error || (typeof r.answer === 'string' && !r.answer.trim() ? EMPTY_ANSWER : null)
@@ -285,6 +287,7 @@ export function failureOf(message, { label = 'The provider', model = 'The model'
   const status = Number(said.match(/^HTTP (\d{3})/)?.[1]) || null
   const again = 'Nothing to do now. The next run asks again.'
   const why = (kind, text, fix) => ({ kind, text, fix })
+  if (said === GONE) return why('model', `${label} was switched off, or lost its key or model, while the run was going.`, 'Check it in AI control, then press Run now.')
   if (status === 402 || /no credits|credit balance|insufficient[ _](credits?|balance|funds|quota)|exceeded your current quota/i.test(said)) {
     return why('credits', `${label} has no credits left, or its spending limit is reached.`, 'Add credits on the provider\'s billing page, then press Run now.')
   }
@@ -542,7 +545,8 @@ export function createShareOfVoice({ runs, settings, providers, skipped = () => 
       customQuestions: Array.isArray(doc?.questions) && doc.questions.length > 0,
       nextRunAt: doc?.nextRunAt ?? null,
       running: Boolean(doc?.leaseUntil && new Date(doc.leaseUntil).getTime() > at),
-      trend: recent.reverse().map((r) => ({ id: r._id, startedAt: r.startedAt, trigger: r.trigger, summary: { ...r.summary, ...splitOf(r.summary) } })),
+      // (the latest run's row says what the numbers above it say: its stored summary may count empty replies as answers)
+      trend: recent.reverse().map((r) => ({ id: r._id, startedAt: r.startedAt, trigger: r.trigger, summary: { ...r.summary, ...splitOf(r._id === latest?._id ? summary : r.summary) } })),
       latest: latest && { ...latest, summary, byQuestion: byQuestion(results) },
       problems: problemsOf(summary, left),
     }

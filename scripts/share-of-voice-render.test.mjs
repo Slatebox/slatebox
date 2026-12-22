@@ -69,3 +69,16 @@ test('a run that kept its cited pages lists the sites, and whether each names Sl
   assert.deepEqual(all('[data-sov-site]').map((n) => n.textContent), ['alternatives.example106 · not known', 'slatebox.com3 · our page'])
   assert.equal(document.querySelector('[data-sov-site] a').rel, 'noopener noreferrer nofollow')
 })
+
+test('a provider that failed halfway shows its answers and its failure; a run from before web search still draws', async () => {
+  const half = realRun().map((r, i) => (r.provider === 'anthropic:web' && i % 2 ? { ...r, answer: undefined, mentioned: false, competitors: [], error: 'HTTP 503' } : r))
+  const left = half.filter((r) => r.provider === 'anthropic:web' && !r.error).length
+  await show(half)
+  assert.match(text('[data-sov-half="With web search"]'), new RegExp(`of ${53 + left} answers named Slatebox`))
+  assert.match(text('[data-sov-problem="anthropic"]'), new RegExp(`Anthropic: ${53 - left} of 106 asks got no answer`))
+  assert.match(text('[data-admin-card]'), new RegExp(`of ${left}`))
+  await show(realRun().filter((r) => !r.web && !r.error))
+  assert.match(text('[data-sov-half="With web search"]'), /Not asked in this run/)
+  assert.match(text('[data-sov-half="From memory"]'), /0 of 212/)
+  assert.equal(all('[data-sov-problem]').length, 0)
+})
