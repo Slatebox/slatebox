@@ -1,8 +1,14 @@
-// An account deleted with parts of it left behind: a database write failed part way (private-rows.mjs, guests.mjs). A
-// marker says so, in accountLeftovers: the account's id and the names of the parts left ({ _id, parts, since }), never a
-// name, an address or anything they made. The roster's daily job (roster/meteor.js) finishes each marker whose account is
-// gone; while the account is still there, the delete that is under way finishes it (a roster student's is kept until it
-// has: roster/student-removal.mjs). The marker goes once nothing is left.
+// An account deleted with parts of it left behind: a database write failed part way (private-rows.mjs, guests.mjs, a
+// listener of removal-hooks.mjs, the queue of its uploads). A marker says so, in accountLeftovers: the account's id and
+// the names of the parts left ({ _id, parts, since }), never a name, an address or anything they made. Deleted slates
+// whose listeners failed are written down the same way, by their ids only ({ _id: 'slates:<id>', parts, slateIds }), and
+// a deleted team's by its id ({ _id: 'team:<id>' }). The roster's daily job (roster/meteor.js) finishes each marker whose
+// account is gone; while the account is still there, the delete that is under way finishes it (a roster student's is kept
+// until it has: roster/student-removal.mjs). The marker goes once nothing is left.
+export const SLATES = 'slates:'
+export const TEAM = 'team:'
+export const SLATES_PART = 'slatesRemoved'
+export const TEAM_PART = 'teamRemoved'
 
 /** rows: the accountLeftovers collection (the driver's). */
 export function createLeftovers({ rows }) {
@@ -20,21 +26,34 @@ export function createLeftovers({ rows }) {
     await rows.deleteOne({ _id: userId, parts: { $size: 0 } })
   }
 
+  /** Deleted slates whose listeners did not all finish: one marker for them, by their ids. */
+  async function slatesLeft(ids) {
+    const slateIds = (ids || []).filter((id) => typeof id === 'string' && id)
+    if (!slateIds.length) return
+    await rows.updateOne({ _id: `${SLATES}${slateIds[0]}` }, { $addToSet: { parts: SLATES_PART, slateIds: { $each: slateIds } }, $setOnInsert: { since: new Date() } }, { upsert: true })
+  }
+
+  /** A deleted team whose listeners did not all finish. */
+  async function teamLeft(orgId) {
+    await rows.updateOne({ _id: `${TEAM}${orgId}` }, { $addToSet: { parts: TEAM_PART }, $setOnInsert: { since: new Date() } }, { upsert: true })
+  }
+
   /** The parts of an account still left: [] when there is no marker. */
   async function partsOf(userId) {
     return (await rows.findOne({ _id: userId }))?.parts || []
   }
 
   /**
-   * The markers of accounts that are gone, oldest first, each run again by finish(userId, parts) (which settles them);
-   * one that fails waits for the next run. → how many were run.
+   * The markers of accounts that are gone (and of slates and teams), oldest first, each run again by finish(id, parts,
+   * marker) (which settles them); one that fails waits for the next run. → how many were run.
    */
   async function finishGone({ accountExists, finish, log = console, limit = 100 }) {
     let ran = 0
-    for (const { _id, parts = [] } of await rows.find({}, { sort: { since: 1 }, limit }).toArray()) {
-      if (await accountExists(_id)) continue
+    for (const marker of await rows.find({}, { sort: { since: 1 }, limit }).toArray()) {
+      const { _id, parts = [] } = marker
+      if (!_id.startsWith(SLATES) && !_id.startsWith(TEAM) && (await accountExists(_id))) continue
       try {
-        if (parts.length) await finish(_id, parts)
+        if (parts.length) await finish(_id, parts, marker)
         else await rows.deleteOne({ _id, parts: { $size: 0 } })
         ran += 1
       } catch (error) {
@@ -44,5 +63,5 @@ export function createLeftovers({ rows }) {
     return ran
   }
 
-  return { settle, partsOf, finishGone }
+  return { settle, slatesLeft, teamLeft, partsOf, finishGone }
 }

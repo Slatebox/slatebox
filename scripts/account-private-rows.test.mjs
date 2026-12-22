@@ -406,6 +406,96 @@ test('the roster gives its student delete what is left, and its daily job finish
   assert.match(roster, /async function daily\(\) \{[\s\S]*?await finishLeftovers\(\)[\s\S]*?\n\}/)
 })
 
+// ---------- every other step that carries on after a failed write: the same marker, the same daily job ----------
+// Listeners of the removal hooks that fail when told to (flaky.<hook> times), as an enterprise listener whose database
+// stopped answering would; seen: every call.
+const { addRemovalHooks } = await import('../web/app/server/removal-hooks.mjs')
+const flaky = { accountRemoved: 0, slatesRemoved: 0, teamRemoved: 0, only: null, seen: [] }
+for (const hook of ['accountRemoved', 'slatesRemoved', 'teamRemoved']) {
+  addRemovalHooks({
+    [hook]: async (arg, how) => {
+      flaky.seen.push([hook, arg, how])
+      if (flaky[hook] > 0 && (!flaky.only || flaky.only === arg)) {
+        flaky[hook] -= 1
+        throw new Error('down')
+      }
+    },
+  })
+}
+beforeEach(() => { Object.assign(flaky, { accountRemoved: 0, slatesRemoved: 0, teamRemoved: 0, only: null, seen: [] }) })
+const told = (hook) => flaky.seen.filter(([name]) => name === hook)
+
+test('a connected cluster whose removal fails is not kept: the daily job removes the connection, and its token stops working', { skip: !existsSync(new URL('../enterprise/server', import.meta.url)) }, async () => {
+  await seed()
+  const { createConnections, forgetConnectionsOf } = await import('../enterprise/server/infra/kubernetes/connections.mjs')
+  const store = { connections: db.infraK8sConnections, codes: db.infraK8sInstallCodes, snapshots: db.infraK8sSnapshots }
+  // as enterprise/server/infra/kubernetes/meteor.js listens
+  addRemovalHooks({ accountRemoved: (userId) => forgetConnectionsOf(store, userId) })
+  const { connection } = await createConnections({ store }).create({ ownerId: GOING, name: 'prod' })
+  const { token } = await createConnections({ store }).issueToken({ ownerId: GOING, connectionId: connection.id })
+  failOnce('infraK8sConnections', { of: GOING })
+  assert.equal(await quietly(() => meteor.call('users.delete', as(GOING))), true)
+  assert.ok(await createConnections({ store }).authenticate(token), 'the write failed: the connection is still there')
+  assert.deepEqual((await db.accountLeftovers.findOne({ _id: GOING })).parts, ['hooks'])
+  await finishLeftovers()
+  assert.equal(await createConnections({ store }).authenticate(token), null, 'gone with the account')
+  assert.equal(await db.infraK8sConnections.countDocuments({ ownerId: GOING }), 0)
+  assert.deepEqual(await ids('accountLeftovers'), [])
+})
+
+test('a listener that fails when an account ends is told again by the daily job, as the account ended', async () => {
+  await aMemberWhoWasAGuest()
+  // their own (their guest's is told first, as the guest ends)
+  Object.assign(flaky, { accountRemoved: 1, only: GOING })
+  await quietly(() => meteor.call('organizations.removeMember', as('owner'), GOING))
+  assert.deepEqual((await db.accountLeftovers.findOne({ _id: GOING })).parts, ['hooksChatStays'])
+  flaky.seen = []
+  await finishLeftovers()
+  assert.deepEqual(told('accountRemoved').filter(([, id]) => id === GOING), [['accountRemoved', GOING, { chatStays: true }]], 'told again, a member removed')
+  assert.ok(await db.messages.findOne({ _id: 'line-as-guest' }), 'their chat lines as a guest still stay')
+  assert.deepEqual(await ids('accountLeftovers'), [])
+})
+
+test('an account whose uploads could not be queued: the daily job queues them, from the first upload day', async () => {
+  await seed()
+  failOnce('uploadRemovals', { op: 'replaceOne', of: `account:${GOING}` })
+  assert.equal(await quietly(() => meteor.call('users.delete', as(GOING))), true)
+  assert.equal(await db.uploadRemovals.findOne({ _id: `account:${GOING}` }), null)
+  assert.deepEqual((await db.accountLeftovers.findOne({ _id: GOING })).parts, ['uploads'])
+  await finishLeftovers()
+  const queued = await db.uploadRemovals.findOne({ _id: `account:${GOING}` })
+  assert.equal(queued.userId, GOING)
+  assert.equal(queued.since, null, 'the account\'s first day is not kept: every day is looked at')
+  assert.deepEqual(await ids('accountLeftovers'), [])
+})
+
+test('slates whose listeners failed are written down by their ids only, and told again', async () => {
+  await seed()
+  flaky.slatesRemoved = 1
+  assert.equal(await quietly(() => meteor.call('users.delete', as(GOING))), true)
+  const marker = await db.accountLeftovers.findOne({ _id: 'slates:s-going' })
+  assert.deepEqual(Object.keys(marker).sort(), ['_id', 'parts', 'since', 'slateIds'])
+  assert.deepEqual([marker.parts, marker.slateIds], [['slatesRemoved'], ['s-going']])
+  flaky.seen = []
+  await finishLeftovers()
+  assert.deepEqual(told('slatesRemoved'), [['slatesRemoved', ['s-going'], undefined]])
+  assert.deepEqual(await ids('accountLeftovers'), [])
+})
+
+test('a deleted team whose listeners failed is told again', async () => {
+  await seed({ user: { orgId: 'T', isOrgOwner: true, teams: [{ orgId: 'T', owner: true }] } })
+  flaky.teamRemoved = 1
+  assert.equal((await quietly(() => meteor.call('organizations.delete', as(GOING)))).success, true)
+  assert.deepEqual((await db.accountLeftovers.findOne({ _id: 'team:T' })).parts, ['teamRemoved'])
+  flaky.teamRemoved = 1
+  await quietly(() => finishLeftovers())
+  assert.ok(await db.accountLeftovers.findOne({ _id: 'team:T' }), 'failed again: still written down')
+  flaky.seen = []
+  await finishLeftovers()
+  assert.deepEqual(told('teamRemoved'), [['teamRemoved', 'T', undefined]])
+  assert.deepEqual(await ids('accountLeftovers'), [])
+})
+
 // ---------- the parts, over the same in-memory collections ----------
 const released = []
 const warned = []

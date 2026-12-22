@@ -11,11 +11,11 @@ import { removeIntegrationsOfAccount } from '../integrations/meteor'
 import { removeAccountRows } from '../methods/account-rows'
 import { removePersonalData } from '../profile/meteor'
 import { projectsCore } from '../projects/meteor'
-import { addRemovalHooks } from '../removal-hooks.mjs'
+import { addRemovalHooks, hookPart, removalHooks, setLeftovers } from '../removal-hooks.mjs'
 import { purgeTrashOf } from '../trash/meteor'
-import { releaseUploadsOfDocs, releaseUploadsOfSlates, removeUploadsOfAccount } from '../upload-removal'
+import { ACCOUNT_UPLOADS, queueUploadsOfGone, releaseUploadsOfDocs, releaseUploadsOfSlates, removeUploadsOfAccount } from '../upload-removal'
 import { GUEST_PARTS, createGuestRemoval } from './guests.mjs'
-import { createLeftovers } from './leftovers.mjs'
+import { SLATES, SLATES_PART, TEAM, TEAM_PART, createLeftovers } from './leftovers.mjs'
 import { NOTICES, createPrivateRemoval } from './private-rows.mjs'
 
 const collection = (name) => MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection(name)
@@ -24,6 +24,13 @@ const collection = (name) => MongoInternals.defaultRemoteCollectionDriver().mong
 const leftovers = createLeftovers({ rows: collection('accountLeftovers') })
 /** The parts of an account still left by an earlier run: [] when none (a roster student's account is kept until then). */
 export const accountPartsLeft = (userId) => leftovers.partsOf(userId)
+// what a listener of the removal hooks, or the queue of an account's uploads, could not finish (removal-hooks.mjs)
+setLeftovers(({ kind, userId, part, whole, ids, orgId }) => {
+  if (kind === 'account') return leftovers.settle(userId, { [part]: whole })
+  if (kind === 'slates') return leftovers.slatesLeft(ids)
+  if (kind === 'team') return leftovers.teamLeft(orgId)
+  return undefined
+})
 
 export const removePrivateRows = createPrivateRemoval({ collection, releaseUploadsOfDocs, leftovers })
 
@@ -61,10 +68,30 @@ addRemovalHooks({ accountRemoved: removeGuestsOf })
 /** What failed writes left of accounts that are gone, run again: the roster's daily job calls it (roster/meteor.js). */
 export const finishLeftovers = () => leftovers.finishGone({
   accountExists: async (userId) => Boolean(await Meteor.users.findOneAsync({ _id: userId }, { fields: { _id: 1 } })),
-  finish: async (userId, parts) => {
-    const guests = Object.values(GUEST_PARTS)
-    if (parts.some((part) => !guests.includes(part))) await removePrivateRows(userId)
-    if (parts.includes(GUEST_PARTS.all)) await removeGuestsOf(userId)
-    if (parts.includes(GUEST_PARTS.chatStays)) await removeGuestsOf(userId, { chatStays: true })
+  finish: async (id, parts, marker) => {
+    // deleted slates and teams: their listeners told again; the marker goes once they all finish
+    if (id.startsWith(SLATES)) {
+      if (await removalHooks.slatesRemoved(marker.slateIds || [])) await leftovers.settle(id, { [SLATES_PART]: true })
+      return
+    }
+    if (id.startsWith(TEAM)) {
+      if (await removalHooks.teamRemoved(id.slice(TEAM.length))) await leftovers.settle(id, { [TEAM_PART]: true })
+      return
+    }
+    // an account: every listener told again, as it ended (the private rows and the guests among them); or only the parts
+    // those left on their own
+    const hooks = [hookPart({}), hookPart({ chatStays: true })]
+    if (parts.includes(hooks[0])) await removalHooks.accountRemoved(id)
+    else if (parts.includes(hooks[1])) await removalHooks.accountRemoved(id, { chatStays: true })
+    else {
+      const own = [...Object.values(GUEST_PARTS), ACCOUNT_UPLOADS]
+      if (parts.some((part) => !own.includes(part))) await removePrivateRows(id)
+      if (parts.includes(GUEST_PARTS.all)) await removeGuestsOf(id)
+      if (parts.includes(GUEST_PARTS.chatStays)) await removeGuestsOf(id, { chatStays: true })
+    }
+    if (parts.includes(ACCOUNT_UPLOADS)) {
+      await queueUploadsOfGone(id)
+      await leftovers.settle(id, { [ACCOUNT_UPLOADS]: true })
+    }
   },
 })

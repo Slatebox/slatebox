@@ -10,26 +10,66 @@
 //   teamRemoved(orgId)      methods/organizations.js, once a team is deleted (its owner's account with
 //                           it, or the team only)
 // Where no enterprise code runs, nothing listens. A listener that fails is logged and never stops
-// the deletion.
+// the deletion; it is written down (account-data/leftovers.mjs, through setLeftovers), and the roster's daily job tells
+// them all again. So is an account's part a path left on its own (accountLeft: its uploads, upload-removal.js).
 const listeners = { slatesRemoved: [], accountRemoved: [], teamRemoved: [] }
+
+// note({ kind: 'account', userId, part, whole } | { kind: 'slates', ids } | { kind: 'team', orgId }): what is left
+const left = { note: null }
+/** account-data/meteor.js says where what is left is written down. */
+export function setLeftovers(note) {
+  left.note = typeof note === 'function' ? note : null
+}
+async function noteLeft(what) {
+  try {
+    await left.note?.(what)
+  } catch (error) {
+    console.warn('[removal] what is left could not be written down', error?.message) // eslint-disable-line no-console
+  }
+}
+/** A part of an account a path could not finish, for the daily job (the parts' names: account-data/meteor.js). */
+export const accountLeft = (userId, part) => (typeof userId === 'string' && userId ? noteLeft({ kind: 'account', userId, part, whole: false }) : Promise.resolve())
+/** The part a hook's listeners make of an account, by how it ended. */
+export const hookPart = (how) => (how?.chatStays === true ? 'hooksChatStays' : 'hooks')
 
 /** Enterprise code adds its listeners: { slatesRemoved?(ids), accountRemoved?(userId), teamRemoved?(orgId) }. */
 export function addRemovalHooks(hooks = {}) {
   for (const name of Object.keys(listeners)) if (typeof hooks[name] === 'function') listeners[name].push(hooks[name])
 }
 
+// → true when every listener finished
 async function tell(name, arg, how) {
+  let whole = true
   for (const fn of listeners[name]) {
     try {
       await fn(arg, how)
     } catch (error) {
+      whole = false
       console.warn(`[removal] ${name} failed`, error?.message) // eslint-disable-line no-console
     }
   }
+  return whole
 }
 
 export const removalHooks = Object.freeze({
-  slatesRemoved: (ids) => (Array.isArray(ids) && ids.length ? tell('slatesRemoved', ids) : Promise.resolve()),
-  accountRemoved: (userId, how = {}) => (typeof userId === 'string' && userId ? tell('accountRemoved', userId, { chatStays: how?.chatStays === true }) : Promise.resolve()),
-  teamRemoved: (orgId) => (typeof orgId === 'string' && orgId ? tell('teamRemoved', orgId) : Promise.resolve()),
+  // each → true when every listener finished; one that did not is written down for the daily job
+  async slatesRemoved(ids) {
+    if (!Array.isArray(ids) || !ids.length) return true
+    const whole = await tell('slatesRemoved', ids)
+    if (!whole) await noteLeft({ kind: 'slates', ids })
+    return whole
+  },
+  async accountRemoved(userId, how = {}) {
+    if (typeof userId !== 'string' || !userId) return true
+    const chatStays = how?.chatStays === true
+    const whole = await tell('accountRemoved', userId, { chatStays })
+    await noteLeft({ kind: 'account', userId, part: hookPart({ chatStays }), whole })
+    return whole
+  },
+  async teamRemoved(orgId) {
+    if (typeof orgId !== 'string' || !orgId) return true
+    const whole = await tell('teamRemoved', orgId)
+    if (!whole) await noteLeft({ kind: 'team', orgId })
+    return whole
+  },
 })

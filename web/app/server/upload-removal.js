@@ -15,6 +15,7 @@ import { dateFolder } from './common/upload-keys.mjs'
 import { deleteStoredFile, listUploadFolder, listUploadsOf, storedFileCdn } from './common/fileStore'
 import { createCdnInvalidator } from './common/cdn-invalidation.mjs'
 import { isInstanceAdmin } from './permissions'
+import { accountLeft } from './removal-hooks.mjs'
 
 export const UploadRemovals = new Mongo.Collection('uploadRemovals')
 const queueRows = () => UploadRemovals.rawCollection()
@@ -148,8 +149,14 @@ export async function removeUploadsOfAccount(user) {
     await uploadRemoval.accountRemoved({ userId: user?._id, createdAt: user?.createdAt })
   } catch (error) {
     log('could not queue the account\'s uploads', { name: error?.name })
+    // the daily job queues them (account-data/leftovers.mjs), looking from the first upload day
+    await accountLeft(user?._id, ACCOUNT_UPLOADS)
   }
 }
+/** The part an account's uploads make of what is left of it (account-data/leftovers.mjs). */
+export const ACCOUNT_UPLOADS = 'uploads'
+/** What the daily job runs for that part: the account's day is not known any more, so every day is looked at. */
+export const queueUploadsOfGone = (userId) => uploadRemoval.accountRemoved({ userId, createdAt: undefined })
 
 // Which of these files wait on the queue now, read a thousand at a time.
 async function queuedFiles(keys) {
