@@ -44,13 +44,15 @@ export function createLeftovers({ rows }) {
   }
 
   /**
-   * The markers of accounts that are gone (and of slates and teams), oldest first, each run again by finish(id, parts,
-   * marker) (which settles them); one that fails waits for the next run. → how many were run.
+   * The markers of accounts that are gone (and of slates and teams), the one tried longest ago first (never tried: first
+   * of all), each run again by finish(id, parts, marker) (which settles them); one that fails waits for the next run, and
+   * the ones behind it come first then, so markers that cannot finish never hold the others up. → how many were run.
    */
-  async function finishGone({ accountExists, finish, log = console, limit = 100 }) {
+  async function finishGone({ accountExists, finish, log = console, limit = 100, now = () => new Date() }) {
     let ran = 0
-    for (const marker of await rows.find({}, { sort: { since: 1 }, limit }).toArray()) {
+    for (const marker of await rows.find({}, { sort: { tried: 1, since: 1 }, limit }).toArray()) {
       const { _id, parts = [] } = marker
+      await rows.updateOne({ _id }, { $set: { tried: now() } })
       if (!_id.startsWith(SLATES) && !_id.startsWith(TEAM) && (await accountExists(_id))) continue
       try {
         if (parts.length) await finish(_id, parts, marker)

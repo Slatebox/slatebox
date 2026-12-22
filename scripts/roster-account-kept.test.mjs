@@ -43,6 +43,7 @@ function removalOver(collection, { steps = [], queued = [], fail = () => {}, par
     removeAttempts: step('attempts', remove('learnAttempts')),
     removeUploadsOfAccount: step('uploads', async (user) => { queued.push(user._id) }),
     removeUser: step('account', (userId) => collection('users').deleteOne({ _id: userId })),
+    stopSignIn: step('signin', (userId) => collection('users').updateOne({ _id: userId }, { $set: { 'classroom.deletingAt': new Date(0) } })),
     partsLeft,
   })
 }
@@ -179,7 +180,7 @@ for (const failing of ['uploads', 'account'])
     const w = await district()
     const { userId } = await w.row('u1')
     w.fail = (step) => { if (step === failing) throw new Error('database away') }
-    await assert.rejects(w.service.deleteStudent(admin, w.connectionId, 'u1'), /database away/)
+    await assert.rejects(w.service.deleteStudent(admin, w.connectionId, 'u1'), { status: 503, code: 'try_again', message: PARTS_LEFT_WORDS })
     assert.ok(await w.stores.users.findOne({ _id: userId }), 'the account goes last')
     assert.ok((await w.listed()).includes('u1'), 'still listed, to try again')
     assert.equal(w.deletions().length, 0)
@@ -189,6 +190,26 @@ for (const failing of ['uploads', 'account'])
     assert.ok(w.queued.includes(userId), 'their uploads wait for the removal')
     assert.equal(w.deletions().length, 1)
   })
+
+for (const failing of ['marked', 'slates', 'rows', 'uploads'])
+  test(`a Delete that stops at "${failing}" leaves an account that signs in no more, however it started`, async () => {
+    const w = await district()
+    const { userId } = await w.row('u1')
+    w.fail = (step) => { if (step === failing) throw new Error('database away') }
+    await assert.rejects(w.service.deleteStudent(admin, w.connectionId, 'u1'), { code: 'try_again' })
+    assert.equal(w.steps[0][0], 'signin', 'sign-in stops before anything goes')
+    assert.ok((await w.stores.users.findOne({ _id: userId })).classroom.deletingAt)
+  })
+
+test('a student whose account is being deleted signs in by no door', () => {
+  const wiring = readFileSync(new URL('../web/app/server/roster/meteor.js', import.meta.url), 'utf8')
+  // every way a delete starts (the Delete button, the 30-day delete) is this one removal, and it stops sign-in first
+  assert.match(wiring, /stopSignIn: \(userId\) => Meteor\.users\.rawCollection\(\)\.updateOne\(\{ _id: userId \}, \{ \$set: \{ 'classroom\.deletingAt': new Date\(\), 'services\.resume\.loginTokens': \[\] \} \}\)/)
+  assert.match(wiring, /if \(attempt\.user\?\.classroom\?\.deletingAt\) throw new Meteor\.Error\(403, DELETING_WORDS\)/)
+  assert.match(wiring, /if \(await isBeingDeleted\(userId\)\) throw new Meteor\.Error\(403, DELETING_WORDS\)/)
+  const service = readFileSync(new URL('../web/app/server/roster/service.mjs', import.meta.url), 'utf8')
+  assert.equal(service.match(/io\.deleteAccount\?\.\(/g).length, 2, 'the Delete button and the 30-day delete, nothing else')
+})
 
 test('a part of the account left by a failed write: the school is told to press Delete again, and that finishes it', async () => {
   const w = await district()

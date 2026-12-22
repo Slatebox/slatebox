@@ -1850,9 +1850,10 @@ export function createRosterService({ stores, io }) {
     try {
       account = row.userId ? await io.deleteAccount?.(row.userId) : undefined
     } catch (error) {
-      // a part of the account could not go just now: it is kept, and pressing Delete again finishes it
-      if (error?.code === 'parts_left') refuse(503, 'try_again', PARTS_LEFT_WORDS)
-      throw error
+      // the account could not all go just now, whichever step stopped it: it is kept (and signs in no more), and pressing
+      // Delete again finishes it
+      io.log?.(`could not finish deleting the account of roster row ${row._id}: ${error?.message || error}`)
+      refuse(503, 'try_again', PARTS_LEFT_WORDS)
     }
     if (account === 'kept') refuse(409, 'account_kept', ACCOUNT_KEPT)
     // two at once: the one that marks the row records it, the other found it already deleted. Marked first, then

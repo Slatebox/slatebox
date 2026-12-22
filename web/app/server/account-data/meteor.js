@@ -83,7 +83,10 @@ export const finishLeftovers = () => leftovers.finishGone({
       return
     }
     if (id.startsWith(TEAM)) {
-      if (await removalHooks.teamRemoved(id.slice(TEAM.length))) await leftovers.settle(id, { [TEAM_PART]: true })
+      // only a team that is gone: what is kept of a living one stays its own
+      const orgId = id.slice(TEAM.length)
+      const living = await collection('organizations').findOne({ _id: orgId }, { projection: { _id: 1 } })
+      if (living || (await removalHooks.teamRemoved(orgId))) await leftovers.settle(id, { [TEAM_PART]: true })
       return
     }
     // an account: every listener told again, as it ended (the private rows and the guests among them); or only the parts

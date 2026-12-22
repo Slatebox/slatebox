@@ -17,6 +17,9 @@
 // people's slates. docs/education/student-privacy.md names what stays: a change here changes that page too.
 import { isStudentAccount } from '../../imports/api/common/classroom.mjs'
 
+/** What a student whose account is being deleted reads when they try to sign in. */
+export const DELETING_WORDS = 'Your school is deleting your Slatebox class account, so it can no longer be used to sign in.'
+
 /** What deleteAccount throws when a part of the account is left (account-data/leftovers.mjs): the next try finishes it. */
 export const PARTS_LEFT = 'parts_left'
 
@@ -24,7 +27,7 @@ export const PARTS_LEFT = 'parts_left'
 export function createStudentRemoval({
   findUser, removeIntegrationsOfAccount, releaseUploadsOfSlates, removeSuggestionsOfSlates, deleteSlatesForGood, removeSnapshots, personGone,
   purgeTrashOf, removeMessages, removePersonalData, removeAccountRows, forgetGrowthOf, removeAttempts, removeUser,
-  removeUploadsOfAccount, markTouchedBy, partsLeft = async () => [],
+  removeUploadsOfAccount, markTouchedBy, partsLeft = async () => [], stopSignIn = async () => {},
 }) {
   // marked: the roster's daily run marked them already, with the others due that day (service.mjs sweepRows)
   return async function deleteAccount(userId, { marked = false } = {}) {
@@ -35,6 +38,9 @@ export function createStudentRemoval({
     if (!user) return 'gone'
     if (!isStudentAccount(user)) return 'kept'
     const owner = { userId }
+    // before anything goes: the account signs in no more and its sessions end, however the delete started and wherever
+    // it stops (a stopped one is finished by the next try)
+    await stopSignIn(userId)
     // first: what they touched of others' says so, with no name (student-marks.mjs); a failure stops the delete here
     if (!marked) await markTouchedBy(userId)
     // while their slates still exist, so their agents' suggestions are withdrawn

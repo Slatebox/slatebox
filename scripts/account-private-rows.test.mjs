@@ -523,6 +523,29 @@ test('a cluster\'s token stops working first: a delete after it that fails leave
   }
 })
 
+test('a team marker for a team that still exists: what is kept of it stays its own', async () => {
+  await seed()
+  await db.organizations.updateOne({ _id: 'T' }, { $set: { name: 'still here' } }, { upsert: true })
+  await db.accountLeftovers.insertOne({ _id: 'team:T', parts: ['teamRemoved'], since: new Date() })
+  flaky.seen = []
+  await finishLeftovers()
+  assert.deepEqual(told('teamRemoved'), [])
+  assert.deepEqual(await ids('accountLeftovers'), [])
+})
+
+test('markers that cannot finish never hold the others up: the one tried longest ago comes first', async () => {
+  const { createLeftovers } = await import('../web/app/server/account-data/leftovers.mjs')
+  const rows = db.accountLeftovers
+  const lo = createLeftovers({ rows })
+  for (const [i, id] of ['a', 'b', 'c', 'd'].entries()) await rows.insertOne({ _id: id, parts: ['shapes'], since: new Date(i) })
+  const runs = []
+  let clock = 1000
+  const run = () => lo.finishGone({ accountExists: async () => false, limit: 2, now: () => new Date((clock += 1)), log: { warn() {} },
+    finish: async (id) => { runs.push(id); if (id !== 'd') throw new Error('down') } })
+  await run(); await run(); await run()
+  assert.deepEqual(runs, ['a', 'b', 'c', 'd', 'a', 'b'])
+})
+
 test('a deleted team whose listeners failed is told again', async () => {
   await seed({ user: { orgId: 'T', isOrgOwner: true, teams: [{ orgId: 'T', owner: true }] } })
   flaky.teamRemoved = 1

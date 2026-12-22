@@ -47,7 +47,7 @@ import { isInstanceAdmin } from '../permissions'
 import { createRosterService } from './service.mjs'
 import { keepPublishedDecks } from '../methods/published-deck-meteor'
 import { namedAccess, ENDED } from '../sharing/named-access-meteor'
-import { createStudentRemoval } from './student-removal.mjs'
+import { DELETING_WORDS, createStudentRemoval } from './student-removal.mjs'
 import { markTouchedBy } from './student-marks-meteor'
 import { readOneRosterZip } from './oneroster-csv.mjs'
 import { createOneRosterClient } from './oneroster-client.mjs'
@@ -127,6 +127,8 @@ const deleteAccount = createStudentRemoval({
   removeUploadsOfAccount: (user) => uploadRemoval.accountRemoved({ userId: user._id, createdAt: user.createdAt }),
   // what a failed write left of it (account-data/leftovers.mjs): the account stays until the next run finishes it
   partsLeft: accountPartsLeft,
+  // first of all: no sign-in any more, and every session ends (their sign-in tokens go)
+  stopSignIn: (userId) => Meteor.users.rawCollection().updateOne({ _id: userId }, { $set: { 'classroom.deletingAt': new Date(), 'services.resume.loginTokens': [] } }),
 })
 
 /** Copy forward (rosters.copyForward): one slate copied into the new term's class, as the teacher's, through the save core. */
@@ -263,6 +265,8 @@ Accounts.registerLoginHandler('slateboxClass', async function slateboxClass(opti
 // an archived student (left the class, a disconnected district) signs in no way at all
 Accounts.validateLoginAttempt((attempt) => {
   if (attempt.user?.classroom?.student && attempt.user.classroom.archivedAt) throw new Meteor.Error(403, 'Your school has ended your Slatebox class account.')
+  // a student whose account is being deleted (student-removal.mjs stopSignIn)
+  if (attempt.user?.classroom?.deletingAt) throw new Meteor.Error(403, DELETING_WORDS)
   // a roster's holder keeps classes for a teacher still to come: nobody signs in as it (service.mjs holderAccount)
   if (attempt.user?.rosterHolder) throw new Meteor.Error(403, 'This account is not for signing in.')
   return attempt.allowed
@@ -272,9 +276,12 @@ Accounts.validateLoginAttempt((attempt) => {
 // app): every one of them goes through Accounts._insertLoginToken
 const isHolderAccount = async (userId) => typeof userId === 'string' && (userId.startsWith('rosterholder-') ||
   Boolean((await Meteor.users.rawCollection().findOne({ _id: userId }, { projection: { rosterHolder: 1 } }))?.rosterHolder))
+const isBeingDeleted = async (userId) => typeof userId === 'string' &&
+  Boolean((await Meteor.users.rawCollection().findOne({ _id: userId }, { projection: { 'classroom.deletingAt': 1 } }))?.classroom?.deletingAt)
 const insertLoginToken = Accounts._insertLoginToken.bind(Accounts)
 Accounts._insertLoginToken = async (userId, stamped, query) => {
   if (await isHolderAccount(userId)) throw new Meteor.Error(403, 'This account is not for signing in.')
+  if (await isBeingDeleted(userId)) throw new Meteor.Error(403, DELETING_WORDS)
   return insertLoginToken(userId, stamped, query)
 }
 
