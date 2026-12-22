@@ -423,7 +423,14 @@ Meteor.methods({
     // what "Keep what you made here" brings (joiner-readout.mjs): shown, pressed, kept, sign-ups, the shared-join links (live.joinerKeep)
     const { joinerReadout } = await import('./joiner-readout.mjs')
     if (live) live.joinerKeep = joinerReadout(rows, { now })
-    return { on: true, ...growthSummary(rows, { now, weeks }), ...(live && { live }) }
+    // A missing or late monitor must never block the ordinary growth funnel.
+    const { ownerVisibility } = await import('./visibility.mjs')
+    const visibility = await ownerVisibility(this.userId, Meteor.users.rawCollection(),
+      Meteor.users.rawDatabase().collection('growthVisibility')).catch(() => {
+      console.warn('growth: could not read daily visibility')
+      return null
+    })
+    return { on: true, ...growthSummary(rows, { now, weeks }), ...(live && { live }), ...(visibility && { visibility }) }
   },
 })
 

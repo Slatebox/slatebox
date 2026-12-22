@@ -13,6 +13,7 @@ import Select from '@mui/material/Select'
 import Skeleton from '@mui/material/Skeleton'
 import Typography from '@mui/material/Typography'
 import Refresh from '@mui/icons-material/Refresh'
+import Visibility from './Visibility'
 import AppPage from '../../common/AppPage'
 import CONSTANTS from '../../../api/common/constants'
 import { ADMIN_SECTIONS, CLOUD_SECTIONS, INSTALLS_SECTION, installStatsOn } from '../../../api/common/server-admin.mjs'
@@ -321,6 +322,7 @@ export default function Growth() {
       setData(await Meteor.callAsync(CONSTANTS.methods.admin.growth, { weeks }))
       setError(null)
     } catch (e) {
+      setData(null)
       setError(e.reason || e.message)
     } finally {
       setBusy(false)
@@ -350,6 +352,7 @@ export default function Growth() {
       {data && data.on === false && <Alert severity="info">The growth funnel runs only on Slatebox Cloud. Nothing is counted on this server.</Alert>}
       {data && data.on && (
         <Box sx={{ display: 'grid', gap: 2 }} data-testid="admin-growth">
+          {data.visibility && <Visibility report={data.visibility} />}
           <Funnel totals={data.totals} />
           {data.live && <Live live={data.live} />}
           <BySource rows={data.bySource} />

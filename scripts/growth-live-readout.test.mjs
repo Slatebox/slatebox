@@ -50,7 +50,7 @@ test("opens of others' slates: receipts, distinct slates, distinct people; staff
 test("admin.growth carries the live readout (the method the launch watch reads); the Growth page shows it", () => {
   const src = app("server/growth/meteor.js");
   assert.match(src, /const live = await liveReadout\(\{/);
-  assert.match(src, /return \{ on: true, \.\.\.growthSummary\(rows, \{ now, weeks \}\), \.\.\.\(live && \{ live \}\) \}/);
+  assert.match(src, /return \{ on: true, \.\.\.growthSummary\(rows, \{ now, weeks \}\), \.\.\.\(live && \{ live \}\), \.\.\.\(visibility && \{ visibility \}\) \}/);
   const page = app("imports/ui/pages/admin/Growth.jsx");
   assert.match(page, /Opens of others’ slates/);
   assert.match(page, /\{data\.live && <Live live=\{data\.live\} \/>\}/);
