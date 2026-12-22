@@ -8,6 +8,7 @@ import { createRosterService } from '../web/app/server/roster/service.mjs'
 import { readOneRosterZip } from '../web/app/server/roster/oneroster-csv.mjs'
 import { createProjectAccess } from '../web/app/server/projects/project-access.mjs'
 import { createProjectsCore } from '../web/app/server/projects/core.mjs'
+import { createDepartedHolds } from '../web/app/server/roster/departed.mjs'
 import { openReplicaSet, replicaSetUnavailable } from './mongo-replset.mjs'
 import { CLASSES, csv, sampleZip } from './fixtures/roster/oneroster-sample.mjs'
 
@@ -173,12 +174,73 @@ for (const [stop, back] of [['project', 't2'], ['project', 't1'], ['users', 't2'
     w.fail = () => {}
     assert.equal(w.logged.length, 1)
     const bio = await w.bio()
+    // t1 is off the roster: the class waited for t2 where it was, and its move stopped after the project
     assert.deepEqual([bio.teacherUserId, (await w.stores.projects.findOne({ _id: bio.projectId })).ownerId], [first, next], 'half way')
     await Promise.all([w.import({ teacher: back }, 0), w.import({ teacher: back }, 1)])
     await w.settled(back === 't1' ? first : next)
     assert.equal(w.logged.length, 1)
   })
 }
+
+/** Each write to the world's collections counted, and the nth one refused (0: none). */
+function stopAt(w, nth) {
+  let seen = 0
+  const undo = []
+  for (const name of ['users', 'organizations', 'permissions', 'projects', 'projectAccess', 'classes', 'identities']) for (const write of ['insertOne', 'updateOne', 'updateMany', 'deleteOne', 'deleteMany', 'bulkWrite', 'findOneAndUpdate']) {
+    const store = w.stores[name]
+    const real = store[write]
+    store[write] = async (...args) => { seen += 1; if (seen === nth) throw new Error('stopped'); return real.apply(store, args) }
+    undo.push(() => { delete store[write] })
+  }
+  return () => { undo.forEach((back) => back()); return seen }
+}
+
+test('a teacher off the roster, stopped at any write of the sync that leaves their class waiting: nothing a teacher has at each stop, and the next sync finishes it', { skip }, async (t) => {
+  const start = async () => {
+    const w = await world(t, { teacher: 't1' })
+    const departed = createDepartedHolds({ identities: w.stores.identities, classes: w.stores.classes, projects: w.stores.projects, connections: w.stores.connections, organizations: w.stores.organizations })
+    w.guarded = createProjectAccess({ projects: w.stores.projects, projectAccess: w.stores.projectAccess, users: w.stores.users, heldDrives: departed.heldDrives })
+    w.departed = departed
+    w.first = (await w.row('t1')).userId
+    w.before = await w.bio()
+    await w.servers[0].rotateCode(as(w.first), w.before._id)
+    return w
+  }
+  /** What the teacher before can reach as a teacher of the class: each door's answer. */
+  const reach = async (w) => {
+    const row = await w.bio()
+    const no = (promise) => promise.then(() => 'yes', (error) => (error?.status === 404 ? 'no' : `error ${error?.message}`))
+    return {
+      cards: await no(w.servers[0].cards(as(w.first), row._id)),
+      code: await no(w.servers[0].rotateCode(as(w.first), row._id)),
+      project: (await w.guarded.roleFor({ _id: w.first }, row.projectId)) || 'no',
+      team: (await w.departed.heldTeam(w.first, w.before.orgId)) || (await w.stores.users.findOne({ _id: w.first })).teams?.every((m) => m.orgId !== row.orgId || m.disabled) ? 'no' : 'yes',
+    }
+  }
+  const NONE = { cards: 'no', code: 'no', project: 'no', team: 'no' }
+  const whole = await start()
+  const count = stopAt(whole, 0)
+  await whole.import({ teacher: 't2' })
+  const writes = count()
+  assert.deepEqual([(await whole.bio()).teacherUserId, (await whole.bio()).teacherLeft], [whole.first, whole.first], 'it waits where it is')
+  assert.ok(writes > 8, `${writes} writes`)
+  for (let nth = 1; nth <= writes; nth += 1) {
+    const w = await start()
+    const go = stopAt(w, nth)
+    await w.import({ teacher: 't2' }).catch(() => {})
+    go()
+    if ((await w.row('t1')).archivedAt) assert.deepEqual(await reach(w), NONE, `write ${nth}`)
+    await w.import({ teacher: 't2' })
+    const row = await w.bio()
+    const project = await w.stores.projects.findOne({ _id: row.projectId })
+    assert.deepEqual([row.teacherUserId, row.teacherLeft, project.ownerId, project.orgId, row.orgId, row.handingOver, row.codeHash], [w.first, w.first, w.first, w.before.orgId, w.before.orgId, undefined, undefined], `write ${nth}: finished`)
+    assert.deepEqual(await reach(w), NONE, `write ${nth}: after`)
+    for (const id of STUDENTS) {
+      const user = await w.stores.users.findOne({ _id: (await w.row(id)).userId })
+      assert.equal(await w.guarded.roleFor(user, row.projectId), 'viewer', `write ${nth}: ${id} keeps their place`)
+    }
+  }
+})
 
 test('a sync whose server stopped holds the next one only until its claim runs out', { skip }, async (t) => {
   const w = await world(t, { teacher: 't1' })

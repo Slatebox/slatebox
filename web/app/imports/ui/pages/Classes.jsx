@@ -28,7 +28,7 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
 import AppPage from '../common/AppPage'
 import { qrSvg } from '../../api/common/qr-svg.mjs'
-import { CONFIRM_GONE_QUESTION, REMOVE_STOPPED_QUESTION, deletingNote, missingNote, partialNote, unplacedNote, unsureNote, waitingNote, removeStoppedLabel, stoppedNote, SCHOOL_AGES, movedNote, schoolAgesNote, teachersFullNote, LINK_KEY, classLine, copyTargets, itNote, linkQuestion, mayUseCode, noCodeNote, ownAccountNote, rosterStudentLine, schoolLink } from '../classes/school-signin.mjs'
+import { CONFIRM_GONE_QUESTION, REMOVE_STOPPED_QUESTION, deletingNote, missingNote, partialNote, unplacedNote, unsureNote, waitingNote, removeStoppedLabel, stoppedNote, SCHOOL_AGES, movedNote, schoolAgesNote, unattendedNote, cardsBeforeNote, heldNote, madePrivateNote, PRINT_BLOCKED, PRINT_STOPPED, teachersFullNote, LINK_KEY, classLine, copyTargets, itNote, linkQuestion, mayUseCode, noCodeNote, ownAccountNote, rosterStudentLine, schoolLink } from '../classes/school-signin.mjs'
 import { secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
 const ATTEST = 'My school has authorized using Slatebox for my class.'
@@ -53,18 +53,56 @@ function Qr({ text, size = 120 }) {
 }
 
 // A printable sheet of sign-in cards, one per student (no email needed).
-function printCards({ className, cards }) {
+/** The print window, opened on the click itself (a window opened after a server call is blocked); null when the browser blocks it. */
+function openPrintWindow() {
   const win = window.open('', '_blank')
-  if (!win) return
+  if (!win) return null
+  // plain text until the cards are written (printCards)
+  win.document.title = 'Sign-in cards'
+  if (win.document.body) {
+    win.document.body.style.fontFamily = 'system-ui, sans-serif'
+    win.document.body.textContent = 'Making the cards…'
+  }
+  return win
+}
+
+/** Writes the cards into the window opened for them and prints. True once the whole print is in the window. */
+function printCards(win, { className, cards }) {
+  if (!win || win.closed) return false
+  win.document.open()
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
   const cell = (c) => {
     const { size, path } = qrSvg(c.link)
     return `<div class="c"><svg viewBox="0 0 ${size} ${size}" width="140" height="140"><rect width="${size}" height="${size}" fill="#fff"/><path d="${path}"/></svg><div class="n">${esc(c.name)}</div><div class="k">${esc(className)}</div></div>`
   }
-  win.document.write(`<!doctype html><title>Sign-in cards</title><style>body{font-family:system-ui,sans-serif;margin:16px}.g{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.c{border:1px dashed #999;border-radius:8px;padding:12px;text-align:center;break-inside:avoid}.n{font-size:20px;font-weight:600;margin-top:6px}.k{color:#555;font-size:12px}</style><p>Cut out each card. A student scans theirs to sign in. Printing again makes new cards and these stop working.</p><div class="g">${cards.map(cell).join('')}</div>`)
+  win.document.write(`<!doctype html><title>Sign-in cards</title><style>body{font-family:system-ui,sans-serif;margin:16px}.g{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.c{border:1px dashed #999;border-radius:8px;padding:12px;text-align:center;break-inside:avoid}.n{font-size:20px;font-weight:600;margin-top:6px}.k{color:#555;font-size:12px}</style><p>Cut out each card. A student scans theirs to sign in. Printing again makes new cards, and then these stop working.</p><div class="g">${cards.map(cell).join('')}</div>`)
   win.document.close()
   win.focus()
   win.print()
+  return true
+}
+
+/**
+ * One print: the window first (on the click), then the cards, then, once they are all in it, the new cards replace the
+ * old ones (classes.cardsPrinted). Blocked or stopped half way, nothing is replaced and the person is told.
+ */
+async function printRun(ask, classId) {
+  const win = openPrintWindow()
+  if (!win) return { problem: PRINT_BLOCKED }
+  let out
+  try {
+    out = await ask()
+  } catch (error) {
+    win.close()
+    throw error
+  }
+  if (!out.cards.length) {
+    win.close()
+    return { out }
+  }
+  if (!printCards(win, out)) return { out, problem: PRINT_STOPPED }
+  await Meteor.callAsync('classes.cardsPrinted', { classId, studentIds: out.cards.map((c) => c.studentId) })
+  return { out }
 }
 
 function AddClassDialog({ open, onClose, onMade }) {
@@ -291,10 +329,10 @@ function ClassCard({ cls, classes = [], onChanged }) {
       setProblem(reasonOf(error, 'That did not work.'))
     }
   }
-  const print = async () => {
-    const out = await Meteor.callAsync('classes.cards', { classId: cls.classId })
-    setNote(ownAccountNote(out.skipped))
-    if (out.cards.length || !out.skipped?.length) printCards(out)
+  const print = async (args = {}) => {
+    const { out, problem: stopped } = await printRun(() => Meteor.callAsync('classes.cards', { classId: cls.classId, ...args }), cls.classId)
+    if (out && !args.studentId) setNote(ownAccountNote(out.skipped))
+    if (stopped) throw new Error(stopped)
   }
   const teacher = cls.role !== 'student'
   const targets = copyTargets(classes, cls)
@@ -305,10 +343,23 @@ function ClassCard({ cls, classes = [], onChanged }) {
         {cls.sourceLabel && <Chip size="small" label={cls.sourceLabel} />}
         {cls.role === 'coteacher' && <Chip size="small" variant="outlined" label="Co-teacher" />}
         {cls.lastTerm && <Chip size="small" variant="outlined" label="Last term" />}
-        {cls.projectId && <Button size="small" component={RouterLink} to={`/projects/${cls.projectId}`}>Open</Button>}
-        {targets.length > 0 && <Button size="small" onClick={() => setCopying(true)}>Copy forward</Button>}
-        {teacher && <Button size="small" onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Students'}</Button>}
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'nowrap', ml: 'auto' }} data-class-actions="">
+          {cls.projectId && <Button size="small" sx={{ minWidth: 80 }} component={RouterLink} to={`/projects/${cls.projectId}`}>Open</Button>}
+          {targets.length > 0 && <Button size="small" onClick={() => setCopying(true)}>Copy forward</Button>}
+          {teacher && <Button size="small" sx={{ minWidth: 80 }} onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Students'}</Button>}
+        </Box>
       </Box>
+      {cls.role === 'teacher' && cls.cardsBefore > 0 && (
+        <Alert severity="info" sx={{ mt: 1 }} data-cards-before="">
+          {cardsBeforeNote(cls.cardsBefore)}
+          <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mt: 1 }}>
+            <Button size="small" color="inherit" variant="outlined" onClick={() => run(() => print({ before: true }))}>{cls.cardsBefore === 1 ? 'Print a new card' : 'Print new cards'}</Button>
+            <Button size="small" color="inherit" onClick={() => run(() => Meteor.callAsync('classes.cardsSafe', { classId: cls.classId }))}>{cls.cardsBefore === 1 ? 'Keep the old card' : 'Keep the old cards'}</Button>
+          </Box>
+        </Alert>
+      )}
+      {cls.role === 'teacher' && cls.held && <Alert severity="info" sx={{ mt: 1 }} data-class-held="">{heldNote(cls.heldFor)}</Alert>}
+      {cls.role === 'teacher' && cls.madePrivate > 0 && <Alert severity="info" sx={{ mt: 1 }} data-class-made-private="">{madePrivateNote(cls.madePrivate)}</Alert>}
       <Typography variant="body2" color="text.secondary">{classLine(cls)}</Typography>
       {cls.lastTerm && teacher && <Typography variant="body2" color="text.secondary" data-class-archive="">This class is from a past term and is read-only.{targets.length ? ' Copy it forward to keep using your slates.' : ' Add this term\'s class, then copy this one forward to keep using your slates.'}</Typography>}
       {copied && <Alert severity="success" sx={{ mt: 1 }} onClose={() => setCopied(null)}>Copied {copied.copied} {copied.copied === 1 ? 'slate' : 'slates'} into {copied.name}.</Alert>}
@@ -316,7 +367,7 @@ function ClassCard({ cls, classes = [], onChanged }) {
       {open && detail && (
         <Box sx={{ mt: 1.5 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', mb: 1 }}>
-            <Button size="small" variant="outlined" onClick={() => run(print)}>Print sign-in cards</Button>
+            <Button size="small" variant="outlined" onClick={() => run(() => print())}>Print sign-in cards</Button>
             {mayUseCode(detail.ageBand) && <Button size="small" variant="outlined" onClick={() => run(async () => setShown(await Meteor.callAsync('classes.rotateCode', { classId: cls.classId })))}>{detail.hasCode ? 'New class code' : 'Make a class code'}</Button>}
             <FormControlLabel sx={{ mx: 0 }} control={<Switch size="small" checked={detail.groupWork} onChange={(e) => run(() => Meteor.callAsync('classes.setGroupWork', { classId: cls.classId, on: e.target.checked }))} />} label="Group work (classmates see each other's first name)" />
           </Box>
@@ -338,7 +389,7 @@ function ClassCard({ cls, classes = [], onChanged }) {
             <Box key={s.studentId} sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 0.5, borderTop: '1px solid', borderColor: 'divider' }}>
               <Typography variant="body2" sx={{ flex: 1 }}>{s.name}</Typography>
               <Typography variant="caption" color="text.secondary">{s.ownAccount ? 'Has their own account' : s.joined ? 'Joined' : 'Not joined yet'}</Typography>
-              {!s.ownAccount && <Button size="small" onClick={() => run(async () => printCards(await Meteor.callAsync('classes.cards', { classId: cls.classId, studentId: s.studentId })))}>Card</Button>}
+              {!s.ownAccount && <Button size="small" onClick={() => run(() => print({ studentId: s.studentId }))}>Card</Button>}
               {detail.source === 'manual' && <Button size="small" color="error" onClick={() => run(() => Meteor.callAsync('classes.removeStudent', { classId: cls.classId, studentId: s.studentId }))}>Remove</Button>}
             </Box>
           ))}
@@ -591,6 +642,7 @@ function UnattendedRosters() {
         <Box key={row.connectionId} sx={{ ...card, mb: 2 }} data-unattended={row.connectionId}>
           <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>{row.name}</Typography>
           <Typography variant="body2" color="text.secondary">Nobody from this school has signed in to Slatebox, so its answers are yours.</Typography>
+          {row.unattendedClasses?.length > 0 && <Alert severity="info" sx={{ mt: 1 }} data-unattended-classes="">{unattendedNote(row.unattendedClasses)}</Alert>}
           <RosterAnswers row={row} busy={busy} act={act} onUnplaced={setUnplaced} />
         </Box>
       ))}
@@ -670,6 +722,7 @@ function RosterCard({ row, onChanged }) {
         {row.status === 'disconnected' && row.deleteAfter ? ` Its students' data is deleted on ${new Date(row.deleteAfter).toLocaleDateString()}.` : ''}
       </Typography>
       {row.status !== 'disconnected' && row.teachersFull?.length > 0 && <Alert severity="warning" sx={{ mt: 1 }} data-teachers-full="">{teachersFullNote(row.teachersFull)}</Alert>}
+      {row.status !== 'disconnected' && row.unattendedClasses?.length > 0 && <Alert severity="info" sx={{ mt: 1 }} data-unattended-classes="">{unattendedNote(row.unattendedClasses)}</Alert>}
       <Unplaced back={unplaced} />
       <RosterAnswers row={row} busy={busy} act={act} onUnplaced={setUnplaced} />
       {row.status === 'disconnected' ? <Box sx={{ mt: 1 }}>{studentsButton}</Box> : (
@@ -777,7 +830,7 @@ export default function Classes() {
           {made.name} is ready.{made.code && <> Class code <b>{made.code}</b> (shown once).</>} Print sign-in cards from Students.
         </Alert>
       )}
-      {data && !student && teaching.length === 0 && (
+      {data && !student && teaching.length === 0 && !(data.moved || []).length && (
         <Box sx={{ ...card, textAlign: 'center', py: 4 }} data-classes-empty="">
           <Typography variant="h6">Add your first class</Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>Bring your roster in the way that suits you. Students under 13 sign in with printed cards, no email needed.</Typography>

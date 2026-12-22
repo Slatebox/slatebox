@@ -3,6 +3,7 @@
 /* eslint-disable default-case */
 /* eslint-disable no-underscore-dangle */
 // methods
+import { slateAdmin } from '../common/slate-access'
 import { Random } from 'meteor/random'
 import { JoinedSlates } from './joined-slates'
 import { deliverTeamInvitations } from './team-invitations.mjs'
@@ -66,6 +67,8 @@ import { removalHooks } from '../removal-hooks.mjs'
 import { namedAccess } from '../sharing/named-access-meteor'
 import { GRANT_FIELDS, PERSON_FIELDS, standingGrants } from '../sharing/named-access.mjs'
 import { purgeTrashOf } from '../trash/meteor'
+import { markTouchedBy } from '../roster/student-marks-meteor'
+import { isStudentAccount } from '../../imports/api/common/classroom.mjs'
 import { deleteSlatesForGood } from '../deleted-slates/meteor'
 import { waitingChange } from '../../imports/api/common/confirm-address.mjs'
 import { ADDRESS_TAKEN, ADDRESS_TAKEN_REASON, addressTaken } from '../common/address-taken.mjs'
@@ -74,6 +77,8 @@ import { multiTeam, teamsCore } from '../teams/store'
 import { adminAddressRefusal, secondAddress } from '../confirm-address/core.mjs'
 import { confirmAddress } from '../confirm-address/host.mjs'
 import { UNVERIFIED_REFUSALS, teamAllows } from '../../imports/ui/components/teams/team-verify.mjs'
+import { departedHolds } from '../roster/departed-meteor'
+import { releaseHeldSlates } from '../roster/held-slates-meteor.js'
 
 
 async function sendVerification(userId) {
@@ -133,8 +138,7 @@ method[CONSTANTS.methods.users.getSlateAccessUrl] = async function getSlateAcces
   if (!user) return null
   const slate = await Slates.findOneAsync({ _id: opts.slateId }, { fields: { _id: 1, userId: 1, orgId: 1, shareId: 1, options: 1, projectId: 1 } })
   if (!slate) return null
-  const isAdmin = Boolean(user.isMasterUser === true ||
-    (user.orgId && user.orgId === slate.orgId && await AuthManager.userHasClaim(user._id, [CONSTANTS.claims.admin._id])))
+  const isAdmin = await slateAdmin(user, slate)
   const grants = slate.userId === user._id ? [] : standingGrants(slate, await SlateAccess.find({ slateId: slate._id, type: slateVisibility(slate) }, {
     fields: GRANT_FIELDS,
   }).fetchAsync(), user)
@@ -488,7 +492,8 @@ async function inviteTeam(opts = {}, resend) {
   const orgId = actor?.orgId
   const claimIds = [CONSTANTS.claims.canAddUsers._id, CONSTANTS.claims.admin._id]
   if (!orgId || (opts.orgId && opts.orgId !== orgId) ||
-      !await Permissions.findOneAsync({ userId: actor._id, orgId, claimId: { $in: claimIds } })) {
+      !await Permissions.findOneAsync({ userId: actor._id, orgId, claimId: { $in: claimIds } }) ||
+      await departedHolds.heldTeam(actor._id, orgId)) {
     throw new Meteor.Error('invite-denied', 'Only a team inviter can send enrollment email for this team.')
   }
   const org = await Organizations.findOneAsync(orgId, { fields: { _id: 1 } })
@@ -584,6 +589,10 @@ method[CONSTANTS.methods.users.delete] = async function removeOwnAccount() {
     endPro: () => endProForRemoval(user).catch(() => { throw new Meteor.Error('pro-end-failed', PRO_END_FAILED) }),
     remove: async () => true,
   }).catch(error => { throw error instanceof Meteor.Error ? error : new Meteor.Error('refund-failed', error.message) })
+  // a student's account: what they touched of others' says so first, with no name (roster/student-marks.mjs)
+  if (isStudentAccount(user)) await markTouchedBy(user._id)
+  // the class slates it only holds for someone who left a school's roster are not its own: never deleted with it
+  await releaseHeldSlates(user._id)
   const owner = { userId: user._id }
   // their integrations: each sign-in revoked at its vendor (best effort), then every row they own
   // removed (only theirs), while their slates still exist so their agents' suggestions are withdrawn

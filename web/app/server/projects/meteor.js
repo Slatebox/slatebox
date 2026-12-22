@@ -36,6 +36,7 @@ export const projectsCore = createProjectsCore({
     slates: Slates.rawCollection(),
     users: Meteor.users.rawCollection(),
     viewPrefs: ProjectViewPrefs.rawCollection(),
+    slateTrash: MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection('slateTrash'),
   },
   access: projectAccess,
   saveCore: slateSaveCore,

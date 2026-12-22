@@ -11,7 +11,8 @@
 //   student                  a 'student' member of the teacher's team, project viewer (learner)
 //   administrator            oversight of the connection: district-wide, or its schools only
 //   parent, guardian, contact  never here (each reader drops them)
-// A class with no teacher is not made (counted in skipped.noTeacher).
+// A class with no teacher is not made (counted in skipped.noTeacher). One already made stays, waiting for a teacher, its
+// people still listed (teacherless: reconcile.mjs keeps it as it is).
 import { ageBandOf, gradeCode, schoolsBand } from './age-band.mjs'
 import { classProjectName, initialOf } from './model.mjs'
 
@@ -67,6 +68,7 @@ export function mapRoster(roster, { districtId = null, schoolBands = {}, fullNam
 
   const classes = []
   let noTeacher = 0
+  const teacherless = []
   const referenced = new Map() // person -> Set of schoolIds through classes
   const touch = (userId, schoolId) => {
     if (!referenced.has(userId)) referenced.set(userId, new Set())
@@ -79,6 +81,8 @@ export function mapRoster(roster, { districtId = null, schoolBands = {}, fullNam
     const primary = sorted[0]?.userId || null
     if (!primary) {
       noTeacher += 1
+      const studentIds = [...new Set(rows.filter((e) => e.role === 'student' && users.get(e.userId)?.role === 'student').map((e) => e.userId))].sort()
+      teacherless.push({ externalId: cls.externalId, studentIds, coTeacherIds: [] })
       continue
     }
     const coTeacherIds = [...new Set(sorted.slice(1).map((e) => e.userId))].filter((id) => id !== primary).sort()
@@ -141,6 +145,7 @@ export function mapRoster(roster, { districtId = null, schoolBands = {}, fullNam
     enrollments: { active: activeEnrollments, removed: removedEnrollments },
     removed: { people: gone(roster.users), classes: gone(roster.classes) },
     skipped: { noTeacher, guardians: roster.dropped?.people || 0 },
+    teacherless,
     mode: roster.mode === 'delta' ? 'delta' : 'bulk',
   }
 }

@@ -3,6 +3,7 @@ import { Meteor } from 'meteor/meteor'
 import CONSTANTS from '../../imports/api/common/constants'
 import { Permissions } from '../../imports/api/common/models'
 import { asMemberOf } from '../teams/memberships.mjs'
+import { departedHolds } from '../roster/departed-meteor'
 
 /**
  * A person as the team rules see them: their team, whether they own it, whether they are an admin
@@ -15,7 +16,24 @@ export async function teamPerson(userId, inOrgId) {
   if (!found) return null
   const person = inOrgId !== undefined ? asMemberOf(found, inOrgId) : found
   if (!person) return null
-  const admin = Boolean(person.orgId) && (person.isOrgOwner === true ||
+  // off a school's roster, the class team they still hold is not theirs to run (roster/departed.mjs)
+  const held = Boolean(person.orgId) && await departedHolds.heldTeam(userId, person.orgId)
+  const admin = !held && Boolean(person.orgId) && (person.isOrgOwner === true ||
     Boolean(await Permissions.findOneAsync({ userId, orgId: person.orgId, claimId: CONSTANTS.claims.admin._id }, { fields: { _id: 1 } })))
-  return { _id: person._id, orgId: person.orgId, isOrgOwner: person.isOrgOwner === true, isAdmin: admin }
+  return { _id: person._id, orgId: person.orgId, isOrgOwner: !held && person.isOrgOwner === true, isAdmin: admin }
+}
+
+/**
+ * A team owner's or admin's right has one rule, for every door: ownsTeam / managesTeam.
+ * scripts/team-owner-reads.test.mjs fails on a new direct read of the flag for a right.
+ */
+export async function ownsTeam(userId, orgId) {
+  if (typeof userId !== 'string' || !userId || typeof orgId !== 'string' || !orgId) return false
+  return Boolean((await teamPerson(userId, orgId))?.isOrgOwner)
+}
+
+/** The team's owner or a holder of its admin claim, now (ownsTeam). */
+export async function managesTeam(userId, orgId) {
+  if (typeof userId !== 'string' || !userId || typeof orgId !== 'string' || !orgId) return false
+  return Boolean((await teamPerson(userId, orgId))?.isAdmin)
 }

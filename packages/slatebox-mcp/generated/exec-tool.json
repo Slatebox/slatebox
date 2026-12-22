@@ -1166,7 +1166,7 @@
     {
       "name": "print_sign_in_cards",
       "title": "Print sign-in cards",
-      "description": "Make printable sign-in cards for a class's students; old cards stop working.\n\nPrintable sign-in cards for a class's students (one link each, for a QR code): a student opens theirs to sign in, no email needed. Each print makes new cards and the old ones stop working; with studentId, only that student's card.",
+      "description": "Make printable sign-in cards for a class's students; old cards stop working once the print is confirmed (sign_in_cards_printed).\n\nPrintable sign-in cards for a class's students (one link each, for a QR code): a student opens theirs to sign in, no email needed. Each print makes new cards; a card that was out before keeps working until the page says the print came back whole (classes.cardsPrinted), then it stops; with studentId, only that student's card; with before, only the cards printed before the class came to its teacher now.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1178,6 +1178,10 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 256
+          },
+          "before": {
+            "type": "boolean",
+            "description": "Only the cards printed before the class came to its teacher now (classView cardsBefore)."
           },
           "confirm": {
             "type": "string",
@@ -1203,6 +1207,89 @@
         "openWorldHint": false
       },
       "method": "classes.cards",
+      "kind": "write"
+    },
+    {
+      "name": "sign_in_cards_printed",
+      "title": "Sign-in cards printed",
+      "description": "Confirm a print of sign-in cards came back whole, so the new cards replace the old ones.\n\nSay that a print of sign-in cards came back whole: each of these students' new card replaces the one out before, which stops working now, and sessions opened with the old card end. Until then both work.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "classId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "studentIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "maxItems": 1000
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "classId",
+          "studentIds"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Sign-in cards printed",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "classes.cardsPrinted",
+      "kind": "write"
+    },
+    {
+      "name": "sign_in_cards_safe",
+      "title": "Keep the sign-in cards",
+      "description": "Say the sign-in cards out for a class are safe to keep.\n\nFor a class that came from another teacher: its teacher says the sign-in cards out now are safe to keep: they go on working, and the offer of new cards goes.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "classId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "classId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Keep the sign-in cards",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "classes.cardsSafe",
       "kind": "write"
     },
     {

@@ -7,6 +7,14 @@ import { Permissions } from './models'
 import { decideClaims, serverAdminSelector, splitClaims } from './server-admin.mjs'
 
 export default class AuthManager {
+  // Server only: (userId, orgId) -> whether this person's team claims count in this team now. Someone off a school's
+  // roster who still holds one of its classes has none in the class's team (server/roster/departed-meteor.js).
+  static teamClaimGate = null
+
+  static setTeamClaimGate(gate) {
+    AuthManager.teamClaimGate = typeof gate === 'function' ? gate : null
+  }
+
   static async ensurePermissions() {
     const permissions = await Permissions.find().countAsync()
     if (permissions === 0) {
@@ -47,6 +55,7 @@ export default class AuthManager {
     if (Meteor.isServer) {
       const user = await Meteor.users.findOneAsync(userId, { fields: { orgId: 1 } })
       if (!user?.orgId) return decideClaims({ claims, isServerAdmin, mustBeInAll })
+      if (AuthManager.teamClaimGate && !(await AuthManager.teamClaimGate(userId, user.orgId))) return decideClaims({ claims, isServerAdmin, mustBeInAll })
       query = { userId, orgId: user.orgId }
     }
     const permissions = await Permissions.find(query).fetchAsync()

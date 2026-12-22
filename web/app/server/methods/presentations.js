@@ -43,6 +43,7 @@ import { promptsKey } from '../ai-control/prompts/index.mjs'
 import { audit } from '../audit/recorder.mjs'
 import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
 import { draftedNotes, withoutSpeakerNotes } from '../../imports/api/common/speaker-notes.mjs'
+import { SOURCE_OWNER } from '../../imports/api/common/presentation-private.mjs'
 
 // The largest slate copy a published deck keeps for its live player (characters of JSON).
 const MAX_SLATE_JSON = 5_000_000
@@ -716,6 +717,8 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
     version = (latestDeck?.version || 0) + 1
     presentationId = await SlatePresentations.insertAsync({
       slateShareId: slate.shareId,
+      // whose slate it was made from: kept for the server alone, never in an answer (presentation-private.mjs)
+      ...(typeof slate.userId === 'string' && slate.userId && { [SOURCE_OWNER]: slate.userId }),
       timestamp: Date.now(),
       version,
       showNarrative: saveShowNarrative,

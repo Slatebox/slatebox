@@ -213,6 +213,18 @@ test('deleting a drive: the owner only; their slates are deleted, everyone else\
   assert.ok(w.recorded.some((e) => e.action === 'project.deleted' && e.details.count === 2))
 })
 
+test('deleting a drive: a slate held for its owner while they are off a school roster goes with it, one held for someone else goes back', async () => {
+  const { w, drive } = await withDrive()
+  await w.slate('h1', 'rosterholder-c1', drive.projectId)
+  await w.slates.updateOne({ _id: 'h1' }, { $set: { heldOwnerId: 'ana', held: { classId: 'k1' } } })
+  await w.slate('h2', 'rosterholder-c1', drive.projectId)
+  await w.slates.updateOne({ _id: 'h2' }, { $set: { heldOwnerId: 'zed', held: { classId: 'k2' } } })
+  const done = await w.core.remove(w.person('ana'), drive.projectId)
+  assert.deepEqual([done.deletedSlates, done.returnedSlates], [1, 1])
+  assert.deepEqual(w.deleted, ['s-h1'])
+  assert.equal((await w.slates.findOne({ _id: 'h2' })).projectId, null)
+})
+
 test('deleting a folder: empty by a manager; with contents by the owner, which move up or where named', async () => {
   const { w, drive } = await withDrive()
   const a = await w.core.create(w.person('ana'), { name: 'A', parentId: drive.projectId })

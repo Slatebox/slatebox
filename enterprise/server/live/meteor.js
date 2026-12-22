@@ -46,6 +46,7 @@ import { aiSettings } from '/server/methods/ai/ai-settings'
 import { connectionFetch, guardedLookup } from '/server/methods/ai/endpoint-policy.mjs'
 import { installedMeter, runAIAction } from '/server/metering/context.mjs'
 import { canEditSlate, findSlate } from '/server/common/slate-access'
+import { managesTeam } from '/server/common/team-person'
 import { createAppRegistry } from '/server/actions/index.mjs'
 import { deps as actionDeps, idempotency } from '/server/actions/mount'
 import { sessionAuthorization } from '/server/exec/conversation.mjs'
@@ -72,8 +73,6 @@ import { createListenMeter } from './listen-meter.mjs'
 import { openStream } from './stt/index.mjs'
 import { liveAudit } from './audit.mjs'
 import { createLiveOptOut } from './optout-route.mjs'
-import AuthManager from '/imports/api/common/AuthManager'
-import CONSTANTS from '/imports/api/common/constants'
 import { proOnSale } from '/server/pro-billing.mjs'
 import { meterSettings } from '/server/metering/meteor.js'
 import { paymentsOn } from '/server/cloud-lock-meteor.js'
@@ -141,11 +140,11 @@ Accounts.onLoginFailure((attempt) => pendingPairs.refused(attempt))
 const PERSON_FIELDS = { _id: 1, isAnonymous: 1, isDisabled: 1, emails: 1, orgId: 1, isOrgOwner: 1, pro: 1, profile: 1, liveListenOff: 1, 'classroom.student': 1, education: 1 }
 const DAY_MS = 86400_000
 
-// A team's owner, or a member holding the team's admin claim.
+// A team's owner, or a member holding the team's admin claim, in their current team (the one rule: managesTeam).
 async function isTeamAdmin(userId, orgId) {
-  const user = await Meteor.users.findOneAsync({ _id: userId }, { fields: { orgId: 1, isOrgOwner: 1 } })
+  const user = await Meteor.users.findOneAsync({ _id: userId }, { fields: { orgId: 1 } })
   if (!user || !orgId || user.orgId !== orgId) return false
-  return user.isOrgOwner === true || Boolean(await AuthManager.userHasClaim(userId, [CONSTANTS.claims.admin._id]).catch(() => false))
+  return managesTeam(userId, orgId).catch(() => false)
 }
 const teamOf = async (orgId) => (orgId ? (await Organizations.findOneAsync({ _id: orgId }, { fields: { live: 1 } }))?.live ?? null : null)
 const firstNameOfUser = (user) => {
@@ -268,7 +267,7 @@ export async function startLiveGating({ settings, cloud, log = console, api = nu
     // the upgrade notice's one action (Cloud): a team's owner or admin, another member, or Pro for oneself
     async gateOf({ user }) {
       if (!user) return null
-      const admin = user.orgId ? await AuthManager.userHasClaim(user._id, [CONSTANTS.claims.admin._id]).catch(() => false) : false
+      const admin = user.orgId ? await managesTeam(user._id, user.orgId).catch(() => false) : false
       // Pro is for sale here by the meter's own settings (Cloud's deploy metering.proRequiredFrom or the stored switch,
       // never the raw settings file, where free.proRequiredFrom is unset) and only where payments are taken: the same
       // answer as meter.summary's proAvailable, so a free member gets the pay sheet, not "Talk to us about Slatebox Pro"

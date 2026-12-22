@@ -11,6 +11,8 @@ import { createHash } from 'node:crypto'
 import { LIMITS, canonicalJson, contentHash, scrubSecrets, uploadKey, urlsIn } from './format.mjs'
 import { decodeUseKeys } from '../methods/ai/connection-store.mjs'
 import { activeMemberships, asMemberOf, withMembers } from '../teams/memberships.mjs'
+import { isClassesTeamDoc } from '../teams/classes-team.mjs'
+import { PRESENTATION_HIDDEN, SLATE_HIDDEN } from '../../imports/api/common/presentation-private.mjs'
 
 const BATCH = 500
 const LIBRARY_KINDS = ['component', 'slate', 'presentation', 'infographic']
@@ -69,7 +71,9 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
   async function* records(orgId, { skipped = [] } = {}) {
     const team = await db.organizations.findOne({ _id: orgId })
     if (!team) return
-    yield { t: 'doc', s: 'team', d: { _id: team._id, name: String(team.name || '').slice(0, 120), createdOn: team.createdOn ?? null } }
+    // classes: it holds a teacher's classes (teams/classes-team.mjs), so the imported team keeps students' work as this one does
+    const classes = isClassesTeamDoc(team) || Boolean(await db.ltiPlatforms?.findOne({ orgId }, { projection: { _id: 1 } }))
+    yield { t: 'doc', s: 'team', d: { _id: team._id, name: String(team.name || '').slice(0, 120), createdOn: team.createdOn ?? null, ...(classes && { classes: true }) } }
 
     const people = await members(orgId)
     if (people.length > limits.members) throw Object.assign(new Error('The team has more people than an export may hold.'), { status: 413, code: 'too_large' })
@@ -130,7 +134,7 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
     // uploads too: those files travel with the team, or the moved team would show the old server's.
     for await (const setting of db.orgSettings.find({ orgId })) take(setting)
     const deckShares = index.map((entry) => entry.shareId).filter(Boolean)
-    for (const batch of chunks(deckShares)) for await (const deck of db.presentations.find({ slateShareId: { $in: batch } })) take(deck)
+    for (const batch of chunks(deckShares)) for await (const deck of db.presentations.find({ slateShareId: { $in: batch } }, { projection: PRESENTATION_HIDDEN })) take(deck)
     // a member in other teams too: their library items this team shares and their tokens made in it
     // only, never what they made for another of their teams (server/teams)
     const elsewhere = new Set(people.filter((person) => person.otherTeams).map((person) => person._id))
@@ -171,7 +175,7 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
 
     const fileName = (url) => (fileHashes.has(url) ? 'sbx-file:' + fileHashes.get(url) : url)
     for (const { id } of index) {
-      const slate = await db.slates.findOne({ _id: id })
+      const slate = await db.slates.findOne({ _id: id }, { projection: SLATE_HIDDEN })
       if (!slate) continue
       const doc = scrubSecrets(slate)
       if (jsonBytes(doc) > limits.slateBytes) {
@@ -198,7 +202,7 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
     for (const batch of chunks(ids))
       for await (const comment of db.comments.find({ slateId: { $in: batch } })) yield* small('comments', comment, skipped)
     for (const batch of chunks(shareIds))
-      for await (const presentation of db.presentations.find({ slateShareId: { $in: batch } })) yield* small('presentations', presentation, skipped)
+      for await (const presentation of db.presentations.find({ slateShareId: { $in: batch } }, { projection: PRESENTATION_HIDDEN })) yield* small('presentations', presentation, skipped)
     for (const batch of chunks(shareIds))
       for await (const chat of db.presentationChats.find({ slateShareId: { $in: batch } })) yield* small('presentationChats', chat, skipped)
     for (const batch of chunks(ids))

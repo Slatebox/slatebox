@@ -6,10 +6,12 @@ import CONSTANTS from '../../imports/api/common/constants'
 import { withMembers } from '../teams/memberships.mjs'
 import { canEditSlate, canReadSlate } from '../common/slate-access'
 import { PERSON_FIELDS } from '../sharing/named-access.mjs'
+import { regularPass } from '../link-protection/regular-pass-meteor'
 
 const unavailable = () => new Meteor.Error('unavailable', 'This private workshop is unavailable to this account.')
 const validId = value => typeof value === 'string' && /^[a-f0-9]{10}$/.test(value)
-const slateFields = { shareId: 1, userId: 1, orgId: 1, projectId: 1, 'options.isPrivate': 1, 'options.isUnlisted': 1, 'options.isPublic': 1 }
+// sharingRevision: a roster, membership or class change marks the slates it touches, and the room asks again at once
+const slateFields = { shareId: 1, userId: 1, orgId: 1, projectId: 1, sharingRevision: 1, 'options.isPrivate': 1, 'options.isUnlisted': 1, 'options.isPublic': 1 }
 const privateSlate = slate => slate?.options?.isPrivate === true && !slate.options.isPublic && !slate.options.isUnlisted
 const grantLevels = ['EDIT', 'READ', 'COMMENT', 'NONE']
 
@@ -37,7 +39,8 @@ Meteor.methods({
     if (!privateSlate(slate) || !slate.workshop) throw unavailable()
     const model = validateWorkshop(slate.workshop)
     await WorkshopRooms.rawCollection().updateOne({ _id: shareId }, {
-      $setOnInsert: { slateId: slate._id, ownerId: this.userId, model, revision: 0 },
+      // createdAt, updatedAt: when the room was opened and last moved (a clean-up tells an old room from a new one)
+      $setOnInsert: { slateId: slate._id, ownerId: this.userId, model, revision: 0, createdAt: new Date() },
     }, { upsert: true })
     return shareId
   },
@@ -58,7 +61,7 @@ Meteor.methods({
     const changes = { model: next }
     if (next.kind === 'release-plan') changes.undo = { by: this.userId, model: room.model }
     const result = await WorkshopRooms.rawCollection().updateOne({ _id: shareId, revision }, {
-      $set: changes, $inc: { revision: 1 },
+      $set: { ...changes, updatedAt: new Date() }, $inc: { revision: 1 },
     })
     if (!result.matchedCount) throw stale()
     return revision + 1
@@ -72,7 +75,7 @@ Meteor.methods({
       throw new Meteor.Error('stale', 'Only your most recent move can be undone before another participant moves.')
     }
     const result = await WorkshopRooms.rawCollection().updateOne({ _id: shareId, revision, 'undo.by': this.userId }, {
-      $set: { model: room.undo.model }, $inc: { revision: 1 }, $unset: { undo: '' },
+      $set: { model: room.undo.model, updatedAt: new Date() }, $inc: { revision: 1 }, $unset: { undo: '' },
     })
     if (!result.matchedCount) throw new Meteor.Error('stale', 'The plan has changed. Review the current release window.')
     return revision + 1
@@ -145,5 +148,13 @@ Meteor.publish('workshops.room', async function publishRoom(shareId) {
     }
     initialized = true
     await refresh()
+    // on a school's slate, also asked again by this server's regular pass, in case the notice of a change was lost
+    // (link-protection/regular-pass.mjs)
+    const slate = await Slates.findOneAsync(initial.slateId, { fields: { userId: 1, projectId: 1, sharingRevision: 1 } })
+    if (slate && !stopped) {
+      const unwatch = await regularPass.add({ slate, userId }, refresh)
+      if (stopped) unwatch()
+      else handles.push({ stop: unwatch })
+    }
   } catch { if (!stopped) this.error(unavailable()) }
 })

@@ -31,6 +31,7 @@ import { JoinedSlates } from '../methods/joined-slates'
 import { removePersonalData } from '../profile/meteor'
 import { forgetGrowthOf } from '../growth/meteor'
 import { projectsCore } from '../projects/meteor'
+import { releaseHeldSlates } from '../roster/held-slates-meteor.js'
 
 const SignInConnects = new Mongo.Collection('signInConnects')
 const AccountConfirmations = new Mongo.Collection('accountConfirmations')
@@ -48,6 +49,8 @@ const updatedOne = (result) => Boolean(result && (result.value !== undefined ? r
 
 /** An account with nothing in it, made by a provider by mistake: removed as users.delete removes one. */
 async function removeEmptyAccount(userId) {
+  // the class slates it only holds for someone who left a school's roster are not its own: never deleted with it
+  await releaseHeldSlates(userId)
   await removeAccountRows(userId)
   await JoinedSlates.removeAsync(userId)
   await Messages.removeAsync({ userId })

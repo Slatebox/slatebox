@@ -6957,6 +6957,25 @@
                           },
                           "link": {
                             "type": "string"
+                          },
+                          "cardsBefore": {
+                            "type": "integer",
+                            "description": "For its teacher: sign-in cards printed before the class came to them, still working until new ones are printed."
+                          },
+                          "madePrivate": {
+                            "type": "integer",
+                            "description": "For its teacher: slates in the class that the teacher before, who left the school roster, had shared publicly or by link; private now, their links stopped."
+                          },
+                          "held": {
+                            "type": "boolean",
+                            "description": "For its teacher: they keep it because its teacher is no longer on the school roster; it goes to the teacher the roster names at their first sign-in."
+                          },
+                          "heldFor": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "With held: the name of the teacher who left, when known."
                           }
                         },
                         "required": [
@@ -7197,6 +7216,25 @@
                     },
                     "link": {
                       "type": "string"
+                    },
+                    "cardsBefore": {
+                      "type": "integer",
+                      "description": "For its teacher: sign-in cards printed before the class came to them, still working until new ones are printed."
+                    },
+                    "madePrivate": {
+                      "type": "integer",
+                      "description": "For its teacher: slates in the class that the teacher before, who left the school roster, had shared publicly or by link; private now, their links stopped."
+                    },
+                    "held": {
+                      "type": "boolean",
+                      "description": "For its teacher: they keep it because its teacher is no longer on the school roster; it goes to the teacher the roster names at their first sign-in."
+                    },
+                    "heldFor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "With held: the name of the teacher who left, when known."
                     }
                   },
                   "required": [
@@ -7464,6 +7502,25 @@
                     },
                     "link": {
                       "type": "string"
+                    },
+                    "cardsBefore": {
+                      "type": "integer",
+                      "description": "For its teacher: sign-in cards printed before the class came to them, still working until new ones are printed."
+                    },
+                    "madePrivate": {
+                      "type": "integer",
+                      "description": "For its teacher: slates in the class that the teacher before, who left the school roster, had shared publicly or by link; private now, their links stopped."
+                    },
+                    "held": {
+                      "type": "boolean",
+                      "description": "For its teacher: they keep it because its teacher is no longer on the school roster; it goes to the teacher the roster names at their first sign-in."
+                    },
+                    "heldFor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "With held: the name of the teacher who left, when known."
                     }
                   },
                   "required": [
@@ -7491,7 +7548,7 @@
       "post": {
         "operationId": "printClassCards",
         "summary": "Sign-in cards",
-        "description": "Printable sign-in cards for a class's students (one link each, for a QR code): a student opens theirs to sign in, no email needed. Each print makes new cards and the old ones stop working; with studentId, only that student's card.",
+        "description": "Printable sign-in cards for a class's students (one link each, for a QR code): a student opens theirs to sign in, no email needed. Each print makes new cards; a card that was out before keeps working until the page says the print came back whole (classes.cardsPrinted), then it stops; with studentId, only that student's card; with before, only the cards printed before the class came to its teacher now.",
         "x-required-scope": "classes:write",
         "x-slatebox": {
           "action": "classes.cards",
@@ -7554,6 +7611,10 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 256
+                  },
+                  "before": {
+                    "type": "boolean",
+                    "description": "Only the cards printed before the class came to its teacher now (classView cardsBefore)."
                   }
                 },
                 "additionalProperties": false
@@ -7592,6 +7653,221 @@
                   },
                   "required": [
                     "cards"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/classes/{classId}/cards/printed": {
+      "post": {
+        "operationId": "classCardsPrinted",
+        "summary": "Sign-in cards printed",
+        "description": "Say that a print of sign-in cards came back whole: each of these students' new card replaces the one out before, which stops working now, and sessions opened with the old card end. Until then both work.",
+        "x-required-scope": "classes:write",
+        "x-slatebox": {
+          "action": "classes.cardsPrinted",
+          "toolset": "classes",
+          "readOnly": false,
+          "destructive": true,
+          "idempotent": false,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "classId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "studentIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 128
+                    },
+                    "maxItems": 1000
+                  }
+                },
+                "required": [
+                  "studentIds"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "classId": {
+                      "type": "string"
+                    },
+                    "replaced": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "classId"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/classes/{classId}/cards/safe": {
+      "post": {
+        "operationId": "classCardsSafe",
+        "summary": "Sign-in cards are safe",
+        "description": "For a class that came from another teacher: its teacher says the sign-in cards out now are safe to keep: they go on working, and the offer of new cards goes.",
+        "x-required-scope": "classes:write",
+        "x-slatebox": {
+          "action": "classes.cardsSafe",
+          "toolset": "classes",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": false,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "classId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "classId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "classId"
                   ]
                 }
               }
@@ -7885,6 +8161,25 @@
                     },
                     "link": {
                       "type": "string"
+                    },
+                    "cardsBefore": {
+                      "type": "integer",
+                      "description": "For its teacher: sign-in cards printed before the class came to them, still working until new ones are printed."
+                    },
+                    "madePrivate": {
+                      "type": "integer",
+                      "description": "For its teacher: slates in the class that the teacher before, who left the school roster, had shared publicly or by link; private now, their links stopped."
+                    },
+                    "held": {
+                      "type": "boolean",
+                      "description": "For its teacher: they keep it because its teacher is no longer on the school roster; it goes to the teacher the roster names at their first sign-in."
+                    },
+                    "heldFor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "With held: the name of the teacher who left, when known."
                     }
                   },
                   "required": [
@@ -8100,6 +8395,25 @@
                     },
                     "link": {
                       "type": "string"
+                    },
+                    "cardsBefore": {
+                      "type": "integer",
+                      "description": "For its teacher: sign-in cards printed before the class came to them, still working until new ones are printed."
+                    },
+                    "madePrivate": {
+                      "type": "integer",
+                      "description": "For its teacher: slates in the class that the teacher before, who left the school roster, had shared publicly or by link; private now, their links stopped."
+                    },
+                    "held": {
+                      "type": "boolean",
+                      "description": "For its teacher: they keep it because its teacher is no longer on the school roster; it goes to the teacher the roster names at their first sign-in."
+                    },
+                    "heldFor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "With held: the name of the teacher who left, when known."
                     }
                   },
                   "required": [
@@ -8285,6 +8599,25 @@
                     },
                     "link": {
                       "type": "string"
+                    },
+                    "cardsBefore": {
+                      "type": "integer",
+                      "description": "For its teacher: sign-in cards printed before the class came to them, still working until new ones are printed."
+                    },
+                    "madePrivate": {
+                      "type": "integer",
+                      "description": "For its teacher: slates in the class that the teacher before, who left the school roster, had shared publicly or by link; private now, their links stopped."
+                    },
+                    "held": {
+                      "type": "boolean",
+                      "description": "For its teacher: they keep it because its teacher is no longer on the school roster; it goes to the teacher the roster names at their first sign-in."
+                    },
+                    "heldFor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "With held: the name of the teacher who left, when known."
                     }
                   },
                   "required": [

@@ -1,4 +1,5 @@
 import { readStoredWorkshop, storedWorkshopLimit } from '../../imports/api/common/legacy-workshop-entry.mjs'
+import { slateAdmin } from '../common/slate-access'
 import { privateSlateDocument } from '../private-slate-document.mjs'
 import { commandLiveSession, visibleLiveSession } from './live-presentation.mjs'
 import { Meteor } from 'meteor/meteor'
@@ -10,7 +11,6 @@ import { createGuestAccount, guestLoginToken } from '../common/accounts'
 import { takeLinkGuest } from '../common/link-guests-meteor'
 import { canEditNativeSlate, sharedSaveConditions } from './native-slate-save.mjs'
 import { slateInArchive, slateProjectRoleOf } from '../projects/access-meteor'
-import AuthManager from '../../imports/api/common/AuthManager'
 import CONSTANTS from '../../imports/api/common/constants'
 import { Slates, SlateAccess, Permissions, GuestViews } from '../../imports/api/common/models'
 import { deletedSlates } from '../deleted-slates/meteor'
@@ -68,7 +68,8 @@ export async function resolvePresentationSlate(shareId, userId, includeNative = 
   if (!access?.slateBase || (!includeNative && !access.slateBase.creative) || !access.accessLevel) return null
   const canEdit = Boolean(user && access.accessLevel === edit && await canEditNativeSlate({
     access: SlateAccess.rawCollection(),
-    isTeamAdmin: id => AuthManager.userHasClaim(id, [CONSTANTS.claims.admin._id]),
+    // a team admin's right on the slate, the one way every door works it out (roster/staff-reach.mjs)
+    slateAdmin,
     projectRoleOf: slateProjectRoleOf,
     inArchive: slateInArchive,
     isLinkUnlocked,

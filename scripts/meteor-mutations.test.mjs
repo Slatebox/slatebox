@@ -153,6 +153,8 @@ const MUTATIONS = [
   ['named-access', "server/sharing/named-access.mjs", "if (team) return isMemberOf(user, team)", "if (team) return true"],
   ['named-access', "server/sharing/named-access.mjs", "const byId = new Map([...trashed, ...here]", "const byId = new Map([...here]"],
   ['named-access', "server/sharing/named-access.mjs", "    await askAgain(rows)\n    return rows.length\n  }\n\n  return", "    return rows.length\n  }\n\n  return"],
+  // ownerLeft: a classmate's kept name ended with its student owner leaving the roster, and open pages ask again
+  ['named-access', "server/sharing/named-access.mjs", "    await askAgain(rows)\n    return rows.length\n  }\n\n  // studentsKeep", "    return rows.length\n  }\n\n  // studentsKeep"],
   ['named-access', "server/teams/store.js", "  await namedAccess.membershipEnded(fromUserId, orgId, ENDED.left)\n", ""],
   ['named-access', "server/teams/teams-core.mjs", "if (!joined) await io.membershipStarting(userId, row.orgId)", ""],
   ['named-access', "server/methods/team-member-slates.js", "await namedAccess.membershipEnded(memberId, orgId, ENDED.removed)", ""],
@@ -165,7 +167,8 @@ const MUTATIONS = [
   ['named-access', 'server/join-requests/meteor.js', 'await namedAccess.membershipStarting(person._id, orgId)', ''],
   ['named-access', 'server/scim/service.mjs', '(existing.scimRemovedAt && existing.isDisabled)', 'existing.scimRemovedAt'],
   ['named-access', "server/scim/meteor.js", "await namedAccess.membershipPaused(userId, orgId)", ""],
-  ['named-access', "server/roster/service.mjs", "await io.endNamedAccess(userId, orgId, { until })", ""],
+  // both ways out of the team, kept names (studentsKeep) or not
+  ['named-access', "server/roster/service.mjs", "      if (!keepShares) await io.endNamedAccess(userId, orgId, { until })\n      else await io.endNamedAccess(userId, orgId, { until, studentsKeep: true })\n", ""],
   ['named-access', "server/methods/users.js", "standingGrants(slate, await SlateAccess", "((_s, rows) => rows)(slate, await SlateAccess"],
   ['named-access', "server/publications.js", "...(former.length && { _id: { $nin: former } })", ""],
   ['named-access', "server/methods/slateAccess.js", "$unset: { endedAt: '', endedWhy: '', endedRole: '', endedUntil: '' },", ""],

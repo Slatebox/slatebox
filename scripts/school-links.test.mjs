@@ -37,7 +37,7 @@ function file({ grades = { u1: '09', u2: '10' }, teacher = 't1', co = [], emails
 
 async function district(first, { mail = true } = {}) {
   let ids = 0
-  const stores = Object.fromEntries(['users', 'organizations', 'permissions', 'projects', 'projectAccess', 'slates', 'connections', 'identities', 'classes', 'runs'].map((name) => [name, memoryCollection()]))
+  const stores = Object.fromEntries(['users', 'organizations', 'permissions', 'projects', 'projectAccess', 'slates', 'connections', 'identities', 'classes', 'runs', 'slateTrash'].map((name) => [name, memoryCollection()]))
   const lost = []
   const logged = []
   const audit = []
@@ -145,13 +145,36 @@ test('a sync that names another teacher: once they linked their account, the cla
   const slate = (row) => w.stores.slates.insertOne({ projectId: before.projectId, orgId: before.orgId, sharingRevision: 0, ...row })
   await slate({ _id: 's-maya', userId: (await w.row('u1')).userId })
   await slate({ _id: 's-teacher', userId: before.teacherUserId })
+  // in the trash: one of Maya's, one of the teacher's
+  // (a restore puts back the slate as it was kept, trash/core.mjs: its team is the one in .slate)
+  const trashed = async (_id, userId, projectId) => w.stores.slateTrash.insertOne({ _id, shareId: _id, userId, projectId, orgId: before.orgId, slate: { _id, shareId: _id, userId, projectId, orgId: before.orgId } })
+  await trashed('t-maya', (await w.row('u1')).userId, before.projectId)
+  await trashed('t-teacher', before.teacherUserId, before.projectId)
+  // Maya's own work in the teacher's team outside the class project, kept and in the trash
+  await slate({ _id: 's-maya-own', userId: (await w.row('u1')).userId, projectId: null })
+  await trashed('t-maya-own', (await w.row('u1')).userId, null)
+  // and her work in another class's project: it moves with that class (its own hand-over), never with this one
+  await slate({ _id: 's-maya-geo', userId: (await w.row('u1')).userId, projectId: 'geology-project' })
+  await trashed('t-maya-geo', (await w.row('u1')).userId, 'geology-project')
+  const trashTeam = async (id) => {
+    const row = await w.stores.slateTrash.findOne({ _id: id })
+    assert.equal(row.slate.orgId, row.orgId, `${id}: the slate a restore puts back is in the row's team`)
+    return row.orgId
+  }
   await w.stores.projectAccess.insertOne({ _id: 'team', projectId: before.projectId, kind: 'team', userId: null, orgId: before.orgId, role: 'viewer' })
   // Maya was made an editor by hand
   await w.stores.projectAccess.updateOne({ userId: (await w.row('u1')).userId }, { $set: { role: 'editor' } })
   const { code } = await w.service.rotateCode(as(before.teacherUserId), before._id)
   await w.import({ teacher: 't2' })
-  assert.deepEqual(await w.bio(), { ...(await w.bio()), teacherUserId: before.teacherUserId, orgId: before.orgId }, 'it waits where it is')
-  assert.equal((await w.service.lookupCode(code)).card, false, 'and its code works')
+  // its teacher is off the roster: it waits for t2 where it is, and its code stops
+  const held = await w.bio()
+  assert.deepEqual([held.teacherUserId, held.teacherLeft, held.orgId, held.codeHash], [before.teacherUserId, before.teacherUserId, before.orgId, undefined])
+  await assert.rejects(w.service.lookupCode(code), { code: 'not_found' }, 'the class code was the teacher before\'s')
+  await assert.rejects(w.service.cards(as(before.teacherUserId), before._id), { code: 'not_found' })
+  // nothing moves while it waits; the teacher's own slate in it is held (roster/held-slates.mjs), by the roster's holder
+  assert.deepEqual([await trashTeam('t-maya'), await trashTeam('t-maya-own'), await trashTeam('t-teacher')], [before.orgId, before.orgId, before.orgId])
+  assert.equal((await w.stores.slates.findOne({ _id: 's-maya-own' })).orgId, before.orgId)
+  assert.equal((await w.stores.slates.findOne({ _id: 's-teacher' })).heldOwnerId, before.teacherUserId)
   await w.link('t2')
   const after = await w.bio()
   const next = (await w.row('t2')).userId
@@ -163,14 +186,23 @@ test('a sync that names another teacher: once they linked their account, the cla
   // the students are in the new teacher's team and out of the old one's
   const teams = async (id) => (await w.stores.users.findOne({ _id: (await w.row(id)).userId })).teams.filter((m) => !m.disabled).map((m) => m.orgId)
   for (const id of ['u1', 'u2']) assert.deepEqual(await teams(id), [after.orgId])
-  // the class's work is the new team's; the teacher before keeps their own slate
+  // the class's work is the new team's, the teacher before's own slate in it too
   assert.equal((await w.stores.slates.findOne({ _id: 's-maya' })).orgId, after.orgId)
-  assert.deepEqual((({ orgId, userId }) => [orgId, userId])(await w.stores.slates.findOne({ _id: 's-teacher' })), [before.orgId, before.teacherUserId])
+  // the teacher before is off the roster: their own slate in the class is held by its teacher now (roster/held-slates.mjs)
+  assert.deepEqual((({ orgId, userId, heldOwnerId }) => [orgId, userId, heldOwnerId])(await w.stores.slates.findOne({ _id: 's-teacher' })), [after.orgId, after.teacherUserId, before.teacherUserId])
   assert.equal(await w.stores.projectAccess.findOne({ _id: 'team' }), null)
   assert.deepEqual(w.lost.map((row) => row.userId || row.orgId), [before.teacherUserId, before.orgId])
+  assert.equal(after.teacherLeft, undefined)
+  // the class's work goes with it; Maya's own outside any class stays where it is, hers (nobody else's to move:
+  // roster/staff-reach.mjs keeps it from whoever has no right on her roster)
+  assert.deepEqual([await trashTeam('t-maya'), await trashTeam('t-maya-own'), await trashTeam('t-teacher')], [after.orgId, before.orgId, after.orgId])
+  assert.equal((await w.stores.slates.findOne({ _id: 's-maya-own' })).orgId, before.orgId)
+  assert.deepEqual([(await w.stores.slates.findOne({ _id: 's-maya-geo' })).orgId, await trashTeam('t-maya-geo')], [before.orgId, before.orgId], 'another class\'s work stays for that class')
+  assert.deepEqual(after.movedFrom.map((m) => m.userId), [before.teacherUserId], 'only the teacher before is told it moved')
+  assert.deepEqual((await w.service.listClasses(admin)).moved, [])
   await assert.rejects(w.service.cards(as(before.teacherUserId), before._id), { code: 'not_found' })
+  await assert.rejects(w.service.cards(admin, before._id), { code: 'not_found' })
   assert.equal((await w.service.cards(as(next), before._id)).cards.length, 2)
-  await assert.rejects(w.service.lookupCode(code), { code: 'not_found' }, 'the class code was the teacher before\'s')
   // the same file again changes nothing
   const settled = [w.stores.projects.all(), w.stores.projectAccess.all(), w.stores.users.all(), w.stores.classes.all()]
   await w.import({ teacher: 't2' })
@@ -202,9 +234,9 @@ test('a hand-over that failed half way is finished by the next sync', async () =
 test('a new teacher who has an account of their own gets the class when they link their school', async () => {
   const w = await district({ teacher: 't1' })
   await w.stores.users.insertOne({ _id: 'own', profile: {}, emails: [{ address: 't2@mvsd.example', verified: true }] })
+  const t1 = (await w.bio()).teacherUserId
   await w.import({ teacher: 't2' })
-  const before = (await w.row('t1')).userId
-  assert.equal((await w.bio()).teacherUserId, before, 'it waits where it is')
+  assert.equal((await w.bio()).teacherUserId, t1, 'it waits where it is')
   await w.service.linkAccount(as('own'), await w.who('t2'))
   assert.equal((await w.bio()).teacherUserId, 'own')
   assert.equal(await w.role('t1'), null)
@@ -212,9 +244,20 @@ test('a new teacher who has an account of their own gets the class when they lin
 
 test('a past-term class stays with the teacher who had it', async () => {
   const w = await district({ teacher: 't1' })
+  // (a sync of a current term opens it again, reopenTerm: the new teacher links between syncs)
+  await w.import({ teacher: 't2', co: ['t1'] })
   await w.stores.classes.updateOne({ externalId: 'k-bio-3' }, { $set: { readOnly: true } })
+  await w.link('t2')
+  const t1 = (await w.row('t1')).userId
+  assert.equal((await w.bio()).teacherUserId, t1)
+  // off the roster altogether, a past-term class is not theirs any more: it goes to the teacher the roster names
   await w.import({ teacher: 't2' })
-  assert.equal((await w.bio()).teacherUserId, (await w.row('t1')).userId)
+  const row = await w.bio()
+  // (this file's term is current, so the sync opens it again: the past-term move itself is in roster-departed-classes)
+  assert.equal(row.teacherUserId, (await w.row('t2')).userId)
+  assert.equal(await w.role('t1'), null)
+  await assert.rejects(w.service.classView(as(t1), row._id), { code: 'not_found' })
+  await assert.rejects(w.service.cards(as(t1), row._id), { code: 'not_found' })
 })
 
 test('a school sign-in to a staff account: linked once with a confirmed address, then it opens by itself', async () => {
@@ -275,27 +318,33 @@ test('the page asks the server about the link with its own login token, and says
   assert.deepEqual(asked, [['/oauth/school-link', 'GET', 'tok'], ['/oauth/school-link', 'POST', 'tok']])
 })
 
-test('a class waits for a new teacher who has not linked, or not signed in; the teacher before keeps it', async () => {
+test('a class waits for a new teacher who has not linked, or not signed in: with the teacher before, theirs while the roster lists them, nobody\'s once it does not', async () => {
   const w = await district({ teacher: 't1' })
   const before = await w.bio()
   await w.import({ teacher: 't2' })
   await w.import({ teacher: 't2' })
+  // the teacher before is off the roster (only t2 is listed): it waits where it is, theirs no more, nor anyone's who
+  // oversees the roster
   assert.equal((await w.bio()).teacherUserId, before.teacherUserId)
   assert.equal((await w.row('t2')).userId, null, 'a sync makes no account to give it to')
-  assert.equal((await w.service.cards(as(before.teacherUserId), before._id)).cards.length, 2)
+  await assert.rejects(w.service.cards(as(before.teacherUserId), before._id), { status: 404 })
+  await assert.rejects(w.service.cards(admin, before._id), { status: 404 })
   // nor does one whose account the roster made already, until they link it
   const co = await district({ teacher: 't1', co: ['t2'] })
   assert.ok((await co.row('t2')).userId)
   await co.import({ teacher: 't2', co: ['t1'] })
   assert.equal((await co.bio()).teacherUserId, (await co.row('t1')).userId)
+  // still on the roster (a co-teacher now), the teacher before keeps the class that waits, cards and all
+  assert.equal((await co.service.cards(as((await co.row('t1')).userId), (await co.bio())._id)).cards.length, 2)
   await co.link('t2')
   assert.equal((await co.bio()).teacherUserId, (await co.row('t2')).userId)
   // an account turned off takes no class
   const off = await district({ teacher: 't1', co: ['t2'] })
   await off.link('t2')
   await off.stores.users.updateOne({ _id: (await off.row('t2')).userId }, { $set: { isDisabled: true } })
+  const offBefore = (await off.bio()).teacherUserId
   await off.import({ teacher: 't2' })
-  assert.equal((await off.bio()).teacherUserId, (await off.row('t1')).userId)
+  assert.equal((await off.bio()).teacherUserId, offBefore)
   // where no link is needed: at their first sign-in
   const none = await district({ teacher: 't1', emails: false })
   await none.import({ teacher: 't2', co: ['t1'], emails: false })
@@ -387,7 +436,8 @@ for (const stop of ['the project', 'the students', 'the class row']) {
     const w = await district({ teacher: 't1' })
     const before = await w.bio()
     await w.import({ teacher: 't2' })
-    const broken = { 'the project': [w.stores.users, 1], 'the students': [w.stores.users, 3], 'the class row': [w.stores.classes, 0] }[stop]
+    // (the students join the new team before the project moves, giveClass: after it, each leaves the team before)
+    const broken = { 'the project': [w.stores.users, 0], 'the students': [w.stores.users, 1], 'the class row': [w.stores.classes, 0] }[stop]
     const real = broken[0].updateOne
     let moved = false
     let left = broken[1]
@@ -787,7 +837,7 @@ test('the notes about too many teams, on the Classes page and the roster', () =>
   assert.match(teachersFullNote(['1', '2', '3', '4', '5', '6', '7']), /^1, 2, 3, 4, 5 and 2 more are in/)
 })
 
-test('a teacher whose class went to someone else is told until they close it, with their own slates from it', async () => {
+test('a teacher whose class went to someone else is told until they close it; off the roster, none of its slates is listed as theirs', async () => {
   const w = await district()
   await w.link('t1')
   const before = as((await w.row('t1')).userId)
@@ -795,18 +845,23 @@ test('a teacher whose class went to someone else is told until they close it, wi
   await w.stores.slates.insertOne({ _id: 's1', shareId: 'cells', userId: before.userId, projectId, options: { name: 'Cells' } })
   await w.stores.slates.insertOne({ _id: 's2', shareId: 'other', userId: 'someone', projectId, options: { name: 'Not theirs' } })
   assert.deepEqual((await w.service.listClasses(before)).moved, [])
+  // off the roster, the class waits where it is, theirs no more; their slates in it are held (roster/held-slates.mjs)
   await w.import({ teacher: 't2' })
-  assert.deepEqual((await w.service.listClasses(before)).moved, [], 'not before it moved')
+  const told = [{ classId, name, slates: [] }]
+  assert.equal((await w.stores.slates.findOne({ _id: 's1' })).heldOwnerId, before.userId)
+  assert.deepEqual((await w.service.listClasses(before)).moved, [], 'it has not moved yet')
+  assert.equal((await w.service.listClasses(before)).classes.some((c) => c.classId === classId), false)
+  // it moves to the teacher the roster names: they are told, with none of its slates listed as theirs
   await w.link('t2')
-  const told = [{ classId, name, slates: [{ shareId: 'cells', name: 'Cells' }] }]
   assert.deepEqual((await w.service.listClasses(before)).moved, told)
+  assert.deepEqual((await w.service.listClasses(admin)).moved, [], 'whoever held it is not told')
   await w.import({ teacher: 't2' })
   assert.deepEqual((await w.service.listClasses(before)).moved, told, 'it stays')
   assert.deepEqual((await w.service.listClasses(as((await w.row('t2')).userId))).moved, [])
   assert.equal((await w.service.listClasses({ ...before, kind: 'agent' })).moved, undefined)
   await w.service.closeMoved(before, classId)
   assert.deepEqual((await w.service.listClasses(before)).moved, [])
-  assert.equal(movedNote('Biology 1'), "Biology 1 now belongs to another teacher in your school's roster.")
+  assert.equal(movedNote('Biology 1'), "Biology 1 now belongs to another teacher in your school's roster. Slates shared by hand outside this class stop being shared with its students. If the class comes back to you within 30 days, those shares come back too.")
 })
 
 test('the class back with its teacher, or in another account of the same person: nobody is told it moved', async () => {
@@ -936,6 +991,8 @@ test('a student whose account is gone is told to ask for a new card, and the new
   await assert.rejects(w.sign('u1', ['student']), gone)
   await assert.rejects(w.service.signInWithCard(old), gone)
   const fresh = await card()
+  // the old card stops once the print is back whole (classes.cardsPrinted)
+  await w.service.cardsPrinted(teacher, classId, { studentIds: ['u1'] })
   await assert.rejects(w.service.signInWithCard(old), { code: 'not_found' })
   const { userId } = await w.service.signInWithCard(fresh)
   assert.notEqual(userId, before)
@@ -992,12 +1049,13 @@ test('a teacher\'s card leaves the row of a listed student who linked their own 
   assert.deepEqual([row.userId, row.linkedAt], [linked.userId, linked.linkedAt])
 })
 
-test('closing the line about a moved class takes only the person\'s own entry away', async () => {
+test('closing the line about a moved class closes only the person\'s own entry, and keeps whom it moved from', async () => {
   const w = await district()
   const { _id } = await w.bio()
   const entries = ['one', 'two'].map((userId) => ({ userId, at: new Date() }))
   for (const { userId } of entries) await w.stores.users.insertOne({ _id: userId, profile: {}, emails: [] })
   await w.stores.classes.updateOne({ _id }, { $set: { movedFrom: entries } })
   await w.service.closeMoved(as('one'), _id)
-  assert.deepEqual((await w.bio()).movedFrom.map((entry) => entry.userId), ['two'])
+  assert.deepEqual((await w.bio()).movedFrom.map((entry) => [entry.userId, Boolean(entry.closedAt)]), [['one', true], ['two', false]])
+  assert.deepEqual((await w.service.listClasses(as('one'))).moved, [])
 })

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { mongoUnavailable, openDatabase } from './rooms-mongo.mjs'
-import { resolveSlateRole } from '../web/app/server/methods/slate-role.mjs'
+import { SLATE_ADMIN, resolveSlateRole } from '../web/app/server/methods/slate-role.mjs'
 import { saveNativeSlate, sharedSaveConditions } from '../web/app/server/methods/native-slate-save.mjs'
 import { createSlateSaveCore } from '../web/app/server/slate-save-core.mjs'
 import { searchFieldsOf } from '../web/app/server/slate-search-fields.mjs'
@@ -22,7 +22,8 @@ const deps = { slates, saveCore: createSlateSaveCore({ slates, events }), access
     history.push({ userId, routeKey, nodes: saved.nodes })
   },
   denied: () => Error('save-denied'),
-  isTeamAdmin: async id => id.startsWith('admin-') }
+  // an admin of the slate's own team (the rule itself: roster/staff-reach.mjs slateAdmin, tested there)
+  slateAdmin: async (user, board) => user._id.startsWith('admin-') && user.orgId === board.orgId && { [SLATE_ADMIN]: true, slateId: board._id } }
 const owner = { _id: 'owner', orgId: 'home' }
 // named on the slate as a member of its team, and switched to another of their teams
 const editor = { _id: 'editor', orgId: 'other', teams: [{ orgId: 'home' }, { orgId: 'other' }] }

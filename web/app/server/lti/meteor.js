@@ -17,7 +17,7 @@ import { Accounts } from 'meteor/accounts-base'
 import { Mongo } from 'meteor/mongo'
 import express from 'express'
 import { hkdfSync } from 'node:crypto'
-import { Slates, SlatePresentations } from '../../imports/api/common/models'
+import { Organizations, Slates, SlatePresentations } from '../../imports/api/common/models'
 import { withTrustedFields } from '../common/accounts'
 import { createPublicFetch } from '../common/public-fetch.mjs'
 import { isCloudEdition } from '../../imports/api/common/edition.mjs'
@@ -28,6 +28,7 @@ import { membershipEntry } from '../teams/memberships.mjs'
 import { membersChanged } from '../methods/business'
 import { audit } from '../audit/recorder.mjs'
 import { confirmAddress } from '../confirm-address/host.mjs'
+import { MARK_CLASSES_TEAM } from '../teams/classes-team.mjs'
 import { createLtiService } from './service.mjs'
 import { ltiAccountFields, ltiAccountKey } from './accounts.mjs'
 import { LTI_LIMIT, createRoutes } from './routes.mjs'
@@ -59,7 +60,12 @@ const stores = {
   platforms: {
     all: () => LtiPlatforms.find({}, { sort: { createdAt: 1 } }).fetchAsync(),
     get: (id) => (typeof id === 'string' ? LtiPlatforms.findOneAsync({ _id: id }) : null),
-    insert: (doc) => LtiPlatforms.insertAsync(doc),
+    async insert(doc) {
+      const id = await LtiPlatforms.insertAsync(doc)
+      // the team holds classes from now on, whatever becomes of this connection (teams/classes-team.mjs)
+      if (typeof doc.orgId === 'string' && doc.orgId) await Organizations.rawCollection().updateOne({ _id: doc.orgId }, MARK_CLASSES_TEAM)
+      return id
+    },
     update: (id, set) => LtiPlatforms.updateAsync({ _id: id }, { $set: set }),
     remove: async (id) => {
       await LtiPlatforms.removeAsync({ _id: id })
@@ -274,6 +280,9 @@ Meteor.startup(async () => {
   await raw(LtiGradeLinks).createIndex({ platformId: 1, resourceLinkId: 1, userId: 1 }, { unique: true })
   await raw(LtiGradeLinks).createIndex({ userId: 1, target: 1 })
   await raw(Meteor.users).createIndex({ 'services.lti.ids': 1 }, { sparse: true })
+  // teams connected before the mark was written get it now (teams/classes-team.mjs); running it again changes nothing
+  const connected = (await raw(LtiPlatforms).distinct('orgId')).filter((id) => typeof id === 'string' && id)
+  if (connected.length) await raw(Organizations).updateMany({ _id: { $in: connected }, 'classroom.classes': { $ne: true } }, MARK_CLASSES_TEAM)
   mount()
   if (!master) log('off: LTI needs SLATEBOX_KEY_ENCRYPTION_KEY')
 })

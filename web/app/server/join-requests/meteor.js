@@ -15,6 +15,7 @@ import { MongoInternals } from 'meteor/mongo'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import CONSTANTS from '../../imports/api/common/constants'
 import AuthManager from '../../imports/api/common/AuthManager'
+import { managesTeam } from '../common/team-person'
 import { Messages, Organizations, Permissions, Slates } from '../../imports/api/common/models'
 import { ARCH_STEPS, cleanLabel } from '../../imports/api/common/growth.mjs'
 import { campaignOfRepo, viewerBarAnswer } from '../../imports/api/common/architecture-public.mjs'
@@ -32,9 +33,10 @@ const MANAGER_CLAIMS = [CONSTANTS.claims.admin._id, CONSTANTS.claims.canAddUsers
 
 async function isManager(userId, orgId) {
   if (typeof userId !== 'string' || !userId) return false
-  const user = await Meteor.users.findOneAsync(userId, { fields: { orgId: 1, isOrgOwner: 1 } })
+  const user = await Meteor.users.findOneAsync(userId, { fields: { orgId: 1 } })
   if (!user || user.orgId !== orgId) return false
-  return user.isOrgOwner === true || AuthManager.userHasClaim(userId, MANAGER_CLAIMS)
+  // the owner or an admin now (managesTeam), or a member who may add people (the claim gate counts who left a roster)
+  return (await managesTeam(userId, orgId)) || AuthManager.userHasClaim(userId, MANAGER_CLAIMS)
 }
 
 async function managersOf(orgId) {

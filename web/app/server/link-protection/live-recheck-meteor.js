@@ -5,6 +5,7 @@ import { Meteor } from 'meteor/meteor'
 import { SlateAccess, Slates } from '../../imports/api/common/models'
 import { canReadSlate, findSlate } from '../common/slate-access'
 import { nextLinkEnd, watchSlateAccess } from './live-recheck.mjs'
+import { regularPass } from './regular-pass-meteor'
 
 /** Call from a publication that has just let sub read slate (the record findSlate answers). */
 // architectureLink: the publication let a Living architecture slate's link in (canReadSlate's option).
@@ -13,7 +14,7 @@ export async function keepSlateReadable(sub, slate, { architectureLink = false }
   // the owner always reads their own slate (until it is deleted: the publication then has nothing)
   if (sub.userId && slate.userId === sub.userId) return
   const slateId = slate._id
-  await watchSlateAccess({
+  const watcher = await watchSlateAccess({
     observe: (onChange) => Slates.find({ _id: slateId }, { fields: { sharingRevision: 1 } })
       .observeChangesAsync({ changed: onChange, removed: onChange }),
     nextEnd: async () => nextLinkEnd(await SlateAccess.find({ slateId, userId: null }, { fields: { guard: 1, userId: 1 } }).fetchAsync()),
@@ -23,4 +24,8 @@ export async function keepSlateReadable(sub, slate, { architectureLink = false }
     setTimer: (fn, ms) => Meteor.setTimeout(fn, ms),
     clearTimer: (handle) => { if (handle) Meteor.clearTimeout(handle) },
   })
+  // on a school's slate, also asked again by this server's regular pass, in case the notice of a change was lost
+  // (regular-pass.mjs)
+  const unwatch = await regularPass.add({ slate, userId: sub.userId || null }, watcher.check)
+  sub.onStop(unwatch)
 }

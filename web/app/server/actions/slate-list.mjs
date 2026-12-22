@@ -15,7 +15,8 @@ const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
  *   project  the slates in projectIds (a project and its folders; the caller's role in it is
  *         checked before, by the store)
  */
-export function slateListSelector({ userId, scope = 'mine', orgId = null, isAdmin = false, grantedIds = [], projectIds = null, q }) {
+// adminExclusion: what a team admin's right leaves out of the team's private slates (roster/staff-reach.mjs teamListExclusion)
+export function slateListSelector({ userId, scope = 'mine', orgId = null, isAdmin = false, adminExclusion = null, grantedIds = [], projectIds = null, q }) {
   const parts = []
   if (scope === 'project') {
     if (!Array.isArray(projectIds) || !projectIds.length) return null
@@ -27,7 +28,9 @@ export function slateListSelector({ userId, scope = 'mine', orgId = null, isAdmi
       userId: { $ne: userId },
       $or: [
         { 'options.isPublic': true },
-        isAdmin ? { 'options.isPrivate': true } : { 'options.isPrivate': true, _id: { $in: grantedIds } },
+        isAdmin ? { 'options.isPrivate': true, ...(adminExclusion || {}) } : { 'options.isPrivate': true, _id: { $in: grantedIds } },
+        // what is shared with them by name, also where their admin's right does not reach
+        ...(isAdmin && adminExclusion && grantedIds.length ? [{ 'options.isPrivate': true, _id: { $in: grantedIds } }] : []),
       ],
     })
   } else parts.push({ userId })

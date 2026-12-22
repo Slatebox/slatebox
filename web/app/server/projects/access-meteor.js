@@ -8,6 +8,8 @@ import CONSTANTS from '../../imports/api/common/constants'
 import { ProjectAccess, Projects } from '../../imports/api/common/models'
 import { createProjectAccess } from './project-access.mjs'
 import { recipeHooks } from '../recipes-hooks.mjs'
+import { departedHolds } from '../roster/departed-meteor'
+import { staffReach } from '../roster/staff-reach-meteor'
 
 export const projectAccess = createProjectAccess({
   projects: Projects.rawCollection(),
@@ -16,6 +18,11 @@ export const projectAccess = createProjectAccess({
   isTeamAdmin: (userId) => AuthManager.userHasClaim(userId, [CONSTANTS.claims.admin._id]),
   // a Living architecture slate of a public repository opens read-only for anyone with its link
   publicView: (board, drive) => recipeHooks.publicView(board, drive),
+  // a school class someone off its roster still holds: no role in it (roster/departed.mjs)
+  heldDrives: (userId) => departedHolds.heldDrives(userId),
+  // a school class's project: its owner's and a team admin's rights only for its present real teacher (roster/staff-reach.mjs)
+  driveRight: (userId, drive) => staffReach.driveRight(userId, drive),
+  slateReach: (userId, slate) => staffReach.slateReach(userId, slate),
 })
 
 // The slate rule's projectRole input (methods/slate-role.mjs resolveSlateRole).

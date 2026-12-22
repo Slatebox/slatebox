@@ -114,7 +114,7 @@ test('the page keeps the same server paths and checks, and links the pages it do
   assert.ok(del.indexOf('Accounts._setLoginToken(user._id, connection, null)') < del.indexOf('Meteor.users.removeAsync({ _id: user._id })'))
   assert.match(del, /if \(connection\) await this\.setUserId\(null\)/)
   // the owner-only, no-one-else-left rule is unchanged
-  assert.match(del, /if \(user\?\.orgId && user\.isOrgOwner\)/)
+  assert.match(del, /if \(user\?\.orgId && \(await ownsTeam\(user\._id, user\.orgId\)\)\)/)
   assert.match(del, /implications\.otherUsers === 0 && implications\.otherSlates === 0/)
   // no amounts in the page: Business prices come from Stripe through BusinessPanel
   assert.doesNotMatch(page, /\$\s?\d|\d+\s?(USD|per month)/)
@@ -144,7 +144,7 @@ test('the delete check names only what applies, from the same rules the delete r
   assert.match(orgs, /const ENDED = \['canceled', 'incomplete_expired'\]/)
   assert.match(fn, /business\?\.source === 'stripe' && Boolean\(business\.subscriptionId\) && !ENDED\.includes\(business\.stripeStatus\)/)
   assert.match(fn, /Boolean\(user\.pro\?\.subscriptionId\) && !ENDED\.includes\(user\.pro\.status\)/)
-  assert.match(fn, /if \(user\.isOrgOwner\)/) // only the owner is told about balances, Business and Pro
+  assert.match(fn, /if \(await ownsTeam\(user\._id, user\.orgId\)\)/) // only the owner is told about balances, Business and Pro
   assert.match(fn, /Slates\.find\(\{ userId: user\._id, orgId: user\.orgId \}\)/) // the slates the delete removes
   // and they match what endBusinessForRemoval and endProForRemoval skip
   assert.match(app('server/methods/business.js'), /\['canceled', 'incomplete_expired'\]\.includes\(business\.stripeStatus\)/)
@@ -189,7 +189,8 @@ test('the Business link opens Plan & billing, a section every owner or admin who
   assert.match(gate, /billingHere: paymentsHere\(\)/)
   assert.match(gate, /lapsed: Boolean\(business\) && !businessActive\(\{ business \}\)/)
   assert.match(gate, /manager: Boolean\(orgId && \(user\?\.isOrgOwner === true \|\| admin\)\)/) // mayManageBusiness
-  assert.match(app('server/business-billing.mjs'), /mayManageBusiness = \(\{ user, admin \}\) => Boolean\(user\?\.orgId && \(user\.isOrgOwner === true \|\| admin === true\)\)/)
+  assert.match(app('server/business-billing.mjs'), /mayManageBusiness = \(\{ user, admin \}\) => Boolean\(user\?\.orgId && admin === true\)/)
+  assert.match(app('server/methods/business.js'), /const admin = await managesTeam\(user\._id, user\.orgId\)/)
 })
 
 test('a team whose Business ended keeps what works, and is told what comes back with Business', () => {

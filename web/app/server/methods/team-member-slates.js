@@ -1,10 +1,11 @@
 /* eslint-disable no-underscore-dangle */
+import { staffReach } from '../roster/staff-reach-meteor'
 import { Meteor } from 'meteor/meteor'
 import { check, Match } from 'meteor/check'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import AuthManager from '../../imports/api/common/AuthManager'
 import CONSTANTS from '../../imports/api/common/constants'
-import { Slates, SlateAccess, SlateSnapshots, Comments, Messages, Permissions } from '../../imports/api/common/models'
+import { Slates, SlateSnapshots, Permissions, SlateApiTokens } from '../../imports/api/common/models'
 import { membersChanged } from './business'
 import { removalGrew, removalRefusal } from '../team-guard.mjs'
 import { teamPerson } from '../common/team-person'
@@ -20,8 +21,10 @@ import { namedAccess, ENDED } from '../sharing/named-access-meteor'
 import { handOverTrash, purgeTrashOf } from '../trash/meteor'
 import { keepPublishedDecks } from './published-deck-meteor'
 import { deleteSlatesForGood } from '../deleted-slates/meteor'
-import { SlateApiTokens } from '../../imports/api/common/models'
+import { markTouchedBy } from '../roster/student-marks-meteor'
+import { isStudentAccount } from '../../imports/api/common/classroom.mjs'
 import { keepsAccountWithout, leaveUpdate, ownerSelector } from '../teams/memberships.mjs'
+import { releaseHeldSlates } from '../roster/held-slates-meteor.js'
 
 // A team member with canRemoveUsers removes another member: the slates that member owns in the
 // team, then the account, in one call. Never the owner, never yourself, and an admin only by an
@@ -47,7 +50,8 @@ async function removalTeam(callerId, memberId, shownTeamId) {
 }
 
 // the slates that go with a member: the ones they own in this team
-const slatesOf = (memberId, orgId) => ({ userId: memberId, orgId })
+// (never a class slate they only hold for someone who left a school's roster: roster/held-slates.mjs)
+const slatesOf = (memberId, orgId) => ({ userId: memberId, orgId, heldOwnerId: { $exists: false } })
 // in the team, a membership it turned off included
 const memberOf = (memberId, orgId) => ({ _id: memberId, $or: [{ orgId }, { 'teams.orgId': orgId }] })
 const accountAfter = (person, orgId) => (keepsAccountWithout(person, orgId) ? 'kept' : 'deleted')
@@ -84,14 +88,22 @@ Meteor.methods({
     // a long removal holds up nothing else this page asks, organizations.isMember first of all
     this.unblock?.()
     const orgId = await removalTeam(this.userId, memberId, shown?.teamId)
+    // a school student's slates go with them only by someone whose right reaches them: present staff on their roster
+    // (roster/staff-reach.mjs); anyone else removes no student of a school
+    if (!(await staffReach.slateRight(this.userId, { _id: `member ${memberId}`, userId: memberId, projectId: null }))) throw new Meteor.Error('not-authorized', 'Only a teacher on this student\'s school roster can remove them.')
     const owned = await Slates.find(slatesOf(memberId, orgId), { fields: { _id: 1, shareId: 1, 'options.name': 1 } }).fetchAsync()
     const ids = owned.map(slate => slate._id)
     // in the team, a membership it turned off included; in another team too, the account stays
-    const removed = await Meteor.users.findOneAsync(memberOf(memberId, orgId), { fields: { profile: 1, emails: 1, createdAt: 1, orgId: 1, isOrgOwner: 1, teams: 1 } })
+    const removed = await Meteor.users.findOneAsync(memberOf(memberId, orgId), { fields: { profile: 1, emails: 1, createdAt: 1, orgId: 1, isOrgOwner: 1, teams: 1, classroom: 1 } })
     const keepsAccount = keepsAccountWithout(removed, orgId)
     if (removalGrew(shown, { slateCount: ids.length, account: accountAfter(removed, orgId) })) throw new Meteor.Error('removal-changed', 'What is deleted with them has changed. Nothing was removed. Check it again.')
+    // a student's account: what they touched of others' says so first, with no name (roster/student-marks.mjs)
+    if (isStudentAccount(removed)) await markTouchedBy(memberId)
     // first of all: a removal that stops part way leaves nothing for a school's roster to give back
     await namedAccess.forgetLeft(memberId, orgId)
+    // the class slates they only hold for someone who left a school's roster are not theirs (slatesOf leaves them out):
+    // never deleted with them. After the check above, so a removal it refuses moves nothing.
+    await releaseHeldSlates(memberId)
     // The activity log keeps who was removed and each slate that went with them (there is no restore).
     await audit.record({ action: 'member.removed', orgId, target: { type: 'person', id: memberId, name: personLabel(removed) }, details: { count: ids.length } })
     for (const slate of owned) {
@@ -100,12 +112,10 @@ Meteor.methods({
     if (keepsAccount) await keepPublishedDecks(memberId)
     // the member's own integrations and sign-ins (revoked at each vendor first), never a teammate's
     if (!keepsAccount) await removeIntegrationsOfAccount(memberId)
-    await SlateAccess.removeAsync({ slateId: { $in: ids } })
-    await Comments.removeAsync({ slateId: { $in: ids } })
-    await Messages.removeAsync({ slateId: { $in: ids } })
     await releaseUploadsOfSlates({ _id: { $in: ids } })
     await removeSuggestionsOfSlates({ _id: { $in: ids } })
-    // each recorded as deleted for good first: a page of theirs still open never makes one again
+    // each recorded as deleted for good first (a page of theirs still open never makes one again), then its sharing,
+    // comments, chat and everything else held by its id (deleted-slates/core.mjs removeForGood)
     await deleteSlatesForGood({ _id: { $in: ids } })
     if (keepsAccount) {
       await SlateSnapshots.removeAsync({ userId: memberId, slateId: { $in: ids } })

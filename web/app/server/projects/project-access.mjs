@@ -7,6 +7,13 @@
 //   isTeamAdmin(userId) -> boolean   the team admin claim (AuthManager)
 //   publicView(board, drive) -> object|null   whether a slate opens read-only for anyone with its link
 //                     (Living architecture of a public repository: recipes-hooks.mjs); optional
+//   heldDrives(userId) -> Set|null   the school class projects this person still holds though their roster no longer
+//                     lists them: no role in any of them (server/roster/departed.mjs); optional
+//   slateReach(userId, slate) -> 'all' | 'grants' | 'none'   how far this person's project right reaches on someone else's
+//                                          slate (roster/staff-reach.mjs)
+//   driveRight(userId, drive) -> boolean   whether a drive owner's or team admin's right on this drive counts for this
+//                     person: on a school class's project only for its present real teacher (server/roster/staff-reach.mjs);
+//                     optional
 //
 // The answer feeds resolveSlateRole's projectRole (methods/slate-role.mjs) at every door.
 import { resolveProjectRole } from './project-role.mjs'
@@ -14,14 +21,14 @@ import { membershipRoleIn } from '../../imports/api/common/classroom.mjs'
 
 const isId = (value) => typeof value === 'string' && value.length > 0 && value.length <= 128
 const GRANT_FIELDS = { projectId: 1, kind: 1, userId: 1, orgId: 1, role: 1, accessKey: 1 }
-const DRIVE_FIELDS = { _id: 1, ownerId: 1, orgId: 1, rootId: 1, parentId: 1, recipesPaused: 1, sharingRevision: 1, lastTerm: 1 }
+const DRIVE_FIELDS = { _id: 1, ownerId: 1, orgId: 1, rootId: 1, parentId: 1, recipesPaused: 1, sharingRevision: 1, lastTerm: 1, roster: 1 }
 // Last term's class (Slatebox Classes rollover, server/roster/service.mjs sweep) is a read-only archive: whatever
 // role a person had in it, its owner the teacher included, they may open it and nothing more.
 const ARCHIVE_ROLE = 'viewer'
 /** Whether the drive is a read-only archive (last term's class). */
 export const isArchiveDrive = (drive) => drive?.lastTerm === true
 
-export function createProjectAccess({ projects, projectAccess, users, isTeamAdmin = async () => false, publicView = async () => null }) {
+export function createProjectAccess({ projects, projectAccess, users, isTeamAdmin = async () => false, publicView = async () => null, heldDrives = async () => null, driveRight = async () => true, slateReach = async () => 'all' }) {
   async function driveOf(projectId) {
     if (!isId(projectId)) return null
     const found = await projects.findOne({ _id: projectId }, { projection: DRIVE_FIELDS })
@@ -50,12 +57,25 @@ export function createProjectAccess({ projects, projectAccess, users, isTeamAdmi
    *   only; no link grant and no team admin's manager rights (as a token never uses an unlisted
    *   link and never acts as an admin on slates)
    */
-  async function roleIn(drive, user, { linkKey = null, token = false } = {}) {
+  // grantsOnly: only what the project's own grants give this person (roster/staff-reach.mjs slateReach 'grants')
+  async function roleIn(drive, user, { linkKey = null, token = false, grantsOnly = false } = {}) {
     if (!drive) return null
+    // off a school's roster, its class is not theirs any more: not as owner, admin or by a grant (departed.mjs)
+    if (user?._id && (await heldDrives(user._id))?.has(drive._id)) return null
     const { orgIds, orgId, narrow } = await memberOf(user)
     const grants = await projectAccess.find({ projectId: drive._id }, { projection: GRANT_FIELDS }).toArray()
-    const teamAdmin = !token && !narrow && Boolean(user?._id && drive.orgId && orgId === drive.orgId && await isTeamAdmin(user._id))
-    const role = resolveProjectRole(drive, user?._id ? user : null, grants, { linkKey: token ? null : linkKey, memberOrgIds: orgIds, teamAdmin })
+    let teamAdmin = !token && !narrow && Boolean(user?._id && drive.orgId && orgId === drive.orgId && await isTeamAdmin(user._id))
+    // a school class's project: its owner's and a team admin's rights count only for its present real teacher; a school
+    // student's own: a team admin's only for present staff on their roster (roster/staff-reach.mjs)
+    let rule = drive
+    if (grantsOnly) {
+      teamAdmin = false
+      rule = { ...drive, ownerId: null }
+    } else if (user?._id && (teamAdmin || (drive.roster?.classId && drive.ownerId === user._id)) && !(await driveRight(user._id, drive))) {
+      teamAdmin = false
+      if (drive.roster?.classId) rule = { ...drive, ownerId: null }
+    }
+    const role = resolveProjectRole(rule, user?._id ? user : null, grants, { linkKey: token ? null : linkKey, memberOrgIds: orgIds, teamAdmin })
     return role && isArchiveDrive(drive) ? ARCHIVE_ROLE : role
   }
 
@@ -93,7 +113,14 @@ export function createProjectAccess({ projects, projectAccess, users, isTeamAdmi
     async slateProjectRole(board, user, { linkKey = null, token = false, publicView: viaLink = true } = {}) {
       if (!board?.projectId) return null
       const drive = await driveOf(board.projectId)
-      const role = await roleIn(drive, user, { linkKey, token })
+      let role = await roleIn(drive, user, { linkKey, token })
+      // someone else's slate: a school student's opens through the project only as far as the roster rule lets this person
+      // (roster/staff-reach.mjs slateReach): owning or running the project or team gives nothing by itself there
+      if (role && user?._id && board.userId && board.userId !== user._id) {
+        const reach = await slateReach(user._id, board)
+        if (reach === 'none') role = null
+        else if (reach === 'grants') role = await roleIn(drive, user, { linkKey, token, grantsOnly: true })
+      }
       // Someone with no account opens through a drive link as a viewer at most: editing and
       // commenting need an account (a guest's save is refused on any private slate).
       if (!user?._id && role) return 'viewer'
@@ -123,16 +150,18 @@ export function createProjectAccess({ projects, projectAccess, users, isTeamAdmi
       const { orgId: current, narrow } = await memberOf(user)
       const orgId = narrow ? null : current
       const ids = new Set()
-      for (const drive of await projects.find({ ownerId: user._id, parentId: null }, { projection: { _id: 1 } }).toArray()) ids.add(drive._id)
+      const mine = async (drive) => !drive.roster?.classId || (await driveRight(user._id, drive))
+      for (const drive of await projects.find({ ownerId: user._id, parentId: null }, { projection: { _id: 1, roster: 1, ownerId: 1 } }).toArray()) if (await mine(drive)) ids.add(drive._id)
       const grants = await projectAccess.find({
         $or: [{ kind: 'user', userId: user._id }, ...(orgId ? [{ kind: 'team', orgId }] : [])],
         role: { $ne: 'none' },
       }, { projection: { projectId: 1 } }).toArray()
       for (const grant of grants) ids.add(grant.projectId)
       if (orgId && await isTeamAdmin(user._id)) {
-        for (const drive of await projects.find({ orgId, parentId: null }, { projection: { _id: 1 } }).toArray()) ids.add(drive._id)
+        for (const drive of await projects.find({ orgId, parentId: null }, { projection: { _id: 1, roster: 1, ownerId: 1 } }).toArray()) if (drive.ownerId === user._id ? await mine(drive) : await driveRight(user._id, drive)) ids.add(drive._id)
       }
-      return [...ids]
+      const held = await heldDrives(user._id)
+      return held?.size ? [...ids].filter((id) => !held.has(id)) : [...ids]
     },
   }
 }

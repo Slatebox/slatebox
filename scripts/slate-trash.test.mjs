@@ -270,13 +270,16 @@ test('delete for good removes chat by the share id too, and transcripts and vers
   assert.ok(has('transcripts', { slateShareId: 'share1' }))
   assert.ok(has('slateSnapshots', { slateId: 's1' }))
   for (const name of ['slateAccess', 'slateLinkSecrets', 'slateLinkUnlocks', 'comments', 'agentTasks']) assert.ok(has(name, { slateId: 's1' }), name)
-  assert.ok(has('slatePresentations', { slateShareId: 'share1', userId: 'ana', workshop: { $exists: true } }))
+  // presentations are kept: none goes by this list
+  assert.ok(!sel.some((row) => row.collection === 'slatePresentations'))
   assert.ok(!purgeSelectors({ _id: 's2', shareId: null }).some((row) => 'slateShareId' in row.selector), 'no share id: nothing by share id')
-  // every collection it names is one the Meteor side removes from
+  // one field each, by the slate's id or its share id
+  for (const { collection, selector } of sel) assert.deepEqual(Object.values(selector).length === 1 && ['s1', 'share1'].includes(Object.values(selector)[0]), true, collection)
+  // the Meteor side removes each by its collection's name, the one way every deletion for good uses
   const meteor = await readFile(new URL('../web/app/server/trash/meteor.js', import.meta.url), 'utf8')
-  const table = meteor.slice(meteor.indexOf('const PURGED = {'), meteor.indexOf('}', meteor.indexOf('const PURGED = {')))
-  for (const { collection } of sel) assert.match(table, new RegExp(`\\b${collection}: `), collection)
-  assert.match(meteor, /for \(const \{ collection, selector \} of purgeSelectors\(row\)\) await PURGED\[collection\]\.removeAsync\(selector\)/)
+  assert.match(meteor, /await deletedSlates\.removeParts\(row\)/)
+  const deleted = await readFile(new URL('../web/app/server/deleted-slates/meteor.js', import.meta.url), 'utf8')
+  assert.match(deleted, /createDeletedSlates\(\{ deleted: DeletedSlates\.rawCollection\(\), parts: raw \}\)/)
 })
 
 // Empty the trash (owner 2026-12-02: "should be able to delete all permanently up top"): one call
@@ -518,7 +521,8 @@ test('a slate in the trash whose owner left the team: a team\'s owner manages it
   }
   // which teams hold a teacher's classes: the roster's mark, or a school's LMS connected to the team
   const meteor = await readFile(new URL('../web/app/server/trash/meteor.js', import.meta.url), 'utf8')
-  assert.match(meteor, /classesTeam: async \(orgId\) => Boolean\(await Organizations\.findOneAsync\(\{ _id: orgId, 'classroom\.teacherId': \{ \$exists: true \} \}[^\n]*\|\|\n\s*Boolean\(await Organizations\.rawDatabase\(\)\.collection\('ltiPlatforms'\)\.findOne\(\{ orgId \}/)
+  // (teams/classes-team.mjs: the roster's mark, the mark an LMS leaves for good, or one still connected)
+  assert.match(meteor, /classesTeam: \(orgId\) => isClassesTeam\(\{ organizations: Organizations\.rawCollection\(\), ltiPlatforms: Organizations\.rawDatabase\(\)\.collection\('ltiPlatforms'\) \}, orgId\)/)
   assert.match(await readFile(new URL('../web/app/server/lti/meteor.js', import.meta.url), 'utf8'), /new Mongo\.Collection\('ltiPlatforms'\)/)
 })
 

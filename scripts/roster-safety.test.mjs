@@ -455,10 +455,14 @@ test('a teacher with no class yet: one is an ordinary change and nothing of thei
   await w.sweeps(33, DAY)
   assert.ok(await w.stores.users.findOne({ _id: ada }), 'her account stays')
   assert.deepEqual(w.deleted, { accounts: [], projects: [] })
-  // every teacher of a school of eleven classes without one: its classes would go
+  // every teacher of a school of eleven classes without one: its classes wait for one (a class goes only when the roster
+  // drops it), so nobody's place ends and nothing waits for a person
   const v = await feedWorld({ first: big(40, 4) })
   const none = big(40, 4)
-  assert.equal((await v.sync({ ...none, enrollments: none.enrollments.filter((e) => !/^bte/.test(e.externalId)) })).error, 'roster_stopped')
+  const classesBefore = v.stores.classes.all().map((row) => [row.externalId, row.primaryTeacherId])
+  assert.equal((await v.sync({ ...none, enrollments: none.enrollments.filter((e) => !/^bte/.test(e.externalId)) })).ok, true)
+  assert.deepEqual(v.stores.classes.all().filter((row) => row.archivedAt).map((row) => row.externalId), [])
+  assert.deepEqual(v.stores.classes.all().map((row) => [row.externalId, row.primaryTeacherId]), classesBefore, 'each keeps the teacher it had')
 })
 
 test('a school admin needs no class, and goes on overseeing the roster through a list that is short', async () => {

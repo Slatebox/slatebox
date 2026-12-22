@@ -87,15 +87,15 @@ export function sharedSaveConditions(board, userId) {
 //
 // inArchive(board) -> whether the slate sits in a read-only archive (last term's class: projects/project-access.mjs
 // slateInArchive): nobody edits it then, its owner included.
-export async function canEditNativeSlate({ access, guestViews, isTeamAdmin, projectRoleOf = null, isLinkUnlocked = null, inArchive = null, roleOf = resolveSlateRole, grantFields = GRANT_FIELDS, now = Date.now() }, user, board, guestCollaboratorId, routeKey, { projectKey = null } = {}) {
+export async function canEditNativeSlate({ access, guestViews, slateAdmin = async () => false, projectRoleOf = null, isLinkUnlocked = null, inArchive = null, roleOf = resolveSlateRole, grantFields = GRANT_FIELDS, now = Date.now() }, user, board, guestCollaboratorId, routeKey, { projectKey = null } = {}) {
   if (inArchive && board.projectId && await inArchive(board)) return false
   if (user?._id && board.userId === user._id) return true
   const visibility = slateVisibility(board)
   if (!user?._id && (visibility === 'private' || typeof guestCollaboratorId !== 'string' ||
       !await guestViews.findOne({ guestCollaboratorId, slateId: board._id,
         userId: null, actualGuest: { $ne: false }, timestamp: { $gt: now - 86400000 } }))) return false
-  const admin = user?.isMasterUser === true ||
-    Boolean(user?.orgId && user.orgId === board.orgId && await isTeamAdmin(user._id))
+  // a team admin's right on it, worked out the one way every door does (roster/staff-reach.mjs slateAdmin)
+  const admin = user?._id ? await slateAdmin(user, board) : false
   const grants = await openGuardedRows(await access.find({ slateId: board._id, type: visibility }, {
     projection: { ...grantFields, guard: 1 },
   }).toArray(), { user, now, isUnlocked: isLinkUnlocked })
@@ -128,7 +128,7 @@ const saveNames = ({ saveId, covers, kept }) => (isSaveName(saveId)
 // wasDeleted({ id, shareId }) -> whether a slate deleted for good (server/deleted-slates) had that id
 // or share id: a page still open when its slate was deleted (an autosave, an offline save arriving
 // late) is refused, never makes the slate again.
-export async function saveNativeSlate({ slates, saveCore, access, guestViews, isTeamAdmin, projectRoleOf = null, isLinkUnlocked = null, inArchive = null, isTrashed = null, wasDeleted = null, placeSlate = null, rememberInvitedEdit, recordGuestEdit, denied, now = Date.now() }, user, request, attempt = 0) {
+export async function saveNativeSlate({ slates, saveCore, access, guestViews, slateAdmin, projectRoleOf = null, isLinkUnlocked = null, inArchive = null, isTrashed = null, wasDeleted = null, placeSlate = null, rememberInvitedEdit, recordGuestEdit, denied, now = Date.now() }, user, request, attempt = 0) {
   const snapshot = request?.slate
   const id = snapshot?.options?.id
   if (typeof id !== 'string' || !id.length || !Array.isArray(snapshot.nodes)) throw denied()
@@ -175,7 +175,7 @@ export async function saveNativeSlate({ slates, saveCore, access, guestViews, is
     if (!board || board.userId !== user._id || board.shareId !== snapshot.shareId) throw denied()
   }
 
-  if (!await canEditNativeSlate({ access, guestViews, isTeamAdmin, projectRoleOf, isLinkUnlocked, inArchive, now }, user, board, request.guestCollaboratorId, request.routeKey,
+  if (!await canEditNativeSlate({ access, guestViews, slateAdmin, projectRoleOf, isLinkUnlocked, inArchive, now }, user, board, request.guestCollaboratorId, request.routeKey,
     { projectKey: typeof request.projectKey === 'string' ? request.projectKey : null })) throw denied()
 
   // A workshop slate is edited by people who have joined it. A visitor who has not joined reads it,
@@ -229,7 +229,7 @@ export async function saveNativeSlate({ slates, saveCore, access, guestViews, is
     const latest = revision !== undefined && await slates.findOne({ _id: id }, { projection })
     const moved = latest?.creative && ((latest.creative.revision ?? null) !== revision || (many && (latest.boardsRevision ?? null) !== (board.boardsRevision ?? null)))
     if (moved && attempt < 4) {
-      return saveNativeSlate({ slates, saveCore, access, guestViews, isTeamAdmin, projectRoleOf, isLinkUnlocked, inArchive, isTrashed, wasDeleted, placeSlate, rememberInvitedEdit, recordGuestEdit, denied, now }, user, request, attempt + 1)
+      return saveNativeSlate({ slates, saveCore, access, guestViews, slateAdmin, projectRoleOf, isLinkUnlocked, inArchive, isTrashed, wasDeleted, placeSlate, rememberInvitedEdit, recordGuestEdit, denied, now }, user, request, attempt + 1)
     }
     throw denied()
   }

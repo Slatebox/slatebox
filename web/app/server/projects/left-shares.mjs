@@ -3,6 +3,7 @@
 // gives nothing: who may open a project is read from projectAccess and the project's owner alone. An entry:
 //   { userId, orgId, until, grant }                 a share made by hand
 //   { userId, orgId, until, handedTo, theirGrant }  the project was theirs, and went to handedTo, who had theirGrant on it
+//                                                   (written before 2026-12-21 only: a project someone made stays theirs now)
 // Whatever someone decides by hand about that person drops their entries (forgetLeft). Runs without Meteor.
 
 const of = (userId, orgId) => ({ userId, ...(orgId && { orgId }) })

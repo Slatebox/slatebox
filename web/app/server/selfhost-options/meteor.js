@@ -24,6 +24,7 @@ import { upgradeOn } from '../../imports/api/common/selfhost-upgrade.mjs'
 import { MEMBER_FIELDS } from '../business-billing.mjs'
 import { connectHost } from '../cloud-connect/host.mjs'
 import { singleton } from '../singleton'
+import { departedHolds } from '../roster/departed-meteor.js'
 
 const MoveFlows = new Mongo.Collection('selfhostFlows')
 const MOVED_ROW = 'movedToCloud'
@@ -35,7 +36,7 @@ const onCloud = () => editionOf(Meteor.settings) === 'cloud'
 const isServerAdmin = async (userId) =>
   Boolean(userId && (await Permissions.findOneAsync({ userId, claimId: CONSTANTS.claims.uberMensch._id }, { fields: { _id: 1 } })))
 const isTeamAdmin = async (user) =>
-  Boolean(user?.orgId && (await Permissions.findOneAsync({ userId: user._id, orgId: user.orgId, claimId: CONSTANTS.claims.admin._id }, { fields: { _id: 1 } })))
+  Boolean(user?.orgId && (await Permissions.findOneAsync({ userId: user._id, orgId: user.orgId, claimId: CONSTANTS.claims.admin._id }, { fields: { _id: 1 } })) && !(await departedHolds.heldTeam(user._id, user.orgId)))
 
 const flows = {
   insert: (doc) => MoveFlows.insertAsync(doc),

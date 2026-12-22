@@ -177,3 +177,14 @@ test('live.transcript.get and delete: the starter and the team\'s admins only; d
   assert.doesNotMatch(JSON.stringify(entries[0]), /What was said/)
   assert.equal((await service.list(person('ana'))).sessions[0].transcript, false)
 })
+
+test('a call\'s transcript is read by its team\'s owner or admin now', async () => {
+  // isTeamAdmin is the one rule (server/common/team-person.js managesTeam): someone off a school's roster may still
+  // carry the flag in the class team they held
+  const sessions = { findOne: async () => ({ _id: 'call1', userId: 'someone', orgId: 'team1', slateId: 'x' }) }
+  const transcripts = { find: () => ({ toArray: async () => [{ text: 'hello' }] }), countDocuments: async () => 1 }
+  const flagOnly = createTranscriptService({ transcripts, sessions, person: async (id) => ({ user: { _id: id, orgId: 'team1', isOrgOwner: true } }), isTeamAdmin: async () => false })
+  await assert.rejects(flagOnly.get({ kind: 'person', userId: 'left-teacher' }, { sessionId: 'call1' }))
+  const now = createTranscriptService({ transcripts, sessions, person: async (id) => ({ user: { _id: id, orgId: 'team1' } }), isTeamAdmin: async () => true })
+  assert.equal((await now.get({ kind: 'person', userId: 'owner-now' }, { sessionId: 'call1' })).sessionId, 'call1')
+})

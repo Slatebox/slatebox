@@ -20,6 +20,7 @@ import { isRealtimeProtocol } from '../../ai-control/providers.mjs'
 import { checkRealtime } from '../../voice/check.mjs'
 import { selfHosted } from '../../../imports/api/common/own-keys.mjs'
 import { isInstanceAdmin } from '../../permissions'
+import { departedHolds } from '../../roster/departed-meteor.js'
 
 // Slatebox Cloud (any env but 'selfhost', own-keys.mjs): people's and teams' own AI must be at a
 // public https address there (endpoint-policy.mjs); a self-hosted operator may allow private ones.
@@ -56,7 +57,7 @@ export const aiSettings = createAISettings({
   hosted,
   loadUser: (id) => Meteor.users.findOneAsync(id, { fields: { orgId: 1, isAnonymous: 1, accountHold: 1, isOrgOwner: 1, teams: 1 } }),
   isAdmin: isServerAdmin,
-  isTeamAdmin: async (user) => Boolean(user?.orgId && await Permissions.findOneAsync({ userId: user._id, orgId: user.orgId, claimId: CONSTANTS.claims.admin._id }, { fields: { _id: 1 } })),
+  isTeamAdmin: async (user) => Boolean(user?.orgId && await Permissions.findOneAsync({ userId: user._id, orgId: user.orgId, claimId: CONSTANTS.claims.admin._id }, { fields: { _id: 1 } }) && !(await departedHolds.heldTeam(user._id, user.orgId))),
   // a voice connection is tested by its socket's setup (server/voice/check.mjs), looked up with its level's rules
   check: (connection, rules) => (isRealtimeProtocol(protocolOf(connection))
     ? checkRealtime({ ...connection, protocol: protocolOf(connection) }, { connect: (url, headers) => new WebSocket(url, { headers, perMessageDeflate: false, handshakeTimeout: 10000, lookup: guardedLookup(rules) }) })

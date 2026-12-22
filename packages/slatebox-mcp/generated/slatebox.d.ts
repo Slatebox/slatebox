@@ -981,16 +981,26 @@ declare namespace slatebox.classes {
     role?: string;
     code?: string;
     link?: string;
+    /** For its teacher: sign-in cards printed before the class came to them, still working until new ones are printed. */
+    cardsBefore?: number;
+    /** For its teacher: slates in the class that the teacher before, who left the school roster, had shared publicly or by link; private now, their links stopped. */
+    madePrivate?: number;
+    /** For its teacher: they keep it because its teacher is no longer on the school roster; it goes to the teacher the roster names at their first sign-in. */
+    held?: boolean;
+    /** With held: the name of the teacher who left, when known. */
+    heldFor?: string | null;
     [key: string]: unknown;
   }) & { mode: "save" }>;
 }
 
 declare namespace slatebox.classes {
-  /** Sign-in cards. Printable sign-in cards for a class's students (one link each, for a QR code): a student opens theirs to sign in, no email needed. Each print makes new cards and the old ones stop working; with studentId, only that student's card. @scope classes:write */
+  /** Sign-in cards. Printable sign-in cards for a class's students (one link each, for a QR code): a student opens theirs to sign in, no email needed. Each print makes new cards; a card that was out before keeps working until the page says the print came back whole (classes.cardsPrinted), then it stops; with studentId, only that student's card; with before, only the cards printed before the class came to its teacher now. @scope classes:write */
   function cards(input: {
     classId: string;
     /** (1–256 characters) */
     studentId?: string;
+    /** Only the cards printed before the class came to its teacher now (classView cardsBefore). */
+    before?: boolean;
   }): Promise<({
     className?: string;
     cards: Array<{
@@ -999,6 +1009,29 @@ declare namespace slatebox.classes {
       link?: string;
       [key: string]: unknown;
     }>;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.classes {
+  /** Sign-in cards printed. Say that a print of sign-in cards came back whole: each of these students' new card replaces the one out before, which stops working now, and sessions opened with the old card end. Until then both work. @scope classes:write @destructive */
+  function cardsPrinted(input: {
+    classId: string;
+    /** (at most 1000 items) */
+    studentIds: string[];
+  }): Promise<({
+    classId: string;
+    replaced?: number;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.classes {
+  /** Sign-in cards are safe. For a class that came from another teacher: its teacher says the sign-in cards out now are safe to keep: they go on working, and the offer of new cards goes. @scope classes:write */
+  function cardsSafe(input: {
+    classId: string;
+  }): Promise<({
+    classId: string;
     [key: string]: unknown;
   }) & { mode: "save" }>;
 }
@@ -1065,6 +1098,14 @@ declare namespace slatebox.classes {
     role?: string;
     code?: string;
     link?: string;
+    /** For its teacher: sign-in cards printed before the class came to them, still working until new ones are printed. */
+    cardsBefore?: number;
+    /** For its teacher: slates in the class that the teacher before, who left the school roster, had shared publicly or by link; private now, their links stopped. */
+    madePrivate?: number;
+    /** For its teacher: they keep it because its teacher is no longer on the school roster; it goes to the teacher the roster names at their first sign-in. */
+    held?: boolean;
+    /** With held: the name of the teacher who left, when known. */
+    heldFor?: string | null;
     [key: string]: unknown;
   }) & { mode: "save" }>;
 }
@@ -1100,6 +1141,14 @@ declare namespace slatebox.classes {
     role?: string;
     code?: string;
     link?: string;
+    /** For its teacher: sign-in cards printed before the class came to them, still working until new ones are printed. */
+    cardsBefore?: number;
+    /** For its teacher: slates in the class that the teacher before, who left the school roster, had shared publicly or by link; private now, their links stopped. */
+    madePrivate?: number;
+    /** For its teacher: they keep it because its teacher is no longer on the school roster; it goes to the teacher the roster names at their first sign-in. */
+    held?: boolean;
+    /** With held: the name of the teacher who left, when known. */
+    heldFor?: string | null;
     [key: string]: unknown;
   }>;
 }
@@ -1134,6 +1183,14 @@ declare namespace slatebox.classes {
       role?: string;
       code?: string;
       link?: string;
+      /** For its teacher: sign-in cards printed before the class came to them, still working until new ones are printed. */
+      cardsBefore?: number;
+      /** For its teacher: slates in the class that the teacher before, who left the school roster, had shared publicly or by link; private now, their links stopped. */
+      madePrivate?: number;
+      /** For its teacher: they keep it because its teacher is no longer on the school roster; it goes to the teacher the roster names at their first sign-in. */
+      held?: boolean;
+      /** With held: the name of the teacher who left, when known. */
+      heldFor?: string | null;
       [key: string]: unknown;
     }>;
     student?: boolean;
@@ -1191,6 +1248,14 @@ declare namespace slatebox.classes {
     role?: string;
     code?: string;
     link?: string;
+    /** For its teacher: sign-in cards printed before the class came to them, still working until new ones are printed. */
+    cardsBefore?: number;
+    /** For its teacher: slates in the class that the teacher before, who left the school roster, had shared publicly or by link; private now, their links stopped. */
+    madePrivate?: number;
+    /** For its teacher: they keep it because its teacher is no longer on the school roster; it goes to the teacher the roster names at their first sign-in. */
+    held?: boolean;
+    /** With held: the name of the teacher who left, when known. */
+    heldFor?: string | null;
     [key: string]: unknown;
   }) & { mode: "save" }>;
 }
@@ -1238,6 +1303,14 @@ declare namespace slatebox.classes {
     role?: string;
     code?: string;
     link?: string;
+    /** For its teacher: sign-in cards printed before the class came to them, still working until new ones are printed. */
+    cardsBefore?: number;
+    /** For its teacher: slates in the class that the teacher before, who left the school roster, had shared publicly or by link; private now, their links stopped. */
+    madePrivate?: number;
+    /** For its teacher: they keep it because its teacher is no longer on the school roster; it goes to the teacher the roster names at their first sign-in. */
+    held?: boolean;
+    /** With held: the name of the teacher who left, when known. */
+    heldFor?: string | null;
     [key: string]: unknown;
   }) & { mode: "save" }>;
 }

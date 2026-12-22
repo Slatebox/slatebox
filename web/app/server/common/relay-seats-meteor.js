@@ -2,6 +2,7 @@
 // collections. Every room token goes through seatIssued; the canvas's page follows its own seat with
 // the subscription collaborators.seat (methods/collaborators.js).
 import { Meteor } from 'meteor/meteor'
+import { MongoInternals } from 'meteor/mongo'
 import { GuestViews, Permissions, ProjectAccess, Projects, SlateAccess, SlateApiTokens, Slates } from '../../imports/api/common/models'
 import { slateOpenStores } from '../methods/slates'
 import { slateProjectRoleOf } from '../projects/access-meteor.js'
@@ -21,6 +22,21 @@ export const relayStores = {
 }
 
 const NO_ACCESS = Object.freeze({ code: RELAY_CODES.noAccess })
+
+// What every seat's (and every watched subscription's: link-protection/regular-pass-meteor.js) access rests on, read for
+// all of them at once; the roster's rows included (roster/staff-reach.mjs).
+const rawCollection = (name) => MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection(name)
+export const seatPrints = createSeatPrints({
+  slates: Slates.rawCollection(),
+  slateAccess: SlateAccess.rawCollection(),
+  projects: Projects.rawCollection(),
+  projectAccess: ProjectAccess.rawCollection(),
+  users: Meteor.users.rawCollection(),
+  permissions: Permissions.rawCollection(),
+  apiTokens: SlateApiTokens.rawCollection(),
+  get identities() { return rawCollection('rosterIdentities') },
+  get classes() { return rawCollection('rosterClasses') },
+})
 const ACCOUNT = { _id: 1, orgId: 1, teams: 1, isMasterUser: 1, isAnonymous: 1, isDisabled: 1 }
 
 // ask: { userId, login, tokenId, visitor, shareId, routeKey, projectKey, readOnly }. login: the session's hashed login
@@ -75,15 +91,7 @@ export const relaySeats = createRelaySeats({
   record,
   check,
   post,
-  prints: createSeatPrints({
-    slates: Slates.rawCollection(),
-    slateAccess: SlateAccess.rawCollection(),
-    projects: Projects.rawCollection(),
-    projectAccess: ProjectAccess.rawCollection(),
-    users: Meteor.users.rawCollection(),
-    permissions: Permissions.rawCollection(),
-    apiTokens: SlateApiTokens.rawCollection(),
-  }),
+  prints: seatPrints,
   onError: (error) => console.warn('Live seats could not be checked; they are checked again.', error?.message ?? error), // eslint-disable-line no-console
 })
 

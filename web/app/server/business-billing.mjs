@@ -149,7 +149,8 @@ export const MEMBER_FIELDS = Object.freeze({
 })
 
 /** Whether this person may buy or change Business for their team: its owner, or an admin of it. */
-export const mayManageBusiness = ({ user, admin }) => Boolean(user?.orgId && (user.isOrgOwner === true || admin === true))
+// admin: a team owner's or admin's right has one rule (server/common/team-person.js managesTeam)
+export const mayManageBusiness = ({ user, admin }) => Boolean(user?.orgId && admin === true)
 
 /** Where a team stands: 'none' | 'contract' (written by staff, running) | 'stripe' (bought here, held). */
 export function businessSource(org, now = Date.now()) {

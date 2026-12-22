@@ -1,5 +1,6 @@
 // The Meteor side of the action registry: real stores in, the HTTP routes and the Meteor
 // methods out. Everything below this file runs without Meteor and is tested that way.
+import { staffReach } from '../roster/staff-reach-meteor'
 import express from 'express'
 import { Meteor } from 'meteor/meteor'
 import { Mongo, MongoInternals } from 'meteor/mongo'
@@ -108,6 +109,7 @@ import { walkthroughs } from '../walkthroughs/meteor'
 import { createInfographicsService } from '../infographics/meteor'
 import { meteorEmailInvites } from '../sharing/email-invites-meteor'
 import { meteorHuddleLinks } from '../huddle/link-meteor'
+import { SOURCE_OWNER } from '../../imports/api/common/presentation-private.mjs'
 
 const IdempotencyRecords = new Mongo.Collection('apiIdempotencyRecords')
 // show_slate's view tokens (server/mcp/slate-view.mjs): hashes only, gone at expiresAt.
@@ -219,7 +221,9 @@ export const deps = {
     planDeckPoints: (request) => planDeckPointsFor(request),
     deckRequest: (userId, fn) => deckRequestFor(userId, fn),
     async copyPresentation(presentation, { shareId, sourceShareId, user, now }) {
-      const { isFeatured: _retired, speakerNotes, ...deck } = structuredClone(presentation)
+      const { isFeatured: _retired, speakerNotes, [SOURCE_OWNER]: _theirs, ...deck } = structuredClone(presentation)
+      // whose slate the copy presents (the new slate's owner): kept for the server alone (presentation-private.mjs)
+      const madeFrom = (await Slates.findOneAsync({ shareId }, { fields: { userId: 1 } }))?.userId
       // The author's speaker notes go with the copy only when the author copies it.
       if (presentation.userId === user._id && speakerNotes) deck.speakerNotes = speakerNotes
       await SlatePresentations.insertAsync({
@@ -234,6 +238,7 @@ export const deps = {
         orgId: user.orgId,
         author: await getExternalUserName(user._id),
         isPublic: false,
+        ...(typeof madeFrom === 'string' && madeFrom && { [SOURCE_OWNER]: madeFrom }),
       })
     },
     loadUser: (userId) => Meteor.users.findOneAsync(userId, { fields: { _id: 1, orgId: 1, isAnonymous: 1 } }),
@@ -286,6 +291,7 @@ export const deps = {
     // slates.list: the Slates page's lists (imports/api/common/slateFilter.js), for a token's account.
     async listSlates({ userId, orgId, scope, projectId, q, limit, sort }) {
       let isAdmin = false
+      let adminExclusion = null
       let grantedIds = []
       let projectIds = null
       if (scope === 'project') {
@@ -295,7 +301,9 @@ export const deps = {
       }
       if (scope === 'team' && orgId) {
         isAdmin = await AuthManager.userHasClaim(userId, [CONSTANTS.claims.admin._id])
-        if (!isAdmin) {
+        // a school student's slates only for present staff on their roster (roster/staff-reach.mjs)
+        adminExclusion = isAdmin ? await staffReach.teamListExclusion(userId, orgId) : null
+        if (!isAdmin || adminExclusion) {
           const grants = await SlateAccess.find({
             userId, type: 'private', orgId, endedAt: null,
             slateAccessPermissionId: { $ne: CONSTANTS.slateAccessPermissions.none.id },
@@ -303,7 +311,7 @@ export const deps = {
           grantedIds = grants.map((grant) => grant.slateId)
         }
       }
-      const selector = slateListSelector({ userId, orgId, scope, isAdmin, grantedIds, projectIds, q })
+      const selector = slateListSelector({ userId, orgId, scope, isAdmin, adminExclusion, grantedIds, projectIds, q })
       if (!selector) return []
       return Slates.rawCollection().find(selector, {
         projection: { shareId: 1, userId: 1, created: 1, lastSaved: 1, projectId: 1, 'options.name': 1, 'options.description': 1, 'options.isPublic': 1, 'options.isUnlisted': 1, 'options.isPrivate': 1 },

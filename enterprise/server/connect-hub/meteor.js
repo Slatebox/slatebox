@@ -15,6 +15,7 @@ import { AIAudit, Organizations, Permissions, SlateApiTokens } from '/imports/ap
 import CONSTANTS from '/imports/api/common/constants'
 import { CONNECT_LIMITS, CONNECT_SCOPE, connectHubFlags } from '/imports/api/common/connect-protocol.mjs'
 import { cloudOn } from '/server/cloud-lock-meteor'
+import { departedHolds } from '/server/roster/departed-meteor.js'
 import { loadMasterKey } from '/server/metering/vault.mjs'
 import { alert, meterIo, meterSettings, poolFor as personPoolFor } from '/server/metering/meteor.js'
 import { creditsForPool } from '/server/metering/pool.mjs'
@@ -48,7 +49,7 @@ const counters = raw('connectCounters')
 
 export const hubOn = () => cloudOn() && connectHubFlags(Meteor.settings).enabled
 
-const isTeamAdmin = async (userId, orgId) => Boolean(userId && orgId && (await Permissions.findOneAsync({ userId, orgId, claimId: CONSTANTS.claims.admin._id }, { fields: { _id: 1 } })))
+const isTeamAdmin = async (userId, orgId) => Boolean(userId && orgId && (await Permissions.findOneAsync({ userId, orgId, claimId: CONSTANTS.claims.admin._id }, { fields: { _id: 1 } })) && !(await departedHolds.heldTeam(userId, orgId)))
 
 // Cloud's own binding for the surface: an OpenAI-compatible provider in AI control, its key opened per
 // request; the call, the stream reading and the cost in relay/upstream.mjs.

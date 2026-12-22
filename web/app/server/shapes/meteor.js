@@ -14,6 +14,7 @@ import { actionEstimateMicros } from '../metering/prices.mjs'
 import { resolveRequestConnection } from '../methods/ai/ai-settings'
 import { GENERATION_TTL_MS, SHAPE_FEATURE, ShapeProblem } from './shape-core.mjs'
 import { createShapeService } from './shape-service.mjs'
+import { ownsTeam } from '../common/team-person'
 import { createIconSearch } from './icon-search.mjs'
 import { createNounProjectHttp } from './noun-project-http.mjs'
 
@@ -73,7 +74,7 @@ export const shapeService = createShapeService({
 async function principalOf() {
   const user = await Meteor.userAsync()
   if (!user || user.isAnonymous) throw new Meteor.Error('sign_in', 'Sign in to draw shapes with AI.')
-  return { userId: user._id, teamId: user.orgId ?? null, teamAdmin: Boolean(user.orgId && user.isOrgOwner), isAnonymous: false }
+  return { userId: user._id, teamId: user.orgId ?? null, teamAdmin: Boolean(user.orgId && (await ownsTeam(user._id, user.orgId))), isAnonymous: false }
 }
 
 // A refusal the person reads as it is; anything else is said plainly.

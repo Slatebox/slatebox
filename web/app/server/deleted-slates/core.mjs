@@ -15,13 +15,53 @@
 /** How long a deleted slate's ids are kept (at least 90 days: an offline page can wait that long). */
 export const DELETED_SLATE_DAYS = 365
 export const DELETED_SLATE_TTL_SECONDS = DELETED_SLATE_DAYS * 24 * 60 * 60
+import { purgeSelectors } from '../trash/core.mjs'
+
 // Rounds of removeForGood: a slate made under the selector while a round ran is taken by the next.
 export const REMOVE_ROUNDS = 5
+// values in one delete of a slate's parts
+const PART_BATCH = 500
+// a slate about to go for good: private until it is gone (as held-slates.mjs)
+const CLOSED = Object.freeze({ 'options.isPublic': false, 'options.isUnlisted': false, 'options.isPrivate': true })
 
 const idOf = (value) => (typeof value === 'string' && value ? value : null)
 
-export function createDeletedSlates({ deleted, now = Date.now }) {
+// parts(name): the raw collection of that name, for what goes with a slate (trash/core.mjs purgeSelectors). Every way a
+// slate is deleted for good goes through here (removeForGood, and the trash's purge through removeParts): the slate is
+// recorded first, then everything held by its id and share id goes, then its document, then those parts once more
+// (anything written in between). Stopped part way, the slate is still there and the next run finishes it. The trash's
+// purge removes its own row last for the same reason.
+export function createDeletedSlates({ deleted, now = Date.now, parts = null }) {
   if (!deleted) throw new Error('createDeletedSlates needs its store')
+
+  /**
+   * What goes with slates deleted for good ({ _id, shareId, userId, slate }: slate, the document, when the selectors ask
+   * of it): their comments, chat, transcripts, sharing rows, versions, room and the rest purgeSelectors names. Other
+   * people's presentations and library items made from them stay. → how many rows went.
+   */
+  async function removeParts(rows) {
+    if (!parts) return 0
+    // one delete per collection and field for the whole batch ($in, in chunks), never one per slate: each selector is
+    // one field (trash/core.mjs purgeSelectors), so the batch's values for it go together
+    const byField = new Map()
+    for (const row of (Array.isArray(rows) ? rows : [rows]).filter((one) => idOf(one?._id))) {
+      for (const { collection, selector } of purgeSelectors(row)) {
+        const [field, ...more] = Object.keys(selector)
+        if (more.length || !idOf(selector[field])) throw new Error(`purgeSelectors gave ${collection} a selector of more than one value`)
+        const key = `${collection}\u0000${field}`
+        if (!byField.has(key)) byField.set(key, { collection, field, values: new Set() })
+        byField.get(key).values.add(selector[field])
+      }
+    }
+    let removed = 0
+    for (const { collection, field, values } of byField.values()) {
+      const list = [...values]
+      for (let i = 0; i < list.length; i += PART_BATCH) {
+        removed += (await parts(collection).deleteMany({ [field]: { $in: list.slice(i, i + PART_BATCH) } }))?.deletedCount || 0
+      }
+    }
+    return removed
+  }
 
   /** Records slates ({ _id, shareId }) as deleted for good. Answers how many were recorded. */
   async function record(rows) {
@@ -50,14 +90,23 @@ export function createDeletedSlates({ deleted, now = Date.now }) {
   async function removeForGood(slates, selector) {
     const removed = []
     for (let round = 0; round < REMOVE_ROUNDS; round += 1) {
-      const rows = await slates.find(selector, { projection: { _id: 1, shareId: 1 } }).toArray()
+      const rows = await slates.find(selector, { projection: { _id: 1, shareId: 1, userId: 1, 'creative.model.kind': 1 } }).toArray()
       if (!rows.length) break
       await record(rows)
-      await slates.deleteMany({ $and: [selector, { _id: { $in: rows.map((row) => row._id) } }] })
+      const of = rows.map(({ _id, shareId, userId, creative }) => ({ _id, shareId: shareId ?? null, userId, slate: { creative } }))
+      const these = { $and: [selector, { _id: { $in: rows.map((row) => row._id) } }] }
+      // made private before anything of it goes, so a run that stops part way leaves a private slate; open pages ask again
+      // at once (sharingRevision)
+      await slates.updateMany(these, { $set: CLOSED, $inc: { sharingRevision: 1 } })
+      // the parts first, while the slate is still there to be found: a run that stops part way finds the slate again
+      // next time and finishes; then the slate; then the parts again, for anything written to it in between
+      await removeParts(of)
+      await slates.deleteMany(these)
+      await removeParts(of)
       removed.push(...rows.map(({ _id, shareId }) => ({ _id, shareId: shareId ?? null })))
     }
     return removed
   }
 
-  return { record, holds, removeForGood }
+  return { record, holds, removeForGood, removeParts }
 }

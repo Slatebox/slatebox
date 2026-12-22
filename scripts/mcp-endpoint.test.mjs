@@ -336,14 +336,14 @@ const CORE_TOOLS = ["create_presentation", "create_slate", "edit_slate", "get_sl
 // Restated (make a course from a slate, 2026-12-10): make_course_from_slate (courses.fromSlate) added.
 // Restated (Team from a shared slate, 2026-12-10): team_from_slate (team.fromSlate) added. With the two above, on the
 // combined round-1210 train: 288 typed tools (290 with exec and describe); the default list is unchanged.
-test("the app's server card comes from the action registry: 13 tools of 290, 7 prompts, as generated", async () => {
+test("the app's server card comes from the action registry: 13 tools of 292, 7 prompts, as generated", async () => {
   const tools = renderExecTool(buildClientManifest(createAppRegistry()));
   const card = buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN });
   const generated = JSON.parse(await readFile(new URL("../web/app/server/actions/generated/exec-tool.json", import.meta.url), "utf8"));
   assert.equal(card.tools.length, 13);
   assert.deepEqual(card.tools.slice(2).map((tool) => tool.name).sort(), CORE_TOOLS);
-  assert.equal(card.toolList.typedInAll, 288);
-  assert.equal(buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN, typedTools: "all" }).tools.length, 290);
+  assert.equal(card.toolList.typedInAll, 290);
+  assert.equal(buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN, typedTools: "all" }).tools.length, 292);
   assert.equal(buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN, typedTools: "off" }).tools.length, 2);
   // show_slate and show_course, the tools with an in-chat view, are core
   assert.ok(card.tools.some((tool) => tool.name === "show_slate" && tool._meta?.ui?.resourceUri));

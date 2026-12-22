@@ -2,9 +2,13 @@
 // close the line. Sparse: most classes never change hands.
 // What a roster ended and may give back (projects/left-shares.mjs, sharing/named-access.mjs), by person and by the day it
 // ends: sparse too.
+// The slates and trash rows held for a teacher off the roster (roster/held-slates.mjs), by class: every sync asks per
+// class, and almost none is held. Sparse.
 export default [
   ['rosterClasses', { 'movedFrom.userId': 1 }, { sparse: true }],
   ['projects', { 'leftShares.userId': 1 }, { sparse: true }],
   ['projects', { 'leftShares.until': 1 }, { sparse: true }],
   ['slateAccess', { endedUntil: 1 }, { sparse: true }],
+  ['slates', { 'held.classId': 1 }, { sparse: true }],
+  ['slateTrash', { 'held.classId': 1 }, { sparse: true }],
 ]

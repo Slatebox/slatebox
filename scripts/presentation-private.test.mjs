@@ -1,0 +1,83 @@
+// A presentation keeps the owner of the slate it was made from (sourceOwnerId: imports/api/common/presentation-private.mjs)
+// for the server alone. It is in no answer a person or an agent gets: every read through the collection leaves it out
+// (models.js), the raw reads that send rows on (the team export, the library's featured decks) leave it out by name, and
+// a copy of a deck takes it from the slate it is copied onto, never from the deck it copies.
+// Run: node --test scripts/presentation-private.test.mjs
+import assert from 'node:assert/strict'
+import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import test from 'node:test'
+import { PRESENTATION_HIDDEN, SOURCE_OWNER, presentationReadOptions, withoutHidden } from '../web/app/imports/api/common/presentation-private.mjs'
+
+const APP = new URL('../web/app/', import.meta.url).pathname
+const read = (rel) => readFileSync(join(APP, rel), 'utf8')
+
+test('a read of every field, or one that leaves some out, leaves the source owner out too', () => {
+  assert.deepEqual(presentationReadOptions(undefined), { fields: { [SOURCE_OWNER]: 0 } })
+  assert.deepEqual(presentationReadOptions({ sort: { version: -1 } }), { sort: { version: -1 }, fields: { [SOURCE_OWNER]: 0 } })
+  assert.deepEqual(presentationReadOptions({ fields: { speakerNotes: 0 } }), { fields: { speakerNotes: 0, [SOURCE_OWNER]: 0 } })
+  assert.deepEqual(presentationReadOptions({ projection: {} }), { projection: { [SOURCE_OWNER]: 0 } })
+  // a read that names its fields gets only those (and _id): the source owner only when named
+  assert.deepEqual(presentationReadOptions({ fields: { name: 1 } }), { fields: { name: 1 } })
+  assert.deepEqual(presentationReadOptions({ fields: { _id: 0, deck: 1 } }), { fields: { _id: 0, deck: 1 } })
+  assert.deepEqual(withoutHidden({ _id: 'p', name: 'x', [SOURCE_OWNER]: 'u1' }), { _id: 'p', name: 'x' })
+  assert.deepEqual(PRESENTATION_HIDDEN, { [SOURCE_OWNER]: 0 })
+})
+
+test('every read through the collection on the server goes through it (publications and answers included)', () => {
+  const models = read('imports/api/common/models.js')
+  assert.match(models, /if \(Meteor\.isServer\) \{[\s\S]{0,300}?for \(const name of \['find', 'findOne', 'findOneAsync'\]\)/)
+  assert.match(models, /SlatePresentations\[name\] = \(\.\.\.args\) => read\(selectorOf\(args\), presentationReadOptions\(args\[1\]\)\)/)
+})
+
+test('a new presentation records its slate\'s owner; a copy records the slate it is copied onto, never the deck\'s', () => {
+  assert.match(read('server/methods/presentations.js'), /slateShareId: slate\.shareId,\s*\/\/[^\n]*\n\s*\.\.\.\(typeof slate\.userId === 'string' && slate\.userId && \{ \[SOURCE_OWNER\]: slate\.userId \}\)/)
+  const mount = read('server/actions/mount.js')
+  assert.match(mount, /const \{ isFeatured: _retired, speakerNotes, \[SOURCE_OWNER\]: _theirs, \.\.\.deck \} = structuredClone\(presentation\)/)
+  assert.match(mount, /\.\.\.\(typeof madeFrom === 'string' && madeFrom && \{ \[SOURCE_OWNER\]: madeFrom \}\)/)
+})
+
+// Raw reads of presentations (they skip the collection's guard). Each either names its fields, leaves the source owner
+// out by name, or is listed here with why its rows never reach anyone.
+const RAW_KEPT = new Map([
+  ['server/migrations/slate-style-001.mjs', 'restyles stored decks in place; sends nothing on'],
+  ['server/team-export/import-core.mjs', 'reads ids and visibility of imported decks'],
+])
+const files = (dir) => readdirSync(dir).flatMap((name) => {
+  const path = join(dir, name)
+  if (name === 'node_modules' || name.startsWith('.')) return []
+  return statSync(path).isDirectory() ? files(path) : /\.(m?js|jsx)$/.test(name) && !name.includes('.test.') ? [path] : []
+})
+
+test('a raw read of presentations that sends rows on leaves the source owner out', () => {
+  const loose = []
+  for (const path of files(join(APP, 'server'))) {
+    const rel = path.slice(APP.length)
+    const text = readFileSync(path, 'utf8')
+    for (const match of text.matchAll(/\b(?:db\.)?presentations\.(find|findOne)\(([^\n]*)/g)) {
+      const line = match[2]
+      if (/projection: (PRESENTATION_HIDDEN|\{[^}]*: 1)/.test(line)) continue
+      if (RAW_KEPT.has(rel)) continue
+      loose.push(`${rel}: presentations.${match[1]}(${line.slice(0, 80)}`)
+    }
+  }
+  assert.deepEqual(loose, [], 'a raw read of presentations with every field: leave out PRESENTATION_HIDDEN, or name the fields')
+})
+
+test('the team export and the library\'s featured decks leave it out by name', () => {
+  const exported = read('server/team-export/export-core.mjs')
+  assert.equal((exported.match(/db\.presentations\.find\(\{ slateShareId: \{ \$in: batch \} \}, \{ projection: PRESENTATION_HIDDEN \}\)/g) || []).length, 2)
+  assert.match(read('server/library/migrate.mjs'), /presentations\.find\(featuredSelector\(\), \{ projection: PRESENTATION_HIDDEN \}\)/)
+})
+
+test('a library item made from a slate records its owner, and no library answer or export shows it', () => {
+  const core = read('server/library/core.mjs')
+  assert.match(core, /sourceShareId: slate\.shareId, versionCount: 0,[^\n]*\n\s*\/\/[^\n]*\n\s*\.\.\.\(typeof slate\.userId === 'string' && slate\.userId && \{ sourceOwnerId: slate\.userId \}\)/)
+  // answers are built field by field (summary, detail): the source owner is never one of them
+  const shapes = core.slice(core.indexOf('function summary(item)'), core.indexOf('function versionShape') > 0 ? core.indexOf('function versionShape') : core.indexOf('function summary(item)') + 6000)
+  assert.doesNotMatch(shapes, /sourceOwnerId/)
+  assert.doesNotMatch(shapes, /\.\.\.item\s*[,}]/)
+  const exported = read('server/team-export/export-core.mjs')
+  const library = exported.slice(exported.indexOf('async function libraryOf'), exported.indexOf('async function libraryOf') + 2000)
+  assert.doesNotMatch(library, /sourceOwnerId|\.\.\.item\s*[,}]/)
+})

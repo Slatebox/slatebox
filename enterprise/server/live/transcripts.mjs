@@ -71,8 +71,8 @@ const source = (value) => (value === 'daily' ? 'huddle' : value || 'device')
  * deps: {
  *   transcripts         the liveTranscripts collection
  *   sessions            the liveSessions collection
- *   person(userId)      → { user } (user: { _id, orgId, isOrgOwner, profile })
- *   isTeamAdmin(userId, orgId) → bool
+ *   person(userId)      → { user } (user: { _id, orgId, profile })
+ *   isTeamAdmin(userId, orgId) → bool: its owner or an admin now (server/common/team-person.js managesTeam)
  *   slateOf(slateId)    → { shareId, name } | null
  *   nameOf(userId)      → a first name, or null
  *   audit               api.audit (for live.transcript.deleted)
@@ -86,7 +86,7 @@ export function createTranscriptService({ transcripts, sessions, person, isTeamA
     if (!user) throw new LiveError('needs-account', 'Sign in to see the calls the agent listened to.', 403)
     return user
   }
-  const manages = async (user, orgId) => Boolean(orgId && user.orgId === orgId && (user.isOrgOwner === true || (await isTeamAdmin(user._id, orgId))))
+  const manages = async (user, orgId) => Boolean(orgId && user.orgId === orgId && (await isTeamAdmin(user._id, orgId)))
 
   // the session, if this person may see and delete its transcript (its starter, or an admin of its team)
   async function sessionFor(principal, sessionId) {

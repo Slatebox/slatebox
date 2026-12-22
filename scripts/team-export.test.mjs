@@ -661,7 +661,7 @@ test('AI addresses on a private network are not public endpoints', () => {
 
 // ---- the one-time addresses, who may use them, and the actions ------------------------------
 
-function transferWorld() {
+function transferWorld({ slatesShut } = {}) {
   const world = seed()
   const key = signer()
   const isServerAdmin = async (userId) => world.db.permissions.docs().some((row) => row.userId === userId && row.claimId === 'uberMensch')
@@ -673,12 +673,26 @@ function transferWorld() {
     loadUser: (id) => world.db.users.findOne({ _id: id }),
     isTeamAdmin: async (user) => world.db.permissions.docs().some((row) => row.userId === user._id && row.orgId === user.orgId && row.claimId === 'admin'),
     isServerAdmin,
+    ...(slatesShut && { slatesShut }),
     signer: () => key,
     instance: { origin: APP, name: 'Test' },
     now: () => clock,
   })
   return { ...world, transfer, tick: (ms) => (clock += ms) }
 }
+
+test('a team admin whose right does not reach every slate of the team (a school student\'s, roster/staff-reach.mjs) exports nothing', async () => {
+  let shut = true
+  const asked = []
+  const w = transferWorld({ slatesShut: async (userId, orgId) => { asked.push([userId, orgId]); return shut } })
+  await assert.rejects(w.transfer.startExport(w.alice), { code: 'team_admin_required' })
+  assert.deepEqual(asked, [[w.alice, w.A]])
+  // reached again (back on that roster): exported as ever, and asked again when the address is used
+  shut = false
+  const ticket = (await w.transfer.startExport(w.alice)).downloadUrl.split('/').pop()
+  shut = true
+  await assert.rejects(w.transfer.openExport(ticket, null), { code: 'team_admin_required' })
+})
 
 test('only a team admin exports, only their own team, once per address and only while it lasts', async () => {
   const w = transferWorld()
@@ -860,4 +874,27 @@ test('the actions: team admins export, administrators import, a token needs the 
   await assert.rejects(registry.run(agent(w.root, ['team:export']), 'teamImports.invite', { importId: 'nope', email: 'a@b.test' }), { code: 'insufficient_scope' })
   await assert.rejects(registry.run(person(w.root), 'teamImports.invite', { importId: 'nope', email: 'a@b.test' }), { status: 404, code: 'not_found' })
   assert.ok(registry.scopes.includes('team:export') && registry.scopes.includes('team:import'))
+})
+
+test('a classes team stays one through an export and import: by its roster mark, or a school LMS connected to it', async () => {
+  const { isClassesTeam, isClassesTeamDoc } = await import('../web/app/server/teams/classes-team.mjs')
+  for (const [how, set] of [['made by the roster for a teacher', { classroom: { teacherId: 'someone' } }], ['marked when its LMS was connected', { classroom: { classes: true } }], ['an LMS still connected, from before the mark', null]]) {
+    const world = seed()
+    if (set) await world.db.organizations.updateOne({ _id: world.A }, { $set: set })
+    else world.db.ltiPlatforms = { findOne: async (q) => (q.orgId === world.A ? { _id: 'p1' } : null) }
+    const { bytes } = await exportBytes(world, world.A)
+    const team = (await lines(bytes)).records.find((line) => line.s === 'team')
+    assert.equal(team.d.classes, true, how)
+    assert.equal(JSON.stringify(team).includes('someone'), false, `${how}: never the teacher's id on the other server`)
+    const imported = await importerFor(world).importArchive(readArchive(from(bytes)), { actorUserId: world.root })
+    const { teamId } = await importerFor(world).confirm(imported.importId, {})
+    assert.ok(teamId, how)
+    const org = world.db.organizations.docs().find((one) => one._id === teamId)
+    assert.equal(isClassesTeamDoc(org), true, how)
+    assert.equal(await isClassesTeam({ organizations: world.db.organizations }, teamId), true, how)
+  }
+  // an ordinary team stays ordinary
+  const world = seed()
+  const { bytes } = await exportBytes(world, world.A)
+  assert.equal((await lines(bytes)).records.find((line) => line.s === 'team').d.classes, undefined)
 })

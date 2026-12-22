@@ -402,10 +402,57 @@ test('a removal by an admin that stops part way: nothing a school\'s roster ende
   await namedAccess.membershipEnded('person', 'A', 'the roster', { until })
   const kept = async () => [(await db.projects.findOne({ _id: 'plan' })).leftShares?.length || 0, await db.slateAccess.countDocuments({ endedUntil: { $exists: true } })]
   assert.deepEqual(await kept(), [1, 1])
-  const real = db.comments.deleteMany
-  db.comments.deleteMany = async () => { throw new Error('server stopped') }
+  // a step well after the names end (the slates' comments now go in the shared deletion, deleted-slates/core.mjs)
+  const real = db.slateSnapshots.deleteMany
+  db.slateSnapshots.deleteMany = async () => { throw new Error('server stopped') }
   try {
     await assert.rejects(meteor.call('organizations.removeMember', { userId: 'owner' }, 'person'), /server stopped/)
-  } finally { db.comments.deleteMany = real }
+  } finally { db.slateSnapshots.deleteMany = real }
   assert.deepEqual(await kept(), [0, 0])
+})
+
+test('a classmate kept on a student\'s slate through a class move: when the slate\'s owner leaves the roster, that name ends and open pages ask again', async () => {
+  const until = new Date(Date.now() + 30 * 86400000)
+  // moved out of team A by a class, still on the roster: their name on the owner's slate stays theirs (keptNames)
+  await db.users.updateOne({ _id: 'person' }, { $set: { teams: [team('A', { via: 'roster', disabled: true, keptNames: true }), team('B')], orgId: 'B' } })
+  // a present member of team A, named too: theirs is no business of this
+  await db.users.insertOne({ _id: 'mate', orgId: 'A', isOrgOwner: false, teams: [team('A')], emails: [{ address: 'mate@a.example', verified: true }], profile: {} })
+  await meteor.call('slateAccess.configureMember', { userId: 'owner' }, { slateId: 's1', memberId: 'mate', permission: 'READ' })
+  assert.equal(await canEditSlate('person', await db.slates.findOne({ _id: 's1' })), true, 'the kept name opens it')
+  const revision = (await db.slates.findOne({ _id: 's1' })).sharingRevision ?? 0
+  assert.equal(await namedAccess.ownerLeft('owner', 'A', 'the roster', { until }), 1)
+  const slate = await db.slates.findOne({ _id: 's1' })
+  assert.ok((slate.sharingRevision ?? 0) > revision, 'comments, chat and agent runs on an open page ask again')
+  const [theirs] = await db.slateAccess.find({ slateId: 's1', userId: 'person' }).toArray()
+  assert.equal(theirs.slateAccessPermissionId, 'NONE')
+  assert.ok(theirs.endedAt)
+  assert.equal(await canEditSlate('person', slate), false)
+  assert.equal(await canReadSlate('person', slate), false)
+  const [mates] = await db.slateAccess.find({ slateId: 's1', userId: 'mate' }).toArray()
+  assert.deepEqual([mates.slateAccessPermissionId, mates.endedAt ?? null], ['READ', null])
+  // nothing more to end: no second recheck
+  assert.equal(await namedAccess.ownerLeft('owner', 'A', 'the roster', { until }), 0)
+  assert.equal((await db.slates.findOne({ _id: 's1' })).sharingRevision, slate.sharingRevision)
+})
+
+test('a classmate\'s kept name survives their next class move, and goes once the membership is on again', async () => {
+  const { membershipDisabledUpdate } = await import('../web/app/server/teams/memberships.mjs')
+  // moved out of A by a class (their name on the owner's slate kept), and a member of B and C
+  await db.users.updateOne({ _id: 'person' }, { $set: { teams: [team('A', { via: 'roster', disabled: true, keptNames: true }), team('B', { via: 'roster' }), team('C', { via: 'roster' })], orgId: 'B' } })
+  assert.equal(await canEditSlate('person', await db.slates.findOne({ _id: 's1' })), true)
+  // the next class move: out of B, the whole list written again
+  const write = async (orgId, disabled) => {
+    const update = membershipDisabledUpdate(await account(), orgId, disabled)
+    assert.ok(update)
+    assert.equal((await db.users.updateOne(update.selector, update.modifier)).matchedCount, 1)
+  }
+  await write('B', true)
+  assert.equal((await account()).teams.find((m) => m.orgId === 'A').keptNames, true)
+  assert.equal(await canEditSlate('person', await db.slates.findOne({ _id: 's1' })), true, 'the kept name still opens it')
+  // in A again: a member, so the mark is gone (and their name counts as any member's)
+  await write('A', false)
+  assert.equal('keptNames' in (await account()).teams.find((m) => m.orgId === 'A'), false)
+  // out of A again, by any other way: the name ends as any leave's would, no mark left over to keep it
+  await write('A', true)
+  assert.equal('keptNames' in (await account()).teams.find((m) => m.orgId === 'A'), false)
 })

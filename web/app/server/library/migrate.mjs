@@ -6,6 +6,7 @@
 import { LIBRARY_LICENSE, LIBRARY_LIMITS, UNNAMED_AUTHOR, plainText, slugify } from '../../imports/api/common/library-model.mjs'
 import { checkSize, contentHash, snapshotDeck, snapshotSlate } from './snapshot.mjs'
 import { previewOf } from './core.mjs'
+import { PRESENTATION_HIDDEN } from '../../imports/api/common/presentation-private.mjs'
 
 // Community slates were never reviewed: they go to the queue. One constant, in case the owner
 // wants them published directly instead.
@@ -93,7 +94,7 @@ export async function migrateCommunity({ slates, presentations, items, versions,
   // A featured deck publishes what its player already showed everyone: the deck's own copy of the
   // slate (slateJSON: each note's place, words and look, nothing else), never the slate as it stands
   // now. A deck without that copy waits for review; a deleted slate's deck is left out.
-  for (const deck of await presentations.find(featuredSelector()).toArray()) {
+  for (const deck of await presentations.find(featuredSelector(), { projection: PRESENTATION_HIDDEN }).toArray()) {
     const slate = await slates.findOne({ shareId: deck.slateShareId })
     if (!slate || slate.archivedDate) {
       if (!slate) report.failed += 1

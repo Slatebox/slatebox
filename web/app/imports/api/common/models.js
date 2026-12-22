@@ -1,4 +1,6 @@
+import { Meteor } from 'meteor/meteor'
 import { Mongo } from 'meteor/mongo'
+import { presentationReadOptions, slateReadOptions } from './presentation-private.mjs'
 
 const Organizations = new Mongo.Collection('organizations')
 const Collaboration = new Mongo.Collection('collaboration')
@@ -43,6 +45,19 @@ const LoginLinks = new Mongo.Collection('loginLinks')
 const APILinks = new Mongo.Collection('apiLinks')
 const Transcripts = new Mongo.Collection('transcripts')
 const SlatePresentations = new Mongo.Collection('slatePresentations')
+// on the server every read through the collection leaves out what a row keeps for the server alone (the source slate's
+// owner: presentation-private.mjs), publications and method answers included
+if (Meteor.isServer) {
+  // the selector as it came: find() is every row, as Meteor's own; find(undefined) and findOne(undefined) match nothing
+  const selectorOf = (args) => (args.length ? args[0] : {})
+  for (const name of ['find', 'findOne', 'findOneAsync']) {
+    const read = typeof SlatePresentations[name] === 'function' ? SlatePresentations[name].bind(SlatePresentations) : null
+    if (read) SlatePresentations[name] = (...args) => read(selectorOf(args), presentationReadOptions(args[1]))
+    // and a slate's mark that a student touched it
+    const readSlates = typeof Slates[name] === 'function' ? Slates[name].bind(Slates) : null
+    if (readSlates) Slates[name] = (...args) => readSlates(selectorOf(args), slateReadOptions(args[1]))
+  }
+}
 const SlatePresentationConversations = new Mongo.Collection(
   'slatePresentationConversations'
 )

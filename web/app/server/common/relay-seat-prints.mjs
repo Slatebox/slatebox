@@ -3,17 +3,22 @@
 // native-slate-save.mjs, projects/project-access.mjs); what is left out (a password entered, a
 // visitor's admission) only ever gives access, or is asked again within a minute (a recipe's public link: relay-seats-meteor.js).
 //
-// collections: raw MongoDB collections { slates, slateAccess, projects, projectAccess, users, permissions, apiTokens }.
+// collections: raw MongoDB collections { slates, slateAccess, projects, projectAccess, users, permissions, apiTokens }, and,
+// for the school roster rule (roster/staff-reach.mjs), { identities, classes }: the roster rows of the viewer and of the
+// slate's owner, and the row of a class whose project holds the slate. A roster's change shows in those even when the mark
+// it puts on slates (sharingRevision) never reaches this server.
 import { GRANT_FIELDS } from '../sharing/named-access.mjs'
 
 const SLATE = {
   userId: 1, orgId: 1, projectId: 1, shareId: 1, sharingRevision: 1, 'options.id': 1, 'options.url_name': 1,
   'options.isPublic': 1, 'options.isUnlisted': 1, 'options.isPrivate': 1, 'options.learn.compiled': 1, 'creative.model.kind': 1,
 }
-const DRIVE = { ownerId: 1, orgId: 1, rootId: 1, parentId: 1, sharingRevision: 1, lastTerm: 1, recipesPaused: 1 }
+const DRIVE = { ownerId: 1, orgId: 1, rootId: 1, parentId: 1, sharingRevision: 1, lastTerm: 1, recipesPaused: 1, roster: 1 }
 const GRANT = { ...GRANT_FIELDS, guard: 1 }
 const PROJECT_GRANT = { projectId: 1, kind: 1, userId: 1, orgId: 1, role: 1, accessKey: 1 }
-const USER = { orgId: 1, teams: 1, isMasterUser: 1, isDisabled: 1, isAnonymous: 1, 'services.resume.loginTokens.hashedToken': 1 }
+const USER = { orgId: 1, teams: 1, isMasterUser: 1, isDisabled: 1, isAnonymous: 1, 'classroom.student': 1, 'services.resume.loginTokens.hashedToken': 1 }
+const ROSTER_ROW = { userId: 1, connectionId: 1, role: 1, archivedAt: 1, tombstone: 1 }
+const CLASS_ROW = { teacherUserId: 1, connectionId: 1, archivedAt: 1 }
 
 const rowsBy = (rows, key) => {
   const out = new Map()
@@ -28,7 +33,7 @@ const rowsBy = (rows, key) => {
 const unique = (list) => [...new Set(list.filter(Boolean))]
 
 export function createSeatPrints(collections) {
-  const find = (name, field, ids, projection) => (ids.length ? collections[name].find({ [field]: { $in: ids } }, { projection }).toArray() : Promise.resolve([]))
+  const find = (name, field, ids, projection) => (ids.length && collections[name] ? collections[name].find({ [field]: { $in: ids } }, { projection }).toArray() : Promise.resolve([]))
   return async function prints(seats) {
     // no seats: one small read all the same, so that the caller learns whether the database answers
     if (!seats.length) { await collections.slates.findOne({}, { projection: { _id: 1 } }); return new Map() }
@@ -43,27 +48,34 @@ export function createSeatPrints(collections) {
     ])
     const folders = await find('projects', '_id', unique(slates.map((slate) => slate.projectId)), DRIVE)
     const roots = unique(folders.map((folder) => folder.rootId))
-    const [drives, projectGrants] = await Promise.all([
+    const owners = unique(slates.map((slate) => slate.userId)).filter((id) => !userIds.includes(id))
+    const [drives, projectGrants, ownerAccounts, rosterRows] = await Promise.all([
       find('projects', '_id', roots.filter((id) => !folders.some((folder) => folder._id === id)), DRIVE),
       find('projectAccess', 'projectId', roots, PROJECT_GRANT),
+      find('users', '_id', owners, { 'classroom.student': 1 }),
+      find('identities', 'userId', unique([...userIds, ...slates.map((slate) => slate.userId)]), ROSTER_ROW),
     ])
+    const classIds = unique([...folders, ...drives].map((one) => one.roster?.classId))
+    const classRows = await find('classes', '_id', classIds, CLASS_ROW)
     const by = {
       slate: rowsBy(slates, '_id'), grants: rowsBy(grants, 'slateId'), user: rowsBy(users, '_id'), claims: rowsBy(claims, 'userId'),
       token: rowsBy(tokens, '_id'), project: rowsBy([...folders, ...drives], '_id'), projectGrants: rowsBy(projectGrants, 'projectId'),
+      owner: rowsBy([...ownerAccounts, ...users], '_id'), roster: rowsBy(rosterRows, 'userId'), class: rowsBy(classRows, '_id'),
     }
     // each slate's part once, however many people are on it
     const ofSlate = new Map(slateIds.map((id) => {
       const slate = by.slate.get(id)?.[0] ?? null
       const folder = by.project.get(slate?.projectId)?.[0] ?? null
       const drive = by.project.get(folder?.rootId)?.[0] ?? null
-      return [id, JSON.stringify([slate, by.grants.get(id), folder, drive, by.projectGrants.get(drive?._id)])]
+      const school = [by.owner.get(slate?.userId)?.[0]?.classroom?.student === true, by.roster.get(slate?.userId), by.class.get((drive || folder)?.roster?.classId)]
+      return [id, JSON.stringify([slate, by.grants.get(id), folder, drive, by.projectGrants.get(drive?._id), school])]
     }))
     return new Map(seats.map((seat) => {
       const { userId, login, tokenId } = seat.ask
       const user = by.user.get(userId)?.[0]
       const { services, ...account } = user ?? {}
       const signedIn = !login || Boolean(services?.resume?.loginTokens?.some((one) => one.hashedToken === login))
-      return [seat, JSON.stringify([ofSlate.get(seat.slateId), user ? account : null, by.claims.get(userId), signedIn, by.token.get(tokenId)])]
+      return [seat, JSON.stringify([ofSlate.get(seat.slateId), user ? account : null, by.claims.get(userId), signedIn, by.token.get(tokenId), by.roster.get(userId)])]
     }))
   }
 }

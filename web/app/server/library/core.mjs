@@ -158,7 +158,7 @@ function contentDiff(before, after) {
 export function createLibraryCore(deps) {
   const {
     items, versions, events, counters = null, slates, saveCore, isLibraryReviewer, loadUser,
-    isTeamAdmin = async () => false, resolveSlateForUser, latestPresentation = async () => null, publishedPresentation = async () => null,
+    isTeamAdmin = async () => false, adminReaches = async () => false, resolveSlateForUser, latestPresentation = async () => null, publishedPresentation = async () => null,
     copyPresentation = async () => {}, applyWorkshopOperations = null, refineWithAI = async () => ({ reply: '' }), notify = async () => {},
     listingGate = null, generateShareId, newId, now = Date.now, appOrigin = () => '', samples = {},
     countReviewers = async () => Number.POSITIVE_INFINITY,
@@ -930,7 +930,7 @@ export function createLibraryCore(deps) {
       // A published item's details are what the public reads: a draft's details wait beside them
       // (draftMeta) and reach the public only through a submitted update a reviewer approves.
       const details = item.status === 'published' ? { draftMeta: meta } : meta
-      await items.updateOne({ _id: item._id }, { $set: { ...details, categoryLocked: locked || Boolean(item.categoryLocked), draft, sourceShareId: slate.shareId, sourceBoardId: board.id, updatedAt: at() } })
+      await items.updateOne({ _id: item._id }, { $set: { ...details, categoryLocked: locked || Boolean(item.categoryLocked), draft, sourceShareId: slate.shareId, sourceBoardId: board.id, ...(typeof slate.userId === 'string' && slate.userId && { sourceOwnerId: slate.userId }), updatedAt: at() } })
       await log(item, 'draft_saved', actor)
       if (slate.library.itemId !== item._id) await slates.updateOne({ _id: slate._id }, { $set: { 'library.itemId': item._id } })
       return { itemId: item._id, slug: item.slug, status: item.status }
@@ -981,7 +981,8 @@ export function createLibraryCore(deps) {
 
   async function ownsOrAdmins(principal, slate) {
     if (slate.userId === principal.userId) return true
-    return Boolean(slate.orgId && (await isTeamAdmin(principal.userId, slate.orgId)))
+    // a team admin's right: on a school student's slate only for present staff on their roster (roster/staff-reach.mjs)
+    return Boolean(slate.orgId && (await isTeamAdmin(principal.userId, slate.orgId)) && (await adminReaches(principal.userId, slate)))
   }
 
   async function submit(principal, input) {
@@ -1093,6 +1094,8 @@ export function createLibraryCore(deps) {
           categoryLocked: false, synonyms: [], authorId: principal.userId, authorName: actor.name,
           provenance: origin?.itemId ? { forkedFrom: { itemId: origin.itemId, version: origin.version, title: origin.title } } : {},
           sourceShareId: slate.shareId, versionCount: 0, counts: { copies: 0, adds: 0, branches: 0 }, popularity: 0, license: licenseOnCopy(parent?.license),
+          // whose slate it was made from: kept for the server alone, in no answer (summary and detail name what they show)
+          ...(typeof slate.userId === 'string' && slate.userId && { sourceOwnerId: slate.userId }),
           ...(parent?.provenance?.upstream && { attribution: { author: parent.provenance.upstream.author, chain: [...(parent.attribution?.chain || [])], credits: [] } }),
           createdAt: at(), updatedAt: at(),
         }

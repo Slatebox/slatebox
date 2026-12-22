@@ -37,7 +37,7 @@ export function big(students, size) {
 export async function feedWorld({ first = rosterOf(), start = Date.parse('2026-09-01T12:00:00Z'), source = null, collection = () => memoryCollection() } = {}) {
   let clock = start
   let ids = 0
-  const stores = Object.fromEntries(['users', 'organizations', 'permissions', 'projects', 'projectAccess', 'slates', 'connections', 'identities', 'classes', 'runs', 'held'].map((name) => [name, collection(name)]))
+  const stores = Object.fromEntries(['users', 'organizations', 'permissions', 'projects', 'projectAccess', 'slates', 'connections', 'identities', 'classes', 'runs', 'held', 'slateTrash', 'slateAccess', 'presentations', 'slateEvents', 'comments'].map((name) => [name, collection(name)]))
   const deleted = { accounts: [], projects: [] }
   const audit = []
   const logged = []

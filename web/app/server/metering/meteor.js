@@ -51,6 +51,7 @@ import { memberSelector, ownsTeam } from '../teams/memberships.mjs'
 import { STAFF_ALERT_STAGES, STAFF_ALERT_TEXT, isStaff, staffAlertStage, staffCapValue, staffDomainsValue, staffMonthKey } from './staff.mjs'
 import { emailsOfUser, pastedSecretProblem } from '/imports/api/common/pasted-secret.mjs'
 import { isProbe, probeAllowanceState } from './probe.mjs'
+import { departedHolds } from '../roster/departed-meteor.js'
 
 // Decided once at startup: a Cloud server without metering.enabled stops here (policy.mjs), and
 // the meter runs only on Slatebox Cloud by its signed Cloud key (cloud-lock.mjs): a self-hosted
@@ -170,7 +171,7 @@ async function proCounts() {
 
 async function isTeamAdmin(user) {
   if (!user?.orgId) return false
-  return Boolean(await Permissions.findOneAsync({ userId: user._id, orgId: user.orgId, claimId: CONSTANTS.claims.admin._id }))
+  return Boolean(await Permissions.findOneAsync({ userId: user._id, orgId: user.orgId, claimId: CONSTANTS.claims.admin._id })) && !(await departedHolds.heldTeam(user._id, user.orgId))
 }
 
 // ---------- refusals carry the pay sheet's action (design §3.4) ----------

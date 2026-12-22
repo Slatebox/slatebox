@@ -107,7 +107,9 @@ export function classLine(cls) {
 }
 
 /** To a teacher whose class the roster gave to someone else. */
-export const movedNote = (name) => `${name} now belongs to another teacher in your school's roster.`
+/** A class's students leave its teacher's team when it changes teacher: names on slates outside the class end with it. */
+export const SHARED_OUTSIDE_NOTE = 'Slates shared by hand outside this class stop being shared with its students. If the class comes back to you within 30 days, those shares come back too.'
+export const movedNote = (name) => `${name} now belongs to another teacher in your school's roster. ${SHARED_OUTSIDE_NOTE}`
 
 /** What a school admin may set for the students of one school; null follows each student's grade. */
 export const SCHOOL_AGES = Object.freeze([
@@ -128,7 +130,31 @@ export function teachersFullNote(names) {
     : `${listed} are in too many teams to get their classes. The classes come once they each leave one and this roster syncs.`
 }
 
+/** On the roster page: the classes nobody teaches until the teacher the roster names signs in ([{ name, waitsFor }]). */
+export function unattendedNote(classes) {
+  const line = ({ name, waitsFor }) => (waitsFor ? `${name} (for ${waitsFor})` : name)
+  const listed = classes.length > 5 ? `${classes.slice(0, 5).map(line).join(', ')} and ${classes.length - 5} more` : classes.map(line).join(', ')
+  // one line: what waits, and where its teacher is set (never here: the school's roster)
+  return classes.length === 1
+    ? `${listed} waits for its teacher, who is set in the school's roster. Its students keep their work.`
+    : `${listed} wait for their teachers, who are set in the school's roster. Their students keep their work.`
+}
+
 const howMany = (n, one, many) => `${n} ${n === 1 ? one : many}`
+/** On a class's card, for its teacher: sign-in cards printed before the class came to them, which still work. */
+/** On a class kept for someone who left the school's roster (heldFor: their name, or null), for whoever keeps it now. */
+export const heldNote = (heldFor) => `This class is with you because ${heldFor || 'its teacher'} is no longer on your school's roster. It goes to the teacher the roster names when they sign in to Slatebox. Its students keep their work.`
+export const cardsBeforeNote = (n) => (n === 1
+  ? '1 sign-in card for this class was printed before it came to you. It still works. Print a new one to replace it: once the print is done the old card stops working, and anyone signed in with it is signed out. A student uses this one card for all their classes from your school\'s roster.'
+  : `${n} sign-in cards for this class were printed before it came to you. They still work. Print new ones to replace them: once the print is done the old cards stop working, and anyone signed in with them is signed out. A student uses this one card for all their classes from your school's roster.`)
+/** Slates in a class whose teacher before left the roster, that were public or shared by link: private now. */
+export const madePrivateNote = (n) => (n === 1
+  ? '1 slate in this class was shared publicly or by link by the teacher before, who left your school\'s roster. It is private now and its link no longer works. Share it again if you want to.'
+  : `${n} slates in this class were shared publicly or by link by the teacher before, who left your school's roster. They are private now and their links no longer work. Share them again if you want to.`)
+/** The browser kept the print window from opening: nothing was replaced. */
+export const PRINT_BLOCKED = 'Your browser blocked the print window, so no cards were made and the old ones still work. Allow pop-ups for Slatebox, then print again.'
+/** The print stopped before it was done: the old cards still work beside any new ones. */
+export const PRINT_STOPPED = 'The print did not finish, so the old cards still work. Print them all again.'
 /** What the card says while a sync waits because it would take many people out: { title, text, after, classes: [line], more }. */
 export function stoppedNote({ people = 0, of = 0, classCount = 0, classes = [] }) {
   return {

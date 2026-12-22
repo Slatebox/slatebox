@@ -47,7 +47,8 @@ export function createShareRecipients({ users, slates, identities = null, classe
     const board = await slates.findOne({ _id: slateId, userId }, { projection: { orgId: 1 } })
     if (!board || (board.orgId && board.orgId !== owner.orgId)) return []
     if (!isStudentAccount(owner)) {
-      return users.find(withMembers(owner.orgId, { _id: { $ne: userId } }), { projection: FIELDS, sort: SORT }).toArray()
+      // a roster's holder (roster/service.mjs holderAccount) is nobody to share with
+      return users.find(withMembers(owner.orgId, { _id: { $ne: userId }, rosterHolder: { $exists: false } }), { projection: FIELDS, sort: SORT }).toArray()
     }
     // a student: their teachers and classmates only, as the roster says, and only those in this team
     if (!identities || !classes) return []

@@ -5,6 +5,15 @@ const roles = ['NONE', 'READ', 'COMMENT', 'EDIT']
 const permitted = grant => roles.includes(grant?.slateAccessPermissionId) && grant.slateAccessPermissionId !== 'NONE'
   ? grant.slateAccessPermissionId : null
 
+/**
+ * isAdmin, as every door hands it to resolveSlateRole: what roster/staff-reach.mjs slateAdmin answered for this person and
+ * this slate, never a bare true. A team admin's right on a school student's slate counts only for present staff on that
+ * student's roster (and, in a class's project, its present real teacher), so the right is asked there, once, for every
+ * door: anything else given here counts as no admin at all.
+ */
+export const SLATE_ADMIN = Symbol('slate admin')
+export const adminOn = (isAdmin, board) => Boolean(isAdmin && isAdmin[SLATE_ADMIN] === true && board?._id && isAdmin.slateId === board._id)
+
 export function slateVisibility(board) {
   return board.options?.isPublic ? 'public' : board.options?.isUnlisted ? 'unlisted' : 'private'
 }
@@ -20,7 +29,7 @@ export function slateVisibility(board) {
 // drive's people get its role on every slate in it, on top of the slate's own sharing: the higher
 // of the two wins.
 export function resolveSlateRole(board, user, isAdmin, rows, invitation, projectRole = null) {
-  const role = maxSlateRole(ownSlateRole(board, user, isAdmin, rows, invitation), projectRoleToSlateRole(projectRole))
+  const role = maxSlateRole(ownSlateRole(board, user, adminOn(isAdmin, board), rows, invitation), projectRoleToSlateRole(projectRole))
   return courseSlateCap(board, user, role)
 }
 
@@ -41,7 +50,7 @@ export function courseSlateCap(board, user, role) {
  */
 export function deckAuthorRole(board, user, isAdmin, rows, invitation, projectRole = null) {
   const were = rows.map(row => (row.endedAt ? { ...row, endedAt: null, slateAccessPermissionId: row.endedRole } : row))
-  const role = maxSlateRole(ownSlateRole(board, user, isAdmin, were, invitation, (_board, all) => all), projectRoleToSlateRole(projectRole))
+  const role = maxSlateRole(ownSlateRole(board, user, adminOn(isAdmin, board), were, invitation, (_board, all) => all), projectRoleToSlateRole(projectRole))
   return courseSlateCap(board, user, role)
 }
 

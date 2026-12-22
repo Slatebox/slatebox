@@ -1,6 +1,7 @@
 // The Meteor side of team export and import: the real collections, the file store and who is an
 // admin, in; the transfer service (for the actions) and the two archive routes, out. Everything
 // it wires runs without Meteor and is tested that way (scripts/team-export.test.mjs).
+import { staffReach } from '../roster/staff-reach-meteor'
 import { generateKeyPairSync, createPrivateKey, createPublicKey } from 'node:crypto'
 import { Meteor } from 'meteor/meteor'
 import { Mongo } from 'meteor/mongo'
@@ -45,6 +46,7 @@ import { createTeamTransfer, createTicketStore } from './transfer.mjs'
 import { previewOf } from '../library/core.mjs'
 import { mountTeamTransfer } from './routes.mjs'
 import { singleton } from '../singleton'
+import { departedHolds } from '../roster/departed-meteor.js'
 
 const TeamImports = new Mongo.Collection('teamImports')
 const TeamImportMap = new Mongo.Collection('teamImportMap')
@@ -72,6 +74,8 @@ const db = {
   libraryEvents: raw(LibraryEvents),
   imports: raw(TeamImports),
   importMap: raw(TeamImportMap),
+  // read only: whether the team has a school's LMS connected (teams/classes-team.mjs)
+  ltiPlatforms: Organizations.rawDatabase().collection('ltiPlatforms'),
 }
 
 // Uploads live in the file store: the S3 bucket when one is set, else the database (fileStore.js).
@@ -173,8 +177,10 @@ export const teamTransfer = createTeamTransfer({
   tickets: createTicketStore({ collection: raw(TeamTransferTickets) }),
   loadUser: (id) => Meteor.users.findOneAsync(id, { fields: { _id: 1, orgId: 1, isAnonymous: 1, isOrgOwner: 1, emails: 1 } }),
   isTeamAdmin: async (user) =>
-    Boolean(user?.orgId && (await Permissions.findOneAsync({ userId: user._id, orgId: user.orgId, claimId: CONSTANTS.claims.admin._id }, { fields: { _id: 1 } }))),
+    Boolean(user?.orgId && (await Permissions.findOneAsync({ userId: user._id, orgId: user.orgId, claimId: CONSTANTS.claims.admin._id }, { fields: { _id: 1 } })) && !(await departedHolds.heldTeam(user._id, user.orgId))),
   isServerAdmin,
+  // a school student's slates an admin's right does not reach (roster/staff-reach.mjs): no export for them
+  slatesShut: async (userId, orgId) => Boolean(await staffReach.teamListExclusion(userId, orgId)),
   // Slatebox Cloud emails a moved team's invitations only for a mover with a confirmed address
   cloud: () => Meteor.settings.public?.payments?.cloud === true,
   signer: () => transferSigner,

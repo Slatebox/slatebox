@@ -41,6 +41,9 @@ export function membershipsOf(user) {
       ...(entry.joinedAt && { joinedAt: entry.joinedAt }),
       ...(entry.disabled === true && { disabled: true }),
       ...(MEMBER_ROLES.includes(entry.role) && { role: entry.role }),
+      // a class moved them out while the roster still lists them: their names on students' slates there stay theirs
+      // (roster/service.mjs leaveTeam keepShares); kept through every rewrite of the list, until the membership is on again
+      ...(entry.disabled === true && entry.keptNames === true && { keptNames: true }),
     })
   }
   const current = text(user.orgId)
@@ -208,7 +211,8 @@ export function membershipDisabledUpdate(user, orgId, disabled) {
     const entry = m.via === 'legacy' ? { ...m, via: 'migrated' } : { ...m }
     if (m.orgId !== id) return entry
     if (disabled) return { ...entry, disabled: true }
-    const { disabled: _off, ...on } = entry
+    // on again: the names kept for a class move are theirs as a member now, so the mark goes
+    const { disabled: _off, keptNames: _kept, ...on } = entry
     return on
   })
   const $set = { teams }

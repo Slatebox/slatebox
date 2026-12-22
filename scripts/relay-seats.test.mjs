@@ -88,6 +88,16 @@ const WAYS = [
   ['the account turned off', { shareId: 'share1' }, () => db.users.updateOne({ _id: 'person' }, { $set: { isDisabled: true } }), 'none'],
   ['signed out everywhere', { shareId: 'share1' }, () => db.users.updateOne({ _id: 'person' }, { $set: { 'services.resume.loginTokens': [] } }), 'none'],
   ['signed out here', { shareId: 'share1' }, () => db.users.updateOne({ _id: 'person' }, { $set: { 'services.resume.loginTokens': [{ hashedToken: 'another' }] } }), 'none'],
+  // as a sync writes it (roster/service.mjs): the teacher's roster row archived, then their classes' projects and slates
+  // asked again (askAgainOf), so the seat ends at the next look; the class still names them (roster/departed.mjs)
+  ['the class\'s teacher went off the school roster', { shareId: 'share1' }, async () => {
+    const at = new Date()
+    await db.rosterConnections.insertOne({ _id: 'conn1', source: 'oneroster', scope: 'district', ownerUserId: 'owner', adminUserIds: [] })
+    await db.rosterClasses.insertOne({ _id: 'class1', connectionId: 'conn1', externalId: 'k1', teacherUserId: 'person', projectId: 'drive', orgId: 'team1', coTeacherIds: [], studentIds: [] })
+    await db.rosterIdentities.insertOne({ _id: 'row1', connectionId: 'conn1', externalId: 't1', role: 'teacher', userId: 'person', archivedAt: at })
+    await db.projects.updateMany({ rootId: 'drive' }, { $inc: { sharingRevision: 1 } })
+    await db.slates.updateMany({ projectId: { $in: ['drive', 'folder'] } }, { $inc: { sharingRevision: 1 } })
+  }, 'none'],
 ]
 for (const [what, ask, change, left] of WAYS) {
   test(`${what}: the next look tells the relay and the page`, async (t) => {

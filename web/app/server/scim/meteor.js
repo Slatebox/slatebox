@@ -179,6 +179,8 @@ const store = {
     removeRoles: (orgId, userId) => Permissions.removeAsync({ orgId, userId }),
     // the ones in the trash too
     async moveSlates(orgId, from, to) {
+      // a school's student account keeps its own work when it leaves a team
+      if ((await users().findOne({ _id: from }, { projection: { 'classroom.student': 1 } }))?.classroom?.student === true) return 0
       const moved = await Slates.updateAsync({ orgId, userId: from }, { $set: { userId: to, formerOwnerId: from } }, { multi: true })
       await handOverTrash(orgId, from, to)
       return moved

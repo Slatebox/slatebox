@@ -35,7 +35,8 @@ function world() {
       if (!selector.$and) return usersRows.find(selector, options)
       const orgId = selector.$and[0].$or[0].orgId
       const not = selector.$and[1]._id.$ne
-      return { toArray: async () => usersRows.docs.filter((u) => u._id !== not && isMemberOf(u, orgId)).map((u) => structuredClone(u)) }
+      const noHolder = '$exists' in (selector.$and[1].rosterHolder || {})
+      return { toArray: async () => usersRows.docs.filter((u) => u._id !== not && isMemberOf(u, orgId) && !(noHolder && u.rosterHolder)).map((u) => structuredClone(u)) }
     },
   }
   const slates = libraryCollection([
@@ -110,4 +111,11 @@ test('configureLink initialize: where the sharing rule refuses the person, the f
   assert.ok(guard < method.indexOf('await changeSharing('), 'before anything is written')
   assert.match(method, /if \(!initialize && type !== 'private'\) await refuseSharing\(slateId, this\.userId, type === 'public' \? 'publish' : 'publicLink'\)/, 'a person\'s change is refused as before')
   assert.match(access.slice(access.indexOf('async function sharingRefusalFor'), access.indexOf('async function changeSharing')), /sharingRefusal\(\{ user, board, inArchive: Boolean\(board\?\.projectId\) && await slateInArchive\(board\), kind \}\)/)
+})
+
+test('a roster\'s holder account, in the team its classes wait in, is offered to nobody', async () => {
+  const w = world()
+  const before = (await w.recipients('olga', 's-olga')).map((u) => u._id)
+  w.users.docs.push({ _id: 'rosterholder-c1', profile: { firstName: 'Unattended', lastName: 'classes' }, emails: [], rosterHolder: { connectionId: 'c1' }, teams: [{ orgId: 'org1', owner: true }] })
+  assert.deepEqual((await w.recipients('olga', 's-olga')).map((u) => u._id), before)
 })

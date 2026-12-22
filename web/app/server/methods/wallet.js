@@ -18,6 +18,7 @@ import { requireCloudLicense } from '../cloud-lock-meteor'
 import { classroomRefusal } from '../../imports/api/common/classroom.mjs'
 import { growthTopUp } from '../growth/meteor'
 import { probeBuyer, probeMetadata } from '../unlinked-subscriptions.mjs'
+import { departedHolds } from '../roster/departed-meteor.js'
 
 // Every Stripe call goes through this client, pinned to one API version (pay-settings.mjs
 // STRIPE_API_VERSION, or settings.stripe.apiVersion), the same one the browser's SDK uses. Only on
@@ -121,7 +122,7 @@ async function walletFor(which, write) {
   if (student) throw new Meteor.Error('classroom_blocked', student)
   if (which === 'team') {
     if (!user.orgId) throw new Meteor.Error('team', 'You are not in a team.')
-    if (write && !await Permissions.findOneAsync({ userId: user._id, orgId: user.orgId, claimId: CONSTANTS.claims.admin._id })) {
+    if (write && (!await Permissions.findOneAsync({ userId: user._id, orgId: user.orgId, claimId: CONSTANTS.claims.admin._id }) || await departedHolds.heldTeam(user._id, user.orgId))) {
       throw new Meteor.Error('team-admin', 'Only a team admin can top up or refund the team balance.')
     }
     return { user, walletId: 'org:' + user.orgId }

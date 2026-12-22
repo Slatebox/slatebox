@@ -32,9 +32,13 @@ const EXEMPT = {
   'sso/index.js › teamAccountFor insertUserDoc': 'a new account',
   // the company turned them off and on again: their names waited for exactly this
   'scim/meteor.js › enableMembership membershipDisabledUpdate': 'turned on again',
+  // a flag on a membership just turned off: whose names on students' slates stay theirs while they are on the roster
+  'roster/service.mjs › leaveTeam $set teams.$.keptNames': 'marks a team they are leaving',
+  'roster/service.mjs › endKeptShares $set teams.$.keptNames': 'marks a team they have left',
 }
 // `orgId` set on these is not a person's team
-const OTHER_ROWS = /(slates?|tokens?|grants|projects?|projectAccess|classes|imports|settings|db\[name\])(\.rawCollection\(\))?\.\w+$/i
+// rows that are not people: slates (and slates in the trash), tokens, grants, projects, classes, ...
+const OTHER_ROWS = /(slates?|slateTrash|tokens?|grants|projects?|projectAccess|classes|imports|settings|db\[name\])(\.rawCollection\(\))?\.\w+$/i
 const JOINS = new Set(['joinUpdate', 'joinTeamUpdate', 'membershipEntry', 'attachUser', 'insertUserDoc', 'createUserAsync'])
 const STEPS = new Set(['membershipStarting', 'joining'])
 

@@ -28,7 +28,18 @@ async function world({ roles = { share: 'manager', name: 'EDIT' }, takenOver = f
   const { orgId, teacherUserId: teacher } = bio
   const min = (await stores.identities.findOne({ externalId: 'a1' })).userId
   Object.assign(w.io, {
-    leftTeam: (userId, team, { until }) => core.personLeftTeam(userId, team, { ...(takenOver && { handOverTo: teacher }), keepDrives: true, keepUntil: until }),
+    leftTeam: async (userId, team, { until }) => {
+      // takenOver: an entry as a roster wrote it before 2026-12-21 (handedTo)
+      const owned = takenOver ? await stores.projects.find({ ownerId: userId, parentId: null, orgId: team }).toArray() : []
+      const out = await core.personLeftTeam(userId, team, { keepDrives: true, keepUntil: until })
+      for (const one of owned) {
+        const theirGrant = await stores.projectAccess.findOne({ projectId: one._id, kind: 'user', userId: teacher })
+        await stores.projects.updateOne({ _id: one._id }, { $push: { leftShares: { userId, orgId: team, until, handedTo: teacher, theirGrant } } })
+        await stores.projects.updateMany({ rootId: one._id }, { $set: { ownerId: teacher, formerOwnerId: userId } })
+        await stores.projectAccess.deleteMany({ projectId: one._id, kind: 'user', userId: teacher })
+      }
+      return out
+    },
     endNamedAccess: (userId, team, { until }) => named.membershipEnded(userId, team, ENDED.roster, { until }),
     membershipStarting: named.membershipStarting,
     forgetLeft: named.forgetLeft,
@@ -196,7 +207,7 @@ test('a project someone made is never the teacher\'s: off the roster, taken off 
   await same('back')
 })
 
-test('the project core gives a project back that went to the team\'s owner', async () => {
+test('the project core gives a project back that went to the team\'s owner (entries written before 2026-12-21)', async () => {
   const off = async () => { const w = await world({ takenOver: true }); await w.sync(without('a1')); return w }
   const w = await off()
   assert.deepEqual([(await w.holds()).owns, (await w.holds()).teacher, await w.waits()], [0, null, 3])

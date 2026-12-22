@@ -2989,7 +2989,7 @@
       "index": "classes.addStudents({classId,people?,namesText?}): Add students",
       "toolset": "classes",
       "types": [],
-      "dts": "declare namespace slatebox.classes {\n  /** Add students. Add students to a class the teacher made (a district's roster manages its own classes). Only first names and last initials are kept. @scope classes:write */\n  function addStudents(input: {\n    classId: string;\n    /** The students, each a first name and a last name (only the last initial is kept). (at most 200 items) */\n    people?: Array<{\n      /** (at most 40 characters) */\n      first: string;\n      /** (at most 40 characters) */\n      last?: string;\n    }>;\n    /** Names one a line (\"First Last\", \"Last, First\", or two columns), instead of or with people. (at most 20000 characters) */\n    namesText?: string;\n  }): Promise<({\n    classId: string;\n    projectId?: string | null;\n    name: string;\n    title?: string;\n    period?: string | null;\n    term?: Record<string, unknown> | null;\n    source?: string;\n    sourceLabel?: string;\n    ageBand?: string | null;\n    groupWork?: boolean;\n    lastTerm?: boolean;\n    archived?: boolean;\n    teacher?: boolean;\n    hasCode?: boolean;\n    students?: Array<{\n      studentId?: string;\n      name?: string;\n      joined?: boolean;\n      hasCard?: boolean;\n      archived?: boolean;\n      [key: string]: unknown;\n    }>;\n    studentCount?: number;\n    role?: string;\n    code?: string;\n    link?: string;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "dts": "declare namespace slatebox.classes {\n  /** Add students. Add students to a class the teacher made (a district's roster manages its own classes). Only first names and last initials are kept. @scope classes:write */\n  function addStudents(input: {\n    classId: string;\n    /** The students, each a first name and a last name (only the last initial is kept). (at most 200 items) */\n    people?: Array<{\n      /** (at most 40 characters) */\n      first: string;\n      /** (at most 40 characters) */\n      last?: string;\n    }>;\n    /** Names one a line (\"First Last\", \"Last, First\", or two columns), instead of or with people. (at most 20000 characters) */\n    namesText?: string;\n  }): Promise<({\n    classId: string;\n    projectId?: string | null;\n    name: string;\n    title?: string;\n    period?: string | null;\n    term?: Record<string, unknown> | null;\n    source?: string;\n    sourceLabel?: string;\n    ageBand?: string | null;\n    groupWork?: boolean;\n    lastTerm?: boolean;\n    archived?: boolean;\n    teacher?: boolean;\n    hasCode?: boolean;\n    students?: Array<{\n      studentId?: string;\n      name?: string;\n      joined?: boolean;\n      hasCard?: boolean;\n      archived?: boolean;\n      [key: string]: unknown;\n    }>;\n    studentCount?: number;\n    role?: string;\n    code?: string;\n    link?: string;\n    /** For its teacher: sign-in cards printed before the class came to them, still working until new ones are printed. */\n    cardsBefore?: number;\n    /** For its teacher: slates in the class that the teacher before, who left the school roster, had shared publicly or by link; private now, their links stopped. */\n    madePrivate?: number;\n    /** For its teacher: they keep it because its teacher is no longer on the school roster; it goes to the teacher the roster names at their first sign-in. */\n    held?: boolean;\n    /** With held: the name of the teacher who left, when known. */\n    heldFor?: string | null;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
       "tool": {
         "name": "add_class_students",
         "title": "Add students to a class",
@@ -3057,7 +3057,7 @@
       "name": "classes.cards",
       "id": "classes.cards",
       "title": "Sign-in cards",
-      "summary": "Printable sign-in cards for a class's students (one link each, for a QR code): a student opens theirs to sign in, no email needed. Each print makes new cards and the old ones stop working; with studentId, only that student's card.",
+      "summary": "Printable sign-in cards for a class's students (one link each, for a QR code): a student opens theirs to sign in, no email needed. Each print makes new cards; a card that was out before keeps working until the page says the print came back whole (classes.cardsPrinted), then it stops; with studentId, only that student's card; with before, only the cards printed before the class came to its teacher now.",
       "kind": "write",
       "readOnly": false,
       "destructive": false,
@@ -3076,17 +3076,18 @@
         ],
         "queryParams": [],
         "bodyParams": [
-          "studentId"
+          "studentId",
+          "before"
         ]
       },
-      "index": "classes.cards({classId,studentId?}): Sign-in cards",
+      "index": "classes.cards({classId,studentId?,before?}): Sign-in cards",
       "toolset": "classes",
       "types": [],
-      "dts": "declare namespace slatebox.classes {\n  /** Sign-in cards. Printable sign-in cards for a class's students (one link each, for a QR code): a student opens theirs to sign in, no email needed. Each print makes new cards and the old ones stop working; with studentId, only that student's card. @scope classes:write */\n  function cards(input: {\n    classId: string;\n    /** (1–256 characters) */\n    studentId?: string;\n  }): Promise<({\n    className?: string;\n    cards: Array<{\n      studentId?: string;\n      name?: string;\n      link?: string;\n      [key: string]: unknown;\n    }>;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "dts": "declare namespace slatebox.classes {\n  /** Sign-in cards. Printable sign-in cards for a class's students (one link each, for a QR code): a student opens theirs to sign in, no email needed. Each print makes new cards; a card that was out before keeps working until the page says the print came back whole (classes.cardsPrinted), then it stops; with studentId, only that student's card; with before, only the cards printed before the class came to its teacher now. @scope classes:write */\n  function cards(input: {\n    classId: string;\n    /** (1–256 characters) */\n    studentId?: string;\n    /** Only the cards printed before the class came to its teacher now (classView cardsBefore). */\n    before?: boolean;\n  }): Promise<({\n    className?: string;\n    cards: Array<{\n      studentId?: string;\n      name?: string;\n      link?: string;\n      [key: string]: unknown;\n    }>;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
       "tool": {
         "name": "print_sign_in_cards",
         "title": "Print sign-in cards",
-        "description": "Make printable sign-in cards for a class's students; old cards stop working.\n\nPrintable sign-in cards for a class's students (one link each, for a QR code): a student opens theirs to sign in, no email needed. Each print makes new cards and the old ones stop working; with studentId, only that student's card.",
+        "description": "Make printable sign-in cards for a class's students; old cards stop working once the print is confirmed (sign_in_cards_printed).\n\nPrintable sign-in cards for a class's students (one link each, for a QR code): a student opens theirs to sign in, no email needed. Each print makes new cards; a card that was out before keeps working until the page says the print came back whole (classes.cardsPrinted), then it stops; with studentId, only that student's card; with before, only the cards printed before the class came to its teacher now.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -3098,6 +3099,10 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 256
+            },
+            "before": {
+              "type": "boolean",
+              "description": "Only the cards printed before the class came to its teacher now (classView cardsBefore)."
             },
             "confirm": {
               "type": "string",
@@ -3117,6 +3122,145 @@
         },
         "annotations": {
           "title": "Print sign-in cards",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "classes.cardsPrinted",
+      "id": "classes.cardsPrinted",
+      "title": "Sign-in cards printed",
+      "summary": "Say that a print of sign-in cards came back whole: each of these students' new card replaces the one out before, which stops working now, and sessions opened with the old card end. Until then both work.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": true,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "classes:write",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/classes/{classId}/cards/printed",
+        "pathParams": [
+          "classId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "studentIds"
+        ]
+      },
+      "index": "classes.cardsPrinted({classId,studentIds}): Sign-in cards printed",
+      "toolset": "classes",
+      "types": [],
+      "dts": "declare namespace slatebox.classes {\n  /** Sign-in cards printed. Say that a print of sign-in cards came back whole: each of these students' new card replaces the one out before, which stops working now, and sessions opened with the old card end. Until then both work. @scope classes:write @destructive */\n  function cardsPrinted(input: {\n    classId: string;\n    /** (at most 1000 items) */\n    studentIds: string[];\n  }): Promise<({\n    classId: string;\n    replaced?: number;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "sign_in_cards_printed",
+        "title": "Sign-in cards printed",
+        "description": "Confirm a print of sign-in cards came back whole, so the new cards replace the old ones.\n\nSay that a print of sign-in cards came back whole: each of these students' new card replaces the one out before, which stops working now, and sessions opened with the old card end. Until then both work.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "classId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            },
+            "studentIds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 128
+              },
+              "maxItems": 1000
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "classId",
+            "studentIds"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Sign-in cards printed",
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "classes.cardsSafe",
+      "id": "classes.cardsSafe",
+      "title": "Sign-in cards are safe",
+      "summary": "For a class that came from another teacher: its teacher says the sign-in cards out now are safe to keep: they go on working, and the offer of new cards goes.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "classes:write",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/classes/{classId}/cards/safe",
+        "pathParams": [
+          "classId"
+        ],
+        "queryParams": [],
+        "bodyParams": []
+      },
+      "index": "classes.cardsSafe({classId}): Sign-in cards are safe",
+      "toolset": "classes",
+      "types": [],
+      "dts": "declare namespace slatebox.classes {\n  /** Sign-in cards are safe. For a class that came from another teacher: its teacher says the sign-in cards out now are safe to keep: they go on working, and the offer of new cards goes. @scope classes:write */\n  function cardsSafe(input: {\n    classId: string;\n  }): Promise<({\n    classId: string;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "sign_in_cards_safe",
+        "title": "Keep the sign-in cards",
+        "description": "Say the sign-in cards out for a class are safe to keep.\n\nFor a class that came from another teacher: its teacher says the sign-in cards out now are safe to keep: they go on working, and the offer of new cards goes.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "classId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "classId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Keep the sign-in cards",
           "readOnlyHint": false,
           "destructiveHint": false,
           "idempotentHint": false,
@@ -3228,7 +3372,7 @@
       "index": "classes.create({name,period?,people?,namesText?,…}): Add a class",
       "toolset": "classes",
       "types": [],
-      "dts": "declare namespace slatebox.classes {\n  /** Add a class. Add a class without a district: a project in the teacher's own team (made on first use) with the students given (typed, pasted, or read from a roster picture with classes.readPhoto and reviewed). Only first names and last initials are kept. ages is \"under13\" (the default, and what an unknown grade counts as) or \"13+\". For under 13, attest must be true: the teacher confirms \"My school has authorized using Slatebox for my class.\" Answers the class with its class code and QR link, shown once. @scope classes:write */\n  function create(input: {\n    /** (1–120 characters) */\n    name: string;\n    /** (at most 40 characters) */\n    period?: string;\n    /** The students, each a first name and a last name (only the last initial is kept). (at most 200 items) */\n    people?: Array<{\n      /** (at most 40 characters) */\n      first: string;\n      /** (at most 40 characters) */\n      last?: string;\n    }>;\n    /** Names one a line (\"First Last\", \"Last, First\", or two columns), instead of or with people. (at most 20000 characters) */\n    namesText?: string;\n    ages?: \"under13\" | \"13+\";\n    /** The teacher confirms: My school has authorized using Slatebox for my class. Needed for under 13. */\n    attest?: boolean;\n    /** Classmates see each other's first name and last initial. */\n    groupWork?: boolean;\n  }): Promise<({\n    classId: string;\n    projectId?: string | null;\n    name: string;\n    title?: string;\n    period?: string | null;\n    term?: Record<string, unknown> | null;\n    source?: string;\n    sourceLabel?: string;\n    ageBand?: string | null;\n    groupWork?: boolean;\n    lastTerm?: boolean;\n    archived?: boolean;\n    teacher?: boolean;\n    hasCode?: boolean;\n    students?: Array<{\n      studentId?: string;\n      name?: string;\n      joined?: boolean;\n      hasCard?: boolean;\n      archived?: boolean;\n      [key: string]: unknown;\n    }>;\n    studentCount?: number;\n    role?: string;\n    code?: string;\n    link?: string;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "dts": "declare namespace slatebox.classes {\n  /** Add a class. Add a class without a district: a project in the teacher's own team (made on first use) with the students given (typed, pasted, or read from a roster picture with classes.readPhoto and reviewed). Only first names and last initials are kept. ages is \"under13\" (the default, and what an unknown grade counts as) or \"13+\". For under 13, attest must be true: the teacher confirms \"My school has authorized using Slatebox for my class.\" Answers the class with its class code and QR link, shown once. @scope classes:write */\n  function create(input: {\n    /** (1–120 characters) */\n    name: string;\n    /** (at most 40 characters) */\n    period?: string;\n    /** The students, each a first name and a last name (only the last initial is kept). (at most 200 items) */\n    people?: Array<{\n      /** (at most 40 characters) */\n      first: string;\n      /** (at most 40 characters) */\n      last?: string;\n    }>;\n    /** Names one a line (\"First Last\", \"Last, First\", or two columns), instead of or with people. (at most 20000 characters) */\n    namesText?: string;\n    ages?: \"under13\" | \"13+\";\n    /** The teacher confirms: My school has authorized using Slatebox for my class. Needed for under 13. */\n    attest?: boolean;\n    /** Classmates see each other's first name and last initial. */\n    groupWork?: boolean;\n  }): Promise<({\n    classId: string;\n    projectId?: string | null;\n    name: string;\n    title?: string;\n    period?: string | null;\n    term?: Record<string, unknown> | null;\n    source?: string;\n    sourceLabel?: string;\n    ageBand?: string | null;\n    groupWork?: boolean;\n    lastTerm?: boolean;\n    archived?: boolean;\n    teacher?: boolean;\n    hasCode?: boolean;\n    students?: Array<{\n      studentId?: string;\n      name?: string;\n      joined?: boolean;\n      hasCard?: boolean;\n      archived?: boolean;\n      [key: string]: unknown;\n    }>;\n    studentCount?: number;\n    role?: string;\n    code?: string;\n    link?: string;\n    /** For its teacher: sign-in cards printed before the class came to them, still working until new ones are printed. */\n    cardsBefore?: number;\n    /** For its teacher: slates in the class that the teacher before, who left the school roster, had shared publicly or by link; private now, their links stopped. */\n    madePrivate?: number;\n    /** For its teacher: they keep it because its teacher is no longer on the school roster; it goes to the teacher the roster names at their first sign-in. */\n    held?: boolean;\n    /** With held: the name of the teacher who left, when known. */\n    heldFor?: string | null;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
       "tool": {
         "name": "add_class",
         "title": "Add a class",
@@ -3337,7 +3481,7 @@
       "index": "classes.get({classId}): Get class",
       "toolset": "classes",
       "types": [],
-      "dts": "declare namespace slatebox.classes {\n  /** Get class. One class the person teaches: its name, term, students (first name and last initial; whether each has joined and has a sign-in card), and whether it has a class code. Never the code itself: only its teacher sees it, once, when it is made. @scope classes:read */\n  function get(input: {\n    classId: string;\n  }): Promise<{\n    classId: string;\n    projectId?: string | null;\n    name: string;\n    title?: string;\n    period?: string | null;\n    term?: Record<string, unknown> | null;\n    source?: string;\n    sourceLabel?: string;\n    ageBand?: string | null;\n    groupWork?: boolean;\n    lastTerm?: boolean;\n    archived?: boolean;\n    teacher?: boolean;\n    hasCode?: boolean;\n    students?: Array<{\n      studentId?: string;\n      name?: string;\n      joined?: boolean;\n      hasCard?: boolean;\n      archived?: boolean;\n      [key: string]: unknown;\n    }>;\n    studentCount?: number;\n    role?: string;\n    code?: string;\n    link?: string;\n    [key: string]: unknown;\n  }>;\n}",
+      "dts": "declare namespace slatebox.classes {\n  /** Get class. One class the person teaches: its name, term, students (first name and last initial; whether each has joined and has a sign-in card), and whether it has a class code. Never the code itself: only its teacher sees it, once, when it is made. @scope classes:read */\n  function get(input: {\n    classId: string;\n  }): Promise<{\n    classId: string;\n    projectId?: string | null;\n    name: string;\n    title?: string;\n    period?: string | null;\n    term?: Record<string, unknown> | null;\n    source?: string;\n    sourceLabel?: string;\n    ageBand?: string | null;\n    groupWork?: boolean;\n    lastTerm?: boolean;\n    archived?: boolean;\n    teacher?: boolean;\n    hasCode?: boolean;\n    students?: Array<{\n      studentId?: string;\n      name?: string;\n      joined?: boolean;\n      hasCard?: boolean;\n      archived?: boolean;\n      [key: string]: unknown;\n    }>;\n    studentCount?: number;\n    role?: string;\n    code?: string;\n    link?: string;\n    /** For its teacher: sign-in cards printed before the class came to them, still working until new ones are printed. */\n    cardsBefore?: number;\n    /** For its teacher: slates in the class that the teacher before, who left the school roster, had shared publicly or by link; private now, their links stopped. */\n    madePrivate?: number;\n    /** For its teacher: they keep it because its teacher is no longer on the school roster; it goes to the teacher the roster names at their first sign-in. */\n    held?: boolean;\n    /** With held: the name of the teacher who left, when known. */\n    heldFor?: string | null;\n    [key: string]: unknown;\n  }>;\n}",
       "tool": {
         "name": "get_class",
         "title": "Get a class",
@@ -3387,7 +3531,7 @@
       "index": "classes.list({}): List classes",
       "toolset": "classes",
       "types": [],
-      "dts": "declare namespace slatebox.classes {\n  /** List classes. The classes the person teaches (their own and the ones they co-teach), with each one's students as first name and last initial, and the classes they are a student in. Each class is a project in its teacher's team. @scope classes:read */\n  function list(input: Record<string, unknown>): Promise<{\n    classes: Array<{\n      classId: string;\n      projectId?: string | null;\n      name: string;\n      title?: string;\n      period?: string | null;\n      term?: Record<string, unknown> | null;\n      source?: string;\n      sourceLabel?: string;\n      ageBand?: string | null;\n      groupWork?: boolean;\n      lastTerm?: boolean;\n      archived?: boolean;\n      teacher?: boolean;\n      hasCode?: boolean;\n      students?: Array<{\n        studentId?: string;\n        name?: string;\n        joined?: boolean;\n        hasCard?: boolean;\n        archived?: boolean;\n        [key: string]: unknown;\n      }>;\n      studentCount?: number;\n      role?: string;\n      code?: string;\n      link?: string;\n      [key: string]: unknown;\n    }>;\n    student?: boolean;\n    [key: string]: unknown;\n  }>;\n}",
+      "dts": "declare namespace slatebox.classes {\n  /** List classes. The classes the person teaches (their own and the ones they co-teach), with each one's students as first name and last initial, and the classes they are a student in. Each class is a project in its teacher's team. @scope classes:read */\n  function list(input: Record<string, unknown>): Promise<{\n    classes: Array<{\n      classId: string;\n      projectId?: string | null;\n      name: string;\n      title?: string;\n      period?: string | null;\n      term?: Record<string, unknown> | null;\n      source?: string;\n      sourceLabel?: string;\n      ageBand?: string | null;\n      groupWork?: boolean;\n      lastTerm?: boolean;\n      archived?: boolean;\n      teacher?: boolean;\n      hasCode?: boolean;\n      students?: Array<{\n        studentId?: string;\n        name?: string;\n        joined?: boolean;\n        hasCard?: boolean;\n        archived?: boolean;\n        [key: string]: unknown;\n      }>;\n      studentCount?: number;\n      role?: string;\n      code?: string;\n      link?: string;\n      /** For its teacher: sign-in cards printed before the class came to them, still working until new ones are printed. */\n      cardsBefore?: number;\n      /** For its teacher: slates in the class that the teacher before, who left the school roster, had shared publicly or by link; private now, their links stopped. */\n      madePrivate?: number;\n      /** For its teacher: they keep it because its teacher is no longer on the school roster; it goes to the teacher the roster names at their first sign-in. */\n      held?: boolean;\n      /** With held: the name of the teacher who left, when known. */\n      heldFor?: string | null;\n      [key: string]: unknown;\n    }>;\n    student?: boolean;\n    [key: string]: unknown;\n  }>;\n}",
       "tool": {
         "name": "list_classes",
         "title": "List your classes",
@@ -3500,7 +3644,7 @@
       "index": "classes.removeStudent({classId,studentId}): Remove a student",
       "toolset": "classes",
       "types": [],
-      "dts": "declare namespace slatebox.classes {\n  /** Remove a student. Remove a student from a class the teacher made: their access ends at once and they are signed out; their copies wait 30 days in a hidden \"Left the class\" folder, then go. @scope classes:write @destructive */\n  function removeStudent(input: {\n    classId: string;\n    /** (1–256 characters) */\n    studentId: string;\n  }): Promise<({\n    classId: string;\n    projectId?: string | null;\n    name: string;\n    title?: string;\n    period?: string | null;\n    term?: Record<string, unknown> | null;\n    source?: string;\n    sourceLabel?: string;\n    ageBand?: string | null;\n    groupWork?: boolean;\n    lastTerm?: boolean;\n    archived?: boolean;\n    teacher?: boolean;\n    hasCode?: boolean;\n    students?: Array<{\n      studentId?: string;\n      name?: string;\n      joined?: boolean;\n      hasCard?: boolean;\n      archived?: boolean;\n      [key: string]: unknown;\n    }>;\n    studentCount?: number;\n    role?: string;\n    code?: string;\n    link?: string;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "dts": "declare namespace slatebox.classes {\n  /** Remove a student. Remove a student from a class the teacher made: their access ends at once and they are signed out; their copies wait 30 days in a hidden \"Left the class\" folder, then go. @scope classes:write @destructive */\n  function removeStudent(input: {\n    classId: string;\n    /** (1–256 characters) */\n    studentId: string;\n  }): Promise<({\n    classId: string;\n    projectId?: string | null;\n    name: string;\n    title?: string;\n    period?: string | null;\n    term?: Record<string, unknown> | null;\n    source?: string;\n    sourceLabel?: string;\n    ageBand?: string | null;\n    groupWork?: boolean;\n    lastTerm?: boolean;\n    archived?: boolean;\n    teacher?: boolean;\n    hasCode?: boolean;\n    students?: Array<{\n      studentId?: string;\n      name?: string;\n      joined?: boolean;\n      hasCard?: boolean;\n      archived?: boolean;\n      [key: string]: unknown;\n    }>;\n    studentCount?: number;\n    role?: string;\n    code?: string;\n    link?: string;\n    /** For its teacher: sign-in cards printed before the class came to them, still working until new ones are printed. */\n    cardsBefore?: number;\n    /** For its teacher: slates in the class that the teacher before, who left the school roster, had shared publicly or by link; private now, their links stopped. */\n    madePrivate?: number;\n    /** For its teacher: they keep it because its teacher is no longer on the school roster; it goes to the teacher the roster names at their first sign-in. */\n    held?: boolean;\n    /** With held: the name of the teacher who left, when known. */\n    heldFor?: string | null;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
       "tool": {
         "name": "remove_class_student",
         "title": "Remove a student from a class",
@@ -3636,7 +3780,7 @@
       "index": "classes.setGroupWork({classId,on}): Group work",
       "toolset": "classes",
       "types": [],
-      "dts": "declare namespace slatebox.classes {\n  /** Group work. Turn group work on or off for a class: with it on, classmates see each other's first name and last initial. A school's locked policy wins. @scope classes:write */\n  function setGroupWork(input: {\n    classId: string;\n    on: boolean;\n  }): Promise<({\n    classId: string;\n    projectId?: string | null;\n    name: string;\n    title?: string;\n    period?: string | null;\n    term?: Record<string, unknown> | null;\n    source?: string;\n    sourceLabel?: string;\n    ageBand?: string | null;\n    groupWork?: boolean;\n    lastTerm?: boolean;\n    archived?: boolean;\n    teacher?: boolean;\n    hasCode?: boolean;\n    students?: Array<{\n      studentId?: string;\n      name?: string;\n      joined?: boolean;\n      hasCard?: boolean;\n      archived?: boolean;\n      [key: string]: unknown;\n    }>;\n    studentCount?: number;\n    role?: string;\n    code?: string;\n    link?: string;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "dts": "declare namespace slatebox.classes {\n  /** Group work. Turn group work on or off for a class: with it on, classmates see each other's first name and last initial. A school's locked policy wins. @scope classes:write */\n  function setGroupWork(input: {\n    classId: string;\n    on: boolean;\n  }): Promise<({\n    classId: string;\n    projectId?: string | null;\n    name: string;\n    title?: string;\n    period?: string | null;\n    term?: Record<string, unknown> | null;\n    source?: string;\n    sourceLabel?: string;\n    ageBand?: string | null;\n    groupWork?: boolean;\n    lastTerm?: boolean;\n    archived?: boolean;\n    teacher?: boolean;\n    hasCode?: boolean;\n    students?: Array<{\n      studentId?: string;\n      name?: string;\n      joined?: boolean;\n      hasCard?: boolean;\n      archived?: boolean;\n      [key: string]: unknown;\n    }>;\n    studentCount?: number;\n    role?: string;\n    code?: string;\n    link?: string;\n    /** For its teacher: sign-in cards printed before the class came to them, still working until new ones are printed. */\n    cardsBefore?: number;\n    /** For its teacher: slates in the class that the teacher before, who left the school roster, had shared publicly or by link; private now, their links stopped. */\n    madePrivate?: number;\n    /** For its teacher: they keep it because its teacher is no longer on the school roster; it goes to the teacher the roster names at their first sign-in. */\n    held?: boolean;\n    /** With held: the name of the teacher who left, when known. */\n    heldFor?: string | null;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
       "tool": {
         "name": "set_group_work",
         "title": "Turn group work on or off",

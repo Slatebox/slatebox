@@ -1609,6 +1609,8 @@ return { drawn: revealed.drawn, counts: revealed.results.rows.map((r) => r.count
   assert.deepEqual([klass.hasCode, klass.code, klass.link], [false, undefined, undefined]);
   await personsOnly(`return slatebox.classes.rotateCode({ classId: ${ROOM} })`);
   await personsOnly(`return slatebox.classes.cards({ classId: ${ROOM} })`);
+  await personsOnly(`return slatebox.classes.cardsPrinted({ classId: ${ROOM}, studentIds: [] })`);
+  await personsOnly(`return slatebox.classes.cardsSafe({ classId: ${ROOM} })`);
   assert.equal((await done(`return slatebox.classes.setGroupWork({ classId: ${ROOM}, on: true })`)).groupWork, true);
   // copy forward (2026-12-03): the teacher's slates in Room 4, not students' work, into another class of theirs
   const next = await done(`return slatebox.classes.create({ name: "Room 5", ages: "13+" })`);

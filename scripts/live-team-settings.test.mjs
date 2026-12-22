@@ -230,3 +230,15 @@ test('the team turned listening off, a provider it does not allow, or the person
   assert.equal(said.available, false)
   assert.equal(said.code, 'team-off')
 })
+
+test('a team\'s call settings are changed by its owner or admin now', async () => {
+  // isTeamAdmin is the one rule (server/common/team-person.js managesTeam): someone off a school's roster may still
+  // carry the flag in the class team they held
+  const team = createLiveTeamSettings({
+    orgs: { get: async (id) => ({ _id: id, live: null }), setLive: async () => { throw new Error('no write') } },
+    person: async (id) => ({ user: { _id: id, orgId: 'team1', isOrgOwner: true, profile: {} } }),
+    isTeamAdmin: async () => false,
+    config: () => liveConfig({}),
+  })
+  await assert.rejects(team.set({ kind: 'person', userId: 'left-teacher' }, { orgId: 'team1', enabled: false }), (e) => e.status === 403)
+})

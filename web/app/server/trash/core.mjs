@@ -38,8 +38,9 @@ export const PURGE_ALL_MAX = 1000
 export const PURGE_ALL_FAILURES = 5
 
 /**
- * What goes with a slate deleted for good, as { collection, selector } (server/trash/meteor.js
- * removes each). Chat and transcripts are keyed by the share id, the rest by the slate's id.
+ * What goes with a slate deleted for good, as { collection, selector }: one field each, by the slate's id or its share
+ * id. Every way a slate is deleted for good removes these (deleted-slates/core.mjs removeParts); what is not here is kept
+ * for a reason (scripts/slate-parts-inventory.test.mjs). Presentations are kept.
  */
 export function purgeSelectors(row) {
   const out = [
@@ -50,12 +51,29 @@ export function purgeSelectors(row) {
     { collection: 'comments', selector: { slateId: row._id } },
     { collection: 'agentTasks', selector: { slateId: row._id } },
     { collection: 'slateSnapshots', selector: { slateId: row._id } },
+    // who saved each change, with what changed: the slate's own content
+    { collection: 'slateEvents', selector: { slateId: row._id } },
+    // a workshop's live room (its _id is the share id; slateId the slate's)
+    { collection: 'workshopRooms', selector: { slateId: row._id } },
+    // a guest's receipt for the slate, chat cards waiting to land on it, its icon credits, old approval asks
+    { collection: 'guestViews', selector: { slateId: row._id } },
+    { collection: 'pendingChatCards', selector: { slateId: row._id } },
+    { collection: 'iconCreditLegends', selector: { _id: row._id } },
+    { collection: 'approvalRequests', selector: { slateId: row._id } },
+    // enterprise: agents connected to the slate, its integration settings, linked documents, synced cards, recipe notes
+    { collection: 'mcpConnections', selector: { slateId: row._id } },
+    { collection: 'integrationSlateSettings', selector: { _id: row._id } },
+    { collection: 'googleDocLinks', selector: { slateId: row._id } },
+    { collection: 'googleSlateFiles', selector: { slateId: row._id } },
+    { collection: 'syncedCards', selector: { slateId: row._id } },
+    { collection: 'recipeNotes', selector: { slateId: row._id } },
   ]
   if (typeof row.shareId === 'string' && row.shareId) {
     out.push({ collection: 'messages', selector: { slateShareId: row.shareId } })
     out.push({ collection: 'transcripts', selector: { slateShareId: row.shareId } })
-    if (row.slate?.creative?.model?.kind === 'workshop')
-      out.push({ collection: 'slatePresentations', selector: { slateShareId: row.shareId, userId: row.userId, workshop: { $exists: true } } })
+    // the agent's conversation on the slate, and the oldest collaboration rows (their slateId is the share id)
+    out.push({ collection: 'aiContent', selector: { slateShareId: row.shareId } })
+    out.push({ collection: 'collaboration', selector: { slateId: row.shareId } })
   }
   return out
 }
@@ -80,6 +98,9 @@ export function createTrash({
   teamExists = async () => true,
   classesTeam = async () => false,
   teamsOwnedBy = async () => [],
+  // may a team's owner have this slate of someone else's (roster/staff-reach.mjs slateRight: a roster student's only while
+  // they are present staff on that student's roster)
+  ownerReaches = async () => true,
   onTrashed = async () => {},
   onRestored = async () => {},
   onPurge = async () => {},
@@ -105,6 +126,8 @@ export function createTrash({
         trashedBy: by,
         purgeAt: new Date(at + days * DAY),
         slate: full,
+        // held for someone off a school's roster (roster/held-slates.mjs): held in the trash too
+        ...(full.heldOwnerId && { heldOwnerId: full.heldOwnerId, held: full.held }),
       }
       await trash.replaceOne({ _id: full._id }, row, { upsert: true, session })
       await slates.deleteOne({ _id: full._id }, { session })
@@ -122,8 +145,11 @@ export function createTrash({
   // one whose owner left it, or the owner of the project it was in.
   async function mayManage(principal, row) {
     if (!principal?.userId || !row) return false
+    // held for this person while they are off a school's roster (roster/held-slates.mjs): not theirs to restore or delete
+    if (row.heldOwnerId && row.heldOwnerId === principal.userId) return false
     if (row.userId === principal.userId && !await ownerLeft(row)) return true
-    if (row.orgId && row.userId !== principal.userId && (await teamsOwnedBy(principal.userId)).includes(row.orgId) && await ownerLeft(row)) return true
+    if (row.orgId && row.userId !== principal.userId && (await teamsOwnedBy(principal.userId)).includes(row.orgId) && await ownerLeft(row) &&
+      await ownerReaches(principal.userId, { _id: row._id, userId: row.userId, projectId: row.projectId ?? null })) return true
     if (!row.projectId || !projectRoleOf) return false
     const role = await projectRoleOf({ _id: row._id, userId: row.userId, orgId: row.orgId, projectId: row.projectId }, { _id: principal.userId }, { token: principal.kind === 'agent' })
     return role === 'owner'

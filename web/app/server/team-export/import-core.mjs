@@ -257,6 +257,8 @@ export function createTeamImporter({
           hidden: true,
           teamImport: { id: importId, state: 'pending' },
           teamImportId: importId,
+          // a classes team stays one (teams/classes-team.mjs); never its teacher's id from the other server
+          ...(d.classes === true && { classroom: { classes: true } }),
         })
         if (isId(d._id)) ids.set(d._id, orgId)
         report.team = { id: orgId, name }

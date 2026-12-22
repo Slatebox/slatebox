@@ -348,17 +348,18 @@ test('a project\'s editor who left before their share ended keeps a published li
 
 test('every way out of a team or a class keeps what was published up, before any access ends; no job over stored decks does', () => {
   const read = (path) => readFileSync(path, 'utf8')
+  // the slates' access rows end in deleteSlatesForGood (deleted-slates/core.mjs removeParts), so it is the first access to end
   const first = (text, a, b) => { const [i, j] = [text.search(a), text.search(b)]; assert.ok(i >= 0 && j > i, `${a} before ${b}`) }
   const leave = read('server/teams/teams-core.mjs')
   first(leave.slice(leave.indexOf('async function leave(')), /io\.keepPublished\?\.\(userId\)/, /users\.updateOne\(/)
   const removal = read('server/methods/team-member-slates.js')
-  first(removal.slice(removal.indexOf("'organizations.removeMember'")), /if \(keepsAccount\) await keepPublishedDecks\(memberId\)/, /SlateAccess\.removeAsync/)
+  first(removal.slice(removal.indexOf("'organizations.removeMember'")), /if \(keepsAccount\) await keepPublishedDecks\(memberId\)/, /deleteSlatesForGood\(/)
   const scim = read('server/scim/service.mjs')
   first(scim.slice(scim.indexOf('async function turnOff(')), /store\.keepPublished\?\.\(user\._id\)/, /runDeprovision\(plan/)
   const roster = read('server/roster/service.mjs')
   first(roster.slice(roster.indexOf('async function seatPeople(')), /io\.keepPublished\?\.\(identity\.userId\)/, /projectAccess\.deleteOne/)
   const teams = read('server/methods/organizations.js')
-  first(teams.slice(teams.indexOf('async function deleteTeamOnly')), /keepPublishedDecks\(user\._id\)/, /SlateAccess\.removeAsync/)
+  first(teams.slice(teams.indexOf('async function deleteTeamOnly')), /keepPublishedDecks\(user\._id\)/, /deleteSlatesForGood\(/)
   for (const file of ['server/teams/store.js', 'server/scim/meteor.js', 'server/roster/meteor.js']) assert.match(read(file), /keepPublished: keepPublishedDecks/)
   assert.doesNotMatch(read('server/startup.js'), /publishedFor|keepPublished|published-for/)
 })

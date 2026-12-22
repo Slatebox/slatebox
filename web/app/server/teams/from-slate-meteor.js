@@ -12,6 +12,7 @@ import { createSlateLive, createTeamFromSlate, ensureFromSlateIndexes, FromSlate
 import { isStaff } from '../metering/staff.mjs'
 import { growthStep } from '../growth/meteor'
 import { audit } from '../audit/recorder.mjs'
+import { departedHolds } from '../roster/departed-meteor.js'
 
 const SlateLive = new Mongo.Collection('slateLive')
 const TogetherCards = new Mongo.Collection('togetherCards')
@@ -59,7 +60,7 @@ export const teamFromSlate = createTeamFromSlate({
       if (!org) return null
       const claimIds = [CONSTANTS.claims.canAddUsers._id, CONSTANTS.claims.admin._id]
       const allowed = await Permissions.rawCollection().findOne({ userId: owner._id, orgId: org._id, claimId: { $in: claimIds } }, { projection: { _id: 1 } })
-      return { orgId: org._id, name: org.name || 'Your team', canInvite: Boolean(allowed) }
+      return { orgId: org._id, name: org.name || 'Your team', canInvite: Boolean(allowed) && !(await departedHolds.heldTeam(owner._id, org._id)) }
     },
     async multi() {
       const { multiTeam } = await teamsStore()

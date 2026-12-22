@@ -5,44 +5,22 @@
 import { Meteor } from 'meteor/meteor'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import { Mongo, MongoInternals } from 'meteor/mongo'
-import {
-  AgentTasks,
-  Comments,
-  Messages,
-  Organizations,
-  Projects,
-  SlateAccess,
-  SlatePresentations,
-  SlateSnapshots,
-  Slates,
-  Transcripts,
-} from '../../imports/api/common/models'
+import { AgentTasks, Organizations, Projects, Slates } from '../../imports/api/common/models'
 import { slateProjectRoleOf } from '../projects/access-meteor'
 import { releaseUploadsOfDocs } from '../upload-removal'
 import { removeSuggestionsOfSlateIds } from '../agents/suggestions-removal'
-import { SlateLinkSecrets, SlateLinkUnlocks } from '../link-protection/meteor'
 import { audit } from '../audit/recorder.mjs'
-import { createTrash, purgeSelectors } from './core.mjs'
+import { createTrash } from './core.mjs'
 import { deletedSlates } from '../deleted-slates/meteor'
 import { singleton } from '../singleton'
 import { activeMemberships, isMemberOf } from '../teams/memberships.mjs'
+import { departedHolds } from '../roster/departed-meteor'
+import { staffReach } from '../roster/staff-reach-meteor'
+import { isClassesTeam } from '../teams/classes-team.mjs'
 
 // One row per deleted slate, with the slate as it was ({ slate }): read by nothing that lists or
 // opens slates. The upload sweep reads it, so a picture on a slate in the trash is kept.
 export const SlateTrash = new Mongo.Collection('slateTrash')
-
-// The collections purgeSelectors names (core.mjs).
-const PURGED = {
-  slateLinkSecrets: SlateLinkSecrets,
-  slateLinkUnlocks: SlateLinkUnlocks,
-  slateAccess: SlateAccess,
-  messages: Messages,
-  comments: Comments,
-  agentTasks: AgentTasks,
-  slateSnapshots: SlateSnapshots,
-  transcripts: Transcripts,
-  slatePresentations: SlatePresentations,
-}
 
 const target = (row) => ({ type: 'slate', id: row.shareId || row._id, name: row.name || 'Untitled slate' })
 
@@ -67,12 +45,16 @@ export const trash = createTrash({
   teamExists: async (orgId) => Boolean(await Organizations.findOneAsync({ _id: orgId }, { fields: { _id: 1 } })),
   // made for a teacher's classes by the roster, or a team with a school's LMS connected (server/lti). Only teachers and
   // LMS admins join through an LMS today; the team counts so that a student never could lose work this way
-  classesTeam: async (orgId) => Boolean(await Organizations.findOneAsync({ _id: orgId, 'classroom.teacherId': { $exists: true } }, { fields: { _id: 1 } })) ||
-    Boolean(await Organizations.rawDatabase().collection('ltiPlatforms').findOne({ orgId }, { projection: { _id: 1 } })),
+  // (teams/classes-team.mjs: a connected LMS marks the team for good, so removing the connection changes nothing)
+  classesTeam: (orgId) => isClassesTeam({ organizations: Organizations.rawCollection(), ltiPlatforms: Organizations.rawDatabase().collection('ltiPlatforms') }, orgId),
   async teamsOwnedBy(userId) {
     const user = await Meteor.users.findOneAsync({ _id: userId }, { fields: { orgId: 1, isOrgOwner: 1, teams: 1 } })
-    return user ? activeMemberships(user).filter((m) => m.owner).map((m) => m.orgId) : []
+    if (!user) return []
+    // a class team its owner still holds after the school's roster stopped listing them is not theirs to manage (roster/departed.mjs)
+    const held = (await departedHolds.holds(userId)).orgIds
+    return activeMemberships(user).filter((m) => m.owner && !held.has(m.orgId)).map((m) => m.orgId)
   },
+  ownerReaches: (userId, slate) => staffReach.slateRight(userId, slate),
   // An agent's or recipe's task on the slate stops: there is no slate to work on.
   onTrashed: (row) => AgentTasks.removeAsync({ slateId: row._id }),
   // a slate deleted for good keeps its ids from a new slate (server/deleted-slates)
@@ -91,8 +73,9 @@ export const trash = createTrash({
     await releaseUploadsOfDocs([row.slate])
     // what agents suggested on it, and what enterprise code kept of it (removal-hooks.mjs)
     await removeSuggestionsOfSlateIds([row._id])
-    // its sharing, chat (by the slate's id and by its share id), comments, transcripts and versions
-    for (const { collection, selector } of purgeSelectors(row)) await PURGED[collection].removeAsync(selector)
+    // its sharing, chat (by the slate's id and by its share id), comments, transcripts, versions and the rest: the one
+    // list every way of deleting a slate for good uses (deleted-slates/core.mjs removeParts)
+    await deletedSlates.removeParts(row)
   },
 })
 

@@ -25,6 +25,10 @@ const classOut = {
     term: { type: ['object', 'null'] }, source: { type: 'string' }, sourceLabel: { type: 'string' }, ageBand: { type: ['string', 'null'] }, groupWork: { type: 'boolean' },
     lastTerm: { type: 'boolean' }, archived: { type: 'boolean' }, teacher: { type: 'boolean' }, hasCode: { type: 'boolean' }, students: { type: 'array', items: student }, studentCount: { type: 'integer' },
     role: { type: 'string' }, code: { type: 'string' }, link: { type: 'string' },
+    cardsBefore: { type: 'integer', description: 'For its teacher: sign-in cards printed before the class came to them, still working until new ones are printed.' },
+    madePrivate: { type: 'integer', description: 'For its teacher: slates in the class that the teacher before, who left the school roster, had shared publicly or by link; private now, their links stopped.' },
+    held: { type: 'boolean', description: 'For its teacher: they keep it because its teacher is no longer on the school roster; it goes to the teacher the roster names at their first sign-in.' },
+    heldFor: { type: ['string', 'null'], description: 'With held: the name of the teacher who left, when known.' },
   },
   required: ['classId', 'name'],
 }
@@ -171,13 +175,43 @@ export const classesCards = defineAction({
   // class sign-in cards are made by a person, on the Classes page
   personOnly: 'Only a person can make sign-in cards, in Slatebox: a student signs in with theirs. The class\'s teacher prints them on the Classes page, under Students.',
   title: 'Sign-in cards',
-  description: 'Printable sign-in cards for a class\'s students (one link each, for a QR code): a student opens theirs to sign in, no email needed. Each print makes new cards and the old ones stop working; with studentId, only that student\'s card.',
+  description: 'Printable sign-in cards for a class\'s students (one link each, for a QR code): a student opens theirs to sign in, no email needed. Each print makes new cards; a card that was out before keeps working until the page says the print came back whole (classes.cardsPrinted), then it stops; with studentId, only that student\'s card; with before, only the cards printed before the class came to its teacher now.',
   mounts: { ddp: true, http: { method: 'POST', path: '/classes/{classId}/cards', operationId: 'printClassCards' } },
-  input: { type: 'object', properties: { classId: id, studentId }, required: ['classId'], additionalProperties: false },
+  input: { type: 'object', properties: { classId: id, studentId, before: { type: 'boolean', description: 'Only the cards printed before the class came to its teacher now (classView cardsBefore).' } }, required: ['classId'], additionalProperties: false },
   output: { type: 'object', properties: { className: { type: 'string' }, cards: { type: 'array', items: { type: 'object', properties: { studentId: { type: 'string' }, name: { type: 'string' }, link: { type: 'string' } } } } }, required: ['cards'] },
   audit: INSIDE,
-  tool: { name: 'print_sign_in_cards', title: 'Print sign-in cards', description: 'Make printable sign-in cards for a class\'s students; old cards stop working.' },
+  tool: { name: 'print_sign_in_cards', title: 'Print sign-in cards', description: 'Make printable sign-in cards for a class\'s students; old cards stop working once the print is confirmed (sign_in_cards_printed).' },
   handler: (principal, input, { deps }) => rosters(deps).cards(principal, input.classId, input),
+})
+
+export const classesCardsPrinted = defineAction({
+  ...write,
+  id: 'classes.cardsPrinted',
+  // the old cards stop working and the sessions opened with them end
+  destructive: true,
+  personOnly: 'Only a person prints sign-in cards, on the Classes page.',
+  title: 'Sign-in cards printed',
+  description: 'Say that a print of sign-in cards came back whole: each of these students\' new card replaces the one out before, which stops working now, and sessions opened with the old card end. Until then both work.',
+  mounts: { ddp: true, http: { method: 'POST', path: '/classes/{classId}/cards/printed', operationId: 'classCardsPrinted' } },
+  input: { type: 'object', properties: { classId: id, studentIds: { type: 'array', items: { type: 'string', maxLength: 128 }, maxItems: 1000 } }, required: ['classId', 'studentIds'], additionalProperties: false },
+  output: { type: 'object', properties: { classId: { type: 'string' }, replaced: { type: 'integer' } }, required: ['classId'] },
+  audit: INSIDE,
+  tool: { name: 'sign_in_cards_printed', title: 'Sign-in cards printed', description: 'Confirm a print of sign-in cards came back whole, so the new cards replace the old ones.' },
+  handler: (principal, input, { deps }) => rosters(deps).cardsPrinted(principal, input.classId, input),
+})
+
+export const classesCardsSafe = defineAction({
+  ...write,
+  id: 'classes.cardsSafe',
+  personOnly: 'Only a class\'s teacher says its sign-in cards are safe, on the Classes page.',
+  title: 'Sign-in cards are safe',
+  description: 'For a class that came from another teacher: its teacher says the sign-in cards out now are safe to keep: they go on working, and the offer of new cards goes.',
+  mounts: { ddp: true, http: { method: 'POST', path: '/classes/{classId}/cards/safe', operationId: 'classCardsSafe' } },
+  input: { type: 'object', properties: { classId: id }, required: ['classId'], additionalProperties: false },
+  output: { type: 'object', properties: { classId: { type: 'string' } }, required: ['classId'] },
+  audit: INSIDE,
+  tool: { name: 'sign_in_cards_safe', title: 'Keep the sign-in cards', description: 'Say the sign-in cards out for a class are safe to keep.' },
+  handler: (principal, input, { deps }) => rosters(deps).cardsSafe(principal, input.classId),
 })
 
 export const classesSetGroupWork = defineAction({
@@ -387,6 +421,6 @@ export const rostersExport = defineAction({
 })
 
 export default [
-  classesList, classesGet, classesCreate, classesReadPhoto, classesAddStudents, classesRemoveStudent, classesRotateCode, classesCards, classesSetGroupWork, classesCopyForward,
+  classesList, classesGet, classesCreate, classesReadPhoto, classesAddStudents, classesRemoveStudent, classesRotateCode, classesCards, classesCardsPrinted, classesCardsSafe, classesSetGroupWork, classesCopyForward,
   rostersStatus, rostersSync, rostersDisconnect, rostersConnectOneRoster, rostersImportCsv, rostersSetPolicy, rostersSetSchoolBand, rostersStudents, rostersDeleteStudent, rostersExport,
 ]

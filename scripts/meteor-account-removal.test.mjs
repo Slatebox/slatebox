@@ -69,3 +69,19 @@ test('the profile page deletes the person\'s account, the team page the team', (
   assert.doesNotMatch(page('Profile'), /callAsync\(CONSTANTS\.methods\.organizations\.delete\)/)
   assert.match(page('TeamSettings'), /callAsync\(CONSTANTS\.methods\.organizations\.delete\)/)
 })
+
+test('class slates the account only holds for someone who left a school roster are not deleted with it', async () => {
+  // owner has a class while its teacher is off the roster: the teacher's slates in it are owned by owner, held
+  const held = { classId: 'class1', projectId: 'drive1', connectionId: 'conn1', at: new Date(), options: { isPublic: false, isUnlisted: false, isPrivate: true } }
+  await db.slates.insertOne({ _id: 'held1', shareId: 'held1share', userId: 'owner', heldOwnerId: 'teacher-who-left', held, projectId: 'drive1', nodes: [], options: { id: 'held1', name: 'Group work' } })
+  await db.slateTrash.insertOne({ _id: 'held2', shareId: 'held2', userId: 'owner', heldOwnerId: 'teacher-who-left', held, projectId: 'drive1', slate: { _id: 'held2', userId: 'owner' } })
+  assert.equal(await remove('owner'), true)
+  assert.deepEqual(await people(), ['member', 'other'])
+  const kept = await db.slates.findOne({ _id: 'held1' })
+  assert.deepEqual([kept?.userId, kept?.heldOwnerId], ['rosterholder-conn1', 'teacher-who-left'], 'kept, with the roster\'s holder until the next sync')
+  const trashed = await db.slateTrash.findOne({ _id: 'held2' })
+  assert.deepEqual([trashed?.userId, trashed?.slate.userId], ['rosterholder-conn1', 'rosterholder-conn1'])
+  // and everything of the account's own still goes
+  await db.slates.deleteOne({ _id: 'held1' })
+  for (const name of OWN) assert.deepEqual(await rowsOf(name), ['member', 'other'], name)
+})

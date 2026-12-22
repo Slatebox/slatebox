@@ -340,6 +340,11 @@ const accountsHooks = { findUser: [], beforeExternalLogin: [], validateNewUser: 
 const Accounts = {
   _getLoginToken: (connectionId) => loginTokens.get(connectionId) ?? null,
   _hashLoginToken: (token) => `hashed:${token}`,
+  _generateStampedLoginToken: () => ({ token: `token-${Math.random().toString(36).slice(2)}`, when: new Date() }),
+  // as accounts-base: every sign-in token made on the server is written here
+  async _insertLoginToken(userId, stamped) {
+    await users.updateAsync({ _id: userId }, { $push: { 'services.resume.loginTokens': { hashedToken: Accounts._hashLoginToken(stamped.token), when: stamped.when } } })
+  },
   async _checkPasswordAsync(user, password) {
     const want = user?.services?.password?.plain
     const given = typeof password === 'string' ? password : password?.digest

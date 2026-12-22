@@ -42,27 +42,31 @@ function noteUnknown(now) {
  * team (whichever team they are switched to). user: PERSON_FIELDS; one read without them is in no team. Other people's names
  * and the links are as they are.
  */
+const keptNamesIn = (user, orgId) => Array.isArray(user?.teams) && user.teams.some((entry) => entry?.orgId === orgId && entry.via === 'roster' && entry.keptNames === true)
+
 export function standingGrants(slate, rows, user, { now = Date.now() } = {}) {
   if (!Array.isArray(rows)) return []
   return rows.filter((row) => {
     if (row.endedAt) return false
     if (!row.userId || row.userId !== user?._id) return true
     const team = teamOfName(slate, row)
-    if (team) return isMemberOf(user, team)
+    // a school class moved them out of the team while the roster still lists them: their names there stay theirs
+    // (roster/service.mjs leaveTeam keepShares, until they leave the roster)
+    if (team) return isMemberOf(user, team) || keptNamesIn(user, team)
     noteUnknown(now)
     return true
   })
 }
 
-export function createNamedAccess({ slateAccess, slates, slateTrash, forgetProjects = async () => {}, now = Date.now }) {
+export function createNamedAccess({ slateAccess, slates, slateTrash, users = null, forgetProjects = async () => {}, now = Date.now }) {
   /** The person's rows on the team's slates (one in the trash comes back with its names), and through it on slates in no team. */
   async function rowsIn(userId, orgId, which = { endedAt: null }) {
     const rows = await slateAccess.find({ userId, ...which }, { projection: { _id: 1, slateId: 1, orgId: 1, slateAccessPermissionId: 1, endedRole: 1 } }).toArray()
     if (!rows.length) return rows
     const query = { _id: { $in: [...new Set(rows.map((row) => row.slateId))] } }
-    const [here, trashed] = await Promise.all([slates, slateTrash].map((from) => from.find(query, { projection: { _id: 1, orgId: 1 } }).toArray()))
+    const [here, trashed] = await Promise.all([slates, slateTrash].map((from) => from.find(query, { projection: { _id: 1, orgId: 1, userId: 1 } }).toArray()))
     const byId = new Map([...trashed, ...here].map((slate) => [slate._id, slate]))
-    return rows.filter((row) => teamOfName(byId.get(row.slateId), row) === orgId)
+    return rows.filter((row) => teamOfName(byId.get(row.slateId), row) === orgId).map((row) => ({ ...row, ownerId: byId.get(row.slateId)?.userId ?? null }))
   }
   // What is open asks its access again when the slate's sharingRevision moves (link-protection/live-recheck.mjs).
   const askAgain = (rows) => slates.updateMany({ _id: { $in: [...new Set(rows.map((row) => row.slateId))] } }, { $inc: { sharingRevision: 1 } })
@@ -75,10 +79,51 @@ export function createNamedAccess({ slateAccess, slates, slateTrash, forgetProje
     if (rows.length) await slateAccess.updateMany({ _id: { $in: rows.map((row) => row._id) } }, { $unset: { endedUntil: '' } })
   }
 
-  async function end(userId, orgId, why, { until = null, keepLeft = false } = {}) {
+  /** Of these rows, the ones on a slate a student account owns (none known without users: every row ends). */
+  async function onStudentSlates(rows) {
+    const owners = [...new Set(rows.map((row) => row.ownerId).filter((one) => one && one !== null))]
+    if (!users || !owners.length) return new Set()
+    const students = await users.find({ _id: { $in: owners }, 'classroom.student': true }, { projection: { _id: 1 } }).toArray()
+    const ids = new Set(students.map((one) => one._id))
+    return new Set(rows.filter((row) => ids.has(row.ownerId)).map((row) => row._id))
+  }
+
+  /**
+   * A student whose slates in team orgId keep classmates' names (a class moved those classmates out: keptNames) leaves
+   * the roster: those names end with it, and open pages ask again. Names of the team's present members are as they were.
+   */
+  async function ownerLeft(ownerId, orgId, why, { until = null } = {}) {
+    if (!id(ownerId) || !id(orgId) || !users) return 0
+    const owned = (await slates.find({ userId: ownerId }, { projection: { _id: 1, orgId: 1, userId: 1 } }).toArray())
+    if (!owned.length) return 0
+    const byId = new Map(owned.map((slate) => [slate._id, slate]))
+    const named = (await slateAccess.find({ slateId: { $in: [...byId.keys()] }, userId: { $nin: [null, ownerId] }, endedAt: null }, { projection: { _id: 1, slateId: 1, userId: 1, orgId: 1, slateAccessPermissionId: 1 } }).toArray())
+      .filter((row) => teamOfName(byId.get(row.slateId), row) === orgId)
+    if (!named.length) return 0
+    const people = new Map((await users.find({ _id: { $in: [...new Set(named.map((row) => row.userId))] } }, { projection: PERSON_FIELDS }).toArray()).map((one) => [one._id, one]))
+    const rows = named.filter((row) => { const person = people.get(row.userId); return !isMemberOf(person, orgId) && keptNamesIn(person, orgId) })
+    if (!rows.length) return 0
+    const endedAt = new Date(now())
+    await slateAccess.bulkWrite(rows.map((row) => ({
+      updateOne: {
+        filter: { _id: row._id, endedAt: null },
+        update: { $set: { slateAccessPermissionId: 'NONE', endedAt, endedWhy: why, endedRole: row.slateAccessPermissionId ?? 'NONE', ...(until && { endedUntil: until }) } },
+      },
+    })), { ordered: false })
+    await askAgain(rows)
+    return rows.length
+  }
+
+  // studentsKeep: a class moved them out and the roster still lists them: their names on students' slates stay (the
+  // student and the people they named are unaffected), the rest end
+  async function end(userId, orgId, why, { until = null, studentsKeep = false } = {}) {
     if (!id(userId) || !id(orgId)) return 0
-    if (!until && !keepLeft) await forgetLeft(userId, orgId)
-    const rows = await rowsIn(userId, orgId)
+    if (!until) await forgetLeft(userId, orgId)
+    let rows = await rowsIn(userId, orgId)
+    if (studentsKeep && rows.length) {
+      const kept = await onStudentSlates(rows)
+      rows = rows.filter((row) => !kept.has(row._id))
+    }
     if (!rows.length) return 0
     const endedAt = new Date(now())
     await slateAccess.bulkWrite(rows.map((row) => ({
@@ -92,14 +137,16 @@ export function createNamedAccess({ slateAccess, slates, slateTrash, forgetProje
   }
 
   return Object.freeze({
+    ownerLeft,
     /** The person is out of team orgId: their names there end, and open pages ask again. until: a roster ended it (returned). */
-    membershipEnded: (userId, orgId, why, { until = null } = {}) => end(userId, orgId, why, { until }),
+    membershipEnded: (userId, orgId, why, { until = null, studentsKeep = false } = {}) => end(userId, orgId, why, { until, studentsKeep }),
     /**
      * The person is about to join team orgId, and is not in it: what they were named on in an earlier membership ends first
-     * (people who left before names ended with it). Before the join, so the old names never count for a moment. byRoster: the
-     * roster lists them again, so what it ended waits for returned.
+     * (people who left before names ended with it). Before the join, so the old names never count for a moment.
+     * byRoster: the roster lists them again in a team it took them out of. What it ended waits for returned; a name with
+     * no end date counts again when the roster lists the person again.
      */
-    membershipStarting: (userId, orgId, { byRoster = false } = {}) => end(userId, orgId, ENDED.rejoined, { keepLeft: byRoster }),
+    membershipStarting: async (userId, orgId, { byRoster = false } = {}) => (byRoster ? 0 : end(userId, orgId, ENDED.rejoined)),
     forgetLeft,
     /** The roster lists the person in team orgId again: the names it ended count again, with the roles they had. */
     async returned(userId, orgId) {

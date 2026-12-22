@@ -209,7 +209,7 @@ test('the notes are the presenter\'s own: never in a live session, the published
   const methods = app('server/methods/presentations.js')
   assert.match(methods, /presentation: presentation && presentation\.userId !== Meteor\.userId\(\) \? withoutSpeakerNotes\(presentation\) : presentation,/)
   const mount = app('server/actions/mount.js')
-  assert.match(mount, /const \{ isFeatured: _retired, speakerNotes, \.\.\.deck \} = structuredClone\(presentation\)/)
+  assert.match(mount, /const \{ isFeatured: _retired, speakerNotes, (?:\[SOURCE_OWNER\]: _theirs, )?\.\.\.deck \} = structuredClone\(presentation\)/)
   assert.match(mount, /if \(presentation\.userId === user\._id && speakerNotes\) deck\.speakerNotes = speakerNotes/)
   // The library's deck snapshot keeps a fixed list of fields, the notes not among them.
   assert.doesNotMatch(app('server/library/snapshot.mjs'), /speakerNotes/)

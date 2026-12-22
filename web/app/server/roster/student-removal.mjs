@@ -10,6 +10,8 @@
 // for the others, with what they and the agent wrote.
 // Two of users.delete's steps have no part here: a student account buys nothing (methods/pro.js, methods/wallet.js), so
 // there is no balance to refund and no Pro to end; and the roster's own activity log entry says who deleted it.
+// Nor releaseHeldSlates: a student account never holds class slates for someone who left (roster/held-slates.mjs gives
+// them only to the class's teacher, whoever oversees the roster, or the roster's holder account).
 // Certificates they earned stay (learn/meteor.js): a certificate is a record its holder still checks.
 import { isStudentAccount } from '../../imports/api/common/classroom.mjs'
 
@@ -17,9 +19,10 @@ import { isStudentAccount } from '../../imports/api/common/classroom.mjs'
 export function createStudentRemoval({
   findUser, removeIntegrationsOfAccount, releaseUploadsOfSlates, removeSuggestionsOfSlates, deleteSlatesForGood, removeSnapshots, personGone,
   purgeTrashOf, removeMessages, removePersonalData, removeAccountRows, forgetGrowthOf, removeAttempts, removeUser,
-  removeUploadsOfAccount,
+  removeUploadsOfAccount, markTouchedBy,
 }) {
-  return async function deleteAccount(userId) {
+  // marked: the roster's daily run marked them already, with the others due that day (service.mjs sweepRows)
+  return async function deleteAccount(userId, { marked = false } = {}) {
     // every step below selects by this id, so it is one account's id or nothing runs
     if (typeof userId !== 'string' || !userId) throw new TypeError('deleteAccount needs the id of one account.')
     const user = await findUser(userId)
@@ -27,6 +30,8 @@ export function createStudentRemoval({
     if (!user) return 'gone'
     if (!isStudentAccount(user)) return 'kept'
     const owner = { userId }
+    // first: what they touched of others' says so, with no name (student-marks.mjs); a failure stops the delete here
+    if (!marked) await markTouchedBy(userId)
     // while their slates still exist, so their agents' suggestions are withdrawn
     await removeIntegrationsOfAccount(userId)
     await releaseUploadsOfSlates(owner)

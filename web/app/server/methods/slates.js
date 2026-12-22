@@ -2,6 +2,8 @@
 /* eslint-disable no-await-in-loop */
 /* eslint-disable no-underscore-dangle */
 // methods
+import { staffReach } from '../roster/staff-reach-meteor'
+import { slateAdmin } from '../common/slate-access'
 import { Random } from 'meteor/random'
 import { Meteor } from 'meteor/meteor'
 import { check, Match } from 'meteor/check'
@@ -10,6 +12,7 @@ import stringSimilarity from 'string-similarity'
 
 import slateFilter from '../../imports/api/common/slateFilter'
 import rawMongoSearch from '../common/rawMongoSearch'
+import { slateWithoutServerFields } from '../../imports/api/common/presentation-private.mjs'
 
 import {
   Slates,
@@ -24,7 +27,6 @@ import { guestIdOf } from '../common/guest-id.mjs'
 import { recordNativeGuestEdit } from './kept-native-slate'
 import { saveNativeSlate } from './native-slate-save.mjs'
 import { slateSaveCore } from '../slate-save'
-import AuthManager from '../../imports/api/common/AuthManager'
 import CONSTANTS from '../../imports/api/common/constants'
 import { boardEmbed } from '../../imports/api/common/slate-embed.mjs'
 import { audit, withAuditContext } from '../audit/recorder.mjs'
@@ -69,7 +71,8 @@ export const slateOpenStores = {
   }).fetchAsync(),
   // A link with a password opens for whoever entered it (server/link-protection).
   isLinkUnlocked,
-  isTeamAdmin: userId => AuthManager.userHasClaim(userId, [CONSTANTS.claims.admin._id]),
+  // a team admin's right on the slate, the one way every door works it out (roster/staff-reach.mjs)
+  slateAdmin,
   // A slate in a project: the project's people get its role (server/projects).
   projectRoleOf: slateProjectRoleOf,
   // last term's class: its slates open read-only for everyone (projects/project-access.mjs slateInArchive)
@@ -149,7 +152,8 @@ method[CONSTANTS.methods.slates.update] = async function updateSlate(sent) {
     recordGuestEdit: (...args) => recordNativeGuestEdit(this.connection, ...args),
     access: SlateAccess.rawCollection(),
     guestViews: GuestViews.rawCollection(),
-    isTeamAdmin: userId => AuthManager.userHasClaim(userId, [CONSTANTS.claims.admin._id]),
+    // a team admin's right on the slate, the one way every door works it out (roster/staff-reach.mjs)
+  slateAdmin,
     projectRoleOf: slateProjectRoleOf,
     inArchive: slateInArchive,
     isLinkUnlocked,
@@ -225,6 +229,8 @@ export async function getSlatesForUser(opts, user) {
     }
     const sFilter = await slateFilter({
       type: opts.type,
+      // a school student's slates show to a team admin only while they are present staff on that student's roster
+      adminExclusion: opts.type === 'team' && user?.orgId ? await staffReach.teamListExclusion(user._id, user.orgId) : null,
       projectIds,
       filterString: opts.filterString,
       private: opts.private,
@@ -269,7 +275,8 @@ export async function getSlatesForUser(opts, user) {
       const only = await slateFilter({ type: 'mine', filterString: opts.filterString, private: opts.private, useFullText: true, courseSlates: 'only' })
       courseSlates = only.length ? await rawMongoSearch(Slates, { $and: only }, 'count') : 0
     }
-    return { slates: named, counts: { total: cnt, ...(courseSlates !== undefined && { courseSlates }) } }
+    // read raw above: the server's own fields come off before the list goes to the browser
+    return { slates: named.map(slateWithoutServerFields), counts: { total: cnt, ...(courseSlates !== undefined && { courseSlates }) } }
   }
   return null
 }

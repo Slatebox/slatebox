@@ -28,6 +28,7 @@ function removalOver(collection, { steps = [], queued = [], fail = () => {} } = 
   const remove = (name) => (owner) => collection(name).deleteMany(owner)
   return createStudentRemoval({
     findUser: (userId) => collection('users').findOne({ _id: userId }),
+    markTouchedBy: step('marked'),
     removeIntegrationsOfAccount: step('integrations'),
     releaseUploadsOfSlates: step('released'),
     removeSuggestionsOfSlates: step('suggestions'),

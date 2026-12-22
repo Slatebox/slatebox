@@ -7,7 +7,7 @@ import { singleton } from '../singleton'
 import { Accounts } from 'meteor/accounts-base'
 import { check, Match } from 'meteor/check'
 import CONSTANTS from '../../imports/api/common/constants'
-import AuthManager from '../../imports/api/common/AuthManager'
+import { managesTeam } from '../common/team-person'
 import { Audit, Organizations } from '../../imports/api/common/models'
 import { BUSINESS_CONTACT_URL } from '../../imports/api/business/catalog.mjs'
 import { PRICING_URL } from '../../imports/api/common/contact.mjs'
@@ -184,7 +184,7 @@ async function teamMember() {
   if (!user.orgId) throw new Meteor.Error('business-no-team', BUSINESS_COPY.noTeam)
   const org = await Organizations.findOneAsync({ _id: user.orgId }, { fields: { business: 1, name: 1 } })
   if (!org) throw new Meteor.Error('business-no-team', BUSINESS_COPY.noTeam)
-  const admin = await AuthManager.userHasClaim(user._id, [CONSTANTS.claims.admin._id])
+  const admin = await managesTeam(user._id, user.orgId)
   return { user, org, manager: mayManageBusiness({ user, admin }) }
 }
 

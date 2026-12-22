@@ -10,6 +10,8 @@ import { membersChanged } from '../methods/business'
 import { audit } from '../audit/recorder.mjs'
 import { createTeamsCore } from './teams-core.mjs'
 import { multiTeamOn, ownerSelector } from './memberships.mjs'
+import { isClassesTeam } from './classes-team.mjs'
+import { isStudentAccount } from '../../imports/api/common/classroom.mjs'
 import { projectsCore } from '../projects/meteor'
 import { namedAccess, ENDED } from '../sharing/named-access-meteor'
 import { handOverTrash } from '../trash/meteor'
@@ -30,10 +32,17 @@ export const teamOwner = (orgId, projection = { _id: 1 }) => Meteor.users.rawCol
 /**
  * The slates a person who leaves owns in the team go to its owner (formerOwnerId kept), those in the trash too, as SCIM does,
  * and so do the team's drives they own (a drive's owner keeps its slates open whatever their team);
- * their grants on the team's drives end (projects core personLeftTeam).
+ * their grants on the team's drives end (projects core personLeftTeam). A student who leaves a classes team
+ * (teams/classes-team.mjs) keeps their own work, as when the roster takes them out: nothing goes to the owner. Anyone else
+ * leaving it (a teacher, an LMS administrator) is as in any team: their work goes to the owner.
  */
 async function handOverSlates(orgId, fromUserId) {
   await namedAccess.membershipEnded(fromUserId, orgId, ENDED.left)
+  const student = isStudentAccount(await Meteor.users.rawCollection().findOne({ _id: fromUserId }, { projection: { classroom: 1 } }))
+  if (student && await isClassesTeam({ organizations: Organizations.rawCollection(), ltiPlatforms: db().collection('ltiPlatforms') }, orgId)) {
+    await projectsCore.personLeftTeam(fromUserId, orgId, { keepDrives: true })
+    return 0
+  }
   const owner = await teamOwner(orgId)
   const moved = owner && owner._id !== fromUserId
     ? await Slates.updateAsync({ orgId, userId: fromUserId }, { $set: { userId: owner._id, formerOwnerId: fromUserId } }, { multi: true })

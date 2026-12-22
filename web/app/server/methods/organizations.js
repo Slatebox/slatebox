@@ -25,8 +25,6 @@ import {
   Messages,
   Wallets,
   SlateSnapshots,
-  SlateAccess,
-  Comments,
   SlateApiTokens,
 } from '../../imports/api/common/models'
 import AuthManager from '../../imports/api/common/AuthManager'
@@ -39,12 +37,15 @@ import { removeSuggestionsOfSlates } from '../agents/suggestions-removal'
 import { removalHooks } from '../removal-hooks.mjs'
 import { projectsCore } from '../projects/meteor'
 import { canReadSlate } from '../common/slate-access'
+import { ownsTeam } from '../common/team-person'
 import { purgeTrashOf } from '../trash/meteor'
 import { keepPublishedDecks } from './published-deck-meteor'
 import { deleteSlatesForGood } from '../deleted-slates/meteor'
+import { markTouchedBy } from '../roster/student-marks-meteor'
 import { MAX_TEAMS, TEAM_LIMIT_MESSAGE, activeMemberships, joinUpdate, leaveUpdate, ownerSelector, withMembers } from '../teams/memberships.mjs'
 import { multiTeam } from '../teams/store'
-import { classroomRefusal } from '../../imports/api/common/classroom.mjs'
+import { classroomRefusal, isStudentAccount } from '../../imports/api/common/classroom.mjs'
+import { releaseHeldSlates } from '../roster/held-slates-meteor.js'
 
 const method = {}
 
@@ -118,7 +119,7 @@ async function cancellationImplications(user) {
   // What deleting the team would end first, for its owner only: the same checks the delete runs
   // (refundBalance, endBusinessForRemoval, endProForRemoval), so the dialog names only what applies.
   let ends = null
-  if (user.isOrgOwner) {
+  if (await ownsTeam(user._id, user.orgId)) {
     const org = await Organizations.findOneAsync({ _id: user.orgId }, { fields: { business: 1 } })
     const business = org?.business
     ends = {
@@ -161,7 +162,7 @@ method[CONSTANTS.methods.organizations.get] = async () => {
 
 method[CONSTANTS.methods.organizations.delete] = async function deleteOrganization() {
   const user = await Meteor.userAsync()
-  if (user?.orgId && user.isOrgOwner) {
+  if (user?.orgId && (await ownsTeam(user._id, user.orgId))) {
     const implications = await cancellationImplications(user)
     if (implications.otherUsers === 0 && implications.otherSlates === 0 && await inOtherTeams(user)) {
       return deleteTeamOnly(user)
@@ -177,6 +178,10 @@ method[CONSTANTS.methods.organizations.delete] = async function deleteOrganizati
         },
         remove: async () => true,
       }).catch(error => { throw error instanceof Meteor.Error ? error : new Meteor.Error('refund-failed', error.message) })
+      // a student's account: what they touched of others' says so first, with no name (roster/student-marks.mjs)
+      if (isStudentAccount(user)) await markTouchedBy(user._id)
+      // the class slates it only holds for someone who left a school's roster are not its own: never deleted with it
+      await releaseHeldSlates(user._id)
       // The team's log keeps its end, and each slate that went with it, until its entries expire.
       const team = await Organizations.findOneAsync({ _id: user.orgId }, { fields: { name: 1 } })
       const going = await Slates.find({ userId: user._id, orgId: user.orgId }, { fields: { _id: 1, shareId: 1, 'options.name': 1 } }).fetchAsync()
@@ -189,13 +194,11 @@ method[CONSTANTS.methods.organizations.delete] = async function deleteOrganizati
 
       // Every slate of theirs: the team's and any outside it (Team settings lists both as removed),
       // with its sharing and comments
-      const owned = (await Slates.find({ userId: user._id }, { fields: { _id: 1 } }).fetchAsync()).map((slate) => slate._id)
-      await SlateAccess.removeAsync({ slateId: { $in: owned } })
-      await Comments.removeAsync({ slateId: { $in: owned } })
       await releaseUploadsOfSlates({ userId: user._id })
       // every agent's suggestions on them, the owner's own included
       await removeSuggestionsOfSlates({ userId: user._id })
-      // each recorded as deleted for good first: a page still open never makes one again
+      // each recorded as deleted for good first (a page still open never makes one again), then everything held by its
+      // id (deleted-slates/core.mjs removeForGood)
       await deleteSlatesForGood({ userId: user._id })
       await SlateSnapshots.removeAsync({ userId: user._id })
       // The owner's projects go by the project rule: what is left of theirs is deleted, everyone
@@ -272,12 +275,12 @@ async function deleteTeamOnly(user) {
   }
   await audit.record({ action: 'team.deleted', orgId, target: { type: 'team', id: orgId, name: team?.name } })
   const ids = going.map((slate) => slate._id)
+  // a student's account: what they touched of others' says so first, with no name (roster/student-marks.mjs)
+  if (isStudentAccount(user)) await markTouchedBy(user._id)
   await keepPublishedDecks(user._id)
-  await SlateAccess.removeAsync({ slateId: { $in: ids } })
-  await Comments.removeAsync({ slateId: { $in: ids } })
-  await Messages.removeAsync({ slateId: { $in: ids } })
   await releaseUploadsOfSlates({ _id: { $in: ids } })
   await removeSuggestionsOfSlates({ _id: { $in: ids } })
+  // recorded first, then everything held by each slate's id (deleted-slates/core.mjs removeForGood)
   await deleteSlatesForGood({ _id: { $in: ids } })
   await GuestViews.removeAsync({ slateOrgId: orgId })
   // the team's drives they own go by the drive rule; their grants on its drives end

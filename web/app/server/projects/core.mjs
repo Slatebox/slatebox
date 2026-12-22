@@ -190,7 +190,7 @@ export function createProjectsCore({
   appOrigin = () => 'http://localhost:3000',
   teamName = async () => '',
 }) {
-  const { projects, projectAccess, slates, users, viewPrefs = null } = stores
+  const { projects, projectAccess, slates, users, viewPrefs = null, slateTrash = null } = stores
   const record = (entry) => Promise.resolve(audit.record(entry)).catch(() => null)
   const target = (project) => ({ type: 'project', id: project._id, name: project.name })
   const orgOf = (project) => (project.orgId ? { orgId: project.orgId } : {})
@@ -458,9 +458,12 @@ export function createProjectsCore({
   // What deleting a drive does: the slates its owner owns are deleted; everyone else's go back to them.
   async function driveDeletion(drive) {
     const ids = (await driveTree(drive._id)).map((row) => row._id)
-    const inside = await slates.find({ projectId: { $in: ids } }, { projection: { _id: 1, shareId: 1, userId: 1, orgId: 1, options: 1, 'creative.model.kind': 1 } }).toArray()
-    const own = inside.filter((slate) => slate.userId === drive.ownerId)
-    const others = inside.filter((slate) => slate.userId !== drive.ownerId)
+    const inside = await slates.find({ projectId: { $in: ids } }, { projection: { _id: 1, shareId: 1, userId: 1, heldOwnerId: 1, orgId: 1, options: 1, 'creative.model.kind': 1 } }).toArray()
+    // a slate held for the drive's owner while they are off a school's roster (roster/held-slates.mjs) is theirs: it goes
+    // with the drive, as theirs does (to the trash, owned by whoever held it, where they have no door either)
+    const ownersOf = (slate) => slate.userId === drive.ownerId || (Boolean(slate.heldOwnerId) && slate.heldOwnerId === drive.ownerId)
+    const own = inside.filter(ownersOf)
+    const others = inside.filter((slate) => !ownersOf(slate))
     return { ids, own, others }
   }
 
@@ -1113,10 +1116,6 @@ export function createProjectsCore({
     let handedOver = 0
     for (const drive of owned) {
       if (typeof handOverTo === 'string' && handOverTo && handOverTo !== userId) {
-        // (one that stopped before has taken their grant away already, and written it)
-        const before = (drive.leftShares || []).find((one) => one.userId === userId && one.handedTo === handOverTo)
-        const theirGrant = await projectAccess.findOne({ projectId: drive._id, kind: 'user', userId: handOverTo }) || before?.theirGrant || null
-        await keep(drive._id, { handedTo: handOverTo, theirGrant })
         await projects.updateMany({ rootId: drive._id, parentId: { $ne: null } }, { $set: { ownerId: handOverTo, formerOwnerId: userId } })
         // the new owner owns it: a grant of theirs on it says nothing more
         await projectAccess.deleteMany({ projectId: drive._id, kind: 'user', userId: handOverTo })
@@ -1136,6 +1135,10 @@ export function createProjectsCore({
       if (drive?.orgId !== orgId) continue
       await keep(grant.projectId, { grant })
       await projectAccess.deleteMany({ _id: grant._id })
+      // what is open of it (comments, chat, a live seat) asks its access again (link-protection/live-recheck.mjs)
+      const tree = (await projects.find({ rootId: grant.projectId }, { projection: { _id: 1 } }).toArray()).map((one) => one._id)
+      await projects.updateMany({ rootId: grant.projectId }, { $inc: { sharingRevision: 1 } })
+      if (tree.length) await slates.updateMany({ projectId: { $in: tree } }, { $inc: { sharingRevision: 1 } })
       await fire(hooks.accessLost, { projectId: grant.projectId, userId, orgId })
     }
     return { drives: owned.length, handedOver, ...(keepDrives && { kept: owned.length - handedOver }) }
@@ -1152,6 +1155,8 @@ export function createProjectsCore({
       if (!entry) continue
       if (drive.orgId === orgId && new Date(entry.until).valueOf() > now().getTime()) {
         const { handedTo, theirGrant, grant } = entry
+        // (handedTo: on entries written before 2026-12-21 only; nothing writes it now, and this branch can go once those
+        // entries' 30 days have run)
         if (handedTo && [handedTo, userId].includes(drive.ownerId)) {
           await projects.updateMany({ rootId: drive._id, parentId: { $ne: null } }, { $set: { ownerId: userId, formerOwnerId: handedTo } })
           await projects.updateOne({ _id: drive._id }, { $set: { ownerId: userId, formerOwnerId: handedTo } })
@@ -1174,18 +1179,25 @@ export function createProjectsCore({
   }
 
   // A drive goes to another person and their team (server/roster: a class whose teacher changed). Its folders and its
-  // slates' team go with it, but for the slates the owner before made: those stay theirs, in their team. The team
+  // slates' team go with it, the slates the owner before made too: those stay theirs (their owner), in the drive's new team,
+  // so the class's people named on them, who move to that team, keep their names (the new owner opens them through the
+  // drive already). keepOwn: the same person under another account (a take-over): the slates the account before made stay
+  // in its team, with it. The team
   // before loses its team-wide role here, kept on the drive (teamGrantsBefore) and given back if the drive returns to that
   // person and team within TEAM_GRANT_DAYS; people shared with by name keep theirs. The hooks hear that the owner before
   // lost their role (recipes stop). Running it again changes nothing.
-  async function handOver(projectId, { to, orgId }) {
+  async function handOver(projectId, { to, orgId, keepOwn = false }) {
     const drive = await projects.findOne({ _id: projectId, parentId: null })
     if (!drive || typeof to !== 'string' || !to || typeof orgId !== 'string' || !orgId) return false
     if (drive.ownerId === to && drive.orgId === orgId) return false
     const before = drive.ownerId
     await withTransaction(async (session) => {
       const ids = (await projects.find({ rootId: drive._id }, { session }).toArray()).map((row) => row._id)
-      await slates.updateMany({ projectId: { $in: ids }, orgId: drive.orgId, userId: { $ne: before } }, { $set: { orgId }, $inc: { sharingRevision: 1 } }, { session })
+      const whose = keepOwn ? { userId: { $ne: before } } : {}
+      await slates.updateMany({ projectId: { $in: ids }, orgId: drive.orgId, ...whose }, { $set: { orgId }, $inc: { sharingRevision: 1 } }, { session })
+      // and so does what of theirs waits in the trash: the team before no longer manages it (trash/core.mjs mayManage)
+      // (a restore reads the slate as it was kept, trash/core.mjs: its team goes with the row)
+      if (slateTrash) await slateTrash.updateMany({ projectId: { $in: ids }, orgId: drive.orgId, ...whose }, { $set: { orgId, 'slate.orgId': orgId } }, { session })
       await projectAccess.deleteMany({ projectId: drive._id, kind: 'user', userId: to }, { session })
       const kept = (drive.teamGrantsBefore || []).filter((row) => new Date(row.until).valueOf() > now().getTime())
       const mine = drive.orgId ? await projectAccess.find({ projectId: drive._id, kind: 'team', orgId: drive.orgId }, { session }).toArray() : []
@@ -1206,6 +1218,16 @@ export function createProjectsCore({
     return true
   }
 
+  // A class's project at the end of its days (server/roster sweep): deleted by the server, whoever owns it now, as its
+  // owner's Delete does. Throws when it cannot, so the steps after it wait.
+  async function removeClassDrive(projectId) {
+    const drive = await projects.findOne({ _id: projectId, parentId: null })
+    if (!drive) return { projectId, deleted: false }
+    const counts = await deleteDrive(drive)
+    await record({ action: 'project.deleted', actor: { kind: 'system' }, target: target(drive), ...orgOf(drive), details: { count: counts.deletedSlates, reason: 'class ended' } })
+    return { projectId, deleted: true, ...counts }
+  }
+
   // A team is made for someone (organizations.create): their drives move into it with their slates.
   async function ownerJoinedTeam(userId, orgId) {
     await projects.updateMany({ ownerId: userId, orgId: null }, { $set: { orgId } })
@@ -1219,6 +1241,7 @@ export function createProjectsCore({
     list,
     update,
     remove,
+    removeClassDrive,
     listSlates,
     listItems,
     moveSlate,

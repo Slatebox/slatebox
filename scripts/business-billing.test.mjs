@@ -149,7 +149,8 @@ test('members billed: only those who have joined; never guests, never invitation
 })
 
 test('only the team owner or an admin buys or changes Business', () => {
-  assert.equal(mayManageBusiness({ user: { orgId: 'o', isOrgOwner: true }, admin: false }), true)
+  // a team owner's or admin's right has one rule: server/common/team-person.js managesTeam
+  assert.equal(mayManageBusiness({ user: { orgId: 'o', isOrgOwner: true }, admin: false }), false)
   assert.equal(mayManageBusiness({ user: { orgId: 'o' }, admin: true }), true)
   assert.equal(mayManageBusiness({ user: { orgId: 'o' }, admin: false }), false)
   assert.equal(mayManageBusiness({ user: { isOrgOwner: true }, admin: true }), false, 'no team, nothing to buy')

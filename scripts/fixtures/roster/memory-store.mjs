@@ -1,6 +1,6 @@
 // An in-memory stand-in for the MongoDB driver collections server/roster uses: findOne,
 // find().toArray(), insertOne (a repeated _id answers code 11000), updateOne and updateMany ($set,
-// $unset, $push with $each, $pull, $inc; upsert), deleteOne, deleteMany, countDocuments. Selectors:
+// $unset, $push and $addToSet with $each, $pull, $inc; upsert), deleteOne, deleteMany, countDocuments. Selectors:
 // equality on dotted paths (through arrays), null matching a missing field, $in, $nin, $ne, $exists,
 // $gt, $lt, $elemMatch, and top-level $or and $and. A $set path may use the positional $ ('emails.$.verified').
 
@@ -79,6 +79,13 @@ function apply(doc, update) {
     const list = Array.isArray(get(doc, path)) ? get(doc, path) : []
     const items = value && typeof value === 'object' && '$each' in value ? value.$each : [value]
     put(doc, path, [...list, ...structuredClone(items)])
+  }
+  for (const [path, value] of Object.entries(update.$addToSet || {})) {
+    const list = Array.isArray(get(doc, path)) ? get(doc, path) : []
+    const items = value && typeof value === 'object' && '$each' in value ? value.$each : [value]
+    const out = [...list]
+    for (const item of items) if (!out.some((have) => same(have, item))) out.push(structuredClone(item))
+    put(doc, path, out)
   }
   for (const [path, value] of Object.entries(update.$pull || {})) {
     const list = Array.isArray(get(doc, path)) ? get(doc, path) : []

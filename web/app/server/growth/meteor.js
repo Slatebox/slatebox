@@ -8,6 +8,7 @@ import { Mongo } from 'meteor/mongo'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import { check, Match } from 'meteor/check'
 import CONSTANTS from '../../imports/api/common/constants'
+import { ownsTeam } from '../common/team-person'
 import { Organizations, ProviderKeys, SlateAccess, SlatePresentations, Slates, WalletLedger } from '../../imports/api/common/models'
 import { activatedRead, createActivation, createAgentSlates, ensureAgentSlateIndexes } from './adoption-core.mjs'
 import { AGENT_MADE_FIELD } from '../../imports/api/common/agent-made.mjs'
@@ -86,7 +87,7 @@ const io = {
   async state(userId) {
     const user = await Meteor.users.rawCollection().findOne({ _id: userId }, { projection: { orgId: 1, isOrgOwner: 1, 'pro.status': 1 } })
     if (!user) return null
-    const owner = Boolean(user.orgId && user.isOrgOwner)
+    const owner = Boolean(user.orgId && (await ownsTeam(userId, user.orgId)))
     const [slate, activated, sharedSlate, namedGrant, published, teammate, business, topup, ownKey] = await Promise.all([
       exists(Slates, { userId }),
       // activated (growth.mjs ACTIVATION_STEPS): a slate of theirs they changed by hand (adoption-core activatedRead): its

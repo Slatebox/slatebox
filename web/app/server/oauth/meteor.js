@@ -24,6 +24,7 @@ import { connectHubFlags } from '../../imports/api/common/connect-protocol.mjs'
 import { growthAgentDoor } from '../growth/meteor'
 import { singleton } from '../singleton'
 import { unusedClientDays } from './client-housekeeping.mjs'
+import { departedHolds } from '../roster/departed-meteor.js'
 
 /* eslint-disable camelcase, no-undef */
 const load = createRequire(
@@ -91,7 +92,7 @@ export const device = createDeviceFlow({
     if (!account?.orgId) return { team: null, teamAdmin: false }
     const org = await Organizations.findOneAsync({ _id: account.orgId }, { fields: { name: 1 } })
     const admin = await Permissions.findOneAsync({ userId: user._id, orgId: account.orgId, claimId: CONSTANTS.claims.admin._id }, { fields: { _id: 1 } })
-    return { team: org?.name || null, teamAdmin: Boolean(admin) }
+    return { team: org?.name || null, teamAdmin: Boolean(admin) && !(await departedHolds.heldTeam(user._id, account.orgId)) }
   },
 })
 

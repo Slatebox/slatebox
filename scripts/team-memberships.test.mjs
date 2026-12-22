@@ -316,6 +316,13 @@ test('a person who leaves a team, is removed from it, or is turned off in it whi
   const store = read('server/teams/store.js')
   const handOver = store.slice(store.indexOf('async function handOverSlates'), store.indexOf('let switchRefusal'))
   assert.match(handOver, /projectsCore\.personLeftTeam\(fromUserId, orgId, \{ handOverTo: /, 'leaving: to the team owner')
+  // but never a student's in a classes team: a student who leaves their teacher's team keeps their work, as trash/core.mjs
+  // handOver does. Staff who leave it (a teacher, an LMS administrator) hand theirs to the owner, as in any team.
+  assert.match(handOver, /const student = isStudentAccount\(await Meteor\.users\.rawCollection\(\)\.findOne\(\{ _id: fromUserId \}/)
+  const classes = handOver.indexOf('if (student && await isClassesTeam(')
+  assert.ok(classes > 0 && classes < handOver.indexOf('const owner = await teamOwner(orgId)'), 'a classes team is asked before the owner is')
+  assert.match(handOver.slice(classes, handOver.indexOf('const owner = await teamOwner(orgId)')), /personLeftTeam\(fromUserId, orgId, \{ keepDrives: true \}\)\s*return 0/)
+  assert.match(read('server/trash/meteor.js'), /classesTeam: \(orgId\) => isClassesTeam\(/, 'the trash asks the same rule')
   const remove = read('server/methods/team-member-slates.js')
   const kept = remove.slice(remove.indexOf('if (keepsAccount) {'), remove.indexOf('await SlateSnapshots.removeAsync({ userId: memberId })'))
   assert.match(kept, /projectsCore\.personLeftTeam\(memberId, orgId\)/, 'removal: by the drive rule')
@@ -669,4 +676,22 @@ test('a team changed or lost before users.me is ready still reloads the page: th
   assert.deepEqual(replay([{ orgId: 'A', meReady: false }, { orgId: 'B', meReady: false }]).reloads, [1])
   // lost, with no other team: as soon as users.me is ready
   assert.deepEqual(replay([{ orgId: 'A', meReady: false }, { orgId: undefined, meReady: false }, { orgId: undefined, meReady: true }]).reloads, [2])
+})
+
+test('a classes team: made by the roster for a teacher, or marked when a school LMS was connected, and kept so', async () => {
+  const { CLASSES_TEAM, MARK_CLASSES_TEAM, isClassesTeam, isClassesTeamDoc } = await import('../web/app/server/teams/classes-team.mjs')
+  const orgs = [{ _id: 'roster', classroom: { teacherId: 't' } }, { _id: 'lms', classroom: { classes: true } }, { _id: 'plain' }, { _id: 'connected' }]
+  const organizations = { findOne: async (q) => orgs.find((o) => o._id === q._id && isClassesTeamDoc(o)) || null }
+  const ltiPlatforms = { findOne: async (q) => (q.orgId === 'connected' ? { _id: 'p' } : null) }
+  const out = {}
+  for (const { _id } of orgs) out[_id] = await isClassesTeam({ organizations, ltiPlatforms }, _id)
+  assert.deepEqual(out, { roster: true, lms: true, plain: false, connected: true })
+  assert.equal(await isClassesTeam({ organizations }, 'connected'), false, 'without the LMS rows, only the mark counts')
+  assert.deepEqual(MARK_CLASSES_TEAM, { $set: { 'classroom.classes': true } })
+  assert.deepEqual(CLASSES_TEAM.$or.map((one) => Object.keys(one)[0]), ['classroom.teacherId', 'classroom.classes'])
+  // the LMS marks the team when it is connected, and the mark is never removed with the connection
+  const lti = read('server/lti/meteor.js')
+  assert.match(lti.slice(lti.indexOf('async insert(doc)'), lti.indexOf('remove: async (id)')), /updateOne\(\{ _id: doc\.orgId \}, MARK_CLASSES_TEAM\)/)
+  assert.doesNotMatch(lti.slice(lti.indexOf('remove: async (id)'), lti.indexOf('keys: {')), /classroom/)
+  assert.match(lti, /distinct\('orgId'\)[\s\S]{0,200}MARK_CLASSES_TEAM/, 'teams connected before the mark get it at start-up')
 })

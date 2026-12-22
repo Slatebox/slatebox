@@ -47,6 +47,7 @@ import { createRosterService } from './service.mjs'
 import { keepPublishedDecks } from '../methods/published-deck-meteor'
 import { namedAccess, ENDED } from '../sharing/named-access-meteor'
 import { createStudentRemoval } from './student-removal.mjs'
+import { markTouchedBy } from './student-marks-meteor'
 import { readOneRosterZip } from './oneroster-csv.mjs'
 import { createOneRosterClient } from './oneroster-client.mjs'
 import { createCleverClient } from './clever.mjs'
@@ -85,6 +86,13 @@ const stores = {
   get identities() { return collection('rosterIdentities') },
   get classes() { return collection('rosterClasses') },
   get runs() { return collection('rosterRuns') },
+  get slateTrash() { return collection('slateTrash') },
+  get slateAccess() { return collection('slateAccess') },
+  get presentations() { return collection('slatePresentations') },
+  // who saved each change of a slate (slate-save-core.mjs): a held slate its teacher made alone goes to their trash (held-slates.mjs)
+  get slateEvents() { return collection('slateEvents') },
+  // and who commented on it: a student's comment touches it too
+  get comments() { return collection('comments') },
 }
 
 /** A roster person's account, made by the server: no password, a student with no address at all. */
@@ -99,6 +107,7 @@ async function createAccount({ first, last, email, classroom }) {
 
 /** A roster-made student account deleted (the sweep, a district admin's delete): the steps users.delete takes (student-removal.mjs). */
 const deleteAccount = createStudentRemoval({
+  markTouchedBy,
   findUser: (userId) => Meteor.users.findOneAsync(userId, { fields: { _id: 1, createdAt: 1, classroom: 1 } }),
   removeIntegrationsOfAccount,
   releaseUploadsOfSlates,
@@ -129,7 +138,8 @@ async function copySlate({ source, owner, projectId, orgId }) {
 async function deleteProject(projectId) {
   const drive = await Projects.rawCollection().findOne({ _id: projectId }, { projection: { ownerId: 1 } })
   if (!drive) return
-  await projectsCore.remove({ kind: 'person', userId: drive.ownerId }, projectId).catch((error) => log(`could not delete class project ${projectId}: ${error.message}`))
+  // by the server, whoever owns it: a refusal or a failure stops the sweep's next steps for it (service.mjs sweep)
+  await projectsCore.removeClassDrive(projectId)
 }
 
 /** The roster picture, read once by the agent (surface vision.roster, its model chosen in Admin › AI control), metered. */
@@ -177,7 +187,8 @@ export const rosters = createRosterService({
     now: () => Date.now(),
     audit: (entry) => audit.record(entry),
     membersChanged: (orgId) => { membersChanged(orgId) },
-    endNamedAccess: (userId, orgId, { until = null } = {}) => namedAccess.membershipEnded(userId, orgId, ENDED.roster, { until }),
+    endNamedAccess: (userId, orgId, { until = null, studentsKeep = false } = {}) => namedAccess.membershipEnded(userId, orgId, ENDED.roster, { until, studentsKeep }),
+    ownerLeft: (userId, orgId, { until = null } = {}) => namedAccess.ownerLeft(userId, orgId, ENDED.roster, { until }),
     membershipStarting: (userId, orgId, { byRoster = false } = {}) => namedAccess.membershipStarting(userId, orgId, { byRoster }),
     forgetLeft: (userId, orgId) => namedAccess.forgetLeft(userId, orgId),
     async returned(userId, orgId) {
@@ -209,6 +220,7 @@ export const rosters = createRosterService({
     readers,
     readPhoto,
     deleteAccount,
+    markTouchedBy,
     log,
     deleteProject,
     handOverProject: (projectId, to) => projectsCore.handOver(projectId, to),
@@ -246,8 +258,20 @@ Accounts.registerLoginHandler('slateboxClass', async function slateboxClass(opti
 // an archived student (left the class, a disconnected district) signs in no way at all
 Accounts.validateLoginAttempt((attempt) => {
   if (attempt.user?.classroom?.student && attempt.user.classroom.archivedAt) throw new Meteor.Error(403, 'Your school has ended your Slatebox class account.')
+  // a roster's holder keeps classes for a teacher still to come: nobody signs in as it (service.mjs holderAccount)
+  if (attempt.user?.rosterHolder) throw new Meteor.Error(403, 'This account is not for signing in.')
   return attempt.allowed
 })
+
+// nor is any sign-in token ever made for it, by any door (a school or single sign-on, a link, a reset, a session for an
+// app): every one of them goes through Accounts._insertLoginToken
+const isHolderAccount = async (userId) => typeof userId === 'string' && (userId.startsWith('rosterholder-') ||
+  Boolean((await Meteor.users.rawCollection().findOne({ _id: userId }, { projection: { rosterHolder: 1 } }))?.rosterHolder))
+const insertLoginToken = Accounts._insertLoginToken.bind(Accounts)
+Accounts._insertLoginToken = async (userId, stamped, query) => {
+  if (await isHolderAccount(userId)) throw new Meteor.Error(403, 'This account is not for signing in.')
+  return insertLoginToken(userId, stamped, query)
+}
 
 // ---------- Clever and ClassLink sign-in ----------
 

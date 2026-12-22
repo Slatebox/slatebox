@@ -65,16 +65,25 @@ export function reconcile({ mapped, identities = [], classes = [], ok: whole = t
     if (Object.keys(set).length) people.update.push({ externalId: person.externalId, set })
   }
   const removedPeople = new Set(removed.people || [])
+  // a class the roster now names no teacher for, made before: it waits for one as it is (mapper.mjs teacherless), and
+  // nobody's place ends for that
+  const waitingClasses = (mapped.teacherless || []).filter((cls) => classes.some((row) => row.externalId === cls.externalId && !row.archivedAt))
+  const stillListed = new Set(waitingClasses.flatMap((cls) => cls.studentIds))
   for (const row of identities) {
     if (row.archivedAt || row.tombstone) continue
-    if (removedPeople.has(row.externalId) || (full && !seen.has(row.externalId) && row.source !== 'manual')) people.archive.push(row.externalId)
+    if (removedPeople.has(row.externalId) || (full && !seen.has(row.externalId) && !stillListed.has(row.externalId) && row.source !== 'manual')) people.archive.push(row.externalId)
   }
 
   const out = { create: [], update: [], restore: [], archive: [] }
   const knownClasses = new Map(classes.map((row) => [row.externalId, row]))
   const seenClasses = new Set()
   const clean = (ids) => ids.filter((id) => !blocked.has(id))
-  for (const cls of mapped.classes) {
+  // a waiting class takes the roster's changes of its people as any class does, and keeps its teacher and its details
+  const waiting = waitingClasses.map((cls) => {
+    const row = classes.find((one) => one.externalId === cls.externalId)
+    return { ...cls, title: row.title, name: row.name, period: row.period ?? null, term: row.term ?? null, course: row.course ?? null, schoolId: row.schoolId ?? null, primaryTeacherId: row.primaryTeacherId, primarySure: false }
+  })
+  for (const cls of [...mapped.classes, ...waiting]) {
     seenClasses.add(cls.externalId)
     const next = { ...cls, studentIds: clean(cls.studentIds), coTeacherIds: clean(cls.coTeacherIds) }
     const row = knownClasses.get(cls.externalId)

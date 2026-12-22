@@ -11,10 +11,13 @@ import { canEditNativeSlate } from '../methods/native-slate-save.mjs'
 import { slateInArchive, slateProjectRoleOf } from '../projects/access-meteor'
 import { isLinkUnlocked } from '../link-protection/meteor'
 import { isGuarded, openGuardedRows } from '../link-protection/guard.mjs'
+import { slateAdminOf } from '../roster/staff-reach-meteor'
 
 // A slate in a project (projectId) gives the project's people its role on top of its own sharing.
 const slateFields = { _id: 1, userId: 1, orgId: 1, shareId: 1, options: 1, sharingRevision: 1, projectId: 1 }
 const isTeamAdmin = (userId) => AuthManager.userHasClaim(userId, [CONSTANTS.claims.admin._id])
+// a team admin's right on a slate, the one way every door works it out (roster/staff-reach.mjs)
+export const slateAdmin = (user, slate) => slateAdminOf(user, slate, isTeamAdmin)
 
 export const isId = (value) => typeof value === 'string' && value.length > 0 && value.length <= 128
 
@@ -68,7 +71,7 @@ export async function canReadSlate(userId, given, { architectureLink = false } =
     slate = await withProjectId(slate)
     if (!slate.projectId) return false
   }
-  const isAdmin = Boolean(user && (user.isMasterUser === true || (user.orgId && user.orgId === slate.orgId && await isTeamAdmin(user._id))))
+  const isAdmin = user ? await slateAdmin(user, slate) : false
   const grants = await grantsFor(slate, user)
   return Boolean(resolveSlateRole(slate, user, isAdmin, grants, undefined, await projectRoleFor(slate, user, { publicView: architectureLink })))
 }
@@ -83,7 +86,7 @@ export async function canCommentSlate(userId, slate) {
   const user = await viewer(userId)
   if (!user) return false
   if (await canEditSlate(userId, slate)) return true
-  const isAdmin = user.isMasterUser === true || Boolean(user.orgId && user.orgId === slate.orgId && await isTeamAdmin(user._id))
+  const isAdmin = await slateAdmin(user, slate)
   const grants = await grantsFor(slate, user)
   return ['COMMENT', 'EDIT'].includes(resolveSlateRole(slate, user, isAdmin, grants, undefined, await projectRoleFor(slate, user)))
 }
@@ -109,7 +112,7 @@ async function editRight(userId, slate, rule = {}) {
   const user = await viewer(userId)
   if (!user) return false
   return Boolean(await canEditNativeSlate({
-    access: SlateAccess.rawCollection(), guestViews: GuestViews.rawCollection(), isTeamAdmin, projectRoleOf: slateProjectRoleOf, isLinkUnlocked, inArchive: slateInArchive, ...rule,
+    access: SlateAccess.rawCollection(), guestViews: GuestViews.rawCollection(), slateAdmin, projectRoleOf: slateProjectRoleOf, isLinkUnlocked, inArchive: slateInArchive, ...rule,
   }, user, placed))
 }
 

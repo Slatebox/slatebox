@@ -1,6 +1,7 @@
 // The Meteor side of the shared library: real collections in, the core out (deps.library in
 // server/actions/mount.js), plus its indexes and the built-in seed at startup. Everything it wires
 // runs without Meteor in the tests (server/library/*.mjs).
+import { staffReach } from '../roster/staff-reach-meteor'
 import { Meteor } from 'meteor/meteor'
 import { Random } from 'meteor/random'
 import { Email } from 'meteor/email'
@@ -37,6 +38,7 @@ import { aiRefusal, canStartAI } from '../metering/meteor'
 import { emailLogoUrl } from '../email/setup'
 import { firstNameOf } from '../email/templates.mjs'
 import { nudgingEvents } from '../seo/meteor'
+import { departedHolds } from '../roster/departed-meteor.js'
 
 const raw = (collection) => collection.rawCollection()
 
@@ -89,7 +91,7 @@ const notifyAuthor = (appOrigin) => createLibraryNotifier({
 })
 
 const isTeamAdmin = async (userId, orgId) =>
-  Boolean(userId && orgId && (await Permissions.findOneAsync({ userId, orgId, claimId: CONSTANTS.claims.admin._id }, { fields: { _id: 1 } })))
+  Boolean(userId && orgId && (await Permissions.findOneAsync({ userId, orgId, claimId: CONSTANTS.claims.admin._id }, { fields: { _id: 1 } })) && !(await departedHolds.heldTeam(userId, orgId)))
 
 /** The library core over the app's collections. `shared` is mount.js's deps (save core, slate access, presentations). */
 export function createAppLibrary(shared) {
@@ -105,6 +107,8 @@ export function createAppLibrary(shared) {
     countReviewers: async () => (await Permissions.rawCollection().distinct('userId', { claimId: CONSTANTS.claims.uberMensch._id })).length,
     loadUser,
     isTeamAdmin,
+    // a school student's slate: a team admin's right only for present staff on their roster (roster/staff-reach.mjs)
+    adminReaches: (userId, slate) => staffReach.slateRight(userId, slate),
     resolveSlateForUser: shared.resolveSlateForUser,
     latestPresentation: shared.latestPresentation,
     publishedPresentation: shared.publishedPresentation,

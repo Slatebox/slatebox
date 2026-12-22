@@ -1203,6 +1203,7 @@ async function rosterWorld() {
   const nothing = (name) => async () => { steps.push(name); };
   const deleteAccount = createStudentRemoval({
     findUser: (userId) => stores.users.findOne({ _id: userId }),
+    markTouchedBy: nothing("marked"),
     releaseUploadsOfSlates: ({ userId }) => w.removal.released(w.db.slates.filter((slate) => slate.userId === userId).flatMap((slate) => uploadKeysIn(slate))),
     removeIntegrationsOfAccount: nothing("integrations"),
     removeSuggestionsOfSlates: nothing("suggestions"),
@@ -1234,7 +1235,7 @@ for (const [name, remove] of [
     await remove(w);
     assert.equal(await w.stores.users.findOne({ _id: ALICE }), null);
     assert.ok(w.queue.rows.has(`account:${ALICE}`), "their uploads wait for the hourly removal");
-    assert.deepEqual(w.steps, ["integrations", "suggestions", "slates", "projects", "trash", "messages", "personal", "rows", "growth", "attempts", "uploads", "account"]);
+    assert.deepEqual(w.steps, ["marked", "integrations", "suggestions", "slates", "projects", "trash", "messages", "personal", "rows", "growth", "attempts", "uploads", "account"]);
     const left = (await w.stores.messages.find({}).toArray()).map((row) => row._id).sort();
     assert.deepEqual(left, ["agents-line", "bobs-line", "bobs-notice"], "their own messages go; everyone else's, in the same chat too, stay");
     await w.removal.sweep();
@@ -1263,7 +1264,7 @@ test("the roster's student removal has every step an account's own delete has, o
   const named = [...new Set([...own.matchAll(/await ([A-Za-z.]+)\(/g)].map((match) => match[1]))];
   // a step under another name here, and the ones that have no part in it (student-removal.mjs says why)
   const as = { "SlateSnapshots.removeAsync": "removeSnapshots", "Messages.removeAsync": "removeMessages", "projectsCore.personGone": "personGone", "Meteor.users.removeAsync": "removeUser" };
-  const notHere = ["Meteor.userAsync", "removeAccountAfterRefund", "this.setUserId", "audit.record"];
+  const notHere = ["Meteor.userAsync", "removeAccountAfterRefund", "this.setUserId", "audit.record", "releaseHeldSlates"];
   const missing = named.filter((name) => !notHere.includes(name) && !rows.includes(`await ${name}(`) && !steps.includes(`await ${as[name] || name}(`));
   assert.deepEqual(missing, []);
   assert.ok(named.length > 15, "the list was read");
@@ -1272,4 +1273,6 @@ test("the roster's student removal has every step an account's own delete has, o
   // why no refund: the server sells a student account nothing
   assert.match(app("server/methods/wallet.js"), /classroomRefusal\(user, 'payments'\)/);
   assert.match(app("server/methods/pro.js"), /classroomRefusal\([^)]*'payments'\)/);
+  // why no release of held class slates: a student account never holds them
+  assert.match(steps, /Nor releaseHeldSlates: a student account never holds class slates/);
 });

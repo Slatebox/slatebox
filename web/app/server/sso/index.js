@@ -68,6 +68,7 @@ import { audit } from '../audit/recorder.mjs'
 import { activeMemberships, asMemberOf, isMemberOf, memberSelector } from '../teams/memberships.mjs'
 import { hasOpenInvitation, joinInvitedTeam, setSwitchRefusal } from '../teams/store'
 import { namedAccess } from '../sharing/named-access-meteor'
+import { departedHolds } from '../roster/departed-meteor'
 
 export const SsoConnections = new Mongo.Collection('ssoConnections')
 const SsoDomainClaims = new Mongo.Collection('ssoDomainClaims')
@@ -485,7 +486,10 @@ async function teamAdminEmails(orgId) {
   const admins = await Permissions.find({ orgId, claimId: CONSTANTS.claims.admin._id }, { fields: { userId: 1 } }).fetchAsync()
   const people = (await Meteor.users.find(memberSelector(orgId), { fields: { emails: 1, orgId: 1, isOrgOwner: 1, teams: 1 } }).fetchAsync())
     .map((p) => asMemberOf(p, orgId)).filter((p) => p.isOrgOwner || admins.some((a) => a.userId === p._id))
-  return people.map((p) => p.emails?.[0]?.address).filter(Boolean)
+  // someone off a school's roster runs no class team they still hold (roster/departed.mjs)
+  const now = []
+  for (const p of people) if (!(await departedHolds.heldTeam(p._id, orgId))) now.push(p)
+  return now.map((p) => p.emails?.[0]?.address).filter(Boolean)
 }
 
 
@@ -837,7 +841,10 @@ async function teamAdmins(orgId) {
   const claims = await Permissions.find({ orgId, claimId: CONSTANTS.claims.admin._id }, { fields: { userId: 1 } }).fetchAsync()
   const people = (await Meteor.users.find(memberSelector(orgId), { fields: { emails: 1, profile: 1, isOrgOwner: 1, orgId: 1, teams: 1 } }).fetchAsync())
     .map((p) => asMemberOf(p, orgId)).filter((p) => p.isOrgOwner || claims.some((c) => c.userId === p._id))
-  return people.map((p) => ({
+  // someone off a school's roster runs no class team they still hold (roster/departed.mjs)
+  const now = []
+  for (const p of people) if (!(await departedHolds.heldTeam(p._id, orgId))) now.push(p)
+  return now.map((p) => ({
     _id: p._id,
     isOrgOwner: p.isOrgOwner === true,
     email: p.emails?.[0]?.address ?? '',

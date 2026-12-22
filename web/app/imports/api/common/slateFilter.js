@@ -28,11 +28,13 @@ async function slateFilter(opts) {
           endedAt: null,
           slateAccessPermissionId: { $ne: CONSTANTS.slateAccessPermissions.none.id },
         }, { fields: { slateId: 1 } }).fetchAsync()
+        // opts.adminExclusion: what a team admin's right leaves out (server/roster/staff-reach.mjs teamListExclusion); the
+        // slates shared with them by name show all the same
+        const named = { 'options.isPrivate': true, _id: { $in: grants.map(grant => grant.slateId) } }
         const visibility = [
           { 'options.isPublic': true },
-          isAdmin
-            ? { 'options.isPrivate': true }
-            : { 'options.isPrivate': true, _id: { $in: grants.map(grant => grant.slateId) } },
+          isAdmin ? { 'options.isPrivate': true, ...(opts.adminExclusion || {}) } : named,
+          ...(isAdmin && opts.adminExclusion ? [named] : []),
         ]
         queryable.push({ orgId, userId: { $ne: userId }, $or: visibility })
       } else {

@@ -488,8 +488,10 @@ test('a teacher\'s class from typed names: the under-13 attestation, sign-in car
   const student = await w.stores.users.findOne({ _id: signed.userId })
   assert.equal(student.classroom.ageBand, 'under13')
   assert.equal(await w.access.roleFor({ _id: signed.userId }, made.projectId), 'viewer')
-  // a printed card stops when the teacher prints again
-  await w.service.cards(me, made.classId)
+  // a printed card stops when the teacher prints again, once that print is back whole
+  const again = await w.service.cards(me, made.classId)
+  assert.ok((await w.service.signInWithCard({ cardId, secret })).userId, 'until then it still works')
+  await w.service.cardsPrinted(me, made.classId, { studentIds: again.cards.map((c) => c.studentId) })
   await assert.rejects(w.service.signInWithCard({ cardId, secret }), /does not work/)
   // another teacher cannot see or manage it
   await seedPerson(w, 'other')

@@ -66,10 +66,13 @@ export function createTicketStore({ collection, now = Date.now, random = randomB
  */
 // cloud() → whether this is Slatebox Cloud: there a mover with no confirmed address has no invitations emailed
 // (sharing/sharing-refusal.mjs emailInviteRefusal, as users.invite and invite by email).
-export function createTeamTransfer({ exporter, importer, tickets, loadUser, isTeamAdmin, isServerAdmin, signer = null, instance, cloud = () => false, limits = LIMITS, moveLimits = MOVE_LIMITS, movesPerDay = MOVES_PER_DAY, audit = async () => {}, now = Date.now, log = () => {} }) {
+export function createTeamTransfer({ exporter, importer, tickets, loadUser, isTeamAdmin, isServerAdmin, slatesShut = async () => false, signer = null, instance, cloud = () => false, limits = LIMITS, moveLimits = MOVE_LIMITS, movesPerDay = MOVES_PER_DAY, audit = async () => {}, now = Date.now, log = () => {} }) {
   const auditRow = (entry) => Promise.resolve(audit(entry)).catch((error) => log('team move audit failed', { type: entry.type, error: error?.message }))
   async function teamAdmin(userId) {
     const user = userId && (await loadUser(userId))
+    // an export holds every slate of the team: none for an admin whose right does not reach some of them (a school
+    // student's, while they are not present staff on that roster: roster/staff-reach.mjs), rather than one missing them
+    if (user?.orgId && (await slatesShut(user._id, user.orgId))) throw refused(403, 'team_admin_required', 'This team holds students\' work you cannot open, so it cannot be exported by you.')
     if (!user || user.isAnonymous) throw refused(403, 'forbidden', 'Sign in to export your team.')
     if (!user.orgId) throw refused(404, 'no_team', 'You are not in a team. Export your slates from each slate instead.')
     if (!(await isTeamAdmin(user))) throw refused(403, 'team_admin_required', 'Only a team admin can export everything.')

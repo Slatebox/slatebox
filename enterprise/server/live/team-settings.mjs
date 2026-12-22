@@ -198,8 +198,8 @@ export function createLiveSwitches({ teamOf, isTeamAdmin, config }) {
 /**
  * live.team.get and live.team.set, over:
  *   orgs { get(orgId) → { _id, live } | null, setLive(orgId, live, byUserId) }
- *   person(userId) → { user } (user: { _id, orgId, isOrgOwner })
- *   isTeamAdmin(userId, orgId) → bool (the team's admin claim)
+ *   person(userId) → { user } (user: { _id, orgId })
+ *   isTeamAdmin(userId, orgId) → bool: its owner or an admin now (server/common/team-person.js managesTeam)
  *   members(orgId) → [{ userId, name }] (for whoMayStart's list)
  *   offered() → the speech-to-text protocols this server offers
  *   config() → liveConfig now (the server's own most for retention)
@@ -209,7 +209,7 @@ export function createLiveTeamSettings({ orgs, person, isTeamAdmin, members = as
     const userId = principal?.kind === 'person' ? principal.userId : null
     const { user = null } = (userId && (await person(userId))) || {}
     if (!user || user.orgId !== orgId) throw new LiveError('not_found', 'That team is not yours.', 404)
-    const manager = user.isOrgOwner === true || Boolean(await isTeamAdmin(user._id, orgId))
+    const manager = Boolean(await isTeamAdmin(user._id, orgId))
     return { user, manager }
   }
   const view = async (org, manager) => ({

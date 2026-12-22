@@ -68,7 +68,9 @@ export function createApiTokenService({
 }) {
   async function createApiToken({ userId, name, scopes }) {
     // the team the token acts for: the person's current team now, null in no team (tokenTeamRefusal)
-    const owner = await users.findOneAsync({ _id: userId }, { fields: { orgId: 1, classroom: 1 } })
+    const owner = await users.findOneAsync({ _id: userId }, { fields: { orgId: 1, classroom: 1, rosterHolder: 1 } })
+    // a school roster's holder account (roster/service.mjs holderAccount) is nobody: no token of any kind
+    if (owner?.rosterHolder) throw Object.assign(new Error('This account makes no tokens.'), { status: 403, code: 'not_a_person' })
     // a student account (Slatebox Classes) makes no API, MCP or CLI token
     const classroom = classroomRefusal(owner, 'apiTokens')
     if (classroom) throw Object.assign(new Error(classroom), { status: 403, code: 'classroom_blocked' })
@@ -115,9 +117,11 @@ export function createApiTokenService({
     // or whose single sign-on identity provider has removed the person.
     const account = await users.findOneAsync(
       { _id: token.userId },
-      { fields: { _id: 1, isAnonymous: 1, isDisabled: 1, 'services.sso.revokedAt': 1, orgId: 1, isOrgOwner: 1, teams: 1, classroom: 1 } }
+      { fields: { _id: 1, isAnonymous: 1, isDisabled: 1, 'services.sso.revokedAt': 1, orgId: 1, isOrgOwner: 1, teams: 1, classroom: 1, rosterHolder: 1 } }
     )
     if (!account || account.isAnonymous || account.isDisabled || account.services?.sso?.revokedAt) return null
+    // a school roster's holder account is nobody: a token of it never acts, however it was made
+    if (account.rosterHolder) return null
     // a student account's token (made before it was one) never acts: no API, MCP or CLI for students
     if (classroomRefusal(account, 'apiTokens')) return null
     // A token acts for the team it was made in, only while that is the person's current team, and
