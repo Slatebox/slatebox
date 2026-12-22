@@ -168,7 +168,7 @@ test('without the link nothing changes for a member', async () => {
 
 test('Share says what a link for editing gives, and what it does not', async () => {
   const { default: ProjectShareDialog } = await import('../web/app/imports/ui/components/projects/ProjectShareDialog.jsx')
-  for (const [link, words, note] of [['editor', 'Anyone with the link can edit the slates in this project', true], ['viewer', 'Anyone with the link can view', false]]) {
+  for (const [link, words, note] of [['editor', 'Anyone with the link can edit the slates in this project, with or without an account', true], ['viewer', 'Anyone with the link can view the slates in this project, with or without an account', false]]) {
     world = { own: 'owner', link, slates: [] }
     const host = document.createElement('div')
     document.body.appendChild(host)

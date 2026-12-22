@@ -12,6 +12,7 @@ import { readFileSync } from 'node:fs'
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 import { openSlateRole } from '../web/app/server/common/slate-open-role.mjs'
 import { principalFromUser } from '../web/app/server/actions/principal.mjs'
+import { canEditNativeSlate } from '../web/app/server/methods/native-slate-save.mjs'
 import { checkPlacement } from '../web/app/server/projects/place.mjs'
 import { fakeCollection, projectWorld } from './project-test-stores.mjs'
 
@@ -146,6 +147,20 @@ test('on purpose, an editor link edits the project\'s slates and adds no slates 
   assert.equal(await w.access.slateProjectRole(await w.slates.findOne({ _id: 'deep' }), fay, { linkKey: key }), 'editor')
   await w.core.share(w.person('ana'), drive.projectId, { userId: 'fay', role: 'editor' })
   for (const [action, input] of Object.entries(changes)) assert.ok(await run(session('fay'), action, input), action)
+})
+
+// Share and docs/projects.md say "with or without an account": /p/ gives a visitor with none a guest account (ProjectLink.jsx).
+test('a guest account views by a view link and edits by an editor link, as anyone signed in does', async () => {
+  for (const [role, may] of [['viewer', false], ['editor', true]]) {
+    const { w, key } = await linkWorld(role)
+    const board = await w.slates.findOne({ _id: 'deep' })
+    const stores = { access: fakeCollection(), guestViews: fakeCollection(), projectRoleOf: (slate, user, { projectKey = null } = {}) => w.access.slateProjectRole(slate, user, { linkKey: projectKey }) }
+    for (const user of [fay, { _id: 'gina', isAnonymous: true }]) {
+      assert.equal(await w.access.slateProjectRole(board, user, { linkKey: key }), role)
+      assert.equal(await canEditNativeSlate(stores, user, board, undefined, board.shareId, { projectKey: key }), may, `${role} ${user._id}`)
+      assert.equal(await canEditNativeSlate(stores, user, board, undefined, board.shareId), false, 'not without the key')
+    }
+  }
 })
 
 test('no action that changes a project takes a link\'s key', async () => {
