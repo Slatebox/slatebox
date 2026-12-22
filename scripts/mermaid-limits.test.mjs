@@ -113,6 +113,16 @@ test('a slate of 1,000 notes each inside the last exports in well under a second
   assert.ok(ms < 1000, `${ms} ms`)
 })
 
+test('a plan too tall for a slate is refused in words that say what to do, before anything of it is moved aside', () => {
+  const plan = (n) => parseMermaid('gantt\n' + Array.from({ length: n }, (_, i) => `Task ${i} : t${i}, ${i ? `after t${i - 1}` : '2026-01-01'}, 3d`).join('\n'))
+  const model = plan(150)
+  const { bounds } = diagramPlans(model)
+  // the same plan where a slate has just enough room left under it, and where it has not
+  const lastTask = diagramPlans(model).plans.flatMap((p) => p.operations).filter((op) => op.kind === 'add_nodes').at(-1)
+  assert.equal(diagramPlans(plan(150), { origin: { x: 0, y: 1000000 - lastTask.y } }).bounds.height, bounds.height)
+  assert.throws(() => diagramPlans(plan(150), { origin: { x: 0, y: 1000001 - lastTask.y } }), { code: 'mermaid_too_large', status: 422, message: 'This plan is too tall for one slate. Split it into smaller plans.' })
+})
+
 // ─── 4. Gantt names are never Gantt commands ─────────────────────────────
 
 const GANTT_HOSTILE = [

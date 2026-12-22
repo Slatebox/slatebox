@@ -93,8 +93,10 @@ export function noteSize(text, shape = 'rectangle') {
  * Returns {nodes: Map id -> {x, y}, groups: Map id -> {x, y, width, height}, width, height,
  * labelAt: Map edge index -> place along the line for a label moved off the middle}
  * (top-left corners).
+ * lowest: a plan's lowest place for a note (from the drawing's top edge): one that goes further down is refused once it is
+ * first measured, before anything is moved aside.
  */
-export function layoutDiagram({ nodes, edges, groups: given = [], direction = 'TB' }) {
+export function layoutDiagram({ nodes, edges, groups: given = [], direction = 'TB', lowest = Infinity }) {
   const labelled = once(labelSize)
   const titled = once(titleSize)
   const size = new Map(nodes.map((n) => [n.id, { width: n.width, height: n.height }]))
@@ -569,10 +571,15 @@ export function layoutDiagram({ nodes, edges, groups: given = [], direction = 'T
     return at
   }
 
+  function checkHeight() {
+    for (const box of drawn.boxes.values()) if (box.y > lowest) throw tooLarge('This plan is too tall for one slate. Split it into smaller plans.')
+  }
+
   const repeats = new Map()
   const sideOf = new Map()
   const swapped = new Set()
   let drawn = measure()
+  checkHeight()
   for (let round = 0; round < ROUNDS && work < WORK; round += 1) {
     const found = findProblems(drawn)
     if (!found.length) break
@@ -715,6 +722,7 @@ export function layoutDiagram({ nodes, edges, groups: given = [], direction = 'T
     }
     drawn = measure()
   }
+  checkHeight()
 
   // Where each line's label sits, by the line's place in `edges`, when not the middle.
   const labelAt = new Map(drawnLines.filter((l) => l.label && l.at !== 0.5).map((l) => [l.index, l.at]))

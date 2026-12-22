@@ -12,6 +12,8 @@ import { roleShape } from '../architecture/roles.mjs'
 import { offeredFont } from '../offered-font.mjs'
 
 export const OPERATIONS_PER_PLAN = 50
+/** The lowest place of a note on a slate (the operations' own limit). */
+const LOWEST = 1000000
 
 // Mermaid shapes as the slate's own shapes. Where Mermaid has no counterpart the note is a rectangle. (A
 // cylinder, [(db)], is the database outline Living architecture draws: slateShapeOf below; the synced file's
@@ -330,6 +332,7 @@ export function diagramPlans(model, { existingIds = [], existingConnectorIds = [
       id: frame.name, title: frame.title, members: frame.members, direction: frame.direction, order: frame.order,
     })),
     direction: drawing.direction,
+    ...(drawing.kind === 'gantt' && { lowest: LOWEST - origin.y }),
   }))
   const round = (value) => Math.round(value)
   const operations = []

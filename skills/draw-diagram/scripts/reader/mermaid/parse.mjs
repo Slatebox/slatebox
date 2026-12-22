@@ -498,8 +498,9 @@ function parseFlowchart(text, headLine) {
     if (subgraphs.length + open.length >= MERMAID_LIMITS.notes) throw tooManyNotes()
     generated += 1
     const key = id ?? `\u0000subgraph${generated}`
+    const places = open.map((block) => block.mentions.length)
     mention(key)
-    open.push({ id: key, unnamed: id === null, title, mentions: [], seen: new Set(), direction: null, line: lineAt(at) })
+    open.push({ places, id: key, unnamed: id === null, title, mentions: [], seen: new Set(), direction: null, line: lineAt(at) })
   }
 
   function closeSubgraph(at) {
@@ -507,8 +508,8 @@ function parseFlowchart(text, headLine) {
     if (!block) fail('end closes a subgraph that was never opened.', at)
     if (block.unnamed) {
       const named = `subGraph${subgraphs.length}`
-      for (const outer of open) {
-        outer.mentions = outer.mentions.map((id) => (id === block.id ? named : id))
+      for (const [k, outer] of open.entries()) {
+        outer.mentions[block.places[k]] = named
         outer.seen.delete(block.id)
         outer.seen.add(named)
       }
