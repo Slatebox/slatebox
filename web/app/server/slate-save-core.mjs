@@ -27,6 +27,7 @@ import { moveAnnotation } from './workshop-move-log.mjs'
 import { releasedUploadKeys } from './common/upload-removal.mjs'
 import { drawingsLeft, newReading, plainSetInTurns } from './common/plain-stored.mjs'
 import { oneAtATime } from './common/turns.mjs'
+import { isCourseSlate } from './learn/course-mark.mjs'
 
 // How many saves the slate document remembers the touches of. For a caller whose revision is older,
 // the event log answers (touchesSince); without it, nothing can show its notes are untouched.
@@ -470,7 +471,7 @@ export function createSlateSaveCore({ slates, events, now = Date.now, onEventErr
       const current = await slates.findOne({ _id: slateId, ...conditions }, options)
       if (!current) throw new SlateSaveRefused()
       // a published course's slate (server/learn/course-publish.mjs) takes writes from its owner only, by any door
-      if (current.options?.learn?.compiled === true && !(actor?.userId && current.userId && actor.userId === current.userId)) throw new SlateSaveRefused()
+      if (isCourseSlate(current) && !(actor?.userId && current.userId && actor.userId === current.userId)) throw new SlateSaveRefused()
       const revision = current.revision ?? 0
       if (saveId && await taken(current, slateId, actor, saveId, kept, options)) return { revision, saved: false, repeated: true, notes: [], fields: [], slate: current }
       const change = await build(current)

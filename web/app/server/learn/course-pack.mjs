@@ -307,7 +307,7 @@ export async function seedCoursePack({ items, versions, events, secrets, newId, 
       // A published version whose slates no longer match its record (servers seeding side by side, 2026-12-08) is
       // published again, the same version: its slates, sharing, answers and tour made afresh, and the record rewritten.
       if (publisher && compiled && current?.compiled && current.contentHash === hash && existing.publishedVersion === current.n) {
-        const problems = await publisher.problemsOf(current.compiled)
+        const problems = await publisher.problemsOf(current.compiled, { itemId: _id, version: current.n })
         if (!problems.length) checkedWhole.add(_id)
         if (problems.length) {
           const recorded = Object.values(current.compiled.slates || {}).map((ref) => ref.slateId)
@@ -385,7 +385,7 @@ async function wholeCourses({ items, versions, publisher, ids, checkedWhole }) {
     try {
       const item = await items.findOne({ _id })
       const version = item?.publishedVersion ? await versions.findOne({ itemId: _id, n: item.publishedVersion }) : null
-      if (item?.status !== 'published' || (await publisher.problemsOf(version?.compiled)).length) broken.push(_id)
+      if (item?.status !== 'published' || (await publisher.problemsOf(version?.compiled, { itemId: _id, version: version?.n })).length) broken.push(_id)
     } catch {
       broken.push(_id)
     }

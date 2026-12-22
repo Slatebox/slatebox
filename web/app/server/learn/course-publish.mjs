@@ -18,26 +18,35 @@
 // Every version gets slate documents of its own (their ids come from item, version and slate key, so a retried publish
 // finds the ones it made instead of making more), so an enrollment pinned to its version keeps playing those slates
 // while a newer version is published beside them.
-import { createHash } from 'node:crypto'
 import { COMPILE_VERSION, slateOperations } from '../../imports/api/common/learn/course-compile.mjs'
 import { cleanBeats } from '../../imports/api/common/learn/course-journey.mjs'
 import { leftOutOf } from '../../imports/api/common/left-out.mjs'
 import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
+import { courseSlateId, isCourseSlate } from './course-mark.mjs'
+
+export { courseSlateId, isCourseSlate }
+
+const OWN_FIELDS = { shareId: 1, userId: 1, 'options.learn': 1 }
+const sameOwner = (row, owner) => (row.userId ?? null) === (owner?.userId ?? null)
+/** Whether a slate found under a course slate's id is this owner's, made for this course, version and key. */
+const ownSlate = (row, { itemId, version, key, owner }) => isCourseSlate(row) && sameOwner(row, owner) &&
+  row.options.learn.itemId === itemId && row.options.learn.version === version && row.options.learn.key === key
+/** The same of a tour: this owner's, of this course and version, on the root's share id. */
+const ownTour = (row, { itemId, version, shareId, owner }) => sameOwner(row, owner) &&
+  row.learn?.itemId === itemId && row.learn?.version === version && row.slateShareId === shareId
+const placeTaken = (what, id) => Object.assign(
+  new Error(`This course could not be published: the place of its ${what} is taken. Ask your administrator to remove what is there, then publish again.`),
+  { status: 409, code: 'course_place_taken', id },
+)
 
 export const COURSE_SLATE_SOURCE = 'learn-publish'
 const PLAN = 50
 const SYSTEM_ACTOR = Object.freeze({ kind: 'system', userId: null })
 
-const hash = (value) => createHash('sha256').update(String(value)).digest('hex')
-/** A course slate's _id: the same for the same item, version and slate key (so a retried publish finds its own). */
-export const courseSlateId = (itemId, version, key) => 'crs' + hash(`${itemId}:${version}:${key}`).slice(0, 21)
 /** The tour's presentation _id: one per root slate. */
 export const courseTourId = (rootSlateId) => `${rootSlateId}-tour`
 /** A board record's id on the slate (slate-boards.mjs: 1 to 12 lowercase letters and digits): the compiler's scope. */
 const recordId = (board) => board.scope
-
-/** Whether a slate document is a published course slate (only its owner edits it). */
-export const isCourseSlate = (slate) => slate?.options?.learn?.compiled === true
 
 /**
  * The operations that draw one compiled slate: its notes and lines (slateOperations), each door note's link to the slate
@@ -192,9 +201,20 @@ export function createCoursePublisher({ saveCore, slates, access, presentations,
       // every slate's ids first (an existing one keeps its share id), so a door can link to a slate made after it
       for (const slate of ordered) {
         const slateId = courseSlateId(itemId, version, slate.key)
-        const had = await slates.findOne({ _id: slateId }, { projection: { shareId: 1 } })
+        const had = await slates.findOne({ _id: slateId }, { projection: OWN_FIELDS })
+        // one a publish did not make for this owner is somebody's own: it is never taken as the course's
+        if (had && !ownSlate(had, { itemId, version, key: slate.key, owner })) throw placeTaken('slate', slateId)
         made[slate.key] = { slateId, shareId: had?.shareId || (await generateShareId()), up: slate.up || null, existed: Boolean(had) }
       }
+      // the tour's place too, before anything is written
+      const rootKey = compiled.slates.find((s) => !s.up)?.key || compiled.slates[0].key
+      const root = made[rootKey]
+      const presentationId = courseTourId(root.slateId)
+      const tourIsOwn = async () => {
+        const tour = await presentations.findOne({ _id: presentationId }, { projection: { slateShareId: 1, userId: 1, learn: 1 } })
+        if (tour && !ownTour(tour, { itemId, version, shareId: root.shareId, owner })) throw placeTaken('tour', presentationId)
+      }
+      await tourIsOwn()
       for (const slate of ordered) {
         const ids = made[slate.key]
         if (!ids.existed) {
@@ -214,7 +234,8 @@ export function createCoursePublisher({ saveCore, slates, access, presentations,
             // picked, is the slate's: a version recording ours would point at nothing. Stop here, and keep every slate
             // (ours too): the other publisher may already link to them. The caller tries again later, when this
             // publish finds them all made and keeps them as they are.
-            const stored = await slates.findOne({ _id: ids.slateId }, { projection: { shareId: 1 } })
+            const stored = await slates.findOne({ _id: ids.slateId }, { projection: OWN_FIELDS })
+            if (stored && !ownSlate(stored, { itemId, version, key: slate.key, owner })) throw placeTaken('slate', ids.slateId)
             if (stored?.shareId !== ids.shareId) {
               fresh.length = 0
               throw Object.assign(new Error('Another server is publishing this course version. It is published by that server.'), { code: 'course_publish_raced' })
@@ -233,11 +254,8 @@ export function createCoursePublisher({ saveCore, slates, access, presentations,
         if (!made[key]) continue
         for (const [componentId, entry] of Object.entries(boards)) await keys.set(made[key].slateId, componentId, entry, { by: owner?.userId ?? null })
       }
-      const rootKey = compiled.slates.find((s) => !s.up)?.key || compiled.slates[0].key
-      const root = made[rootKey]
       const shareIds = Object.fromEntries(Object.entries(made).map(([key, ids]) => [key, ids.shareId]))
       const deck = courseTourDeck(compiled, { itemId, version, shareIds })
-      const presentationId = courseTourId(root.slateId)
       await presentations.updateOne(
         { _id: presentationId },
         {
@@ -259,6 +277,7 @@ export function createCoursePublisher({ saveCore, slates, access, presentations,
         },
         { upsert: true },
       )
+      await tourIsOwn()
       return {
         root: root.shareId,
         rootSlateId: root.slateId,
@@ -276,7 +295,7 @@ export function createCoursePublisher({ saveCore, slates, access, presentations,
   async function removeSlates(slateIds) {
     if (!slateIds.length) return
     const rows = await slates.find({ _id: { $in: slateIds } }, { projection: { shareId: 1 } }).toArray()
-    await presentations.deleteMany({ _id: { $in: slateIds.map(courseTourId) } })
+    await presentations.deleteMany({ _id: { $in: slateIds.map(courseTourId) }, 'learn.compiled': true })
     await access.deleteMany({ slateId: { $in: slateIds } })
     for (const id of slateIds) await keys.remove(id)
     await slates.deleteMany({ _id: { $in: slateIds }, 'options.learn.compiled': true })
@@ -309,17 +328,20 @@ export function createCoursePublisher({ saveCore, slates, access, presentations,
    * share id the record names, and the tour on the root's share id. → [] when the record is whole, else the problems.
    * A record can break when servers publish the same version side by side (one server's share ids recorded, another's
    * slates stored, or slates removed by a publish that failed after another server had linked to them).
+   * of: { itemId, version, owner? }: each must be that version's own as well, as publish asks.
    */
-  async function problemsOf(record) {
+  async function problemsOf(record, of = null) {
     if (!record?.slates || !Object.keys(record.slates).length) return ['no slates recorded']
     const problems = []
     for (const [key, ref] of Object.entries(record.slates)) {
-      const row = await slates.findOne({ _id: ref.slateId }, { projection: { shareId: 1 } })
+      const row = await slates.findOne({ _id: ref.slateId }, { projection: OWN_FIELDS })
       if (!row) problems.push(`${key}: slate missing`)
+      else if (of && !ownSlate(row, { ...of, key })) problems.push(`${key}: not this course's slate`)
       else if (row.shareId !== ref.shareId) problems.push(`${key}: slate has another share id`)
     }
-    const tour = record.presentationId ? await presentations.findOne({ _id: record.presentationId }, { projection: { slateShareId: 1 } }) : null
+    const tour = record.presentationId ? await presentations.findOne({ _id: record.presentationId }, { projection: { slateShareId: 1, userId: 1, learn: 1 } }) : null
     if (!tour) problems.push('tour missing')
+    else if (of && !ownTour(tour, { ...of, shareId: tour.slateShareId })) problems.push('not this course\'s tour')
     else if (tour.slateShareId !== record.root) problems.push('tour on another share id')
     return problems
   }

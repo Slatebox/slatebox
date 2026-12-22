@@ -9,11 +9,12 @@
 // MIT, runs without Meteor (scripts/canvas-cold.test.mjs); server/startup.js gives it the canvas's stores.
 import { openSlateRole } from '../common/slate-open-role.mjs'
 import { isGuarded } from '../link-protection/guard.mjs'
+import { COURSE_MARK_FIELDS } from '../learn/course-mark.mjs'
 import { linkOnlySlate } from './canvas-shell.mjs'
 
 /** What is read of a slate: what the rule asks of it and its name, never its notes. */
 export const LINK_ONLY_FIELDS = Object.freeze({
-  _id: 1, userId: 1, orgId: 1, projectId: 1, 'options.name': 1, 'options.isUnlisted': 1, 'options.isPrivate': 1, 'options.isPublic': 1, 'options.learn.compiled': 1,
+  _id: 1, userId: 1, orgId: 1, projectId: 1, 'options.name': 1, 'options.isUnlisted': 1, 'options.isPrivate': 1, 'options.isPublic': 1, ...COURSE_MARK_FIELDS,
 })
 
 /** stores: slateOpenStores, its findSlate(query, fields) reading only those fields. → (address) → the slate, or null */

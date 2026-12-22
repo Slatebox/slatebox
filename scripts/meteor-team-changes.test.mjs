@@ -1,6 +1,7 @@
 // When someone's place in a team or on a slate changes, what follows (server/teams, trash, comments, versions,
 // presentations): the real server methods and browser write rules over the in-memory database (meteor-stubs.mjs).
 // Run: node --import ./scripts/one-engine.mjs --import ./scripts/enterprise-resolve.mjs --test scripts/meteor-team-changes.test.mjs
+import { courseSlateId } from '../web/app/server/learn/course-mark.mjs'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { beforeEach, test } from 'node:test'
@@ -319,6 +320,13 @@ test('for someone who left before names ended, a published link answers as relea
     'an admin of the team': { admin: true },
     'an admin of it once': { orgId: 'B', teams: [team('B')], admin: true },
   }
+  // the slate under a course slate's own id: a mark counts only there
+  const mark = { compiled: true, itemId: 'own-course', version: 1, key: 'era' }
+  const id = courseSlateId(mark.itemId, mark.version, mark.key)
+  const { _id: _plan, ...plan } = await slateRow()
+  await db.slates.deleteOne({ _id: 'plan' })
+  await db.slates.insertOne({ _id: id, ...plan })
+  const courseRow = () => db.slates.findOne({ _id: id })
   const roles = [null, 'NONE', 'READ', 'COMMENT', 'EDIT']
   let cases = 0
   let up = 0
@@ -330,23 +338,23 @@ test('for someone who left before names ended, a published link answers as relea
       await db.users.replaceOne({ _id: 'lee' }, person('lee', 'A', [team('A'), team('B')], account))
       await db.permissions.deleteMany({})
       if (admin) await db.permissions.insertOne({ _id: 'p', userId: 'lee', orgId: 'A', claimId: 'admin' })
-      await db.slates.updateOne({ _id: 'plan' }, { $set: { options: { ...options, ...(compiled && { learn: { compiled: true } }) } } })
+      await db.slates.updateOne({ _id: id }, { $set: { options: { ...options, ...(compiled && { learn: mark }) } } })
       await db.slateAccess.deleteMany({})
-      const row = { _id: 'n', slateId: 'plan', type: namedAs, userId: 'lee', orgId: 'A', accessKey: 'k1', slateAccessPermissionId: named }
-      const link = { _id: 'g', slateId: 'plan', type: now, userId: null, accessKey: 'k2', slateAccessPermissionId: general }
+      const row = { _id: 'n', slateId: id, type: namedAs, userId: 'lee', orgId: 'A', accessKey: 'k1', slateAccessPermissionId: named }
+      const link = { _id: 'g', slateId: id, type: now, userId: null, accessKey: 'k2', slateAccessPermissionId: general }
       const rows = [...(named ? [row] : []), ...(general ? [link] : [])]
       const lee = await db.users.findOne({ _id: 'lee' })
-      const want = released.resolveSlateRole(await slateRow(), lee, admin && lee.orgId === 'A', rows, undefined, null) === 'EDIT' ? 'd1' : null
+      const want = released.resolveSlateRole(await courseRow(), lee, admin && lee.orgId === 'A', rows, undefined, null) === 'EDIT' ? 'd1' : null
       const label = `${now}, ${who}, named ${named} while ${namedAs}, anyone ${general}${compiled ? ', a course' : ''}`
       if (rows.length) await db.slateAccess.insertMany(rows)
-      assert.equal(await playing(), want, label)
+      assert.equal((await publishedDeckOf(await courseRow()))?._id ?? null, want, label)
       cases += 1
       if (want) up += 1
-      if (want && !await canEditSlate('lee', await slateRow())) keptOnly += 1
+      if (want && !await canEditSlate('lee', await courseRow())) keptOnly += 1
       // the same once the name has ended, when they join again or leave now
       if (named) {
         await db.slateAccess.updateOne({ _id: 'n' }, { $set: { slateAccessPermissionId: 'NONE', endedAt: new Date(), endedWhy: 'left the team', endedRole: named } })
-        assert.equal(await playing(), want, `${label}, ended`)
+        assert.equal((await publishedDeckOf(await courseRow()))?._id ?? null, want, `${label}, ended`)
       }
     }
   assert.equal(cases, 3 * 7 * 2 * 3 * 5 * 5)

@@ -8,6 +8,7 @@
 // minutes all the same, so a course slate repaired in place shows within them), and each first stop's view per address.
 //
 // MIT, no Meteor: server/startup.js hands in the collections' reads.
+import { isCourseSlate } from '../learn/course-mark.mjs'
 import { scriptFromCourse } from '../../imports/api/common/learn/course-script.mjs'
 import { courseSlateBoards } from '../methods/presentationStepSlateRead.mjs'
 import { courseShellStart, courseShellView } from './course-shell.mjs'
@@ -89,7 +90,7 @@ export function createCourseShellReader(deps, { now = () => Date.now(), cache = 
     const shareId = facts.slates?.[key]?.shareId
     if (!shareId) return null
     if (!facts.read.has(key)) {
-      facts.read.set(key, Promise.resolve(deps.findSlate(shareId, SHELL_SLATE_FIELDS)).then((slate) => (slate?.options?.learn?.compiled === true
+      facts.read.set(key, Promise.resolve(deps.findSlate(shareId, SHELL_SLATE_FIELDS)).then((slate) => (isCourseSlate(slate)
         ? { shareId, json: { options: { containerStyle: slate.options.containerStyle || {} }, nodes: Array.isArray(slate.nodes) ? slate.nodes : [] }, boards: courseSlateBoards(slate) }
         : null)).catch(() => null))
     }

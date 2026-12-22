@@ -8,12 +8,13 @@
 // for the school roster rule (roster/staff-reach.mjs), { identities, classes }: the roster rows of the viewer and of the
 // slate's owner, and the row of a class whose project holds the slate. A roster's change shows in those even when the mark
 // it puts on slates (sharingRevision) never reaches this server.
+import { COURSE_MARK_FIELDS } from '../learn/course-mark.mjs'
 import { GRANT_FIELDS } from '../sharing/named-access.mjs'
 import { arrivalId, arrivalPrint } from '../projects/arrivals.mjs'
 
 const SLATE = {
   userId: 1, orgId: 1, projectId: 1, shareId: 1, sharingRevision: 1, 'options.id': 1, 'options.url_name': 1,
-  'options.isPublic': 1, 'options.isUnlisted': 1, 'options.isPrivate': 1, 'options.learn.compiled': 1, 'creative.model.kind': 1,
+  'options.isPublic': 1, 'options.isUnlisted': 1, 'options.isPrivate': 1, ...COURSE_MARK_FIELDS, 'creative.model.kind': 1,
 }
 const DRIVE = { ownerId: 1, orgId: 1, rootId: 1, parentId: 1, sharingRevision: 1, lastTerm: 1, recipesPaused: 1, roster: 1 }
 const GRANT = { ...GRANT_FIELDS, guard: 1 }

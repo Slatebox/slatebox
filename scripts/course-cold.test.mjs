@@ -13,6 +13,7 @@
 //      boards are drawn before its cut (the rest just before the camera goes to them, on demand, or while idle once the
 //      learner has used the page).
 // Run: node --import ./scripts/one-engine.mjs --test scripts/course-cold.test.mjs
+import { courseSlateId } from '../web/app/server/learn/course-mark.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -48,7 +49,7 @@ const SLATE = COMPILED.slates[0]
 const TOUR = COMPILED.tour
 const SCRIPT = AI.script
 // the course slate as it is stored (course-publish.mjs), and its boards as the player reads them (stepSlate)
-const DOC = courseSlateDoc(SLATE, { ids: { slateId: 'crs1', shareId: 'share1' }, itemId: 'builtin-course-ai-literacy-at-work', version: 7, now: 1, applyPlan: applyPlanToJSON, validate: validateWorkshop })
+const DOC = courseSlateDoc(SLATE, { ids: { slateId: courseSlateId('builtin-course-ai-literacy-at-work', 7, SLATE.key), shareId: 'share1' }, itemId: 'builtin-course-ai-literacy-at-work', version: 7, now: 1, applyPlan: applyPlanToJSON, validate: validateWorkshop })
 const BOARDS = courseSlateBoards(DOC)
 const SLATE_JSON = { options: { containerStyle: DOC.options.containerStyle || { backgroundColor: SLATE.background } }, nodes: DOC.nodes }
 const viewOf = (search, extra = {}) => courseShellView({ title: AI.title, minutes: 40, tour: TOUR, script: SCRIPT, slate: SLATE_JSON, boards: BOARDS, search, ...extra })

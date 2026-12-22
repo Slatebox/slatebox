@@ -1,3 +1,4 @@
+import { isCourseSlate } from '../learn/course-mark.mjs'
 import { maxSlateRole, projectRoleToSlateRole } from '../projects/project-role.mjs'
 import { standingGrants } from '../sharing/named-access.mjs'
 
@@ -48,7 +49,7 @@ export function resolveSlateRole(board, user, isAdmin, rows, invitation, project
 // Slatebox course has no owner (userId null): nobody edits it, a change is a new version. (The save core refuses every
 // other writer too: slate-save-core.mjs.)
 export function courseSlateCap(board, user, role) {
-  if (board?.options?.learn?.compiled !== true) return role
+  if (!isCourseSlate(board)) return role
   if (user?._id && board.userId && user._id === board.userId) return 'EDIT'
   return role ? 'READ' : null
 }

@@ -23,6 +23,7 @@ import { createEnrollments } from '../web/app/server/learn/enrollments.mjs'
 import { createSlateSaveCore } from '../web/app/server/slate-save-core.mjs'
 import { resolveSlateRole } from '../web/app/server/methods/slate-role.mjs'
 import { saveNativeSlate } from '../web/app/server/methods/native-slate-save.mjs'
+import { readStepSlate } from '../web/app/server/methods/presentationStepSlateRead.mjs'
 import { LEARN_DECK_STEPS, sanitizeBakedDeck } from '../web/app/server/methods/presentationDeck.mjs'
 import { playableDeck } from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
 import { copyDocument } from '../web/app/server/actions/slate-copy.mjs'
@@ -175,6 +176,89 @@ test('a publish that fails part way leaves nothing behind', async () => {
   const w = publishWorld({ failKeysAfter: 1 })
   await assert.rejects(w.publisher.publish({ compiled: compiledAI('era'), itemId: ITEM, version: 1 }), /key store down/)
   assert.deepEqual([w.slates.docs.length, w.access.docs.length, w.presentations.docs.length, w.keysCol.docs.length], [0, 0, 0, 0])
+})
+
+test('publish keeps a slate or tour it finds only when it is this course\'s own, and writes nothing otherwise', async () => {
+  const compiled = compiledAI('era')
+  const owner = { userId: 'olga' }
+  const rootKey = compiled.slates.find((s) => !s.up).key
+  const lastKey = compiled.slates.at(-1).key
+  const mark = { compiled: true, itemId: 'own-course', version: 1, key: rootKey }
+  const own = (over = {}, learn = {}) => ({ _id: courseSlateId('own-course', 1, rootKey), shareId: 'theirs', userId: 'olga', nodes: [], options: { learn: { ...mark, ...learn } }, ...over })
+  const found = {
+    'another person\'s, no mark': own({ userId: 'sam', options: {} }),
+    'another person\'s, with the mark': own({ userId: 'sam' }),
+    'the owner\'s, no mark': own({ options: {} }),
+    'the owner\'s, another course\'s mark': own({}, { itemId: 'other' }),
+    'the owner\'s, another version\'s mark': own({}, { version: 2 }),
+    'the owner\'s, another slate\'s mark': own({}, { key: 'other' }),
+    'nobody\'s': own({ userId: null }),
+    'the last slate to be made': own({ _id: courseSlateId('own-course', 1, lastKey), userId: 'sam', options: {} }),
+  }
+  const publish = (w) => w.publisher.publish({ compiled, itemId: 'own-course', version: 1, owner })
+  const taken = { status: 409, code: 'course_place_taken' }
+  for (const [what, row] of Object.entries(found)) {
+    const w = publishWorld()
+    w.slates.docs.push(structuredClone(row))
+    await assert.rejects(publish(w), taken, what)
+    assert.deepEqual([json(w.slates.docs), w.access.docs.length, w.keysCol.docs.length, w.presentations.docs.length], [json([row]), 0, 0, 0], what)
+  }
+  // a tour in the way, before anything is written
+  const tour = { _id: `${courseSlateId('own-course', 1, rootKey)}-tour`, userId: 'sam', slateShareId: 'x', learn: { itemId: 'own-course', version: 1, compiled: true } }
+  for (const row of [tour, { ...tour, userId: 'olga' }, { ...tour, userId: 'olga', learn: undefined }]) {
+    const w = publishWorld()
+    w.presentations.docs.push(structuredClone(row))
+    await assert.rejects(publish(w), taken)
+    assert.deepEqual([w.slates.docs.length, w.access.docs.length, w.keysCol.docs.length, json(w.presentations.docs)], [0, 0, 0, json([row])])
+  }
+})
+
+test('a slate that takes a course slate\'s place while it is published stops the publish and is left alone', async () => {
+  const w = publishWorld()
+  const compiled = compiledAI('era')
+  const id = courseSlateId('own-course', 1, compiled.slates.at(-1).key)
+  const theirs = { _id: id, shareId: 'theirs', userId: 'sam', nodes: [], options: {} }
+  const create = w.saveCore.create
+  w.saveCore.create = async (input) => {
+    if (input.row._id === id) w.slates.docs.push(structuredClone(theirs))
+    return create(input)
+  }
+  await assert.rejects(w.publisher.publish({ compiled, itemId: 'own-course', version: 1, owner: { userId: 'olga' } }), { code: 'course_place_taken' })
+  assert.deepEqual(w.slates.docs.map((doc) => [doc._id, doc.userId]), [[id, 'sam']])
+  assert.deepEqual([w.access.docs.length, w.presentations.docs.length], [0, 0])
+})
+
+test('a published record is whole only while its slates and tour are its own', async () => {
+  const w = publishWorld()
+  const out = await w.publisher.publish({ compiled: compiledAI('era'), itemId: ITEM, version: 1 })
+  const record = { root: out.root, presentationId: out.presentationId, slates: out.slates }
+  const problems = () => w.publisher.problemsOf(record, { itemId: ITEM, version: 1 })
+  assert.deepEqual(await problems(), [])
+  const root = docOf(w, out.rootSlateId)
+  root.userId = 'sam'
+  assert.equal((await problems()).length, 1)
+  root.userId = null
+  w.presentations.docs[0].userId = 'sam'
+  assert.deepEqual(await problems(), ['not this course\'s tour'])
+})
+
+test('a mark gives a course slate\'s rights only on the slate the publisher made; any reader is shown every part', async () => {
+  const w = publishWorld()
+  const compiled = compiledAI('era')
+  const out = await w.publisher.publish({ compiled, itemId: 'own-course', version: 1, owner: { userId: 'olga' } })
+  const slate = docOf(w, out.rootSlateId)
+  const moved = { ...structuredClone(slate), _id: 'moved', shareId: 'moved', userId: 'mo' }
+  delete moved.options.learn.itemId
+  assert.deepEqual([isCourseSlate(slate), isCourseSlate(moved)], [true, false])
+  const editor = (row) => [{ slateId: row._id, userId: null, type: 'unlisted', accessKey: 'k', slateAccessPermissionId: 'EDIT' }]
+  assert.equal(resolveSlateRole(slate, { _id: 'bob' }, false, editor(slate)), 'READ')
+  assert.equal(resolveSlateRole(moved, { _id: 'bob' }, false, editor(moved)), 'EDIT', 'an ordinary slate of its new team')
+  const read = (row, may = true) => readStepSlate({ findSlate: async () => row, canRead: async () => may }, { userId: 'bob', shareId: row.shareId })
+  const [was, now] = [await read(slate), await read(moved)]
+  assert.equal(now.slateJSON, was.slateJSON)
+  assert.deepEqual(now.boards, was.boards)
+  assert.ok(now.boards?.length)
+  await assert.rejects(read(moved, false), { code: 'not_found' })
 })
 
 // ---- who edits, who reads ---------------------------------------------------------------------------------------------

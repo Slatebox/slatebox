@@ -911,7 +911,7 @@ test('an unlisted slate anyone with its link opens gets its name only; behind a 
   assert.equal((html.match(/class="sb-canvas-note"/g) || []).length, SHELL_NOTES.length)
   assert.doesNotMatch(html, /class="sb-n"|<div class="sb-canvas-view">/)
   // its name fields only are read, and the canvas's own rule is asked with the canvas's own stores
-  assert.equal(Object.keys(LINK_ONLY_FIELDS).sort().join(), '_id,options.isPrivate,options.isPublic,options.isUnlisted,options.learn.compiled,options.name,orgId,projectId,userId')
+  assert.equal(Object.keys(LINK_ONLY_FIELDS).sort().join(), '_id,options.isPrivate,options.isPublic,options.isUnlisted,options.learn.compiled,options.learn.itemId,options.learn.key,options.learn.version,options.name,orgId,projectId,userId')
   const startup = read('server/startup.js')
   assert.match(startup, /const linkOnlyShellSlate = createLinkOnlySlate\(\{ \.\.\.slateOpenStores, findSlate: \(query, fields\) => Slates\.findOneAsync\(query, \{ fields \}\) \}\)/)
   assert.match(startup, /import \{ slateOpenStores \} from '\.\/methods\/slates'/)
