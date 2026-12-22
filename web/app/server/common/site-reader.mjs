@@ -119,7 +119,7 @@ export function robotsAllow(robots, path = '/') {
   let current = null
   let lastWasAgent = false
   for (const raw of String(robots ?? '').split(/\r?\n/)) {
-    const line = raw.replace(/#.*$/, '').trim()
+    const line = raw.split('#', 1)[0].trim()
     const at = line.indexOf(':')
     if (at < 0) continue
     const key = line.slice(0, at).trim().toLowerCase()
@@ -134,7 +134,7 @@ export function robotsAllow(robots, path = '/') {
       if (key === 'allow' || key === 'disallow') current.rules.push({ allow: key === 'allow', path: value })
     }
   }
-  const mine = groups.filter((group) => group.agents.some((agent) => agent.replace(/\/.*$/, '').trim() === 'slatebox'))
+  const mine = groups.filter((group) => group.agents.some((agent) => agent.split('/', 1)[0].trim() === 'slatebox'))
   const chosen = mine.length ? mine : groups.filter((group) => group.agents.includes('*'))
   let best = null
   for (const rule of chosen.flatMap((group) => group.rules)) {
@@ -222,7 +222,7 @@ export function pickLinks(links, base, host, max = SITE_LIMITS.links) {
   for (const { href, text } of links) {
     let url
     try { url = new URL(href, base) } catch { continue }
-    if (url.protocol !== 'https:') continue
+    if (url.protocol !== 'https:' || url.href.length > 2048) continue
     const name = url.hostname.toLowerCase().replace(/^www\./, '')
     if (name !== host) continue
     url.hash = ''

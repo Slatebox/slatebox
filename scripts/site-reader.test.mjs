@@ -72,6 +72,7 @@ test('robots.txt: Disallow for everyone or for Slatebox is kept; others are not 
   assert.equal(robotsAllow('User-agent: *\nDisallow: /private\n', '/about'), true)
   assert.equal(robotsAllow('User-agent: *\nDisallow: /private\n', '/private/x'), false)
   assert.equal(robotsAllow('User-agent: *\nDisallow:\n', '/'), true)
+  assert.equal(robotsAllow('User-agent: Slatebox/1.0 # us\nDisallow: / # all', '/'), false)
 })
 
 test('robots.txt: a star stands for any text and a $ for the end of the address', () => {
