@@ -74,6 +74,8 @@ export default function CommentDrawer({
   canComment = true,
   // The project link's key the page was opened with (?p=), handed to each comment call.
   projectKey = null,
+  // This slate's comments are kept from them: they came by a project's link for viewing (slates.open).
+  commentsHidden = false,
   // The slate is this person's own.
   own = false,
   orgId,
@@ -370,7 +372,7 @@ export default function CommentDrawer({
             ) : (
               <Grid size={12}>
                 <Typography variant="body2" color="text.secondary" sx={{ mx: 2, mb: 2 }}>
-                  {projectKey && comments.length === 0 ? COMMENT_ACCOUNT_WORDS.viewLink
+                  {commentsHidden && comments.length === 0 ? COMMENT_ACCOUNT_WORDS.viewLink
                     : 'You can read the comments here. Commenting needs the comment role on this slate: ask its owner.'}
                 </Typography>
               </Grid>

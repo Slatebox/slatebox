@@ -162,5 +162,6 @@ test('private pages send someone who signed out to sign in; guest-making pages a
   // slate's address with a project link's key (project-link-route.test.mjs): a guest there, as at the link itself.
   const canvas = app('imports/ui/pages/Canvas.jsx')
   assert.equal(canvas.match(/createAnonymousUser\(/g).length, 1)
-  assert.match(canvas, /\(byLink \? createAnonymousUser\(\)/)
+  assert.match(canvas, /const byLink = guestByLink\(\{ embed: asEmbed, userId: Meteor\.userId\(\), mayStartGuest, projectKey: projectKeyRef\.current \}\)/)
+  assert.match(canvas, /\(byLink \? openWithGuest\(\{ make: \(\) => createAnonymousUser\(\), open, late: rightsArrived \}\) : open\(\)\)/)
 })

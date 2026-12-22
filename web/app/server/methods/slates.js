@@ -3,7 +3,7 @@
 /* eslint-disable no-underscore-dangle */
 // methods
 import { staffReach } from '../roster/staff-reach-meteor'
-import { slateAdmin } from '../common/slate-access'
+import { canReadComments, slateAdmin } from '../common/slate-access'
 import { Random } from 'meteor/random'
 import { Meteor } from 'meteor/meteor'
 import { check, Match } from 'meteor/check'
@@ -202,7 +202,9 @@ export async function getSlatesForUser(opts, user) {
       // slateProjectRole): the page then says that an account is all they need to comment.
       const accountMayComment = !user && accessLevel === 'READ' && Boolean(opts.projectKey) &&
         ['COMMENT', 'EDIT'].includes(await slateLinkRoleOf(slate, opts.projectKey)) && !(await slateInArchive(slate))
-      return { isMU: user?.isMasterUser, accessLevel, slateBase: slate, ...(accountMayComment && { accountMayComment }) }
+      // A project's link for viewing shows no comments; the page says so instead of an empty list.
+      const commentsHidden = Boolean(opts.projectKey) && accessLevel === 'READ' && !(await canReadComments(user?._id ?? null, slate, { projectKey: opts.projectKey }))
+      return { isMU: user?.isMasterUser, accessLevel, slateBase: slate, ...(accountMayComment && { accountMayComment }), ...(commentsHidden && { commentsHidden }) }
     } else if (user && !/^[a-zA-Z0-9]{8}$/.test(opts.shareId)) {
       // A slate in the trash keeps its address: never a new slate there. Whoever may restore it
       // is told where it is; anyone else is turned away as from any slate they may not open.

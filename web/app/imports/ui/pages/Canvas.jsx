@@ -217,6 +217,7 @@ import StartStalled from '../components/StartStalled'
 import { startWait, wasMadeHere } from '../../api/client/startWait'
 import { restoredSince } from '../../api/client/replaceSlate.mjs'
 import createAnonymousUser from '../../api/client/createAnonymousUser'
+import { guestByLink, openWithGuest } from '../../api/client/guest-by-link.mjs'
 import { useMayStartGuest } from '../../api/client/signOut'
 import { DATA_MS } from '../../api/common/start-wait.mjs'
 import useMinimapWhenNeeded from '../common/useMinimapWhenNeeded'
@@ -691,15 +692,24 @@ export default function Canvas() {
   // off, or their role was. The open drawer then says so, and keeps showing the words they had typed.
   // (not when this page itself lets them go: another slate, or leaving)
   const commentsStopped = React.useRef(() => {})
+  // whether the server keeps this slate's comments from them: a project's link for viewing (slates.open commentsHidden)
+  const commentsHidden = React.useRef(false)
+  const commentRights = (opened) => ({
+    canComment: [CONSTANTS.slateAccessPermissions.comment.id, CONSTANTS.slateAccessPermissions.edit.id].includes(opened?.accessLevel) || Boolean(opened?.accountMayComment),
+    commentsHidden: !opened || Boolean(opened.commentsHidden),
+  })
   const here = React.useRef(false)
   useEffect(() => { here.current = true; return () => { here.current = false } }, [])
   commentsStopped.current = async (slateId) => {
     if (!here.current || !projectKeyRef.current || slate.current?.options?.id !== slateId) return
     const now = await Meteor.callAsync(CONSTANTS.methods.slates.open, withProjectKey({ shareId: id })).catch(() => undefined)
     if (now === undefined) return
-    const may = [CONSTANTS.slateAccessPermissions.comment.id, CONSTANTS.slateAccessPermissions.edit.id].includes(now?.accessLevel) || Boolean(now?.accountMayComment)
-    if (!may && accessLevel.current.isCommentOnly) Object.assign(accessLevel.current, { isCommentOnly: false, isReadOnly: true })
-    setCommentDrawer((was) => (was.open ? { ...was, canComment: may } : was))
+    const rights = commentRights(now)
+    if (!rights.canComment && accessLevel.current.isCommentOnly) Object.assign(accessLevel.current, { isCommentOnly: false, isReadOnly: true })
+    commentsHidden.current = rights.commentsHidden
+    // (the line on arrival said they may comment)
+    if (!rights.canComment) setArrival(null)
+    setCommentDrawer((was) => (was.open ? { ...was, ...rights } : was))
   }
   function openComments(node) {
     setCommentDrawer({
@@ -710,6 +720,7 @@ export default function Canvas() {
       // (someone it lets comment who has no account yet is asked to make one: CommentDrawer)
       canComment: Boolean(!accessLevel.current.isReadOnly || accessLevel.current.accountMayComment),
       projectKey: projectKeyRef.current,
+      commentsHidden: commentsHidden.current,
       own: Boolean(Meteor.userId() && Meteor.userId() === slate.current.userId),
       slateName: slate.current.options.name,
       orgId: slateOrgId.current,
@@ -1104,7 +1115,7 @@ export default function Canvas() {
           arrivalLineShows({ phone: onPhoneRef.current }) &&
           welcomeDue({ signedIn: Boolean(Meteor.userId()) && !Meteor.user()?.isAnonymous, drilled: arrivedByDrillRef.current, local: browserStorage('localStorage'), session: browserStorage('sessionStorage') })) {
           markWelcomeSeen({ local: browserStorage('localStorage'), session: browserStorage('sessionStorage') })
-          setArrival({ key: id, line: sharedWelcomeLine({ verb, owner: isGuest ? trackGuest.slateOwnerUserName : '' }) })
+          setArrival({ key: id, line: sharedWelcomeLine({ verb, owner: isGuest ? trackGuest.slateOwnerUserName : '' }), owner: isGuest ? trackGuest.slateOwnerUserName : '' })
         }
         setSharer(isGuest && typeof trackGuest?.slateOwnerUserName === 'string' ? { key: id, name: trackGuest.slateOwnerUserName } : null)
 
@@ -1491,6 +1502,12 @@ export default function Canvas() {
     })
   }
 
+  const mayManageNow = () => Boolean(
+    Meteor.userId() &&
+      !phoneViewRef.current &&
+      !accessLevel.current.isReadOnly &&
+      !accessLevel.current.isCommentOnly
+  )
   useEffect(() => {
     let active = true
     // Opened once: from the server, or (with no connection) from the copy kept on this device.
@@ -1573,6 +1590,7 @@ export default function Canvas() {
         }
       }
       accessLevel.current.isMU = getSlate?.isMU
+      commentsHidden.current = Boolean(getSlate?.commentsHidden)
       grantedReadOnly.current = Boolean(accessLevel.current.isReadOnly)
       // A workshop slate is read-only for a visitor until they have joined.
       if (slateBase?.creative?.model?.kind === 'workshop' && !Meteor.userId()) accessLevel.current.isReadOnly = true
@@ -1588,12 +1606,7 @@ export default function Canvas() {
         await leaveWithoutAccess()
         return
       }
-      setCanManageSlate(Boolean(
-        Meteor.userId() &&
-          !phoneViewRef.current &&
-          !accessLevel.current.isReadOnly &&
-          !accessLevel.current.isCommentOnly
-      ))
+      setCanManageSlate(mayManageNow())
       const requiresTracking =
         !Meteor.user() ||
         (!isNew && Meteor.user() && Meteor.user().orgId !== slateBase.orgId)
@@ -1614,6 +1627,23 @@ export default function Canvas() {
         if (active && !asEmbed) unsavedDrawn(id, slate.current, slateBase)
       }
     } // prep
+
+    // The guest a project's link makes came after the slate had opened for viewing: what they may do now, without a reload.
+    // The page stays as it is (what they typed, what is selected); the live room asks for its new token itself (followSeat).
+    async function rightsArrived() {
+      const now = await Meteor.callAsync(CONSTANTS.methods.slates.open, withProjectKey({ shareId: id }))
+      if (!active || !slate.current || !now?.accessLevel) return
+      const { edit, comment } = CONSTANTS.slateAccessPermissions
+      const isEditable = now.accessLevel === edit.id
+      const isCommentOnly = now.accessLevel === comment.id
+      Object.assign(accessLevel.current, { isEditable, isCommentOnly, isReadOnly: !isEditable && !isCommentOnly, accountMayComment: Boolean(now.accountMayComment) })
+      grantedReadOnly.current = accessLevel.current.isReadOnly
+      commentsHidden.current = Boolean(now.commentsHidden)
+      setCanManageSlate(mayManageNow())
+      setCommentDrawer((was) => (was.open ? { ...was, ...commentRights(now) } : was))
+      setArrival((was) => was && { ...was, line: sharedWelcomeLine({ verb: isEditable ? 'full' : isCommentOnly ? 'comment-only' : 'read-only', owner: was.owner }) })
+      setNativeBoard((board) => board && { ...board, canConverse: mayConverse(board) })
+    }
 
     // No connection: the slate opens from the copy kept on this device, if there is one. Sharing and
     // settings wait for the server; edits are kept here and saved when the connection is back.
@@ -1645,8 +1675,9 @@ export default function Canvas() {
       accountHere()
       // Someone with no account at a slate's address that carries a project link's key (copied from the address bar) becomes
       // a guest there, as at the project's own address (SBRoutes ProjectRoute). When none can be made they view it as before.
-      const byLink = !asEmbed && !Meteor.userId() && projectKeyRef.current && mayStartGuest
-      ;(byLink ? createAnonymousUser().catch(() => {}) : Promise.resolve()).then(() => (active ? prep() : undefined)).catch((error) => {
+      const byLink = guestByLink({ embed: asEmbed, userId: Meteor.userId(), mayStartGuest, projectKey: projectKeyRef.current })
+      const open = async () => (active ? prep() : undefined)
+      ;(byLink ? openWithGuest({ make: () => createAnonymousUser(), open, late: rightsArrived }) : open()).catch((error) => {
         // (refused, or it broke before the slate was drawn: the loader would stay forever)
         console.error('could not open the slate', error) // eslint-disable-line no-console
         const refused = error?.error !== 500 && error?.reason

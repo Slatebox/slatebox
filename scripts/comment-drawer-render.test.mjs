@@ -273,11 +273,15 @@ test('by a project link for viewing: no comments, one line that says how to get 
   const shown = COMMENTS.splice(0)
   try {
     // the link was lowered while the drawer was open: the comments go (Canvas.jsx commentsStopped)
-    await draw({ projectKey: KEY, canComment: false })
+    await draw({ projectKey: KEY, canComment: false, commentsHidden: true })
     assert.equal(box(), null)
     assert.match(document.body.textContent, /This link does not show comments\. To read and write them, ask for a link for commenting, or an invitation to the project\./)
     assert.doesNotMatch(document.body.textContent, /You can read the comments here/)
     assert.match(document.querySelector('[data-comment-kept]').textContent, /Almost sent/)
+    // someone with a view role of their own, on a slate that has none: nothing is kept from them
+    await draw({ projectKey: KEY, canComment: false })
+    assert.doesNotMatch(document.body.textContent, /This link does not show comments/)
+    assert.match(document.body.textContent, /You can read the comments here/)
   } finally { COMMENTS.push(...shown) }
 })
 

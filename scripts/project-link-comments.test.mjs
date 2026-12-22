@@ -98,6 +98,28 @@ test('someone with no session is told by the page that an account is all they ne
   }
 })
 
+test('the page is told when a link keeps the comments from someone, and only then', async () => {
+  const hidden = async (who, key) => Boolean((await getSlatesForUser({ shareId: 'share-s1', projectKey: key }, who && await Meteor.users.findOneAsync(who)))?.commentsHidden)
+  await projectsCore.share(owner, 'drive', { userId: 'mate', role: 'viewer' })
+  for (const [role, kept] of [['viewer', true], ['commenter', false], ['editor', false]]) {
+    const key = await link(role)
+    for (const who of ['eve', 'gus', null]) assert.equal(await hidden(who, key), kept, `${role} ${who}`)
+    assert.equal(await hidden('mate', key), false, `${role}: a role of their own reads them`)
+    assert.equal(await hidden('mate', null), false)
+  }
+})
+
+test('a link for commenting gives nothing to someone who may not open the slate: a teacher off the roster of its class', async () => {
+  const key = await link('commenter')
+  assert.deepEqual(await read('eve', key), ['c-s1'])
+  await db.rosterConnections.insertOne({ _id: 'r1', source: 'csv', scope: 'district', ownerUserId: 'district' })
+  await db.rosterIdentities.insertOne({ _id: 'i1', connectionId: 'r1', externalId: 't1', userId: 'eve', role: 'teacher', archivedAt: new Date() })
+  await db.rosterClasses.insertOne({ _id: 'k1', connectionId: 'r1', teacherUserId: 'eve', coTeacherIds: [], projectId: 'drive', orgId: 'A' })
+  assert.equal((await getSlatesForUser({ shareId: 'share-s1', projectKey: key }, await Meteor.users.findOneAsync('eve')))?.accessLevel, undefined)
+  assert.deepEqual(await read('eve', key), [])
+  assert.deepEqual(await said(meteor.call('comments.list', as('eve'), { shareId: 'share-s1' }, { projectKey: key })), { no: 404 })
+})
+
 test('posting: an account comments by a comment link and by an edit link, never by a view link; a guest never', async () => {
   for (const [role, eve] of [['viewer', { no: 403 }], ['commenter', 'posts'], ['editor', 'posts']]) {
     const key = await link(role)
