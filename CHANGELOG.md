@@ -197,6 +197,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
 #### Changed
 
 - Teams with student accounts, or accounts made by a school's roster, can't be exported or moved yet. Their slates stay where they are. Other class teams move as before.
+- **Deleting an account also deletes what only that person had outside their slates:** library drafts, printable pages
+  saved as drafts, private shapes and icon packs, scripts their agents ran, notifications and connected clusters, with
+  their files, and the same for what they made as a guest before they signed in. Work published in the library and work
+  shared with a team stays.
 
 #### Security
 
