@@ -12,13 +12,16 @@
 //     '../web/app/server/x.js', 'enterprise/server/x.mjs').
 // Each chosen test runs with its suite's own flags (--import ..., --test-concurrency=1). Suites that need a live
 // service or a container (*:live, test:self-host-image) and package-local suites (cd packages/... && ...) are left to
-// the full post-ship run.
+// the full post-ship run. Suites run side by side (JOBS at once, a quarter of the machine's cores and at most six): one
+// after another they took over 12 minutes of a ship on a build machine that was idle (2026-12-22). Inside a suite its
+// own flags still decide.
 //
 //   node scripts/changed-tests.mjs --base <ref>          the chosen tests, as JSON
 //   node scripts/changed-tests.mjs --base <ref> --run    run them; exit 1 when one fails, 0 when none is chosen
 //   node scripts/changed-tests.mjs --files a.js b.mjs    the same for named files instead of a git range
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { availableParallelism } from 'node:os'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -160,33 +163,53 @@ export function changedSince(base, root = ROOT) {
   return out.split('\n').map((line) => line.trim()).filter(Boolean)
 }
 
-/** Runs the chosen tests, one node --test per suite (its own flags). → { failed: string[] } */
-export function runTests(chosen, { root = ROOT, log = console.log } = {}) {
+/** How many suites run at once. */
+export const JOBS = Math.max(1, Math.min(6, Math.floor(availableParallelism() / 4)))
+
+/** One suite's run, reported in full (spec), even when this runs inside another node --test. → { status, stdout, stderr } */
+function runSuite({ flags, files }, root) {
+  const env = { ...process.env }
+  delete env.NODE_TEST_CONTEXT
+  return new Promise((done) => {
+    const said = { stdout: '', stderr: '' }
+    const run = spawn(process.execPath, [...flags, '--test-reporter=spec', '--test', ...files], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] })
+    for (const name of ['stdout', 'stderr']) run[name].setEncoding('utf8').on('data', (text) => { said[name] += text })
+    // a run that could not start, or was stopped by a signal, has no status 0: it is a failed run
+    run.on('error', (error) => done({ ...said, status: null, stderr: `${said.stderr}\nError: ${error.message}` }))
+    run.on('close', (status) => done({ ...said, status }))
+  })
+}
+
+/** Runs the chosen tests, one node --test per suite (its own flags), `jobs` suites at a time. → { failed: string[] } */
+export async function runTests(chosen, { root = ROOT, log = console.log, jobs = JOBS } = {}) {
   const bySuite = new Map()
   for (const test of chosen) {
     const key = `${test.suite}\u0000${test.flags.join(' ')}`
     if (!bySuite.has(key)) bySuite.set(key, { suite: test.suite, flags: test.flags, files: [] })
     bySuite.get(key).files.push(test.file)
   }
+  // the suites with the most files first, so a long one does not start last
+  const waiting = [...bySuite.values()].sort((one, two) => two.files.length - one.files.length)
   const failed = []
-  for (const { suite, flags, files } of bySuite.values()) {
-    // its own run, reported in full (spec), even when this runs inside another node --test
-    const env = { ...process.env }
-    delete env.NODE_TEST_CONTEXT
-    const run = spawnSync(process.execPath, [...flags, '--test-reporter=spec', '--test', ...files], { cwd: root, env, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
-    const pass = /ℹ pass (\d+)/.exec(run.stdout || '')?.[1] ?? '?'
-    const fail = /ℹ fail (\d+)/.exec(run.stdout || '')?.[1] ?? '?'
-    log(`${run.status === 0 ? 'ok  ' : 'FAIL'} ${suite}: ${files.length} file(s), ${pass} passed, ${fail} failed`)
-    if (run.status !== 0) {
-      failed.push(suite)
-      const lines = `${run.stdout || ''}\n${run.stderr || ''}`.split('\n').filter((line) => /^not ok|✖|Error|AssertionError|expected|actual/.test(line.trim()))
-      log(lines.slice(0, 40).map((line) => `    ${line}`).join('\n'))
+  const work = async () => {
+    for (let next = waiting.shift(); next; next = waiting.shift()) {
+      const { suite, files } = next
+      const run = await runSuite(next, root)
+      const pass = /ℹ pass (\d+)/.exec(run.stdout)?.[1] ?? '?'
+      const fail = /ℹ fail (\d+)/.exec(run.stdout)?.[1] ?? '?'
+      log(`${run.status === 0 ? 'ok  ' : 'FAIL'} ${suite}: ${files.length} file(s), ${pass} passed, ${fail} failed`)
+      if (run.status !== 0) {
+        failed.push(suite)
+        const lines = `${run.stdout}\n${run.stderr}`.split('\n').filter((line) => /^not ok|✖|Error|AssertionError|expected|actual/.test(line.trim()))
+        log(lines.slice(0, 40).map((line) => `    ${line}`).join('\n'))
+      }
     }
   }
-  return { failed }
+  await Promise.all(Array.from({ length: Math.max(1, jobs) }, work))
+  return { failed: failed.sort() }
 }
 
-function main(argv) {
+async function main(argv) {
   const at = argv.indexOf('--base')
   const filesAt = argv.indexOf('--files')
   let changed
@@ -203,9 +226,9 @@ function main(argv) {
   }
   console.log(`changed-tests: ${changed.length} changed file(s) reach ${chosen.length} test file(s)`)
   if (!chosen.length) return 0
-  const { failed } = runTests(chosen)
+  const { failed } = await runTests(chosen)
   if (failed.length) console.log(`changed-tests: red in ${failed.join(', ')}`)
   return failed.length ? 1 : 0
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) process.exitCode = main(process.argv.slice(2))
+if (import.meta.url === `file://${process.argv[1]}`) process.exitCode = await main(process.argv.slice(2))

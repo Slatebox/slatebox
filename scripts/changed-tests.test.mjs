@@ -84,7 +84,7 @@ test('a change reaches the tests that name it by path, and a test that changed r
   } finally { rmSync(root, { recursive: true, force: true }) }
 })
 
-test('the run: one node --test per suite with its flags; a red test is a failed run', () => {
+test('the run: one node --test per suite with its flags; a red test is a failed run', async () => {
   const root = fixture({
     'package.json': { scripts: {} },
     'scripts/hook.mjs': 'globalThis.hooked = true\n',
@@ -93,15 +93,35 @@ test('the run: one node --test per suite with its flags; a red test is a failed 
   })
   try {
     const log = []
-    const green = runTests([{ suite: 'test:a', flags: ['--import', './scripts/hook.mjs'], file: 'scripts/ok.test.mjs' }], { root, log: (line) => log.push(line) })
+    const green = await runTests([{ suite: 'test:a', flags: ['--import', './scripts/hook.mjs'], file: 'scripts/ok.test.mjs' }], { root, log: (line) => log.push(line) })
     assert.deepEqual(green.failed, [])
     assert.match(log[0], /^ok {3}test:a: 1 file\(s\), 1 passed, 0 failed/)
-    const red = runTests([
+    const red = await runTests([
       { suite: 'test:a', flags: ['--import', './scripts/hook.mjs'], file: 'scripts/ok.test.mjs' },
       { suite: 'test:b', flags: [], file: 'scripts/red.test.mjs' },
     ], { root, log: (line) => log.push(line) })
     assert.deepEqual(red.failed, ['test:b'])
     assert.ok(log.some((line) => /^FAIL test:b: 1 file\(s\), 0 passed, 1 failed/.test(line)))
+  } finally { rmSync(root, { recursive: true, force: true }) }
+})
+
+test('suites run side by side, every one of them, and one that is stopped or cannot start is a failed run', async () => {
+  const meet = (own, other) => `import { test } from 'node:test'\nimport { existsSync, writeFileSync } from 'node:fs'\ntest('meets ${other}', async () => {\n  writeFileSync('${own}.here', '')\n  for (let i = 0; i < 400 && !existsSync('${other}.here'); i++) await new Promise((go) => setTimeout(go, 25))\n  if (!existsSync('${other}.here')) throw new Error('alone')\n})\n`
+  const root = fixture({
+    'package.json': { scripts: {} },
+    'scripts/one.test.mjs': meet('one', 'two'),
+    'scripts/two.test.mjs': meet('two', 'one'),
+    'scripts/three.test.mjs': "import { test } from 'node:test'\ntest('three', () => {})\n",
+    'scripts/stopped.mjs': "process.kill(process.pid, 'SIGKILL')\n",
+  })
+  try {
+    const log = []
+    const suite = (name, file, flags = []) => ({ suite: name, flags, file })
+    const met = await runTests([suite('test:one', 'scripts/one.test.mjs'), suite('test:two', 'scripts/two.test.mjs'), suite('test:three', 'scripts/three.test.mjs')], { root, jobs: 2, log: (line) => log.push(line) })
+    assert.deepEqual(met.failed, [], log.join('\n'))
+    assert.deepEqual(log.map((line) => /test:\w+/.exec(line)[0]).sort(), ['test:one', 'test:three', 'test:two'])
+    const stopped = await runTests([suite('test:stopped', 'scripts/three.test.mjs', ['--import', './scripts/stopped.mjs']), suite('test:three', 'scripts/three.test.mjs')], { root, jobs: 2, log: () => {} })
+    assert.deepEqual(stopped.failed, ['test:stopped'])
   } finally { rmSync(root, { recursive: true, force: true }) }
 })
 
