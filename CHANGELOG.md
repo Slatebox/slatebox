@@ -30,6 +30,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A page that breaks says so.** You see what happened and a Reload button, in place of a loading screen that never ends.
   Your server's log then names the kind of error and the file, and never who, which slate or any words. Nothing is sent
   with Do Not Track on.
+- **Public pages describe themselves better to search engines.** Every public slate, course, library item and
+  presentation has one title, one description and one main address. Presentations of private and unlisted slates ask
+  search engines to leave them out.
 
 ## [2.70.1] - 2026-12-22
 
