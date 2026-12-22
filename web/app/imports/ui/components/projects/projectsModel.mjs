@@ -648,6 +648,8 @@ export function edgeScrollSpeed({ y, top, bottom, zone = 72, max = 22 }) {
 /** The hint shown until a person has moved a slate once (kept on them: profile.projectsDragLearned). */
 export const DRAG_HINT = 'Drag slates onto a folder to move them'
 export const MOVE_HINT = 'To move a slate, open its menu and choose Move to folder.'
+/** What the drop strip's Move to… says about the folders it does not show. */
+export const stripHelp = (tree) => `${tree ? 'Every folder is in the tree.' : 'Every other folder is in the item’s menu, under Move to.'} Escape cancels.`
 export const DRAG_LEARNED_FIELD = 'profile.projectsDragLearned'
 
 /** The picture under the pointer while dragging: the slate's name, or how many and the first name. */

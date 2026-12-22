@@ -23,7 +23,7 @@
 // recent folders) is pinned at the top; the start and the drop are said to screen readers. The tree is
 // the one way to see folders (with New folder in its header); the controls are one toolbar row.
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { useNavigate, useParams, useSearchParams } from '../router'
+import { useLocation, useNavigate, useParams, useSearchParams } from '../router'
 import { useTracker } from 'meteor/react-meteor-data'
 import { Meteor } from 'meteor/meteor'
 import Box from '@mui/material/Box'
@@ -69,9 +69,24 @@ export default function Project() {
   const phone = usePhoneView()
   const narrowWindow = useMediaQuery(useTheme().breakpoints.down('md'), { noSsr: true })
   const narrow = phone || narrowWindow
-  const [foldersOpen, setFoldersOpen] = useState(false)
+  // The open folder panel is a step in the browser's history, so Back closes it before it leaves the page; closing it any
+  // other way takes that step back, so none is left over. One step at a time: two quick Escapes never leave the page.
+  const location = useLocation()
+  const foldersOpen = location.state?.foldersOpen === true
   const folderButton = useRef(null)
-  useEffect(() => { if (!narrow) setFoldersOpen(false) }, [narrow])
+  const stepping = useRef(false)
+  const openFolders = () => {
+    if (stepping.current || foldersOpen) return
+    stepping.current = true
+    history({ pathname: location.pathname, search: location.search, hash: location.hash }, { state: { ...location.state, foldersOpen: true } })
+  }
+  const closeFolders = () => {
+    if (stepping.current || !foldersOpen) return
+    stepping.current = true
+    history(-1)
+  }
+  useEffect(() => { stepping.current = false }, [location.key])
+  useEffect(() => { if (!narrow) closeFolders() }, [narrow, foldersOpen])
   const version = useAtomValue(projectsVersion)
   const changed = useProjectsChanged()
   const [answer, setAnswer] = useState(null)
@@ -317,10 +332,10 @@ export default function Project() {
                 {/* pinned: a direct child of the page's scrolling column (DisplaySlates), so it sticks all the way down */}
                 {(!narrow || folderPanel) && (
                   <ProjectCrumbs drive={drive} folders={folders} folderId={folderId} judge={judge} onDropItem={onDropItem}
-                    hint={canTidy && !learned} recent={recent}
+                    hint={canTidy && !learned} recent={recent} tree={showTree}
                     place={folderPanel ? (
                       <>
-                        <ProjectFolderButton buttonRef={folderButton} open={foldersOpen} onOpen={() => setFoldersOpen(true)}
+                        <ProjectFolderButton buttonRef={folderButton} open={foldersOpen} onOpen={openFolders}
                           name={folderId ? folders.find((f) => f._id === folderId)?.name || here.name : 'Whole project'} path={folderId ? folderPath(drive, folders, folderId) : drive.name} />
                         <ProjectFolders {...folderProps} tiles={false} compact />
                       </>
@@ -359,7 +374,8 @@ export default function Project() {
           </Box>
         </AppPage>
       )}
-      {folderPanel && tab === 'slates' && <ProjectFolderPanel {...treeProps} open={foldersOpen} onClose={() => setFoldersOpen(false)} buttonRef={folderButton} />}
+      {folderPanel && tab === 'slates' && <ProjectFolderPanel {...treeProps} open={foldersOpen} onClose={closeFolders} buttonRef={folderButton}
+        onOpen={(id) => history(projectPath(drive._id, id), { replace: foldersOpen })} />}
       {abilities.share && <ProjectShareDialog open={sharing} drive={drive} role={role} onClose={() => setSharing(false)} />}
       {canTidy && (
         <MoveToFolderDialog open={Boolean(moveWhat)} drive={drive} folders={folders} what={moveWhat} userId={userId} role={role}

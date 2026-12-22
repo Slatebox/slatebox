@@ -7,13 +7,18 @@ import CssBaseline from '@mui/material/CssBaseline'
 import Paper from '@mui/material/Paper'
 import Box from '@mui/material/Box'
 import sbTheme from '@app/imports/ui/common/muiThemes.js'
-import { BrowserRouter, Route, Routes } from '@app/imports/ui/router.js'
+import { BrowserRouter, Route, Routes, useParams } from '@app/imports/ui/router.js'
 import { enterpriseSlots } from '@app/imports/api/client/enterprise-slots.mjs'
 import Project from '@app/imports/ui/pages/Project.jsx'
 
 if (window.world.recipes) {
   enterpriseSlots.api.fill('project.recipes', () => <p>Recipes</p>)
   enterpriseSlots.api.fill('project.recipesTab', ({ Tab, selected, onSelect }) => <Tab id="recipes" selected={selected} onSelect={onSelect}>Recipes</Tab>)
+}
+// as SBRoutes.jsx has it: each folder's page is drawn anew
+function ProjectFor() {
+  const { projectId, folderId } = useParams()
+  return <Project key={`${projectId}/${folderId || ''}`} />
 }
 createRoot(document.getElementById('root')).render(
   <BrowserRouter>
@@ -24,8 +29,7 @@ createRoot(document.getElementById('root')).render(
         <Box sx={{ width: { xs: 0, md: 204 }, flex: 'none', mt: '64px', bgcolor: 'shell.surface', borderRight: { md: 1 }, borderColor: 'shell.border' }} />
         <Paper component="main" sx={{ flexGrow: 1, p: 3, height: 'calc(100vh - 64px)', mt: '64px', borderRadius: 0, overflow: 'auto', position: 'relative', background: (theme) => theme.palette.shell.background }}>
           <Routes>
-            <Route path="/projects/:projectId" element={<Project />} />
-            <Route path="/projects/:projectId/:folderId" element={<Project />} />
+            <Route path="/projects/:projectId/:folderId?" element={<ProjectFor />} />
             <Route path="*" element={<p data-elsewhere="">Elsewhere</p>} />
           </Routes>
         </Paper>

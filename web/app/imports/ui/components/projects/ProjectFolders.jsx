@@ -6,6 +6,7 @@
 // first. Folders nest at most 6 below the project. Tiles take dropped slates and folders where the
 // person may put them; a manager drags a folder onto another.
 import React, { useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Link } from '../../router'
 import Box from '@mui/material/Box'
 import Breadcrumbs from '@mui/material/Breadcrumbs'
@@ -24,7 +25,7 @@ import { useTheme } from '@mui/material/styles'
 import confirmService from '../../common/confirm'
 import projectsApi from '../../../api/client/projects'
 import { useProjectsChanged } from './useProjects'
-import { DRAG_HINT, MOVE_HINT, NAME_MAX, breadcrumb, canNestUnder, childFolders, deleteFolderCopy, projectErrorWords, projectPath, stripTargets, validateProjectName } from './projectsModel.mjs'
+import { DRAG_HINT, MOVE_HINT, NAME_MAX, breadcrumb, canNestUnder, childFolders, deleteFolderCopy, projectErrorWords, projectPath, stripHelp, stripTargets, validateProjectName } from './projectsModel.mjs'
 import DragIndicatorIcon from '@mui/icons-material/DragIndicator'
 import { dropSx, endDrag, startDrag, useCurrentDrag, useDropTarget } from './projectDrag'
 import DropHere from './DropHere'
@@ -44,7 +45,8 @@ export function NameField({ initial = '', label, onSave, onCancel, stacked = fal
     <Box component="form" onSubmit={save} sx={stacked ? { display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' } : { display: 'inline-flex', gap: 1, alignItems: 'center' }}>
       <TextField size="small" label={label} value={name} autoFocus onChange={(e) => setName(e.target.value)} disabled={busy}
         error={Boolean(error)} helperText={error || undefined} slotProps={{ htmlInput: { maxLength: NAME_MAX } }}
-        onKeyDown={(e) => { if (e.key === 'Escape') onCancel() }} />
+        // only the naming ends, not the panel or dialog it is in
+        onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onCancel() } }} />
       <Button type="submit" size="small" variant="contained" disableElevation disabled={busy || !check.ok}>Save</Button>
       <Button size="small" onClick={onCancel} disabled={busy}>Cancel</Button>
     </Box>
@@ -127,7 +129,7 @@ function StripTarget({ target, judge, onDropItem }) {
  * used lately. A slate far down the page has a place to go right there. The keyboard's way to the
  * same places is Move to… (a slate's menu, the selection's button, or M).
  */
-export function DropStrip({ drive, folders, recent, judge, onDropItem }) {
+export function DropStrip({ drive, folders, recent, tree = false, judge, onDropItem }) {
   const dragging = useCurrentDrag()
   if (!dragging) return null
   const targets = stripTargets({ drive, folders, recent })
@@ -135,7 +137,7 @@ export function DropStrip({ drive, folders, recent, judge, onDropItem }) {
     <Box data-drop-strip="" role="region" aria-label="Move to"
       sx={{ position: 'absolute', left: 0, right: 0, top: '100%', zIndex: 4, display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'nowrap', p: 1,
         bgcolor: (theme) => theme.palette.shell?.background || theme.palette.background.default, borderBottom: 1, borderColor: 'divider', boxShadow: '0 8px 16px rgba(0,0,0,.08)' }}>
-      <Typography variant="body2" title="Every folder is in the tree. Escape cancels." sx={{ fontWeight: 700, mr: 0.5, flex: 'none' }}>Move to…</Typography>
+      <Typography variant="body2" title={stripHelp(tree)} sx={{ fontWeight: 700, mr: 0.5, flex: 'none' }}>Move to…</Typography>
       <Box role="list" sx={{ display: 'flex', gap: 1, flexWrap: 'nowrap', flex: 1, minWidth: 0, overflowX: 'auto', py: 0.5, px: 0.5 }}>
         {targets.map((t) => <StripTarget key={t.id} target={t} judge={judge} onDropItem={onDropItem} />)}
       </Box>
@@ -149,16 +151,17 @@ export function DropStrip({ drive, folders, recent, judge, onDropItem }) {
  * target, with the drop strip under it while dragging. Until the person has moved a slate once, a
  * one-line hint says slates can be dragged onto a folder (hint). data-project-pinned tells the edge
  * scroll where the list's visible top starts.
+ * tree: whether the folder tree shows beside the slates (the strip's words name it only then).
  * place: on a narrow screen, what stands here instead of the crumbs (the folder button and the folder's options).
  */
-export function ProjectCrumbs({ drive, folders, folderId, judge, onDropItem, hint = false, recent = [], place = null }) {
+export function ProjectCrumbs({ drive, folders, folderId, judge, onDropItem, hint = false, recent = [], tree = false, place = null }) {
   const crumbs = breadcrumb(drive, folders, folderId)
   if (place) {
     return (
       <Box data-project-pinned="" data-project-crumbs=""
         sx={{ position: 'sticky', top: 0, zIndex: 3, bgcolor: (theme) => theme.palette.shell?.background || theme.palette.background.default, py: 1, mb: 1, display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
         {place}
-        <DropStrip drive={drive} folders={folders} recent={recent} judge={judge} onDropItem={onDropItem} />
+        <DropStrip drive={drive} folders={folders} recent={recent} tree={tree} judge={judge} onDropItem={onDropItem} />
       </Box>
     )
   }
@@ -174,7 +177,7 @@ export function ProjectCrumbs({ drive, folders, folderId, judge, onDropItem, hin
           <DragIndicatorIcon fontSize="small" aria-hidden="true" />{DRAG_HINT}
         </Typography>
       )}
-      <DropStrip drive={drive} folders={folders} recent={recent} judge={judge} onDropItem={onDropItem} />
+      <DropStrip drive={drive} folders={folders} recent={recent} tree={tree} judge={judge} onDropItem={onDropItem} />
     </Box>
   )
 }
@@ -248,7 +251,8 @@ export default function ProjectFolders({ drive, folders, folderId, abilities, sl
       </Box>
       {error && <Typography role="alert" color="error" variant="body2">{error}</Typography>}
       <Menu anchorEl={menu?.anchor} open={Boolean(menu)} onClose={() => setMenu(null)}>
-        <MenuItem onClick={() => { setRenaming(menu.folder._id); setMenu(null) }}>Rename</MenuItem>
+        {/* the menu is closed first: while it is open it keeps focus in itself, and the name field would not get it */}
+        <MenuItem onClick={() => { const { folder } = menu; flushSync(() => setMenu(null)); setRenaming(folder._id) }}>Rename</MenuItem>
         {abilities.moveFolder && <MenuItem onClick={() => { const { folder } = menu; setMenu(null); onMoveFolder(folder) }}>Move to…</MenuItem>}
         {abilities.deleteFolder && <MenuItem onClick={() => remove(menu.folder)}>Delete folder</MenuItem>}
       </Menu>

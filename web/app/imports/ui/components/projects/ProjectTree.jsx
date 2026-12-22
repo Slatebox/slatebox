@@ -82,6 +82,7 @@ function TreeRow({ row, selected, focused, onOpen, onToggle, onFocusRow, judge, 
 
 export default function ProjectTree({ drive, folders, folderId, onOpen, judge, onDropItem, canMoveFolders, onHide, onNewFolder = null, panel = false }) {
   const [adding, setAdding] = useState(false)
+  const newFolder = useRef(null)
   const [open, setOpen] = useState(() => loadOpen(drive._id))
   const [focus, setFocus] = useState(folderId || drive._id)
   const refs = useRef(new Map())
@@ -148,7 +149,7 @@ export default function ProjectTree({ drive, folders, folderId, onOpen, judge, o
         <Box sx={{ display: 'flex', alignItems: 'center' }}>
           {onNewFolder && (
             <Tooltip title="New folder">
-              <IconButton size="small" aria-label="New folder" data-tree-new-folder="" onClick={() => setAdding(true)}><CreateNewFolderOutlinedIcon fontSize="small" /></IconButton>
+              <IconButton size="small" aria-label="New folder" data-tree-new-folder="" ref={newFolder} onClick={() => setAdding(true)}><CreateNewFolderOutlinedIcon fontSize="small" /></IconButton>
             </Tooltip>
           )}
           <Tooltip title={panel ? 'Close' : 'Hide folders'}>
@@ -158,7 +159,7 @@ export default function ProjectTree({ drive, folders, folderId, onOpen, judge, o
       </Box>
       {adding && onNewFolder && (
         <Box sx={{ mb: 1 }}>
-          <NameField label="New folder" stacked onSave={async (name) => { await onNewFolder(name); setAdding(false) }} onCancel={() => setAdding(false)} />
+          <NameField label="New folder" stacked onSave={async (name) => { await onNewFolder(name); setAdding(false) }} onCancel={() => { setAdding(false); newFolder.current?.focus() }} />
         </Box>
       )}
       <Box role="tree" aria-label={`Folders in ${drive.name}`} onKeyDown={onKeyDown}>

@@ -220,7 +220,8 @@ test('a touch phone has the same button, and changes nothing', async ({ browser 
   await shot(page, 'touch-390-folders')
   await page.close()
   // turned on its side it is still a phone: no tree beside the slates
-  const side = await open(browser, 844, small(), { touch: true, height: 390 })
+  // (932: wide enough for the tree in a window, so it is the phone that keeps it away)
+  const side = await open(browser, 932, small(), { touch: true, height: 430 })
   await expect(side.locator('[data-project-tree]')).toHaveCount(0)
   await expect(button(side)).toHaveCount(1)
 })
@@ -273,6 +274,125 @@ test('a new folder is made from the panel', async ({ browser }) => {
   expect(await asked(page, 'projects.create')).toEqual([{ name: 'Field trip', parentId: 'drive' }])
 })
 
+test('390px: choosing a folder from the keyboard hands focus to the new page’s button; the folder you are in only closes the panel', async ({ browser }) => {
+  const page = await open(browser, 390, small())
+  await button(page).press('Enter')
+  await panel(page).locator('[data-tree-folder="labs"]').press('Enter')
+  await expect(button(page)).toHaveText('Folders: Labs')
+  await expect(button(page)).toBeFocused()
+  const steps = await page.evaluate(() => window.history.length)
+  await button(page).press('Enter')
+  await panel(page).locator('[data-tree-folder="labs"]').press('Enter')
+  await expect(panel(page)).toHaveCount(0)
+  await expect(button(page)).toBeFocused()
+  // one step more than before, left ahead of this page: Back is the project, not this folder again
+  expect(await page.evaluate(() => window.history.length)).toBeLessThanOrEqual(steps + 1)
+  await page.goBack()
+  await expect(button(page)).toHaveText('Folders: Whole project')
+})
+
+test('390px: Back closes the open folders first, and no closed panel leaves a step behind', async ({ browser }) => {
+  const page = await open(browser, 390, small())
+  await button(page).click()
+  await panel(page).getByText('Labs', { exact: true }).click()
+  await expect(button(page)).toHaveText('Folders: Labs')
+  // open, then Back: still in the folder
+  await button(page).click()
+  await expect(panel(page)).toBeVisible()
+  await page.goBack()
+  await expect(panel(page)).toHaveCount(0)
+  await expect(button(page)).toHaveText('Folders: Labs')
+  await expect(button(page)).toBeFocused()
+  // closed with two quick Escapes, with the cross, and by the window getting wide: none of them leaves the folder
+  await button(page).click()
+  await expect(panel(page)).toBeVisible()
+  await page.evaluate(() => { for (let i = 0; i < 2; i += 1) document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })) })
+  await expect(panel(page)).toHaveCount(0)
+  await button(page).click()
+  await panel(page).getByLabel('Close the folders').click()
+  await expect(panel(page)).toHaveCount(0)
+  await button(page).click()
+  await expect(panel(page)).toBeVisible()
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(page.locator('[data-project-tree]')).toBeVisible()
+  await settled(page)
+  await page.setViewportSize({ width: 390, height: 788 })
+  await expect(button(page)).toHaveText('Folders: Labs')
+  // so one Back is the project the folder was opened from
+  await page.goBack()
+  await expect(page).toHaveURL(`${ORIGIN}/projects/drive`)
+  await expect(button(page)).toHaveText('Folders: Whole project')
+  await expect(panel(page)).toHaveCount(0)
+})
+
+test('390px: Escape while naming a new folder ends the naming, not the panel', async ({ browser }) => {
+  const page = await open(browser, 390, small())
+  await button(page).click()
+  await panel(page).getByRole('button', { name: 'New folder' }).click()
+  await page.keyboard.type('Field trip')
+  await page.keyboard.press('Escape')
+  await expect(panel(page).getByRole('textbox')).toHaveCount(0)
+  await settled(page)
+  await expect(panel(page)).toBeVisible()
+  await expect(panel(page).getByRole('button', { name: 'New folder' })).toBeFocused()
+  expect(await asked(page, 'projects.create')).toEqual([])
+  await page.keyboard.press('Escape')
+  await expect(panel(page)).toHaveCount(0)
+  await expect(button(page)).toBeFocused()
+})
+
+for (const [where, width, world, at, menu] of [
+  ['the folder you are in, narrow', 390, {}, '/projects/drive/labs', /Options for the folder Labs/],
+  ['the folder you are in, wide', 1440, {}, '/projects/drive/labs', 'This folder…'],
+  ['a folder’s tile', 1440, { view: { tree: false } }, '/projects/drive', /Options for the folder Labs/],
+]) {
+  for (const how of ['mouse', 'keyboard']) {
+    test(`Rename puts focus in the name field: ${where}, ${how}`, async ({ browser }) => {
+      const page = await open(browser, width, small(world), { at })
+      const options = page.getByRole('button', { name: menu })
+      const rename = page.getByRole('menuitem', { name: 'Rename' })
+      if (how === 'mouse') { await options.click(); await rename.click() } else { await options.press('Enter'); await expect(rename).toBeFocused(); await page.keyboard.press('Enter') }
+      await expect(page.getByLabel('Folder name')).toBeFocused()
+      await settled(page)
+      await expect(page.getByLabel('Folder name'), 'and it stays there once the menu is gone').toBeFocused()
+      expect(await asked(page, 'projects.update'), 'nothing is saved by opening it').toEqual([])
+      await page.keyboard.press('End')
+      await page.keyboard.type(' 2')
+      await page.keyboard.press('Enter')
+      await expect.poll(() => asked(page, 'projects.update')).toEqual([{ projectId: 'labs', name: 'Labs 2' }])
+    })
+  }
+}
+
+const LISTED = Array.from({ length: 9 }, (_, i) => folder(`f${i}`, `${LONG} ${i}`))
+for (const [width, view] of [[820, 'grid'], [390, 'grid'], [390, 'list']]) {
+  test(`${width}px: a slate dragged with the mouse, far down the ${view} view, drops on a folder in the strip`, async ({ browser }) => {
+    const many = Array.from({ length: 30 }, (_, i) => slate(`m${i}`, `Slate ${i + 1}`))
+    const page = await open(browser, width, small({ folders: LISTED, slates: many, view: { view } }))
+    const row = view === 'grid' ? page.locator('[data-slate-card="m9"]') : page.locator('tr', { hasText: 'Slate 10' })
+    await row.scrollIntoViewIfNeeded()
+    await settled(page)
+    const at = await row.boundingBox()
+    const strip = page.locator('[data-drop-strip]')
+    await expect(strip).toHaveCount(0)
+    await page.mouse.move(at.x + 80, at.y + 12)
+    await page.mouse.down()
+    await page.mouse.move(at.x + 100, at.y - 5, { steps: 5 })
+    await expect(strip).toBeVisible()
+    const words = await strip.getByText('Move to…', { exact: true }).getAttribute('title')
+    expect(words).toContain('Escape cancels.')
+    expect(words, 'no tree is named where none shows').not.toContain('tree')
+    await shot(page, `drag-${view}-${width}`)
+    const to = await strip.locator('[data-strip-target="f0"]').boundingBox()
+    await page.mouse.move(to.x + 6, to.y + 6, { steps: 8 })
+    await page.mouse.move(to.x + 9, to.y + 7)
+    await page.mouse.up()
+    await expect.poll(() => asked(page, 'projects.organize.moveSlates')).toHaveLength(1)
+    expect((await asked(page, 'projects.organize.moveSlates'))[0]).toMatchObject({ moves: [{ shareId: 'm9', projectId: 'f0' }] })
+    await expect(strip).toHaveCount(0)
+  })
+}
+
 for (const width of [1440, 900]) {
   test(`${width}px: the tree is beside the slates, and hiding it is kept`, async ({ browser }) => {
     const page = await open(browser, width, small())
@@ -287,6 +407,14 @@ for (const width of [1440, 900]) {
     await expect(panel(page)).toBeVisible()
     await page.setViewportSize({ width, height: 900 })
     await expect(panel(page)).toHaveCount(0)
+    await expect(page.locator('[data-project-tree]')).toBeVisible()
+    await settled(page)
+    // the panel was closed, not only out of sight: narrow again, it does not open by itself
+    await page.setViewportSize({ width: 390, height: 788 })
+    await expect(button(page)).toHaveAttribute('aria-expanded', 'false')
+    await settled(page)
+    await expect(panel(page)).toHaveCount(0)
+    await page.setViewportSize({ width, height: 900 })
     await expect(page.locator('[data-project-tree]')).toBeVisible()
     expect(await asked(page, 'projects.view.set')).toEqual([])
     await page.getByLabel('Hide the folder tree').click()

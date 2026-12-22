@@ -253,7 +253,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **The payment window says more clearly what happened when a payment gets no answer.**
 - **A project's page fits a phone.** On a narrow screen the folders no longer take up most of the page: one button names
   the folder you are in and opens the list of folders over the page. The title, the buttons and your slates use the full
-  width.
+  width. Back closes the open list first.
+- **Renaming a folder starts in its name.** Choosing Rename puts the cursor in the name field, so you can type at once.
 
 ### Fixed
 
