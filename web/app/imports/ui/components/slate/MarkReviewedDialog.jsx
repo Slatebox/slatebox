@@ -4,15 +4,16 @@
 // Free for everyone, on Slatebox Cloud and self-hosted.
 import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
-import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Link, Stack, TextField, Typography } from '@mui/material'
+import { Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton, Link, Stack, TextField, Typography } from '@mui/material'
 import Close from '@mui/icons-material/Close'
 import Add from '@mui/icons-material/Add'
-import { selfReviewWarning } from '/imports/api/common/sign-off-words.mjs'
+import { selfReviewWarning, unconfirmedNotice, STATEMENT_HELP, STATEMENT_OFFER } from '/imports/api/common/sign-off-words.mjs'
 
 export default function MarkReviewedDialog({ open, shareId, onClose, onDone }) {
   const [current, setCurrent] = useState(null)
   const [note, setNote] = useState('')
   const [sources, setSources] = useState([''])
+  const [noChanges, setNoChanges] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [done, setDone] = useState(null)
@@ -21,6 +22,7 @@ export default function MarkReviewedDialog({ open, shareId, onClose, onDone }) {
     if (!open || !shareId) return
     setNote('')
     setSources([''])
+    setNoChanges(false)
     setError('')
     setDone(null)
     setCurrent(null)
@@ -33,12 +35,15 @@ export default function MarkReviewedDialog({ open, shareId, onClose, onDone }) {
     return () => clearTimeout(timer)
   }, [open, shareId])
 
+  // The reviewer's own statement, only where the save log cannot tell (never where it names them).
+  const offered = current?.ownChange === 'unconfirmed' && current.statement
+
   async function submit() {
     setBusy(true)
     setError('')
     try {
       const links = sources.map((s) => s.trim()).filter(Boolean).map((url) => ({ url }))
-      const { attestation } = await Meteor.callAsync('slates.attest', { shareId, note, ...(links.length && { sources: links }), ...(current?.contentHash && { expectedHash: current.contentHash }) })
+      const { attestation } = await Meteor.callAsync('slates.attest', { shareId, note, ...(links.length && { sources: links }), ...(offered && noChanges && { noChanges: true }), ...(current?.contentHash && { expectedHash: current.contentHash }) })
       setDone(attestation)
       onDone?.(attestation)
     } catch (e) {
@@ -62,6 +67,7 @@ export default function MarkReviewedDialog({ open, shareId, onClose, onDone }) {
           <Stack spacing={1.5}>
             <Typography>Signed off by {done.reviewer.name}. The record is kept for at least 24 months.</Typography>
             {selfReviewWarning(done) && <Alert severity="warning">{selfReviewWarning(done)}</Alert>}
+            {unconfirmedNotice(done) && <Alert severity="info">{unconfirmedNotice(done)}</Alert>}
             <Typography variant="body2" sx={{ fontFamily: 'ui-monospace, monospace', overflowWrap: 'anywhere' }}>SHA-256 {done.contentHash}</Typography>
             <Typography variant="body2">Anyone can check a copy of the file on its <Link href={done.verifyUrl} target="_blank" rel="noopener">check page</Link>.</Typography>
             <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
@@ -104,6 +110,16 @@ export default function MarkReviewedDialog({ open, shareId, onClose, onDone }) {
               </Stack>
               {sources.length < 20 && <Button size="small" startIcon={<Add />} onClick={() => setSources([...sources, ''])} sx={{ mt: 0.5 }}>Add a link</Button>}
             </Box>
+            {offered && (
+              <Box data-testid="own-statement">
+                <Typography variant="body2">{STATEMENT_OFFER}</Typography>
+                <FormControlLabel
+                  control={<Checkbox checked={noChanges} onChange={(e) => setNoChanges(e.target.checked)} inputProps={{ 'aria-describedby': 'own-statement-help' }} />}
+                  label={current.statement}
+                />
+                <Typography id="own-statement-help" variant="caption" color="text.secondary" component="div">{STATEMENT_HELP}</Typography>
+              </Box>
+            )}
             {error && <Alert severity="error">{error}</Alert>}
           </Stack>
         )}

@@ -28,7 +28,7 @@ import { evidenceBundleFor } from '../web/app/server/evidence/bundles.mjs'
 import { pdfWords } from './pdf-words.mjs'
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 import { reviewRetention, SETTINGS } from '../self-host/rootfs/opt/slatebox/lib/settings.mjs'
-import { selfReviewWarning, selfReviewTooltip, SELF_REVIEW_FIRST, SELF_REVIEW_SINCE_LAST, SELF_REVIEW_TOOLTIP_FIRST, SELF_REVIEW_TOOLTIP_SINCE_LAST } from '../web/app/imports/api/common/sign-off-words.mjs'
+import { NO_CHANGES_FIRST, NO_CHANGES_SINCE_LAST, OWN_CHANGE_WORDS, STATEMENT_NOTE, saversWords, unconfirmedNotice, selfReviewWarning, selfReviewTooltip, SELF_REVIEW_FIRST, SELF_REVIEW_SINCE_LAST, SELF_REVIEW_TOOLTIP_FIRST, SELF_REVIEW_TOOLTIP_SINCE_LAST } from '../web/app/imports/api/common/sign-off-words.mjs'
 
 const sha = (text) => createHash('sha256').update(text).digest('hex')
 const note = (id, text, extra = {}) => ({ options: { id, text, xPos: 5000, yPos: 5000, width: 160, height: 80, ...extra }, relationships: { associations: [] } })
@@ -81,11 +81,12 @@ function fakeEvents(events) {
     aggregate(pipeline) {
       const [{ $match: match }, { $group: group }] = pipeline
       assert.equal(pipeline.length, 2, 'no $sort or $limit: every save counts')
-      assert.deepEqual(group, { _id: '$actor.userId', kinds: { $addToSet: '$actor.kind' } })
+      assert.deepEqual(group, { _id: '$actor.userId', kinds: { $addToSet: '$actor.kind' }, saves: { $sum: 1 } })
       const groups = new Map()
       for (const e of events) {
         if (e.slateId !== match.slateId || !(e.revision > match.revision.$gt && e.revision <= match.revision.$lte)) continue
-        const row = groups.get(e.actor?.userId) || { _id: e.actor?.userId, kinds: [] }
+        const row = groups.get(e.actor?.userId) || { _id: e.actor?.userId, kinds: [], saves: 0 }
+        row.saves += 1
         if (!row.kinds.includes(e.actor?.kind)) row.kinds.push(e.actor?.kind)
         groups.set(e.actor?.userId, row)
       }
@@ -223,7 +224,7 @@ test('an editor signs off: the record names them, the hash, the sources, and the
   assert.equal(w.recorded.length, 1)
   const entry = w.recorded[0]
   assert.equal(entry.action, 'diagram.attested')
-  assert.deepEqual(entry.details, { attestationId: attestation.attestationId, hash: before.hash, revision: 3, selfReview: true, seq: 1, chain: attestation.chain })
+  assert.deepEqual(entry.details, { attestationId: attestation.attestationId, hash: before.hash, revision: 3, selfReview: true, ownChange: 'yes', seq: 1, chain: attestation.chain })
   assert.ok(!JSON.stringify(entry).includes('prod VPC'))
   // It is an entry the log keeps.
   const built = buildEntry({ ...entry, scope: 'org', at: new Date(), actor: { kind: 'person', userId: 'ana' }, via: 'app' })
@@ -235,7 +236,7 @@ test('the record says when the reviewer changed the slate themselves (their own 
   const first = await w.core.attest(person('ana'), { shareId: 'plan', note: 'First review.' })
   assert.equal(first.attestation.selfReview, true)
   assert.deepEqual(first.attestation.changedBy.map((p) => p.name).sort(), ['Ana Lima', 'Ben Ode'])
-  // After that sign-off only Ben changes the slate: Ana's next review is independent.
+  // After that sign-off the log names only Ben: it does not name Ana (nor prove she changed nothing: ownChange below).
   w.events.push({ slateId: 's-plan', revision: 4, actor: { kind: 'person', userId: 'ben' } })
   w.slates.get('plan').revision = 4
   const second = await w.core.attest(person('ana'), { shareId: 'plan', note: 'Second review.' })
@@ -454,8 +455,141 @@ test('Reviewed own change counts every save since the last sign-off, the newest 
   assert.deepEqual(attestation.changedBy.map((p) => [p.name, Boolean(p.agent)]).sort(), [['Ana Lima', true], ['Ben Ode', false]])
   assert.deepEqual(slateChangersPipeline('s', { after: 1, upto: 9 }), [
     { $match: { slateId: 's', revision: { $gt: 1, $lte: 9 } } },
-    { $group: { _id: '$actor.userId', kinds: { $addToSet: '$actor.kind' } } },
+    { $group: { _id: '$actor.userId', kinds: { $addToSet: '$actor.kind' }, saves: { $sum: 1 } } },
   ])
+})
+
+// ------------------------------------------------ whether the reviewer changed the slate: yes, no, could not be confirmed
+
+// The slate's saves after its first sign-off (by Ben, at revision 3), then what the next one, by the same person, says.
+async function nextSignOff(saves, { by = 'ben', input = {}, revision = 3 + saves.length } = {}) {
+  const w = makeWorld()
+  await w.core.attest(person(by), { shareId: 'plan', note: 'The first one.' })
+  saves.forEach((actor, i) => actor && w.events.push({ slateId: 's-plan', revision: 4 + i, actor }))
+  w.slates.get('plan').revision = revision
+  const attest = () => w.core.attest(person(by), { shareId: 'plan', note: 'The next one.', ...input })
+  return { w, attest }
+}
+const ANA = { kind: 'person', userId: 'ana' }
+const BEN = { kind: 'person', userId: 'ben' }
+const ANAS_AGENT = { kind: 'agent', userId: 'ana', tokenId: 't1' }
+const SERVER = { kind: 'system', userId: null }
+
+for (const [title, saves, ownChange, revision] of [
+  ['the log names the reviewer', [ANA, BEN], 'yes'],
+  ["the log names the reviewer's agent", [{ kind: 'agent', userId: 'ben', tokenId: 't2' }], 'yes'],
+  ['another person saved: their page may have carried the reviewer\'s change', [ANA], 'unconfirmed'],
+  ['a guest with no account saved', [{ kind: 'guest', userId: null }], 'unconfirmed'],
+  ['a guest with an account saved', [{ kind: 'guest', userId: 'gus' }], 'unconfirmed'],
+  ['another person saved, and an agent', [ANAS_AGENT, ANA], 'unconfirmed'],
+  ['a save has no row in the log', [ANAS_AGENT, null, ANAS_AGENT], 'unconfirmed'],
+  ['every row is missing', [null], 'unconfirmed'],
+  ['a kind of actor this code does not know saved', [{ kind: 'something-new', userId: 'ana' }], 'unconfirmed'],
+  ['the slate went back to an earlier revision', [], 'unconfirmed', 2],
+  ['the slate has no revision', [], 'unconfirmed', undefined],
+  ['only an agent and the server saved', [ANAS_AGENT, SERVER], 'no'],
+  ['nothing changed', [], 'no'],
+]) {
+  test(`own change is '${ownChange}': ${title}`, async () => {
+    const { w, attest } = await nextSignOff(saves)
+    if (revision !== undefined || title.includes('no revision')) w.slates.get('plan').revision = revision
+    assert.equal((await w.core.list(person('ben'), { shareId: 'plan' })).current.ownChange, ownChange, 'Mark as reviewed knows before')
+    const { attestation } = await attest()
+    assert.equal(attestation.ownChange, ownChange)
+    assert.equal(attestation.selfReview, ownChange === 'yes')
+    assert.equal(w.recorded.at(-1).details.ownChange, ownChange)
+    assert.equal('statement' in attestation, false, 'nobody made one')
+  })
+}
+
+test('the content moved with no revision for it: could not be confirmed', async () => {
+  const { w, attest } = await nextSignOff([])
+  w.slates.get('plan').nodes.push(note('z', 'Written past the log'))
+  assert.equal((await attest()).attestation.ownChange, 'unconfirmed')
+})
+
+test('a reviewer past the fiftieth name is still named', async () => {
+  const saves = [...Array.from({ length: 60 }, (_, i) => ({ kind: 'person', userId: `p${i}` })), BEN]
+  const { attestation } = await (await nextSignOff(saves)).attest()
+  assert.equal(attestation.ownChange, 'yes')
+  assert.equal(attestation.selfReview, true)
+  assert.equal(attestation.changedBy.length, 50)
+})
+
+test('the reviewer\'s statement: sealed as theirs, never turned into our no, refused where the log names them', async () => {
+  const { w, attest } = await nextSignOff([ANA], { input: { noChanges: true } })
+  assert.equal((await w.core.list(person('ben'), { shareId: 'plan' })).current.statement, NO_CHANGES_SINCE_LAST)
+  const { attestation } = await attest()
+  assert.equal(attestation.statement, 'I made no changes since the last sign-off.')
+  assert.equal(attestation.ownChange, 'unconfirmed')
+  const built = buildEntry({ ...w.recorded.at(-1), scope: 'org', at: new Date(), actor: BEN, via: 'app' })
+  assert.deepEqual([built.details.ownChange, built.details.statedNoChanges], ['unconfirmed', true], 'the activity log keeps both')
+  // Sealed: neither the answer nor the statement can be changed or taken out unseen.
+  const rows = await w.store.allForSlate('s-plan')
+  assert.equal(verifyRecords(rows, { now: w.deps.now() }).ok, true)
+  for (const change of [{ ownChange: 'no' }, { statement: undefined }, { statement: 'I changed it.' }]) {
+    const edited = structuredClone(rows)
+    Object.assign(edited[1].reviewer, change)
+    assert.equal(verifyRecords(edited, { now: w.deps.now() }).ok, false, JSON.stringify(change))
+  }
+  // Named in the log: no statement, and no record either.
+  const own = await nextSignOff([BEN], { input: { noChanges: true } })
+  await assert.rejects(own.attest(), { status: 409, code: 'own_change_logged' })
+  assert.equal(own.w.attestationsCol.rows.length, 1)
+})
+
+test('a first sign-off\'s statement is about the whole slate, and only who may sign off is told what theirs would say', async () => {
+  const w = makeWorld()
+  assert.deepEqual((({ ownChange, statement }) => ({ ownChange, statement }))((await w.core.list(person('noname'), { shareId: 'plan' })).current), { ownChange: 'unconfirmed', statement: NO_CHANGES_FIRST })
+  assert.equal((await w.core.attest(person('noname'), { shareId: 'plan', note: 'All of it.', noChanges: true })).attestation.statement, 'I made no changes to this slate.')
+  const agent = await w.core.list({ kind: 'agent', tokenId: 'tok-read', userId: 'ana' }, { shareId: 'plan' })
+  assert.equal('ownChange' in agent.current, false)
+  assert.equal(agent.attestations[0].ownChange, 'unconfirmed', 'an agent reads the same answer in the record')
+  assert.equal(agent.attestations[0].statement, NO_CHANGES_FIRST)
+})
+
+test('the PDF, the check page, the bundle and the public page all give the same answer, and the statement as theirs', async () => {
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
+  for (const [saves, input, ownChange] of [[[ANA], { noChanges: true }, 'unconfirmed'], [[ANAS_AGENT], {}, 'no']]) {
+    const { w, attest } = await nextSignOff(saves, { input })
+    const { attestation } = await attest()
+    const words = OWN_CHANGE_WORDS[ownChange]
+    const pdf = (await pdfWords(await attestationPdf(attestation, { png, width: 1, height: 1 }))).join(' ')
+    const publicPart = await w.core.get({ kind: 'guest' }, { attestationId: attestation.attestationId })
+    assert.equal(publicPart.access, 'public')
+    assert.equal(publicPart.ownChange, ownChange)
+    const html = verifyPage(publicPart, { nonce: 'n' })
+    const parts = readZip((await w.core.bundleFor(person('ben'), attestation.attestationId)).bytes)
+    const readme = parts.get('README.txt')().toString()
+    assert.equal(JSON.parse(parts.get('record.json')().toString()).ownChange, ownChange)
+    assert.equal(JSON.parse(parts.get('review-history.json')().toString()).at(-1).ownChange, ownChange)
+    for (const [where, text] of [['pdf', pdf], ['check page', html], ['readme', readme]]) {
+      assert.ok(text.includes(words), `${where}: ${text}`)
+      assert.equal(text.includes(NO_CHANGES_SINCE_LAST), Boolean(input.noChanges), where)
+      assert.equal(text.includes(STATEMENT_NOTE), Boolean(input.noChanges), where)
+    }
+  }
+})
+
+test('who saved: others may be missing wherever a person saved; an earlier record reads as it did', async () => {
+  const { attestation } = await (await nextSignOff([ANA, { kind: 'guest', userId: null }])).attest()
+  assert.deepEqual(saversWords(attestation), { label: 'Saved since the last sign-off by', text: 'A guest, Ana Lima. Others may have made changes too.' })
+  assert.deepEqual(saversWords((await (await nextSignOff([ANAS_AGENT])).attest()).attestation), { label: 'Changed since the last sign-off by', text: "Ana Lima's agent" })
+  assert.match(unconfirmedNotice(attestation), /could not be confirmed whether you changed this slate\.$/)
+  // A record from before: nothing new is said about it, and its hash still checks out.
+  const w = makeWorld()
+  await w.core.attest(person('ben'), { shareId: 'plan', note: 'Before.' })
+  const [row] = w.attestationsCol.rows
+  row.reviewer = { userId: 'ben', name: 'Ben Ode' }
+  Object.assign(row, { selfReview: false, changedBy: [{ userId: 'ana', name: 'Ana Lima' }] })
+  row.entryHash = recordHash(row)
+  row.chain = chainOf(row.previous, row.entryHash)
+  const before = w.core.view(row, { full: true })
+  assert.equal(verifyRecords([row], { now: w.deps.now() }).ok, true)
+  assert.equal('ownChange' in before || 'statement' in before, false)
+  assert.deepEqual(saversWords(before), { label: 'Changed since the last sign-off by', text: 'Ana Lima' })
+  assert.equal(unconfirmedNotice(before), null)
+  assert.ok(!verifyPage({ ...before, access: 'full' }, { nonce: 'n' }).includes('Own change'))
 })
 
 test('a stored version that no longer matches its hash is never drawn or handed out', async () => {

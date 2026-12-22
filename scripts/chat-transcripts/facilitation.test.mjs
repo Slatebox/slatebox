@@ -180,9 +180,9 @@ test("10. sign off: the SignOffCard; only its click calls slates.attest", async 
   const out = await chat.say("mark as reviewed");
   assert.equal(out.card.kind, "sign-off");
   assert.equal(out.mcpTool, "request_sign_off", "an outside agent asks with the handoff tool, it never signs");
-  assert.deepEqual(chat.called, [], "saying it signs nothing");
+  assert.deepEqual(chat.called, ["attestations.list"], "saying it signs nothing: it only reads whether the save log can tell if they changed the slate");
   await chat.press("signoff", { note: "Checked the numbers" });
-  assert.deepEqual(chat.calls, [{ actionId: "slates.attest", input: { shareId: SHARE, note: "Checked the numbers" } }]);
+  assert.deepEqual(chat.calls.slice(1), [{ actionId: "slates.attest", input: { shareId: SHARE, note: "Checked the numbers" } }]);
 });
 
 test("10b. a card an agent left: the person's click attests and answers the card; Not now sets it aside", async () => {
@@ -191,12 +191,12 @@ test("10b. a card an agent left: the person's click attests and answers the card
   assert.equal(out.card.kind, "sign-off");
   assert.equal(out.card.note, "Q4 plan");
   await chat.press("signoff", { note: "Q4 plan" });
-  assert.deepEqual(chat.called, ["slates.attest", "pendingCards.resolve"]);
-  assert.deepEqual(chat.calls[1].input, { cardId: "pc1", outcome: "done" });
+  assert.deepEqual(chat.called, ["attestations.list", "slates.attest", "pendingCards.resolve"]);
+  assert.deepEqual(chat.calls[2].input, { cardId: "pc1", outcome: "done" });
   const later = makeChat({ actions: { "pendingCards.resolve": { resolved: true } } });
   await later.pending({ cardId: "pc2", kind: "signoff", by: "Claude", fields: {} });
   await later.press("cancel");
-  assert.deepEqual(later.calls, [{ actionId: "pendingCards.resolve", input: { cardId: "pc2", outcome: "dismissed" } }]);
+  assert.deepEqual(later.calls.slice(1), [{ actionId: "pendingCards.resolve", input: { cardId: "pc2", outcome: "dismissed" } }]);
 });
 
 test("11. send to Vanta: the EvidenceCard; only its click calls evidence.send", async () => {

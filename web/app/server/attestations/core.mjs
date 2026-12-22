@@ -24,6 +24,7 @@ import { canonicalJson, canonicalSlate, CANONICAL_VERSION, sha256Hex } from './c
 import { authorNameOf } from '../common/slate-authors.mjs'
 import { inSlateTeam } from '../common/slate-people.mjs'
 import { isStudentAccount } from '../../imports/api/common/classroom.mjs'
+import { noChangesStatement, ownChangeLines } from '../../imports/api/common/sign-off-words.mjs'
 
 export const GENESIS = '0'.repeat(64)
 export const DAY = 86_400_000
@@ -35,6 +36,8 @@ export const SOURCES_MAX = 20
 export const CONTENT_MAX_BYTES = 8 * 1024 * 1024
 export const DOWNLOAD_TTL_MS = 60 * 60 * 1000
 export const RECORD_VERSION = 2
+// The kinds of actor whose saves hold only their own changes: written on the server, never from a page in the live room.
+const OWN_SAVES_ONLY = new Set(['agent', 'system'])
 // Records made before RECORD_VERSION 2 (from this day) keep no expiry of the record before them.
 // None of them can have expired before this day plus MIN_RETENTION_DAYS.
 export const V1_FROM = Date.parse('2026-11-29T00:00:00Z')
@@ -57,6 +60,7 @@ export const WORDS = Object.freeze({
   notFound: 'There is no signed-off version with this id.',
   deleted: 'The slate was deleted. The record stays, so the hash can still be checked against a copy of the file.',
   mismatch: 'The stored version no longer matches its hash.',
+  ownChangeLogged: 'The save log says you changed this slate, so the record cannot also hold your statement that you made no changes. Sign off without it.',
   olderFiles: 'The files of an older version are for people who can edit this slate or are in its team.',
 })
 
@@ -189,7 +193,7 @@ export function sourcesOf(slate, given = []) {
  *   authorizeTokenForSlate(token, shareId, write) → { slate, authorized }
  *   loadUser(userId)      → { _id, orgId, isAnonymous, profile, emails } | null
  *   loadUsers(ids)        → [user]
- *   slateChangers(slateId, { after, upto }) → [{ _id: userId, kinds: [actor kind] }] (store.mjs slateChangersFrom)
+ *   slateChangers(slateId, { after, upto }) → [{ _id: userId, kinds: [actor kind], saves: how many }] (store.mjs slateChangersFrom)
  *   lastAttested({ shareId, orgId }) → the newest diagram.attested entry the activity log holds for
  *                         the slate, as { seq, chain, at }, or null
  *   findSlate(shareId)    → the stored slate (any reader: the public verifier's "is it public")
@@ -274,6 +278,8 @@ export function createAttestations(deps) {
       seq: row.seq,
       revision: row.revision,
       selfReview: Boolean(row.selfReview),
+      ...(row.reviewer?.ownChange && { ownChange: row.reviewer.ownChange }),
+      ...(row.reviewer?.statement && { statement: row.reviewer.statement }),
       entryHash: row.entryHash,
       chain: row.chain,
       previous: row.previous,
@@ -327,25 +333,45 @@ export function createAttestations(deps) {
     if (sha256Hex(Buffer.from(row.content, 'utf8')) !== row.contentHash) throw problem(409, 'content_mismatch', WORDS.mismatch)
   }
 
-  // Who changed the slate since its last sign-off (the save core's event log), named as the
-  // library names authors (never by their email address).
-  // deps.slateChangers answers each person who saved in the range with the kinds of actor they
-  // saved as ([{ _id: userId, kinds: ['person', 'agent'] }]): every save counts, however many.
-  async function changesSince(slate, previous) {
-    const changers = await deps.slateChangers(slate._id, { after: previous?.revision ?? 0, upto: slate.revision ?? Number.MAX_SAFE_INTEGER })
-    const ids = new Map()
+  // Who saved the slate since its last sign-off (the save core's event log), and whether this person
+  // changed it. deps.slateChangers answers each person who saved in the range with the kinds of actor
+  // they saved as and how many saves they made: every save counts, however many.
+  //
+  // ownChange, about the person who signs off:
+  //   'yes'          the log names them (or their agent);
+  //   'no'           certain: nothing changed, or only agents and the server saved, whose saves hold
+  //                  their own changes and nobody else's;
+  //   'unconfirmed'  the log cannot say. A page's save also carries what others just did in the live
+  //                  room, and names only the person whose page it was; and a save may have lost its row.
+  async function changersSince(slate, previous, userId, contentHash) {
+    const after = previous?.revision ?? 0
+    const upto = slate.revision ?? Number.MAX_SAFE_INTEGER
+    const changers = await deps.slateChangers(slate._id, { after, upto })
+    const people = new Map()
+    let guests = false
+    let counted = 0
+    let pages = false
     for (const changer of changers) {
-      const userId = changer?._id
-      if (typeof userId !== 'string' || !userId) continue
-      const kinds = Array.isArray(changer.kinds) ? changer.kinds : []
-      const seen = ids.get(userId) || { agent: false, person: false }
-      if (kinds.includes('agent')) seen.agent = true
-      if (kinds.some((kind) => kind !== 'agent')) seen.person = true
-      ids.set(userId, seen)
+      const kinds = Array.isArray(changer?.kinds) ? changer.kinds : []
+      counted += changer?.saves ?? NaN // a count nobody gave is never a whole log
+      if (!kinds.length || kinds.some((kind) => !OWN_SAVES_ONLY.has(kind))) pages = true
+      const id = changer?._id
+      if (typeof id === 'string' && id) people.set(id, { agent: kinds.includes('agent'), person: kinds.some((kind) => kind !== 'agent') })
+      else if (kinds.includes('guest')) guests = true
     }
-    const users = ids.size ? await deps.loadUsers([...ids.keys()]) : []
+    // One row per revision; with none since, the content is still what was signed off.
+    const whole = counted === upto - after && (upto > after || (previous?.canonicalVersion === CANONICAL_VERSION && previous.contentHash === contentHash))
+    let ownChange = pages || !whole ? 'unconfirmed' : 'no'
+    if (people.has(userId)) ownChange = 'yes'
+    return { people, guests, ownChange }
+  }
+
+  // Those people, named as the library names authors (never by their email address).
+  async function namesOf({ people, guests }) {
+    const users = people.size ? await deps.loadUsers([...people.keys()]) : []
     const byId = new Map(users.map((u) => [u._id, u]))
-    return [...ids].slice(0, 50).map(([userId, how]) => ({ userId, name: authorNameOf(byId.get(userId)), ...(how.agent && !how.person && { agent: true }) }))
+    const named = [...people].map(([userId, how]) => ({ userId, name: authorNameOf(byId.get(userId)), ...(how.agent && !how.person && { agent: true }) }))
+    return [...(guests ? [{ userId: null, name: 'A guest' }] : []), ...named].slice(0, 50)
   }
 
   async function attest(principal, input) {
@@ -367,7 +393,10 @@ export function createAttestations(deps) {
     const sources = sourcesOf(slate, input.sources || [])
     for (let attempt = 0; attempt < 5; attempt += 1) {
       const last = await deps.store.lastForSlate(slate._id)
-      const changedBy = await changesSince(slate, last)
+      const since = await changersSince(slate, last, user._id, canonical.hash)
+      const { ownChange } = since
+      if (input.noChanges && ownChange === 'yes') throw problem(409, 'own_change_logged', WORDS.ownChangeLogged)
+      const seq = (last?.seq ?? 0) + 1
       const at = new Date(now())
       const days = deps.retention()
       // Expiry never goes down along the chain (retention changed on a self-hosted server): a newer
@@ -380,18 +409,20 @@ export function createAttestations(deps) {
         slateId: slate._id,
         shareId: slate.shareId,
         ...(slate.orgId && { orgId: slate.orgId }),
-        seq: (last?.seq ?? 0) + 1,
+        seq,
         revision: slate.revision ?? 0,
         canonicalVersion: CANONICAL_VERSION,
         contentHash: canonical.hash,
         contentBytes: canonical.bytes,
-        // Never an email address: the record's public page shows this name.
-        reviewer: { userId: user._id, name: authorNameOf(user) },
+        // Never an email address: the record's public page shows this name. ownChange (changersSince) and
+        // the reviewer's own statement stand here, so the record's hash covers them, also on a server
+        // that does not know them yet. The statement is theirs: it never changes ownChange.
+        reviewer: { userId: user._id, name: authorNameOf(user), ownChange, ...(input.noChanges && { statement: noChangesStatement(seq) }) },
         reviewedAt: at,
         note,
         sources,
-        selfReview: changedBy.some((p) => p.userId === user._id),
-        changedBy,
+        selfReview: ownChange === 'yes',
+        changedBy: await namesOf(since),
         ...(slate.importedFrom && { imported: { format: slate.importedFrom.format, fileName: slate.importedFrom.fileName, fileSha256: slate.importedFrom.sha256, ...(slate.importedFrom.sourceUrl && { sourceUrl: slate.importedFrom.sourceUrl }) } }),
         previous: last?.chain ?? GENESIS,
         ...(last && { previousExpiresAt: last.expiresAt ? new Date(last.expiresAt) : null }),
@@ -409,7 +440,7 @@ export function createAttestations(deps) {
         target: { type: 'slate', id: slate.shareId, name: row.name },
         slateId: slate.shareId,
         ...(slate.orgId && { orgId: slate.orgId }),
-        details: { attestationId: row._id, hash: row.contentHash, revision: row.revision, selfReview: row.selfReview, seq: row.seq, chain: row.chain },
+        details: { attestationId: row._id, hash: row.contentHash, revision: row.revision, selfReview: row.selfReview, ownChange, ...(row.reviewer.statement && { statedNoChanges: true }), seq: row.seq, chain: row.chain },
       })
       const [shown] = await shownRows([row], principal.userId, slate)
       return { ok: true, attestation: view(shown, { full: true, files: true, by: principal.userId }) }
@@ -427,9 +458,11 @@ export function createAttestations(deps) {
     const latest = rows.at(-1)
     const allFiles = await mayHaveAllFiles(principal, access)
     const shown = await shownRows(rows.slice(-limit).reverse(), principal.userId, slate)
+    // What a sign-off by this person would say about their own changes (Mark as reviewed offers their statement by it).
+    const mine = principal?.kind === 'person' && principal.userId ? await changersSince(slate, latest, principal.userId, current.hash) : null
     return {
       shareId: slate.shareId,
-      current: { revision: slate.revision ?? 0, contentHash: current.hash, reviewed: Boolean(latest && latest.contentHash === current.hash) },
+      current: { revision: slate.revision ?? 0, contentHash: current.hash, reviewed: Boolean(latest && latest.contentHash === current.hash), ...(mine && { ownChange: mine.ownChange, statement: noChangesStatement((latest?.seq ?? 0) + 1) }) },
       chain: { ok: chain.ok, checked: chain.checked, problem: chain.problem },
       keptDays: deps.retention(),
       attestations: shown.map((row) => view(row, { full: true, files: allFiles || row.contentHash === current.hash, by: principal.userId })),
@@ -485,6 +518,7 @@ export function createAttestations(deps) {
       `Signed off by ${record.reviewer.name} on ${record.reviewedAt}.`,
       `SHA-256 of slate.json: ${record.contentHash}`,
       `Check it: ${record.verifyUrl}`,
+      ...ownChangeLines(record),
       '',
       'Files:',
       '  report.pdf           the record and the picture, drawn by the Slatebox server from slate.json',

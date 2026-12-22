@@ -18,6 +18,7 @@
 //    agent, a brief) never run anything by themselves: whatever would save at once waits on a Confirm card.
 
 import { pressFactCard, startFact, startRelayout } from './infographic-facts.mjs'
+import { unconfirmedNotice } from '../sign-off-words.mjs'
 import { KEEPER_RECIPE, namesKeeper } from '../sync-words.mjs'
 
 const TRASH_DAYS = 30
@@ -389,6 +390,14 @@ async function latestSignOff(ctx) {
   return listed?.attestations?.[0] ?? null
 }
 
+// The card a person signs off with. Where the save log cannot tell whether they changed the slate, it offers
+// their own statement, as Mark as reviewed does (sign-off-words.mjs).
+async function signOffCard(ctx, fields = {}) {
+  const listed = await Promise.resolve(ctx.call('attestations.list', { shareId: ctx.shareId, limit: 1 })).catch(() => null)
+  const current = listed?.current
+  return { kind: 'sign-off', note: '', ...(current?.ownChange === 'unconfirmed' && current.statement && { statement: current.statement }), ...fields }
+}
+
 /** Answer a matched request: a reply, with the card it shows (or none). */
 export async function startIntent(found, ctx) {
   const p = found?.params ?? {}
@@ -525,12 +534,12 @@ export async function startIntent(found, ctx) {
         return { reply: 'Name the card and the Linear issue, or make a new issue from the card.', card: { kind: 'linear-bind', card: p.card ?? '', issue: p.issue ?? '', team: '', create: !p.issue && Boolean(p.card) } }
       }
       case 'signoff':
-        return { reply: 'Signing off records that you reviewed this version. Only your click signs it.', card: { kind: 'sign-off', note: '' } }
+        return { reply: 'Signing off records that you reviewed this version. Only your click signs it.', card: await signOffCard(ctx) }
       case 'evidence.training':
         return await trainingEvidenceCard(ctx, p)
       case 'evidence.send': {
         const latest = await latestSignOff(ctx)
-        if (!latest) return { reply: 'Sign off this slate first: a compliance tool takes a signed-off version.', card: { kind: 'sign-off', note: '', then: { intent: 'evidence.send', destination: p.destination } } }
+        if (!latest) return { reply: 'Sign off this slate first: a compliance tool takes a signed-off version.', card: await signOffCard(ctx, { then: { intent: 'evidence.send', destination: p.destination } }) }
         return await evidenceCard(ctx, latest, p.destination)
       }
       case 'settings': {
@@ -699,10 +708,10 @@ async function evidenceCard(ctx, latest, destination) {
 export async function cardForPending(pending, ctx) {
   const by = pending.by || 'An agent'
   try {
-    if (pending.kind === 'signoff') return { reply: `${by} asked you to sign off this slate.`, card: { kind: 'sign-off', note: pending.fields?.note || '', by, pendingId: pending.cardId } }
+    if (pending.kind === 'signoff') return { reply: `${by} asked you to sign off this slate.`, card: await signOffCard(ctx, { note: pending.fields?.note || '', by, pendingId: pending.cardId }) }
     if (pending.kind === 'evidence') {
       const latest = await latestSignOff(ctx)
-      if (!latest) return { reply: `${by} asked you to send this slate to a compliance tool. Sign it off first.`, card: { kind: 'sign-off', note: '', by, pendingId: pending.cardId, then: { intent: 'evidence.send', destination: pending.fields?.destination ?? null } } }
+      if (!latest) return { reply: `${by} asked you to send this slate to a compliance tool. Sign it off first.`, card: await signOffCard(ctx, { by, pendingId: pending.cardId, then: { intent: 'evidence.send', destination: pending.fields?.destination ?? null } }) }
       const out = await evidenceCard(ctx, latest, pending.fields?.destination ?? null)
       return { reply: `${by} asked you to send this slate to a compliance tool. ${out.reply}`, card: out.card?.kind === 'evidence' ? { ...out.card, target: pending.fields?.target || '', by, pendingId: pending.cardId } : out.card }
     }
@@ -803,9 +812,10 @@ export async function pressCard(card, press, ctx) {
         }
         const note = String(values.note ?? card.note ?? '').trim()
         if (!note) return { reply: 'Say what you reviewed, in a few words.', card }
-        const out = await ctx.call('slates.attest', { shareId: ctx.shareId, note })
+        const out = await ctx.call('slates.attest', { shareId: ctx.shareId, note, ...(card.statement && values.noChanges === true && { noChanges: true }) })
         if (card.pendingId) await ctx.call('pendingCards.resolve', { cardId: card.pendingId, outcome: 'done' }).catch(() => null)
-        const signed = { reply: 'Signed off. Anyone with the link can check it.', card: out?.attestation?.verifyUrl ? { kind: 'link', label: 'See the sign-off', href: out.attestation.verifyUrl } : null, closed: true }
+        const unconfirmed = unconfirmedNotice(out?.attestation)
+        const signed = { reply: `Signed off. Anyone with the link can check it.${unconfirmed ? ` ${unconfirmed}` : ''}`, card: out?.attestation?.verifyUrl ? { kind: 'link', label: 'See the sign-off', href: out.attestation.verifyUrl } : null, closed: true }
         if (card.then?.intent === 'evidence.send') {
           const next = await evidenceCard(ctx, out.attestation, card.then.destination)
           return { reply: `${signed.reply} ${next.reply}`, card: next.card, closed: true }

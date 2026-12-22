@@ -13,7 +13,9 @@ Signed-off versions are free for everyone, on Slatebox Cloud and on a self-hoste
 3. Add links the version comes from, if you have them: a commit, a pull request, a ticket. Commit
    links on the slate's notes are added for you (recipes link their notes to the commit they came
    from).
-4. Choose **Sign off this version**.
+4. If the save log cannot tell whether you changed the slate yourself, the dialog says so and offers
+   a statement you may tick: "I made no changes since the last sign-off." It is optional.
+5. Choose **Sign off this version**.
 
 You sign off the slate as it is saved now. If the slate changes while the dialog is open, Slatebox
 asks you to look again.
@@ -28,9 +30,9 @@ either: a sign-off is a person's review.
 - the date and time;
 - the review note and the source links;
 - the slate's revision, and the SHA-256 hash of the version's canonical JSON;
-- who changed the slate since its last sign-off;
-- **Reviewed own change**, when the reviewer also changed the slate since its last sign-off (by
-  hand or through their own agent). An auditor may ask for a second reviewer;
+- who saved the slate since its last sign-off;
+- **Own change**: whether the reviewer also changed the slate since its last sign-off (see below);
+- the reviewer's own statement that they made no changes, when they made one;
 - for an imported diagram, the file's name and its SHA-256 hash.
 
 The hash covers the slate's notes, lines and name, and the security properties of its notes and
@@ -46,6 +48,26 @@ settings › Activity log, where your plan includes it). The chain is checked ag
 those entries too, so a sign-off removed from the end, or every record written again, breaks it.
 That check needs the activity log entry: on Slatebox Cloud a slate in a team has one; a personal
 slate does not. The oldest record may be missing only when it could have expired.
+
+### Own change
+
+The record gives one of three answers:
+
+- **Yes** (**Reviewed own change** in Versions): the save log names the reviewer, by hand or through
+  their own agent. An auditor may ask for a second reviewer.
+- **No**: nothing changed since the last sign-off, or only agents and the server saved the slate,
+  and none of those agents is the reviewer's.
+- **Could not be confirmed**: another person or a guest saved the slate, or a save is missing from
+  the log. When people edit together, one person's save can carry a change another person just made,
+  so the log cannot tell.
+
+Where it could not be confirmed, the reviewer can add a statement: "I made no changes since the last
+sign-off." The record shows it as their own statement, which Slatebox did not check. It never turns
+the answer into No. Where the log names the reviewer, no statement is offered.
+
+The API and agents read the same answers: `ownChange` is `yes`, `no` or `unconfirmed`, and
+`statement` holds the reviewer's words. `selfReview` is true only for `yes`; false does not mean no.
+The PDF, the check page and the evidence bundle say the same.
 
 ## Versions
 

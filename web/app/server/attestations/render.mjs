@@ -3,12 +3,12 @@
 // server-side SVG uses (server/common/render-svg.mjs: no environment, a time limit, a small heap),
 // and a PDF made with pdf-lib. The SVG names no outside address (a picture note is drawn as a
 // labelled box; only data: pictures are drawn), so drawing it reaches no network.
-import { howManyPeople } from '../../imports/api/common/sign-off-words.mjs'
 import { upTo } from '../../imports/api/common/mermaid/text-scan.mjs'
 import { notePos } from 'slateboxjs/operations'
 import getBounds from 'svg-path-bounds'
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
 import { slatePreview } from '../../imports/api/common/slate-preview.mjs'
+import { OWN_CHANGE_WORDS, STATEMENT_NOTE, saversWords } from '../../imports/api/common/sign-off-words.mjs'
 import { slateLineLayout } from 'slateboxjs/lines'
 import { wrapWords } from '../common/slate-export-svg.mjs'
 
@@ -305,8 +305,10 @@ export async function attestationPdf(record, { png, width, height, photosLeftOut
   field('Date (UTC)', at.toISOString().replace('T', ' ').replace(/\.\d+Z$/, ' UTC'))
   field('Review note', record.note)
   if (record.selfReview) field('Own change', 'The person who signed off also made changes in this version.')
-  if (record.changedBy?.length) field('Changed since the last sign-off by', record.changedBy.map((p) => p.name).join(', '))
-  else if (record.changedByCount) field('Changed since the last sign-off by', howManyPeople(record.changedByCount))
+  else if (record.ownChange) field('Own change', OWN_CHANGE_WORDS[record.ownChange])
+  if (record.statement) field('Statement by the person who signed off', `"${record.statement}" ${STATEMENT_NOTE}`)
+  const savers = saversWords(record)
+  if (savers) field(savers.label, savers.text)
   if (record.sources?.length) field('Sources', record.sources.map((s) => `${s.label ? `${s.label}: ` : ''}${s.url}`).join('\n'))
   if (record.imported) field('Imported from', record.imported.sourceUrl
     ? `${record.imported.format}: ${record.imported.fileName}, ${record.imported.sourceUrl} (SHA-256 ${record.imported.fileSha256})`

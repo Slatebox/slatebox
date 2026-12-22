@@ -23,3 +23,44 @@ export function selfReviewTooltip(attestation) {
 
 /** "2 people", for a reader who is told how many changed the slate and not who. */
 export const howManyPeople = (count) => (count === 1 ? '1 person' : `${count} people`)
+
+// attestation.ownChange: whether the person who signed off also changed the slate, 'yes', 'no' or 'unconfirmed'
+// (server/attestations/core.mjs changersSince). 'no' only where the save log leaves no doubt.
+export const OWN_CHANGE_WORDS = Object.freeze({
+  yes: 'Yes. The person who signed off also changed this slate.',
+  no: 'No. The save log shows no change by the person who signed off.',
+  unconfirmed: 'Could not be confirmed. The save log cannot tell whether the person who signed off also changed this slate.',
+})
+export const OWN_CHANGE_UNCONFIRMED_CHIP = 'Own change: could not be confirmed'
+
+// The reviewer's own statement, offered only where ownChange is 'unconfirmed'. The record keeps these words as theirs.
+export const NO_CHANGES_FIRST = 'I made no changes to this slate.'
+export const NO_CHANGES_SINCE_LAST = 'I made no changes since the last sign-off.'
+export const noChangesStatement = (seq) => (seq === 1 ? NO_CHANGES_FIRST : NO_CHANGES_SINCE_LAST)
+export const STATEMENT_NOTE = 'This is their own statement. Slatebox did not check it.'
+export const STATEMENT_OFFER = 'The save log cannot tell whether you changed this slate, so the record will say "could not be confirmed". You can add your own statement:'
+export const STATEMENT_HELP = 'Optional. The record shows it as your statement, not as something Slatebox checked.'
+
+// What the person who just signed off reads about a record that could not be confirmed; null for any other.
+export function unconfirmedNotice(attestation) {
+  if (attestation?.ownChange !== 'unconfirmed') return null
+  return `The record says it could not be confirmed whether you changed this slate.${attestation.statement ? ` It also holds your statement: "${attestation.statement}"` : ''}`
+}
+
+/** Who saved since the last sign-off: { label, text } or null. A record with ownChange says so when others may be missing. */
+export function saversWords(attestation) {
+  const names = (attestation?.changedBy || []).map((p) => (p.agent ? `${p.name}'s agent` : p.name))
+  if (!names.length) return null
+  const list = names.join(', ')
+  if (!attestation.ownChange) return { label: 'Changed since the last sign-off by', text: list }
+  const first = attestation.seq === 1
+  if (attestation.changedBy.every((p) => p.agent)) return { label: first ? 'Changed by' : 'Changed since the last sign-off by', text: list }
+  return { label: first ? 'Saved by' : 'Saved since the last sign-off by', text: `${list}. Others may have made changes too.` }
+}
+
+// The lines of the evidence bundle's README; none for a record from before ownChange.
+export function ownChangeLines(attestation) {
+  if (!attestation?.ownChange) return []
+  return [`Own change: ${OWN_CHANGE_WORDS[attestation.ownChange]}`,
+    ...(attestation.statement ? [`Statement by the person who signed off: "${attestation.statement}" ${STATEMENT_NOTE}`] : [])]
+}

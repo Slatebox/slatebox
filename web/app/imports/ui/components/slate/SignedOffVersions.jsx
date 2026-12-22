@@ -12,7 +12,7 @@ import ContentCopy from '@mui/icons-material/ContentCopy'
 import EnterpriseSlot from '../../common/EnterpriseSlot'
 import ImportedFrom from './ImportedFrom'
 import ReasonHint from '../selfhost/ReasonHint'
-import { howManyPeople, selfReviewTooltip } from '/imports/api/common/sign-off-words.mjs'
+import { OWN_CHANGE_UNCONFIRMED_CHIP, OWN_CHANGE_WORDS, STATEMENT_NOTE, saversWords, selfReviewTooltip } from '/imports/api/common/sign-off-words.mjs'
 
 const when = (iso) => new Date(iso).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })
 
@@ -103,11 +103,19 @@ export default function SignedOffVersions({ shareId, open, canRestore, onRestore
                   <Chip size="small" color="warning" label="Reviewed own change" />
                 </Tooltip>
               )}
+              {item.ownChange === 'unconfirmed' && (
+                <Tooltip title={OWN_CHANGE_WORDS.unconfirmed}>
+                  <Chip size="small" variant="outlined" label={OWN_CHANGE_UNCONFIRMED_CHIP} />
+                </Tooltip>
+              )}
             </Stack>
             <Typography sx={{ mt: 1, whiteSpace: 'pre-wrap' }}>{item.note}</Typography>
-            {(item.changedBy?.length > 0 || item.changedByCount > 0) && (
+            {item.statement && (
+              <Typography variant="body2" sx={{ mt: 0.5 }}>{item.reviewer.name} states: “{item.statement}” <Typography component="span" variant="body2" color="text.secondary">{STATEMENT_NOTE}</Typography></Typography>
+            )}
+            {saversWords(item) && (
               <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                Changed since the last sign-off by {item.changedBy?.map((p) => (p.agent ? `${p.name}'s agent` : p.name)).join(', ') || howManyPeople(item.changedByCount)}.
+                {saversWords(item).label} {saversWords(item).text.replace(/\.$/, '')}.
               </Typography>
             )}
             <ImportedFrom imported={item.imported} sx={{ mt: 0.5 }} />

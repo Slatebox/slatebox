@@ -11,6 +11,7 @@ import MenuItem from '@mui/material/MenuItem'
 import Checkbox from '@mui/material/Checkbox'
 import FormControlLabel from '@mui/material/FormControlLabel'
 import { brandPlanWords } from '../../../api/common/brand-apply.mjs'
+import { STATEMENT_HELP, STATEMENT_OFFER } from '../../../api/common/sign-off-words.mjs'
 import RepoSyncCard from './RepoSyncCard.jsx'
 import { plainColor } from '../../../api/common/svg-values.mjs'
 
@@ -138,12 +139,18 @@ export function LinearBindCard({ card, busy, onPress }) {
 
 export function SignOffCard({ card, busy, onPress }) {
   const [note, setNote] = useState(card.note || '')
+  const [noChanges, setNoChanges] = useState(false)
   return <Shell kind="sign-off" title="Sign off this version">
     {card.by && <Typography variant="caption" color="text.secondary">{card.by} asked you to sign off.</Typography>}
     <TextField size="small" label="What you reviewed" value={note} onChange={(e) => setNote(e.target.value)} inputProps={{ maxLength: 500 }} />
+    {card.statement && <Box data-own-statement="">
+      <Typography variant="caption" component="div">{STATEMENT_OFFER}</Typography>
+      <FormControlLabel control={<Checkbox size="small" checked={noChanges} onChange={(e) => setNoChanges(e.target.checked)} />} label={<Typography variant="body2">{card.statement}</Typography>} />
+      <Typography variant="caption" color="text.secondary" component="div">{STATEMENT_HELP}</Typography>
+    </Box>}
     <Typography variant="caption" color="text.secondary">Your name, the date and this version's content are recorded. Anyone with the link can check it.</Typography>
     <Box sx={row}>
-      <Button size="small" variant="contained" disableElevation disabled={busy || !note.trim()} onClick={() => onPress('signoff', { note })} data-card-press="signoff">Sign off</Button>
+      <Button size="small" variant="contained" disableElevation disabled={busy || !note.trim()} onClick={() => onPress('signoff', { note, ...(card.statement && noChanges && { noChanges: true }) })} data-card-press="signoff">Sign off</Button>
       <Button size="small" disabled={busy} onClick={() => onPress('cancel')} data-card-press="cancel">Not now</Button>
     </Box>
   </Shell>

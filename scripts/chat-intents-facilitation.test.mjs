@@ -204,6 +204,24 @@ function syncCtx(extra = {}) {
   return { ctx, calls, writes: () => calls.filter(([id]) => id === "recipes.setRepoSync" || id === "recipes.saveNow") };
 }
 
+test("the sign-off card offers the person's own statement only where the save log cannot tell, and sends it only when ticked", async () => {
+  for (const [current, offered] of [[{ ownChange: "unconfirmed", statement: "I made no changes since the last sign-off." }, true], [{ ownChange: "yes", statement: "I made no changes since the last sign-off." }, false], [{ ownChange: "no" }, false], [null, false]]) {
+    const sent = [];
+    const ctx = { shareId: "s1", slate: {}, call: async (id, input) => {
+      if (id === "attestations.list") { if (!current) throw new Error("offline"); return { current, attestations: [] }; }
+      sent.push(input);
+      return { attestation: { verifyUrl: "https://app.example/verify/a", ownChange: current?.ownChange, ...(input.noChanges && { statement: current.statement }) } };
+    } };
+    const { card } = await startIntent({ intent: "signoff", params: {} }, ctx);
+    assert.equal(card.statement, offered ? current.statement : undefined);
+    const plain = await pressCard(card, { button: "signoff", values: { note: "ok" } }, ctx);
+    const ticked = await pressCard(card, { button: "signoff", values: { note: "ok", noChanges: true } }, ctx);
+    assert.deepEqual(sent, [{ shareId: "s1", note: "ok" }, { shareId: "s1", note: "ok", ...(offered && { noChanges: true }) }]);
+    assert.equal(plain.reply.includes("could not be confirmed"), offered);
+    assert.equal(ticked.reply.includes("I made no changes since the last sign-off."), offered);
+  }
+});
+
 test("Sync to GitHub in Ask Slatebox: a prefilled form, nothing written until Turn on sync", async () => {
   const { ctx, calls, writes } = syncCtx();
   const out = await startIntent(matchChatIntent("sync the roadmap recipe to acme/web docs/roadmap"), ctx);

@@ -5,7 +5,7 @@
 // sign-offs at once cannot both take the head of the chain.
 //
 //   slateAttestations { _id, slateId, shareId, orgId?, seq, revision, canonicalVersion, contentHash,
-//                       contentBytes, reviewer { userId, name }, reviewedAt, note, sources, selfReview,
+//                       contentBytes, reviewer { userId, name, ownChange?, statement? }, reviewedAt, note, sources, selfReview,
 //                       changedBy, imported?, previous, entryHash, chain, name, content, expiresAt?,
 //                       slateDeleted?, recordVersion?, previousExpiresAt?, publicAtSignOff? }
 //   attestationKeys   { _id: 'downloads', key }   the key download addresses are signed with
@@ -22,12 +22,13 @@ export async function ensureAttestationIndexes({ attestations, keys }) {
 
 /**
  * Who saved a slate in a range of revisions, from the save core's event log (slateEvents): one row
- * per person with the kinds of actor they saved as. An aggregate with no limit, so the newest saves
- * (most likely the reviewer's own) always count, however many there are.
+ * per person with the kinds of actor they saved as and how many saves they made (so a save the log
+ * lost is seen: core.mjs changersSince). An aggregate with no limit, so the newest saves (most
+ * likely the reviewer's own) always count, however many there are.
  */
 export const slateChangersPipeline = (slateId, { after, upto }) => [
   { $match: { slateId, revision: { $gt: after, $lte: upto } } },
-  { $group: { _id: '$actor.userId', kinds: { $addToSet: '$actor.kind' } } },
+  { $group: { _id: '$actor.userId', kinds: { $addToSet: '$actor.kind' }, saves: { $sum: 1 } } },
 ]
 export const slateChangersFrom = (events) => (slateId, range) => events.aggregate(slateChangersPipeline(slateId, range)).toArray()
 

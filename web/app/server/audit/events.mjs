@@ -292,7 +292,7 @@ export const DETAIL_KEYS = Object.freeze([
   'minutes', 'provider', 'windows', 'retentionDays',
   // signed-off versions: the record, the hash of the version, its revision, whether the person
   // who signed off also changed it, and the record's place in the slate's chain (seq, chain)
-  'attestationId', 'hash', 'revision', 'selfReview', 'seq', 'chain',
+  'attestationId', 'hash', 'revision', 'selfReview', 'ownChange', 'statedNoChanges', 'seq', 'chain',
   // evidence sent to a compliance platform: the document it went into there (Vanta), or where in
   // the tool (a control, document, test or task id)
   'documentId', 'evidenceTarget',

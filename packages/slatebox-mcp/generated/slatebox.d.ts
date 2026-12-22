@@ -738,8 +738,12 @@ declare namespace slatebox.attestations {
     seq: number;
     /** The slate's revision that was signed off. (at least 0) */
     revision: number;
-    /** The person who signed off also changed the slate since its last sign-off. */
+    /** The save log names the person who signed off among those who changed the slate since its last sign-off. false does not prove they made no change: read ownChange. */
     selfReview: boolean;
+    /** Whether the person who signed off also changed the slate since its last sign-off. no: certain. unconfirmed: the save log cannot tell, never read it as no. Absent on a record that does not say. */
+    ownChange?: "yes" | "no" | "unconfirmed";
+    /** The reviewer's own statement that they made no changes. Theirs, not checked by Slatebox; it never makes ownChange no. */
+    statement?: string;
     entryHash?: string;
     chain?: string;
     previous?: string;
@@ -801,6 +805,10 @@ declare namespace slatebox.attestations {
       revision: number;
       contentHash: string;
       reviewed: boolean;
+      /** What a sign-off by this person now would say about their own changes. */
+      ownChange?: "yes" | "no" | "unconfirmed";
+      /** The statement they may add when it is unconfirmed. */
+      statement?: string;
       [key: string]: unknown;
     };
     chain: {
@@ -825,8 +833,12 @@ declare namespace slatebox.attestations {
       seq: number;
       /** The slate's revision that was signed off. (at least 0) */
       revision: number;
-      /** The person who signed off also changed the slate since its last sign-off. */
+      /** The save log names the person who signed off among those who changed the slate since its last sign-off. false does not prove they made no change: read ownChange. */
       selfReview: boolean;
+      /** Whether the person who signed off also changed the slate since its last sign-off. no: certain. unconfirmed: the save log cannot tell, never read it as no. Absent on a record that does not say. */
+      ownChange?: "yes" | "no" | "unconfirmed";
+      /** The reviewer's own statement that they made no changes. Theirs, not checked by Slatebox; it never makes ownChange no. */
+      statement?: string;
       entryHash?: string;
       chain?: string;
       previous?: string;
