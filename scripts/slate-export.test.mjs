@@ -484,7 +484,7 @@ test('people: Export has PNG at 1x, 2x and 4x, a PDF of the slate (one page or t
   assert.match(pdf, /slidePage\(\{ box: step\.box, camera: step\.camera \|\| \{ fill: step\.fill \}, deep: step\.deep \}, bounds\)/)
   // The grid sheet's PDF takes the same path.
   const grid = app('imports/ui/components/workshop/gridPrint.js')
-  assert.match(grid, /return picturesToPdf\(pictures, \{ title, date \}\)/)
+  assert.match(grid, /return picturesToPdf\(pagePictures, \{ title, date \}\)/)
   assert.doesNotMatch(grid, /PDFDocument/)
 })
 
@@ -799,7 +799,7 @@ test('people: the dialog labels Paper, says how far a PDF is, and holds every do
   assert.match(cards, /ref: anchor, disabled: busy, 'aria-haspopup': 'menu'/, 'the More and diagram menu buttons wait')
   assert.match(cards, /<MenuItem key=\{item\.key\} disabled=\{busy\}/, 'and so does each menu item')
   assert.equal((cards.match(/<Choice label="[^"]+" disabled=\{busy\}/g) || []).length, 3, 'the three options')
-  assert.match(panel, /if \(made\.trueSize === false\) msg\(SMALLER_TILES_NOTE, saved\)/)
+  assert.match(panel, /if \(made\.trueSize === false\) msg\(SMALLER_TILES_NOTE, `\$\{saved\} \$\{gray\}`\.trim\(\)\)/)
   // no propTypes or defaultProps (React 19 ignores both on a function component): defaults are parameters
   assert.doesNotMatch(panel, /SlateExport\.(propTypes|defaultProps)/)
 })
