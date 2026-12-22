@@ -330,6 +330,7 @@ test('a name is only ever text: markup, quotes and $ patterns stay inside the ti
       assert.doesNotMatch(got.html, /<script>x\(\)/, address)
       assert.deepEqual([got.title.length, got.description.length, got.canonical, got.ld.length], [1, 1, [`${APP}${address}`], 1], address)
       assert.ok(got.ld[0].name.includes('$&'), address)
+      assert.ok(got.title[0].includes('$&amp; $`') && !got.title[0].includes(APP_TITLE), got.title[0])
     }
   } finally { SLATES.pub = kept }
 })
