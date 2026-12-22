@@ -16,7 +16,7 @@ import { contentHash, snapshotSlate } from '../web/app/server/library/snapshot.m
 import { slateViewModel } from '../web/app/server/mcp/slate-view.mjs'
 import { readStepSlate } from '../web/app/server/methods/presentationStepSlateRead.mjs'
 import { canonicalSlate, sha256Hex } from '../web/app/server/attestations/canonical.mjs'
-import { chainOf, createAttestations, recordHash, verifyRecords } from '../web/app/server/attestations/core.mjs'
+import { chainOf, createAttestations, LIST_READS_BYTES, recordHash, verifyRecords } from '../web/app/server/attestations/core.mjs'
 import { verifyPage } from '../web/app/server/attestations/verify-page.mjs'
 import { readZip, writeZip } from '../web/app/server/diagram-import/zip.mjs'
 import { createSlateVersions } from '../web/app/server/slate-versions/core.mjs'
@@ -198,9 +198,10 @@ test('a save never puts the state a reader was sent over the maker’s own docum
 // ---------- signed versions ----------
 function signing(row) {
   const rows = []
+  const reads = [] // whose content alone was read
   const collection = {
     insertOne: async (doc) => { rows.push(structuredClone(doc)) },
-    findOne: async (q, { sort } = {}) => structuredClone(rows.filter((r) => Object.entries(q).every(([k, v]) => r[k] === v)).sort((a, b) => (sort?.seq ? (a.seq - b.seq) * sort.seq : 0))[0] ?? null),
+    findOne: async (q, { sort, projection } = {}) => projection?.content === 1 ? (reads.push(q._id), structuredClone(rows.find((r) => r._id === q._id) ?? null)) : structuredClone(rows.filter((r) => Object.entries(q).every(([k, v]) => r[k] === v)).sort((a, b) => (sort?.seq ? (a.seq - b.seq) * sort.seq : 0))[0] ?? null),
     // a list leaves the content out, as the real store's does
     find: (q, { projection } = {}) => ({ toArray: async () => structuredClone(rows.filter((r) => Object.entries(q).every(([k, v]) => r[k] === v)).sort((a, b) => a.seq - b.seq))
       .map((r) => { if (projection?.content === 0) delete r.content; return r }) }),
@@ -213,7 +214,7 @@ function signing(row) {
     store: createAttestationStore({ attestations: collection, keys: collection }),
     resolveSlateForUser: async (_shareId, userId) => (userId in may ? { slate: structuredClone(row), canRead: true, canEdit: may[userId] } : null),
     authorizeTokenForSlate: async () => ({ slate: structuredClone(row), authorized: true }),
-    loadUser: async (_id) => ({ _id, profile: { firstName: _id } }), loadUsers: async () => [], slateChangers: async () => [],
+    loadUser: async (_id) => ({ _id, orgId: 'team', profile: { firstName: _id } }), loadUsers: async () => [], slateChangers: async () => [],
     findSlate: async () => row, record: async () => {}, render: async () => ({ png: Buffer.from('png') }), pdf: async () => Buffer.from('pdf'),
     zip: writeZip,
     newId: () => `att${String(++made).padStart(20, '0')}`, now: () => Date.parse('2026-12-22T09:00:00Z'), origin: () => 'https://app.example',
@@ -231,7 +232,7 @@ function signing(row) {
     }
     return files
   }
-  return { core, rows, opened, may }
+  return { core, rows, reads, opened, may }
 }
 const person = (userId) => ({ kind: 'person', userId, scopes: [] })
 const agent = (userId) => ({ kind: 'agent', userId, tokenId: 't', scopes: [] })
@@ -282,6 +283,7 @@ function signedBefore(rows, row, extra = {}) {
   const old = canonicalSlate(row, { makersWords: true })
   assert.ok(old.text.includes(MARK))
   Object.assign(rows[0], { content: old.text, contentHash: old.hash, contentBytes: old.bytes, ...extra })
+  delete rows[0].exactForAll // (an older version does not say it)
   rows[0].entryHash = recordHash(rows[0])
   rows[0].chain = chainOf(rows[0].previous, rows[0].entryHash)
   assert.equal(verifyRecords(rows).ok, true)
@@ -361,6 +363,28 @@ test('an old pack: its bytes, hash and chain are never changed; editors and its 
   assert.equal(says(rows[1]), false)
   row.nodes[0].options.text = 'Another note'
   assert.equal((await core.list(person('viewer'), { shareId: 'words' })).current.reviewed, false, 'a changed slate is not the signed one')
+})
+
+test('a list reads no version\'s content; of older ones, for someone who may not have all of it, only so much', async () => {
+  const row = made()
+  const { core, rows, reads } = signing(row)
+  for (let i = 0; i < 6; i += 1) {
+    row.nodes[0].options.text = `Read ${i}`
+    await core.attest(person('owner'), { shareId: 'words', note: 'Read and agreed by the team.' })
+  }
+  row.orgId = 'team' // everyone here is in it, so each version's files are for them
+  const jsons = async (who) => (await core.list(person(who), { shareId: 'words' })).attestations.map((a) => 'slate.json' in a.downloads)
+  reads.length = 0
+  assert.deepEqual(await jsons('viewer'), Array(6).fill(true))
+  assert.deepEqual(reads, [], 'each says it itself')
+  // older versions, each a third of what a list may read: the newest three are looked at
+  for (const old of rows) { delete old.exactForAll; old.contentBytes = Math.floor(LIST_READS_BYTES / 3) }
+  assert.deepEqual(await jsons('viewer'), [true, true, true, false, false, false])
+  assert.deepEqual(reads, rows.slice(3).reverse().map((r) => r._id))
+  assert.ok((await core.get(person('viewer'), { attestationId: rows[0]._id })).downloads['slate.json'], 'its own page offers it')
+  reads.length = 0
+  assert.deepEqual(await jsons('editor'), Array(6).fill(true))
+  assert.deepEqual(reads, [], 'an editor has every file')
 })
 
 test('evidence sent to a compliance tool is without it, whoever sends it, and verifies', async () => {

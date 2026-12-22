@@ -7,7 +7,7 @@
 //   slateAttestations { _id, slateId, shareId, orgId?, seq, revision, canonicalVersion, contentHash,
 //                       contentBytes, reviewer { userId, name, ownChange?, statement? }, reviewedAt, note, sources, selfReview,
 //                       changedBy, imported?, previous, entryHash, chain, name, content, expiresAt?,
-//                       slateDeleted?, recordVersion?, previousExpiresAt?, publicAtSignOff?, byStudent? }
+//                       slateDeleted?, recordVersion?, previousExpiresAt?, publicAtSignOff?, exactForAll?, byStudent?, placeHash? }
 //   attestationKeys   { _id: 'downloads', key }   the key download addresses are signed with
 import { randomBytes } from 'node:crypto'
 
@@ -82,6 +82,7 @@ export function createAttestationStore({ attestations, keys }) {
       }
     },
     byId: (id) => attestations.findOne({ _id: id }),
+    contentOf: async (id) => (await attestations.findOne({ _id: id }, { projection: { content: 1 } }))?.content,
     lastForSlate: (slateId) => attestations.findOne({ slateId }, { sort: { seq: -1 }, projection: { content: 0 } }),
     // Whether the version a record sealed had a place in a trail (options.up or options.level). Asked of the
     // sealed text in the database, so up to 8 MB of it is never read here. A quote inside someone's words is

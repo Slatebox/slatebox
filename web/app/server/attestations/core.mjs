@@ -35,6 +35,8 @@ export const NOTE_MIN = 3
 export const NOTE_MAX = 4000
 export const SOURCES_MAX = 20
 export const CONTENT_MAX_BYTES = 8 * 1024 * 1024
+// What one list may read of older versions' content.
+export const LIST_READS_BYTES = 16 * 1024 * 1024
 export const DOWNLOAD_TTL_MS = 60 * 60 * 1000
 export const RECORD_VERSION = 2
 // The only saves known to hold their own maker's changes and nobody else's. Whatever is not listed here, a new connector
@@ -343,6 +345,8 @@ export function createAttestations(deps) {
   // A signed version's bytes are what its hash proves: they are never changed. Of some versions the exact file goes to who
   // may edit the slate and who signed the version off. Anyone else has every other file, and a bundle whose README says
   // that slate.json is not in it: never a changed file in its place.
+  // Every version says when it is signed off whether its exact file is for everyone who has its files (exactForAll), so a
+  // list needs none of their content.
   function saysMore(row) {
     if (typeof row.content !== 'string') return false
     try { return saysMakersWords(JSON.parse(row.content).slate?.options) } catch { return true }
@@ -494,6 +498,7 @@ export function createAttestations(deps) {
         placeHash: placeOf(slate), // likewise (changersSince)
         name: slate.options?.name || 'Untitled slate',
         content: canonical.text,
+        exactForAll: true, // (canonicalSlate leaves out what a reader is not sent)
         ...(expiresAt && { expiresAt }),
       }
       row.entryHash = recordHash(row)
@@ -530,12 +535,18 @@ export function createAttestations(deps) {
     const newest = rows.slice(-limit).reverse()
     const named = await shownRows(newest, principal.userId, slate)
     const shown = []
+    let room = LIST_READS_BYTES
     for (const [i, row] of newest.entries()) {
       const may = allFiles || hashes.includes(row.contentHash)
       const files = may && !held
-      // the list is read without each version's content: it is looked at for someone who may not have all of it
-      const { content } = files && !canEdit && !row.slateDeleted ? await deps.store.byId(row._id) ?? {} : {}
-      shown.push(view(named[i], { full: true, files, waits: may && held, by: principal.userId, exact: mayHaveExact({ ...row, content }, { canEdit, userId: principal.userId }), page: inPage === true }))
+      let exact = canEdit || row.exactForAll === true || Boolean(principal.userId && row.reviewer?.userId === principal.userId)
+      // the list is read without content: a version from before exactForAll is looked at for someone who may not have all of
+      // it, the newest first and up to LIST_READS_BYTES of them; past that its own page offers the exact file (get)
+      if (files && !exact && !row.slateDeleted && row.contentBytes <= room) {
+        room -= row.contentBytes
+        exact = mayHaveExact({ ...row, content: (await deps.store.contentOf(row._id)) ?? null })
+      }
+      shown.push(view(named[i], { full: true, files, waits: may && held, by: principal.userId, exact, page: inPage === true }))
     }
     // What a sign-off by this person would say about their own changes (Mark as reviewed offers their statement by it).
     const mine = principal?.kind === 'person' && principal.userId ? await changersSince(slate, latest, principal.userId) : null
