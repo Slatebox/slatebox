@@ -89,8 +89,8 @@ const loadRoomSlate = async (principal, input, ctx) => {
 }
 
 // One save of a plan on the slate as read (adding notes never conflicts), by the host.
-const save = (principal, slate, ctx, { message, operations }, userMessage) =>
-  applyToCanvas(principal, { shareId: slate.shareId, plan: { message, operations }, userMessage, expectedRevision: slate.revision ?? 0 }, { ...ctx, resource: slate, mode: 'save', idempotencyKey: null })
+const save = (principal, slate, ctx, { message, operations }, userMessage, source = 'operations') =>
+  applyToCanvas(principal, { shareId: slate.shareId, plan: { message, operations }, userMessage, expectedRevision: slate.revision ?? 0 }, { ...ctx, resource: slate, mode: 'save', idempotencyKey: null, source })
 
 // ── The join card ──────────────────────────────────────────────────────────────────────────────────────────
 
@@ -319,7 +319,7 @@ async function revealActivity(principal, ctx) {
       ...(area ? [{ kind: 'update_nodes', target: { ids: [ask.noteIds.results] }, changes: revealedAreaChanges() }] : []),
       ...plan.operations,
     ]
-    await save(principal, slate, ctx, { message: plan.message, operations }, 'Audience results')
+    await save(principal, slate, ctx, { message: plan.message, operations }, 'Audience results', 'reveal')
     const deck = await deckFor(deps, principal, slate)
     // The step that shows the question now: a deck made after the ask places it where its notes fell.
     const asked = ask?.stepIndex ?? activity.stepIndex ?? 0
@@ -345,7 +345,7 @@ async function revealQuestions(principal, ctx) {
     const previous = boxOf(slate.nodes || [], claim.noteIds)
     const at = previous || placeBeside(slate.nodes || [], stepBox(slate, deck, stepIndex))
     plan = questionsPlan({ roomId: stored._id, questions: claim.questions, area: at, nodes: slate.nodes || [] })
-    await save(principal, slate, ctx, { message: plan.message, operations: [...removeNotes(slate.nodes, claim.noteIds), ...plan.operations] }, 'Audience results')
+    await save(principal, slate, ctx, { message: plan.message, operations: [...removeNotes(slate.nodes, claim.noteIds), ...plan.operations] }, 'Audience results', 'reveal')
     await addToStep(deps, { slate, deck, stepIndex, add: plan.noteIds, remove: claim.noteIds })
     await rooms.finishQuestionsReveal(stored._id, { questionRev: claim.questionRev, noteIds: plan.noteIds })
   } catch (error) {

@@ -235,8 +235,10 @@ export const rebasedWords = (message, expected, revision) =>
 
 // attribution: which agent a kept suggestion or an undo came from (on the run every canvas draws).
 // onApplied({ before, after, revision }): told what a save changed (an agent editing directly is filed as one action).
+// source: the writer the save log names. A step that puts other people's words on the slate names itself ('reveal'), so a
+// sign-off never takes them for the caller's own work (server/attestations/core.mjs ownWorkOnly).
 // stepOf: an undo or redo (slates.undo/redo) names the edit it takes back or makes again (see slate-undo.mjs).
-export async function applyToCanvas(principal, input, { deps, mode, now, idempotencyKey, resource: slate, attribution = null, onApplied = null, stepOf = null, recordWrite = false }) {
+export async function applyToCanvas(principal, input, { deps, mode, now, idempotencyKey, resource: slate, attribution = null, onApplied = null, stepOf = null, recordWrite = false, source = 'operations' }) {
   const { plan, userMessage = '', expectedRevision } = input
   if (expectedRevision === undefined)
     throw problem(400, 'invalid_request', EXPECTED_REVISION_REQUIRED, { details: { field: 'expectedRevision' } })
@@ -304,7 +306,7 @@ export async function applyToCanvas(principal, input, { deps, mode, now, idempot
     saved = await deps.saveCore.save({
       slateId: slate._id,
       actor: principal,
-      source: 'operations',
+      source,
       expectedRevision,
       conditions: {
         userId: slate.userId,

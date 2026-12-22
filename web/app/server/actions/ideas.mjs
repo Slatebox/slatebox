@@ -230,7 +230,7 @@ export const ideasReveal = defineAction({
           plan: { message: `Revealed ${operations.length} private idea${operations.length === 1 ? '' : 's'}.`, operations },
           userMessage: 'Reveal private ideas',
           expectedRevision: slate.revision ?? 0,
-        }, { ...ctx, mode: 'save', idempotencyKey: null })
+        }, { ...ctx, mode: 'save', idempotencyKey: null, source: 'reveal' })
       doc = await store.finishReveal(slate, round.id, { noteIds })
     } catch (error) {
       await store.releaseReveal(slate, round.id).catch(() => {})

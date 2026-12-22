@@ -25,6 +25,7 @@ test('reveal: claim, recount, one save credited "Audience results", the bars dra
   assert.equal(w.saves.length - before, 1, 'the save core is called exactly once per reveal')
   assert.equal(w.current().revision, revision + 1)
   assert.equal(w.saves.at(-1).actor.userId, HOST)
+  assert.equal(w.saves.at(-1).source, 'reveal', "other people's answers: a sign-off never takes this save for its maker's own work")
   assert.equal(w.runs.at(-1).userMessage, 'Audience results')
   assert.equal(out.drawn, true)
   assert.equal(out.results.responders, 3)
@@ -155,6 +156,7 @@ test('reveal questions: the shown and answered ones as a list, answered struck t
   assert.equal(queue.questions.length, 3)
   const before = w.saves.length
   const out = await w.run('rooms.reveal', { roomId, what: 'questions' })
+  assert.equal(w.saves.at(-1).source, 'reveal')
   assert.equal(w.saves.length - before, 1)
   const texts = out.noteIds.map((id) => w.nodeText(id))
   assert.ok(texts.some((t) => t === 'What about pricing?'))

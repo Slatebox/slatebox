@@ -4,7 +4,11 @@ import assert from 'node:assert/strict'
 import test, { after, before } from 'node:test'
 import { openReplicaSet, replicaSetUnavailable } from './mongo-replset.mjs'
 import { createSlateSaveCore } from '../web/app/server/slate-save-core.mjs'
+import { applyPlanToJSON } from 'slateboxjs/operations'
+import { catalogSamples } from 'slateboxjs/workshops/samples'
 import { copyDocument } from '../web/app/server/actions/slate-copy.mjs'
+import { applyAddComponent } from '../web/app/server/actions/component-add-op.mjs'
+import { ideasReveal } from '../web/app/server/actions/ideas.mjs'
 import { createAttestations } from '../web/app/server/attestations/core.mjs'
 import { createAttestationStore, slateChangersFrom } from '../web/app/server/attestations/store.mjs'
 
@@ -65,6 +69,36 @@ test('an agent that passes on what others did or said, or that nobody is known f
     const { source = 'operations', ...who } = actor
     await w.add('a', who, source)
     assert.equal(await w.answer(), 'unconfirmed', JSON.stringify(actor))
+  }
+})
+
+test("a private round revealed by someone's agent: the reviewer's own idea may be among the notes", { skip }, async () => {
+  const w = world()
+  await w.core.create({ row: row('s', [note('a')]), actor: agent(), source: 'create' })
+  assert.equal(await w.answer(), 'no')
+  const round = { id: 'r1', status: 'open', anonymous: true, ideas: [{ id: 'i1', by: 'ben', text: "Ben's idea" }] }
+  const ideas = { claimReveal: async () => ({ claimed: true, round, doc: { _id: 's', round } }), finishReveal: async () => ({ _id: 's', round }), releaseReveal: async () => {}, read: async () => ({ _id: 's', round }) }
+  const deps = { ideas, saveCore: w.core, applySlateOperationPlanToJSON: applyPlanToJSON, operationRuns: { findOneAsync: async () => null, insertAsync: async () => 'run' }, loadUser: async (_id) => ({ _id }) }
+  await ideasReveal.handler({ ...agent(), scopes: ['slates:write'] }, {}, { deps, resource: await w.slates.findOne({ _id: 's' }), now: () => Date.now() })
+  assert.ok((await w.slates.findOne({ _id: 's' })).nodes.some((one) => one.options.text.includes("Ben's idea")), 'his idea is on the slate')
+  assert.deepEqual((({ source, actor }) => [source, actor.kind, actor.userId])(await w.events.findOne({ _id: 's:2' })), ['reveal', 'agent', 'ana'])
+  assert.equal(await w.answer(), 'unconfirmed')
+})
+
+test('a board an agent adds: from the shared library anyone may have made it, a built-in one nobody here did', { skip }, async () => {
+  const component = 'launch-plan'
+  for (const [named, answer] of [[{ library: { itemId: 'item1' } }, 'unconfirmed'], [{ component }, 'no']]) {
+    const w = world()
+    await w.core.create({ row: row('s', [note('a')]), actor: agent(), source: 'create' })
+    assert.equal(await w.answer(), 'no')
+    const deps = {
+      saveCore: w.core, operationRuns: { findOneAsync: async () => null, insertAsync: async () => 'run' },
+      library: { componentFor: async () => ({ item: { _id: 'item1' }, version: 1, workshop: catalogSamples[component](), count: async () => {} }), countBuiltinAdd: async () => {} },
+    }
+    const input = { shareId: 's', plan: { message: 'Add a board.', operations: [{ kind: 'add_component', ...named, expectedRevision: 1 }] } }
+    await applyAddComponent(agent(), input, { deps, mode: 'save', now: () => Date.now(), idempotencyKey: 'k1', resource: await w.slates.findOne({ _id: 's' }) })
+    assert.equal((await w.slates.findOne({ _id: 's' })).revision, 2)
+    assert.equal(await w.answer(), answer, JSON.stringify(named))
   }
 })
 

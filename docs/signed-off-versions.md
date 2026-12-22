@@ -60,6 +60,7 @@ The record gives one of three answers:
   save log must also go back to the slate's creation as a new slate.
 - **Could not be confirmed**: everything else. When people edit together, one person's save can carry
   a change another person just made. The same goes for copies, imports and library items, workshops,
+  revealed private ideas and Join by phone answers,
   synced cards, Slatebox Live, recipes, connectors and @Slatebox tasks, which can bring in other
   people's work, for a save that is missing from the log, and for a slate that sits in a trail (or did
   at its last sign-off), because its place there is part of the record but not of the save log.
