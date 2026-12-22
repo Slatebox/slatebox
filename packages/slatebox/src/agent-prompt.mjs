@@ -29,6 +29,8 @@ you what it still needs. Follow these steps exactly.
      to the install command. Otherwise add \`--no-register\`. Never put it in the
      answers file or the environment (it is ignored there), and never register
      with an address they did not give you.
+   - Hostname sharing is a separate, optional choice for a person at a terminal.
+     Never share a hostname for them. Automated installs skip this question.
    - The anonymous install count (on by default): tell them the plan's Privacy
      line. It sends when the install starts, finishes or is upgraded, and the
      server once a week: versions, OS and processor type, a random id, and the

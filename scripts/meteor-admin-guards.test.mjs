@@ -53,6 +53,7 @@ const ADMIN_METHODS = {
   'admin.growth': { args: [{}], expect: 'denied' },
   'admin.orphanPhotos': { args: [{}], expect: 'denied' },
   'admin.installs': { args: [], expect: 'denied' },
+  'admin.installHostnames': { args: [], expect: 'denied' },
   'admin.installPings': { args: [], expect: 'denied' },
   'admin.libraryDemand': { args: [{}], expect: 'denied' },
   'admin.shareOfVoice': { args: [], expect: 'denied' },

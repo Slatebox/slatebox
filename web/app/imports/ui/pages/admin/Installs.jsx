@@ -197,7 +197,7 @@ function InstallCount() {
       {data && data.on && (
         <Box data-installs-pings="">
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, 1fr)', sm: 'repeat(6, 1fr)' }, gap: 2, mb: 2 }}>
-            <Stat value={data.week.active} label="Running, last 7 days" note="sent the weekly ping" />
+            <Stat value={data.week.active} label="Servers seen in 7 days" note="Distinct anonymous IDs, including local installs" />
             <Stat value={data.week.previewed ?? 0} label="Plans shown, 7 days" note={`${num(data.today.previewed ?? 0)} today`} />
             <Stat value={data.week.started} label="Installs started, 7 days" note={`${num(data.today.started)} today`} />
             <Stat value={data.week.completed} label="Finished, 7 days" note={`${num(data.today.completed)} today`} />
@@ -212,6 +212,30 @@ function InstallCount() {
             <Tally title="People" rows={data.bySeats} />
             <Tally title="Country" rows={data.byCountry} />
           </Box>
+        </Box>
+      )}
+    </Section>
+  )
+}
+
+function SharedHostnames() {
+  const [data, setData] = useState(null)
+  const [error, setError] = useState(null)
+  useEffect(() => { Meteor.callAsync(CONSTANTS.methods.admin.installHostnames).then(setData, (e) => setError(e.reason || e.message)) }, [])
+  if (error) return <Alert severity="error">{error}</Alert>
+  if (!data?.on) return null
+  return (
+    <Section id="shared-hostnames" title="Self-hosted addresses"
+      detail="Team addresses are names we provide under slatebox.team. Servers can also run locally or use their own domains. Anonymous weekly reports contain no hostname, so these counts may overlap and cannot be added together.">
+      <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 2, mb: 2 }}>
+        <Stat value={data.activeTeams} label="Active team addresses" note="Current slatebox.team claims" />
+        <Stat value={data.count} label="Voluntary hostname reports" note="Retained for up to 180 days. A report does not establish ownership or current activity." />
+      </Box>
+      {data.count > 0 && (
+        <Box component="table" sx={tableSx}>
+          <caption>Private to Slatebox administrators. Showing the latest {data.rows.length} reports.</caption>
+          <thead><tr><th scope="col">Shared hostname</th><th scope="col">Reported</th></tr></thead>
+          <tbody>{data.rows.map((r, i) => <tr key={i}><td>{r.hostname}</td><td>{when(r.at)}</td></tr>)}</tbody>
         </Box>
       )}
     </Section>
@@ -296,6 +320,7 @@ export default function Installs() {
   const [data, setData] = useState(null)
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
+  const [revision, setRevision] = useState(0)
 
   const load = async () => {
     setBusy(true)
@@ -322,10 +347,11 @@ export default function Installs() {
         ))}
       </Box>
       <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', mb: 2, flexWrap: 'wrap' }}>
-        <Button size="small" startIcon={<Refresh />} onClick={load} disabled={busy}>Reload</Button>
+        <Button size="small" startIcon={<Refresh />} onClick={() => { setRevision(n => n + 1); load() }} disabled={busy}>Reload</Button>
         {data?.fetchedAt && <Typography variant="body2" color="text.secondary">Counted {when(data.fetchedAt)}. Counts refresh at most every 6 hours.</Typography>}
       </Box>
-      <Box sx={{ mb: 2 }}><InstallCount /></Box>
+      <Box sx={{ mb: 2 }}><InstallCount key={revision} /></Box>
+      <Box sx={{ mb: 2 }}><SharedHostnames key={revision} /></Box>
       <Box sx={{ mb: 2 }}><Registrations /></Box>
       {error && <Alert severity="error">{error}</Alert>}
       {!error && !data && <Skeleton variant="rounded" height={240} />}

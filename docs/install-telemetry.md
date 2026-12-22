@@ -8,6 +8,19 @@ The installer's plan says it in one line, before anything is sent:
 
 > Privacy: Sends an anonymous install count (version, OS, a random id). Turn off: --no-telemetry.
 
+## Counting servers and names
+
+The seven-day count uses distinct server IDs that sent a heartbeat. It includes local
+servers and is independent of names claimed under `slatebox.team`. The counts can overlap.
+Neither count measures new installs or people. The installer and the server use different IDs.
+
+An operator may separately report a custom HTTPS hostname once, after installation or with
+`npx slatebox hostname`. This requires an interactive yes, defaults to No and sends no
+telemetry or registration ID. Slatebox Cloud keeps the name, time and a hash of a separate
+removal key for 180 days in `installHostnames`. Only Cloud administrators can view reports.
+Remove one with `npx slatebox hostname --off` on the installing computer. Add `--name <install>`
+as needed. See the [installer instructions](../packages/slatebox/README.md#optional-private-hostname-report).
+
 ## What is sent
 
 To `POST https://app.slatebox.com/api/install-ping`, one small JSON object per event:

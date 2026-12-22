@@ -260,6 +260,7 @@ const CONSTANTS = {
       removeInstallRegistration: 'admin.removeInstallRegistration',
       // The anonymous install count's totals (server/installs/pings-meteor.js, Slatebox Cloud only)
       installPings: 'admin.installPings',
+      installHostnames: 'admin.installHostnames',
       // The orphan photo sweep (server/upload-removal.js): a dry run unless apply
       orphanPhotos: 'admin.orphanPhotos',
       // Library demand (server/library/demand-meteor.js): each item's views, plays, completes, copies and shares, 14 days

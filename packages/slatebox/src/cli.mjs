@@ -31,6 +31,7 @@ import { parse as parseYaml } from './yaml.mjs'
 import { UPDATES_USAGE, ensureUpdater, updatesCommand, withRecordLock } from './updater/commands.mjs'
 import { PHONES_USAGE, phoneLines, phonesCommand } from './phones.mjs'
 import { TUNNEL_USAGE, addressChange, tunnelCommand } from './tunnel.mjs'
+import { hostnameCommand, offerHostname } from './hostname.mjs'
 import { REGISTER_USAGE, readRegistration, refreshAfterUpgrade, registerCommand, registrationChoice, registrationStep } from './register.mjs'
 import { runAs, setRunAs } from './invocation.mjs'
 import { explains, failureReason, nextLines, NEXT_STEPS, helpLink } from './failure.mjs'
@@ -60,6 +61,7 @@ export const COMMANDS = Object.freeze([
   { name: 'import', usage: 'import --from cloud | <file> [--to cloud|<url>]', summary: 'bring a team in (from Slatebox Cloud, or a team export file)' },
   { name: 'export', usage: 'export [--from cloud|<url>] [--out <file>]', summary: 'a team export file of everything your team owns' },
   { name: 'secrets', usage: 'secrets path | reveal <NAME>', summary: 'where secrets are kept; reveal prints one to a terminal' },
+  { name: 'hostname', usage: 'hostname [--off] [--name <install>]', summary: 'offer to share the public hostname privately with Slatebox, or remove the report' },
   { name: 'register', usage: REGISTER_USAGE, summary: 'optional: register this install with Slatebox, or remove the registration' },
   { name: 'installs', usage: 'installs', summary: 'the installs this computer made' },
   { name: 'plan', usage: 'plan [install flags]', summary: 'print the plan only; changes nothing' },
@@ -142,6 +144,11 @@ With --yes, --json, an agent, or nobody to ask, nothing is asked and nothing is 
                           install size and a random install id, once (again at slatebox upgrade)
   --register-company <name>   --no-register (skip, and do not ask)
   The server never sends it again. Remove it: slatebox register --off, or Admin › Registration.
+
+Private hostname report (optional, off by default). A separate prompt offers to share
+  just a public HTTPS hostname with Slatebox admins for internal adoption statistics.
+  Expires after 180 days. Remove it from this computer with slatebox hostname --off.
+  No automatic sharing on upgrade. No hostname is included in registration or install counts.
 
 Install count (anonymous, on by default): ${TELEMETRY_LINE}
   It sends when an install's plan is shown, when it starts, finishes (ok, or the step that
@@ -575,6 +582,18 @@ function useRich(ctx, io, ui) {
   }
 }
 
+async function optionalReports(ctx, done) {
+  const record = ctx.record || readRecord(ctx.home, done.name)
+  await registrationStep(ctx, done, record)
+  if (done.nothingToChange || done.planned || done.target === 'export') return
+  try {
+    await offerHostname(ctx, record)
+  } catch {
+    // A cancelled question or unavailable local state must never fail a successful installation.
+    if (!ctx.json) ctx.out.say('Hostname sharing stopped. Your installation is complete.')
+  }
+}
+
 /**
  * The wizard's last screen: where it runs, then the first admin (created here, or the setup link
  * kept and waited on: admin-setup.mjs), and what to do next.
@@ -619,7 +638,7 @@ async function richClosing(ctx, done, extra = []) {
     process.exit(0)
   }
   try {
-    if (!ctx.closingStopped) await registrationStep(ctx, done, ctx.record || readRecord(ctx.home, done.name))
+    if (!ctx.closingStopped) await optionalReports(ctx, done)
   } finally {
     ctx.onClosingInterrupt = null
   }
@@ -792,7 +811,7 @@ async function dispatch(ctx, positionals, flags) {
         // A person at the terminal may create the first admin right here (one optional question).
         if (offersFirstAdmin(ctx)) await plainFirstAdmin(ctx, done)
         // Then, once, the optional registration (Enter skips; never asked of an agent or a script).
-        await registrationStep(ctx, done, ctx.record || readRecord(ctx.home, done.name))
+        await optionalReports(ctx, done)
       }
       if (flags['show-secrets'] && done.keyGenerated) await showSecretOnce(ctx, ctx.record, 'SLATEBOX_KEY_ENCRYPTION_KEY')
       return 0
@@ -813,6 +832,9 @@ async function dispatch(ctx, positionals, flags) {
       await upgradeRegistration(ctx, ctx.record || record, done)
       return finish(ctx, done, done.nothingToChange ? [`Already up to date: ${done.name} runs ${done.imageDigest}.`] : ['', `Upgraded. Slatebox is running at ${done.address} (${done.imageDigest}).`])
     }
+    case 'hostname':
+      if (sub) throw new InstallError(EXIT.USAGE, 'Use hostname [--off] [--name <install>].')
+      return hostnameCommand(ctx, flags.name || 'slatebox', flags.off ? null : requireRecord(ctx, flags))
     case 'register': {
       const record = requireRecord(ctx, flags)
       if (rest.length) throw new InstallError(EXIT.USAGE, `Usage: slatebox ${REGISTER_USAGE}`)

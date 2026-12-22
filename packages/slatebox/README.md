@@ -186,6 +186,25 @@ npx slatebox register you@example.com     # optional: register this install with
 npx slatebox register --off               # remove the registration; nothing is sent again
 ```
 
+## Optional private hostname report
+
+After a new interactive install with your own HTTPS domain, the installer shows the
+hostname and asks whether to share it once with Slatebox for internal adoption statistics.
+Press Enter to decline. A hostname may identify your organization. Only Slatebox
+administrators see the reports. They are never published or joined to anonymous counts
+or registration. We store the hostname, receipt time and a digest of a separate random
+removal key. Reports expire after 180 days. There is no background reporting of hostnames.
+
+Run `npx slatebox hostname` to make the choice later. Run `npx slatebox hostname --off`
+on the installing computer to delete the report, including after uninstall. Add
+`--name <install>` for a named install. Keep the key in `~/.slatebox/hostname-reports/`
+until you remove the report. Deleting the key locally does not remove the report.
+
+Automated installs skip the prompt. Disabling telemetry also skips it. The installer
+checks DNS locally after consent and sends nothing for private, mixed or unresolved
+addresses. Localhost, IP addresses and managed team addresses are excluded.
+Claiming a name under `slatebox.team` separately tells Slatebox which name to provision.
+
 ## Anonymous install count
 
 The plan says: *Sends an anonymous install count (version, OS, a random id). Turn off: --no-telemetry.*
@@ -302,7 +321,7 @@ you confirm. The team stays where it was until you remove it there.
 - Re-running with the same answers changes nothing.
 - Nothing else phones home. Apart from the anonymous install count above (off with
   `--no-telemetry`), the installer contacts the image registry, Slatebox
-  Cloud only when you ask for a team address or choose to register, and only
+  Cloud when you request a team address, register, share a hostname or remove a report, and only
   with your consent get.docker.com; Slatebox itself contacts Cloudflare's tunnel when it has a
   team address, the certificate authority when you give a domain, and the AI
   endpoints you configure.

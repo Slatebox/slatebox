@@ -128,6 +128,7 @@ import './library/demand-meteor'
 import './join-requests/meteor'
 import './installs/meteor' // Admin › Installs: self-host adoption from npm and GitHub's public counts (Cloud)
 import './installs/registrations-meteor' // opted-in install registrations (Cloud) and Admin › Registration (self-host)
+import './installs/hostnames-meteor'
 import './installs/pings-meteor' // the anonymous install count: POST /api/install-ping (Cloud)
 import './installs/telemetry-meteor' // a self-hosted server's weekly install-count ping and its off switch
 import './education/meteor' // free Slatebox Pro for teachers and staff: verification, Admin › Education (Cloud only)

@@ -113,6 +113,7 @@ const MUTATIONS = [
   ['meteor-admin-guards', 'server/upload-removal.js', "if (!this.userId || (await isInstanceAdmin(this.userId)) !== true) throw", 'if (false) throw'],
   ['meteor-admin-guards', 'server/installs/meteor.js', "if (!this.userId || (await isInstanceAdmin(this.userId)) !== true) throw", 'if (false) throw'],
   ['meteor-admin-guards', 'server/installs/pings-meteor.js', "if (!this.userId || (await isInstanceAdmin(this.userId)) !== true) throw", 'if (false) throw'],
+  ['meteor-admin-guards', 'server/installs/hostnames-meteor.js', "if (!this.userId || (await isInstanceAdmin(this.userId)) !== true) throw", 'if (false) throw'],
   ['meteor-admin-guards', 'server/library/demand-meteor.js', "if (!(await isInstanceAdmin(this.userId))) throw", 'if (false) throw'],
   ['meteor-admin-guards', 'server/agent-reach/sov-meteor.js', "if (!userId || (await isInstanceAdmin(userId)) !== true) throw", 'if (false) throw'],
   ['meteor-admin-guards', 'server/admin/unlinked-meteor.js', "if (!await isInstanceAdmin(userId)) throw", 'if (false) throw'],
