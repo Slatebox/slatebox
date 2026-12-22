@@ -5,10 +5,12 @@ import {
   toHex, BORDER_WIDTHS, BORDER_STYLES, colourName,
 } from '../../../api/common/note-style.mjs'
 import { Choices } from './parts'
+import { lazyInside as lazy } from '../../common/guarded'
 
 // The picker loads when someone opens Custom color, not with the app: the canvas route is eager,
 // and react-colorful 5.9 doubled in size (Oklab pickers we do not use).
-const RgbaColorPicker = React.lazy(() => import('react-colorful').then((m) => ({ default: m.RgbaColorPicker })))
+const RgbaColorPicker = lazy(() => import('react-colorful').then((m) => ({ default: m.RgbaColorPicker })))
+RgbaColorPicker.what = 'Custom color'
 
 function Swatch({ colour, name, checked, onPick }) {
   return (

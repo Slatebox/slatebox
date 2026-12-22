@@ -59,9 +59,11 @@ import {
   confirmsName, deleteTeamState, pickSection, settingsIntro, teamNameProblem, teamSettingsSections, TEAM_NAME_MAX,
 } from '../components/teams/team-settings-model.mjs'
 import EnterpriseSlot from '../common/EnterpriseSlot'
+import { lazyInside as lazy } from '../common/guarded'
 
 // The brand kit editor draws a live preview with the engine: it loads when Branding is first opened.
-const BrandKitEditor = React.lazy(() => import('../components/brand/BrandKitEditor'))
+const BrandKitEditor = lazy(() => import('../components/brand/BrandKitEditor'))
+BrandKitEditor.what = 'Branding'
 
 const ICONS = {
   general: TuneOutlined,

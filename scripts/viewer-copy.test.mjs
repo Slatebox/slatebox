@@ -328,7 +328,7 @@ test('the copy is fun: a small burst from the button (a still note with reduced 
 
 test('the sign-up after: the saved account\'s page says it once, mounted with the slate nudges', () => {
   const paper = read('web/app/imports/ui/components/MainPaper.jsx')
-  assert.match(paper, /^const ViewerCopySignup = lazy\(\(\) => import\('\.\/ViewerCopySignup'\)\)$/m)
+  assert.match(paper, /^const ViewerCopySignup = lazyQuiet\(\(\) => import\('\.\/ViewerCopySignup'\)\)$/m)
   assert.match(paper, /<FoundUsCard \/>\s*<ViewerCopySignup \/>/)
   const signup = read('web/app/imports/ui/components/ViewerCopySignup.jsx')
   assert.match(signup, /isMember\(Meteor\.user\(\)\)/)

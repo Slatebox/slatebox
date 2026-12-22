@@ -1,4 +1,4 @@
-import React,{Suspense,lazy,useEffect,useMemo,useRef,useState} from 'react'
+import React, {Suspense,useEffect,useMemo,useRef,useState} from 'react'
 import {Meteor} from 'meteor/meteor'
 import {Box,Button,Typography} from '@mui/material'
 import ConversationPanel,{ConversationComposer,focusMessageAfterReload} from './ConversationPanel'
@@ -54,16 +54,22 @@ import {facilitationContext} from '../../api/client/chatFacilitation.js'
 import ChatCard from './chat-cards/facilitation-cards.jsx'
 import {slateCarriesFacts} from './infographics/factsModel.mjs'
 import {focusChatBox} from './presence/agentDetailsFocus.mjs'
+import { lazyInside as lazy } from '../common/guarded'
 
 // The library (a view inside this conversation) and its cards: the library chunk, loaded on demand.
 const LibraryView=lazy(loadLibrary)
+LibraryView.what = 'The library'
 const LibraryCards=lazy(()=>loadLibrary().then(m=>({default:m.LibraryCards})))
+LibraryCards.what = 'The library'
 const FirstTurn=lazy(()=>loadLibrary().then(m=>({default:m.FirstTurn})))
+FirstTurn.what = 'The first ideas'
 const libraryModule=()=>import('../../api/common/library.mjs')
 // An infographic's Compare looks (the picker and the compiler), loaded only when a preview offers it.
 const InfographicLooks=lazy(()=>import('./infographics/InfographicLooks.jsx'))
+InfographicLooks.what = 'The other looks'
 // An intent's card (Connect, Disconnect, What's connected, Invite…: chat-cards/index.jsx), loaded only when one is shown.
 const ChatIntentCard=lazy(()=>import('./chat-cards/index'))
+ChatIntentCard.what = 'This card'
 
 // What landed for an agent's turn, as counts only (null when nothing did).
 const addedOf=added=>{

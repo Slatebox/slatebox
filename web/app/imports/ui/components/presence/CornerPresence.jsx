@@ -26,6 +26,8 @@ import PeopleStack from './PeopleStack'
 import AgentStack, { AgentMarks } from './AgentStack'
 import AgentsMenu from './AgentsMenu'
 import PeopleList from './PeopleList'
+import Beside from '../../common/Beside'
+import { Guarded } from '../../common/guarded'
 
 // The widest the full pill gets (4 avatars + N, 3 hexagons + N, Paused, the caret and the badge), in px.
 const FULL_PILL = 310
@@ -194,20 +196,24 @@ export default function CornerPresence({ slate, localCollaborator = null, canEdi
           <>
             <ButtonBase aria-haspopup="dialog" aria-expanded={listOpen ? 'true' : 'false'} aria-label={model.people.label}
               data-people-open="" ref={peopleButton} onClick={() => setListOpen(true)} sx={triggerSx(colors)}>
-              <PeopleStack people={model.people} colors={colors} />
+              <Beside again={shareId}><PeopleStack people={model.people} colors={colors} /></Beside>
             </ButtonBase>
+            {/* on its own: who's here and Pause all agents never go together */}
             {model.agents.show && (
-              <>
+              <Guarded what="The agents menu" again={shareId}>
                 {divider}
                 <AgentStack ref={trigger} agents={model.agents} canInvite={model.menu.invite} compact={model.compact} colors={colors} open={menuOpen} menuId={menuId} onOpen={() => setMenuOpen(true)} />
-              </>
+              </Guarded>
             )}
           </>
         )}
         <Box component="span" role="status" aria-live="polite" sx={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }}>{said}</Box>
       </Box>
+      <Guarded what="The list of people" again={listOpen} onClose={() => setListOpen(false)}>
       <PeopleList anchorEl={peopleButton.current} open={listOpen && !hiddenNow} onClose={() => setListOpen(false)} people={people}
         rows={presenceOnly ? model.rows : []} agents={agents} paused={model.agents.paused} colors={colors} />
+      </Guarded>
+      <Guarded what="The agents menu" again={menuOpen} onClose={() => setMenuOpen(false)}>
       {!presenceOnly && (
         <AgentsMenu id={menuId} anchorEl={trigger.current} open={menuOpen && model.agents.show && !hiddenNow} onClose={() => setMenuOpen(false)}
           model={model} agents={agents} colors={colors} busy={busy}
@@ -216,8 +222,13 @@ export default function CornerPresence({ slate, localCollaborator = null, canEdi
           onInvite={() => { setMenuOpen(false); setInvite(trigger.current) }}
           onPause={pause} />
       )}
+      </Guarded>
+      <Guarded what="The agent's details" again={details} onClose={() => setDetails(null)}>
       <AgentDetails agent={openAgent || null} anchorEl={openAgent && !hiddenNow ? trigger.current || pill : null} shareId={shareId} onClose={() => setDetails(null)} />
+      </Guarded>
+      <Guarded what="Agent tasks" again={Boolean(tasksOpen)} onClose={() => setTasksOpen(false)}>
       {canTasks && <AgentTasksPanel shareId={shareId} canEdit={canTasks} tasks={tasks} anchorEl={tasksOpen && !hiddenNow ? pill : null} />}
+      </Guarded>
       <Snackbar open={Boolean(told)} autoHideDuration={5000} onClose={() => setTold('')} message={told} />
     </>
   )

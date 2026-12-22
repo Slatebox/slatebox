@@ -4,6 +4,7 @@
     "boards": 19075,
     "rules": 13746,
     "eagerBr": 391263,
+    "html": 2165,
     "engine": {
       "version": "4.1.0",
       "commit": "eda0a9ea4c5f82818b4692dcbca25a887ba4b75c"
@@ -11,7 +12,8 @@
   },
   "allowance": {
     "eagerBr": 2000,
-    "eager": 2000
+    "eager": 2000,
+    "html": 1500
   },
   "recordedAt": "2026-12-17T09:00:00.000Z",
   "note": "2026-12-17 eager headroom (perf/app-eager-headroom-1217): local production builds, enterprise staged, engine eda0a9ea packed, same npm ci: community/main 4b8df87b6 514,880 gz / 413,078 br (TEST v2.58.0 image: 513,872 / 413,156 against ceilings 515,040 / 413,744), this branch 486,098 gz / 391,263 br. Ceilings lowered to 488,098 gz / 393,263 br (new size + 2,000)."

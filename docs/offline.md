@@ -111,18 +111,25 @@ keeps its rooms to itself.
 
 ## When a page breaks
 
-- A part beside the slate that breaks (a nudge, a badge, a starter card, the bar over a selection) goes by itself, and the
-  slate stays. Ask Slatebox says "Ask Slatebox stopped working. Your slate is still open." with **Try again**
-  (`ui/common/Beside.jsx`).
+- A part beside the slate that breaks goes by itself, and the slate stays (`ui/common/Beside.jsx`). A nudge, a badge or a
+  starter card goes quietly. What someone asked for or needs (Export, Slate style, Share, comments, the Pen, the + menu,
+  the agents menu) leaves a line, "Export stopped working. Try again, or reload the page.", with **Try again**
+  (`ui/common/guarded.jsx`). Ask Slatebox says "Ask Slatebox stopped working. Your slate is still open."
+- When its code could not be fetched, the line says so: "Export did not load. Check your connection, then try again." Try
+  again asks for it again, and so does the connection coming back.
+- If Listen to a call breaks, listening has stopped: a line says so, and **Listen again** starts over. Inside Zoom the agent
+  may still be listening, and the line says that.
 - When the whole page breaks, or Slatebox could not load, a card says so with **Reload**, in place of the loading screen. It
   is in the page itself (`client/main.html`), so it needs nothing of the app.
 - What was changed just before is sent as the slate closes, the same as when you leave a page. The card still asks to
   check the last changes: it cannot know whether they arrived.
-- The page tells its own server that it broke, over the connection reports' method: whether the page, a part or a script broke,
-  the error's name or React's number for it, the app's file, the page's pattern (`/canvas/:id`) and the build. Never the error's
-  message, an address, a user or a slate. At most three a page (and the one that ended it), and nothing with Do Not Track or Global
-  Privacy Control on. The server writes one `[page-errors]` line per kind per 5 minutes, in its own log and nowhere else, so a
-  self-hosted server's stay there.
+- The page tells its own server that it broke, over the connection reports' method: whether the page, a part, a script or a
+  promise broke, the error's name from a fixed list (or React's number for it, or `Unreached`: code that could not be
+  fetched), the app's own file, the page's pattern (`/canvas/:id`) and the build. Never the error's message, an address, a user
+  or a slate. A page tells at most two broken parts, one script and one promise, and the one that ended it; nothing with Do Not
+  Track or Global Privacy Control on. The server writes one `[page-errors]` line per kind per 5 minutes (the 20 most frequent,
+  the rest as one count), in its own log and nowhere else, so a self-hosted server's stay there.
+- Not counted: a page whose app script never came or broke before it started. Nothing of the app is there to tell it.
 
 ## What needs a connection
 

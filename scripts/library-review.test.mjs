@@ -144,7 +144,7 @@ test('finding 10: the loops stop for reduced motion, and the strip and + menu sh
     assert.match(app(file), /-still\.svg/, file)
   }
   for (const file of ['imports/ui/components/stylebar/AddTools.jsx', 'imports/ui/components/node/QuickNodeActions.jsx']) {
-    assert.match(app(file), /React\.lazy\(\(\) => loadBoardsRows\(\)/, file)
+    assert.match(app(file), /^const Boards(?:Row|Dock) = lazy\(\(\) => loadBoardsRows\(\)/m, file)
   }
 })
 

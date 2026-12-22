@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useCallback, useEffect, useRef } from 'react'
+import React, { Suspense, useCallback, useEffect, useRef } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import { atom, useAtom, useAtomValue, useSetAtom } from 'jotai'
@@ -15,6 +15,7 @@ import ProNudge, { proSheetClosed } from './ProNudge'
 import { preconnectStripe } from './stripe-hints.mjs'
 import { ACCOUNT_FIRST_ACTIONS, abandonedSignIn, dropPendingPay, isGuestAccount, takePendingPay } from './account-first.mjs'
 import { wantPayHost } from '../../../common/payHostWanted'
+import { lazy } from '../../../common/guarded'
 
 // The one pay sheet (design §2): mounted once at the app root (App.jsx), it renders nothing until a
 // surface opens it with usePaySheet().open({ action, wallet, reason, retry, from }). The sheet and
@@ -31,6 +32,7 @@ export const paySheetAtom = atom(initialSheet)
 const dispatchAtom = atom(null, (get, set, event) => set(paySheetAtom, sheetReducer(get(paySheetAtom), event)))
 
 const PaySheet = lazy(() => import('./PaySheet'))
+PaySheet.what = 'The payment window'
 let prefetch = null
 /** Loads the sheet ahead of a click (a pay button's pointerenter). */
 export const prefetchPaySheet = () => { prefetch ||= import('./PaySheet'); return prefetch }
@@ -304,7 +306,7 @@ export default function PaySheetHost({ children = null }) {
       <ProNudge account={account} sheetOpen={state.stage !== 'closed'} onGetPro={() => paySheet.open({ action: 'pro', from: 'profile', surface: 'recovery' })} />
       {opened.current && (
         <Suspense fallback={null}>
-          <PaySheet state={state} dispatch={dispatch} reset={() => setState(initialSheet)} />
+          <PaySheet state={state} dispatch={dispatch} reset={() => setState(initialSheet)} again={state.stage !== 'closed'} onClose={() => setState(initialSheet)} />
         </Suspense>
       )}
     </>

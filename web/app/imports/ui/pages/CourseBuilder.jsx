@@ -8,7 +8,7 @@
 // the presenter's learn mode under the course bar, its answers checked and saved nowhere. A phone keeps the compact
 // pane (title, what the course holds, Play) with See the slate to open the live slate.
 // noindex (a person's work in progress; the server says so in the page head too).
-import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { Random } from 'meteor/random'
 import { useLocation } from '../router'
@@ -27,11 +27,14 @@ import ConversationPanel, { ConversationComposer } from '../components/Conversat
 import CourseBuilderTurns from '../components/learn/builder/CourseBuilderTurns'
 import CoursePublishDialog from '../components/learn/builder/CoursePublishDialog'
 import useCourseBuild from '../components/learn/builder/useCourseBuild'
+import { lazyInside as lazy } from '../common/guarded'
 
 // The preview loads the engine, so it comes with its own chunk when there is a course to play.
 const CoursePreviewPlayer = lazy(() => import('../components/learn/builder/CoursePreviewPlayer'))
+CoursePreviewPlayer.what = 'The preview'
 // The live slate loads the engine too: its own chunk, once there is a course to show.
 const CourseLiveSlate = lazy(() => import('../components/learn/builder/CourseLiveSlate'))
+CourseLiveSlate.what = 'The course'
 
 // Writes carry an idempotency key, so a retried send (a reconnect) runs once.
 const WRITES = new Set(['courses.build.start', 'courses.build.answer', 'courses.build.revise', 'courses.build.keep', 'courses.build.discard', 'courses.publish', 'courses.resources.add', 'courses.build.talk', 'courses.build.improve'])

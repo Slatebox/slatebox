@@ -3,7 +3,9 @@
 //
 // Each case makes one of the app's own components throw on its next draw, in the built app: its fiber's function is put
 // aside for one that throws, and its own state setter asks for the draw. From there it is React's and the app's doing.
-//   - a nudge (the cookie notice), and a part on the canvas (Undo and Redo): it goes, the slate stays and still works;
+//   - a nudge (the cookie notice): it goes, the slate stays and still works; a part a person needs (Undo and Redo): a line
+//     in its place, Try again brings it back, and the + menu beside it stays;
+//   - Export pressed with the connection gone: a line says so, and Try again opens it once back;
 //   - Ask Slatebox: a line in its place, Try again brings it back;
 //   - the canvas page itself: the card with Reload, at 1440 and 390, light and dark; the note added just before is on the
 //     slate after Reload; one report of five words, none of them the person's; none with Do Not Track;
@@ -34,7 +36,7 @@ const crash = (page, selector, whole = false) => page.evaluate(([at, outermost])
   while (fiber && (!setter(fiber) || (outermost && guarded(fiber)))) fiber = fiber.return
   if (!fiber) throw new Error('no component with state here')
   const set = setter(fiber)
-  const broken = () => { throw new Error('Minified React error #299; someone\'s private words') }
+  const broken = () => { throw new Error('Minified React error #299; visit https://react.dev/errors/299?args[]=private%20words for the full message') }
   fiber.type = broken
   if (fiber.alternate) fiber.alternate.type = broken
   set({ any: 'value' })
@@ -67,15 +69,20 @@ test('a nudge that breaks goes by itself, and the slate goes on', async ({ brows
   await expect(page.locator('[data-cookie-notice]')).toHaveCount(0)
   await crash(page, '.sb-undo-redo')
   await expect(page.locator('.sb-undo-redo')).toHaveCount(0)
+  const line = page.locator('[data-part-stopped]')
+  await expect(line).toContainText('Undo and Redo stopped working. Try again, or reload the page.')
+  await line.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.locator('.sb-undo-redo').first()).toBeVisible()
+  await expect(line).toHaveCount(0)
   await expect(card(page)).toHaveCount(0)
   await expect(page.locator('#sb-boot')).toBeHidden()
   // the slate is still there, takes a note, and the page still answers
   const before = await noteCount(page)
   await addNote(page, 'still-here')
   await expect.poll(() => noteCount(page)).toBe(before + 1)
-  await expect.poll(() => reports.length).toBeGreaterThan(0)
+  await expect.poll(() => reports.length).toBe(2)
   expect(reports.map((one) => reportOf(one).how)).toEqual(reports.map(() => 'part'))
-  expect(reports.map((one) => reportOf(one).file).join(' '), 'what broke, never its guard').not.toContain('Beside')
+  expect(reports.map((one) => reportOf(one).file).join(' '), 'what broke, never its guard').not.toMatch(/Beside|guarded/)
   await context.close()
 })
 
@@ -134,6 +141,33 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
       await context.close()
     })
   }
+}
+
+for (const [width, height] of [[1440, 900], [390, 844]]) {
+  test(`Export pressed with the connection gone: a line says so, the slate stays, and Try again opens it (${width})`, async ({ browser }) => {
+    const { context, page, reports } = await openSlate(browser, { width, height })
+    let refused = 0
+    // what is asked for from here on does not come; the slate's own socket stays, so the report can be read
+    await page.route(/dynamic-import/, (route) => { refused += 1; return route.abort('internetdisconnected') })
+    await page.getByRole('button', { name: 'Slate settings and actions' }).first().click()
+    await page.getByText('Export', { exact: true }).first().click()
+    const line = page.locator('[data-part-stopped]')
+    await expect(line).toHaveText(/^Export did not load\. Check your connection, then try again\./, { timeout: 60000 })
+    expect(refused).toBeGreaterThan(0)
+    await expect(card(page)).toHaveCount(0)
+    expect(await page.evaluate(() => Boolean(window.slate?.v2?.canvas))).toBe(true)
+    const box = await line.boundingBox()
+    expect(box.x).toBeGreaterThanOrEqual(16)
+    expect(box.x + box.width).toBeLessThanOrEqual(width - 16)
+    await shot(page, `export-not-loaded-${width}`)
+    await expect.poll(() => reports.length).toBe(1)
+    expect(reportOf(reports[0])).toMatchObject({ how: 'part', error: 'Unreached' })
+    await page.unroute(/dynamic-import/)
+    await line.getByRole('button', { name: 'Try again' }).click()
+    await expect(line).toHaveCount(0, { timeout: 30000 })
+    await expect(page.getByRole('dialog').first()).toBeVisible({ timeout: 30000 })
+    await context.close()
+  })
 }
 
 test('nothing is sent with Do Not Track on; the card comes all the same', async ({ browser }) => {

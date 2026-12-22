@@ -89,7 +89,7 @@ test('a guest: nothing drawn', async () => {
 
 test('on /new for a member only, loaded with import() and its spot held while it loads; Sign out is the shell\'s', () => {
   const page = read('imports/ui/pages/FirstSlate.jsx')
-  assert.match(page, /^const StartAccountMenu = React\.lazy\(\(\) => import\('\.\.\/components\/start\/StartAccountMenu'\)\)$/m)
+  assert.match(page, /^const StartAccountMenu = lazy\(\(\) => import\('\.\.\/components\/start\/StartAccountMenu'\)\)$/m)
   assert.doesNotMatch(page, /^import StartAccountMenu/m, 'never a static import: /new\'s first bytes stay as they were')
   assert.match(page, /\{member && <React\.Suspense fallback=\{<Box aria-hidden="true" data-start-account-spot="" sx=\{accountSpot\} \/>\}><StartAccountMenu \/><\/React\.Suspense>\}/)
   assert.match(page, /const accountSpot = \{ width: 48, height: 48, flex: 'none' \}/)

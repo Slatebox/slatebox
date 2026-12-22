@@ -7,8 +7,10 @@ import Chip from '@mui/material/Chip'
 import Typography from '@mui/material/Typography'
 import libraryApi from '../../../api/client/library'
 import { authorStatus, canPublishAgain, publishedWords } from './libraryCopy.mjs'
+import { lazy } from '../../common/guarded'
 
-const PublishDialog = React.lazy(() => import('./PublishDialog'))
+const PublishDialog = lazy(() => import('./PublishDialog'))
+PublishDialog.what = 'Publish'
 
 /** The caller's library item made from this slate (as a slate or as a presentation), or null. */
 export function useLibraryItemFor(shareId, kind, refresh = 0) {

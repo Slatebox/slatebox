@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useRef } from 'react'
+import React, { Suspense, useEffect, useRef } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { Box, IconButton, Paper, Tooltip } from '@mui/material'
 import CloseIcon from '@mui/icons-material/Close'
@@ -15,10 +15,12 @@ import {
   registrationDetails,
   isSlateDrawerOpen,
 } from '../jotai/atoms'
+import { lazyInside as lazy } from '../common/guarded'
 
 // Slate style carries the presentation composer (presentationBake, presentationCompose): it loads when the settings
 // panel first opens, never with the slate.
 const SlateStyle = lazy(() => import('./slate/SlateStyle'))
+SlateStyle.what = 'Slate style'
 
 /**
  * The slate's settings: a panel beside the canvas under the header (under it on a narrow screen),

@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import React, { Suspense, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import IconButton from '@mui/material/IconButton'
@@ -16,9 +16,11 @@ import { arrivalShown } from '../../api/common/conversation-toggle.mjs'
 import useVoiceAvailable from '../voice/useVoiceAvailable'
 import MentionList from './MentionList'
 import { filterMentions, insertMention, mentionAt, nextMention } from '../../api/common/agent-mention.mjs'
+import { lazyInside as lazy } from '../common/guarded'
 
 // Talking with the agent (the mic): its own chunk, loaded only where voice is offered.
 const VoiceControl = lazy(() => import('../voice/VoiceControl'))
+VoiceControl.what = 'Voice'
 
 // A short screen: a phone held sideways.
 const short = '@media (max-height:500px)'

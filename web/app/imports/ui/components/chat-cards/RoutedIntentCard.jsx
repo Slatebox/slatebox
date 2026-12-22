@@ -1,7 +1,7 @@
 // The card under a routed turn (chat-intents/route.mjs): the same cards Ask Slatebox shows on a plain slate, for a chat
 // that is not the slate's own (a board's or workshop's chat: workshop/WorkshopConversation.jsx). Owner rule
 // (2026-12-04): everything is conversational, everywhere.
-import React, { Suspense, lazy, useMemo, useRef, useState } from 'react'
+import React, { Suspense, useMemo, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { Button } from '@mui/material'
 import { useSetAtom } from 'jotai'
@@ -14,8 +14,10 @@ import { chatClientSteps, runChatAction } from '../../../api/client/chatActions'
 import { pressCard } from '../../../api/common/chat-intents/facilitation-run.mjs'
 import { huddleEnabled } from '../../jotai/atoms'
 import { useSearchParams } from '../../router'
+import { lazyInside as lazy } from '../../common/guarded'
 
 const ChatIntentCard = lazy(() => import('./index'))
+ChatIntentCard.what = 'This card'
 
 /** An import action's card (chat-cards/import-cards.jsx), its click running the registry action with the person's own rights. */
 export function ChatCardTurn({ card, shareId, onDone }) {
@@ -32,6 +34,7 @@ export function ChatCardTurn({ card, shareId, onDone }) {
 
 // Not connected on a picker card: the Connect card for that tool (the person's own sign-in), then the list loads again.
 const LazyConnectCard = lazy(() => import('./ConnectCard'))
+LazyConnectCard.what = 'Connect'
 export function PickerConnectCard({ cardId, name, onConnected }) {
   return <Suspense fallback={null}><LazyConnectCard intent={{ intent: 'integrations.connect', card: 'connect', args: { cardId, vendor: name } }} onSettled={() => onConnected?.()} /></Suspense>
 }

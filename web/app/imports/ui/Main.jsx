@@ -1,7 +1,7 @@
 /* eslint-disable react/jsx-no-useless-fragment */
 /* eslint-disable no-underscore-dangle */
 /* eslint-disable no-nested-ternary */
-import React, { Suspense, lazy, useEffect, useState } from 'react'
+import React, { Suspense, useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import { Link, useLocation } from './router'
@@ -93,43 +93,51 @@ import { EDUCATION_METHODS } from '../api/education/methods.mjs'
 import { isStudentAccount } from '../api/common/classroom.mjs'
 import useCoursesInFlight from '../api/client/coursesInFlight'
 import { inFlightNav } from '../api/common/learn/in-flight.mjs'
+import { lazy, lazyQuiet } from './common/guarded'
 // logo color: #0F4C75
 // The slate's toolbar (title, share, presence, the huddle): only on a slate, so it loads with the slate (prefetched at
 // start on /new and /canvas/<id>, client/canvas-prefetch.js), never on the library, a course or a presentation.
 const CanvasToolbarChunk = lazy(() => import('./components/CanvasToolbar'))
+CanvasToolbarChunk.what = 'The bar over your slate'
 const CanvasToolbar = (props) => <Suspense fallback={null}><CanvasToolbarChunk {...props} /></Suspense>
 // The projects list in the side menu: for someone signed in only, so it loads then.
 const ProjectsNavChunk = lazy(() => import('./components/projects/ProjectsNav'))
+ProjectsNavChunk.what = 'Your list of projects'
 const ProjectsNav = (props) => <Suspense fallback={null}><ProjectsNavChunk {...props} /></Suspense>
 // You, at the header's far right: drawn only for someone signed in or a guest (it draws nothing for anyone else), so
 // its menu, and the Slatebox Pro row's pay sheet with it, load then; a visitor reading the library or a course never
 // downloads them. While it loads, a space the avatar's size keeps the header still.
 const AccountMenuChunk = lazy(() => import('./components/AccountMenu'))
+AccountMenuChunk.what = 'Your account menu'
 // Send feedback: loaded the first time someone opens it (Help and support, Ask Slatebox: feedbackOpenAtom), then kept
 // mounted so it closes as a dialog does. Its form, its screenshot capture and its words were in every page's first load
 // (r9 /new TBT, 2026-12-14).
 const FeedbackDialogChunk = lazy(() => import('./components/feedback/FeedbackDialog'))
+FeedbackDialogChunk.what = 'Send feedback'
 function FeedbackDialog() {
-  const opened = useAtomValue(feedbackOpenAtom)
+  const [opened, setOpened] = useAtom(feedbackOpenAtom)
   const [wanted, setWanted] = useState(false)
   useEffect(() => { if (opened) setWanted(true) }, [opened])
-  return wanted || opened ? <Suspense fallback={null}><FeedbackDialogChunk /></Suspense> : null
+  return wanted || opened ? <Suspense fallback={null}><FeedbackDialogChunk again={Boolean(opened)} onClose={() => setOpened(null)} /></Suspense> : null
 }
 // Connect your agent (MCP): loaded the first time it is opened (the slate menu, the canvas menu: connectAgentOpen), then
 // kept mounted so it closes as a dialog does. The sheet, its dialog and the install steps it reads were in every page's
 // first load (perf/eager-headroom-1218); the menus' row needs only its words (connect-agent-words.mjs).
 const ConnectAgentSheetChunk = lazy(() => import('./components/ConnectAgentSheet'))
+ConnectAgentSheetChunk.what = 'Connect your agent'
 function ConnectAgentSheet() {
-  const opened = useAtomValue(connectAgentOpen)
+  const [opened, setOpened] = useAtom(connectAgentOpen)
   const [wanted, setWanted] = useState(false)
   useEffect(() => { if (opened) setWanted(true) }, [opened])
-  return wanted || opened ? <Suspense fallback={null}><ConnectAgentSheetChunk /></Suspense> : null
+  return wanted || opened ? <Suspense fallback={null}><ConnectAgentSheetChunk again={Boolean(opened)} onClose={() => setOpened(false)} /></Suspense> : null
 }
 // A self-hosted server's Move to Cloud button, its reasons sheet and its moved banner: each draws nothing on Slatebox
 // Cloud, so they load after the page instead of with it.
 const MoveToCloudButtonChunk = lazy(() => import('./components/selfhost/MoveToCloudButton'))
+MoveToCloudButtonChunk.what = 'Move to Cloud'
 const ReasonsSheetHostChunk = lazy(() => import('./components/selfhost/ReasonsSheetHost'))
-const MovedBannerChunk = lazy(() => import('./components/selfhost/MovedBanner'))
+ReasonsSheetHostChunk.what = 'Upgrade this server'
+const MovedBannerChunk = lazyQuiet(() => import('./components/selfhost/MovedBanner'))
 const MoveToCloudButton = () => <Suspense fallback={null}><MoveToCloudButtonChunk /></Suspense>
 const ReasonsSheetHost = () => <Suspense fallback={null}><ReasonsSheetHostChunk /></Suspense>
 const MovedBanner = () => <Suspense fallback={null}><MovedBannerChunk /></Suspense>
@@ -656,12 +664,10 @@ export default function Main() {
           loadedUser={loadedUser}
         />
         <MessageListener />
-        <Beside onBreak={() => setGlobalMessage({ visible: true, text: 'That window could not open. Reload the page to use it.', severity: 'warning', autoHide: 8000 })}>
         {/* Send feedback: opened from Help and support or from Ask Slatebox (feedbackOpenAtom) */}
         {!embeddedSlate && <FeedbackDialog />}
         {/* Connect your agent (MCP): from the slate menu and the canvas menu (connectAgentOpen) */}
         {!embeddedSlate && <ConnectAgentSheet />}
-        </Beside>
         <Beside>
         {/* After a move to Slatebox Cloud, when the administrator switched it on */}
         {!embeddedSlate && !frameOnCanvas && <MovedBanner />}

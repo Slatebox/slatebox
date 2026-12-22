@@ -149,8 +149,8 @@ test("the shell reaches no payment code, no account menu and no registration she
   assert.doesNotMatch(main, /^import AccountMenu/m);
   const paper = readFileSync(join(app, "imports/ui/components/MainPaper.jsx"), "utf8");
   assert.match(paper, /^const Register = lazy\(\(\) => slicedImport\(module, '\.\.\/common\/Register', \(\) => import\('\.\.\/common\/Register'\)\)\)$/m);
-  assert.match(paper, /if \(useAtomValue\(registrationDetails\)\?\.registrationOpen\) registering\.current = true/);
-  assert.match(paper, /\{registering\.current && \(\s*<Suspense fallback=\{null\}>\s*<Register user=\{loadedUser\} \/>/);
+  assert.match(paper, /const \[registration, setRegistration\] = useAtom\(registrationDetails\)\n\s+if \(registration\?\.registrationOpen\) registering\.current = true/);
+  assert.match(paper, /\{registering\.current && \(\s*<Suspense fallback=\{null\}>\s*<Register user=\{loadedUser\} again=\{Boolean\(registration\?\.registrationOpen\)\}/);
   // whatever loads the host's module mounts the host, so an open() from /pro or a refusal always has a sheet to draw
   assert.match(readFileSync(join(app, "imports/ui/components/billing/pay/PaySheetHost.jsx"), "utf8"), /^wantPayHost\(\)$/m);
   // the header's Save your work needs only the hook, in its own small module
@@ -289,8 +289,8 @@ test("the course bar, a check's strip, courses left part way and a followed deck
   // with the library since r9 /new TBT, so this is read from them)
   assert.ok(reachable(join(app, "imports/ui/components/library/gallery/galleryCopy.mjs")).files.has(join(app, "imports/api/common/learn/minutes-text.mjs")), "library cards say a course's length")
   const canvas = readFileSync(join(app, "imports/ui/pages/Canvas.jsx"), "utf8")
-  assert.match(canvas, /const LearnBar = React\.lazy\(\(\) => import\('\.\.\/components\/learn\/LearnBar'\)\)/)
-  assert.match(canvas, /const CheckBar = React\.lazy\(\(\) => import\('\.\.\/components\/learn\/CheckBar'\)\)/)
+  assert.match(canvas, /const LearnBar = lazy\(\(\) => import\('\.\.\/components\/learn\/LearnBar'\)\)/)
+  assert.match(canvas, /const CheckBar = lazy\(\(\) => import\('\.\.\/components\/learn\/CheckBar'\)\)/)
   // drawn only when it shows something: LearnBar is null outside learn mode, CheckBar while no check is taken
   assert.match(canvas, /slate\.current && learnMode\.projectId && \(\s*<React\.Suspense fallback=\{null\}><LearnBar /)
   assert.match(canvas, /!learnMode\.place && checkTaking\?\.taking && \(\s*<React\.Suspense fallback=\{null\}><CheckBar /)
@@ -378,7 +378,7 @@ test("the first load carries no start-page plans, LMS pages, confirm dialog or v
   assert.match(read("imports/ui/components/MessagesMenu.jsx"), /import\('\.\.\/common\/confirm'\)\.then/, "a message's dialog loads when clicked");
   const paper = read("imports/ui/components/MainPaper.jsx");
   assert.match(paper, /const VideoHelpGuides = lazy\(\(\) => import\('\.\.\/common\/VideoHelpGuides'\)\)/);
-  assert.match(paper, /if \(useAtomValue\(videoGuideOpen\)\) guiding\.current = true/, "the guides mount once opened, and stay for the closing slide");
+  assert.match(paper, /const \[guideOpen, setGuideOpen\] = useAtom\(videoGuideOpen\)\n\s+if \(guideOpen\) guiding\.current = true/, "the guides mount once opened, and stay for the closing slide");
   assert.match(paper, /\{guiding\.current && \(/);
 });
 
@@ -411,7 +411,7 @@ test("the first load carries no single sign-on form, text field, tabs, account p
   assert.match(read("imports/ui/components/recipes/InstallAccount.jsx"), /^import \{ SsoSignIn \} from '\.\.\/\.\.\/sso\/sso-sign-in'$/m);
   const main = read("imports/ui/Main.jsx");
   assert.match(main, /^const ConnectAgentSheetChunk = lazy\(\(\) => import\('\.\/components\/ConnectAgentSheet'\)\)$/m);
-  assert.match(main, /const opened = useAtomValue\(connectAgentOpen\)[\s\S]*?return wanted \|\| opened \? <Suspense fallback=\{null\}><ConnectAgentSheetChunk \/><\/Suspense> : null/, "the sheet mounts once opened, and stays for its closing");
+  assert.match(main, /const \[opened, setOpened\] = useAtom\(connectAgentOpen\)[\s\S]*?return wanted \|\| opened \? <Suspense fallback=\{null\}><ConnectAgentSheetChunk again=\{Boolean\(opened\)\} onClose=\{\(\) => setOpened\(false\)\} \/><\/Suspense> : null/, "the sheet mounts once opened, and stays for its closing");
   assert.doesNotMatch(main, /^import ConnectAgentSheet/m);
   assert.match(read("imports/ui/common/AccountLayout.jsx"), /^export \{ COLUMN_WIDTH, MONO, SECTION_HEADING, SPACE, sectionHeading, space \} from '\.\/account-space\.mjs'$/m);
   assert.match(read("imports/api/common/connect-agent-sheet.mjs"), /^export \{ CONNECT_AGENT_WORDS \}$/m);

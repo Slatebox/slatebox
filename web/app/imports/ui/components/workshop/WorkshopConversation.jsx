@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useRef, useState } from 'react'
+import React, { Suspense, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import PreviewBar, { previewBarReason } from './PreviewBar'
 import { moverName } from '../../../api/common/mover-name.mjs'
@@ -48,10 +48,14 @@ import { facilitationContext } from '../../../api/client/chatFacilitation.js'
 import RoutedIntentCard, { useCardHost } from '../chat-cards/RoutedIntentCard.jsx'
 import { revealSuggestion } from '../AgentPresenceListener'
 import { focusChatBox } from '../presence/agentDetailsFocus.mjs'
+import { lazyInside as lazy } from '../../common/guarded'
 
 const LibraryView = lazy(loadLibrary)
+LibraryView.what = 'The library'
 const LibraryCards = lazy(() => loadLibrary().then(m => ({ default: m.LibraryCards })))
+LibraryCards.what = 'The library'
 const BoardMoves = lazy(() => loadLibrary().then(m => ({ default: m.BoardMoves })))
+BoardMoves.what = "The board's moves"
 const libraryModule = () => import('../../../api/common/library.mjs')
 // On a phone the composer gives the conversation room once it has turns: the prompt line goes.
 /** Whether the newest turn carries buttons of its own to answer (the refusal's ways on, looks to choose from, which board). */

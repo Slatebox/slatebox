@@ -56,12 +56,15 @@ import QuickRuns from '../components/learn/QuickRuns'
 import { tileBuildWords } from '../../api/common/personal-tiles.mjs'
 import { sectionHeading, space } from '../common/AccountLayout'
 import { CARD } from '../../api/common/card-tokens.mjs'
+import { lazy } from '../common/guarded'
 
 // Import a diagram from another tool: its own chunk, loaded when someone opens it.
-const ImportDiagramDialog = React.lazy(() => import('../components/slate/ImportDiagramDialog'))
+const ImportDiagramDialog = lazy(() => import('../components/slate/ImportDiagramDialog'))
+ImportDiagramDialog.what = 'Import a diagram'
 // A signed-in member's account entry (My slates, Settings, Sign out): loaded with import() once the page draws, so /new's
 // first bytes stay as they were; its 48px spot is held while it loads, so nothing moves when it arrives.
-const StartAccountMenu = React.lazy(() => import('../components/start/StartAccountMenu'))
+const StartAccountMenu = lazy(() => import('../components/start/StartAccountMenu'))
+StartAccountMenu.what = 'Your account menu'
 const accountSpot = { width: 48, height: 48, flex: 'none' }
 
 // The start page's icon set: the eight jobs' and a few general ones (start-interview.mjs TILE_ICONS names them for the

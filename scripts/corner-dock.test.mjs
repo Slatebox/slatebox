@@ -70,9 +70,9 @@ test('every corner item renders into the dock in its place; none keeps its own f
   }
   // The chips the camera's fit keeps clear of register their own boxes, inside the dock
   assert.match(read('enterprise/client/live/ListenButton.jsx'), /<CornerDockItem order=\{DOCK_ORDER\.live\} fallback=\{PLACE\}>\s*<Box ref=\{reserve\} sx=\{\{ display:/)
-  // ListenButton's bar, badge, Carry on and button: every return path is a dock item
+  // ListenButton's bar, badge, Carry on and button, and the line in its place when it broke: every return path is a dock item
   assert.equal((read('enterprise/client/live/ListeningBar.jsx').match(/<CornerDockItem /g) || []).length, 3)
-  assert.equal((read('enterprise/client/live/ListenButton.jsx').match(/<CornerDockItem /g) || []).length, 2)
+  assert.equal((read('enterprise/client/live/ListenButton.jsx').match(/<CornerDockItem /g) || []).length, 3)
 })
 
 test('the canvas mounts one dock above Undo/Redo and who\'s here; the Pen and the agents\' pointers keep clear of it', () => {

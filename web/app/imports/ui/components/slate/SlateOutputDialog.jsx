@@ -1,12 +1,14 @@
-import React, { Suspense, lazy, useState } from 'react'
+import React, { Suspense, useState } from 'react'
 import { useAtom } from 'jotai'
 import { Dialog, DialogContent, DialogTitle, IconButton, Tooltip } from '@mui/material'
 import CloseIcon from '@mui/icons-material/Close'
 import SlateEmbed from './SlateEmbed'
 import { slateOutputOpen } from '../../jotai/atoms'
+import { lazyInside as lazy } from '../../common/guarded'
 
 // Export (PDF, PowerPoint, images, diagram files) loads when the dialog first opens on it: a slate opening never needs it.
 const SlateExport = lazy(() => import('./SlateExport'))
+SlateExport.what = 'Export'
 
 const titles = { export: 'Export', embed: 'Embed' }
 

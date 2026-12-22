@@ -30,7 +30,7 @@ import { minutesLine, tryEndOffer } from './gate-model.mjs'
 import { followHuddle } from './daily-source.js'
 import { reportLive } from '/imports/api/client/live-growth.js'
 import { LIVE_START_ENTRIES } from '/imports/api/common/growth.mjs'
-import { liveContext, nextSlateAskWaiting, onHuddleAsk, onListenAsk, takeNextSlateAsk } from './live-context.js'
+import { askOnNextSlate, liveContext, nextSlateAskWaiting, onHuddleAsk, onListenAsk, takeNextSlateAsk } from './live-context.js'
 import useCallListening from './useCallListening'
 import ListenDialog from './ListenDialog'
 import ListeningBar, { ListeningBadge, useTick } from './ListeningBar'
@@ -39,8 +39,10 @@ import { readPanel } from './zoom-panel-model.mjs'
 import { GatePopupBody } from './GateAction'
 import TryEndOffer from './TryEndOffer'
 import ActionItems, { useCallActions } from './ActionItems'
+import ListenStopped from './ListenStopped'
 import useCanvasReserve from '/imports/ui/common/useCanvasReserve'
 import { registrationDetails } from '/imports/ui/jotai/atoms'
+import Beside from '/imports/ui/common/Beside'
 import { CornerDockItem, DOCK_ORDER } from '/imports/ui/components/CanvasCornerDock'
 
 // In the canvas's corner dock (CanvasCornerDock.jsx), stacked with the other corner items; this fixed
@@ -59,9 +61,15 @@ export function useLiveStatus(shareId, on = true) {
 }
 
 
+function Listen({ slate, canEdit, zoom, hearing }) {
+  if (zoom) return <ZoomBar slate={slate} canEdit={canEdit} meetingUuid={zoom.meetingUuid} />
+  return <BrowserListen slate={slate} canEdit={canEdit} hearing={hearing} />
+}
+
 /**
  * canvas.live: inside Zoom's side panel (it opened this slate: readPanel), the Zoom bar; everywhere
- * else, Listen to a call in the browser.
+ * else, Listen to a call in the browser. When what is in it breaks, a call being listened to ends with it (useCallListening's teardown), so a line in its
+ * place says that listening stopped, with a way to start again; never silence (review of the crash guard, 2026-12-21).
  */
 export default function ListenButton({ slate, canEdit }) {
   const zoom = useMemo(() => {
@@ -71,11 +79,21 @@ export default function ListenButton({ slate, canEdit }) {
       return null
     }
   }, [])
-  if (zoom) return <ZoomBar slate={slate} canEdit={canEdit} meetingUuid={zoom.meetingUuid} />
-  return <BrowserListen slate={slate} canEdit={canEdit} />
+  // whether this page was listening when it broke (its last phase on screen)
+  const hearing = useRef(false)
+  return (
+    <Beside again={slate?.shareId} instead={({ tryAgain, close }) => (
+      <CornerDockItem order={DOCK_ORDER.live} fallback={PLACE}>
+        <ListenStopped kind={zoom ? 'zoom' : hearing.current ? 'listening' : 'button'} onClose={close} // eslint-disable-line no-nested-ternary
+          onAgain={() => { if (hearing.current) askOnNextSlate('dock'); tryAgain() }} />
+      </CornerDockItem>
+    )}>
+      <Listen slate={slate} canEdit={canEdit} zoom={zoom} hearing={hearing} />
+    </Beside>
+  )
 }
 
-function BrowserListen({ slate, canEdit }) {
+function BrowserListen({ slate, canEdit, hearing }) {
   const { cloud } = liveContext()
   const words = liveWords({ cloud })
   const shareId = slate?.shareId || null
@@ -103,6 +121,7 @@ function BrowserListen({ slate, canEdit }) {
   asker.current = null
   const { state } = session
   useTick(state.phase === 'live')
+  useEffect(() => { hearing.current = ['opening', 'connecting', 'live', 'reconnecting'].includes(state.phase) }, [state.phase, hearing])
   useEffect(() => onListenAsk({ ready: () => Boolean(asker.current), ask: (options) => asker.current?.(options) }), [])
 
   useEffect(() => {

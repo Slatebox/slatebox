@@ -50,6 +50,8 @@ import {
   slateNameProblem,
   canManageSlate,
   isExtensionsDrawerOpen,
+  isPresentOpen,
+  isShareDialogOpen,
   isSlateDrawerOpen,
   slateOutputOpen,
   isSlateEmbedded,
@@ -101,21 +103,11 @@ import { markTeammateKept } from '../../api/common/teammate-nudge.mjs'
 import ArchitectureViewerBar from '../components/ArchitectureViewerBar'
 import { readyPart } from '../common/ready-part.mjs'
 import Beside from '../common/Beside'
+import { Guarded, GuardedOpen, lazy, lazyInside } from '../common/guarded'
 import AskStopped from '../components/AskStopped'
 // Ask Slatebox loads when the page is idle (or when it opens first): a page that never opens it never waits for it.
 const loadNativeConversation = () => slicedImport(module, '../components/NativeCanvasConversation', () => import('../components/NativeCanvasConversation'))
 const nativeTalk = readyPart(loadNativeConversation, React.lazy)
-// A part in a chunk of its own that can be asked for again (its again()) when it could not be fetched
-// (React.lazy alone would keep the failure for the page's life).
-const askedAgain = (load) => {
-  const part = readyPart(load, React.lazy)
-  function AskedAgain(props) {
-    const [Part] = React.useState(() => part.now() ?? part.lazy)
-    return <Part {...props} />
-  }
-  AskedAgain.again = part.again
-  return AskedAgain
-}
 import CreativeSlate from '../components/CreativeSlate'
 import useWorkshopOnCanvas from '../components/workshop/useWorkshopOnCanvas'
 import { workshopNodeIds } from 'slateboxjs/workshops/model'
@@ -127,8 +119,10 @@ import { focusNote, noteFromSearch, threadOfNote } from '../common/note-focus.mj
 import useLearnMode from '../components/learn/useLearnMode'
 // The course bar and a knowledge check's strip load when a slate is opened from a course or a check is taken, not with
 // every canvas (first load, 2026-12-06): most slates are neither.
-const LearnBar = React.lazy(() => import('../components/learn/LearnBar'))
-const CheckBar = React.lazy(() => import('../components/learn/CheckBar'))
+const LearnBar = lazy(() => import('../components/learn/LearnBar'))
+LearnBar.what = 'The course bar'
+const CheckBar = lazy(() => import('../components/learn/CheckBar'))
+CheckBar.what = 'The check'
 import useComponentTaking from '../components/learn/useComponentTaking'
 import { SHEET_SETTLE_MS, drillHint, linkOrigins, slateLinkOf, stackFor, trailFocusAllows, trailKey, trailLabel } from '../../api/common/slate-links.mjs'
 import { followWebLink } from '../../api/common/web-link.mjs'
@@ -142,8 +136,9 @@ import useConversationPreview from '../components/useConversationPreview'
 import { cardsPredateLook } from '../../api/common/workshop-look.mjs'
 // A board's conversation (its lane, rule and map sentences) loads only on a slate that holds a board.
 // A slate opened from the person's own words on /new: Ask Slatebox is a conversation with the agent first (start/StartTalkPanel).
-const StartTalkPanel = askedAgain(() => import('../components/start/StartTalkPanel'))
-const StartTalkHistory = React.lazy(() => import('../components/start/StartTalkPanel').then((m) => ({ default: m.StartTalkHistory })))
+const startTalk = readyPart(() => import('../components/start/StartTalkPanel'), React.lazy)
+const StartTalkHistory = lazyInside(() => import('../components/start/StartTalkPanel').then((m) => ({ default: m.StartTalkHistory })))
+StartTalkHistory.what = 'How this slate began'
 const loadWorkshopConversation = () => slicedImport(module, '../components/workshop/WorkshopConversation', () => import('../components/workshop/WorkshopConversation'))
 const workshopTalk = readyPart(loadWorkshopConversation, React.lazy)
 // Ask Slatebox is drawn in the same paint as what turns it on (Join to edit, a board arriving) when its chunk is here
@@ -151,6 +146,10 @@ const workshopTalk = readyPart(loadWorkshopConversation, React.lazy)
 // shows where it stays (ready-part.mjs). Chosen once per mount, so the panel never remounts.
 function WorkshopConversation(props) {
   const [Part] = React.useState(() => workshopTalk.now() ?? workshopTalk.lazy)
+  return <Part {...props} />
+}
+function StartTalkPanel(props) {
+  const [Part] = React.useState(() => startTalk.now() ?? startTalk.lazy)
   return <Part {...props} />
 }
 function NativeCanvasConversation(props) {
@@ -177,7 +176,8 @@ import SlateAIRunner from '../components/ai/SlateAIRunner'
 import CanvasBottomBar from '../components/CanvasBottomBar'
 import QuickNodeActions from '../components/node/QuickNodeActions'
 // The Undo and Redo controls load after the canvas (the keys work from the engine at once): a dynamic import.
-const UndoRedoControls = React.lazy(() => import('../components/UndoRedoControls'))
+const UndoRedoControls = lazy(() => import('../components/UndoRedoControls'))
+UndoRedoControls.what = 'Undo and Redo'
 import { expectOwnRuns } from '../../api/client/ownRuns.mjs'
 import { customShapePackage } from '../../api/common/note-style.mjs'
 import { LIBRARY_EVENT } from '../components/library/libraryBus'
@@ -269,11 +269,14 @@ const viewEvents = new Set(['onZoom', 'onCanvasMove', 'onMouseMoved', 'onCursorM
   'onSlateChanged'])
 
 // Mermaid's dialog (and the Mermaid code with it) loads only when someone opens it.
-const MermaidDialog = askedAgain(() => import('../components/slate/MermaidDialog'))
+const MermaidDialog = lazy(() => import('../components/slate/MermaidDialog'))
+MermaidDialog.what = 'Mermaid'
 // Signed-off versions: Mark as reviewed, loaded only when opened.
-const MarkReviewedDialog = askedAgain(() => import('../components/slate/MarkReviewedDialog'))
+const MarkReviewedDialog = lazy(() => import('../components/slate/MarkReviewedDialog'))
+MarkReviewedDialog.what = 'Mark as reviewed'
 // Import a diagram (draw.io, Visio, Lucidchart, Excalidraw, Miro and more), loaded only when opened.
-const ImportDiagramDialog = askedAgain(() => import('../components/slate/ImportDiagramDialog'))
+const ImportDiagramDialog = lazy(() => import('../components/slate/ImportDiagramDialog'))
+ImportDiagramDialog.what = 'Import a diagram'
 
 // A public slate's share preview: uploaded 20 s after its last change, at most every 5 minutes.
 const SHARE_PREVIEW_QUIET = 20_000
@@ -2468,14 +2471,6 @@ export default function Canvas() {
     return () => cancelAnimationFrame(frame)
   }, [conversationVisible, nativeBoard])
 
-  // A dialog of its own chunk broke, or its code could not be fetched: it closes and says so, and opens afresh next time.
-  const dialogBroke = () => {
-    for (const Part of [MermaidDialog, ImportDiagramDialog, MarkReviewedDialog]) Part.again()
-    setMermaidOpen(null)
-    setImportOpen(false)
-    setSignOffOpen(null)
-    setGlobalMessage({ visible: true, text: 'That window stopped working. Open it again to try once more.', severity: 'warning', autoHide: 8000 })
-  }
   // The bar takes its room from the canvas as it comes and goes: the corner is placed again in that same commit. The
   // ResizeObserver can answer a frame later, and the presence pill, shown with the bar, then jumped up by its height.
   React.useLayoutEffect(() => { placeCorner.current?.() }, [narrow, overlayKind, canShowConversation, showHuddle, addInBar, showTools, Boolean(phoneModeControl)]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -2507,9 +2502,13 @@ export default function Canvas() {
             {boardLoaded && !asEmbed && !overlayKind && slate.current && !learnMode.place && checkTaking?.taking && (
               <React.Suspense fallback={null}><CheckBar check={checkTaking} top={trailOn && (slateTrail.trail.length > 1 || slateTrail.links.length > 0) ? 52 : 12} /></React.Suspense>
             )}
+            <Beside again={id}>
             {trailOn && !phone && <DrillHint canvas={canvasRef.current} v2={slate.current.v2} status={slateTrail.status} origins={slateTrail.origins} />}
+            </Beside>
+            <Guarded what="The link" again={linkSheet} onClose={() => setLinkSheet(null)}>
             {trailOn && <SlateLinkSheet target={linkSheet} status={slateTrail.status} onClose={() => { if (Date.now() - linkSheetAt.current >= SHEET_SETTLE_MS) setLinkSheet(null) }}
               onOpen={(target) => { setLinkSheet(null); openSlateRef.current?.(target.shareId, { noteId: target.noteId }) }} />}
+            </Guarded>
             <div role="status" aria-live="polite" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>{trailSpoken}</div>
             {/* While the slate opens (a new one, or one reopened), the same calm moment as /new, over the canvas. */}
             {!boardDrawn && !asEmbed && <SlateLoading fill={false} />}
@@ -2519,12 +2518,14 @@ export default function Canvas() {
             {boardSettling && !asEmbed && <SlateLoading fill={false} label={BOARD_SETTLING_LINE} />}
             {/* Dot voting and the shared timer, and a private round of ideas, at the top of the canvas while either is on
                 (everyone on the slate), one under the other: inside the canvas's own area, never over the panels beside it. */}
+            <Guarded what="Voting and the timer" again={id}>
             {boardLoaded && !overlayKind && !asEmbed && slate.current && (
               <FacilitationBars>
                 <VotingBar shareId={slate.current.shareId ?? id} {...voteSelection(selectionFrame, boards, slate.current)} />
                 <IdeasBar shareId={slate.current.shareId ?? id} />
               </FacilitationBars>
             )}
+            </Guarded>
             <Beside again={`${id} ${selectionFrame?.kind} ${selectionFrame?.ids}`}>
             {/* The bar over the selection, inside the canvas's own area: never under the panel beside it. */}
             {boardLoaded && !overlayKind && !asEmbed && slate.current && !phoneConnect && (
@@ -2536,18 +2537,28 @@ export default function Canvas() {
                 onConnect={onPhone && barEditable ? startPhoneConnect : null} connectable={phoneConnectable} />
             )}
             </Beside>
+            <Beside again={drawingLine}>
             {drawingLine && !overlayKind && !asEmbed &&
               <LineToolStatus phone={phone} onCancel={() => slate.current?.v2?.cancelLineTool?.()} />}
+            </Beside>
+            <Beside again={phoneConnect}>
             {phoneConnect && !overlayKind && !asEmbed &&
               <LineToolStatus phone title={PHONE_CONNECT_COPY.title} hint={PHONE_CONNECT_COPY.status} label="Connecting notes" onCancel={() => setPhoneConnect(null)} />}
+            </Beside>
             {/* The Pen: draw freehand, highlight, erase and tidy ink into shapes (free for everyone who may edit). */}
+            <Guarded what="The Pen" again={`${id} ${drawAsked}`} onClose={() => setDrawAsked(false)}>
             {boardLoaded && showTools && !commentOnly && slate.current?.v2 &&
               <InkTools engine={slate.current.v2} current={inkTool} phone={phone} open={drawAsked} onClosed={() => setDrawAsked(false)} />}
+            </Guarded>
+            <Guarded what="The board's status" again={id}>
             {workshopSlate && workshop.active && !phone &&
               <WorkshopStatus board={boards.find(board => board.error || board.saving || board.failure) ?? current} conversationOpen={conversationVisible || conversationMounted} onReview={() => setNativeChatOpen(true)} viewing={phoneView} />}
+            </Guarded>
             {/* A grid sheet's Print / Export PDF: this page or all pages, as its notes are drawn (gridPrint.js). */}
+            <Guarded what="Print and Export PDF" again={id}>
             {workshopSlate && !asEmbed && !phone && boards.filter(board => board.model?.kind === 'grid').slice(0, 1).map(board =>
               <GridPrintButton key={board.boardId} board={board} engine={slate.current?.v2} />)}
+            </Guarded>
             <Beside again={id}>
             {!overlayKind && <MadeWithSlatebox surface={madeWithSurface} show={madeWithShown} tone={theme.palette.mode} />}
             {/* Make this slate your own (viewer-copy.mjs): a guest who only views someone else's slate, once engaged. Granted
@@ -2580,17 +2591,25 @@ export default function Canvas() {
           </div>
           {/* On a phone the strip has a row of its own under the canvas, so it covers no card. */}
           {/* On a phone Print / Export PDF has a row of its own under the canvas too. */}
+          <Guarded what="Print and Export PDF" again={id}>
           {workshopSlate && !asEmbed && phone && boards.filter(board => board.model?.kind === 'grid').slice(0, 1).map(board =>
             <GridPrintButton key={board.boardId} docked board={board} engine={slate.current?.v2} />)}
+          </Guarded>
+          <Guarded what="The board's status" again={id}>
           {workshopSlate && workshop.active && phone &&
             <WorkshopStatus docked board={boards.find(board => board.error || board.saving || board.failure) ?? current} conversationOpen={conversationVisible || conversationMounted} onReview={() => setNativeChatOpen(true)} viewing={phoneView} />}
+          </Guarded>
+          <Guarded what="The board's outcome" again={id}>
           {workshopSlate && current.ready && <WorkshopOutcomes workshop={current.visible} />}
+          </Guarded>
           {/* A shaped note that became a card, or a card that is its shape again: said once, to the
               person who moved it. Screen readers already hear the engine's own sentence, which names the
               shape too ("It was a diamond: drag it off the board to get its diamond back."), so this one
               is for the eye only. On a phone it sits at the top, clear of the message box and zoom. */}
           {/* A drop the board's rules refuse, which the person may make anyway: the rule's sentence, Move anyway or Cancel. */}
+          <Guarded what="This move" again={boards.some(board => board.moveAnyway)}>
           {workshopSlate && (asking => asking ? <MoveAnywayDialog ask={asking.moveAnyway} onAnswer={asking.answerMoveAnyway} /> : null)(boards.find(board => board.moveAnyway))}
+          </Guarded>
           {workshopSlate && (shaped => <Snackbar data-shape-notice key={shaped.shapeNotice?.key} open={Boolean(shaped.shapeNotice)} message={shaped.shapeNotice?.text}
             onClose={(_, reason) => { if (reason !== 'clickaway') shaped.clearShapeNotice?.() }} autoHideDuration={5000} aria-hidden="true"
             anchorOrigin={{ vertical: phone ? 'top' : 'bottom', horizontal: 'center' }} sx={phone ? { top: '64px !important' } : undefined} />)(boards.find(board => board.shapeNotice) ?? workshop)}
@@ -2599,8 +2618,8 @@ export default function Canvas() {
             onClose={(_, reason) => { if (reason !== 'clickaway') setMediaNotice(null) }} autoHideDuration={5000}
             anchorOrigin={{ vertical: phone ? 'top' : 'bottom', horizontal: 'center' }} sx={phone ? { top: '64px !important' } : undefined} />
         </div>
-        {canShowConversation && (nativeChatOpen || askKept || conversationMounted) && <div style={{ display: nativeChatOpen && !minimised ? 'contents' : 'none' }}><Beside again={`${id} ${nativeChatOpen}`} onBreak={() => { for (const part of [workshopTalk, nativeTalk, StartTalkPanel]) part.again() }}
-          instead={(tryAgain) => <AskStopped onTryAgain={tryAgain} onClose={() => setNativeChatOpen(false)} />}>{startTalking
+        {canShowConversation && (nativeChatOpen || askKept || conversationMounted) && <div style={{ display: nativeChatOpen && !minimised ? 'contents' : 'none' }}><Beside again={`${id} ${nativeChatOpen}`} onBreak={() => { for (const part of [workshopTalk, nativeTalk, startTalk]) part.again() }}
+          instead={({ error, tryAgain }) => <AskStopped error={error} onTryAgain={tryAgain} onClose={() => setNativeChatOpen(false)} />}>{startTalking
           ? <React.Suspense fallback={null}><StartTalkPanel key={'talk-' + id} shareId={id} startTalk={nativeBoard.options.startTalk}
               onClose={() => setNativeChatOpen(false)}
               // the plan's boards are on the slate now: drawn in place, and the drawing (if any) asked for at once (startBuilt)
@@ -2658,15 +2677,19 @@ export default function Canvas() {
                 // Plain notes: "these notes" and "this note" are the ones selected (capped, chat-selection.mjs).
                 return noteSelection(selectedOwnNotes().map((n) => n.options?.id))
               }} /></React.Suspense>}</Beside></div>}
+        <Guarded what="Slate settings" again={slateDrawerOpen} onClose={() => setSlateDrawerOpen(false)}>
         {slate.current && <SlateDrawer updateSlate={onSlateUpdate} slate={slate.current} importedFrom={nativeBoard?.importedFrom ?? null} />}
+        </Guarded>
         {/* A builder or review slate of the shared library: its build bar or review panel (nothing on any other slate). */}
         {!asEmbed && <LibrarySlot slate={nativeBoard} />}
         {/* On a phone the tool dock folds into "+ Add", first in the bar under the canvas (a touch phone on its side too). */}
+        <Guarded what="The bar under your slate" again={id}>
         {narrow && !asEmbed && !overlayKind && (canShowConversation || showHuddle || (addInBar && showTools) || phoneModeControl) &&
           <CanvasBottomBar conversation={canShowConversation} huddle={showHuddle} mode={phoneModeControl}
             comment={viewComment ? addViewComment : null}
             add={addInBar && showTools ? <AddTools slate={slate.current} onAdded={handleNodeCreated} selectedNotes={shapeableNotes} onShapeNotes={shapeNotes} commentOnly={commentOnly}
               canComment={Boolean(Meteor.user()?.orgId)} simple={onPhone} onDraw={onPhone ? null : () => setDrawAsked(true)} holding={holdAdd} /> : null} />}
+        </Guarded>
       </Grid>
       {overlayKind && <div style={{ position: 'fixed', inset: asEmbed ? '0' : '64px 0 0', zIndex: 2, display: 'flex', flexDirection: 'column', background: theme.palette.background.default }}>
         <div style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
@@ -2684,9 +2707,9 @@ export default function Canvas() {
       {!asEmbed && !overlayKind && <ArchitectureViewerBar shareId={id} />}
       <NeuralThinking />
       </Beside>
-      <Beside again={id}>
       {/* Undo and Redo of this person's own steps (the drawing's and their board changes), on every screen. */}
-      {showTools && slate.current && <React.Suspense fallback={null}><UndoRedoControls key={id} slate={slate.current} narrow={phone} /></React.Suspense>}
+      {showTools && slate.current && <React.Suspense fallback={null}><UndoRedoControls key={id} slate={slate.current} narrow={phone} again={id} /></React.Suspense>}
+      <Guarded what="The + menu" again={id}>
       {showTools && !addInBar && (
           <QuickNodeActions
             slate={slate?.current}
@@ -2699,18 +2722,23 @@ export default function Canvas() {
             onDraw={boardLoaded && !commentOnly && slate.current?.v2 ? () => setDrawAsked(true) : null}
           />
         )}
-      </Beside>
+      </Guarded>
       {/* The comments drawer, from its own chunk: mounted once a thread is first opened, and kept for the page's life. */}
+      <Guarded what="Comments" again={commentDrawerOpts.open} onClose={() => setCommentDrawer((now) => ({ ...now, open: false }))}>
       {commentsAsked && <LaterPart load={loadComments} {...commentDrawerOpts} />}
+      </Guarded>
       {slate.current && (
         <>
+          <Guarded what="The agent's notes" again={id}>
           <AdHocAINodes
             ref={collabRef}
             slate={slate.current}
             collaborator={collaborator.current}
           />
+          </Guarded>
+          <GuardedOpen what="Share" atom={isShareDialogOpen}>
           <SlateSharing slate={slate.current} />
-          <Beside again={mermaidOpen || importOpen} onBreak={dialogBroke}>
+          </GuardedOpen>
           {mermaidOpen && (
             <React.Suspense fallback={null}>
               <MermaidDialog
@@ -2747,7 +2775,7 @@ export default function Canvas() {
               />
             </React.Suspense>
           )}
-          </Beside>
+          <GuardedOpen what="Export and Embed" atom={slateOutputOpen} shut={null}>
           <SlateOutputDialog
             onExport={(type, opts, cb) => {
               const s = slate.current
@@ -2762,6 +2790,8 @@ export default function Canvas() {
             getOrientation={() => slate.current.getOrientation()}
             slate={slate.current}
           />
+          </GuardedOpen>
+          <Guarded what="The agent's request" again={id}>
           {Meteor.userId() && !workshopSlate &&
             !viewOnly &&
             !commentOnly && (
@@ -2772,13 +2802,13 @@ export default function Canvas() {
                 onAIContextReady={setLocalAIContext}
               />
             )}
+          </Guarded>
           <CollaborationUsers
             localCollaborator={collaborator.current}
             slate={slate.current}
             aiListening={Boolean(effectiveAIContext?.aid)}
             onSlateUpdate={onSlateUpdate}
           />
-          <Beside again={signOffOpen} onBreak={dialogBroke}>
           {signOffOpen === 'review' && (
             <React.Suspense fallback={null}>
               <MarkReviewedDialog
@@ -2789,7 +2819,7 @@ export default function Canvas() {
               />
             </React.Suspense>
           )}
-          </Beside>
+          <Guarded what="Version history" again={snapshotOpen} onClose={() => setSnapshotOpen(false)}>
           <SlateSnapshots
             manage={Boolean(manageNow && !workshop?.model)}
             canReview={Boolean(Meteor.user() && !Meteor.user().isAnonymous)}
@@ -2814,52 +2844,66 @@ export default function Canvas() {
               setSnapshotOpen(false)
             }}
           />
+          </Guarded>
+          <GuardedOpen what="Present" atom={isPresentOpen}>
           <PresentSlateDialogue slate={slate.current} />
+          </GuardedOpen>
         </>
       )}
       {effectiveAIContext?.aid && slate.current && (
         <>
+          <Guarded what="The agent on this slate" again={id}>
           <AIContentListener
             slate={slate.current}
             collaboratorInstanceId={collaborator.current?.instanceId}
             aiContext={effectiveAIContext}
             onAIContextChange={setLocalAIContext}
           />
+          </Guarded>
           {/* The AI listening to a huddle's call is in the huddle (HuddleIsland): Daily loads with the first huddle. */}
         </>
       )}
       {slate.current && <SlateOperationListener slate={slate.current} revision={loadedRevision.current} />}
+      <Guarded what="Agents at work here" again={id}>
       {slate.current && <LaterPart load={loadPresence} part="AgentPresenceListener" slate={slate.current} canEdit={!viewOnly && !commentOnly} />}
-      {slate.current && factsHere && id && !asEmbed && !phoneView && <LazyFactsPanel shareId={id} canEdit={!viewOnly && !commentOnly} version={factsVersion} />}
+      </Guarded>
       <Beside again={id}>
+      {slate.current && factsHere && id && !asEmbed && !phoneView && <LazyFactsPanel shareId={id} canEdit={!viewOnly && !commentOnly} version={factsVersion} />}
+      </Beside>
+      <Guarded what="Who's here" again={id}>
       {/* Who's on the slate, beside Undo and Redo: people, agents, the agents menu (their details, Agent tasks,
           + Invite agent, Pause all agents) and a badge when tasks wait. A phone viewing only sees who's here. */}
       {slate.current && (
         <LaterPart load={loadPresence} part="CornerPresence" slate={slate.current} localCollaborator={collaborator.current} canEdit={!viewOnly && !commentOnly}
           phoneView={phoneView} embed={Boolean(asEmbed)} chatOpen={Boolean(sheetOpen)} undoRedo={Boolean(showTools)} />
       )}
+      </Guarded>
       {/* The bottom-left corner's one stack above Undo/Redo and who's here: Listen to a call, its bar and
           Action items, the recipes' chips and the guest save card render into it in a fixed order, never
           over each other (CanvasCornerDock.jsx). Out of the way while a narrow window shows the chat's sheet; back
           as soon as it is minimised (the sheet is gone then, as the guest card and the recipe row always assumed). */}
+      <Beside again={id}>
       {slate.current && !asEmbed && <CanvasCornerDock hidden={narrow && Boolean(conversationVisible)} />}
+      </Beside>
       {/* Outside agents invited onto this slate (enterprise code: Slatebox Cloud and every self-hosted install whose build carries it): they join the corner's agents, and "+ Invite agent" there opens its panel. Empty where the build has no enterprise code. */}
+      <Guarded what="Your invited agents" again={id}>
       {slate.current && !asEmbed && (
         <EnterpriseSlot name="canvas.agents" slate={slate.current} canEdit={!viewOnly && !commentOnly}
           readSelection={() => selectedOwnNotes().map((n) => n.options?.id).filter(Boolean)}
           readView={() => visibleCanvasArea(slate.current, canvasArea.current)} chatOpen={Boolean(sheetOpen)} />
       )}
+      </Guarded>
       {/* The recipes keeping notes on this slate up to date, and the Undo of Stop updating (enterprise code; nothing elsewhere). */}
+      <Guarded what="The recipes on this slate" again={id}>
       {slate.current && !asEmbed && Meteor.userId() && (
         <EnterpriseSlot name="canvas.recipes" slate={slate.current} canEdit={!viewOnly && !commentOnly}
           readSelection={() => selectedOwnNotes().map((n) => n.options?.id).filter(Boolean)} />
       )}
-      </Beside>
-      {/* (on its own: a call being listened to is not ended by another corner item that breaks) */}
+      </Guarded>
       {/* Listen to a call: the agent builds this slate from a call, and its Listening bar (enterprise code; nothing elsewhere). */}
-      <Beside again={id}>
+      <Guarded what="Listen to a call" again={id}>
       {slate.current && !asEmbed && Meteor.userId() && <EnterpriseSlot name="canvas.live" slate={slate.current} canEdit={!viewOnly && !commentOnly} />}
-      </Beside>
+      </Guarded>
     </Grid>
   )
 }

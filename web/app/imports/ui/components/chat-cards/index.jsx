@@ -4,7 +4,7 @@
 // SuggestionChoice) stay where they are, in NativeCanvasConversation.jsx.
 // Every card gets { intent, shareId, onSettled(reply) }: onSettled says what happened in words, as
 // the turn's reply (and what a voice session hears).
-import React, { lazy } from 'react'
+import React from 'react'
 import ConnectCard from './ConnectCard'
 import DisconnectCard from './DisconnectCard'
 import ConnectedListCard from './ConnectedListCard'
@@ -16,12 +16,15 @@ import EmbedCard from './EmbedCard'
 import CourseFromResourcesCard from './CourseFromResourcesCard'
 import TeachCard from './TeachCard'
 import TogetherTeamChatCard from './TogetherTeamChatCard'
+import { lazyInside as lazy } from '../../common/guarded'
 
 // My courses reads the learner's courses (the Continue cards and their client): its own chunk, loaded when asked for
 // (the conversation renders cards under Suspense).
 const MyCoursesCard = lazy(() => import('./MyCoursesCard'))
+MyCoursesCard.what = 'My courses'
 // Classes reads the teacher's classes (classes.list): its own chunk too.
 const ClassesCard = lazy(() => import('./ClassesCard'))
+ClassesCard.what = 'Your classes'
 
 export const CHAT_CARDS = Object.freeze({
   connect: ConnectCard,

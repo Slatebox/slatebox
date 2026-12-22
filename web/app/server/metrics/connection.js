@@ -25,7 +25,7 @@ Meteor.methods({
   // (imports/api/client/page-errors.js), nothing with Do Not Track on.
   async [CONSTANTS.methods.connection.report](report) {
     if (report?.broke) {
-      if (!privacySignalFromHeaders(this.connection?.httpHeaders)) pageErrors.report(report.broke)
+      if (!privacySignalFromHeaders(this.connection?.httpHeaders)) pageErrors.report(report.broke, this.connection)
     } else metrics.report(report)
     return null
   },

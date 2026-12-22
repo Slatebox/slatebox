@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import React, { Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from '../router'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { Meteor } from 'meteor/meteor'
@@ -76,11 +76,14 @@ import { opensRoomOnArrival } from '../../api/common/educator-start.mjs'
 import { HostRooms } from './rooms/host-rooms'
 import { adoptsRoom } from './rooms/room-codes.mjs'
 import { joinerStartHref, rememberHeaderStart } from '../../api/common/joiner-keep.mjs'
+import { lazy } from '../common/guarded'
 
 // Join by phone (Present ▾ › Let people join, Ask the room): the presenter's room chrome is its own chunk, loaded
 // only when it is used (server/actions/rooms-drawing.mjs draws what goes on the slate).
 const RoomChrome = lazy(() => import('./rooms/RoomChrome'))
+RoomChrome.what = 'Slatebox Rooms'
 const AskTheRoomDialog = lazy(() => import('./rooms/RoomChrome').then((m) => ({ default: m.AskTheRoomDialog })))
+AskTheRoomDialog.what = 'Ask the room'
 
 // One entry per person (presentPeople), named as every viewer and their pointer name them.
 const peerName = p => p.userName

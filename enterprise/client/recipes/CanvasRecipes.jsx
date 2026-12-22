@@ -10,7 +10,7 @@
 // (useCanvasReserve), so a fitted diagram is never under it. Then the Undo
 // after Stop updating in the note bar (StoppedUndo) and, right after the person a recipe runs for keeps
 // its suggestions, "Apply future updates automatically?" once (AutoApplyAsk).
-import React, { Suspense, lazy, useEffect } from 'react'
+import React, { Suspense, useEffect } from 'react'
 import Box from '@mui/material/Box'
 import { useSetAtom } from 'jotai'
 import { maintainedNoteIds } from '/imports/ui/jotai/atoms'
@@ -20,6 +20,7 @@ import { CornerDockItem, DOCK_ORDER } from '/imports/ui/components/CanvasCornerD
 import MaintainedNotes from './MaintainedNotes'
 import SyncedWithRepo from './SyncedWithRepo'
 import StoppedUndo from './StoppedUndo'
+import { lazyQuiet as lazy } from '/imports/ui/common/guarded'
 
 // The ask reads the slate's live suggestions (AgentPresenceListener, with the engine): it loads with the slate, never
 // with the enterprise chunk, which also loads on pages without a slate.

@@ -7,20 +7,29 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
-import { cleanBreak, errorName, fileInScript, fileOf, framesOf, routeOf } from '../web/app/imports/api/common/page-errors.mjs'
-import { KINDS, createPageErrors } from '../web/app/server/metrics/page-errors.mjs'
+import { NAMES, OTHER, cleanBreak, errorName, fileInScript, fileOf, framesOf, placesOf, routeOf } from '../web/app/imports/api/common/page-errors.mjs'
+import { unreached } from '../web/app/imports/api/common/unreached.mjs'
+import { KINDS, OF_ONE, createPageErrors } from '../web/app/server/metrics/page-errors.mjs'
 
 const read = (path) => readFileSync(new URL('../web/app/' + path, import.meta.url), 'utf8')
 // the app's bundler reads a .json import as a module
 registerHooks({ load: (url, context, next) => (url.endsWith('/release.json') ? { format: 'module', source: `export default ${readFileSync(new URL(url), 'utf8')}`, shortCircuit: true } : next(url, context)) })
 const SECRET = 'ana@example.com wrote "our layoffs"'
 
-test('an error is its name or React\'s number, never its message', () => {
+test('an error is one of the known names or React\'s number, never its message or a name of somebody\'s making', () => {
   const minified = new Error('Minified React error #299; visit https://react.dev/errors/299 for the full message')
   assert.equal(errorName(minified), 'React 299')
   assert.equal(errorName(new TypeError(SECRET)), 'TypeError')
-  assert.equal(errorName(Object.assign(new Error('x'), { name: SECRET })), 'Error')
-  for (const odd of [null, undefined, SECRET, 7, {}]) assert.equal(errorName(odd), 'Error')
+  assert.equal(errorName(new DOMException(SECRET, 'QuotaExceededError')), 'QuotaExceededError')
+  // a name can be anybody's word; a thing thrown that is no error can be called anything
+  for (const name of [SECRET, 'payroll.xlsx', 'Ana', 'AnaError']) assert.equal(errorName(Object.assign(new Error('x'), { name })), 'other', name)
+  for (const odd of [null, undefined, SECRET, 7, {}, { name: 'payroll.xlsx' }, { name: 'TypeError', message: SECRET }]) assert.equal(errorName(odd), 'other')
+  // React's number only from React's own sentence
+  for (const words of ['Minified React error #299; ana', 'Minified React error #48213; visit https://react.dev/errors/48213', 'x Minified React error #299; visit https://react.dev/errors/299']) assert.equal(errorName(new Error(words)), 'Error', words)
+  // a part of the app that could not be fetched: the browser's own words for it, or an answer that was none
+  for (const words of ['Failed to fetch', 'Load failed', 'NetworkError when attempting to fetch resource.']) assert.equal(errorName(new TypeError(words)), 'Unreached')
+  assert.equal(errorName(new Response('', { status: 503 })), 'Unreached')
+  for (const other of [new TypeError('x is not a function'), new Error('Failed to fetch'), null, 'Failed to fetch']) assert.equal(unreached(other), false)
 })
 
 test('an address is its pattern: every fixed word of the app\'s routes, and :id for all else', () => {
@@ -39,16 +48,21 @@ test('an address is its pattern: every fixed word of the app\'s routes, and :id 
   for (const odd of [null, 'canvas', 4]) assert.equal(routeOf(odd), 'other')
 })
 
+const from = (reads) => ({ own: () => true, read: reads })
+
 test('the file: one that loaded on its own is named by the browser; one that came with the page is looked up in the built script', async () => {
   // Chrome, Firefox and Safari
   const own = ['    at AgentStarters (/imports/ui/components/AgentStarters.jsx:2:4120)', 'AgentStarters@/imports/ui/components/AgentStarters.jsx:2:4120',
     '    at AgentStarters (https://app.slatebox.com/imports/ui/components/AgentStarters.jsx:2:4120)']
-  for (const row of own) assert.equal(await fileOf(`\n${row}\n    at Canvas (/imports/ui/pages/Canvas.jsx:1:1)`, () => null), 'ui/components/AgentStarters.jsx', row)
+  for (const row of own) assert.equal(await fileOf(`\n${row}\n    at Canvas (/imports/ui/pages/Canvas.jsx:1:1)`, from(() => null)), 'ui/components/AgentStarters.jsx', row)
   assert.deepEqual(framesOf('Error: a\n    at div (<anonymous>)\n    at x'), [])
   // the guard around a part is never what broke
-  assert.equal(await fileOf('at Beside (/imports/ui/common/Beside.jsx:1:9)\nat Canvas (/imports/ui/pages/Canvas.jsx:1:9)', () => null), 'ui/pages/Canvas.jsx')
+  assert.equal(await fileOf('at Beside (/imports/ui/common/Beside.jsx:1:9)\nat Canvas (/imports/ui/pages/Canvas.jsx:1:9)', from(() => null)), 'ui/pages/Canvas.jsx')
   // a library's own file is passed over for the app's file that uses it
-  assert.equal(await fileOf('at Portal (/node_modules/@mui/material/Portal/Portal.js:1:9)\nat Bar (/enterprise/client/Bar.jsx:1:9)', () => null), 'enterprise/client/Bar.jsx')
+  assert.equal(await fileOf('at Portal (/node_modules/@mui/material/Portal/Portal.js:1:9)\nat Bar (/enterprise/client/Bar.jsx:1:9)', from(() => null)), 'enterprise/client/Bar.jsx')
+  // a file the app does not hold is nobody's to name
+  assert.equal(await fileOf('at x (/imports/ana-jones-salary.js:1:1)\nat Canvas (/imports/ui/pages/Canvas.jsx:1:9)', { own: (id) => id === '/imports/ui/pages/Canvas.jsx', read: () => null }), 'ui/pages/Canvas.jsx')
+  assert.equal(await fileOf('at x (/imports/ana-jones-salary.js:1:1)', { own: () => false, read: () => null }), 'other')
   const script = ['meteorInstall({"imports":{"ui":{"Main.jsx":["react",function(r,e,m){one()}],"Beside.jsx":["react",function(r,e,m){four()}],"Later.jsx":["react"],',
     '"common":{"atoms.js":["jotai",function(r,e,m){two()}]}}},"node_modules":{"react-dom":{"index.js":function(r,e,m){three()}}}})'].join('\n')
   const at = (word) => { const before = script.slice(0, script.indexOf(word)).split('\n'); return [before.length, before.at(-1).length + 1] }
@@ -57,10 +71,10 @@ test('the file: one that loaded on its own is named by the browser; one that cam
   assert.equal(fileInScript(script, 99, 1), null)
   const url = 'https://app.slatebox.com/3aed.js?meteor_js_resource=true'
   const stack = ['three()', 'two()', 'one()'].map((word) => `at t (${url}:${at(word).join(':')})`).join('\n')
-  assert.equal(await fileOf(stack, async (asked) => { assert.equal(asked, url); return script }), 'Main.jsx', 'a component before the library under it')
-  assert.equal(await fileOf(stack.split('\n')[0], () => script), 'index.js')
-  assert.equal(await fileOf(`at t (${url}:${at('four()').join(':')})\n${stack.split('\n')[2]}`, () => script), 'Main.jsx')
-  assert.equal(await fileOf(stack, () => null), 'other', 'the script is not to be had')
+  assert.equal(await fileOf(stack, from(async (asked) => { assert.equal(asked, url); return script })), 'Main.jsx', 'a component before the library under it')
+  assert.equal(await fileOf(stack.split('\n')[0], from(() => script)), 'index.js')
+  assert.equal(await fileOf(`at t (${url}:${at('four()').join(':')})\n${stack.split('\n')[2]}`, from(() => script)), 'Main.jsx')
+  assert.equal(await fileOf(stack, from(() => null)), 'other', 'the script is not to be had')
 })
 
 const broke = { how: 'page', error: 'React 299', file: 'ui/components/AgentStarters.jsx', route: '/canvas/:id', build: '2.69.0+3aed3a06' }
@@ -90,15 +104,34 @@ test('one log line for each kind in a window, however often it came; none when n
   assert.equal(lines[0], '[page-errors] {"at":"2026-12-21T15:00:00.000Z","s":300,"n":40,"how":"page","error":"React 299","file":"ui/components/AgentStarters.jsx","route":"/canvas/:id","build":"2.69.0+3aed3a06"}')
   assert.deepEqual(errors.flush(), [], 'the next window starts empty')
   for (let i = 0; i < KINDS + 5; i += 1) errors.report({ ...broke, file: `ui/F${i}.jsx` })
+  errors.report({ ...broke, file: `ui/F${KINDS + 4}.jsx` })
   const many = errors.flush()
   assert.equal(many.length, KINDS + 1)
+  assert.deepEqual([many[0].file, many[0].n], [`ui/F${KINDS + 4}.jsx`, 2], 'the kinds that came most, whenever they came')
   assert.deepEqual([many.at(-1).how, many.at(-1).n], ['more', 5])
 })
 
-test('a page sends a few at most, each kind once, the one that ended it always; nothing with Do Not Track', async () => {
+test('one caller making kinds up leaves room for a real one', () => {
+  const errors = createPageErrors({ log: () => {} })
+  const caller = {}
+  for (let i = 0; i < 500; i += 1) errors.report({ ...broke, error: `X${i}`, file: `a${i}.js` }, caller)
+  errors.report(broke, {})
+  const lines = errors.flush()
+  assert.equal(lines.filter((one) => /^a\d/.test(one.file)).length, OF_ONE)
+  assert.ok(lines.some((one) => one.file === broke.file && one.error === 'React 299'), JSON.stringify(lines))
+  assert.deepEqual([lines.at(-1).how, lines.at(-1).n], ['more', 500 - OF_ONE])
+  assert.ok(lines.every((one) => !/^X/.test(one.error ?? '')), 'nor a name of its making')
+  // the next window counts it afresh
+  errors.report({ ...broke, file: 'a1.js' }, caller)
+  assert.equal(errors.flush()[0].file, 'a1.js')
+})
+
+test('a page sends a few at most and keeps room for each sort, each kind once, the one that ended it always; nothing with Do Not Track', async () => {
   const sent = []
   const win = { location: { origin: 'https://app.slatebox.com' }, __meteor_runtime_config__: { autoupdate: { versions: { 'web.browser': { version: '3aed3a065eefc28c' } } } } }
   globalThis.window = win
+  globalThis.document = { querySelector: () => null }
+  globalThis.module = { resolve: (id) => id }
   globalThis.__paySheetTest = { settings: { public: {} }, userId: () => null, user: () => null, call: async (name, args) => { sent.push([name, args]) } }
   const { Meteor } = await import('meteor/meteor')
   Meteor.isModern = true
@@ -124,24 +157,103 @@ test('a page sends a few at most, each kind once, the one that ended it always; 
   const page = await load({}, [error('A'), error('A')])
   assert.equal(sent.length, 1, 'what broke before it loaded, and each kind once')
   assert.deepEqual(sent[0], ['connection.report', { broke: { how: 'script', error: 'TypeError', file: 'ui/A.jsx', route: '/canvas/:id', build: `${JSON.parse(read('imports/ui/common/release.json')).version}+3aed3a06` } }])
-  for (const file of ['B', 'C', 'D', 'E']) { page.errors.push(error(file)); page.send() }
+  for (const how of ['script', 'part', 'promise']) for (const file of ['B', 'C', 'D', 'E']) { page.errors.push(error(file, how)); page.send() }
+  // a promise that failed somewhere we cannot tell is not said to be ours
+  page.errors.push({ how: 'promise', error: new TypeError(SECRET), path: '/' }, { how: 'promise', error: undefined, path: '/' }); page.send()
   await settle()
-  assert.equal(sent.length, 3)
+  const hows = () => sent.map(([, { broke: one }]) => one.how).sort()
+  assert.deepEqual(hows(), ['part', 'part', 'promise', 'script'], 'one sort leaves room for the others')
   page.errors.push(error('F', 'page')); page.send()
   await settle()
-  assert.equal(sent.length, 4)
-  assert.equal(sent[3][1].broke.how, 'page')
+  assert.deepEqual(hows(), ['page', 'part', 'part', 'promise', 'script'])
   assert.doesNotMatch(JSON.stringify(sent), /ana|layoffs|a1b2c3/)
   delete globalThis.window
+  delete globalThis.document
+  delete globalThis.module
+})
+
+test('10,000 errors full of secrets: nothing of theirs leaves the page, and nothing named in one is asked for', async () => {
+  let seed = 20261221
+  const random = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648 }
+  const pick = (list) => list[Math.floor(random() * list.length)]
+  const secret = () => `zq${Math.floor(random() * 1e9).toString(36)}${pick(['', '-jones', '.salary', '@example.com', '/plan', ' layoffs'])}`
+  const page = 'https://app.slatebox.com'
+  const built = `${page}/3aed.js?meteor_js_resource=true`
+  const held = ['/imports/ui/pages/Canvas.jsx', '/imports/ui/components/AgentStarters.jsx', '/enterprise/client/live/ListenButton.jsx']
+  // rows as they stand in a stack, and as somebody's words can imitate them
+  const place = () => {
+    const word = secret()
+    return pick([`${page}/canvas/${word}?p=${secret()}:1:1`, `/imports/${word}.js:1:1`, `/imports/ui/${word}.jsx:12:9`, `${page}/imports/${word}.mjs:3:4`, `${built}&k=${word}:1:9`, `${page}/${word}.js?meteor_js_resource=true:1:9`,
+      `https://${word.replace(/[^a-z0-9]/g, '')}.example.com/x.js:1:1`, `file:///Users/${word}/a.js:1:1`, `${pick(held)}:1:1`, `${built}:1:${Math.floor(random() * 60)}`])
+  }
+  const row = () => pick([(at) => `    at ${secret()} (${at})`, (at) => `    at ${at}`, (at) => `${secret()}@${at}`, (at) => `@${at}`, (at) => at, () => secret()])(place())
+  const words = () => pick([secret, row, () => `could not read ${place()}`, () => `${secret()}\n${row()}\n${row()}`, () => `Minified React error #${secret()}; ${row()}`, () => `Failed to fetch ${place()}`, () => ''])()
+  class Theirs extends Error { get name() { return secret() } }
+  const make = () => {
+    const error = pick([() => new Error(words(), { cause: new Error(words()) }), () => new TypeError(words()), () => new Theirs(words()), () => Object.assign(new Error(words()), { name: secret() }),
+      () => new DOMException(words(), secret()), () => ({ name: secret(), message: words(), stack: row() }), secret, () => null, () => new AggregateError([new Error(words())], words()),
+      () => Object.defineProperty(new Error('x'), 'message', { get() { throw new Error(secret()) } })])()
+    if (error && typeof error === 'object' && random() < 0.7) try { error.stack = pick([() => `${error.name}: ${error.message}\n${row()}\n${row()}`, () => Array.from({ length: 5 }, row).join('\n'), () => `${secret()}\n${error.message}\n${row()}`])() } catch { /* its own words cannot be read */ }
+    return error
+  }
+  const sent = []
+  const asked = []
+  const text = 'meteorInstall({"imports":{"ui":{"Main.jsx":["react",function(r,e,m){one()}]}}})'
+  globalThis.window = { location: { origin: page }, __meteor_runtime_config__: { autoupdate: { versions: { 'web.browser': { version: '3aed3a065eefc28c' } } } } }
+  globalThis.document = { querySelector: () => ({ src: built }) }
+  globalThis.module = { resolve: (id) => { if (held.includes(id)) return id; throw new Error('Cannot find module') } }
+  globalThis.fetch = async (url) => { asked.push(url); return new Response(text) }
+  Object.defineProperty(globalThis, 'navigator', { value: {}, configurable: true })
+  globalThis.__paySheetTest = { settings: { public: {} }, userId: () => null, user: () => null, call: async (name, args) => { sent.push(args.broke) } }
+  const { cleanBreak: check } = await import('../web/app/imports/api/common/page-errors.mjs')
+  let made = 0
+  // a page tells a few at most, so each batch of errors is a page of its own
+  while (made < 10000) {
+    const errors = Array.from({ length: 10 }, (_, i) => {
+      const how = i === 0 ? 'page' : pick(['part', 'script', 'promise'])
+      return { how, error: make(), stack: how === 'script' || how === 'promise' ? undefined : `\n${row()}\n    at Canvas (/imports/ui/pages/Canvas.jsx:1:1)`, path: `/canvas/${secret()}` }
+    })
+    made += errors.length
+    globalThis.window.sbPage = { errors }
+    await import(`../web/app/imports/api/client/page-errors.js?fuzz${made}`)
+    if (made % 500 === 0) await new Promise((resolve) => { setTimeout(resolve, 5) })
+  }
+  await new Promise((resolve) => { setTimeout(resolve, 50) })
+  assert.ok(sent.length > 2000, `it did send: ${sent.length}`)
+  const files = new Set([OTHER, 'Main.jsx', ...held.map((id) => id.replace(/^\/(?:imports\/)?/, ''))])
+  for (const report of sent) {
+    assert.deepEqual(Object.keys(report), ['how', 'error', 'file', 'route', 'build'])
+    assert.ok(NAMES.includes(report.error) || report.error === OTHER, report.error)
+    assert.ok(files.has(report.file), report.file)
+    assert.match(report.route, /^\/canvas\/:id(?:\/(?::id|plan))?$/)
+    assert.doesNotMatch(JSON.stringify(report), /zq|example|jones|salary|layoffs/)
+    assert.deepEqual(check(report), report)
+  }
+  assert.ok(new Set(sent.map((one) => one.file)).size >= 4, 'and it still finds the app\'s own files')
+  assert.deepEqual([...new Set(asked)], [built], 'the page\'s own script and no other address')
+  for (const name of ['window', 'document', 'module', 'fetch']) delete globalThis[name]
+})
+
+test('the message of an error never counts as a place in it', () => {
+  const error = new Error('could not read /imports/ui/Main.jsx:1:1\n    at x (/imports/ui/App.jsx:1:1)')
+  assert.match(error.stack, /Main\.jsx/)
+  assert.doesNotMatch(placesOf(error), /Main\.jsx|App\.jsx/)
+  assert.match(placesOf(error), /page-errors\.test/)
+  assert.equal(placesOf({ stack: 'at x (/imports/ui/App.jsx:1:1)' }), '')
 })
 
 test('wired: the same method and limit as the connection reports, no word kept with Do Not Track, the last window written as it stops', () => {
   const wiring = read('server/metrics/connection.js')
-  assert.match(wiring, /if \(report\?\.broke\) \{\n\s+if \(!privacySignalFromHeaders\(this\.connection\?\.httpHeaders\)\) pageErrors\.report\(report\.broke\)\n\s+\} else metrics\.report\(report\)/)
+  assert.match(wiring, /if \(report\?\.broke\) \{\n\s+if \(!privacySignalFromHeaders\(this\.connection\?\.httpHeaders\)\) pageErrors\.report\(report\.broke, this\.connection\)\n\s+\} else metrics\.report\(report\)/)
   assert.match(wiring, /const flush = \(\) => \{ metrics\.flush\(\); pageErrors\.flush\(\) \}\nMeteor\.setInterval\(flush, WINDOW_MS\)/)
   assert.match(wiring, /setTimeout\(\(\) => \{ flush\(\); resolve\(\) \}/)
-  // it loads after the page, in the growth beacon's own request, never in the first load
+  // it loads after the page, or at once when it breaks, never in the first load, and never from inside the tree: a banner
+  // that broke beside it turned it off (review, 2026-12-21)
   const main = read('client/main.jsx')
-  assert.match(main, /const GrowthBeacon = lazy\(\(\) => \{\n\s+import\('\.\.\/imports\/api\/client\/page-errors'\)\.catch/)
+  assert.match(main, /^const tellOfBreaks = \(\) => \{ import\('\.\.\/imports\/api\/client\/page-errors'\)\.catch/m)
+  const started = main.slice(main.indexOf('\nMeteor.startup('))
+  assert.match(started, /window\.setTimeout\(tellOfBreaks, 4000\)/)
+  assert.match(started, /window\.sbPage\?\.stopped\(unreached\(error\)\)\n\s+tellOfBreaks\(\)/)
+  assert.equal((main.slice(0, main.indexOf('\nMeteor.startup(')).match(/tellOfBreaks/g) || []).length, 1, 'nothing in the tree asks for it')
   assert.doesNotMatch(main, /^import .*page-errors/m)
 })

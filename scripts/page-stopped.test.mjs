@@ -5,6 +5,7 @@ import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
+import { gzipSync } from 'node:zlib'
 import { SSR_STYLE } from '../web/app/server/seo/library-crawl.mjs'
 import { authShellHtml } from '../web/app/server/first-load/auth-shell.mjs'
 
@@ -54,6 +55,20 @@ test('the app went: a card in the splash\'s place, with what happened, what is t
   assert.equal(doc.querySelectorAll('#sb-stopped').length, 1, 'once')
 })
 
+test('a part of the page that could not be fetched: the connection, said so', () => {
+  const { page, card } = open('/library')
+  page.up()
+  page.stopped(true)
+  assert.deepEqual(words(card()), ['Slatebox did not finish loading', 'Check your connection, then reload the page.'])
+})
+
+test('every page carries this, so it stays small: the page itself within its own limit (check-client-bundle.mjs)', () => {
+  const { measured, allowance } = JSON.parse(readFileSync(new URL('client-bundle-baseline.json', import.meta.url), 'utf8'))
+  const now = gzipSync(html, { level: 9 }).length
+  assert.ok(now <= measured.html + allowance.html, `${now} B gzipped, at most ${measured.html + allowance.html}`)
+  assert.equal(measured.html, 2165, 'what it was before the card')
+})
+
 test('no word about a slate where there is none, plain words, and nothing of it in the page a search engine reads', () => {
   for (const path of ['/', '/library', '/new', '/profile', '/present/a1']) {
     const { page, card } = open(path)
@@ -91,16 +106,20 @@ test('the app never came: its script could not be fetched, or broke before it st
   const timers = []
   two.win.setTimeout = (run, ms) => { timers.push([run, ms]); return timers.length }
   two.win.clearTimeout = (n) => { timers[n - 1] = null }
+  // the page's own inline scripts carry its address, and an extension's its own: neither is the app failing to start
+  for (const other of ['https://app.slatebox.com/canvas/a1b2c3', '', 'chrome-extension://abc/content.js', '/imports/ui/pages/Canvas.jsx']) two.broke(new two.win.Error('x'), other)
+  assert.equal(timers.length, 0)
   two.broke(new two.win.TypeError('x'), 'https://app.slatebox.com/3aed.js?meteor_js_resource=true')
   assert.equal(two.card(), null, 'one error may be nothing: the app has ten seconds to start')
   assert.equal(timers[0][1], 10000)
   timers[0][0]()
-  assert.equal(words(two.card())[0], 'Slatebox did not finish loading')
+  assert.deepEqual(words(two.card()), ['This page stopped working', 'Something in Slatebox broke. Reload the page to carry on.'], 'it came, and broke: not the connection, and no slate was open')
   const three = open()
   const kept = []
   three.win.setTimeout = (run) => kept.push(run)
   three.win.clearTimeout = () => { kept.length = 0 }
-  three.broke(new three.win.TypeError('x'))
+  three.broke(new three.win.TypeError('x'), 'https://app.slatebox.com/3aed.js?meteor_js_resource=true')
+  assert.equal(kept.length, 1)
   three.page.up()
   assert.equal(kept.length, 0, 'it started: no card')
 })
@@ -114,6 +133,9 @@ test('the sign-in form the server painted says it itself; put aside, the card do
   win.sbAuth.lost = () => { lost += 1 }
   page.stopped(true)
   assert.equal(lost, 1, 'and it is told when the app never came')
+  page.up()
+  page.stopped(true)
+  assert.equal(lost, 1, 'once the app has started, client/main.jsx tells it (authShellLost)')
   doc.getElementById('sb-auth').style.display = 'none'
   page.stopped()
   assert.ok(card())
@@ -140,18 +162,22 @@ test('what broke is kept until the app can tell the server: the app\'s own files
   // the root's own word first (React hands the same error on to the window): it counts as the page
   const last = new win.Error('gone')
   for (let i = 0; i < 9; i += 1) broke(new win.Error(String(i)))
-  assert.equal(page.errors.length, 5)
+  assert.equal(page.errors.length, 3)
+  // a run of one sort leaves room for the others: a part that broke, a promise that nothing answered
+  for (let i = 0; i < 5; i += 1) page.note('part', new win.Error('part'), 'at X')
+  for (let i = 0; i < 5; i += 1) win.dispatchEvent(Object.assign(new win.Event('unhandledrejection'), { reason: new win.Error('promise') }))
+  assert.equal(page.errors.map((one) => one.how).join(), 'script,script,script,part,part,part,promise,promise,promise')
   let told = 0
   page.send = () => { told += 1 }
   page.note('page', last, 'at AgentStarters (/imports/ui/components/AgentStarters.jsx:1:2)')
   broke(last)
-  assert.equal(page.errors.length, 6)
-  assert.equal(page.errors[5].how, 'page')
+  assert.equal(page.errors.length, 10)
+  assert.equal(page.errors[9].how, 'page')
   assert.equal(told, 1)
 })
 
 test('wired: React\'s root says that it went, before anything else hears of the error', () => {
   const main = read('client/main.jsx')
-  assert.match(main, /onUncaughtError: \(error, info\) => \{\n\s+authShellLost\(\)\n\s+window\.sbPage\?\.note\('page', error, info\?\.componentStack\)\n\s+window\.sbPage\?\.stopped\(\)\n\s+if \(typeof window\.reportError/)
+  assert.match(main, /onUncaughtError: \(error, info\) => \{\n\s+authShellLost\(\)\n\s+window\.sbPage\?\.note\('page', error, info\?\.componentStack\)\n\s+window\.sbPage\?\.stopped\(unreached\(error\)\)\n\s+tellOfBreaks\(\)\n\s+if \(typeof window\.reportError/)
   assert.ok(main.indexOf('createRoot(document') < main.indexOf('window.sbPage?.up()'))
 })

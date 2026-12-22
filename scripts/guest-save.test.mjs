@@ -198,7 +198,7 @@ test('the nudge counts the slate\'s notes (comments left out) and is mounted onc
   assert.equal(slateNoteCount(null), 0)
   assert.equal(slateNoteCount({ nodes: [{ options: {} }, { options: { isComment: true } }, { options: {} }] }), 2)
   const paper = read('web/app/imports/ui/components/MainPaper.jsx')
-  assert.match(paper, /<Register user=\{loadedUser\} \/>[\s\S]*<GuestSaveNudge \/>/)
+  assert.match(paper, /<Register user=\{loadedUser\} again=[\s\S]*<GuestSaveNudge \/>/)
   const nudge = read('web/app/imports/ui/components/GuestSaveNudge.jsx')
   assert.match(nudge, /useAtomValue\(currentSlate\)/)
   assert.match(nudge, /write\(nudgeSeenKey\(shareId\), today\(\)\)/)

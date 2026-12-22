@@ -18,9 +18,11 @@ import defaultShapes from './defaultShapes'
 import addNote, { noteBase } from './addNote'
 import { loadBoardsRows } from '../library/libraryBus'
 import ShapeMaker from '../shapes/ShapeMaker'
+import { lazyInside as lazy } from '../../common/guarded'
 
 // The dock's Boards and starters row: its own chunk, fetched when the dock first draws.
-const BoardsDock = React.lazy(() => loadBoardsRows().then((m) => ({ default: m.BoardsDock })))
+const BoardsDock = lazy(() => loadBoardsRows().then((m) => ({ default: m.BoardsDock })))
+BoardsDock.what = 'Boards and starters'
 
 // The open dock's own background (always dark), and its ink: the dark colour scheme's tokens, whatever the mode.
 const DOCK = '#112c44'

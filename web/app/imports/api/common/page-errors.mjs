@@ -1,25 +1,53 @@
 // A page that broke, as the server is told of it (client/main.html notes it, imports/api/client/page-errors.js sends it,
 // server/metrics/page-errors.mjs counts it). Five words and nothing else:
-//   how     'page' the whole app went, 'part' one part beside the slate did (ui/common/Beside.jsx), 'script' any other error
-//   error   the error's own name, or React's number for it ('React 299'), never its message: that can hold someone's words
+//   how     'page' the whole app went, 'part' one part beside the slate did (ui/common/Beside.jsx), 'script' any other error,
+//           'promise' a promise that failed and nothing answered
+//   error   one of the names below, or React's number for it ('React 299'), never its message: that can hold someone's words
 //   file    the app's file it came from
 //   route   the page's pattern ('/canvas/:id'), never its address
 //   build   the version and build the page runs
-// MIT, no Meteor, no React (scripts/page-errors.test.mjs).
+// Each is one of a fixed set, never text taken from an error: a name, a message, a cause, a stack or a file in it can all
+// hold somebody's words. MIT, no Meteor, no React (scripts/page-errors.test.mjs, with 10,000 errors full of secrets).
 
-export const HOWS = Object.freeze(['page', 'part', 'script'])
+import { unreached } from './unreached.mjs'
+
+export const HOWS = Object.freeze(['page', 'part', 'script', 'promise'])
 export const OTHER = 'other'
 
-const NAME = /^[A-Za-z][\w.]{0,39}$/
+// JavaScript's own names, the browser's (DOMException), and 'Unreached': a part of the app that could not be fetched.
+export const NAMES = Object.freeze(('Error TypeError ReferenceError RangeError SyntaxError EvalError URIError AggregateError InternalError '
+  + 'AbortError ConstraintError DataCloneError DataError EncodingError HierarchyRequestError InUseAttributeError IndexSizeError InvalidAccessError '
+  + 'InvalidCharacterError InvalidModificationError InvalidNodeTypeError InvalidStateError NamespaceError NetworkError NoModificationAllowedError '
+  + 'NotAllowedError NotFoundError NotReadableError NotSupportedError OperationError QuotaExceededError ReadOnlyError SecurityError TimeoutError '
+  + 'TransactionInactiveError UnknownError VersionError WrongDocumentError Unreached').split(' '))
+const KNOWN = new Set(NAMES)
+const REACT = /^React [1-9]\d{0,2}$/
 const FILE = /^(?=.{1,120}$)[\w-]+(?:\.[\w-]+)*(?:\/[\w-]+(?:\.[\w-]+)*){0,9}\.(?:jsx?|mjs|cjs)$/
 const BUILD = /^[\w.+-]{1,40}$/
 
-/** The error's name, or 'React 299' for one of React's own in a built app (its message is only a number and a link). */
+const kindOf = (error) => Object.prototype.toString.call(error)
+
+/**
+ * A real error's name where it is one of NAMES, or 'React 299' for one of React's own in a built app (its message is only
+ * that number and a link). 'other' for any name of somebody's making, and for a thing thrown that is no error.
+ */
 export function errorName(error) {
-  const react = /^Minified React error #(\d{1,4});/.exec(String(error?.message ?? ''))
+  if (unreached(error)) return 'Unreached'
+  if (!/^\[object (?:Error|DOMException)\]$/.test(kindOf(error))) return OTHER
+  const react = /^Minified React error #([1-9]\d{0,2}); visit https:\/\/react\.dev\/errors\/\1(?!\d)/.exec(String(error.message))
   if (react) return `React ${react[1]}`
-  const name = error?.name
-  return typeof name === 'string' && NAME.test(name) ? name : 'Error'
+  return KNOWN.has(error.name) ? error.name : OTHER
+}
+
+/**
+ * The part of an error's stack that is places: Chrome writes the name and the message above them, and a message can hold
+ * anything, a row that looks like a place too.
+ */
+export function placesOf(error) {
+  if (!/^\[object (?:Error|DOMException)\]$/.test(kindOf(error)) || typeof error.stack !== 'string') return ''
+  const words = String(error.message)
+  const at = words ? error.stack.indexOf(words) : -1
+  return at < 0 ? error.stack : error.stack.slice(at + words.length)
 }
 
 // Every fixed word in the app's routes (client/main.jsx, ui/SBRoutes.jsx; the test holds them equal). Anything else in an
@@ -36,10 +64,11 @@ export function routeOf(path) {
   return `/${path.split(/[?#]/)[0].split('/').filter(Boolean).slice(0, 6).map((part) => (WORDS.has(part) ? part : ':id')).join('/')}`
 }
 
-/** A stack's places, first to last: [{ url, line, column }]. Chrome's, Firefox's and Safari's ways of writing one. */
+/** A stack's places, first to last: [{ url, line, column }]. Chrome's ("at X (place)"), Firefox's and Safari's ("X@place"). */
 export function framesOf(stack) {
   return String(stack ?? '').split('\n').slice(0, 60).flatMap((row) => {
-    const at = /((?:https?:\/)?\/[^\s()@]+?):(\d+):(\d+)\)?\s*$/.exec(row)
+    if (row.length > 1000) return []
+    const at = /(?:^\s*at (?:.*[\s(])?|@)((?:https?:\/)?\/[^\s()@]+?):(\d{1,9}):(\d{1,9})\)?\s*$/.exec(row)
     return at ? [{ url: at[1], line: Number(at[2]), column: Number(at[3]) }] : []
   })
 }
@@ -65,17 +94,21 @@ export function fileInScript(text, line, column) {
 }
 
 /**
- * The app's file a stack comes from. read(url) answers the built script's text (or null): what came with the page is one
- * file, so its places are looked up there. Of those, a component (.jsx) comes before a library under it.
+ * The app's file a stack comes from. A stack only points: the name is always the app's own.
+ *   own(id)     whether the app holds a file of that name ('/imports/ui/pages/Canvas.jsx')
+ *   read(url)   the text of the app's built script where the place is in it, or null for any other address (which must
+ *               never be asked for: it came out of an error)
+ * What came with the page is one file, so its places are looked up there. Of those, a component (.jsx) comes before a
+ * library under it.
  */
-export async function fileOf(stack, read) {
+export async function fileOf(stack, { own: holds, read }) {
   let first = null
   // (the guard around a part is never what broke)
   const guard = (name) => name.endsWith('Beside.jsx')
   for (const { url, line, column } of framesOf(stack)) {
     const own = OWN_FILE.exec(url)
     if (own) {
-      if (guard(own[1])) continue // eslint-disable-line no-continue
+      if (guard(own[1]) || !holds(`/${own[1]}`)) continue // eslint-disable-line no-continue
       return own[1].replace(/^imports\//, '')
     }
     if (/^https?:/.test(url)) {
@@ -96,7 +129,7 @@ export function cleanBreak(raw) {
   const word = (value, shape) => (typeof value === 'string' && shape.test(value) ? value : OTHER)
   return {
     how: raw.how,
-    error: word(raw.error, /^(?:[A-Za-z][\w.]{0,39}|React \d{1,4})$/),
+    error: KNOWN.has(raw.error) ? raw.error : word(raw.error, REACT),
     file: word(raw.file, FILE),
     route: routeOf(raw.route),
     build: word(raw.build, BUILD),

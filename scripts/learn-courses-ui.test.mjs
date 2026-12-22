@@ -80,7 +80,7 @@ test('learn mode on the canvas: the course bar, a lesson\'s dwell, an overview\'
   // step's knowledge check) and hands it to the bar.
   // Restated (first load, 2026-12-06): the hook is its own small module and the bar loads only in learn mode.
   assert.match(canvas, /import useLearnMode from '..\/components\/learn\/useLearnMode'/)
-  assert.match(canvas, /const LearnBar = React\.lazy\(\(\) => import\('..\/components\/learn\/LearnBar'\)\)/)
+  assert.match(canvas, /const LearnBar = lazy\(\(\) => import\('..\/components\/learn\/LearnBar'\)\)/)
   assert.match(canvas, /<LearnBar shareId=\{slate\.current\.shareId \?\? id\}/)
   const bar = ui('components/learn/LearnBar.jsx')
   assert.match(ui('components/learn/useLearnMode.js'), /params\.get\('learn'\)/)

@@ -29,7 +29,7 @@ test('Team settings > Branding renders the brand kit editor itself, not a link a
   const branding = page.slice(page.indexOf("active === 'branding'"), page.indexOf("active === 'data'"))
   assert.match(branding, /<BrandKitEditor \/>/)
   assert.doesNotMatch(branding, /LinkRow|\/team\/branding/)
-  assert.match(page, /const BrandKitEditor = React\.lazy\(\(\) => import\('\.\.\/components\/brand\/BrandKitEditor'\)\)/)
+  assert.match(page, /const BrandKitEditor = lazy\(\(\) => import\('\.\.\/components\/brand\/BrandKitEditor'\)\)/)
   // one editor: no page frame of its own inside Team settings' page
   const editor = app(EDITOR)
   assert.match(editor, /export default function BrandKitEditor\(/)

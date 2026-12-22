@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import { useAtomValue } from 'jotai'
@@ -8,11 +8,13 @@ import SlateLoading from '../SlateLoading'
 import { NativePresentationStates, livePresentationTicket } from '../../../api/client/creativeSlateStates'
 import { currentPresentation, slateBackgroundColorAtom } from '../../jotai/atoms'
 import { stepOf } from './presentationSteps.mjs'
+import { lazy } from '../../common/guarded'
 
 // Following someone who presents loads the presenter when it starts, like presenting does (LazyPresentSlate): a first
 // visit never follows a deck, and the presenter, its deck styles and the course player behind it are a large part of
 // the app (first load, 2026-12-06).
 const FollowPresentation = lazy(() => import('./FollowPresentation'))
+FollowPresentation.what = 'The presentation'
 
 // The step everyone is on, counted as the presenter counts it (see presentationSteps).
 const where = (view, viewpoints) => {

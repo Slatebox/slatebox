@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useState } from 'react'
+import React, { Suspense, useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useSearchParams } from '../../router'
 import Button from '@mui/material/Button'
@@ -15,10 +15,13 @@ import { canRecord } from './recording.mjs'
 import { useAtomValue } from 'jotai'
 import { slatePrivacy } from '../../jotai/atoms'
 import { COPY_LINK_WORDS } from '../../../api/common/copy-link.mjs'
+import { lazy } from '../../common/guarded'
 
 // The recorder and the player load when first used: a slate's first paint never needs them.
 const WalkthroughRecorder = lazy(() => import('./WalkthroughRecorder'))
+WalkthroughRecorder.what = 'The recorder'
 const WalkthroughPlayer = lazy(() => import('./WalkthroughPlayer'))
+WalkthroughPlayer.what = 'The walkthrough'
 
 const WALKTHROUGH_ID = /^[A-Za-z0-9]{1,40}$/
 

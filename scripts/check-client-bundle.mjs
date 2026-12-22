@@ -14,6 +14,8 @@
 // The eager scripts are also what a public route (the library, a course, sign in) downloads before its own page
 // (public routes, 2026-12-11): measured brotli too (`eagerBr`, what Cloudflare serves), they must hold no canvas and no
 // engine. The engine's main entry and the canvas page are dynamic modules, or the check fails.
+// The page itself (client/main.html: the splash and the card of a page that broke, written into every page before any script)
+// has a limit of its own (`html`, its source gzipped): what must work before the app is there, and nothing more.
 // --record writes the measurement as the new baseline (after a reviewed, intended change).
 import { execFileSync } from 'node:child_process'
 import { existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
@@ -77,7 +79,8 @@ const ahead = await slateCodeOf({ dir: browser, manifest: JSON.parse(readFileSyn
 
 let stamp = null
 try { stamp = JSON.parse(readFileSync(join(app, 'node_modules/slateboxjs/dist/BUILD.json'), 'utf8')) } catch { /* An engine built before stamps. */ }
-const measured = { ...now, eagerBr, engine: stamp ? { version: stamp.version, commit: stamp.commit } : null }
+const html = gz(join(app, 'client/main.html'))
+const measured = { ...now, eagerBr, html, engine: stamp ? { version: stamp.version, commit: stamp.commit } : null }
 // A local engine linked in (file-based iteration: node_modules/slateboxjs -> a checkout) brings its own
 // node_modules, and with it a second react-dom that the shipped bundle never has (ship installs the engine
 // from its packed tarball, which declares react and react-dom as peers). Say so, so the number is read right.
@@ -86,7 +89,7 @@ const ownReactDom = (() => { try { return lstatSync(engineDir).isSymbolicLink() 
 if (ownReactDom) {
   console.warn('⚠ slateboxjs is a linked checkout with its own node_modules/react-dom: this build carries a second react-dom (about 45 KB gzip) that the shipped bundle, made from the packed engine, does not.')
 }
-console.table([{ part: 'eager', gzip: now.eager, brotli: eagerBr }, { part: 'boards (dynamic)', gzip: now.boards }, { part: 'rules (dynamic)', gzip: now.rules }])
+console.table([{ part: 'the page (client/main.html)', gzip: html }, { part: 'eager', gzip: now.eager, brotli: eagerBr }, { part: 'boards (dynamic)', gzip: now.boards }, { part: 'rules (dynamic)', gzip: now.rules }])
 
 if (record) {
   const allowance = { eagerBr: 8000, ...(existsSync(baselinePath) ? JSON.parse(readFileSync(baselinePath, 'utf8')).allowance : { eager: 10200 }) }
@@ -104,6 +107,7 @@ const problems = []
 // video guides left), never a quiet regrowth.
 if (Number.isFinite(base.eagerBr) && eagerBr > base.eagerBr + (allowance.eagerBr ?? 0)) problems.push(`The eager bundle is ${eagerBr - base.eagerBr} B brotli over the baseline (allowed ${allowance.eagerBr ?? 0}).`)
 if (now.eager > base.eager + allowance.eager) problems.push(`The eager bundle is ${now.eager - base.eager} B gzip over the baseline (allowed ${allowance.eager}).`)
+if (html > base.html + allowance.html) problems.push(`client/main.html is ${html - base.html} B gzip over the baseline (allowed ${allowance.html}): every page carries it.`)
 if (!now.boards) problems.push('No slateboxjs/boards module among the dynamic imports: the boards would be eager or missing.')
 if (!now.rules) problems.push('No slateboxjs/workshops/rules module among the dynamic imports.')
 if (leaked.length) problems.push(`Board code in the eager bundle: ${leaked.join(', ')}.`)

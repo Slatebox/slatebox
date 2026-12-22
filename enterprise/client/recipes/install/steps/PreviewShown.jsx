@@ -3,16 +3,18 @@
 //
 // What a preview showed: the slates it will make (still pictures on a computer, names and counts on a
 // phone), what it would post and any pull request it would open. Announced as it arrives.
-import React, { Suspense, lazy } from 'react'
+import React, { Suspense } from 'react'
 import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
 import usePhoneView from '/imports/ui/common/usePhoneView'
 import { previewCaption, previewCards, previewSummary } from '../../recipesModel.mjs'
 import RunNote from './RunNote'
+import { lazyInside as lazy } from '/imports/ui/common/guarded'
 
 // The slate pictures draw with the engine: it loads when a preview first shows one, never with the enterprise chunk
 // (which loads on pages that carry no engine, such as the library).
 const SnapSlate = lazy(() => import('/imports/ui/components/SnapSlate'))
+SnapSlate.what = 'This preview'
 
 export default function PreviewShown({ preview, githubUrl = null }) {
   const phone = usePhoneView()

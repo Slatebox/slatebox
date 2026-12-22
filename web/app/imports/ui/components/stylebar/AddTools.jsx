@@ -13,9 +13,11 @@ import addNote from '../node/addNote'
 import { Sheet } from './parts'
 import { loadBoardsRows } from '../library/libraryBus'
 import { PHONE_MORE_TOOLS } from '../../common/phoneView.mjs'
+import { lazyInside as lazy } from '../../common/guarded'
 
 // The sheet's Boards and starters row: its own chunk, fetched when the sheet opens.
-const BoardsRow = React.lazy(() => loadBoardsRows().then((m) => ({ default: m.BoardsRow })))
+const BoardsRow = lazy(() => loadBoardsRows().then((m) => ({ default: m.BoardsRow })))
+BoardsRow.what = 'Boards and starters'
 
 /**
  * "+ Add" on a phone: the tool dock folded into the bottom bar. A tap opens a sheet of what
