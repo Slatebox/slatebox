@@ -1,5 +1,6 @@
 import React from 'react'
-import Tooltip from '@mui/material/Tooltip'
+import Box from '@mui/material/Box'
+import AccountTreeOutlined from '@mui/icons-material/AccountTreeOutlined'
 import ButtonBase from '@mui/material/ButtonBase'
 import Typography from '@mui/material/Typography'
 import { requestLibrary } from './libraryBus'
@@ -20,11 +21,7 @@ import { dockAccent, dockLinkSx } from './dockLink.mjs'
 // Import a diagram is for saved accounts, as on the slate menu: a guest's import is refused.
 const useCanImport = () => useTracker(() => { const user = Meteor.user(); return Boolean(user && !user.isAnonymous) }, [])
 
-/**
- * "Boards and starters" in the desktop dock: three pictures (stills: nothing here moves on its own) on the
- * first line, then See all and the imports, wrapping inside the dock's panel so every one is whole (owner
- * 2026-12-02: one long line ran off both edges, "Import from Google Drive" cut off). Library final.md §2.2.
- */
+// The desktop dock keeps the library, its three previews, and the available imports in separate rows.
 export function BoardsDock({ onDone, dark = false }) {
   const go = (detail) => { onDone?.(); requestLibrary(detail) }
   const openImport = useSetAtom(importDiagramDialog)
@@ -36,28 +33,42 @@ export function BoardsDock({ onDone, dark = false }) {
   const places = usePlaceItems('import.from', { enabled: Boolean(canImport && shareId && !phone), shareId })
   // On the dock's dark panel (`dark`) its links and focus ring take the dark mode's amber, in either mode.
   const accent = dockAccent(dark)
-  const look = { display: 'block', borderRadius: 4, overflow: 'hidden', '&:focus-visible': { outline: '2px solid', outlineColor: accent } }
   return (
-    <span data-boards-dock="" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4, width: '100%', maxWidth: 392, boxSizing: 'border-box' }}>
-      <span style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-        <Typography variant="caption" aria-hidden="true" sx={{ fontWeight: 700, whiteSpace: 'nowrap', mr: .5 }}>Boards and starters</Typography>
+    <span data-boards-dock="" style={{ display: 'block', width: '100%', maxWidth: 392, boxSizing: 'border-box' }}>
+      <Box component="span" sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
+        <Typography variant="body2" component="span" aria-hidden="true" sx={{ fontWeight: 700 }}>Boards and starters</Typography>
+        <ButtonBase onClick={() => go({})} sx={{ ...dockLinkSx(dark), mr: -1 }}>See all ›</ButtonBase>
+      </Box>
+      <Box component="span" sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 1.25 }}>
         {stripPicks({}).map(([id, name]) => (
-          <Tooltip key={id} title={'Add ' + name} placement="top">
-            <ButtonBase aria-label={'Add ' + name} onClick={() => go({ add: id })}
-              sx={{ ...look, width: 64, minHeight: 44, border: '1px solid rgba(0,0,0,.15)', background: '#faf8f2' }}>
-              <img src={'/library/' + id + '-still.svg'} alt="" width="64" height="36" style={{ display: 'block' }} />
-            </ButtonBase>
-          </Tooltip>
+          <ButtonBase key={id} aria-label={'Add ' + name} onClick={() => go({ add: id })}
+            sx={{ display: 'flex', flexDirection: 'column', justifyContent: 'flex-start', gap: .75, color: 'inherit',
+              borderRadius: '8px', '&:hover, &:focus-visible': { color: accent },
+              '&:focus-visible': { outline: '2px solid', outlineOffset: 2 },
+              '& img': { width: '100%', aspectRatio: '16 / 9', display: 'block', borderRadius: '7px', background: '#faf8f2' },
+              '&:hover img': { outline: '2px solid', outlineColor: accent } }}>
+            <img src={'/library/' + id + '-still.svg'} alt="" />
+            <Typography variant="caption" sx={{ fontWeight: 600, lineHeight: 1.35 }}>{name}</Typography>
+          </ButtonBase>
         ))}
-      </span>
-      <span data-boards-dock-links="" style={{ display: 'flex', alignItems: 'center', columnGap: 4, rowGap: 2, flexWrap: 'wrap', marginLeft: -8 }}>
-        <ButtonBase onClick={() => go({})} sx={dockLinkSx(dark)}>See all ›</ButtonBase>
-        {/* A diagram from draw.io, Visio, Lucidchart, Excalidraw, Miro and more, as notes and lines (ImportDiagramDialog). */}
-        {canImport && <ButtonBase onClick={() => { onDone?.(); openImport(true) }} data-import-diagram-open="" sx={dockLinkSx(dark)}>Import a diagram</ButtonBase>}
-        {/* A Google Doc, sheet or file as notes to keep or discard, and the Zoom entries (enterprise; empty where its code is locked). */}
+      </Box>
+      <Box component="span" data-boards-dock-links="" sx={{
+        display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(158px, 100%), 1fr))',
+        gap: .5, mt: 1.75, pt: 1.25, borderTop: '1px solid rgba(255,255,255,.16)',
+        '&:empty': { display: 'none' },
+        '& > :last-child:nth-child(odd)': { gridColumn: '1 / -1' },
+        '& > .MuiButtonBase-root, & > span': { borderRadius: '8px', bgcolor: 'rgba(255,255,255,.055)' },
+        '& .MuiButtonBase-root:not([data-place-dismiss])': {
+          justifyContent: 'flex-start', gap: 1, textAlign: 'left', minWidth: 0, whiteSpace: 'normal', overflowWrap: 'anywhere',
+        },
+        '& .diagram-icon': { width: 22, height: 22, flexShrink: 0, bgcolor: '#fff', p: '3px', borderRadius: '6px' },
+      }}>
+        {canImport && <ButtonBase onClick={() => { onDone?.(); openImport(true) }} data-import-diagram-open="" sx={dockLinkSx(dark)}>
+          <AccountTreeOutlined className="diagram-icon" sx={{ color: '#274764' }} />Import a diagram
+        </ButtonBase>}
         <EnterpriseSlot name="addmenu.import" onDone={onDone} variant="dock" dark={dark} />
         <PlaceDockRows items={places.items} dark={dark} onDone={onDone} />
-      </span>
+      </Box>
       {places.view}
     </span>
   )

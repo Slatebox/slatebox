@@ -12,14 +12,14 @@ import { dockLinkSx } from './dockLink.mjs'
  */
 export default function PlaceDockRows({ items = [], dark = false, onDone }) {
   return items.map((item) => (
-    <span key={item.key} style={{ display: 'inline-flex', alignItems: 'center' }}>
+    <span key={item.key} style={{ display: 'inline-flex', alignItems: 'center', minWidth: 0 }}>
       <ButtonBase data-place-row={item.key.replace(/^place-/, '')} title={item.hint || undefined}
-        onClick={(e) => { const at = e.currentTarget; onDone?.(); item.run?.(at) }} sx={{ ...dockLinkSx(dark), gap: .5 }}>
+        onClick={(e) => { const at = e.currentTarget; onDone?.(); item.run?.(at) }} sx={{ ...dockLinkSx(dark), flex: 1 }}>
         {item.icon}{item.label}
       </ButtonBase>
       {item.dismiss && (
         <ButtonBase aria-label={item.dismissLabel || 'Hide'} title="Hide" data-place-dismiss=""
-          onClick={() => { onDone?.(); item.dismiss() }} sx={{ ...dockLinkSx(dark), minWidth: 24, px: .25 }}>
+          onClick={() => { onDone?.(); item.dismiss() }} sx={{ ...dockLinkSx(dark), minWidth: 30, px: .25 }}>
           <CloseIcon sx={{ fontSize: 14 }} aria-hidden />
         </ButtonBase>
       )}

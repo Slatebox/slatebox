@@ -1,6 +1,6 @@
 // Canvas polish (owner 2026-12-02, on an architecture slate): notes a recipe keeps take no edits until
 // Stop updating (their bar is the notice, Open and Ask Slatebox); Draw lives in the + menu, not floating
-// at the canvas's left; the + menu's row wraps inside its panel and every link on the navy reads (WCAG AA).
+// at the canvas's left; the + menu's grid fits inside its panel and every link on the navy reads (WCAG AA).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -88,11 +88,14 @@ test('Draw is in the + menu beside the other ways to add; no Pen button floats a
   assert.match(ink, /if \(openWanted && engine && !engine\._inkTool\) choose\(\{ tool: 'pen' \}\)/)
 })
 
-test('the + menu\'s boards row wraps inside its panel: every action is whole', () => {
+test('the + menu\'s boards and imports use responsive grids inside the panel', () => {
   const rows = app('imports/ui/components/library/BoardsRows.jsx')
   const dock = rows.slice(rows.indexOf('export function BoardsDock'), rows.indexOf('export function BoardsRow('))
   assert.match(dock, /maxWidth: 392/)
-  assert.match(dock, /data-boards-dock-links="" style=\{\{ display: 'flex', [^}]*flexWrap: 'wrap'/)
+  assert.match(dock, /gridTemplateColumns: 'repeat\(3, minmax\(0, 1fr\)\)'/)
+  assert.match(dock, /data-boards-dock-links=""[\s\S]*?gridTemplateColumns: 'repeat\(auto-fit, minmax\(min\(158px, 100%\), 1fr\)\)'/)
+  assert.match(dock, /whiteSpace: 'normal', overflowWrap: 'anywhere'/)
+  assert.match(dock, /\{name\}<\/Typography>/)
   assert.match(dock, /<EnterpriseSlot name="addmenu\.import" onDone=\{onDone\} variant="dock" dark=\{dark\} \/>/)
   const quick = app('imports/ui/components/node/QuickNodeActions.jsx')
   // the dock's panel is 420 wide; the row's own action takes its height from its lines, not 50 px

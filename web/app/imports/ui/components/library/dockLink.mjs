@@ -11,9 +11,10 @@ export const DOCK_BACKGROUND = '#112c44'
 /** The link color for a dock link: a theme callback for an sx color. */
 export const dockAccent = (dark) => (theme) => (dark ? (theme.colorSchemes?.dark ?? theme).palette.primary.main : theme.palette.primary.main)
 
-/** A dock link button's look: one line each (the row wraps between them, never inside one). */
+/** Shared spacing for the library link and import actions. */
 export const dockLinkSx = (dark) => ({
-  whiteSpace: 'nowrap', fontSize: 13, px: 1, py: 0.5, fontWeight: 600, borderRadius: 1, color: dockAccent(dark),
+  whiteSpace: 'nowrap', fontSize: 13, lineHeight: 1.3, minHeight: 34, px: 1, py: 0.5, fontWeight: 600, borderRadius: 1, color: dockAccent(dark),
+  '&:hover': { backgroundColor: 'rgba(255,255,255,.08)' },
   '&:focus-visible': { outline: '2px solid', outlineColor: dockAccent(dark) },
 })
 

@@ -19,6 +19,7 @@ import { Link } from '/imports/ui/router'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import ButtonBase from '@mui/material/ButtonBase'
+import IntegrationLogo from '../IntegrationLogo'
 import { dockLinkSx } from '/imports/ui/components/library/dockLink.mjs'
 import Dialog from '@mui/material/Dialog'
 import DialogActions from '@mui/material/DialogActions'
@@ -222,7 +223,9 @@ export function ZoomImportEntry({ onDone, variant = 'row', dark = false }) {
   if (!ready?.on || (!gate && !ready.connected) || !slate?.shareId) return null
   const openIt = () => { onDone?.(); setOpen(true) }
   const button = variant === 'dock'
-    ? <ButtonBase onClick={openIt} data-import-zoom-open="" sx={dockLinkSx(dark)}>{ZOOM_WORDS.importTitle}</ButtonBase>
+    ? <ButtonBase onClick={openIt} data-import-zoom-open="" aria-label={ZOOM_WORDS.importTitle} title={ZOOM_WORDS.importTitle} sx={dockLinkSx(dark)}>
+        <IntegrationLogo card="zoom" decorative size={22} mark={14} radius="6px" />Past Zoom meeting
+      </ButtonBase>
     : <button type="button" className="sb-btn" data-import-zoom-open="" onClick={openIt} style={{ marginTop: 6, marginLeft: 6, height: 'auto' }}>{ZOOM_WORDS.importTitle}</button>
   return (
     <>

@@ -3,9 +3,12 @@
 /* eslint-disable no-underscore-dangle */
 import React from 'react'
 import { Meteor } from 'meteor/meteor'
-import { useTracker } from 'meteor/react-meteor-data'
 import Box from '@mui/material/Box'
-import Grid from '@mui/material/Grid2'
+import ButtonBase from '@mui/material/ButtonBase'
+import CategoryOutlined from '@mui/icons-material/CategoryOutlined'
+import Title from '@mui/icons-material/Title'
+import ChatBubbleOutline from '@mui/icons-material/ChatBubbleOutline'
+import EditOutlined from '@mui/icons-material/EditOutlined'
 import Tooltip from '@mui/material/Tooltip'
 import SvgIcon from '@mui/material/SvgIcon'
 import SpeedDial from '@mui/material/SpeedDial'
@@ -13,7 +16,6 @@ import SpeedDialIcon from '@mui/material/SpeedDialIcon'
 import SpeedDialAction from '@mui/material/SpeedDialAction'
 import chunk from 'lodash.chunk'
 import Button from '@mui/material/Button'
-import ButtonGroup from '@mui/material/ButtonGroup'
 import Typography from '@mui/material/Typography'
 import defaultShapes from './defaultShapes'
 import addNote, { noteBase } from './addNote'
@@ -34,21 +36,22 @@ const dockInk = (theme) => (theme.colorSchemes?.dark ?? theme).palette
 // the pointer was gone the moment the page changed (after Join to edit the page draws many times in a second).
 function ShapeRow({ shapes, color, onPick }) {
   return (
-    <Grid container justifyContent="space-between" spacing={0}>
+    <Box sx={{ display: 'flex', justifyContent: 'center', width: '100%' }}>
       {shapes.map((shape) => (
-        <Grid key={shape.key} size={1}>
-          <Tooltip title={shape.name} placement="top" aria-label={shape.key}>
-            <SvgIcon
-              sx={{ color, fontSize: 42 }}
-              onClick={() => onPick(shape)}
-            >
+        <Tooltip key={shape.key} title={shape.name} placement="top" aria-label={shape.key}>
+          <ButtonBase onClick={() => onPick(shape)} sx={{
+            width: '10%', minHeight: 38, borderRadius: '8px', color,
+            '&:hover, &:focus-visible': { bgcolor: 'rgba(255,255,255,.12)' },
+            '&:focus-visible': { outline: '2px solid white' },
+          }}>
+            <SvgIcon sx={{ fontSize: 'min(30px, 7.5vw)', maxWidth: '90%' }}>
               <path strokeWidth="1px" stroke={shape.iconFill ? '#8a7a2a' : '#efefef'} d={shape.path}
                 {...(shape.iconFill && { fill: shape.iconFill, style: { filter: 'drop-shadow(0 1px 1px rgba(0,0,0,.45))' } })} />
             </SvgIcon>
-          </Tooltip>
-        </Grid>
+          </ButtonBase>
+        </Tooltip>
       ))}
-    </Grid>
+    </Box>
   )
 }
 
@@ -144,11 +147,14 @@ export default function QuickNodeActions({
     {
       key: 'searchCustom',
       text: 'Custom Shape',
+      icon: CategoryOutlined,
+      label: 'Custom',
       type: 'button',
     },
     {
       key: 'addText',
       text: 'Add Text',
+      icon: Title,
       type: 'button',
     },
   ]
@@ -157,6 +163,7 @@ export default function QuickNodeActions({
     customActions.push({
       key: 'comment',
       text: 'Comment',
+      icon: ChatBubbleOutline,
       type: 'button',
     })
   }
@@ -166,6 +173,7 @@ export default function QuickNodeActions({
     customActions.push({
       key: 'draw',
       text: 'Draw',
+      icon: EditOutlined,
       type: 'button',
     })
   }
@@ -180,25 +188,6 @@ export default function QuickNodeActions({
     ]
   }
 
-  // Define the reusable styles
-  const speedDialActionStyles = {
-    cursor: 'pointer',
-    '&:hover': {
-      backgroundColor: 'transparent',
-    },
-  }
-
-  const fabSlotProps = {
-    fab: {
-      sx: {
-        backgroundColor: 'transparent',
-        '&:hover': {
-          backgroundColor: 'transparent',
-        },
-      },
-    },
-  }
-
   const actionPaths = chunk(defaultShapes, 10).map((ds, i) => ({
     row: i,
     shapes: ds,
@@ -209,14 +198,15 @@ export default function QuickNodeActions({
   let actionMenuStyle = actionMenuOpen
     ? {
         backgroundColor: DOCK,
-        borderBottomRightRadius: '30px',
-        borderTopLeftRadius: '10px',
+        borderRadius: '18px',
+        boxShadow: '0 10px 36px rgba(0, 15, 30, .28)',
         width: '420px',
+        maxWidth: 'calc(100vw - var(--sb-canvas-right, 0px) - 16px)',
       }
     : {}
 
   if (commentAccessOnly) {
-    actionMenuStyle = { marginRight: '-50px' }
+    actionMenuStyle = { backgroundColor: DOCK, borderRadius: '24px', width: '144px' }
   }
 
   // A shape picked in the shape maker: a new note in that shape, selected for its text.
@@ -253,40 +243,37 @@ export default function QuickNodeActions({
           bottom: `calc(var(--sb-canvas-bottom, 0px) + ${theme.spacing(1)})`,
           right: `calc(var(--sb-canvas-right, 0px) + ${theme.spacing(1)})`,
           alignItems: 'flex-end',
-          '& .MuiSpeedDialAction-fab': {
-            backgroundColor: 'transparent',
-            // The "Boards and starters" words: the dark mode's text ink, on the dark dock.
-            color: dockInk(theme).text.primary,
-            cursor: 'pointer',
-            '&:hover': {
-              backgroundColor: 'transparent',
-            },
-            '& .MuiSvgIcon-root': {
-              transition: 'transform .1s',
-              '&:hover': {
-                transform: 'scale(1.1)',
-              },
-            },
-          },
           '& .MuiSpeedDial-fab': {
-            opacity: commentAccessOnly ? 0 : 1,
+            ...(commentAccessOnly && { display: 'none' }),
+            ...(!commentAccessOnly && actionMenuOpen && {
+              position: 'absolute', right: 0, bottom: 0, zIndex: 2,
+              bgcolor: 'transparent', color: dockInk(theme).text.primary,
+              '&:hover': { bgcolor: 'rgba(255,255,255,.1)' },
+            }),
           },
-          '& .MuiFab-root': {
-            boxShadow: 'none',
-          },
-          '& .MuiFab-sizeSmall': {
-            width: '400px',
-            height: '50px',
-          },
-          // The boards row wraps inside the panel (pictures, then See all and the imports): its height is its own.
-          '& .MuiFab-sizeSmall.sb-boards-fab': {
-            height: 'auto',
-            minHeight: '50px',
-            padding: '6px 4px',
-            justifyContent: 'flex-start',
-          },
+          '& .MuiFab-root': { boxShadow: 'none' },
           '& .MuiSpeedDial-actions': {
-            paddingBottom: '24px',
+            flexDirection: 'column', margin: 0, padding: 0,
+            ...(actionMenuOpen && !commentAccessOnly && {
+              width: '100%', maxHeight: 'calc(100dvh - var(--sb-canvas-bottom, 0px) - 24px)',
+              overflowY: 'auto', overscrollBehavior: 'contain', borderRadius: 'inherit', scrollPaddingBottom: '60px',
+            }),
+          },
+          '& .MuiSpeedDialAction-fab': {
+            display: 'flex', flexDirection: 'column', flexShrink: 0, zIndex: 0, borderRadius: 0, cursor: 'default',
+            width: '100%', height: 'auto', minHeight: 0, margin: 0, padding: '0 16px',
+            backgroundColor: 'transparent', color: dockInk(theme).text.primary,
+            '&:hover': { backgroundColor: 'transparent' },
+          },
+          '& .MuiFab-sizeSmall.sb-boards-fab': {
+            height: 'auto', paddingTop: '10px', paddingBottom: '12px',
+          },
+          '& .MuiSpeedDialAction-fab.sb-add-tools': {
+            ...(!commentAccessOnly && {
+              position: 'sticky', bottom: 0, zIndex: 1, marginTop: '10px', transition: 'none', opacity: 1,
+              borderTop: '1px solid rgba(255,255,255,.16)', padding: '4px 56px 4px 6px',
+              backgroundColor: DOCK, '&:hover': { backgroundColor: DOCK },
+            }),
           },
           // Closed, the actions take no room: their rows (the boards row's pictures arrive later) grew the dial upward
           // while nothing showed, a layout shift on every slate an editor opened (canvas lazy panels, 2026-12-15).
@@ -294,6 +281,8 @@ export default function QuickNodeActions({
             height: 0,
             paddingBottom: 0,
             overflow: 'hidden',
+            width: 0,
+            visibility: 'hidden',
           },
         })}
         slotProps={{
@@ -326,67 +315,51 @@ export default function QuickNodeActions({
         style={actionMenuStyle}
         direction="up"
       >
-        {!commentAccessOnly &&
-          actionPaths.map((action) => (
-            <SpeedDialAction
-              key={action.row}
-              tooltipTitle=""
-              icon={<ShapeRow shapes={action.shapes} color={baseOpts.backgroundColor} onPick={addNode} />}
-              sx={speedDialActionStyles}
-              slotProps={{ fab: fabSlotProps }}
-            />
-          ))}
-        <SpeedDialAction
-          key="buttons"
-          tooltipTitle=""
-          icon={
-            <ButtonGroup variant="text" aria-label="split button">
-              {customActions.map((c) => (
-                <Button
-                  key={c.key}
-                  size="small"
-                  disableRipple={true}
-                  sx={(theme) => {
-                    const ink = dockInk(theme)
-                    // On the dark dock: the dark mode's text ink and edge (light words, a 3:1 outline).
-                    return {
-                      height: '30px',
-                      color: ink.text.primary,
-                      backgroundColor: 'transparent',
-                      borderColor: `${ink.thematic.borderColor} !important`,
-                      '&:hover': {
-                        backgroundColor: 'rgba(255, 255, 255, 0.08)',
-                        borderColor: `${ink.text.primary} !important`,
-                      },
-                    }
-                  }}
-                  variant={c.text ? 'outlined' : ''}
-                  size="small"
-                  onClick={() => {
-                    addNode(c)
-                  }}
-                >
-                  <Typography variant="caption">{c.text}</Typography>
-                </Button>
-              ))}
-            </ButtonGroup>
-          }
-          // Real buttons in a group, not a button holding buttons: this action's own Fab is drawn as a plain group.
-          slotProps={{ fab: { component: 'div', role: 'group', tabIndex: -1, 'aria-label': 'Add a note', disableRipple: true, disableFocusRipple: true,
-            sx: { backgroundColor: 'transparent', boxShadow: 'none', cursor: 'default', '&:hover': { backgroundColor: 'transparent' } } } }}
-        />
         {/* The top row: boards and starters from the library (it opens in Ask Slatebox). */}
         {!commentAccessOnly && (
           <SpeedDialAction
             key="boards"
             tooltipTitle=""
             icon={<Box sx={{ display: 'contents', color: (theme) => dockInk(theme).text.primary }}><React.Suspense fallback={null}><BoardsDock onDone={handleActionMenuClose} dark /></React.Suspense></Box>}
-            sx={speedDialActionStyles}
             // A group of real buttons, not a button holding buttons: the action's own Fab is drawn as a plain group.
             slotProps={{ fab: { component: 'div', role: 'group', tabIndex: -1, 'aria-label': 'Boards and starters', className: 'sb-boards-fab', disableRipple: true, disableFocusRipple: true,
               sx: { backgroundColor: 'transparent', boxShadow: 'none', width: 'auto', borderRadius: 1, cursor: 'default', '&:hover': { backgroundColor: 'transparent' } } } }}
           />
         )}
+        {!commentAccessOnly &&
+          actionPaths.map((action) => (
+            <SpeedDialAction
+              key={action.row}
+              tooltipTitle=""
+              icon={<ShapeRow shapes={action.shapes} color={baseOpts.backgroundColor} onPick={addNode} />}
+              slotProps={{ fab: { component: 'div', role: 'group', tabIndex: -1, 'aria-label': 'Shapes', disableRipple: true, disableFocusRipple: true } }}
+            />
+          ))}
+        <SpeedDialAction
+          key="buttons"
+          tooltipTitle=""
+          icon={
+            <Box sx={{ display: 'grid', width: '100%', gridTemplateColumns: `repeat(${customActions.length}, minmax(0, 1fr))` }}>
+              {customActions.map(({ icon: Icon, ...action }) => (
+                <Button
+                  key={action.key}
+                  aria-label={action.text}
+                  title={action.label ? action.text : undefined}
+                  size="small"
+                  sx={{ color: 'inherit', flexDirection: 'column', gap: .25, minWidth: 0, p: .5, borderRadius: '8px',
+                    minHeight: 48, '&:hover, &:focus-visible': { bgcolor: 'rgba(255,255,255,.1)' } }}
+                  onClick={() => addNode(action)}
+                >
+                  {Icon && <Icon sx={{ fontSize: 19 }} />}
+                  <Typography variant="caption" sx={{ fontWeight: 600, lineHeight: 1.35 }}>
+                    {action.label || action.text}
+                  </Typography>
+                </Button>
+              ))}
+            </Box>
+          }
+          slotProps={{ fab: { component: 'div', role: 'group', tabIndex: -1, 'aria-label': 'Add a note', className: 'sb-add-tools', disableRipple: true, disableFocusRipple: true } }}
+        />
       </SpeedDial>
     </div>
   )

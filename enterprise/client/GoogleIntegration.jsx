@@ -148,7 +148,9 @@ export function GoogleImport({ onDone, variant = 'row', dark = false }) {
     say(`${result.name}: ${result.added.notes} ${result.added.notes === 1 ? 'note' : 'notes'} to keep or discard.`)
   })
   if (variant === 'dock') {
-    return <ButtonBase onClick={go} data-import-google-open="" sx={dockLinkSx(dark)}>Import from Google Drive</ButtonBase>
+    return <ButtonBase onClick={go} data-import-google-open="" aria-label="Import from Google Drive" title="Import from Google Drive" sx={dockLinkSx(dark)}>
+      <IntegrationLogo card="googledrive" decorative size={22} mark={14} radius="6px" />Google Drive
+    </ButtonBase>
   }
   return <button type="button" className="sb-btn" data-import-google-open="" onClick={go} style={{ marginTop: 6, marginLeft: 6, height: 'auto' }}>Import from Google Drive</button>
 }

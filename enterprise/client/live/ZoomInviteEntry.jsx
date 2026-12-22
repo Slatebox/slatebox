@@ -9,6 +9,7 @@
 // it opens would be anchored to a button nobody sees.
 import React, { useEffect } from 'react'
 import ButtonBase from '@mui/material/ButtonBase'
+import IntegrationLogo from '../IntegrationLogo'
 import { dockLinkSx } from '/imports/ui/components/library/dockLink.mjs'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { ZOOM_WORDS } from '../../common/live/words.mjs'
@@ -23,6 +24,8 @@ export default function ZoomInviteEntry({ onDone, variant = 'row', dark = false 
   if (!shown) return null
   const openIt = () => { onDone?.(); askToListen({ source: 'zoom', entry: 'zoom-invite' }) }
   return variant === 'dock'
-    ? <ButtonBase onClick={openIt} data-live-zoom-invite-open="" sx={dockLinkSx(dark)}>{ZOOM_WORDS.inviteTitle}</ButtonBase>
+    ? <ButtonBase onClick={openIt} data-live-zoom-invite-open="" aria-label={ZOOM_WORDS.inviteTitle} title={ZOOM_WORDS.inviteTitle} sx={dockLinkSx(dark)}>
+        <IntegrationLogo card="zoom" decorative size={22} mark={14} radius="6px" />Invite to Zoom
+      </ButtonBase>
     : <button type="button" className="sb-btn" data-live-zoom-invite-open="" onClick={openIt} style={{ marginTop: 6, marginLeft: 6, height: 'auto' }}>{ZOOM_WORDS.inviteTitle}</button>
 }
