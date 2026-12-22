@@ -120,6 +120,9 @@ export const ACCESS = Object.freeze([
   'list the people who can see this slate', 'make this visible to my team only', 'block strangers from viewing my board',
   'can someone outside my company open it', "remove someone's access", 'take my boss off this board', "who's allowed to see this board",
   'close access to this slate', 'restrict this board to my team',
+  'hide this board from Sam', 'is this private', 'who has permission to edit this', 'can my boss see it', 'lock down this board',
+  'give everyone access to this slate', 'is my board visible on the web', "I don't want people editing this", 'make our board private',
+  'turn on sharing for this slate', 'stop anyone from opening the link',
 ])
 // Who can see or open something, said another way or about another thing: security.set is never the first answer, and nothing
 // is said of the Share dialog, since the request isn't clearly about this slate's own access.
@@ -176,6 +179,13 @@ export const NO_WORD_OF_SHARE = Object.freeze([
   'use the retro template', 'add a public holiday calendar', 'visible lines between the lanes', 'hide the finished cards',
   'lock the shapes in place', 'unlock the note', 'restrict the board to three cards per lane', 'make a visitor access request form',
   'floor plan showing who can enter which room', 'make a privacy policy checklist', 'publish my presentation',
+  'open the door shape library', 'make the public transport map clearer', 'hide completed tasks', 'show hidden notes',
+  'connect the private api box to the public one', 'view this slate in 3D', 'read this slate to me', 'share my screen',
+  'add a privacy note at the bottom of this slate', 'make this heading visible', 'change the visibility of the legend',
+  'export the board as an image anyone can view', 'is this the right shape', 'lock the aspect ratio', 'who should do each task on this board',
+  'draw a map everyone can follow', 'is this slate saved', 'copy the public template', 'bring everyone to this part of the board',
+  'let me edit this', 'put a lock icon on this', 'import this public google sheet', 'set the timer to private mode',
+  "summarize this for people who can't open it", 'make a list of who can access the lab', 'can you make this a public service poster',
 ])
 // Ordinary requests and the first method found for each on 9b35291a2 (the review of 2026-12-21 found "hide the grid" answered
 // with the slate's link): [request, first on Cloud, first on the open source app when it differs]. Read from that commit, not

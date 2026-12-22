@@ -71,7 +71,7 @@ const STATE = '(?:(?:to|be|being|as|back|from|a|not|made|set|still|now|currently
   '(?= (?:to|for|again|so|and|or|please|here|now|yet|instead|until|but|on|with|by|from|if|unless|when|then|right|only)\\b| ,|$)' // not "a public api"
 const accessOf = (it) => new RegExp([
   `\\bwho(?:ever)?(?: else| all)? (?:can|could|may|gets to|is able to|should be able to|is allowed to|has permission to)(?: still| also| currently| now)? ${SEE} (?:${it}|(?:[\\w-]+ ){1,5}on ${THIS_SLATE})`,
-  `(?<!\\b(?:ask|tell|remind|invite|show|teach|help|send|how do|how did|how would) )\\b${PEOPLE} (?:(?!(?:how|where|what|why|which|and|then|but)\\b)[\\w'-]+ ){0,5}?${SEE} ${it}`,
+  `(?<!\\b(?:ask|tell|remind|invite|show|teach|help|send|for|how do|how did|how would) )\\b${PEOPLE} (?:(?!(?:how|where|what|why|which|and|then|but)\\b)[\\w'-]+ ){0,5}?${SEE} ${it}`,
   `\\bonly (?:[\\w-]+ ){1,5}?(?:can|could|should|may|to) ${SEE} ${it}`,
   `\\b(?:can|could|does|did|will|should) (?:(?!(?:you|i|we|me|us|let|slatebox|agents?)\\b)[\\w-]+ ){1,3}?(?:see|view|find) ${it}`,
   `\\b(?:make|making|keep|keeping|set|turn|switch|change|leave|want|need|is|are|was|be|should|can|could|will) ${it} ${STATE}`,
@@ -83,7 +83,7 @@ const accessOf = (it) => new RegExp([
   `\\b(?:unpublish|unshare|stop sharing) ${it}`,
   `\\bopen ${it} (?:up )?to (?:${PEOPLE}|the)\\b`,
   `\\b(?:keep|lock|block|ban|take|remove) ${PEOPLE} (?:out of|off|from) ${it}|\\brestrict ${it} to ${PEOPLE}|\\b(?:kick|boot|uninvite) [\\w-]+ (?:out of|off of|off|from) ${it}`,
-  `\\b(?:hide|secure|publish|lock) ${THIS_SLATE}(?: down)?(?= ,|$| so\\b| from\\b)|\\bis ${THIS_SLATE} locked`,
+  `\\b(?:hide|secure|publish|lock|lock down) ${THIS_SLATE}(?: down)?(?= ,|$| so\\b| from\\b)|\\bis ${THIS_SLATE} locked`,
 ].join('|'))
 const OF_THIS_SLATE = accessOf(THIS_SLATE)
 const OF_IT = accessOf(IT)
