@@ -9,7 +9,9 @@ import { fileURLToPath } from 'node:url'
 import { ACCOUNT_DATA, DECLARED_ELSEWHERE } from '../web/app/server/account-data/register.mjs'
 import { PRIVATE_BY_RULE, PRIVATE_ROWS } from '../web/app/server/account-data/private-rows.mjs'
 import { INTEGRATION_ROWS, NAMED_ROWS } from '../web/app/server/integrations/account-removal.mjs'
+import { purgeSelectors } from '../web/app/server/trash/core.mjs'
 import { ALL_INDEXES } from '../web/app/server/indexes/all.mjs'
+import { PERSON, collectionsIn, namesIn, writesOfPeople } from './collection-reader.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const FIX = 'Say what happens to a person\'s rows when their account ends: add it to web/app/server/account-data/register.mjs.'
@@ -32,51 +34,43 @@ function sources() {
   return out.sort()
 }
 
-// A name worked out at run time says here where its names are written: a frozen list, or the calls of a small helper.
+const read = (file) => readFileSync(join(root, file), 'utf8')
 const listIn = (file, constant) => {
-  const text = readFileSync(join(root, file), 'utf8')
-  const body = new RegExp(`${constant} = (?:Object\\.freeze\\()?(\\{[^}]*\\}|'\\w+')`).exec(text)?.[1]
-  assert.ok(body, `${file} no longer has ${constant}`)
-  return [...body.matchAll(/'(\w+)'/g)].map((m) => m[1])
+  const names = namesIn(read(file), constant)
+  assert.ok(names, `${file} ${constant}: write each collection's name in it`)
+  return names
 }
-const callsIn = (file, helper) => [...readFileSync(join(root, file), 'utf8').matchAll(new RegExp(`\\b${helper}\\(\\s*'(\\w+)'`, 'g'))].map((m) => m[1])
+const passes = () => [] // it is given each name by another place here, or by the database
+const purged = () => purgeSelectors({ _id: 's', shareId: 'share', userId: 'u', slate: {} }).map((part) => part.collection)
+// Every place that works a collection's name out at run time, word for word, and where its names are written. A new such
+// place fails, in a file already here too, and so does one of these reading another list: say where its names are
+// written, then what becomes of them in the register.
 const WORKED_OUT = {
-  'web/app/server/updates/meteor.js': () => listIn('web/app/server/updates/policy.mjs', 'EVENTS_COLLECTION'),
-  'web/app/server/roster/meteor.js': () => callsIn('web/app/server/roster/meteor.js', 'collection'),
-  'web/app/server/confirm-address/meteor.js': () => callsIn('web/app/server/confirm-address/meteor.js', 'raw'),
-  'web/app/server/social-signin/connect.js': () => callsIn('web/app/server/social-signin/connect.js', 'raw'),
-  'web/app/server/methods/slateAccess.js': () => callsIn('web/app/server/methods/slateAccess.js', 'collection'),
-  // what the removal itself reads: the collections of private-rows.mjs, of account-removal.mjs, and any that names a file
-  'web/app/server/account-data/meteor.js': () => PRIVATE_ROWS.map((entry) => entry.collection),
-  'web/app/server/integrations/meteor.js': () => [...INTEGRATION_ROWS, ...NAMED_ROWS].map(([name]) => name),
-  'web/app/server/upload-removal.js': () => [],
-  // declared indexes, by the name in each
-  'web/app/server/indexes/meteor.js': () => ALL_INDEXES.map(([name]) => name),
-  'enterprise/server/connect-hub/meteor.js': () => callsIn('enterprise/server/connect-hub/meteor.js', 'raw'),
-  'enterprise/server/infra/kubernetes/meteor.js': () => listIn('enterprise/server/infra/kubernetes/connections.mjs', 'COLLECTIONS'),
-  'enterprise/server/live/meteor.js': () => [...listIn('enterprise/server/live/store.mjs', 'LIVE_COLLECTIONS'), ...listIn('enterprise/server/live/zoom/streams.mjs', 'ZOOM_COLLECTIONS')],
-  'enterprise/server/recipes/meteor.js': () => [...listIn('enterprise/server/recipes/store.mjs', 'COLLECTIONS'), ...listIn('enterprise/server/recipes/vendors/github/factory.mjs', 'GITHUB_COLLECTIONS'), ...callsIn('enterprise/server/recipes/vendors/linear/factory.mjs', 'collection')],
+  'web/app/server/updates/meteor.js': [['const Events = new Mongo.Collection(EVENTS_COLLECTION'], () => listIn('web/app/server/updates/policy.mjs', 'EVENTS_COLLECTION')],
+  // what the removals themselves read
+  'web/app/server/account-data/private-rows.mjs': [['for (const name of BESIDE_ITEMS) await collection(name', '...PRIVATE_ROWS.map(([name, of, files]) => [name, () => rowsOf(collection(name'], () => [...PRIVATE_ROWS.map(([name]) => name), ...PRIVATE_BY_RULE]],
+  'web/app/server/integrations/account-removal.mjs': [[
+    'const results = await Promise.all(INTEGRATION_ROWS.map(([name, field]) => collection(name',
+    'const suggestions = collection(SUGGESTIONS',
+    'for (const [name, field] of NAMED_ROWS) await collection(name',
+  ], () => [...INTEGRATION_ROWS, ...NAMED_ROWS].map(([name]) => name).concat(listIn('web/app/server/integrations/account-removal.mjs', 'SUGGESTIONS'))],
+  // whatever names a file (the whole database's own list), and declared indexes, by the name in each
+  'web/app/server/common/file-keys.mjs': [['return collection(name'], passes],
+  'web/app/server/indexes/ensure.mjs': [['present.set(name, await collection(name', 'await collection(spec.collection', 'await collection(spec.collection'], () => ALL_INDEXES.map(([name]) => name)],
+  'enterprise/server/infra/kubernetes/meteor.js': [['const collections = Object.fromEntries(Object.entries(COLLECTIONS).map(([key, name]) => [key, new Mongo.Collection(name'], () => listIn('enterprise/server/infra/kubernetes/connections.mjs', 'COLLECTIONS')],
+  'enterprise/server/live/meteor.js': [['const collections = Object.fromEntries([...Object.values(LIVE_COLLECTIONS), ...Object.values(ZOOM_COLLECTIONS)].map((name) => [name, new Mongo.Collection(name'], () => [...listIn('enterprise/server/live/store.mjs', 'LIVE_COLLECTIONS'), ...listIn('enterprise/server/live/zoom/streams.mjs', 'ZOOM_COLLECTIONS')]],
+  'enterprise/server/live/store.mjs': [['usage', 'tickets', 'sessions', 'ledger', 'notes', 'receipts', 'roster', 'transcripts'].map((key) => `const ${key === 'roster' ? 'rosterRows' : key} = collection(LIVE_COLLECTIONS.${key}`), passes],
+  'enterprise/server/recipes/meteor.js': [['const collections = Object.fromEntries(Object.values(COLLECTIONS).map((name) => [name, new Mongo.Collection(name'], () => listIn('enterprise/server/recipes/store.mjs', 'COLLECTIONS')],
+  'enterprise/server/recipes/store.mjs': [['for (const [key, name] of Object.entries(COLLECTIONS)) store[key] = collection(name'], passes],
+  'enterprise/server/recipes/vendors/github/factory.mjs': [['const collections = Object.fromEntries(Object.entries(GITHUB_COLLECTIONS).map(([key, name]) => [key, collection(name'], () => listIn('enterprise/server/recipes/vendors/github/factory.mjs', 'GITHUB_COLLECTIONS')],
 }
-
-const DECLARES = /(?:new\s+(?:Mongo|Meteor)\.Collection|\.collection)\(\s*([^)\n]{0,80})/g
-// → Map(name → the first place that names it), and the places whose name is worked out
-export function collectionsIn(files) {
-  const names = new Map()
-  const workedOut = new Set()
-  const add = (name, where) => { if (!names.has(name)) names.set(name, where) }
-  for (const [path, text] of files) {
-    for (const m of text.matchAll(DECLARES)) {
-      const literal = /^(['"`])([\w.]+)\1/.exec(m[1])
-      if (literal) add(literal[2], path)
-      else if (!/^(?:null\b|undefined\b|$)/.test(m[1])) workedOut.add(path)
-    }
-  }
-  return { names, workedOut }
-}
+// The parts of a slate deleted for good (trash/core.mjs purgeSelectors), where deleted-slates/core.mjs removes them.
+const SLATE_PARTS = 'web/app/server/deleted-slates/core.mjs'
+if (/\bremoveParts\b/.test(read(SLATE_PARTS))) WORKED_OUT[SLATE_PARTS] = [['for (const { collection, selector } of purgeSelectors(row)) removed += (await parts(collection'], purged]
 
 const files = sources().map((path) => [path, readFileSync(join(root, path), 'utf8')])
-const { names, workedOut } = collectionsIn(files)
-for (const [path, read] of Object.entries(WORKED_OUT)) if (existsSync(join(root, path))) for (const name of read()) if (!names.has(name)) names.set(name, path)
+const { names, places } = collectionsIn(files)
+for (const [path, [, written]] of Object.entries(WORKED_OUT)) if (existsSync(join(root, path))) for (const name of written()) if (!names.has(name)) names.set(name, path)
 
 test('every collection the server keeps is in the register', () => {
   assert.ok(names.size > (existsSync(join(root, 'enterprise/server')) ? 250 : 150), `read ${names.size} collections: the reader misses some`)
@@ -85,8 +79,9 @@ test('every collection the server keeps is in the register', () => {
 })
 
 test('a collection whose name is worked out says where its names are written', () => {
-  const unknown = [...workedOut].filter((path) => !Object.hasOwn(WORKED_OUT, path)).sort()
-  assert.deepEqual(unknown, [], 'Add the file to WORKED_OUT in scripts/account-data.test.mjs, and its collections to the register.')
+  const now = Object.fromEntries([...places].map(([path, list]) => [path, [...list].sort()]))
+  const said = Object.fromEntries(Object.entries(WORKED_OUT).filter(([path]) => existsSync(join(root, path))).map(([path, [list]]) => [path, [...list].sort()]))
+  assert.deepEqual(now, said, 'Say in WORKED_OUT (scripts/account-data.test.mjs) where the names of each such place are written, and add its collections to the register.')
 })
 
 test('the register names nothing that is gone', () => {
@@ -115,15 +110,21 @@ test('what an entry says goes with the account is removed by the code it names',
   }
 })
 
-test('the rows only their person sees are the ones private-rows.mjs removes, no more and no fewer', () => {
-  const said = Object.entries(ACCOUNT_DATA).filter(([, entry]) => entry.fate === 'ownRows').map(([name]) => name).sort()
-  assert.deepEqual([...PRIVATE_ROWS.map((entry) => entry.collection), ...PRIVATE_BY_RULE].sort(), said)
-  // every rule finds one account's rows: with no id there is nothing it could match by mistake
-  for (const { collection, of } of PRIVATE_ROWS) assert.ok(Object.values(of('someone')).includes('someone'), `${collection}: its rule names the account`)
+test('what goes with a slate is one of the parts removed with it, or its hook takes it', () => {
+  // which parts those are is trash/core.mjs's to say; this one is not there on every line of work yet
+  const COMING = ['workshopRooms']
+  const parts = new Set(purged())
+  const missing = Object.entries(ACCOUNT_DATA).filter(([name, entry]) => entry.fate === 'withSlate' && !entry.hook && !parts.has(name) && !COMING.includes(name)).map(([name]) => name)
+  assert.deepEqual(missing, [])
 })
 
-// A person's id by the names this code gives it. An index on one is a collection keyed to a person.
-const PERSON = /(?:^|\.)(?:userId|ownerId|authorId|createdBy|createdByUserId|guestId|teacherId|teacherUserId|hostUserId|personId|memberId|installedBy|assignedBy|owningUserId)$/
+test('the rows only their person sees are the ones private-rows.mjs removes, no more and no fewer', () => {
+  const said = Object.entries(ACCOUNT_DATA).filter(([, entry]) => entry.fate === 'ownRows').map(([name]) => name).sort()
+  assert.deepEqual([...PRIVATE_ROWS.map(([name]) => name), ...PRIVATE_BY_RULE].sort(), said)
+  // every rule finds one account's rows: with no id there is nothing it could match by mistake
+  for (const [collection, of] of PRIVATE_ROWS) assert.ok(Object.values(of('someone')).includes('someone'), `${collection}: its rule names the account`)
+})
+
 test('a collection found by a person says so', () => {
   const quiet = []
   for (const [name, keys] of ALL_INDEXES) {
@@ -141,16 +142,50 @@ test('a collection found by a person says so', () => {
   assert.deepEqual(quiet, [], FIX)
 })
 
-test('the reader finds a collection however it is declared', () => {
-  const seen = collectionsIn([['a.js', "const A = new Mongo.Collection('plain')\nconst B = new Mongo.Collection(\n  'broken'\n)\nconst c = db().collection(\"rawOne\")\nconst local = new Mongo.Collection(null)"], ['b.js', 'const D = new Mongo.Collection(NAME)']])
-  assert.deepEqual([...seen.names.keys()], ['plain', 'broken', 'rawOne'])
-  assert.deepEqual([...seen.workedOut], ['b.js'])
+test('a collection that a person\'s id is written to says so', () => {
+  const silent = new Set([...names.keys()].filter((name) => ACCOUNT_DATA[name] && !ACCOUNT_DATA[name].by.length))
+  assert.deepEqual(writesOfPeople(files, silent).map(({ name, key, path }) => `${name}.${key} (${path})`), [], FIX)
+})
+
+// ---------- the reader itself: each way this code adds a collection ----------
+test('the reader finds a collection however it is named', () => {
+  const seen = collectionsIn([
+    ['a.js', "const A = new Mongo.Collection('plain')\nconst B = new Mongo.Collection(\n  'broken'\n)\nconst c = db().collection(\"rawOne\")\nconst local = new Mongo.Collection(null)\n// new Mongo.Collection('said') in a comment"],
+    ['factory.mjs', "export function createDiary({ collection }) { const rows = collection('handed'); return rows }"],
+    ['short.js', "const raw = (name) => db.collection(name)\nraw('shortName').find({})"],
+    ['other.mjs', "export const diary = ({ parts }) => ({ save: (userId) => parts('otherName').insertOne({ userId }) })"],
+  ])
+  assert.deepEqual([...seen.names.keys()], ['plain', 'broken', 'rawOne', 'handed', 'shortName', 'otherName'])
+  assert.deepEqual([...seen.places], [], 'a short name of its own: its names are where it is called')
+})
+
+test('the reader shows each place that works a name out, a second one in the same file too', () => {
+  const places = (text) => collectionsIn([['x.js', text]]).places.get('x.js') || []
+  assert.deepEqual(places('const D = new Mongo.Collection(NAME)'), ['const D = new Mongo.Collection(NAME'])
+  const one = 'const all = Object.fromEntries(Object.values(LIST).map((name) => [name, new Mongo.Collection(name)]))'
+  assert.equal(places(`${one}\nconst more = Object.values(MORE).map((name) => new Mongo.Collection(name))`).length, 2)
+  assert.notDeepEqual(places(one.replace('LIST', '{ ...LIST, ...MORE }')), places(one), 'the same place reading another list')
+  assert.deepEqual(places("const raw = (name) => db.collection(name)\nconst NOTES = 'notes'\nraw(NOTES).find({})"), ['raw(NOTES'])
+  assert.deepEqual(places('const save = (row) => parts(NOTES).insertOne(row)'), ['const save = (row) => parts(NOTES'])
+  assert.equal(namesIn("const LIST = Object.freeze({ a: 'one', ...MORE })", 'LIST'), null, 'a list made of another hides its names')
+  assert.deepEqual(namesIn("const LIST = Object.freeze({\n  a: 'one', // why\n  b: 'two',\n})", 'LIST'), ['one', 'two'])
+})
+
+test('the reader finds a person\'s id written to a collection, with no index on it', () => {
+  const writes = (...sources) => writesOfPeople(sources, new Set(['diaries'])).map(({ key, path }) => `${key} ${path}`)
+  const declared = ['models.js', "export const Diaries = new Mongo.Collection('diaries')"]
+  assert.deepEqual(writes(declared, ['a.js', 'Diaries.insertAsync({ text, userId })']), ['userId a.js'])
+  assert.deepEqual(writes(declared, ['a.js', "const row = { _id: id, 'by.ownerId': me }\nawait Diaries.rawCollection().insertOne(row)"]), ['ownerId a.js'])
+  assert.deepEqual(writes(declared, ['a.js', 'Diaries.updateAsync({ _id }, { $set: { text, createdBy: me } })']), ['createdBy a.js'])
+  assert.deepEqual(writes(['a.js', "db().collection('diaries').insertOne({ userId: me })"]), ['userId a.js'])
+  assert.deepEqual(writes(declared, ['web/a.js', "import { createDiary } from './core.mjs'\ncreateDiary({ rows: Diaries.rawCollection() })"], ['web/core.mjs', 'export const createDiary = ({ rows }) => (userId) => rows.insertOne({ userId })']), ['userId web/core.mjs'])
+  assert.deepEqual(writes(declared, ['a.js', 'Diaries.insertAsync({ text })\nOthers.insertAsync({ userId })']), [])
 })
 
 test('the removal runs on every server, on the hook each way an account ends calls', () => {
-  const read = (path) => readFileSync(join(root, path), 'utf8')
   assert.match(read('web/app/server/main.js'), /^import '\.\/account-data\/meteor'/m)
   assert.match(read('web/app/server/account-data/meteor.js'), /addRemovalHooks\(\{ accountRemoved: removePrivateRows \}\)/)
+  assert.match(read('web/app/server/account-data/meteor.js'), /addRemovalHooks\(\{ accountRemoved: removeGuestsOf \}\)/)
   assert.match(read('web/app/server/methods/account-rows.js'), /await removalHooks\.accountRemoved\(userId\)/)
   assert.match(read('web/app/server/methods/users.js'), /await removalHooks\.accountRemoved\(user\._id\)/)
   for (const path of ['web/app/server/methods/organizations.js', 'web/app/server/methods/team-member-slates.js', 'web/app/server/roster/student-removal.mjs', 'web/app/server/social-signin/connect.js'])

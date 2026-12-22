@@ -1,10 +1,20 @@
 // The Meteor side of what goes with an account (private-rows.mjs), on the accountRemoved hook every way an account
 // ends calls (removal-hooks.mjs). The hook runs before the account's own uploads are queued (removeUploadsOfAccount), so
 // a file only a removed draft named goes with them.
+import { Meteor } from 'meteor/meteor'
 import { MongoInternals } from 'meteor/mongo'
-import { addRemovalHooks } from '../removal-hooks.mjs'
+import { Messages, SlateSnapshots } from '../../imports/api/common/models'
+import { removeSuggestionsOfSlates } from '../agents/suggestions-removal'
+import { deleteSlatesForGood } from '../deleted-slates/meteor'
 import { forgetGrowthOf } from '../growth/meteor'
-import { releaseUploadsOfDocs } from '../upload-removal'
+import { removeIntegrationsOfAccount } from '../integrations/meteor'
+import { removeAccountRows } from '../methods/account-rows'
+import { removePersonalData } from '../profile/meteor'
+import { projectsCore } from '../projects/meteor'
+import { addRemovalHooks } from '../removal-hooks.mjs'
+import { purgeTrashOf } from '../trash/meteor'
+import { releaseUploadsOfDocs, releaseUploadsOfSlates, removeUploadsOfAccount } from '../upload-removal'
+import { createGuestRemoval } from './guests.mjs'
 import { createPrivateRemoval } from './private-rows.mjs'
 
 const collection = (name) => MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection(name)
@@ -14,3 +24,24 @@ export const removePrivateRows = createPrivateRemoval({ collection, releaseUploa
 addRemovalHooks({ accountRemoved: removePrivateRows })
 // what the growth funnel kept for the account (its source and steps), however it ends; read before the account goes
 addRemovalHooks({ accountRemoved: forgetGrowthOf })
+
+// the guests this person was before they signed in (methods/guest-handover.js), with everything still kept for them
+export const removeGuestsOf = createGuestRemoval({
+  guestsOf: (userId) => Meteor.users.find({ handedOverTo: userId, isAnonymous: true }, { fields: { _id: 1, createdAt: 1, pro: 1, checkoutClaim: 1 } }).fetchAsync(),
+  steps: {
+    integrations: ({ _id }) => removeIntegrationsOfAccount(_id),
+    slateFiles: ({ _id }) => releaseUploadsOfSlates({ userId: _id }),
+    slateSuggestions: ({ _id }) => removeSuggestionsOfSlates({ userId: _id }),
+    slates: ({ _id }) => deleteSlatesForGood({ userId: _id }),
+    snapshots: ({ _id }) => SlateSnapshots.removeAsync({ userId: _id }),
+    projects: ({ _id }) => projectsCore.personGone(_id),
+    trash: ({ _id }) => purgeTrashOf(_id),
+    messages: ({ _id }) => Messages.removeAsync({ userId: _id }),
+    aboutYou: ({ _id }) => removePersonalData(_id),
+    // and, through the accountRemoved hook, the private rows above
+    rows: ({ _id }) => removeAccountRows(_id),
+    uploads: (guest) => removeUploadsOfAccount(guest),
+  },
+  removeUser: (guestId) => Meteor.users.removeAsync({ _id: guestId, isAnonymous: true }),
+})
+addRemovalHooks({ accountRemoved: removeGuestsOf })

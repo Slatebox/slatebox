@@ -47,7 +47,7 @@ import { createMcpFetch, checkMcpUrl } from '../mcp-fetch.mjs'
 import { connectorSettings } from '../connector-settings.mjs'
 import { quarantine } from '../results.mjs'
 import { addCredentialUser } from '../credential-users.mjs'
-import { COLLECTIONS, createRecipeStore, forgetRunsOf } from './store.mjs'
+import { COLLECTIONS, createRecipeStore, forgetBackupsOf, forgetRunsOf } from './store.mjs'
 import { createRecipeQueue, createScheduler, nextDueFor, RECIPE_LIMITS } from './queue.mjs'
 import { CREDITS_REASON, createCreditsResume } from './credits-pause.mjs'
 import { aiRefusal, userFields as meterUserFields } from '/server/metering/meteor.js'
@@ -574,6 +574,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
   // an account deleted: its setups in progress go with it (what it picked, where it was going)
   addRemovalHooks({ accountRemoved: (userId) => install.forgetPerson(userId) })
   addRemovalHooks({ accountRemoved: (userId) => forgetRunsOf(store, userId) })
+  addRemovalHooks({ accountRemoved: (userId) => forgetBackupsOf(MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection('recipeMigrationBackups'), userId) })
   const inbound = createInbound({ store, clock, sealer, hookAllowed, held: accountHeld, manifestFor: (instance) => recipeFor(instance)?.manifest || null, enqueue: (instance, t) => queue.enqueue(instance, t), isOn: async () => !(await switches.serverOff()) && (await switches.installEnabled()) })
 
   // A person's sign-in a recipe runs on stays while the recipe is live (the connectors' sweep).

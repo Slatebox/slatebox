@@ -60,3 +60,14 @@ export async function forgetRunsOf({ runs, instances }, userId) {
   const there = (await instances.find({ _id: { $in: ids } }, { projection: { _id: 1 } }).toArray()).map((instance) => instance._id)
   return (await runs.deleteMany({ ownerId: userId, instanceId: { $nin: there } })).deletedCount
 }
+
+/**
+ * An account is gone: the copies the recipe updates kept of its recipes (migrations/: recipeMigrationBackups, { collection,
+ * rowId, row }), with their permissions, notes, cards and ledger rows. Only undoing an update by hand reads them, and a
+ * recipe whose person is gone has nothing to go back to.
+ */
+export async function forgetBackupsOf(backups, userId) {
+  if (typeof userId !== 'string' || !userId) return 0
+  const ids = (await backups.find({ collection: 'instances', 'row.ownerId': userId }, { projection: { rowId: 1 } }).toArray()).map((copy) => copy.rowId)
+  return (await backups.deleteMany({ $or: [{ 'row.ownerId': userId }, { 'row.grantedBy': userId }, { 'row.instanceId': { $in: ids } }] })).deletedCount
+}

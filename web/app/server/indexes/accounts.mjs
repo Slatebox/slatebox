@@ -6,4 +6,7 @@ export default [
   ['aiContent', { userId: 1 }, { name: 'account_ends_user' }],
   ['execRuns', { userId: 1 }, { name: 'account_ends_user' }],
   ['libraryCounters', { userId: 1 }, { name: 'account_ends_user' }],
+  ['archivedSlates', { userId: 1 }, { name: 'account_ends_user' }],
+  // the guests an account was before its person signed in (account-data/guests.mjs); sparse: only guests handed over
+  ['users', { handedOverTo: 1 }, { name: 'account_ends_guests', sparse: true }],
 ]

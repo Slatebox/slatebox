@@ -5,11 +5,12 @@
 // Adding a collection? scripts/account-data.test.mjs fails until it is here. Decide what happens to a person's rows:
 //   goes(file, code)     removed with the account by the code named, on all four ways
 //   ownRows()            only its person could ever see it: removed by private-rows.mjs; add it there
-//   withSlate(words)     about a slate: goes when the slate goes. hook: true when the slatesRemoved hook takes it, so on
-//                        every way; without it, words says which ways do
+//   withSlate(words)     about a slate: goes when the slate goes. hook: true when the slatesRemoved hook takes it.
+//                        Otherwise it is one of the parts of a slate deleted for good (trash/core.mjs purgeSelectors)
 //   expires(words)       gone by itself: say when
 //   stays(words)         kept after the account: say why
 //   nobody()             names no person
+// A guest who signed in to the account (users.handedOverTo) ends with it, by the same code (guests.mjs).
 // by: the fields that name a person ([] only with nobody, or where it is about a slate or a team).
 const goes = (file, code) => ({ fate: 'goes', file, code })
 const ownRows = () => ({ fate: 'ownRows' })
@@ -30,7 +31,8 @@ const LISTENER = {
   liveMeteor: 'enterprise/server/live/meteor.js',
   clusters: 'enterprise/server/infra/kubernetes/connections.mjs',
 }
-const TRASH_ONLY = 'removed when a slate leaves the trash for good (trash/core.mjs purgeSelectors); not yet when an account that ends takes its slates'
+const PART = 'one of the parts of a slate deleted for good (trash/core.mjs purgeSelectors)'
+const IF_PART = 'goes with the slate where trash/core.mjs purgeSelectors names it'
 const MONEY = 'a money record: what was bought, used, refunded'
 const TEAM_ADMIN = 'the team\'s own setting: who changed it last'
 
@@ -68,23 +70,23 @@ export const ACCOUNT_DATA = Object.freeze({
   slateTrash: row('their deleted slates', ['userId'], goes('web/app/server/methods/users.js', 'purgeTrashOf(user._id)')),
   deletedSlates: row('ids of slates deleted for good, so none is made again', [], expires('365 days (deletedAt)')),
   slateSnapshots: row('versions of a slate, and who made each', ['userId'], goes('web/app/server/methods/users.js', 'SlateSnapshots.removeAsync(owner)')),
-  slateEvents: row('who saved a slate, and which cards moved', ['actor'], stays('a team\'s record of a slate; kept for a slate that is gone too')),
+  slateEvents: row('who saved a slate, and which cards moved', ['actor'], stays('a team\'s record of a slate; ' + IF_PART)),
   slateAccess: row('who a slate is shared with', ['userId', 'owningUserId', 'email'], goes(LISTENER.accountRows, 'namedAccess.accountGone(userId)')),
-  slateLinkSecrets: row('a password on a slate\'s link (hash)', [], withSlate(TRASH_ONLY)),
-  slateLinkUnlocks: row('who opened a link with its password', ['personKey'], withSlate(TRASH_ONLY)),
+  slateLinkSecrets: row('a password on a slate\'s link (hash)', [], withSlate(PART)),
+  slateLinkUnlocks: row('who opened a link with its password', ['personKey'], withSlate(PART)),
   slateEmailInvites: row('people they invited to a slate by email', ['ownerId', 'email'], expires('30 days after the invite ends (purgeAt); kept until then so one address is not mailed without end')),
   slateJoinNotices: row('a first visit already told to a slate\'s owner', ['_id'], expires('400 days (at)')),
   slateLive: row('who is on a slate now', ['userId'], expires('minutes after they leave (at)')),
   togetherCards: row('"add them to your team" already shown on a slate', ['ownerId'], expires('400 days (at)')),
   joinedSlateHistory: row('slates they joined', ['_id'], goes(LISTENER.accountRows, 'JoinedSlates.removeAsync(userId)')),
-  guestViews: row('a guest who opened a slate', ['guestCollaboratorId', 'joinedUserId'], stays('counts a slate\'s guests; removed when the team is deleted')),
-  comments: row('comments on a slate', ['createdByUserId', 'mentionedTeamMembers'], withSlate('with the slates of a member removed or a deleted team, and from the trash; not yet with an own delete or a roster student. Theirs on others\' slates stay with the slate')),
+  guestViews: row('a guest who opened a slate', ['guestCollaboratorId', 'joinedUserId'], stays('counts a slate\'s guests; removed when the team is deleted; ' + IF_PART)),
+  comments: row('comments on a slate', ['createdByUserId', 'mentionedTeamMembers'], withSlate(PART + '. Theirs on others\' slates stay with the slate')),
   messages: row('notifications, and a slate\'s chat', ['userId'], ownRows()),
-  transcripts: row('what was said on a slate, before Slatebox Live', ['userId'], withSlate(TRASH_ONLY)),
-  collaboration: row('live edits, before 2025', ['userId'], stays('nothing writes it any more')),
+  transcripts: row('what was said on a slate, before Slatebox Live', ['userId'], withSlate(PART)),
+  collaboration: row('live edits of a slate, before 2025', ['userId'], stays('its slate\'s; ' + IF_PART + '; nothing writes it any more')),
   collaborators: row('who was on a slate, before the relay', ['userId'], expires('at every server start (heartbeats/manage.js)')),
   huddleCalls: row('calls on a slate: when, how long, who was in', ['participants', 'startedBy'], stays(MONEY)),
-  workshopRooms: row('the live copy of a smart component', ['ownerId'], withSlate('not removed with the slate by anything yet')),
+  workshopRooms: row('the live copy of a smart component', ['ownerId'], withSlate(IF_PART)),
   slateIdeas: row('a private idea round', ['round.ideas.by'], goes('web/app/server/ideas/meteor.js', "'round.ideas': { by: userId }")),
   slateVotes: row('votes on a slate', ['round.ballots'], goes('web/app/server/voting/meteor.js', '`round.ballots.${userId}`')),
   slateWalkthroughs: row('a recorded walkthrough and its transcript', ['userId'], goes('web/app/server/walkthroughs/meteor.js', 'store.removeAccount(userId)')),
@@ -93,8 +95,8 @@ export const ACCOUNT_DATA = Object.freeze({
   attestationKeys: row('this server\'s signing keys', [], nobody()),
   slatePresentations: row('presentations they made', ['userId'], goes(LISTENER.accountRows, 'SlatePresentations.removeAsync(owner)')),
   slatePresentationConversations: row('the chat that made a presentation', ['userId'], goes(LISTENER.accountRows, 'SlatePresentationConversations.removeAsync(owner)')),
-  featuredSlates: row('slates once shown to everyone', [], stays('nothing writes it any more')),
-  archivedSlates: row('slates once archived', ['userId'], stays('nothing writes it any more')),
+  featuredSlates: row('slates once shown to everyone', [], stays('public when it was written; nothing writes it any more')),
+  archivedSlates: row('copies of slates once archived, with their owner\'s name and address', ['userId', 'archivedBy'], ownRows()),
   approvalRequests: row('what they asked a slate\'s owner for', ['userId'], ownRows()),
 
   // ---- rooms ----
@@ -137,7 +139,7 @@ export const ACCOUNT_DATA = Object.freeze({
   personalSettings: row('About you: their switches', ['_id'], goes(LISTENER.profile, 'async removeAll(userId)')),
   personalIdeas: row('For you', ['userId'], goes(LISTENER.profile, 'async removeAll(userId)')),
   personalTiles: row('what a start tile interview ended with', ['userId'], goes(LISTENER.profile, 'async removeAll(userId)')),
-  userPersonalities: row('an earlier About you', [], stays('nothing reads or writes it any more')),
+  userPersonalities: row('a profile once read from their LinkedIn page', ['userId'], ownRows()),
   providerKeys: row('own keys, sealed: a person\'s, a team\'s, the server\'s', ['ownerId'], goes(LISTENER.accountRows, "ProviderKeys.removeAsync({ ownerType: 'user', ownerId: userId })")),
   aiChoices: row('which connection each part uses', ['_id'], goes(LISTENER.accountRows, "AIChoices.removeAsync({ _id: 'user:' + userId })")),
   projectViewPrefs: row('how they list a project', ['_id'], ownRows()),
@@ -259,7 +261,7 @@ export const ACCOUNT_DATA = Object.freeze({
   connectOAuthStates: row('a sign-in on its way to a paired server', ['subject'], expires('minutes after (expiresAt)')),
   connectSeen: row('a request seen once', [], expires('minutes after (expiresAt)')),
   connectCounters: row('how often a paired server asked', [], expires('when its window ends (expiresAt)')),
-  syncedCards: row('a card kept in step with Linear, and who joined them', ['ownerId'], stays('the slate\'s; stops when their Linear is gone, and nothing removes it with the slate')),
+  syncedCards: row('a card kept in step with Linear, and who joined them', ['ownerId'], stays('the slate\'s; stops when their Linear is gone; ' + IF_PART)),
   syncedCardBoards: row('which column is which status', [], nobody()),
   infraK8sConnections: row('clusters they connected', ['ownerId'], goes(LISTENER.clusters, 'connections.deleteMany({ ownerId })')),
   infraK8sInstallCodes: row('a cluster\'s install code (hash)', ['ownerId'], goes(LISTENER.clusters, 'codes.deleteMany({ ownerId })')),
@@ -278,7 +280,7 @@ export const ACCOUNT_DATA = Object.freeze({
   recipeInbox: row('a webhook received once, and how many recipes a person tried today', ['_id'], expires('2 days (at)')),
   recipeSettings: row('whether recipes run here', ['enabledBy'], stays('the administrator\'s setting')),
   recipeMigrations: row('which recipe updates ran', [], nobody()),
-  recipeMigrationBackups: row('recipes as they were before an update', ['ownerId'], stays('kept to undo an update')),
+  recipeMigrationBackups: row('recipes as they were before an update', ['row.ownerId', 'row.grantedBy'], goes('enterprise/server/recipes/store.mjs', "backups.deleteMany({ $or: [{ 'row.ownerId': userId }")),
   linearDeliveries: row('a Linear event seen once', [], expires('an hour after (expiresAt)')),
   githubInstallations: row('a GitHub install, and who may see it', ['users'], stays('GitHub\'s own; the person\'s id only, and the install ends at GitHub')),
   githubDeliveries: row('a GitHub event seen once', [], expires('an hour after (expiresAt)')),

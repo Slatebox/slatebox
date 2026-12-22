@@ -27,8 +27,10 @@ import { capsForTier, resolvePublicCourseCaps, resourceUpgradeWords } from '../w
 import { isGoNow, resourcesFromQuery, sharedIn, upgradeCard, resourceChip } from '../web/app/imports/api/common/learn/course-builder-ui.mjs'
 import { createWindowQuota } from '../web/app/server/actions/rate-limit.mjs'
 import { memoryMongo } from './memory-mongo.mjs'
+import { createMemoryDb } from './fakes/mongo-memory.mjs'
 import { BIG_DRAFT, DRAFT, NOW, PAGES, CANDIDATES, memoryCounters, memoryWindows, world as builderWorld } from './public-builder-fixture.mjs'
 import { createPublicCoursePublisher } from '../web/app/server/learn/public-publish.mjs'
+import { createPrivateRemoval } from '../web/app/server/account-data/private-rows.mjs'
 import { publicCourseShape } from '../web/app/imports/api/common/learn/public-course-model.mjs'
 import { libraryCollection, makeLibrary } from './library-test-stores.mjs'
 import { courseSlateWorld } from './public-course-fixture.mjs'
@@ -527,6 +529,39 @@ test('publish: a course from the author\'s own post passes the same quality gate
   assert.equal(asAnn.reviewStatus, 'catalog_review')
   const waiting = await lib.items.findOne({ _id: published.itemId })
   assert.ok(waiting.course.catalog.notes.some((note) => /Ada Lovelace/.test(note) && /Ann Baker/.test(note)), 'the reviewer reads whose post it is')
+})
+
+test('an account that ends: text a course was refused with goes with it, though publishing had marked it cited; text a published course cites stays', async () => {
+  const w = resourceWorld({ draft: BIG_DRAFT, tiers: { ann: 'pro' }, talk: { topic: 'The race to the Moon', audience: 'new', minutes: 15, reply: 'I read your notes.' } })
+  const ann = { kind: 'person', userId: 'ann' }
+  const { resourceId } = await w.builder.addResource(ann, { text: MY_POST_HTML.replace(/<head>.*<\/head>/s, '').replace(/<\/p>/g, '\n').replace(/<[^>]+>/g, ''), title: 'My notes' })
+  const started = await w.builder.start(ann, { resources: [resourceId], attest: true, go: true, credit: 'Ann Baker' })
+  await w.builder.settled(started.draftId)
+  const lib = makeLibrary({ slates: libraryCollection(), saveCore: {}, users: { ann: { name: 'Ann Baker' } }, courses: () => ({ preview: async () => null, start: async () => null, setReadable: () => {} }) })
+  const ok = async () => ({ status: 200, confirmed: true })
+  let n = 0
+  const publisher = createPublicCoursePublisher({
+    items: lib.items, versions: lib.versions, events: lib.events, secrets: libraryCollection(), drafts: w.drafts,
+    newId: () => `id${++n}`, now: () => NOW.getTime(), appOrigin: () => 'https://app.slatebox.test',
+    loadUser: async (userId) => ({ _id: userId, name: 'Ann Baker', isAnonymous: false }),
+    caps: { takePublish: async () => {} }, verifier: { checkArtifact: ok, checkQuote: ok, checkVideo: ok }, slates: courseSlateWorld({ now: () => NOW.getTime() }).publisher,
+    prepare: (principal, draftId, options = {}) => w.builder.forPublish(principal, { draftId, ...options }),
+  })
+  // the account ends: what private-rows.mjs removes, over copies of this world's rows
+  const leftAfter = async () => {
+    const db = createMemoryDb()
+    for (const row of await w.store.find({}).toArray()) await db.courseResources.insertOne(row)
+    for (const row of await lib.items.find({}).toArray()) await db.libraryItems.insertOne(row)
+    await createPrivateRemoval({ collection: (name) => db[name], releaseUploadsOfDocs: async () => {} })('ann')
+    return (await db.courseResources.find({}).toArray()).map((row) => row._id)
+  }
+  await assert.rejects(publisher.publish(ann, { draftId: started.draftId, topic: 'history', authorName: 'Slatebox' }), (e) => e.code === 'author_name')
+  const marked = await w.store.findOne({ _id: resourceId })
+  assert.deepEqual([marked.cited, marked.expiresAt], [true, undefined], 'marked before the refusal')
+  assert.deepEqual(await leftAfter(), [])
+  const published = await publisher.publish(ann, { draftId: started.draftId, topic: 'history', authorName: 'Ann Baker' })
+  assert.match((await lib.items.findOne({ _id: published.itemId })).course.basedOn[0].url, new RegExp(`/courses/sources/${resourceId}$`))
+  assert.deepEqual(await leftAfter(), [resourceId], 'its source page is part of the course')
 })
 
 test('parity: MCP, the CLI and the API make a course from a post the same way, with the same attest rule', async (t) => {

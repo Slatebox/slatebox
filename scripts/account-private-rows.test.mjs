@@ -8,12 +8,14 @@ import { beforeEach, test } from 'node:test'
 import { meteor } from './meteor-stubs.mjs'
 import { uploadKey } from '../web/app/server/common/upload-keys.mjs'
 import { PRIVATE_BY_RULE, PRIVATE_ROWS, createPrivateRemoval } from '../web/app/server/account-data/private-rows.mjs'
+import { createGuestRemoval } from '../web/app/server/account-data/guests.mjs'
 
 const wallet = await import('../web/app/server/methods/wallet.js')
 meteor.mock('server/methods/wallet', { ...wallet, refundBalance: async () => {} })
 await import('../web/app/server/methods/users.js')
 await import('../web/app/server/methods/organizations.js')
 await import('../web/app/server/methods/team-member-slates.js')
+await import('../web/app/server/methods/guest-handover.js')
 const { removeAccountRows } = await import('../web/app/server/methods/account-rows.js')
 const { createStudentRemoval } = await import('../web/app/server/roster/student-removal.mjs')
 await import('../web/app/server/account-data/meteor.js')
@@ -36,6 +38,8 @@ const OWN = {
   iconPacks: (u) => ({ userId: u, visibility: 'private', icons: [{ url: PICTURE }] }),
   courseResources: (u) => ({ userId: u, text: 'my notes' }),
   courseSuggestions: (u) => ({ createdBy: u, driveId: null }),
+  archivedSlates: (u) => ({ userId: u, nodes: [{ options: { image: PICTURE } }], slateOwnerDetails: { emails: [{ address: `${u}@example.com` }] } }),
+  userPersonalities: (u) => ({ userId: u, status: 'done' }),
   messages: (u) => ({ userId: u, type: 'system', text: 'Ann shared a slate' }),
   approvalRequests: (u) => ({ userId: u, type: 'slate', slateId: 'theirs' }),
   pendingChatCards: (u) => ({ userId: u, state: 'pending' }),
@@ -46,17 +50,24 @@ const OWN = {
   videoHelpGuideLikes: (u) => ({ userId: u, videoId: 'v1' }),
 }
 const BY_ID = ['projectViewPrefs', 'agentFirstActions']
-// theirs, and still there for others: never removed
+// theirs, and still there for others: never removed (a list where there is more than one kind)
 const SHARED = {
   shapes: { _id: 'team-shape', ownerId: GOING, visibility: 'team', teamId: 'T' },
   shapeGenerations: { _id: 'team-generation', userId: GOING, teamId: 'T' },
   iconPacks: { _id: 'public-pack', userId: GOING, visibility: 'public', icons: [] },
-  courseResources: { _id: 'cited-page', userId: GOING, cited: true, text: 'a source' },
-  courseSuggestions: { _id: 'project-outline', createdBy: GOING, driveId: 'their-project' },
+  courseResources: { _id: 'cited-page', userId: GOING, kind: 'text', cited: true, text: 'a source' },
+  // made for a project, and kept as one (learn/builder.mjs applyOutline leaves driveId null)
+  courseSuggestions: [
+    { _id: 'project-outline', createdBy: GOING, driveId: 'their-project' },
+    { _id: 'kept-outline', createdBy: GOING, driveId: null, status: 'applied', applied: { driveId: 'their-project' } },
+  ],
 }
+const sharedOf = (name) => [SHARED[name] || []].flat()
 
 const ITEMS_GOING = ['draft', 'withdrawn']
-const ITEMS_STAYING = ['published', 'in-review', 'taken-down', 'team-draft', 'draft-of-other']
+const ITEMS_STAYING = ['published', 'in-review', 'taken-down', 'team-draft', 'draft-of-other', 'course']
+// drafts thrown away before: one made here, one brought in from a package, and one that had been published once
+const THROWN_AWAY = [['thrown-away', 'created'], ['thrown-away-import', 'imported']]
 
 async function seed({ user = {} } = {}) {
   meteor.resetDb()
@@ -64,7 +75,12 @@ async function seed({ user = {} } = {}) {
   await db.organizations.insertMany([{ _id: 'T', name: 'Team' }, { _id: 'O', name: 'Another team' }])
   for (const [name, make] of Object.entries(OWN)) await db[name].insertMany(PEOPLE.map((u) => ({ _id: `${name}-${u}`, ...make(u) })))
   for (const name of BY_ID) await db[name].insertMany(PEOPLE.map((u) => ({ _id: u, view: 'list' })))
-  for (const [name, row] of Object.entries(SHARED)) await db[name].insertOne({ ...row })
+  for (const name of Object.keys(SHARED)) await db[name].insertMany(sharedOf(name).map((row) => ({ ...row })))
+  await db.projects.insertOne({ _id: 'their-project', rootId: 'their-project', parentId: null, ownerId: 'other', name: 'A course' })
+  // marked cited by a publish that was then refused, an outline kept as a project that is gone, and a link: a published
+  // course cites the page at its own address
+  await db.courseResources.insertMany([{ _id: 'refused-page', userId: GOING, kind: 'text', cited: true, text: 'my notes' }, { _id: 'read-link', userId: GOING, kind: 'url', cited: true, text: 'what the page said' }])
+  await db.courseSuggestions.insertOne({ _id: 'outline-gone', createdBy: GOING, driveId: null, status: 'applied', applied: { driveId: 'gone' } })
   await db.libraryItems.insertMany([
     item('draft', GOING),
     item('withdrawn', GOING, { versionCount: 1 }),
@@ -73,9 +89,13 @@ async function seed({ user = {} } = {}) {
     item('taken-down', GOING, { status: 'unpublished', publishedVersion: 1, versionCount: 1 }),
     item('team-draft', GOING, { team: { orgId: 'O', version: 1 }, versionCount: 1 }),
     item('draft-of-other', 'other'),
+    item('course', GOING, { kind: 'course', status: 'published', publishedVersion: 1, versionCount: 1, course: { basedOn: [{ title: 'A source', url: 'https://app.slatebox.test/courses/sources/cited-page' }, { title: 'A page', url: 'https://ada.example/post' }] } }),
   ])
-  await db.libraryVersions.insertMany(['withdrawn', 'published', 'in-review', 'taken-down', 'team-draft', 'thrown-away'].map((id) => version(id)))
-  await db.libraryEvents.insertMany([...ITEMS_GOING, ...ITEMS_STAYING.slice(0, -1), 'thrown-away'].flatMap((id) => events(id, GOING)).concat(events('draft-of-other', 'other')))
+  await db.libraryVersions.insertMany(['withdrawn', 'published', 'in-review', 'taken-down', 'team-draft', 'thrown-away', 'thrown-away-import', 'once-public'].map((id) => version(id)))
+  await db.libraryEvents.insertMany([...ITEMS_GOING, ...ITEMS_STAYING.filter((id) => id !== 'draft-of-other'), 'once-public'].flatMap((id) => events(id, GOING)).concat(events('draft-of-other', 'other')))
+  await db.libraryEvents.insertMany(THROWN_AWAY.map(([itemId, type]) => ({ _id: `${itemId}-e`, itemId, type, actor: { kind: 'author', userId: GOING, name: 'Ann' } })))
+  await db.libraryEvents.insertOne({ _id: 'once-public-p', itemId: 'once-public', type: 'approved', actor: { kind: 'reviewer', userId: 'other' } })
+  await db.learnCoursePacks.insertMany(['thrown-away-import', 'once-public'].map((itemId) => ({ _id: `${itemId}:1`, itemId, n: 1 })))
   // what each asked the agent: on a slate of theirs, on someone else's slate that stays, and on one in someone's trash
   await db.slates.insertMany([
     { _id: 's-going', shareId: 'goingShare', userId: GOING, orgId: user.orgId ?? null, nodes: [], options: { name: 'Mine' } },
@@ -91,11 +111,12 @@ async function seed({ user = {} } = {}) {
 }
 
 async function onlyTheirsWent(way) {
-  for (const name of Object.keys(OWN)) assert.deepEqual(await ids(name), [`${name}-other`, ...(SHARED[name] ? [SHARED[name]._id] : [])].sort(), `${way}: ${name}`)
+  for (const name of Object.keys(OWN)) assert.deepEqual(await ids(name), [`${name}-other`, ...sharedOf(name).map((row) => row._id)].sort(), `${way}: ${name}`)
   for (const name of BY_ID) assert.deepEqual(await ids(name), ['other'], `${way}: ${name}`)
   assert.deepEqual(await ids('libraryItems'), [...ITEMS_STAYING].sort(), `${way}: library items`)
-  assert.deepEqual(await ids('libraryVersions'), ['in-review:1', 'published:1', 'taken-down:1', 'team-draft:1'], `${way}: versions`)
-  assert.deepEqual(await ids('libraryEvents'), ITEMS_STAYING.map((id) => `${id}-e`).sort(), `${way}: histories`)
+  assert.deepEqual(await ids('libraryVersions'), ['in-review:1', 'once-public:1', 'published:1', 'taken-down:1', 'team-draft:1'], `${way}: versions`)
+  assert.deepEqual(await ids('libraryEvents'), [...ITEMS_STAYING, 'once-public'].map((id) => `${id}-e`).concat('once-public-p').sort(), `${way}: histories`)
+  assert.deepEqual(await ids('learnCoursePacks'), ['once-public:1'], `${way}: the hidden part of courses`)
   assert.deepEqual(await ids('aiContent'), ['a-other', 'a-theirs', 'a-trash'], `${way}: what they asked the agent`)
   assert.deepEqual(await ids('growthPeople'), ['other'], `${way}: where they came from`)
   assert.equal(await db.users.findOne({ _id: GOING }), null, `${way}: the account`)
@@ -126,7 +147,7 @@ const WAYS = {
     const none = async () => {}
     const remove = createStudentRemoval({
       findUser: (_id) => db.users.findOne({ _id }), removeIntegrationsOfAccount: none, releaseUploadsOfSlates: none, removeSuggestionsOfSlates: none,
-      deleteSlatesForGood: (owner) => db.slates.deleteMany(owner), removeSnapshots: none, personGone: none, purgeTrashOf: none,
+      markTouchedBy: none, deleteSlatesForGood: (owner) => db.slates.deleteMany(owner), removeSnapshots: none, personGone: none, purgeTrashOf: none,
       removeMessages: (owner) => db.messages.deleteMany(owner), removePersonalData: none, removeAccountRows, forgetGrowthOf: none, removeAttempts: none,
       removeUploadsOfAccount: none, removeUser: (_id) => db.users.deleteOne({ _id }),
     })
@@ -141,7 +162,68 @@ for (const [way, end] of Object.entries(WAYS))
 
 test('every rule is tried above: one added without a row to try it on fails here', () => {
   const tried = [...Object.keys(OWN), ...BY_ID, 'libraryItems', 'libraryVersions', 'libraryEvents', 'learnCoursePacks', 'aiContent']
-  assert.deepEqual([...PRIVATE_ROWS.map((entry) => entry.collection), ...PRIVATE_BY_RULE].sort(), tried.sort())
+  assert.deepEqual([...PRIVATE_ROWS.map(([name]) => name), ...PRIVATE_BY_RULE].sort(), tried.sort())
+})
+
+// ---------- the guest a person was before they signed in ----------
+// Made as a guest, then signed in (the real hand-over, users.handOverGuest): the guest's slates come over, and what else
+// the guest had stays under the guest's id until the account ends.
+async function asAGuestFirst({ guest = {}, token = 'tok' } = {}) {
+  await seed()
+  await db.users.updateOne({ _id: GOING }, { $set: { isAnonymous: false } })
+  await db.users.insertMany([
+    { _id: 'guest', isAnonymous: true, createdAt: new Date(0), services: { resume: { loginTokens: [{ hashedToken: `hashed:${token}` }] } }, ...guest },
+    { _id: 'guest-of-other', isAnonymous: true, createdAt: new Date(0), handedOverTo: 'other' },
+    { _id: 'guest-now', isAnonymous: true, createdAt: new Date(0) },
+  ])
+  for (const _id of ['guest', 'guest-of-other', 'guest-now']) {
+    for (const [name, make] of Object.entries(OWN)) await db[name].insertOne({ _id: `${name}-${_id}`, ...make(_id) })
+    await db.libraryItems.insertOne(item(`printable-${_id}`, _id, { provenance: { madeFor: { kind: 'tile', tileId: 't' } } }))
+    await db.libraryEvents.insertMany(events(`printable-${_id}`, _id))
+    await db.personalTiles.insertOne({ _id: `tile-${_id}`, userId: _id })
+  }
+  await db.slates.insertOne({ _id: 's-guest', shareId: 'guestShare', userId: 'guest', nodes: [], options: { name: 'Printable' } })
+  await meteor.call('users.handOverGuest', { ...as(GOING), unblock() {}, async setUserId() {} }, token)
+  assert.equal((await db.slates.findOne({ _id: 's-guest' })).userId, GOING, 'the slate came over')
+  assert.equal((await db.libraryItems.findOne({ _id: 'printable-guest' })).authorId, 'guest', 'the draft did not')
+}
+const guestRows = async (guestId) => {
+  const left = []
+  for (const name of [...Object.keys(OWN), 'libraryItems', 'libraryEvents', 'personalTiles'])
+    if (await db[name].findOne({ $or: ['userId', 'ownerId', 'createdBy', 'authorId', 'actor.userId'].map((key) => ({ [key]: guestId })) })) left.push(name)
+  return left
+}
+
+test('what a person made as a guest, before they signed in, goes with their account; other guests\' stays', async () => {
+  await asAGuestFirst()
+  assert.equal(await meteor.call('users.delete', as(GOING)), true)
+  assert.deepEqual(await guestRows('guest'), [])
+  assert.equal(await db.slates.findOne({ _id: 's-guest' }), null)
+  assert.deepEqual(await ids('users'), ['author', 'guest-now', 'guest-of-other', 'other'])
+  for (const other of ['guest-of-other', 'guest-now']) assert.equal((await guestRows(other)).length, Object.keys(OWN).length + 3, other)
+})
+
+test('a guest\'s row that holds a purchase stays for it, and what they made goes', async () => {
+  for (const guest of [{ pro: { subscriptionId: 'sub_1' } }, { checkoutClaim: { kind: 'existing', targetId: 'other' } }]) {
+    await asAGuestFirst({ guest })
+    await meteor.call('users.delete', as(GOING))
+    assert.ok(await db.users.findOne({ _id: 'guest' }))
+    assert.deepEqual(await guestRows('guest'), [])
+  }
+})
+
+test('a step that fails for a guest is logged, the others go on, and the guest\'s row stays to say whose the rest was', async () => {
+  const done = []
+  const said = []
+  const remove = createGuestRemoval({
+    guestsOf: async (userId) => (userId === GOING ? [{ _id: 'g1' }, { _id: 'g2' }] : []),
+    steps: { one: async ({ _id }) => { if (_id === 'g1') throw new Error('down') }, two: async ({ _id }) => { done.push(_id) } },
+    removeUser: async (_id) => { done.push(`gone ${_id}`) }, log: { warn: (line) => said.push(line) },
+  })
+  assert.equal(await remove(GOING), 1)
+  assert.deepEqual(done, ['g1', 'g2', 'gone g2'])
+  assert.deepEqual(said, ['[account-data] guest one not removed'])
+  for (const nothing of [undefined, null, '', { $ne: null }]) assert.equal(await remove(nothing), 0)
 })
 
 // ---------- the parts, over the same in-memory collections ----------
@@ -165,17 +247,18 @@ test('a draft\'s files, its versions\' and a private icon\'s are let go before t
   await seed()
   await db.learnCoursePacks.insertMany([{ _id: 'withdrawn:1', itemId: 'withdrawn' }, { _id: 'published:1', itemId: 'published' }])
   await removal()(GOING)
-  assert.deepEqual(released.map((doc) => doc._id).sort(), ['courseResources-going', 'draft', 'iconPacks-going', 'thrown-away:1', 'withdrawn', 'withdrawn:1', 'withdrawn:1'])
-  assert.deepEqual(await ids('learnCoursePacks'), ['published:1'])
+  assert.deepEqual(released.map((doc) => doc._id).sort(), ['archivedSlates-going', 'courseResources-going', 'draft', 'iconPacks-going', 'read-link', 'refused-page', 'thrown-away-import:1', 'thrown-away-import:1', 'thrown-away:1', 'withdrawn', 'withdrawn:1', 'withdrawn:1'])
+  assert.deepEqual(await ids('learnCoursePacks'), ['once-public:1', 'published:1'])
 })
 
 test('one part that fails is logged, and the others go on', async () => {
   await seed()
   const broken = (name) => (name === 'libraryItems' || name === 'shapes' ? { find: () => ({ toArray: async () => { throw new Error('down') } }), deleteMany: async () => { throw new Error('down') } } : db[name])
   await removal(broken)(GOING)
-  assert.deepEqual(warned.map(([line]) => line), ['libraryItems', 'libraryVersions', 'shapes'].map((name) => `[account-data] ${name} not removed`))
+  assert.deepEqual(warned.map(([line]) => line), ['libraryItems', 'libraryVersions', 'courseResources', 'shapes'].map((name) => `[account-data] ${name} not removed`))
   assert.deepEqual(await ids('execRuns'), ['execRuns-other'])
-  assert.equal(await db.libraryItems.countDocuments({}), 7)
+  assert.equal(await db.libraryItems.countDocuments({}), 8)
+  assert.ok(await db.courseResources.findOne({ _id: 'refused-page' }), 'whether a course cites it could not be asked: it stays')
 })
 
 test('no account named: nothing is removed', async () => {
@@ -213,4 +296,25 @@ test('runs of recipes that went with an account go too; a recipe still in someon
   await store.runs.insertMany([['r1', GOING, 'gone'], ['r2', GOING, 'shared'], ['r3', 'other', 'gone']].map(([_id, ownerId, instanceId]) => ({ _id, ownerId, instanceId })))
   assert.equal(await forgetRunsOf(store, GOING), 1)
   assert.deepEqual(await ids('recipeRuns'), ['r2', 'r3'])
+})
+
+test('the copies the recipe updates kept go with the account; other people\'s can still be put back', { skip: !enterprise }, async () => {
+  meteor.resetDb()
+  const { forgetBackupsOf } = await import('../enterprise/server/recipes/store.mjs')
+  const { foldGithubRecipes, undoFold } = await import('../enterprise/server/recipes/migrations/fold-github-2026-12.mjs')
+  const store = { instances: db.recipeInstances, grants: db.recipeGrants, notes: db.recipeNotes, cards: db.recipeCards, ledger: db.recipeLedger, backups: db.recipeMigrationBackups }
+  for (const u of PEOPLE) {
+    await store.instances.insertMany([
+      { _id: `code-${u}`, recipeId: 'github-architecture', state: 'active', projectId: u, ownerId: u, triggers: [], config: { repos: ['acme/api'] } },
+      { _id: `pr-${u}`, recipeId: 'github-pr-impact', state: 'active', projectId: u, ownerId: u, triggers: [], config: { repos: ['acme/api'] } },
+    ])
+    for (const name of ['grants', 'notes', 'cards', 'ledger']) await store[name].insertOne({ _id: `${name}-${u}`, instanceId: `pr-${u}` })
+  }
+  await foldGithubRecipes(store)
+  assert.equal(await store.backups.countDocuments({}), 12)
+  for (const nothing of [undefined, '', { $ne: null }]) assert.equal(await forgetBackupsOf(store.backups, nothing), 0)
+  assert.equal(await forgetBackupsOf(store.backups, GOING), 6)
+  assert.doesNotMatch(JSON.stringify(await store.backups.find({}).toArray()), /going/)
+  assert.deepEqual(await undoFold(store), { restored: 6 })
+  assert.ok(await store.instances.findOne({ _id: 'pr-other' }))
 })

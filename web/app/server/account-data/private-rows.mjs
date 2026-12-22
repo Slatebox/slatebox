@@ -4,48 +4,57 @@
 // collection. Never here: what other people see (a published library item, a team's shape, a course people take).
 // Over raw MongoDB collections: collection(name) → the driver's collection.
 
-// Rows found by the account alone, one entry per collection. files: they may name uploaded files, which are released by
-// the upload rules (upload-removal.js: removed after the wait when nothing else names them).
+// Rows found by the account alone: [collection, (userId) => selector, FILES?], one entry per collection. FILES: they may
+// name uploaded files, which are released by the upload rules (upload-removal.js: removed after the wait when nothing
+// else names them).
+const FILES = 'files'
+// The types of a notification; a chat line has another.
+const NOTICES = ['system', 'ai']
 export const PRIVATE_ROWS = Object.freeze([
   // My shapes; one shared with a team stays the team's
-  { collection: 'shapes', of: (userId) => ({ ownerId: userId, visibility: 'private' }) },
+  ['shapes', (userId) => ({ ownerId: userId, visibility: 'private' })],
   // drawings asked for and not kept; teammates may still place one asked for in a team
-  { collection: 'shapeGenerations', of: (userId) => ({ userId, teamId: null }) },
-  { collection: 'iconPacks', of: (userId) => ({ userId, visibility: 'private' }), files: true },
-  // what they gave a course builder to work from; a page a published course cites stays (cited)
-  { collection: 'courseResources', of: (userId) => ({ userId, cited: { $ne: true } }), files: true },
-  // course outlines suggested before there was a project; one in a project is the project's
-  { collection: 'courseSuggestions', of: (userId) => ({ createdBy: userId, driveId: null }) },
+  ['shapeGenerations', (userId) => ({ userId, teamId: null })],
+  ['iconPacks', (userId) => ({ userId, visibility: 'private' }), FILES],
   // their notifications; a chat line is the slate's
-  { collection: 'messages', of: (userId) => ({ userId, type: { $in: ['system', 'ai'] } }) },
-  { collection: 'approvalRequests', of: (userId) => ({ userId }) },
-  { collection: 'pendingChatCards', of: (userId) => ({ userId }) },
-  { collection: 'execRuns', of: (userId) => ({ userId }) },
-  { collection: 'projectViewPrefs', of: (userId) => ({ _id: userId }) },
-  { collection: 'libraryCounters', of: (userId) => ({ userId }) },
-  { collection: 'apiLinks', of: (userId) => ({ userId }) },
-  { collection: 'voiceSessions', of: (userId) => ({ userId }) },
-  { collection: 'agentFirstActions', of: (userId) => ({ _id: userId }) },
-  { collection: 'videoHelpGuideLikes', of: (userId) => ({ userId }) },
+  ['messages', (userId) => ({ userId, type: { $in: NOTICES } })],
+  ['approvalRequests', (userId) => ({ userId })],
+  ['pendingChatCards', (userId) => ({ userId })],
+  ['execRuns', (userId) => ({ userId })],
+  ['projectViewPrefs', (userId) => ({ _id: userId })],
+  ['libraryCounters', (userId) => ({ userId })],
+  ['apiLinks', (userId) => ({ userId })],
+  ['voiceSessions', (userId) => ({ userId })],
+  ['agentFirstActions', (userId) => ({ _id: userId })],
+  ['videoHelpGuideLikes', (userId) => ({ userId })],
+  // written by an earlier version of the app and opened by nothing now: copies of archived slates, each with its owner's
+  // name and address (userId: the slate's owner), and a profile read from their LinkedIn page
+  ['archivedSlates', (userId) => ({ userId }), FILES],
+  ['userPersonalities', (userId) => ({ userId })],
 ])
 
 /** The collections removePrivateRows reads by a rule of its own (below). */
-export const PRIVATE_BY_RULE = Object.freeze(['libraryItems', 'libraryVersions', 'libraryEvents', 'learnCoursePacks', 'aiContent'])
+export const PRIVATE_BY_RULE = Object.freeze(['libraryItems', 'libraryVersions', 'libraryEvents', 'learnCoursePacks', 'courseResources', 'courseSuggestions', 'aiContent'])
 
-// The entries of an item's history only its author writes, first of all its first one.
-const AUTHOR_EVENTS = ['created', 'draft_saved', 'submitted', 'shared_with_team']
+// The entries of an item's history only its author writes. An item's first one is always here: made (created), brought in
+// from a package (imported) or with a moved team (submitted).
+const AUTHOR_EVENTS = ['created', 'imported', 'draft_saved', 'submitted', 'shared_with_team']
+// The entries that made an item public: copies and courses taken from it may still read its versions.
+const PUBLIC_EVENTS = ['approved', 'published', 'auto_published']
+// What is kept beside an item, by its id.
+const BESIDE_ITEMS = ['libraryVersions', 'learnCoursePacks', 'libraryEvents']
 
 export function createPrivateRemoval({ collection, releaseUploadsOfDocs, log = console }) {
   const idsOf = (rows) => rows.map((row) => row._id)
-  const read = (name, selector, projection) => collection(name).find(selector, projection ? { projection } : {}).toArray()
+  const read = (rows, selector, projection) => rows.find(selector, projection ? { projection } : {}).toArray()
 
   // The versions, history and hidden parts of library items that are no more, with the files they name.
   async function forgetItems(ids, items = []) {
     if (!ids.length) return
     const ofItems = { itemId: { $in: ids } }
-    const [versions, packs] = await Promise.all([read('libraryVersions', ofItems), read('learnCoursePacks', ofItems)])
+    const [versions, packs] = await Promise.all([read(collection('libraryVersions'), ofItems), read(collection('learnCoursePacks'), ofItems)])
     await releaseUploadsOfDocs([...items, ...versions, ...packs])
-    for (const name of ['libraryVersions', 'learnCoursePacks', 'libraryEvents']) await collection(name).deleteMany(ofItems)
+    for (const name of BESIDE_ITEMS) await collection(name).deleteMany(ofItems)
   }
 
   /**
@@ -54,10 +63,10 @@ export function createPrivateRemoval({ collection, releaseUploadsOfDocs, log = c
    */
   async function libraryDrafts(userId) {
     const theirs = { authorId: userId, status: 'draft', origin: { $ne: 'builtin' }, publishedVersion: null }
-    const drafts = await read('libraryItems', theirs)
+    const drafts = await read(collection('libraryItems'), theirs)
     const teamOf = (item) => (item.team?.version ? item.team.orgId : null)
     const orgIds = [...new Set(drafts.map(teamOf).filter(Boolean))]
-    const teams = new Set(orgIds.length ? idsOf(await read('organizations', { _id: { $in: orgIds } }, { _id: 1 })) : [])
+    const teams = new Set(orgIds.length ? idsOf(await read(collection('organizations'), { _id: { $in: orgIds } }, { _id: 1 })) : [])
     const going = drafts.filter((item) => !teams.has(teamOf(item)))
     if (!going.length) return 0
     await forgetItems(idsOf(going), going)
@@ -65,15 +74,55 @@ export function createPrivateRemoval({ collection, releaseUploadsOfDocs, log = c
     return going.length
   }
 
-  /** What is left of a draft they threw away before: its versions and history, with no item to open them from. */
+  /**
+   * What is left of a draft they threw away before: its versions and history, with no item to open them from. One that
+   * was published once stays, as a published item does.
+   */
   async function discardedDrafts(userId) {
-    const events = await read('libraryEvents', { type: { $in: AUTHOR_EVENTS }, 'actor.userId': userId }, { itemId: 1 })
+    const events = await read(collection('libraryEvents'), { type: { $in: AUTHOR_EVENTS }, 'actor.userId': userId }, { itemId: 1 })
     const ids = [...new Set(events.map((row) => row.itemId).filter(Boolean))]
     if (!ids.length) return 0
-    const there = new Set(idsOf(await read('libraryItems', { _id: { $in: ids } }, { _id: 1 })))
-    const left = ids.filter((id) => !there.has(id))
+    const there = new Set(idsOf(await read(collection('libraryItems'), { _id: { $in: ids } }, { _id: 1 })))
+    const gone = ids.filter((id) => !there.has(id))
+    const once = new Set(gone.length ? (await read(collection('libraryEvents'), { itemId: { $in: gone }, type: { $in: PUBLIC_EVENTS } }, { itemId: 1 })).map((row) => row.itemId) : [])
+    const left = gone.filter((id) => !once.has(id))
     await forgetItems(left)
     return left.length
+  }
+
+  /**
+   * What they gave a course builder to work from. A text, file or slate that a course in the library cites stays: its
+   * source page (learn/public-builder-meteor.js) is part of the course. The course itself is asked, not the mark on the
+   * row (cited), which is set before a publish is accepted. A link is cited at its own address, so what was read from it
+   * goes. Run after libraryDrafts: a draft of theirs keeps nothing.
+   */
+  async function courseSources(userId) {
+    const rows = await read(collection('courseResources'), { userId })
+    const pages = rows.filter((row) => row.kind !== 'url').map((row) => row._id)
+    const kept = new Set()
+    if (pages.length) {
+      const page = new RegExp(`/courses/sources/(${pages.map((id) => String(id).replace(/[^\w-]/g, '\\$&')).join('|')})$`)
+      const courses = await read(collection('libraryItems'), { kind: 'course', 'course.basedOn.url': { $regex: page.source } }, { 'course.basedOn.url': 1 })
+      for (const { url } of courses.flatMap((item) => item.course?.basedOn || [])) kept.add(page.exec(String(url))?.[1])
+    }
+    const going = rows.filter((row) => !kept.has(row._id))
+    if (!going.length) return 0
+    await releaseUploadsOfDocs(going)
+    return (await collection('courseResources').deleteMany({ userId, _id: { $in: idsOf(going) } })).deletedCount
+  }
+
+  /**
+   * Course outlines they asked for that belong to no project: one never kept, or one whose project is gone. One in a
+   * project is the project's: made for it (driveId), or kept as it (applied.driveId, learn/builder.mjs applyOutline).
+   */
+  async function courseOutlines(userId) {
+    const rows = await read(collection('courseSuggestions'), { createdBy: userId }, { driveId: 1, 'applied.driveId': 1 })
+    const projectOf = (row) => row.applied?.driveId || row.driveId || null
+    const projectIds = [...new Set(rows.map(projectOf).filter(Boolean))]
+    const there = new Set(projectIds.length ? idsOf(await read(collection('projects'), { _id: { $in: projectIds } }, { _id: 1 })) : [])
+    const going = rows.filter((row) => !there.has(projectOf(row)))
+    if (!going.length) return 0
+    return (await collection('courseSuggestions').deleteMany({ createdBy: userId, _id: { $in: idsOf(going) } })).deletedCount
   }
 
   /**
@@ -81,19 +130,17 @@ export function createPrivateRemoval({ collection, releaseUploadsOfDocs, log = c
    * read. With no such slate any more (their own are deleted before this) only they could.
    */
   async function agentRequests(userId) {
-    const rows = await read('aiContent', { userId }, { slateShareId: 1 })
+    const rows = await read(collection('aiContent'), { userId }, { slateShareId: 1 })
     if (!rows.length) return 0
     const shareIds = [...new Set(rows.map((row) => row.slateShareId).filter(Boolean))]
-    const there = []
-    for (const name of shareIds.length ? ['slates', 'slateTrash'] : [])
-      there.push(...(await read(name, { shareId: { $in: shareIds } }, { shareId: 1 })).map((slate) => slate.shareId))
+    const kept = shareIds.length ? await Promise.all([collection('slates'), collection('slateTrash')].map((slates) => read(slates, { shareId: { $in: shareIds } }, { shareId: 1 }))) : []
+    const there = kept.flat().map((slate) => slate.shareId)
     return (await collection('aiContent').deleteMany({ userId, slateShareId: { $nin: there } })).deletedCount
   }
 
-  async function rowsOf({ collection: name, of, files = false }, userId) {
-    const selector = of(userId)
-    if (files) await releaseUploadsOfDocs(await read(name, selector))
-    return (await collection(name).deleteMany(selector)).deletedCount
+  async function rowsOf(rows, selector, files) {
+    if (files) await releaseUploadsOfDocs(await read(rows, selector))
+    return (await rows.deleteMany(selector)).deletedCount
   }
 
   /** An account is gone: everything above that is theirs. One part that fails is logged and the others go on. */
@@ -103,8 +150,10 @@ export function createPrivateRemoval({ collection, releaseUploadsOfDocs, log = c
     const parts = [
       ['libraryItems', () => libraryDrafts(userId)],
       ['libraryVersions', () => discardedDrafts(userId)],
+      ['courseResources', () => courseSources(userId)],
+      ['courseSuggestions', () => courseOutlines(userId)],
       ['aiContent', () => agentRequests(userId)],
-      ...PRIVATE_ROWS.map((entry) => [entry.collection, () => rowsOf(entry, userId)]),
+      ...PRIVATE_ROWS.map(([name, of, files]) => [name, () => rowsOf(collection(name), of(userId), files)]),
     ]
     for (const [name, run] of parts) {
       try {
