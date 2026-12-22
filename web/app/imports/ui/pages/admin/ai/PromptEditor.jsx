@@ -18,7 +18,7 @@ import TableBody from '@mui/material/TableBody'
 import TableCell from '@mui/material/TableCell'
 import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
-import Tabs from '@mui/material/Tabs'
+import AdminTabs from '../AdminTabs'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { ReasonDialog } from './ReasonDialog'
@@ -253,12 +253,12 @@ export default function PromptEditor({ id, titles, onClose, onChanged }) {
       <DialogContent dividers>
         {prompt.live.problem && <Alert severity="error" sx={{ mb: 2 }}>{prompt.live.problem}</Alert>}
         {saved && <Alert severity="success" sx={{ mb: 2 }} onClose={() => setSaved('')}>{saved}</Alert>}
-        <Tabs value={tab} onChange={(_e, next) => setTab(next)} sx={{ mb: 2 }} aria-label="Prompt sections">
+        <AdminTabs value={tab} onChange={(_e, next) => setTab(next)} aria-label="Prompt sections">
           <Tab value="edit" label="Edit" />
           <Tab value="compare" label="Compare" />
           <Tab value="test" label="Test run" />
           <Tab value="versions" label={`Versions (${prompt.versions.length + 1})`} />
-        </Tabs>
+        </AdminTabs>
         {tab === 'edit' && (
           <Stack spacing={2}>
             <BodyEditor value={body} onChange={setBody} undeclared={undeclared} />

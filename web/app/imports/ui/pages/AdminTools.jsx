@@ -4,9 +4,10 @@
 // dashboard comes first, then the tools. The route shows this page to administrators only
 // (SBRoutes AdminRoute) and every method on it checks the claim again on the server.
 import React, { useEffect } from 'react'
-import { Link as RouterLink, useLocation } from '../router'
+import { useLocation } from '../router'
 import { Meteor } from 'meteor/meteor'
 import AppPage from '../common/AppPage'
+import AdminNavigation from './admin/AdminNavigation'
 import Grid from '@mui/material/Grid2'
 import InputAdornment from '@mui/material/InputAdornment'
 import Button from '@mui/material/Button'
@@ -16,7 +17,7 @@ import Box from '@mui/material/Box'
 import Link from '@mui/material/Link'
 import CONSTANTS from '../../api/common/constants'
 import useServerAdmin from '../common/useServerAdmin'
-import { ADMIN_SECTIONS, CLOUD_SECTIONS, INSTALLS_SECTION, SELF_HOST_SECTIONS, installStatsOn, selfHostedServer } from '../../api/common/server-admin.mjs'
+import { selfHostedServer } from '../../api/common/server-admin.mjs'
 import { growthOn } from '../../api/common/growth.mjs'
 import AdminOverview from './admin/AdminOverview'
 import UnlinkedSubscriptions from './admin/UnlinkedSubscriptions'
@@ -30,7 +31,6 @@ import AIControlCard from './admin/ai/AIControlCard'
 import UpdatesCard from './admin/updates/UpdatesCard'
 import MadeWithCard from './admin/MadeWithCard'
 import EnterpriseSlot from '../common/EnterpriseSlot'
-import { sectionLabel } from './admin/feedback-view.mjs'
 import ReasonHint from '../components/selfhost/ReasonHint'
 import { STAR_LINK } from '../common/supportLinks.mjs'
 
@@ -77,39 +77,14 @@ export default function AdminTools() {
   }
 
   return (
-    <AppPage title="Server admin" subtitle="How this Slatebox server is doing, and the tools to run it.">
+    <AppPage navigation={<AdminNavigation feedbackNew={feedbackNew} />}>
       <Grid
         container
         alignItems="flex-start"
         justifyContent="center"
         spacing={3}
+        sx={{ '& > :empty': { display: 'none' } }}
       >
-        <Grid size={12}>
-          <Box component="nav" aria-label="Admin sections" sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }} data-admin-sections="">
-            {ADMIN_SECTIONS.map((section) => (
-              <Button key={section.id} component={RouterLink} to={section.to} size="small" disableElevation
-                variant={section.id === 'overview' ? 'contained' : 'outlined'} aria-current={section.id === 'overview' ? 'page' : undefined}
-                data-admin-section={section.id}>
-                {section.id === 'overview' ? 'Overview' : section.id === 'feedback' ? sectionLabel(section.title, feedbackNew) : section.title}
-              </Button>
-            ))}
-            {growthOn(Meteor.settings) && CLOUD_SECTIONS.map((section) => (
-              <Button key={section.id} component={RouterLink} to={section.to} size="small" disableElevation variant="outlined" data-admin-section={section.id}>
-                {section.title}
-              </Button>
-            ))}
-            {installStatsOn(Meteor.settings) && (
-              <Button component={RouterLink} to={INSTALLS_SECTION.to} size="small" disableElevation variant="outlined" data-admin-section={INSTALLS_SECTION.id}>
-                {INSTALLS_SECTION.title}
-              </Button>
-            )}
-            {selfHostedServer(Meteor.settings) && SELF_HOST_SECTIONS.map((section) => (
-              <Button key={section.id} component={RouterLink} to={section.to} size="small" disableElevation variant="outlined" data-admin-section={section.id}>
-                {section.title}
-              </Button>
-            ))}
-          </Box>
-        </Grid>
         {Meteor.user() && hasUberMenschClaim && (
           <>
             <Grid size={12}>
@@ -179,7 +154,7 @@ export default function AdminTools() {
                 variant="outlined"
                 fullWidth
                 id="txtSearch"
-                label="search for users"
+                label="Search for users"
                 value={txtSearch}
                 onChange={(e) => {
                   setSearch(e.target.value)

@@ -1,6 +1,7 @@
 // Admin › Installs (server/installs/installs-core.mjs): npm's and GitHub's public counts parsed,
 // fetched at most every 6 hours in one process, stored a row a day, a failed source carried
 // forward, and the page's view with week-on-week changes. Plus the glue's guards.
+import { adminSections } from '../web/app/imports/ui/pages/admin/admin-navigation.mjs'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -258,7 +259,8 @@ test('the glue: administrators only, Cloud or the operator\'s switch, the safe f
   assert.deepEqual([...ALLOW_HOSTS], ['api.npmjs.org', 'api.github.com'])
   assert.match(read('server/main.js'), /import '\.\/installs\/meteor'/)
   assert.match(read('imports/ui/SBRoutes.jsx'), /installStatsOn\(Meteor\.settings\) && <Route path="\/admin\/installs"/)
-  assert.match(read('imports/ui/pages/AdminTools.jsx'), /installStatsOn\(Meteor\.settings\) && \(/)
+  assert.ok(adminSections({ public: { installStats: { on: true } } }).includes(INSTALLS_SECTION))
+  assert.ok(!adminSections({ public: {} }).includes(INSTALLS_SECTION))
   assert.equal(INSTALLS_SECTION.to, '/admin/installs')
   assert.equal(installStatsOn({ public: { installStats: { on: true } } }), true)
   assert.equal(installStatsOn({ public: {} }), false)

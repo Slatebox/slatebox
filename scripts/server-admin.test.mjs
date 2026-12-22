@@ -7,6 +7,7 @@
 //   - The browser asks admin.status for the links it draws; the server stays the gate.
 //   - admin.dashboard: administrators only, kept a minute, Stripe read only (a fake client here),
 //     "Payments are off on this server" without payments, masked emails, one card's failure alone.
+import { adminLayout, adminSections } from '../web/app/imports/ui/pages/admin/admin-navigation.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
@@ -124,7 +125,8 @@ test('the Admin item and the profile\'s Server admin section are for administrat
   assert.match(profile, /adminLinks\.map\(\(section\) =>/)
 
   const home = read('imports/ui/pages/AdminTools.jsx')
-  assert.match(home, /ADMIN_SECTIONS\.map/, 'the admin home links its sections')
+  assert.match(home, /navigation=\{<AdminNavigation /, 'the admin home links its sections')
+  assert.deepEqual(adminSections({ public: { edition: 'cloud' } }), ADMIN_SECTIONS)
   assert.match(home, /<AdminOverview \/>/)
   assert.doesNotMatch(home, /AuthManager/)
 })
@@ -486,4 +488,29 @@ test('agent usage: Slatebox staff\'s agent use is its own line, never a top spen
   const out = foldUsage({ routes: [{ _id: 'free', cost: 1_000, charge: 0 }, { _id: 'staff', cost: 4_000, charge: 0 }], top: [] })
   assert.equal(out.spent.staffMicros, 4_000)
   assert.equal(out.spent.includedMicros, 1_000, 'staff use is not customers\' included spend')
+})
+
+test('all admin pages share the same section links, even with a narrow workspace', () => {
+  for (const page of ['AdminTools', 'LibraryReview', 'LibraryIntegrationReview', 'admin/AdminAudit', 'admin/AdminEducation',
+    'admin/CloudConnect', 'admin/Feedback', 'admin/Growth', 'admin/Installs', 'admin/Messages', 'admin/Phones',
+    'admin/Registration', 'admin/SignInProviders', 'admin/ai/AIControl', 'admin/updates/Updates']) {
+    assert.match(read('imports/ui/pages/' + page + '.jsx'), /navigation=\{<AdminNavigation /, page)
+  }
+  const cloud = adminSections({ public: { edition: 'cloud', payments: { cloud: true }, installStats: { on: true } } })
+  const local = adminSections({ public: { env: 'selfhost' } })
+  assert.deepEqual(cloud.slice(ADMIN_SECTIONS.length).map(s => s.id), ['growth', 'education', 'installs'])
+  assert.deepEqual(local.slice(ADMIN_SECTIONS.length).map(s => s.id), ['updates', 'registration', 'phones', 'cloud-connect'])
+  assert.ok(!adminSections({ public: { env: 'selfhost', selfhostUpgrade: false } }).some(s => s.id === 'cloud-connect'))
+  for (const sections of [cloud, local]) {
+    for (const width of [280, 740, 1200]) {
+      for (const section of sections) {
+        const { primary, more, active } = adminLayout(sections, section.to, width)
+        assert.equal(active, section)
+        assert.equal(primary[0].id, 'overview')
+        assert.equal(primary.length + more.length, sections.length)
+        assert.deepEqual(new Set([...primary, ...more]), new Set(sections))
+      }
+    }
+    assert.equal(adminLayout(sections, '/admin/library/review/123', 320).active.id, 'library')
+  }
 })

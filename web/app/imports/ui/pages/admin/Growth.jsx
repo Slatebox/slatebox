@@ -4,7 +4,6 @@
 // that browser. Counts only: no people, no addresses.
 import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
-import { Link as RouterLink } from '../../router'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -15,8 +14,8 @@ import Typography from '@mui/material/Typography'
 import Refresh from '@mui/icons-material/Refresh'
 import Visibility from './Visibility'
 import AppPage from '../../common/AppPage'
+import AdminNavigation from './AdminNavigation'
 import CONSTANTS from '../../../api/common/constants'
-import { ADMIN_SECTIONS, CLOUD_SECTIONS, INSTALLS_SECTION, installStatsOn } from '../../../api/common/server-admin.mjs'
 import {
   AGENT_STEPS, AGENT_STEP_LABELS, MOMENT_OFFERS, PAID_KINDS, PAID_LABELS, PROMPT_MOMENTS, PROMPT_MOMENT_LABELS, PROMPT_OFFER_LABELS, STARTER_STEPS, STARTER_STEP_LABELS, STEPS, STEP_LABELS,
   funnelRows, rate,
@@ -54,11 +53,11 @@ function Funnel({ totals }) {
   const top = Math.max(1, ...rows.map((r) => r.n))
   return (
     <Section title="The funnel" detail="Each step counted once per account. The share is of the step above it.">
-      <Box sx={{ display: 'grid', gap: 1, minWidth: 320 }} data-growth-funnel="">
+      <Box sx={{ display: 'grid', gap: 1.25 }} data-growth-funnel="">
         {rows.map((row) => (
-          <Box key={row.step} sx={{ display: 'grid', gridTemplateColumns: 'minmax(150px, 220px) 1fr 70px 50px', gap: 1.5, alignItems: 'center' }}>
+          <Box key={row.step} sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr) auto 56px', md: 'minmax(150px, 220px) 1fr 90px 64px' }, columnGap: 1.5, rowGap: 0.5, alignItems: 'center' }}>
             <Typography variant="body2">{row.label}</Typography>
-            <Box sx={{ height: 10, borderRadius: 5, bgcolor: 'action.hover', overflow: 'hidden' }} aria-hidden>
+            <Box sx={{ gridColumn: { xs: '1 / -1', md: 'auto' }, gridRow: { xs: 2, md: 'auto' }, height: 8, borderRadius: 5, bgcolor: 'action.hover', overflow: 'hidden' }} aria-hidden>
               <Box sx={{ height: '100%', width: `${Math.round((100 * row.n) / top)}%`, bgcolor: 'success.main', borderRadius: 5 }} />
             </Box>
             <Typography variant="body2" sx={{ fontWeight: 700, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{num(row.n)}</Typography>
@@ -331,28 +330,26 @@ export default function Growth() {
   useEffect(() => { load() }, [weeks])
 
   return (
-    <AppPage title="Growth" subtitle="Which links bring people to Slatebox Cloud, and how far they get. First-party counts only; browsers that send Do Not Track or Global Privacy Control are never counted.">
-      <Box component="nav" aria-label="Admin sections" sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 3 }} data-admin-sections="">
-        {[...ADMIN_SECTIONS, ...CLOUD_SECTIONS, ...(installStatsOn(Meteor.settings) ? [INSTALLS_SECTION] : [])].map((section) => (
-          <Button key={section.id} component={RouterLink} to={section.to} size="small" disableElevation
-            variant={section.id === 'growth' ? 'contained' : 'outlined'} aria-current={section.id === 'growth' ? 'page' : undefined}>
-            {section.id === 'overview' ? 'Overview' : section.title}
-          </Button>
-        ))}
-      </Box>
-      <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', mb: 2, flexWrap: 'wrap' }}>
-        <Select size="small" value={weeks} onChange={(e) => setWeeks(e.target.value)} aria-label="How many weeks">
-          {[4, 12, 26, 52].map((n) => <MenuItem key={n} value={n}>Last {n} weeks</MenuItem>)}
-        </Select>
-        <Button size="small" startIcon={<Refresh />} onClick={load} disabled={busy}>Refresh</Button>
-        {data?.since && <Typography variant="body2" color="text.secondary">Since {weekLabel(data.since)}</Typography>}
-      </Box>
+    <AppPage navigation={<AdminNavigation />} title="Growth"
+      subtitle="See where people find Slatebox and what they do after signing up."
+      actions={<Button variant="outlined" startIcon={<Refresh />} onClick={load} disabled={busy}>Refresh</Button>}>
       {error && <Alert severity="error">{error}</Alert>}
       {!error && !data && <Skeleton variant="rounded" height={240} />}
       {data && data.on === false && <Alert severity="info">The growth funnel runs only on Slatebox Cloud. Nothing is counted on this server.</Alert>}
       {data && data.on && (
-        <Box sx={{ display: 'grid', gap: 2 }} data-testid="admin-growth">
+        <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 2 }} data-testid="admin-growth">
           {data.visibility && <Visibility report={data.visibility} />}
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'center', justifyContent: 'space-between', mt: data.visibility ? 1 : 0 }}>
+            <Box sx={{ flex: '1 1 320px' }}>
+              <Typography variant="h6" component="h2" sx={{ fontWeight: 750 }}>App activity{data.since && ` since ${weekLabel(data.since)}`}</Typography>
+              <Typography variant="body2" color="text.secondary">
+                First-party counts exclude browsers that send Do Not Track or Global Privacy Control.
+              </Typography>
+            </Box>
+            <Select size="small" value={weeks} onChange={(e) => setWeeks(e.target.value)} inputProps={{ 'aria-label': 'How many weeks of app activity' }}>
+              {[4, 12, 26, 52].map((n) => <MenuItem key={n} value={n}>Last {n} weeks</MenuItem>)}
+            </Select>
+          </Box>
           <Funnel totals={data.totals} />
           {data.live && <Live live={data.live} />}
           <BySource rows={data.bySource} />

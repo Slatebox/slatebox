@@ -11,8 +11,10 @@ import DialogTitle from '@mui/material/DialogTitle'
 import DialogContent from '@mui/material/DialogContent'
 import DialogActions from '@mui/material/DialogActions'
 import TextField from '@mui/material/TextField'
-import { AccountTabs, FinePrint, SPACE } from '../common/AccountLayout'
+import AdminTabs from './admin/AdminTabs'
+import { FinePrint, SPACE } from '../common/AccountLayout'
 import AppPage from '../common/AppPage'
+import AdminNavigation from './admin/AdminNavigation'
 import LibraryPreview from '../components/library/LibraryPreview'
 import LibrarySyncCard from '../components/library/packages/LibrarySyncCard'
 import libraryApi from '../../api/client/library'
@@ -146,15 +148,14 @@ export default function LibraryReview() {
   const items = answer?.items || []
   const courseTab = COURSE_TABS.includes(tab)
   return (
-    <AppPage title="Library review"
-      eyebrow={<Button component={RouterLink} to="/admin" size="small" sx={{ px: 0, minWidth: 0 }} data-admin-back="">Server admin</Button>}
+    <AppPage navigation={<AdminNavigation />} title="Library review"
       subtitle="Courses, presentations and infographics are public at once and stay out of search until you index them. Smart components, slates, recipes and integrations wait for your approval.">
       {/* a self-hosted server: the one switch for everything the library fetches from app.slatebox.com */}
       <LibrarySyncCard />
-      <AccountTabs value={tab} onChange={(_event, next) => setTab(next)} aria-label="Queue">
+      <AdminTabs value={tab} onChange={(_event, next) => setTab(next)} aria-label="Queue">
         {QUEUE_TABS.map((entry) => <Tab key={entry.id} value={entry.id} label={entry.label} data-testid={`queue-tab-${entry.id}`} />)}
         <Tab value={DEMAND_TAB} label="Demand" data-testid="queue-tab-demand" />
-      </AccountTabs>
+      </AdminTabs>
       {tab === DEMAND_TAB ? <LibraryDemand /> : <>
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, mt: SPACE.group }} role="group" aria-label="Kind">
         {kindFiltersFor({ integrations: answer?.integrations ?? knownIntegrations, infographics: Boolean(answer?.infographics) }).map((entry) => (

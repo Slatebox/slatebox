@@ -14,6 +14,7 @@ import Skeleton from '@mui/material/Skeleton'
 import Typography from '@mui/material/Typography'
 import OpenInNew from '@mui/icons-material/OpenInNew'
 import Refresh from '@mui/icons-material/Refresh'
+import { AppPageHeader } from '../../common/AppPage'
 import CONSTANTS from '../../../api/common/constants'
 import { PLAN_ROWS, count, day, micros, moneyTotals } from './overview-format.mjs'
 import ShareOfVoiceCard from './ShareOfVoiceCard'
@@ -23,7 +24,7 @@ const cardSx = (theme) => ({
   bgcolor: '#fffef8', border: '1px solid #e1e3d6', borderRadius: '14px', p: { xs: 2, sm: 2.5 }, minWidth: 0,
   ...theme.applyStyles('dark', { bgcolor: '#23362d', borderColor: '#3a5244' }),
 })
-const grid = { display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(3, minmax(0, 1fr))' } }
+const grid = { display: 'grid', gap: 2, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, max(296px, 30%)), 1fr))' }
 
 function StripeLink({ url = null }) {
   if (!url) return null
@@ -37,7 +38,7 @@ function StripeLink({ url = null }) {
 
 function Card({ title, data = null, wide = false, children = null, action = null }) {
   return (
-    <Box component="section" sx={(theme) => ({ ...cardSx(theme), ...(wide && { gridColumn: { sm: '1 / -1' } }) })} data-admin-card={title}>
+    <Box component="section" sx={(theme) => ({ ...cardSx(theme), ...(wide && { gridColumn: '1 / -1' }) })} data-admin-card={title}>
       <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 1, mb: 1.25, flexWrap: 'wrap' }}>
         <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 700, lineHeight: 1.3 }}>{title}</Typography>
         {data?.ok !== false && (action || <StripeLink url={data?.url} />)}
@@ -52,7 +53,7 @@ function Card({ title, data = null, wide = false, children = null, action = null
 function Big({ value, label }) {
   return (
     <Box sx={{ minWidth: 0 }}>
-      <Typography sx={{ fontSize: { xs: 24, sm: 28 }, fontWeight: 750, lineHeight: 1.15, fontVariantNumeric: 'tabular-nums' }}>{value}</Typography>
+      <Typography sx={{ fontSize: { xs: 22, sm: 26 }, overflowWrap: 'anywhere', letterSpacing: '-.03em', fontWeight: 750, lineHeight: 1.15, fontVariantNumeric: 'tabular-nums' }}>{value}</Typography>
       <Typography variant="body2" color="text.secondary">{label}</Typography>
     </Box>
   )
@@ -67,7 +68,7 @@ function Row({ label, value }) {
   )
 }
 
-const Pair = ({ children }) => <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 2 }}>{children}</Box>
+const Pair = ({ children }) => <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 116px), 1fr))', gap: 2 }}>{children}</Box>
 
 function Subscriptions({ data = null }) {
   const cols = [['active', 'Active'], ['trialing', 'Trialing'], ['past_due', 'Past due'], ['canceled', 'Canceled'], ['members', 'Members']]
@@ -232,14 +233,13 @@ export default function AdminOverview() {
   const { data, loading, error } = state
 
   return (
-    <Box sx={{ display: 'grid', gap: 3 }} data-admin-overview="">
-      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
-        <Box>
-          <Typography variant="h5" component="h2" sx={{ fontWeight: 750 }}>Overview</Typography>
-          {data?.generatedAt && <Typography variant="caption" color="text.secondary">Updated {new Date(data.generatedAt).toLocaleTimeString('en-US')}; kept for a minute.</Typography>}
-        </Box>
-        <Button size="small" variant="outlined" startIcon={<Refresh />} onClick={() => load(true)} disabled={loading}>Refresh</Button>
-      </Box>
+    <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 3 }} data-admin-overview="">
+      <AppPageHeader title="Server admin" sx={{ mb: 0 }}
+        subtitle={data?.generatedAt
+          ? `Updated ${new Date(data.generatedAt).toLocaleTimeString('en-US')} · Cached for one minute`
+          : 'Payments, accounts and usage on this server.'}
+        actions={<Button variant="outlined" startIcon={<Refresh />} onClick={() => load(true)} disabled={loading}>Refresh</Button>}
+      />
       {error && <Alert severity="error">{error}</Alert>}
       {!data && loading && <Box sx={grid}>{[0, 1, 2].map((i) => <Skeleton key={i} variant="rounded" height={140} />)}</Box>}
       {data && (

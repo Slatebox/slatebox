@@ -7,7 +7,6 @@
 // (server/installs/registration-local.mjs).
 import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
-import { Link as RouterLink } from '../../router'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -17,9 +16,9 @@ import Skeleton from '@mui/material/Skeleton'
 import Switch from '@mui/material/Switch'
 import Typography from '@mui/material/Typography'
 import AppPage from '../../common/AppPage'
+import AdminNavigation from './AdminNavigation'
 import { AccountSection, FinePrint, MONO } from '../../common/AccountLayout'
 import CONSTANTS from '../../../api/common/constants'
-import { ADMIN_SECTIONS, SELF_HOST_SECTIONS } from '../../../api/common/server-admin.mjs'
 import { METHOD_LABELS, SIZE_LABELS, TELEMETRY_WORDS, removeAtCloud, telemetryNote } from './registration-view.mjs'
 
 const M = CONSTANTS.methods.registration
@@ -85,15 +84,7 @@ export default function Registration() {
 
   const removeUrl = view?.removeUrl
   return (
-    <AppPage title="Registration" subtitle="Registering is optional. It tells Slatebox who runs this install, so we can reach you about security fixes and new releases. Apart from that, this server sends only an anonymous install count once a week (you can turn it off below) and feedback someone here chooses to send to Slatebox (you can turn that off in Feedback).">
-      <Box component="nav" aria-label="Admin sections" sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 3 }} data-admin-sections="">
-        {[...ADMIN_SECTIONS, ...SELF_HOST_SECTIONS].map((section) => (
-          <Button key={section.id} component={RouterLink} to={section.to} size="small" disableElevation
-            variant={section.id === 'registration' ? 'contained' : 'outlined'} aria-current={section.id === 'registration' ? 'page' : undefined}>
-            {section.id === 'overview' ? 'Overview' : section.title}
-          </Button>
-        ))}
-      </Box>
+    <AppPage navigation={<AdminNavigation />} title="Registration" subtitle="Registering is optional. It tells Slatebox who runs this install, so we can reach you about security fixes and new releases. Apart from that, this server sends only an anonymous install count once a week (you can turn it off below) and feedback someone here chooses to send to Slatebox (you can turn that off in Feedback).">
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
       {note && <Alert severity={note.severity} sx={{ mb: 2 }} data-registration-note="">{note.text}</Alert>}
       {!error && !view && <Skeleton variant="rounded" height={200} />}

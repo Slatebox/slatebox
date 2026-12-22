@@ -63,7 +63,7 @@ export function AppPageHeader({ title, subtitle = null, eyebrow = null, actions 
   )
 }
 
-export default function AppPage({ title = null, subtitle = null, eyebrow = null, actions = null, titleId, header, maxWidth, fill = false, children = null, sx = NO_SX, ...props }) {
+export default function AppPage({ title = null, subtitle = null, eyebrow = null, actions = null, titleId, navigation = null, header, maxWidth, fill = false, children = null, sx = NO_SX, ...props }) {
   let top = header
   if (top === undefined && title) top = <AppPageHeader {...{ title, subtitle, eyebrow, actions, titleId }} />
   return (
@@ -80,6 +80,7 @@ export default function AppPage({ title = null, subtitle = null, eyebrow = null,
       // eslint-disable-next-line react/jsx-props-no-spreading
       {...props}
     >
+      {navigation}
       {top}
       {children}
     </Box>

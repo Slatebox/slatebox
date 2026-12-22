@@ -6,7 +6,6 @@
 // the words (never who sent them) for the owner to post by hand.
 import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
-import { Link as RouterLink } from '../../router'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -20,15 +19,16 @@ import MenuItem from '@mui/material/MenuItem'
 import Skeleton from '@mui/material/Skeleton'
 import Switch from '@mui/material/Switch'
 import Tab from '@mui/material/Tab'
-import Tabs from '@mui/material/Tabs'
+import AdminTabs from './AdminTabs'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import AppPage from '../../common/AppPage'
+import AdminNavigation from './AdminNavigation'
 import { AccountSection, FinePrint, MONO } from '../../common/AccountLayout'
 import CONSTANTS from '../../../api/common/constants'
-import { ADMIN_SECTIONS, SELF_HOST_SECTIONS, selfHostedServer } from '../../../api/common/server-admin.mjs'
+import { selfHostedServer } from '../../../api/common/server-admin.mjs'
 import { KIND_LABELS, SOURCE_LABELS, STATUSES, STATUS_LABELS } from '../../../api/common/feedback.mjs'
-import { FEEDBACK_PAGE, digestLine, forDiscussions, itemLine, listQuery, sectionLabel, statusTabs } from './feedback-view.mjs'
+import { FEEDBACK_PAGE, digestLine, forDiscussions, itemLine, listQuery, statusTabs } from './feedback-view.mjs'
 
 const M = CONSTANTS.methods.feedback
 const A = M.admin
@@ -184,7 +184,6 @@ function ItemDrawer({ id, onClose, onChanged, onNext = null }) {
 
 export default function Feedback() {
   const selfHosted = selfHostedServer(Meteor.settings)
-  const sections = selfHosted ? [...ADMIN_SECTIONS, ...SELF_HOST_SECTIONS] : ADMIN_SECTIONS
   const [tab, setTab] = useState('new')
   const [q, setQ] = useState('')
   const [tag, setTag] = useState('')
@@ -215,23 +214,15 @@ export default function Feedback() {
   }
 
   return (
-    <AppPage title={FEEDBACK_PAGE.title} subtitle={selfHosted ? FEEDBACK_PAGE.selfHostSubtitle : FEEDBACK_PAGE.cloudSubtitle} data-admin-feedback="">
-      <Box component="nav" aria-label="Admin sections" sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 3 }} data-admin-sections="">
-        {sections.map((section) => (
-          <Button key={section.id} component={RouterLink} to={section.to} size="small" disableElevation
-            variant={section.id === 'feedback' ? 'contained' : 'outlined'} aria-current={section.id === 'feedback' ? 'page' : undefined}>
-            {section.id === 'overview' ? 'Overview' : section.id === 'feedback' ? sectionLabel(section.title, page?.counts?.new) : section.title}
-          </Button>
-        ))}
-      </Box>
+    <AppPage navigation={<AdminNavigation feedbackNew={page?.counts?.new} />} title={FEEDBACK_PAGE.title} subtitle={selfHosted ? FEEDBACK_PAGE.selfHostSubtitle : FEEDBACK_PAGE.cloudSubtitle} data-admin-feedback="">
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
       <Box sx={{ display: 'grid', gap: 3 }}>
         {selfHosted && <CentralCard />}
         <DigestCard digest={digest} onOpen={setOpen} />
         <Box>
-          <Tabs value={tab} onChange={(_e, value) => setTab(value)} variant="scrollable" allowScrollButtonsMobile aria-label="Status">
+          <AdminTabs value={tab} onChange={(_e, value) => setTab(value)} aria-label="Status">
             {statusTabs(page?.counts).map((t) => <Tab key={t.id} value={t.id} label={`${t.label} (${t.count})`} data-feedback-tab={t.id} />)}
-          </Tabs>
+          </AdminTabs>
           <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', my: 2 }}>
             <TextField size="small" label="Search" value={q} onChange={(e) => setQ(e.target.value)} sx={{ minWidth: 220 }} />
             <TextField size="small" label="Tag" value={tag} onChange={(e) => setTag(e.target.value)} sx={{ width: 160 }} />

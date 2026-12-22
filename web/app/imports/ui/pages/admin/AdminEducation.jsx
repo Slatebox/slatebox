@@ -5,7 +5,6 @@
 // (server/education/meteor.js) and the activity log keeps each change (education.*).
 import React from 'react'
 import { Meteor } from 'meteor/meteor'
-import { Link as RouterLink } from '../../router'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -15,6 +14,7 @@ import MenuItem from '@mui/material/MenuItem'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import AppPage from '../../common/AppPage'
+import AdminNavigation from './AdminNavigation'
 import { AccountActions, AccountPanel, AccountSection, FinePrint } from '../../common/AccountLayout'
 import { EDUCATION_METHODS as M, EDUCATION_WORDS as W } from '../../../api/education/methods.mjs'
 
@@ -157,8 +157,7 @@ function Domains({ onMessage }) {
 export default function AdminEducation() {
   const [message, setMessage] = React.useState(null)
   return (
-    <AppPage title="Education" subtitle="Free Slatebox Pro for verified teachers and staff: schools to review, who is verified, and the school lists.">
-      <Box sx={{ mb: 2 }}><Button component={RouterLink} to="/admin" size="small" variant="outlined">Back to Admin</Button></Box>
+    <AppPage navigation={<AdminNavigation />} title="Education" subtitle="Free Slatebox Pro for verified teachers and staff: schools to review, who is verified, and the school lists.">
       {message && <Alert severity="error" onClose={() => setMessage(null)} sx={{ mb: 2 }}>{message}</Alert>}
       <AccountPanel>
         <Queue onMessage={setMessage} />

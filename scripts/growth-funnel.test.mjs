@@ -1,6 +1,7 @@
 // The growth funnel (owner request 2026-11-27: conversion tracking for the share mark, comparison
 // pages, directories and launch posts): first-party, Slatebox Cloud only, never with Do Not Track or
 // Global Privacy Control, counts by source, step and day, each step once per account.
+import { adminSections } from '../web/app/imports/ui/pages/admin/admin-navigation.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
@@ -436,7 +437,9 @@ test('the steps are hooked where they happen, and removing an account removes it
 test('the Growth admin page exists only where the funnel runs', () => {
   const routes = read('web/app/imports/ui/SBRoutes.jsx')
   assert.match(routes, /growthOn\(Meteor\.settings\) && <Route path="\/admin\/growth"/)
-  assert.match(read('web/app/imports/ui/pages/AdminTools.jsx'), /growthOn\(Meteor\.settings\) && CLOUD_SECTIONS/)
+  const cloud = { public: { payments: { cloud: true } } }
+  assert.ok(adminSections(cloud).some(s => s.to === '/admin/growth'))
+  assert.ok(!adminSections({ ...cloud, growth: { enabled: false } }).some(s => s.to === '/admin/growth'))
 })
 
 // --- first touch on the account, and our own probes (growth tick 9, 2026-11-30) --------------------

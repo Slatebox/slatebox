@@ -244,7 +244,8 @@ test('Admin › Feedback is an admin section on every install, behind the admin 
   assert.match(page, /FEEDBACK_PAGE\.unverified/, 'an address that was typed in says it is not verified')
   assert.equal(sectionLabel('Feedback', 3), 'Feedback (3 new)')
   assert.equal(sectionLabel('Feedback', 0), 'Feedback')
-  assert.match(app('imports/ui/pages/AdminTools.jsx'), /sectionLabel\(section\.title, feedbackNew\)/, 'the Overview says how many are new')
+  assert.match(app('imports/ui/pages/AdminTools.jsx'), /<AdminNavigation feedbackNew=\{feedbackNew\}/)
+  assert.match(app('imports/ui/pages/admin/AdminNavigation.jsx'), /sectionLabel\(section\.title, feedbackNew\)/, 'the Overview says how many are new')
   assert.match(page, /\{selfHosted && <CentralCard \/>\}/, 'the switch on a self-hosted server only')
 })
 

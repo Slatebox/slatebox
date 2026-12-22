@@ -4,7 +4,6 @@
 // updater does the update itself after checking the signed release on its own.
 import React from 'react'
 import { Meteor } from 'meteor/meteor'
-import { Link as RouterLink } from '../../../router'
 import { useSetAtom } from 'jotai'
 import Alert from '@mui/material/Alert'
 import Autocomplete from '@mui/material/Autocomplete'
@@ -36,9 +35,9 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
 import VerifiedUser from '@mui/icons-material/VerifiedUser'
 import AppPage from '../../../common/AppPage'
+import AdminNavigation from '../AdminNavigation'
 import { AccountSection, FinePrint, MONO } from '../../../common/AccountLayout'
 import CONSTANTS from '../../../../api/common/constants'
-import { ADMIN_SECTIONS, SELF_HOST_SECTIONS } from '../../../../api/common/server-admin.mjs'
 import { globalMessage } from '../../../jotai/atoms'
 import {
   DAYS, HOLD_BACK_CHOICES, LENGTH_CHOICES, STEPS, ago, attemptRows, dateTime, eventRows, noteLines, primaryAction, shortDate, stepIndex,
@@ -105,8 +104,8 @@ export default function Updates() {
     }
   }
 
-  if (error) return <AppPage title="Updates"><Alert severity="error">{error}</Alert></AppPage>
-  if (!status || !draft) return <AppPage title="Updates" subtitle="Checking this server…" />
+  if (error) return <AppPage navigation={<AdminNavigation />} title="Updates"><Alert severity="error">{error}</Alert></AppPage>
+  if (!status || !draft) return <AppPage navigation={<AdminNavigation />} title="Updates" subtitle="Checking this server…" />
 
   const updater = updaterLine(status)
   const action = primaryAction(status)
@@ -117,15 +116,7 @@ export default function Updates() {
   const setWindow = (patch) => setDraft({ ...draft, window: { ...draft.window, ...patch } })
 
   return (
-    <AppPage title="Updates" subtitle="New versions of Slatebox come from GitHub, signed by Slatebox. Choose when this server applies them.">
-      <Box component="nav" aria-label="Admin sections" sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 3 }} data-admin-sections="">
-        {[...ADMIN_SECTIONS, ...SELF_HOST_SECTIONS].map((section) => (
-          <Button key={section.id} component={RouterLink} to={section.to} size="small" disableElevation
-            variant={section.id === 'updates' ? 'contained' : 'outlined'} aria-current={section.id === 'updates' ? 'page' : undefined}>
-            {section.id === 'overview' ? 'Overview' : section.title}
-          </Button>
-        ))}
-      </Box>
+    <AppPage navigation={<AdminNavigation />} title="Updates" subtitle="New versions of Slatebox come from GitHub, signed by Slatebox. Choose when this server applies them.">
 
       <Box sx={{ display: 'grid', gap: 3 }} data-testid="admin-updates">
         {status.decision?.notice && <Alert severity="error">{status.decision.notice}</Alert>}

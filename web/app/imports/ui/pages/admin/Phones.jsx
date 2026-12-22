@@ -5,7 +5,6 @@
 // (server/rooms/meteor.js; on unless turned off here).
 import React, { useCallback, useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
-import { Link as RouterLink } from '../../router'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -14,9 +13,9 @@ import Skeleton from '@mui/material/Skeleton'
 import Switch from '@mui/material/Switch'
 import Typography from '@mui/material/Typography'
 import AppPage from '../../common/AppPage'
+import AdminNavigation from './AdminNavigation'
 import { AccountSection, FinePrint } from '../../common/AccountLayout'
 import CONSTANTS from '../../../api/common/constants'
-import { ADMIN_SECTIONS, SELF_HOST_SECTIONS } from '../../../api/common/server-admin.mjs'
 import PairCode from '../../components/phones/PairCode'
 import PhoneList from '../../components/phones/PhoneList'
 
@@ -75,15 +74,7 @@ export default function Phones() {
   }
 
   return (
-    <AppPage title="Phones" subtitle="The Slatebox phone app on this server: people sign in with their own account here, or your company sign-in. Slates stay on this server; the app keeps a small offline copy.">
-      <Box component="nav" aria-label="Admin sections" sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 3 }} data-admin-sections="">
-        {[...ADMIN_SECTIONS, ...SELF_HOST_SECTIONS].map((section) => (
-          <Button key={section.id} component={RouterLink} to={section.to} size="small" disableElevation
-            variant={section.id === 'phones' ? 'contained' : 'outlined'} aria-current={section.id === 'phones' ? 'page' : undefined}>
-            {section.id === 'overview' ? 'Overview' : section.title}
-          </Button>
-        ))}
-      </Box>
+    <AppPage navigation={<AdminNavigation />} title="Phones" subtitle="The Slatebox phone app on this server: people sign in with their own account here, or your company sign-in. Slates stay on this server; the app keeps a small offline copy.">
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
       {!error && !view && <Skeleton variant="rounded" height={200} />}
       {view && (

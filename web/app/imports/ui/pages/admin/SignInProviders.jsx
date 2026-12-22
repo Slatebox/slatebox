@@ -7,7 +7,6 @@
 // SLATEBOX_<PROVIDER>_CLIENT_ID / _SECRET). The server: server/social-signin.
 import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
-import { Link as RouterLink } from '../../router'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -18,6 +17,7 @@ import Skeleton from '@mui/material/Skeleton'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import AppPage from '../../common/AppPage'
+import AdminNavigation from './AdminNavigation'
 import CONSTANTS from '../../../api/common/constants'
 import { plainInputAttrs, secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
@@ -127,8 +127,7 @@ export default function SignInProviders() {
   useEffect(() => { load() }, [])
 
   return (
-    <AppPage title="Sign-in providers"
-      eyebrow={<Link component={RouterLink} to="/admin" underline="hover" variant="body2">Server admin</Link>}
+    <AppPage navigation={<AdminNavigation />} title="Sign-in providers"
       subtitle="Let people continue with Google, GitHub or Microsoft. A provider's button shows on the sign-in page only once it is set up here.">
       <Box sx={{ display: 'grid', gap: 2.5, py: 2 }}>
         <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 720 }}>

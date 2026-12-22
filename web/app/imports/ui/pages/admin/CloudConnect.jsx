@@ -14,6 +14,7 @@ import Switch from '@mui/material/Switch'
 import FormControlLabel from '@mui/material/FormControlLabel'
 import Typography from '@mui/material/Typography'
 import AppPage from '../../common/AppPage'
+import AdminNavigation from './AdminNavigation'
 import { AccountSection, FinePrint, MONO } from '../../common/AccountLayout'
 import { CONNECT_DATA_FLOWS, CONNECT_NEVER_SENT, CONNECT_SERVICES } from '../../../api/common/connect-protocol.mjs'
 import { CONNECT_WORDS, PLANS_URL } from '../../../api/common/connect-words.mjs'
@@ -80,7 +81,7 @@ export default function CloudConnect() {
   }
 
   return (
-    <AppPage title={CONNECT_WORDS.title} subtitle={CONNECT_WORDS.intro}>
+    <AppPage navigation={<AdminNavigation />} title={CONNECT_WORDS.title} subtitle={CONNECT_WORDS.intro}>
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
       {!error && !view && <Skeleton variant="rounded" height={200} />}
       {view && (

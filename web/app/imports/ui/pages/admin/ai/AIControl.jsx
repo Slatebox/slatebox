@@ -3,9 +3,10 @@ import { Meteor } from 'meteor/meteor'
 import { Link as RouterLink } from '../../../router'
 import Box from '@mui/material/Box'
 import AppPage from '../../../common/AppPage'
+import AdminNavigation from '../AdminNavigation'
 import Link from '@mui/material/Link'
 import Tab from '@mui/material/Tab'
-import Tabs from '@mui/material/Tabs'
+import AdminTabs from '../AdminTabs'
 import Overview from './Overview'
 import Providers from './Providers'
 import Models from './Models'
@@ -79,14 +80,13 @@ export default function AIControl() {
   })
   const { Panel } = tabs.find((t) => t.id === tab) || tabs[0]
   return (
-    <AppPage title="AI control"
-      eyebrow={<Link component={RouterLink} to="/admin" underline="hover" variant="body2">Server admin</Link>}
+    <AppPage navigation={<AdminNavigation />} title="AI control"
       subtitle="Which model answers each part of Slatebox on this server, the providers and keys it uses, and who changed what.">
       {back && <Link component={RouterLink} to={back} variant="body2" data-ai-control-back="" onClick={() => { try { window.sessionStorage.removeItem(RETURN_KEY) } catch { /* private mode */ } }}>Back to your recipe setup</Link>}
-      <Tabs variant="scrollable" scrollButtons={false} value={tab} onChange={(_event, next) => setTab(next)} aria-label="AI control sections" sx={{ borderBottom: 1, borderColor: 'divider' }}>
+      <AdminTabs value={tab} onChange={(_event, next) => setTab(next)} aria-label="AI control sections">
         {tabs.map((t) => <Tab key={t.id} value={t.id} label={t.label} id={`ai-control-tab-${t.id}`} aria-controls={`ai-control-panel-${t.id}`} />)}
-      </Tabs>
-      <Box role="tabpanel" id={`ai-control-panel-${tab}`} aria-labelledby={`ai-control-tab-${tab}`} py={3}>
+      </AdminTabs>
+      <Box role="tabpanel" id={`ai-control-panel-${tab}`} aria-labelledby={`ai-control-tab-${tab}`} pb={3}>
         <Panel />
       </Box>
     </AppPage>

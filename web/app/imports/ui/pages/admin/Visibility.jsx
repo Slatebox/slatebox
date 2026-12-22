@@ -36,9 +36,12 @@ function More({ title, children }) {
 }
 
 function Stat({ name, value, note }) {
-  return <Box sx={{ p: 1.75, borderRadius: 2, bgcolor: 'action.hover' }}>
-    <Typography variant="body2" sx={{ fontWeight: 600 }}>{name}</Typography>
-    <Typography component="div" sx={{ fontSize: 28, fontWeight: 750, letterSpacing: '-.035em', fontVariantNumeric: 'tabular-nums' }}>{value}</Typography>
+  return <Box sx={{
+    p: { xs: 1.25, sm: 1.75 }, borderRadius: '12px', bgcolor: 'action.hover',
+    '@supports (grid-template-rows: subgrid)': { display: 'grid', gridRow: 'span 3', gridTemplateRows: 'subgrid', rowGap: 0 },
+  }}>
+    <Typography variant="body2" sx={{ fontWeight: 600, fontSize: { xs: 13, sm: 14 }, overflowWrap: 'anywhere' }}>{name}</Typography>
+    <Typography component="div" sx={{ fontSize: { xs: 24, sm: 28 }, fontWeight: 750, letterSpacing: '-.035em', fontVariantNumeric: 'tabular-nums' }}>{value}</Typography>
     <Typography variant="caption" color="text.secondary">{note}</Typography>
   </Box>
 }
@@ -62,13 +65,18 @@ export default function Visibility({ report }) {
   return (
     <Box component="section" id="visibility" aria-labelledby="visibility-heading" sx={theme => ({
       p: { xs: 2, sm: 2.5 }, border: '1px solid #e1e3d6', borderRadius: '14px', bgcolor: '#fffef8', minWidth: 0,
+      containerType: 'inline-size',
       ...theme.applyStyles('dark', { bgcolor: '#23362d', borderColor: '#3a5244' }),
     })}>
       <Typography variant="overline" color={stale ? 'warning.main' : 'text.secondary'}>
         {stale ? 'Update overdue' : 'Daily snapshot'} · {day} UTC · Fixed windows
       </Typography>
-      <Typography id="visibility-heading" component="h2" variant="h5" sx={{ fontWeight: 700 }}>AI discovery and activation</Typography>
-      <Box sx={{ display: 'grid', gap: 1, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 175px),1fr))', my: 2 }}>
+      <Typography id="visibility-heading" component="h2" variant="h5" sx={{ fontWeight: 700, fontSize: { xs: 20, sm: 24 } }}>AI discovery and activation</Typography>
+      <Box sx={{
+        display: 'grid', gap: 1, my: 2, gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+        '@container (max-width: 264px)': { gridTemplateColumns: 'minmax(0, 1fr)' },
+        '@container (min-width: 744px)': { gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' },
+      }}>
         <Stat name="Unbranded mentions" value={percent(named, answered)} note={named + ' of ' + answered + ' answers · 3 days'} />
         <Stat name="AI signups" value={ratio(aiRegistrations, registrations)} note="All registrations · 7 days" />
         <Stat name="ChatGPT activation" value={chat ? ratio(chat.activated, chat.n) : '—'} note="Tracked ChatGPT signups · 7 days" />

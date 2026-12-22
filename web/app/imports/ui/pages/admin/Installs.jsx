@@ -4,7 +4,6 @@
 // cache or a CI run, and nothing here names anyone.
 import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
-import { Link as RouterLink } from '../../router'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -13,9 +12,8 @@ import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 import Refresh from '@mui/icons-material/Refresh'
 import AppPage from '../../common/AppPage'
+import AdminNavigation from './AdminNavigation'
 import CONSTANTS from '../../../api/common/constants'
-import { ADMIN_SECTIONS, CLOUD_SECTIONS, INSTALLS_SECTION } from '../../../api/common/server-admin.mjs'
-import { growthOn } from '../../../api/common/growth.mjs'
 import { METHOD_LABELS, SIZE_LABELS } from './registration-view.mjs'
 
 const cardSx = (theme) => ({
@@ -335,17 +333,8 @@ export default function Installs() {
   }
   useEffect(() => { load() }, [])
 
-  const sections = [...ADMIN_SECTIONS, ...(growthOn(Meteor.settings) ? CLOUD_SECTIONS : []), INSTALLS_SECTION]
   return (
-    <AppPage title="Installs" subtitle="How self-hosted Slatebox is picked up: the anonymous install count, the installs whose owners chose to register, and the download counts npm and GitHub publish for anyone.">
-      <Box component="nav" aria-label="Admin sections" sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 3 }} data-admin-sections="">
-        {sections.map((section) => (
-          <Button key={section.id} component={RouterLink} to={section.to} size="small" disableElevation
-            variant={section.id === 'installs' ? 'contained' : 'outlined'} aria-current={section.id === 'installs' ? 'page' : undefined}>
-            {section.id === 'overview' ? 'Overview' : section.title}
-          </Button>
-        ))}
-      </Box>
+    <AppPage navigation={<AdminNavigation />} title="Installs" subtitle="How self-hosted Slatebox is picked up: the anonymous install count, the installs whose owners chose to register, and the download counts npm and GitHub publish for anyone.">
       <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', mb: 2, flexWrap: 'wrap' }}>
         <Button size="small" startIcon={<Refresh />} onClick={() => { setRevision(n => n + 1); load() }} disabled={busy}>Reload</Button>
         {data?.fetchedAt && <Typography variant="body2" color="text.secondary">Counted {when(data.fetchedAt)}. Counts refresh at most every 6 hours.</Typography>}
