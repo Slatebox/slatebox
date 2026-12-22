@@ -227,15 +227,17 @@ test('a step that fails for a guest is logged, the others go on, and the guest\'
 })
 
 // ---------- a write that fails part way: written down, and finished by the next run ----------
-// The next write to a collection fails, once (a database that stops answering for a moment); of: only a write whose
-// selector names that id.
+// The next write (or find) on a collection fails, once (a database that stops answering for a moment); of: only one whose
+// selector names that id or field.
 const failOnce = (name, { op = 'deleteMany', of = null } = {}) => {
   const rows = db[name]
   const real = rows[op]
-  rows[op] = async function write(selector, ...rest) {
+  rows[op] = function write(selector, ...rest) {
     if (of && !JSON.stringify(selector).includes(`"${of}"`)) return real.call(this, selector, ...rest)
     rows[op] = real
-    throw new Error('down')
+    // a cursor's find fails as it is made; a write's promise is refused
+    if (op === 'find') throw new Error('down')
+    return Promise.reject(new Error('down'))
   }
 }
 const quietly = async (fn) => {
@@ -286,6 +288,58 @@ test('a guest\'s step that fails is written down for the account, and the daily 
   await finishLeftovers()
   assert.deepEqual(await guestRows('guest'), [])
   assert.equal(await db.users.findOne({ _id: 'guest' }), null)
+  assert.deepEqual(await ids('accountLeftovers'), [])
+})
+
+test('who their guests were could not be read: written down, and the daily job finishes the guest', async () => {
+  await asAGuestFirst()
+  failOnce('users', { op: 'find', of: 'handedOverTo' })
+  assert.equal(await quietly(() => meteor.call('users.delete', as(GOING))), true)
+  assert.ok(await db.users.findOne({ _id: 'guest' }), 'not read, so not removed yet')
+  assert.deepEqual((await db.accountLeftovers.findOne({ _id: GOING })).parts, ['guests'])
+  await finishLeftovers()
+  assert.deepEqual(await guestRows('guest'), [])
+  assert.equal(await db.users.findOne({ _id: 'guest' }), null)
+  assert.deepEqual(await ids('accountLeftovers'), [])
+})
+
+test('a guest\'s own private row that fails: the guest is not whole, so the account\'s marker names it, and both are finished', async () => {
+  await asAGuestFirst()
+  failOnce('shapes', { of: 'guest' })
+  await quietly(() => meteor.call('users.delete', as(GOING)))
+  assert.ok(await db.users.findOne({ _id: 'guest' }), 'the guest\'s row stays while part of it is left')
+  assert.deepEqual((await db.accountLeftovers.findOne({ _id: GOING })).parts, ['guests'])
+  await finishLeftovers()
+  assert.deepEqual(await guestRows('guest'), [])
+  assert.equal(await db.users.findOne({ _id: 'guest' }), null)
+  assert.deepEqual(await ids('accountLeftovers'), [], 'the guest\'s marker and the account\'s both go')
+})
+
+test('a guest kept for a purchase whose private row failed is finished too', async () => {
+  await asAGuestFirst({ guest: { pro: { subscriptionId: 'sub_1' } } })
+  failOnce('shapes', { of: 'guest' })
+  await quietly(() => meteor.call('users.delete', as(GOING)))
+  await finishLeftovers()
+  assert.ok(await db.users.findOne({ _id: 'guest' }), 'the row stays for the purchase')
+  assert.deepEqual(await guestRows('guest'), [])
+  assert.deepEqual(await ids('accountLeftovers'), [])
+})
+
+test('a roster student whose guest is not whole: the account is kept until it is', async () => {
+  await asAGuestFirst()
+  await db.users.updateOne({ _id: GOING }, { $set: { classroom: { student: true } } })
+  const none = async () => {}
+  const remove = createStudentRemoval({
+    findUser: (_id) => db.users.findOne({ _id }), removeIntegrationsOfAccount: none, releaseUploadsOfSlates: none, removeSuggestionsOfSlates: none,
+    markTouchedBy: none, deleteSlatesForGood: (owner) => db.slates.deleteMany(owner), removeSnapshots: none, personGone: none, purgeTrashOf: none,
+    removeMessages: (owner) => db.messages.deleteMany(owner), removePersonalData: none, removeAccountRows, forgetGrowthOf: none, removeAttempts: none,
+    removeUploadsOfAccount: none, removeUser: (_id) => db.users.deleteOne({ _id }), partsLeft: accountPartsLeft,
+  })
+  failOnce('shapes', { of: 'guest' })
+  await assert.rejects(quietly(() => remove(GOING)), /the next run finishes it/)
+  assert.ok(await db.users.findOne({ _id: GOING }), 'the account stays')
+  assert.equal(await remove(GOING), 'deleted')
+  assert.deepEqual(await guestRows('guest'), [])
   assert.deepEqual(await ids('accountLeftovers'), [])
 })
 

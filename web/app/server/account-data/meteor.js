@@ -45,8 +45,12 @@ export const removeGuestsOf = createGuestRemoval({
     // their notifications; and the chat lines they wrote, unless the account's stay (a member removed)
     messages: ({ _id }, { chatStays }) => Messages.removeAsync(chatStays ? { userId: _id, type: { $in: [...NOTICES] } } : { userId: _id }),
     aboutYou: ({ _id }) => removePersonalData(_id),
-    // and, through the accountRemoved hook, the private rows above
-    rows: ({ _id }) => removeAccountRows(_id),
+    // and, through the accountRemoved hook, the private rows above. A part of them left is written down under the guest's
+    // id: then the guest is not whole, so the account's marker names it and the next run takes the guest again
+    rows: async ({ _id }) => {
+      await removeAccountRows(_id)
+      if ((await leftovers.partsOf(_id)).length) throw new Error('Part of the guest is left; the next run finishes it.')
+    },
     uploads: (guest) => removeUploadsOfAccount(guest),
   },
   removeUser: (guestId) => Meteor.users.removeAsync({ _id: guestId, isAnonymous: true }),

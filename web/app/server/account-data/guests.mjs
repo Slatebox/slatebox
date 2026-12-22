@@ -25,9 +25,19 @@ export function createGuestRemoval({ guestsOf, steps, removeUser, leftovers = nu
   return async function removeGuestsOf(userId, how = {}) {
     if (typeof userId !== 'string' || !userId) return 0
     const chatStays = how?.chatStays === true
+    const part = chatStays ? GUEST_PARTS.chatStays : GUEST_PARTS.all
+    let guests
+    try {
+      guests = await guestsOf(userId)
+    } catch (error) {
+      // who they were could not be read: written down, so the next run reads it again
+      log.warn('[account-data] guests not read', error?.message)
+      await leftovers?.settle(userId, { [part]: false })
+      return 0
+    }
     let gone = 0
     let whole = true
-    for (const guest of await guestsOf(userId)) {
+    for (const guest of guests) {
       let all = true
       for (const [name, step] of Object.entries(steps)) {
         try {
@@ -48,7 +58,7 @@ export function createGuestRemoval({ guestsOf, steps, removeUser, leftovers = nu
       }
       whole &&= all
     }
-    await leftovers?.settle(userId, { [chatStays ? GUEST_PARTS.chatStays : GUEST_PARTS.all]: whole })
+    await leftovers?.settle(userId, { [part]: whole })
     return gone
   }
 }
