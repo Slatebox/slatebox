@@ -152,7 +152,14 @@ function contextOf(job) {
 }
 
 // the last word, on the output: what went over the pipe is all there by now
-const finish = (reply) => process.stdout.write(JSON.stringify(reply), leave)
+// (once: an error after it is not another answer. One that can't be written is none yet: its error is said instead.)
+let said = false
+const finish = (reply) => {
+  if (said) return
+  const text = JSON.stringify(reply)
+  said = true
+  process.stdout.write(text, leave)
+}
 const full = (error) => /allocation failed|out of memory|Invalid (?:string|array|typed array) length|Cannot create a string longer/i.test(error?.message || '')
 const failure = (error) => (full(error) && !error.from ? { ok: false, code: 'too_large', message: 'out of memory' } : { ok: false, code: 'recipe', from: error?.from ?? null, error: plainError(error, { stack: true }) })
 

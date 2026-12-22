@@ -190,6 +190,9 @@ test('a reader says everything in order while the app is busy, and ends at once 
   await assert.rejects(run(false, "\n;setTimeout(() => { throw new Error('nobody') }, 0)"), { code: 'reading_failed', status: 503 })
   await assert.rejects(run(false, "\n;Promise.reject(new Error('nobody'))"), { code: 'reading_failed', status: 503 })
   assert.ok(Date.now() - from < 5000, 'not when its time ran out')
+  // an error after the answer is not a second one
+  const after = "\n;{ const write = process.stdout.write.bind(process.stdout); process.stdout.write = (...said) => { queueMicrotask(() => { throw new Error('late') }); return write(...said) } }"
+  assert.deepEqual(await run(false, after), quiet)
 })
 
 test('an archive taken in pieces holds what it holds whole', async () => {
