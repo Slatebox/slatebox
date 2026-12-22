@@ -14,6 +14,7 @@
 //                         default or protected branch, a pull request only from slatebox/ branches,
 //                         a Slack post only in a channel the permission names.
 // Every change made is recorded as recipe.outside_write.
+import { scopeGlob } from '/imports/api/common/architecture/glob.mjs'
 import { validate } from '/server/actions/schema.mjs'
 import { WRITE_KINDS } from '../../common/recipes/manifest.mjs'
 import { isDuplicate } from './store.mjs'
@@ -48,8 +49,6 @@ export class PermissionRefused extends Error {
   }
 }
 
-const globToRegExp = (glob) => new RegExp('^' + String(glob).replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*\*/g, '\u0000').replace(/\*/g, '[^/]*').replace(/\u0000/g, '.*').replace(/\?/g, '[^/]') + '$')
-
 // Scope fields and the target fields they bound: a list in the scope admits only targets inside it.
 const BOUNDS = [
   ['repos', (t) => (t.repo ? [t.repo] : [])],
@@ -75,8 +74,7 @@ export function scopeCovers(scope, target = {}) {
   if (Array.isArray(scope?.paths)) {
     const paths = target.paths || []
     if (!paths.length) return false
-    const globs = scope.paths.map(globToRegExp)
-    if (paths.some((p) => !globs.some((g) => g.test(p)))) return false
+    if (paths.some((p) => !scope.paths.some((glob) => scopeGlob(glob, p)))) return false
   }
   return true
 }

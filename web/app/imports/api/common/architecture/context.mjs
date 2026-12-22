@@ -49,6 +49,9 @@ const tomlList = (text, section, key) => {
   return m ? [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]) : []
 }
 
+/** The most workspace patterns read from one repository. */
+const WORKSPACE_GLOBS = 200
+
 /** files: Map<path, text> of context files. → context */
 export function readContext(files) {
   const context = { packages: [], tsPaths: {}, tsBase: '', goModules: [], crates: [], pythonRoots: [], codeowners: [], workspaceGlobs: [], markers: {} }
@@ -58,7 +61,7 @@ export function readContext(files) {
   const globs = Array.isArray(root.workspaces) ? root.workspaces : Array.isArray(root.workspaces?.packages) ? root.workspaces.packages : []
   const pnpm = get('pnpm-workspace.yaml') ?? get('pnpm-workspace.yml')
   if (pnpm) for (const g of parseYaml(pnpm)?.packages || []) globs.push(`${g}`)
-  context.workspaceGlobs = globs.filter((g) => !`${g}`.startsWith('!'))
+  context.workspaceGlobs = globs.map((g) => `${g}`).filter((g) => !g.startsWith('!')).slice(0, WORKSPACE_GLOBS)
   for (const [path, text] of files) {
     if (!path.endsWith('package.json') || path === 'package.json') continue
     const dir = dirname(path)
@@ -93,7 +96,7 @@ export function readContext(files) {
   }
   // A Cargo workspace's members: only crates under the workspace globs (or every crate when there is none).
   const cargo = get('Cargo.toml')
-  const members = cargo ? tomlList(cargo, 'workspace', 'members') : []
+  const members = cargo ? tomlList(cargo, 'workspace', 'members').slice(0, WORKSPACE_GLOBS) : []
   if (members.length) context.crates = context.crates.filter((c) => members.some((m) => matchGlob(`/${m}`, c.dir)))
   context.goModules.sort((a, b) => b.module.length - a.module.length)
   return context

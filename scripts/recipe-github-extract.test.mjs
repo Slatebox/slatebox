@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { gzipSync } from 'node:zlib'
 import { test } from 'node:test'
 import { parseYaml, parseYamlAll } from '../web/app/imports/api/common/architecture/yaml.mjs'
-import { matchGlob } from '../web/app/imports/api/common/architecture/glob.mjs'
+import { matchGlob, scopeGlob } from '../web/app/imports/api/common/architecture/glob.mjs'
 import { readTarball, writeTarball } from '../enterprise/server/recipes/vendors/github/tar.mjs'
 import { buildModel, diffModels, scanFiles, wantedPath } from '../web/app/imports/api/common/architecture/model.mjs'
 import { patchContext, readContext } from '../web/app/imports/api/common/architecture/context.mjs'
@@ -193,4 +193,22 @@ test('a folder holding most of the code is split one level deeper, so the graph 
   const { facts, context } = scanFiles(Object.entries(files), {})
   const paths = buildModel({ repo: 'o/r', facts, context }).modules.map((m) => m.path).sort()
   assert.deepEqual(paths, ['tools', 'web/app/client', 'web/app/server'])
+})
+
+test('path patterns with several wildcards read as people write them', () => {
+  const rows = [
+    ['**/*.test.*', 'src/a/b.test.ts', true], ['**/*.test.*', 'src/a/btest.ts', false], ['/apps/*/src/**/*.{ts,tsx}', 'apps/web/src/ui/a.tsx', true],
+    ['/apps/*/src/**/*.{ts,tsx}', 'apps/web/lib/a.tsx', false], ['/packages/*-*-*', 'packages/a-b-c/src/x.ts', true], ['/packages/*-*-*', 'packages/a-b/x.ts', false],
+    ['{src,lib}/{a,b}/*.js', 'lib/b/x.js', true], ['{src,lib}/{a,b}/*.js', 'lib/c/x.js', false], ['*.{t?,js}', 'docs/a.ts', true],
+  ]
+  for (const [pattern, path, covers] of rows) assert.equal(matchGlob(pattern, path), covers, `${pattern} and ${path}`)
+  // A permission names the whole path, and braces are ordinary letters there.
+  assert.equal(scopeGlob('docs/architecture/*.mmd', 'docs/architecture/a.mmd'), true)
+  assert.equal(scopeGlob('docs/architecture/*.mmd', 'docs/architecture/a/b.mmd'), false)
+  assert.equal(scopeGlob('docs/**', 'docs/a/b.md'), true)
+  assert.equal(scopeGlob('docs', 'docs/a.md'), false)
+  assert.equal(scopeGlob('docs/{a,b}.md', 'docs/a.md'), false)
+  // Past the lengths read, nothing matches: a permission never covers more than it says.
+  assert.equal(scopeGlob('**', 'a/'.repeat(600)), false)
+  assert.equal(matchGlob(`/${'a'.repeat(400)}*`, 'a'.repeat(500)), false)
 })
