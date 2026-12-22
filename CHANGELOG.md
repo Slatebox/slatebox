@@ -20,7 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Changed
+## [2.70.2] - 2026-12-22
+
+### Highlights
+
+#### Changed
 
 - **One small part that breaks no longer takes the page with it.** A tip, a badge or a starter card that fails goes by
   itself and your slate stays. When something you opened stops, or can't be fetched because the connection dropped (Export,
@@ -34,9 +38,37 @@ shipped early. The next release is 2.0.0, which is above both lines.
   presentation has one title, one description and one main address. Presentations of private and unlisted slates ask
   search engines to leave them out.
 
-### Security
+#### Security
 
 - Security fixes: update as soon as you can.
+
+### Added
+
+- **slatebox:** let operators privately share and remove a public hostname ([338999fa](https://github.com/Slatebox/slatebox/commit/338999fa2c0eabd2e3b3b46f0778007e971fcf29))
+
+### Fixed
+
+- **slatebox:** install the signed 2.70.1 image ([a14d51a0](https://github.com/Slatebox/slatebox/commit/a14d51a0aaf8ad82afd930814980a25a7788ce27))
+- **installs:** declare the shared-address index with the others, so one server makes it ([b01b5418](https://github.com/Slatebox/slatebox/commit/b01b5418b7607441dc0932ae81d8c60daed593a2))
+- **startup:** the lease renewal timer never keeps a finished process open ([0a0a5c28](https://github.com/Slatebox/slatebox/commit/0a0a5c285513b4a7ee304e0e55c13be551153394))
+- a part that breaks no longer takes the page, and a broken page says so ([fbcf968c](https://github.com/Slatebox/slatebox/commit/fbcf968c04131912ebf0bea543ce7672088ef49f))
+- a library page the server painted hides the stopped card itself ([9a69b39a](https://github.com/Slatebox/slatebox/commit/9a69b39a7c7f75c9ad16608a8aa02c23e27af95c))
+- closing and reopening Ask Slatebox gives it another try; a presenter closed mid-load throws nothing ([7752fc50](https://github.com/Slatebox/slatebox/commit/7752fc502d8e024ca018e07879214212236bdd28))
+- the stopped card's mark stands in the middle; a report names what broke, never its guard ([29ef00fb](https://github.com/Slatebox/slatebox/commit/29ef00fbfaf669728d31b224ca0337381f7c8b8d))
+- **app:** every part that loads later or sits beside the slate has a guard that says so, and a report carries only words from fixed lists ([004f6316](https://github.com/Slatebox/slatebox/commit/004f631651f2069e0503e4d0af2f431daba77e48))
+- **app:** the stopped line stands under the header on a phone, over no control ([736b5118](https://github.com/Slatebox/slatebox/commit/736b511827276f16b0425e1c56ab9dbad0482f14))
+- **app:** a page that breaks in Safari names the app's file too ([a5a7fd88](https://github.com/Slatebox/slatebox/commit/a5a7fd88adf70747ab839f85abcca8ba47d9e61e))
+- **admin:** share of voice counts answers only, web search apart from memory ([851b9b3b](https://github.com/Slatebox/slatebox/commit/851b9b3b8da2e912b2d1976c46a0bfceb1f740e2))
+- **admin:** share of voice says the same for a run in the headline and in Last runs, and names a provider switched off mid-run ([e987e7df](https://github.com/Slatebox/slatebox/commit/e987e7dfb810229968a6b547b491ba1b09e821bb))
+- **uploads:** tell a picture's type in one pass ([f22a0936](https://github.com/Slatebox/slatebox/commit/f22a0936ebe32731f1c5b86750d741de1d8b01d1))
+- **start:** read a robots.txt rule part by part ([09026e5f](https://github.com/Slatebox/slatebox/commit/09026e5f222795b47dabda10b3ef476010c20816))
+- **start:** read robots.txt lines and links plainly ([df0cccb6](https://github.com/Slatebox/slatebox/commit/df0cccb612426f305bb94afc709b141492be15cb))
+- **recipes:** path patterns are matched piece by piece, and a repository names at most 200 workspaces ([4593534a](https://github.com/Slatebox/slatebox/commit/4593534a04275ff1c69c35dd2d647738b05aaee4))
+- **seo:** a page's words are cut to length first, and the first page's address goes when the person moves on ([69208ad4](https://github.com/Slatebox/slatebox/commit/69208ad46131982be2f1b6449a351a426b8d7d05))
+- **recipes:** path patterns, long paths and names ([bd61d1a3](https://github.com/Slatebox/slatebox/commit/bd61d1a389061ebc660db9c82f178fb638155dac))
+- **diagrams:** read subgraph names and start scripts in one pass ([a5126237](https://github.com/Slatebox/slatebox/commit/a5126237755a743c8982a11a38d3594cfddf4331))
+- **server:** read file names, agents' words and imported fields in one pass ([b634d256](https://github.com/Slatebox/slatebox/commit/b634d2564f71fc761ddcdd724f6d72fb3f625bb5))
+- **diagrams:** read a card's details in one pass ([ac6688c6](https://github.com/Slatebox/slatebox/commit/ac6688c681dde8dd7bec9f7465bd62a0d410fde0))
 
 ## [2.70.1] - 2026-12-22
 
@@ -5172,7 +5204,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.70.1...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.70.2...HEAD
+[2.70.2]: https://github.com/Slatebox/slatebox/compare/v2.70.1...v2.70.2
 [2.70.1]: https://github.com/Slatebox/slatebox/compare/v2.70.0...v2.70.1
 [2.70.0]: https://github.com/Slatebox/slatebox/compare/v2.69.0...v2.70.0
 [2.69.0]: https://github.com/Slatebox/slatebox/compare/v2.68.1...v2.69.0
