@@ -60,6 +60,8 @@ import {
 } from '../components/projects/projectsModel.mjs'
 import { projectsVersion } from '../jotai/atoms'
 
+const ASK_AGAIN_MS = 800
+
 const brief = (slate) => ({ shareId: slate.shareId, userId: slate.userId, projectId: slate.projectId, name: slate.options?.name || 'Untitled slate' })
 
 export default function Project() {
@@ -92,6 +94,7 @@ export default function Project() {
   const changed = useProjectsChanged()
   const [answer, setAnswer] = useState(null)
   const [failed, setFailed] = useState('')
+  const [tries, setTries] = useState(0)
   const asked = params.get('tab')
   const [chosenTab, setTab] = useState(['recipes', 'course', 'files', 'slates'].includes(asked) ? asked : null)
   // The Recipes tab exists only where enterprise code fills it: anywhere else the page is its slates.
@@ -119,10 +122,22 @@ export default function Project() {
 
   // ownRole: what they may do to the project. By its link they look, and open its slates at the link's role; the project
   // itself (folders, new slates in it, its course, its recipes) the server lets nobody change by a link.
+  // roleUnknown: the server could not say (asked twice). A manager's or owner's role is never a link's, so it is theirs;
+  // otherwise what this page last knew of them here stands.
+  const knownRole = useRef()
   const load = async () => {
     const at = folderId || projectId
-    const [got, own] = await Promise.all([projectsApi.get({ projectId: at, ...(linkKey && { linkKey }) }), linkKey ? projectsApi.ownRole({ projectId: at }) : null])
-    return { ...got, ownRole: linkKey ? own : got.drive.role || got.project?.role || null }
+    const own = () => projectsApi.ownRole({ projectId: at }).then((role) => ({ role }))
+    const again = () => new Promise((resolve) => { setTimeout(resolve, ASK_AGAIN_MS) }).then(own)
+    const [got, asked] = await Promise.all([
+      projectsApi.get({ projectId: at, ...(linkKey && { linkKey }) }),
+      linkKey ? own().catch(again).catch(() => ({ unknown: true })) : null,
+    ])
+    const role = got.drive.role || got.project?.role || null
+    if (!linkKey) return { ...got, ownRole: role }
+    if (!asked.unknown) knownRole.current = asked.role
+    const theirs = ROLE_RANK[role] >= ROLE_RANK.manager ? role : knownRole.current
+    return { ...got, ownRole: theirs || null, roleUnknown: theirs === undefined }
   }
   useEffect(() => {
     let live = true
@@ -133,7 +148,7 @@ export default function Project() {
       setView((had) => had || mergeView(a.view, window.location.search))
     }, (e) => { if (live) { setAnswer(null); setFailed(projectErrorWords(e)) } })
     return () => { live = false }
-  }, [projectId, folderId, linkKey, version])
+  }, [projectId, folderId, linkKey, version, tries])
   // Their role changed while the page is open (someone shared it with them otherwise, or no longer): the project is asked
   // for again, so the page offers what they may do now.
   const liveRole = useProjectLiveRole(folderId || projectId, linkKey)
@@ -299,6 +314,12 @@ export default function Project() {
       <ProjectHeader drive={drive} here={here} role={role} ownRole={ownRole} abilities={abilities} tab={tab} onTab={chooseTab} linkKey={linkKey}
         onShare={() => setSharing(true)} onChanged={refresh} folderNamed={folderPanel && tab === 'slates'}
         onAddedFromLibrary={linkKey || phone ? null : (made) => { setNotice({ text: made.words }); say(made.words); changed(); refresh() }} />
+      {answer.roleUnknown && (
+        <Alert severity="info" sx={{ my: 1, alignItems: 'center', '& .MuiAlert-action': { pt: 0 } }} data-role-unknown=""
+          action={<Button color="inherit" size="small" onClick={() => setTries((n) => n + 1)}>Try again</Button>}>
+          This page could not load fully, so some buttons may be missing.
+        </Alert>
+      )}
       {githubNote && (
         <Alert severity={githubNote.severity} sx={{ my: 1 }} data-github-returned="" onClose={() => { params.delete('github'); setParams(params, { replace: true }) }}>{githubNote.text}</Alert>
       )}

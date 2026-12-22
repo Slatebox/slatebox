@@ -56,12 +56,19 @@ async function project(browser) {
 
 const place = (page) => { const { pathname, search } = new URL(page.url()); return pathname + search }
 const card = (page, name) => page.locator('[data-slate-card]').filter({ hasText: name })
-const missing = (page) => page.getByText('This project isn’t here')
+const missing = (page) => page.getByRole('heading', { name: 'This project isn’t here', exact: true })
+/** Presses a folder in the tree, opening the closed ones first when it is inside one. */
+async function pressRow(tree, name) {
+  await expect(tree.getByRole('tree')).toBeVisible()
+  const closed = tree.locator('[role="treeitem"][aria-expanded="false"] button').first()
+  while (!await tree.getByText(name, { exact: true }).count() && await closed.count()) await closed.click()
+  await tree.getByText(name, { exact: true }).click()
+}
 const quiet = async (page) => { await page.locator('[data-cookie-notice] button').click({ timeout: 3000 }).catch(() => {}) }
 async function goTo(page, wide, name) {
-  if (wide) return page.locator('[data-project-tree]').getByText(name, { exact: true }).click()
+  if (wide) return pressRow(page.locator('[data-project-tree]'), name)
   await page.locator('[data-project-folder-button]').click()
-  return page.locator('[data-project-folder-panel]').getByText(name, { exact: true }).click()
+  return pressRow(page.locator('[data-project-folder-panel]'), name)
 }
 
 for (const [size, wide] of [[desk, true], [phone, false]]) for (const who of ['a guest', 'a signed-in non-member']) {
@@ -120,6 +127,16 @@ for (const [size, wide] of [[desk, true], [phone, false]]) for (const who of ['a
     await fresh.goto(ORIGIN + inLabs)
     await expect(card(fresh, 'Lab').first()).toBeVisible({ timeout: 60000 })
     expect(place(fresh)).toBe(inLabs)
+
+    // a slate's address copied while there: a guest there too, on the same slate
+    await card(fresh, 'Lab').first().getByText(/^Lab \d\d$/).click()
+    await fresh.waitForFunction(() => Boolean(window.slate?.v2?.canvas), null, { timeout: 60000 })
+    const inSlate = place(fresh)
+    const newer = await (await browser.newContext(size)).newPage()
+    await newer.goto(ORIGIN + inSlate)
+    await newer.waitForFunction(() => Boolean(window.slate?.v2?.canvas), null, { timeout: 60000 })
+    expect(await newer.evaluate(() => window.Meteor.user()?.isAnonymous)).toBe(true)
+    expect(place(newer)).toBe(inSlate)
 
     // the key gives nothing in the owner's other project, and nothing without it here
     const refused = (input) => page.evaluate((i) => window.Meteor.callAsync('projects.get', i).then(() => 'opened', (e) => e.error), input)

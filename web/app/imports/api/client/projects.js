@@ -81,8 +81,12 @@ const projectsApi = {
   /**
    * The person's role in a project of their own accord (owner, named, their team's), without the link they came by, or
    * null. Every change to a project asks for this role: the server takes a link's key for looking and for the slates only.
+   * Only "not found" says that they have none; when the server cannot answer (busy, a fault), this rejects.
    */
-  ownRole: ({ projectId }) => call('projects.get', { projectId }).then((answer) => answer?.role || null, () => null),
+  ownRole: ({ projectId }) => call('projects.get', { projectId }).then((answer) => answer?.role || null, (error) => {
+    if (error?.error === 'not_found') return null
+    throw error
+  }),
   /** @param {{name: string, description?: string, color?: number|null, parentId?: string|null}} input  (no owner: the team's when the person is in one)
    *  @returns {Promise<Project>} a drive, or a folder when parentId is given */
   create: async (input) => toProject(await call('projects.create', input)),

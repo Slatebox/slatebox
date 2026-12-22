@@ -42,9 +42,9 @@ for (const k of ['window', 'document', 'navigator', 'HTMLElement', 'Element', 'N
 class Watcher { observe() {} unobserve() {} disconnect() {} }
 globalThis.ResizeObserver = win.ResizeObserver = Watcher
 globalThis.IntersectionObserver = win.IntersectionObserver = Watcher
-// a laptop's window: wide, with a mouse
-const WIDE = 1440
-Object.defineProperty(win, 'innerWidth', { value: WIDE, configurable: true })
+// a laptop's window: wide, with a mouse (one test makes it narrow)
+let WIDE = 1440
+Object.defineProperty(win, 'innerWidth', { get: () => WIDE, configurable: true })
 Object.defineProperty(win, 'innerHeight', { value: 900, configurable: true })
 win.matchMedia = globalThis.matchMedia = (query) => {
   const min = /min-width:\s*([\d.]+)px/.exec(query), max = /max-width:\s*([\d.]+)px/.exec(query)
@@ -61,6 +61,7 @@ const roleWith = (linkKey) => [world.own, linkKey === KEY ? world.link : null].f
 const course = (role) => ({ projectId: 'drive', title: 'Cells', summary: '', level: 'beginner', minutes: 0, minutesText: '', version: 1, rev: 1, path: [], badge: null, completion: {}, recertMonths: 0, role, canEdit: RANK.indexOf(role) >= 2, canPublish: RANK.indexOf(role) >= 3 })
 const answers = {
   'projects.get': ({ projectId, linkKey }) => {
+    if (!linkKey && world.failing?.length) throw refuse(world.failing.shift(), 'Busy.')
     const role = roleWith(linkKey)
     if (!role) throw refuse('not_found', 'Project not found or unavailable.')
     if (projectId === 'labs') return { projectId: 'labs', driveId: 'drive', kind: 'folder', parentId: 'drive', depth: 1, name: 'Labs', role, slateCount: 0 }
@@ -70,6 +71,7 @@ const answers = {
   'slates.open': ({ projectId }) => { const here = world.slates.filter((s) => s.projectId === projectId); return { slates: here, counts: { total: here.length } } },
   'learn.progress': ({ linkKey }) => ({ course: course(roleWith(linkKey)), progress: { steps: [], done: 0, required: 0, percent: 0 } }),
 }
+answers['projects.list'] = () => ({ projects: ['drive', 'plans'].map((id) => ({ projectId: id, driveId: id, kind: 'drive', parentId: null, depth: 0, name: `Project ${id}`, ownerId: 'sam', role: 'editor' })) })
 answers['projects.access'] = () => ({ projectId: 'drive', people: [], teams: [], invitations: [], link: { role: world.link, url: `http://localhost/p/${KEY}` } })
 const answer = async (method, input) => structuredClone(answers[method]?.(input || {}) ?? {})
 globalThis.__paySheetTest = {
@@ -81,7 +83,7 @@ const { act } = await import('app:react')
 const { createRoot } = await import('app:react-dom/client')
 const { Meteor } = await import('meteor/meteor')
 Object.assign(Meteor, { call: (method, input, done) => { answer(method, input).then((a) => done?.(null, a), (e) => done?.(e)) }, status: () => ({ connected: true }), defer: () => {}, absoluteUrl: (path = '') => `http://localhost/${path}`, users: { findOne: () => null, updateAsync: async () => {} } })
-const { MemoryRouter, Route, Routes } = await import('../web/app/imports/ui/router.js')
+const { MemoryRouter, Route, Routes, useLocation, useParams } = await import('../web/app/imports/ui/router.js')
 const { enterpriseSlots } = await import('../web/app/imports/api/client/enterprise-slots.mjs')
 const { default: Project } = await import('../web/app/imports/ui/pages/Project.jsx')
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -95,7 +97,7 @@ enterpriseSlots.api.fill('slate.makeRecipe', ({ editor }) => (editor ? h('li', {
 const slate = (id, over = {}, options = {}) => ({ _id: `_${id}`, shareId: id, userId: 'sam', projectId: 'drive', lastSaved: '2026-12-20T10:00:00.000Z', author: 'Sam', ...over, options: { id, name: `Slate ${id}`, isPublic: false, isUnlisted: false, ...options } })
 const wait = (ms = 20) => act(async () => { await new Promise((done) => setTimeout(done, ms)) })
 /** Opens the page; → its buttons' names, and each slate's menu. */
-async function page(set, address = `/projects/drive?p=${KEY}`) {
+async function page(set, address = `/projects/drive?p=${KEY}`, { press = null } = {}) {
   world = { own: null, link: 'editor', slates: [slate('a')], ...set }
   const host = document.createElement('div')
   document.body.appendChild(host)
@@ -107,7 +109,13 @@ async function page(set, address = `/projects/drive?p=${KEY}`) {
     assert.ok(ready(), `the page opened: ${host.textContent.slice(0, 300)}`)
     await wait(60)
     const nameOf = (el) => el.getAttribute('aria-label') || el.textContent.trim()
-    const buttons = [...host.querySelectorAll('button, a, [role="tab"]')].map(nameOf)
+    const names = () => [...host.querySelectorAll('button, a, [role="tab"]')].map(nameOf)
+    const first = press && { buttons: names(), said: host.textContent }
+    if (press) {
+      await act(async () => { [...host.querySelectorAll('button')].find((el) => nameOf(el) === press).click() })
+      await wait(120)
+    }
+    const buttons = names()
     const menus = {}
     for (const one of world.course ? [] : world.slates) {
       const open = host.querySelector(`[aria-label="Options for ${one.options.name}"]`)
@@ -118,7 +126,7 @@ async function page(set, address = `/projects/drive?p=${KEY}`) {
       await act(async () => { document.querySelector('.MuiPopover-root:not([aria-hidden="true"]) .MuiBackdrop-root').click() })
       await wait(300)
     }
-    return { buttons, menus, said: host.textContent }
+    return { buttons, menus, said: host.textContent, first }
   } finally {
     await act(async () => { root.unmount() })
     host.remove()
@@ -166,6 +174,29 @@ test('without the link nothing changes for a member', async () => {
   assert.deepEqual((await page({ own: 'editor', link: null }, '/projects/drive')).menus.a, ['Make a copy', 'Move to folder…or drag it onto a folder', 'Make a course from this slate', 'Make this a recipe'])
 })
 
+test('the server could not say what they may do of their own accord: asked again, and never fewer buttons in silence', async () => {
+  const NOTE = /could not load fully/
+  const all = ['Add a slate', 'New folder', 'Recipes']
+  // once busy: asked again by itself
+  const once = await page({ own: 'editor', link: 'viewer', failing: ['too-many-requests'] })
+  assert.deepEqual(offered(once), all)
+  assert.doesNotMatch(once.said, NOTE)
+  // no link makes anyone a manager or an owner, so theirs is known without asking
+  const owner = await page({ own: 'owner', link: 'editor', failing: [500, 500] })
+  assert.deepEqual(offered(owner), ['Add a slate', 'New folder', 'Share', 'Project options', 'Recipes'])
+  assert.doesNotMatch(owner.said, NOTE)
+  // an editor's could be the link's: said, and Try again brings them
+  const editor = await page({ own: 'editor', link: 'editor', failing: [500, 500] }, undefined, { press: 'Try again' })
+  assert.match(editor.first.said, NOTE)
+  assert.deepEqual(offered(editor.first), [])
+  assert.deepEqual(offered(editor), all)
+  assert.doesNotMatch(editor.said, NOTE)
+  // "not found" is an answer: they have no role of their own
+  const visitor = await page({ link: 'editor' })
+  assert.deepEqual(offered(visitor), [])
+  assert.doesNotMatch(visitor.said, NOTE)
+})
+
 test('Share says what a link for editing gives, and what it does not', async () => {
   const { default: ProjectShareDialog } = await import('../web/app/imports/ui/components/projects/ProjectShareDialog.jsx')
   for (const [link, words, note] of [['editor', 'Anyone with the link can edit the slates in this project, with or without an account', true], ['viewer', 'Anyone with the link can view the slates in this project, with or without an account', false]]) {
@@ -185,3 +216,76 @@ test('Share says what a link for editing gives, and what it does not', async () 
     }
   }
 })
+
+// Where the key goes: every way on inside the project keeps it in the address, and no way out of the project takes it along.
+const { default: ProjectsNav } = await import('../web/app/imports/ui/components/projects/ProjectsNav.jsx')
+const Place = () => { const { pathname, search } = useLocation(); return h('output', { id: 'place' }, pathname + search) }
+/** Opens the page beside the sidebar's projects; `steps` get the page and how to look at it. */
+async function walk(address, steps, set = {}) {
+  world = { own: null, link: 'editor', slates: [slate('a')], ...set }
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  const at = () => host.querySelector('#place').textContent
+  // a folder opens afresh, as in SBRoutes ProjectFor
+  const Fresh = () => { const { projectId, folderId } = useParams(); return h(Project, { key: `${projectId}/${folderId || ''}` }) }
+  const until = async (what) => { for (let i = 0; i < 150 && !what(); i += 1) await wait(); assert.ok(what(), `${what}: ${host.textContent.slice(0, 200)}`) }
+  const press = async (find) => { await until(find); await act(async () => { find().click() }); await wait() }
+  try {
+    await act(async () => { root.render(h(MemoryRouter, { initialEntries: [address] }, h(Place), h('ul', { id: 'side' }, h(ProjectsNav)), h(Routes, null, h(Route, { path: '/projects/:projectId/:folderId?', element: h(Fresh) }), h(Route, { path: '*', element: null })))) })
+    await until(() => host.querySelector('[data-project-header]'))
+    await steps({ host, at, press, until })
+  } finally {
+    await act(async () => { root.unmount() })
+    host.remove()
+  }
+}
+const ROOT = `/projects/drive?p=${KEY}`, LABS = `/projects/drive/labs?p=${KEY}`
+const inTree = (scope) => (id) => () => document.querySelector(`${scope} [data-tree-folder="${id}"]`)
+
+test('the link\'s key goes along by the tree, the breadcrumbs and a slate', async () => {
+  const row = inTree('[data-project-tree]')
+  await walk(ROOT, async ({ host, at, press }) => {
+    await press(row('labs'))
+    assert.equal(at(), LABS, 'the tree, into a folder')
+    await press(() => host.querySelector('a[data-crumb="drive"]'))
+    assert.equal(at(), ROOT, 'the breadcrumb')
+    await press(row('labs'))
+    await press(row('drive'))
+    assert.equal(at(), ROOT, 'the tree, back to the project')
+    await press(() => host.querySelector('[data-slate-card="a"] [data-open-slate], [data-slate-card="a"] button[aria-label^="Open"]') || [...host.querySelectorAll('[data-slate-card="a"] *')].find((el) => el.children.length === 0 && el.textContent === 'Slate a'))
+    assert.equal(at(), `/canvas/a?p=${KEY}`, 'a slate')
+  })
+})
+
+test('the link\'s key goes along by the folders\' tiles, where the tree is hidden', () => walk(ROOT, async ({ host, at, press }) => {
+  await press(() => host.querySelector('[data-folder-tile="labs"] a'))
+  assert.equal(at(), LABS)
+}, { tree: false }))
+
+test('the link\'s key goes along by the folder panel of a narrow page', async () => {
+  WIDE = 600
+  try {
+    const row = inTree('[data-project-folder-panel]')
+    await walk(ROOT, async ({ host, at, press }) => {
+      await press(() => host.querySelector('[data-project-folder-button]'))
+      await press(row('labs'))
+      assert.equal(at(), LABS)
+    })
+  } finally { WIDE = 1440 }
+})
+
+test('a member who came by the link and deletes the folder they are in is taken to the project with it', () => walk(LABS, async ({ host, at, press, until }) => {
+  const item = (role, words) => () => [...document.querySelectorAll(role)].find((el) => el.textContent.trim() === words)
+  await press(() => [...host.querySelectorAll('button')].find((el) => el.textContent.trim() === 'This folder…'))
+  await press(item('[role="menuitem"]', 'Delete folder'))
+  await press(() => document.querySelector('#btnyes'))
+  await until(() => at() !== LABS)
+  assert.equal(at(), ROOT)
+}, { own: 'manager' }))
+
+test('the sidebar\'s projects, this one too, open without it: they are the person\'s own', () => walk(ROOT, async ({ host, until }) => {
+  const links = () => [...host.querySelectorAll('#side a[href^="/projects/"]')].map((el) => el.getAttribute('href'))
+  await until(() => links().length === 2)
+  assert.deepEqual(links().sort(), ['/projects/drive', '/projects/plans'])
+}, { own: 'editor' }))

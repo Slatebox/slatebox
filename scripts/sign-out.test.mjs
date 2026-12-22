@@ -154,6 +154,9 @@ test('private pages send someone who signed out to sign in; guest-making pages a
   assert.match(main, /path="\/new\/:creativeKind" element=\{<GuestStartGate><NewCreativeSlate \/><\/GuestStartGate>\}/)
   const gate = app('imports/ui/components/GuestStartGate.jsx')
   assert.match(gate, /if \(!userId && !loggingIn && !mayStart\) return <Navigate replace to=\{SIGN_IN_PATH\} \/>/)
-  // The canvas makes no guest by itself: a shared link opened signed out is a visitor, as before.
-  assert.doesNotMatch(app('imports/ui/pages/Canvas.jsx'), /createAnonymousUser/)
+  // The canvas makes no guest by itself: a shared link opened signed out is a visitor, as before. The one exception is a
+  // slate's address with a project link's key (project-link-route.test.mjs): a guest there, as at the link itself.
+  const canvas = app('imports/ui/pages/Canvas.jsx')
+  assert.equal(canvas.match(/createAnonymousUser\(/g).length, 1)
+  assert.match(canvas, /\(byLink \? createAnonymousUser\(\)/)
 })

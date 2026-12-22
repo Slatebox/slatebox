@@ -216,6 +216,8 @@ import SlateLoading from '../components/SlateLoading'
 import StartStalled from '../components/StartStalled'
 import { startWait, wasMadeHere } from '../../api/client/startWait'
 import { restoredSince } from '../../api/client/replaceSlate.mjs'
+import createAnonymousUser from '../../api/client/createAnonymousUser'
+import { useMayStartGuest } from '../../api/client/signOut'
 import { DATA_MS } from '../../api/common/start-wait.mjs'
 import useMinimapWhenNeeded from '../common/useMinimapWhenNeeded'
 import usePhoneView from '../common/usePhoneView'
@@ -332,6 +334,7 @@ export default function Canvas() {
   // room token and saves send it, so a slate in a project shared by its link opens for the link's holder.
   const projectKeyRef = React.useRef(null)
   projectKeyRef.current = canvasProjectKey(searchparams, recalledLearning())
+  const mayStartGuest = useMayStartGuest()
   const withProjectKey = (input) => (projectKeyRef.current ? { ...input, projectKey: projectKeyRef.current } : input)
   const [possibleInitialPrompt, setPossibleInitialPrompt] = React.useState(() =>
     searchparams.get('prompt')
@@ -1623,7 +1626,10 @@ export default function Canvas() {
       computation.stop()
       started = true
       accountHere()
-      prep().catch((error) => {
+      // Someone with no account at a slate's address that carries a project link's key (copied from the address bar) becomes
+      // a guest there, as at the project's own address (SBRoutes ProjectRoute). When none can be made they view it as before.
+      const byLink = !asEmbed && !Meteor.userId() && projectKeyRef.current && mayStartGuest
+      ;(byLink ? createAnonymousUser().catch(() => {}) : Promise.resolve()).then(() => (active ? prep() : undefined)).catch((error) => {
         // (refused, or it broke before the slate was drawn: the loader would stay forever)
         console.error('could not open the slate', error) // eslint-disable-line no-console
         const refused = error?.error !== 500 && error?.reason

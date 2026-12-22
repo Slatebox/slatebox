@@ -17,7 +17,8 @@ export const Accounts = p, Session = p, Tracker = p, ReactiveVar = p, Mongo = p,
 // the project's page, and how a guest is made: each says what it was given
 const STAND_INS = {
   '/pages/Project': 'export default () => { const { projectId, folderId } = useParams(); const [q] = useSearchParams(); return React.createElement("p", { id: "at" }, `project ${projectId} ${folderId} ${q.get("p")}`) }',
-  '/client/createAnonymousUser': 'export default async () => globalThis.makeGuest()',
+  // (as the real one: a sign-in on its way ends first, and none is made for someone it signs in)
+  '/client/createAnonymousUser': 'export default async () => { if (!await globalThis.resumed()) await globalThis.makeGuest() }',
 }
 registerHooks({
   load(url, context, next) {
@@ -47,7 +48,9 @@ const React = (await import('app:react')).default
 const { act } = await import('app:react')
 const { createRoot } = await import('app:react-dom/client')
 const { Meteor } = await import('meteor/meteor')
-for (const [k, v] of Object.entries({ startup: () => {}, loggingIn: () => false, status: () => ({ connected: true }), isClient: true, defer: () => {}, absoluteUrl: (path = '') => `http://localhost/${path}` })) if (!(k in Meteor)) Meteor[k] = v
+for (const [k, v] of Object.entries({ startup: () => {}, status: () => ({ connected: true }), isClient: true, defer: () => {}, absoluteUrl: (path = '') => `http://localhost/${path}` })) if (!(k in Meteor)) Meteor[k] = v
+let resuming = false
+Meteor.loggingIn = () => resuming
 const { MemoryRouter, Route, Routes } = await import('../web/app/imports/ui/router.js')
 const { default: SBRoutes } = await import('../web/app/imports/ui/SBRoutes.jsx')
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -57,18 +60,28 @@ const { markSignedOut } = await import('../web/app/imports/api/common/sign-out.m
 const h = React.createElement
 const KEY = 'LinkKey0123456789abcdefg'
 let made = 0
-/** Opens an address as someone without an account; → what the page says once it has settled. */
-async function visit(address, { guest = async () => { made += 1; userId = 'guest1' } } = {}) {
+/**
+ * Opens an address as someone without an account; → what the page says once it has settled. `session`: a session kept in
+ * the browser that is still signing in when the page is first drawn, and ends 'expired' or 'signed in'.
+ */
+async function visit(address, { guest = async () => { made += 1; userId = 'guest1' }, session = null } = {}) {
   userId = null
+  resuming = Boolean(session)
+  const over = new Promise((done) => setTimeout(done, 60)).then(() => { if (session === 'signed in') userId = 'member'; resuming = false; return Boolean(userId) })
+  globalThis.resumed = () => (session ? over : Promise.resolve(false))
   made = 0
   globalThis.makeGuest = guest
   const host = document.createElement('div')
   document.body.appendChild(host)
   const root = createRoot(host)
-  await act(async () => { root.render(h(MemoryRouter, { initialEntries: [address] }, h(Routes, null,
+  const tree = () => h(MemoryRouter, { initialEntries: [address] }, h(Routes, null,
     // these two are beside SBRoutes in client/main.jsx
-    ...['start', 'login'].map((one) => h(Route, { key: one, path: `/${one}`, element: h('p', { id: 'at' }, one) })), h(Route, { path: '*', element: h(SBRoutes) })))) })
+    ...['start', 'login'].map((one) => h(Route, { key: one, path: `/${one}`, element: h('p', { id: 'at' }, one) })), h(Route, { path: '*', element: h(SBRoutes) })))
+  await act(async () => { root.render(tree()) })
   for (let i = 0; i < 100 && !host.querySelector('#at, [role="alert"], h1, h2, h3'); i += 1) await act(async () => { await new Promise((done) => setTimeout(done, 20)) })
+  // (what it says stays: the page is drawn again once a sign-in has ended)
+  await act(async () => { await over; root.render(tree()) })
+  await act(async () => { await new Promise((done) => setTimeout(done, 40)) })
   const said = host.textContent
   await act(async () => { root.unmount() })
   host.remove()
@@ -98,4 +111,12 @@ test('a member who signed out signs in first', async () => {
   assert.equal(await visit(`/projects/drive?p=${KEY}`), 'login')
   assert.equal(made, 0)
   localStorage.clear()
+})
+
+test('someone whose old session has expired becomes a guest there too, and someone still signing in stays themselves', async () => {
+  const at = `/projects/drive/labs?p=${KEY}`
+  assert.equal(await visit(at, { session: 'expired' }), `project drive labs ${KEY}`)
+  assert.equal(made, 1)
+  assert.equal(await visit(at, { session: 'signed in' }), `project drive labs ${KEY}`)
+  assert.equal(made, 0)
 })

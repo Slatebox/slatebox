@@ -248,10 +248,11 @@ function ProjectFor() {
 }
 
 // Someone new at a project's address that carries its link's key (?p=, copied from the address bar) becomes a guest there,
-// as at the link itself (/p/<key>). A member who signed out signs in first, as on any page of theirs.
+// as at the link itself (/p/<key>). A member who signed out signs in first, as on any page of theirs. A sign-in still on
+// its way is waited for (createAnonymousUser): it may end signed in, or as a session that has expired.
 function ProjectRoute() {
   const [params] = useSearchParams()
-  const [byLink] = useState(() => Boolean(cleanProjectKey(params.get('p'))) && !(Meteor.loggingIn() || Meteor.userId()) && !memberSignedOut())
+  const [byLink] = useState(() => Boolean(cleanProjectKey(params.get('p'))) && !Meteor.userId() && !memberSignedOut())
   const page = <PrivateRoute><ProjectFor /></PrivateRoute>
   return byLink ? <GuestByProjectLink>{page}</GuestByProjectLink> : page
 }

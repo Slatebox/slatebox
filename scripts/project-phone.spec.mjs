@@ -446,12 +446,19 @@ const byLink = (over = {}) => small({
 })
 const CHANGES = ['Add a slate', 'New folder', 'Share', 'Project options', 'This folder…'].map((one) => `button:text-is("${one}"), [aria-label="${one}"]`).join(', ') + ', [aria-label^="Options for"]'
 const place = (page) => { const { pathname, search } = new URL(page.url()); return pathname + search }
-const missing = (page) => page.getByText('This project isn’t here')
+const missing = (page) => page.getByRole('heading', { name: 'This project isn’t here', exact: true })
+/** Presses a folder in the tree, opening the closed ones first when it is inside one. */
+async function pressRow(tree, name) {
+  await expect(tree.getByRole('tree')).toBeVisible()
+  const closed = tree.locator('[role="treeitem"][aria-expanded="false"] button').first()
+  while (!await tree.getByText(name, { exact: true }).count() && await closed.count()) await closed.click()
+  await tree.getByText(name, { exact: true }).click()
+}
 /** Goes to a folder as a person does: in the tree beside the slates, or on a phone in the panel. */
 async function goTo(page, width, name) {
-  if (width >= 900) return page.locator('[data-project-tree]').getByText(name, { exact: true }).click()
+  if (width >= 900) return pressRow(page.locator('[data-project-tree]'), name)
   await button(page).click()
-  await panel(page).getByText(name, { exact: true }).click()
+  await pressRow(panel(page), name)
   return expect(panel(page)).toHaveCount(0)
 }
 
