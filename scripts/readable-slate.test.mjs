@@ -21,10 +21,17 @@ const GIVEN = [
   ...[7, true, {}, ['M0 0']].flatMap((outline) => [
     [note({ shape: 'custom', vectorPath: outline }), ['vectorPath'], note({ shape: 'custom' })],
     [note({ shape: outline }), ['shape'], note()],
+    [note({ shape: outline, vectorPath: outline }), ['vectorPath'], note()],
   ]),
   [note({}, [null, line()]), ['line'], note({}, [line()])],
   [note({ borderColor: 'rgb(-1, 2, 3)', borderWidth: 0 }), ['borderColor'], note({ borderColor: '#000203', borderWidth: 0 })],
   [note({ backgroundColor: 'rgb(1 2 3)-#ffffff' }), ['backgroundColor'], note({ backgroundColor: '#010203-#ffffff' })],
+  ...['rgb(1 2 3)', 'rgb(1,2,3', 'rgb(1 2 3)-#ffffff'].map((color) => [note({ backgroundColor: { color, opacity: 0.5 } }), ['backgroundColor'], note({ backgroundColor: { color: color.replace(/^rgb.[^-]*/, '#010203'), opacity: 0.5 } })]),
+  [note({ borderColor: { color: 'rgb(1 2 3)' } }), [], note({ borderColor: { color: '#010203' } })],
+  // a note's values written beside its lines, where no canvas looks, go into its options with its words
+  [{ id: 'a', text: 'Words' }, ['note'], { options: { id: 'a', text: 'Words' }, relationships: { associations: [] } }],
+  [{ options: null, id: 'a', text: 'Words', backgroundColor: 'rgb(1 2 3)', relationships: { associations: [null, line()] } }, ['note'], { options: { id: 'a', text: 'Words', backgroundColor: '#010203' }, relationships: { associations: [line()] } }],
+  [{ x: 1, relationships: null }, ['note'], { options: { x: 1 }, relationships: { associations: [] } }],
   // the words are drawn in fontColor, and in foregroundColor only without it
   [note({ fontColor: '#111111', foregroundColor: 'rgb(1 2 3)' }), [], note({ fontColor: '#111111', foregroundColor: '#010203' })],
   // a line, a glow, a shadow, a gradient's stop and a fill's second color stop no canvas, and are written the same
@@ -52,8 +59,6 @@ test('what a canvas can\'t draw of a note is named, and made one it draws', () =
     assert.deepEqual(undrawable({ nodes: [given] }), [])
     assert.equal(readableNote(given), given)
   }
-  const flat = { id: 'a', text: 'Words' } // (it is named, and its words are kept as they are)
-  assert.deepEqual([undrawable({ nodes: [flat] }), readableNote(flat)], [[{ id: null, value: 'note' }], flat])
   for (const nothing of [null, undefined, {}, { nodes: null }, { nodes: 'x' }]) assert.deepEqual(undrawable(nothing), [])
 })
 

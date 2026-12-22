@@ -33,8 +33,9 @@ function inTheWay(note) {
 /** The colors a canvas can't draw of a note. A line, a glow, a shadow or a gradient is drawn without its own. */
 function colorsInTheWay({ options }) {
   const words = options.fontColor === undefined ? 'foregroundColor' : 'fontColor' // (the one it reads)
-  // a fill is taken apart at its dashes; a drawing has neither a fill nor words
-  const first = typeof options.backgroundColor === 'string' ? options.backgroundColor.split('-').find(Boolean) : ''
+  // a fill is taken apart at its dashes, one kept as { color } is not; a drawing has neither a fill nor words
+  const fill = options.backgroundColor
+  const first = typeof fill === 'string' ? fill.split('-').find(Boolean) : fill?.color
   return [
     ...(!options.svgContent && stopsCanvas(first) ? ['backgroundColor'] : []),
     ...(!options.svgContent && stopsCanvas(options[words]) ? [words] : []),
@@ -56,13 +57,18 @@ const colorsRead = (value, name) => withReadableColors(value, (_color, key) => c
 export function readableNote(note) {
   const found = inTheWay(note)
   if (!found.length) return colorsRead(note, 'nodes')
-  // (one that holds values elsewhere is somebody's words: it is named, and kept as it is)
-  if (found[0] === 'note') return isObject(note) && Object.keys(note).some((key) => key !== 'options' && key !== 'relationships') ? note : null
+  if (found[0] === 'note') {
+    // (its values written beside its lines are somebody's words: they go where every canvas looks for them)
+    if (!isObject(note)) return null
+    const { options: _none, relationships, ...options } = note
+    return Object.keys(options).length ? readableNote({ options, relationships: isObject(relationships) ? relationships : { associations: [] } }) : null
+  }
   const options = { ...note.options }
   for (const key of found) {
     if (key === 'backgroundColor') options[key] = colorInstead(key)
     else if (key !== 'line') delete options[key]
   }
+  if (found.includes('vectorPath') && !drawsOutline(options.shape)) delete options.shape // (asked for, now its path is gone)
   const relationships = found.includes('line') ? { ...note.relationships, associations: linesOf(note).filter((line) => line != null) } : note.relationships
   return colorsRead({ ...note, options, ...(relationships && { relationships }) }, 'nodes')
 }

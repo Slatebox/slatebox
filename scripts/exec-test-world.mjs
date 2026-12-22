@@ -12,6 +12,7 @@ import { createRateLimiter } from "../web/app/server/actions/rate-limit.mjs";
 import { principalFromToken } from "../web/app/server/actions/principal.mjs";
 import { mountHttp } from "../web/app/server/actions/http.mjs";
 import { createWorkshopOperations } from "../web/app/server/workshop-operation-api.mjs";
+import { applyReadable } from '../web/app/server/common/apply-readable.mjs'
 import { createSlateSaveCore } from "../web/app/server/slate-save-core.mjs";
 import { createSlateReader } from "../web/app/server/slate-read.mjs";
 import { slateVisibility } from "../web/app/server/methods/slate-role.mjs";
@@ -227,7 +228,7 @@ export function makeExecWorld({ limits = EXEC_LIMITS, rateLimits, nodePath = pro
       embedOrigin: () => "https://slatebox.test",
     }),
     saveCore,
-    applySlateOperationPlanToJSON: applyPlanToJSON,
+    applySlateOperationPlanToJSON: applyReadable(applyPlanToJSON), // (as actions/mount.js gives it)
     applyWorkshopOperations: createWorkshopOperations({
       slates: slateRows,
       saveCore,

@@ -20,7 +20,7 @@ const body = (result) => { const { mode: _mode, ...rest } = result.body ?? resul
 function world({ projectRoles = {}, projects = ['p1'] } = {}) {
   let now = T0
   const slates = memoryCollection([
-    { _id: 's1', shareId: 'share1', userId: 'ana', orgId: 't1', options: { name: 'Roadmap', url_name: 'roadmap' }, nodes: [{ text: 'secret plan' }] },
+    { _id: 's1', shareId: 'share1', userId: 'ana', orgId: 't1', options: { name: 'Roadmap', url_name: 'roadmap' }, nodes: [{ options: { id: 'n1', text: 'secret plan' }, relationships: { associations: [] } }] },
     { _id: 's2', shareId: 'share2', userId: 'ben', orgId: 't1', projectId: 'p1', options: { name: 'Ben in Ana\'s project' } },
     { _id: 's3', shareId: 'share3', userId: 'ana', projectId: 'gone', options: { name: 'In a deleted project' } },
   ])
@@ -52,7 +52,7 @@ test('Delete moves a slate into the trash for 30 days: no door that reads slates
   assert.equal(TRASH_DAYS, 30)
   assert.equal(await w.slates.findOne({ shareId: 'share1' }), null)
   assert.equal(row.purgeAt.getTime(), T0 + 30 * DAY)
-  assert.equal(row.slate.nodes[0].text, 'secret plan', 'kept whole, to come back')
+  assert.equal(row.slate.nodes[0].options.text, 'secret plan', 'kept whole, to come back')
   assert.deepEqual(w.events.trashed, ['share1'])
   // A second delete of the same slate finds nothing to move.
   assert.equal(await w.bin.put({ _id: 's1' }), null)
@@ -79,7 +79,7 @@ test('restore brings the slate back whole; a taken vanity name and a deleted pro
   const out = body(await w.registry.run(w.agent('ana'), 'trash.restore', { shareId: 'share1' }))
   assert.deepEqual(out, { shareId: 'share1', restored: true, projectId: null })
   const back = await w.slates.findOne({ shareId: 'share1' })
-  assert.equal(back.nodes[0].text, 'secret plan')
+  assert.deepEqual(back.nodes, [{ options: { id: 'n1', text: 'secret plan' }, relationships: { associations: [] } }])
   assert.equal(back.options.url_name, undefined)
   assert.equal(await w.trash.findOne({ shareId: 'share1' }), null)
   assert.deepEqual(w.events.restored, ['share1'])

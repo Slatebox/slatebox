@@ -143,6 +143,30 @@ test("through slates.applyOperations: the conversation's preview and Keep both d
   }
 })
 
+test('a drawing is moved clear whichever way its colors are written, in the preview and in Keep', async () => {
+  const places = []
+  for (const color of ['#336699', 'rgb(51 102 153)', 'rgb(51 102 153 / 50%)']) {
+    const w = makeExecWorld()
+    try {
+      const note = { options: { id: 'here', text: 'Already here', xPos: 0, yPos: 0, width: 240, height: 90, shape: 'rectangle', backgroundColor: '#ffffff' }, relationships: { associations: [] } }
+      const slate = { _id: 'slate-c', shareId: 'colors', userId: 'owner', lastSaved: 1000, revision: 0, options: { id: 'slate-c', name: 'Colors' }, nodes: [note] }
+      w.slates.push(structuredClone(slate))
+      const model = { kind: 'agent', userId: 'owner', tokenId: 'session:c1', tokenName: 'Slatebox conversation', scopes: ['slates:read', 'slates:write'], modelPlans: true }
+      const plan = { message: 'A part', operations: [{ kind: 'add_nodes', count: 1, ids: ['part'], shape: 'rectangle', text: 'Part', x: 0, y: 0, width: 300, height: 120, style: { backgroundColor: color } }] }
+      for (const mode of ['preview', 'save']) {
+        const result = await w.registry.run(model, 'slates.applyOperations', { shareId: 'colors', expectedRevision: 0, plan: structuredClone(plan), userMessage: 'Draw a part', mode })
+        assert.ok(result.status < 300, JSON.stringify(result.body).slice(0, 300))
+        const [part] = newNotes(slate, { message: 'x', operations: result.body.operations })
+        assert.ok(!overlaps(boxOf(part), boxOf(note)), `${color} is clear of the note already there (${mode})`)
+        places.push(boxOf(part))
+      }
+    } finally {
+      await w.close()
+    }
+  }
+  for (const place of places) assert.deepEqual(place, places[0])
+})
+
 // The launch welcome page ("Where Slatebox fits", /new?ref=hn) keeps its chip column clear the same way (TEST v2.12.0,
 // 2026-12-06): the model placed the first chip's drawing over the next chips (1440: 6 kept notes over eco-chip-2; 390:
 // over chips 1 and 2), so the next click landed on a kept note and that chip did not draw.

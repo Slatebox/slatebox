@@ -116,6 +116,11 @@ test("follow me and the view settings save through slates.updateSettings, as the
   assert.equal(w.slate("demo").options.followMe, true);
   await assert.rejects(run(person("other"), "slates.updateSettings", { shareId: "demo", followMe: true }), { status: 404 });
   await assert.rejects(run(person(), "slates.updateSettings", { shareId: "demo", background: { color: "dark" } }), { status: 400 });
+  // a color no canvas reads is refused before anything is saved
+  const { revision } = w.slate("demo");
+  for (const bad of [{ background: { color: "rgb(10,20)" } }, { defaultLineColor: "rgb(10,20)" }])
+    await assert.rejects(run(person(), "slates.updateSettings", { shareId: "demo", ...bad }), { status: 400 });
+  assert.equal(w.slate("demo").revision, revision);
   await assert.rejects(run(person(), "slates.updateSettings", { shareId: "demo" }), { status: 400 });
 });
 

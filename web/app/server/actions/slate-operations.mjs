@@ -19,7 +19,7 @@ import { runExpiry } from '../../imports/api/common/slate-operation-runs.mjs'
 import { choreography, publicAction, withOwnGhosts } from '../agents/suggestions.mjs'
 import { undoRecord } from './slate-undo-record.mjs'
 import { conflictWords, SlateSaveConflict } from '../slate-save-core.mjs'
-import { applyPlanToJSON, normalizePlan } from 'slateboxjs/operations'
+import { normalizePlan } from 'slateboxjs/operations'
 import { forgivePlan, teachPlanError } from './plan-grammar.mjs'
 import { architecturePlan } from '../../imports/api/common/architecture-look.mjs'
 import { fitModelPlan } from './model-plan-fit.mjs'
@@ -520,7 +520,8 @@ export default defineAction({
       // Its words and notes land as the model meant them: line breaks it escaped twice read as line
       // breaks, and each note it places is as tall as its words, the notes below flowed down so none
       // overlaps (model-plan-fit.mjs).
-      const onCopy = (plan) => applyPlanToJSON(structuredClone({ ...slate, nodes: slate.nodes || [] }), { message: plan.message || 'Preview', operations: plan.operations }, { requireMatches: false })
+      // (with the applier the edit itself is made with: a copy refused over a color would leave the drawing where it is)
+      const onCopy = (plan) => ctx.deps.applySlateOperationPlanToJSON(structuredClone({ ...slate, nodes: slate.nodes || [] }), { message: plan.message || 'Preview', operations: plan.operations }, { requireMatches: false })
       // Its slips with one meaning only (an id written as "id", a shape or a look the canvas names another way or
       // does not have) are mended first, so a draft is not refused, and its repair paid for, over a word (model-plan-mend.mjs).
       const mended = mendModelPlan(inputs.plan)
@@ -534,7 +535,7 @@ export default defineAction({
       const dressed = architecturePlan(normalized, {
         request: inputs.userMessage || normalized?.message || '',
         nodes: slate.nodes || [],
-        apply: (plan) => applyPlanToJSON(structuredClone({ ...slate, nodes: slate.nodes || [] }), { message: plan.message || 'Preview', operations: plan.operations }, { requireMatches: false }).slate.nodes,
+        apply: (plan) => onCopy(plan).slate.nodes,
         record: credits && Array.isArray(normalized?.operations) ? await credits.get(slate._id) : null,
         credits: Boolean(credits),
       })
