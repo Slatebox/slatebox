@@ -135,7 +135,8 @@ test("rewriting more than 10 notes' text in one script is held; 10 save", async 
 });
 
 test("changing someone else's notes is held; adding to their slate is not", async (t) => {
-  const { world, gate, context } = await setup(t);
+  // a slate of someone else's that its link lets everyone edit
+  const { world, gate, context } = await setup(t, { grants: [{ slateId: "slate-2", type: "public", slateAccessPermissionId: "EDIT" }] });
   const ctx = context();
   assert.equal((await gate.call(ctx, { seq: 1, method: "slates.applyOperations", input: add("theirs") })).ok, true);
   const changed = await gate.call(ctx, { seq: 2, method: "slates.applyOperations", input: rename("theirs", ["t1"]) });

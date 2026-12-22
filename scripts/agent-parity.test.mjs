@@ -247,7 +247,11 @@ test("slates.delete deletes only the owner's slate", async () => {
 });
 
 test("comments: anyone who may open the slate reads, adds and resolves; only the author removes", async () => {
-  const { registry, agent, comments } = makeWorld();
+  const { registry, agent, comments, grants } = makeWorld();
+  // a public slate with no link row is read by everyone but its owner: commenting needs a link that gives it
+  await assert.rejects(registry.run(agent("ana"), "comments.add", { shareId: "pub", noteId: "p1", text: "x" }), (error) => error.status === 403 && error.code === "comment_role_required");
+  assert.equal(comments.length, 0);
+  grants.push({ slateId: "s-pub", type: "public", slateAccessPermissionId: "COMMENT" });
   const added = body(await registry.run(agent("ana"), "comments.add", { shareId: "pub", noteId: "p1", text: "  Who owns this?  " }));
   assert.deepEqual({ ...added, commentId: undefined }, { commentId: undefined, noteId: "p1", author: "Ana", yours: true, text: "Who owns this?", resolved: false, created: new Date(7000).toISOString() });
   assert.equal(comments[0].slateId, "s-pub");

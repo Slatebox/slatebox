@@ -201,8 +201,9 @@ test('only the course owner edits a course slate; anyone it is shared with reads
   const builtin = await w.publisher.publish({ compiled, itemId: ITEM, version: 1 })
   const sb = docOf(w, builtin.rootSlateId)
   for (const user of [{ _id: 'olga' }, { _id: 'root' }, null]) assert.notEqual(resolveSlateRole(sb, user, true, grantsOf(w, sb), undefined, 'owner'), 'EDIT')
-  // a slate that is not a course keeps its own rule (a public slate's signed-in default)
-  assert.equal(resolveSlateRole({ _id: 'x', userId: 'z', options: { isPublic: true } }, { _id: 'bob' }, false, [], undefined, null), 'EDIT')
+  // a slate that is not a course keeps its own rule (a public slate with no link row is read by everyone but its owner)
+  assert.equal(resolveSlateRole({ _id: 'x', userId: 'z', options: { isPublic: true } }, { _id: 'bob' }, false, [], undefined, null), 'READ')
+  assert.equal(resolveSlateRole({ _id: 'x', userId: 'z', options: { isPublic: true } }, { _id: 'z' }, false, [], undefined, null), 'EDIT')
 
   // the save core, the one door every write takes: the owner's save goes through, anyone else's is refused
   const build = () => ({ set: { 'options.description': 'changed' } })

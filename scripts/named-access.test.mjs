@@ -456,3 +456,113 @@ test('a classmate\'s kept name survives their next class move, and goes once the
   await write('A', true)
   assert.equal('keptNames' in (await account()).teams.find((m) => m.orgId === 'A'), false)
 })
+
+// A public slate with no general link row is read by everyone but its owner (methods/slate-role.mjs). Whom the owner named
+// on it keeps the name's role, at every door: each loads the person's own name (a 'private' row) as well as the slate's
+// public rows (ownNameQuery). An ended or removed name, or NONE, gives what everyone gets. With a general row, as before.
+async function rolesOnPublic() {
+  const opened = await attempt(() => meteor.call('slates.open', person, { shareId: 'share1' }))
+  const room = await attempt(() => meteor.call('collaborators.init', person, { id: 'visitor-1', shareId: 'share1' }))
+  const minted = (await tokens.createApiToken({ userId: 'person', name: 'now', scopes: ['slates:read', 'slates:write'] })).token
+  const found = await tokens.authenticateApiRequest({ headers: { authorization: `Bearer ${minted}` } })
+  const api = await tokens.authorizeTokenForSlate(found.token, 'share1', true)
+  const slate = await db.slates.findOne({ _id: 's1' })
+  return {
+    page: opened?.accessLevel ?? null,
+    room: room?.wsParams?.token ? JSON.parse(Buffer.from(room.wsParams.token.split('.')[0], 'base64url').toString('utf8')).role : null,
+    save: await canEditSlate('person', slate), comment: await canCommentSlate('person', slate),
+    api: api.access?.role ?? null, apiWrite: api.authorized,
+  }
+}
+const makePublic = () => db.slates.updateOne({ _id: 's1' }, { $set: { 'options.isPrivate': false, 'options.isPublic': true } })
+const nameAs = (role) => db.slateAccess.updateOne({ slateId: 's1', userId: 'person' }, { $set: { slateAccessPermissionId: role } })
+const READS = { page: 'READ', room: 'read', save: false, comment: false, api: 'READ', apiWrite: false }
+
+test('a public slate with no link row: a named editor, commenter and viewer keep their role at every door, the relay included', async () => {
+  await makePublic()
+  assert.equal(await db.slateAccess.countDocuments({ slateId: 's1', userId: null }), 0, 'no general row')
+  assert.deepEqual(await rolesOnPublic(), { page: 'EDIT', room: 'write', save: true, comment: true, api: 'EDIT', apiWrite: true })
+  await nameAs('COMMENT')
+  assert.deepEqual(await rolesOnPublic(), { page: 'COMMENT', room: 'read', save: false, comment: true, api: 'COMMENT', apiWrite: false })
+  await nameAs('READ')
+  assert.deepEqual(await rolesOnPublic(), READS)
+  await nameAs('NONE')
+  assert.deepEqual(await rolesOnPublic(), READS, 'NONE: what everyone gets')
+})
+
+test('a public slate with no link row: an ended or removed name gives what everyone gets', async () => {
+  await makePublic()
+  await teamsCore.leave('person', 'A')
+  assert.ok(await db.slateAccess.findOne({ slateId: 's1', userId: 'person', endedAt: { $ne: null } }), 'the name ended')
+  assert.deepEqual(await rolesOnPublic(), READS)
+  // removed from the team with the row left standing (a name only a membership check stops)
+  await db.slateAccess.updateOne({ slateId: 's1', userId: 'person' }, { $set: { endedAt: null } })
+  await db.users.updateOne({ _id: 'person' }, { $set: { orgId: 'B', teams: [team('B')] } })
+  assert.deepEqual(await rolesOnPublic(), READS)
+})
+
+test('a public slate with a general link row stays as it was: a named editor on a view link reads', async () => {
+  await makePublic()
+  await db.slateAccess.insertOne({ _id: 's1', slateId: 's1', type: 'public', userId: null, owningUserId: 'owner', accessKey: 'view-link', slateAccessPermissionId: 'READ', endedAt: null })
+  assert.deepEqual(await rolesOnPublic(), READS)
+})
+
+test('a public slate with no link row: another person\'s name never works as a link, and is never theirs', async () => {
+  await makePublic()
+  const key = (await db.slateAccess.findOne({ slateId: 's1', userId: 'person' })).accessKey
+  assert.ok(key)
+  await db.users.insertOne({ _id: 'third', orgId: 'A', teams: [team('A')], profile: {} })
+  assert.equal(await meteor.call('slates.open', { userId: 'third' }, { shareId: key }), null, 'the named key opens nothing on a public slate')
+  const slate = await db.slates.findOne({ _id: 's1' })
+  assert.equal(await canEditSlate('third', slate), false)
+  assert.equal(await canCommentSlate('third', slate), false)
+  assert.equal((await meteor.call('slates.open', { userId: 'third' }, { shareId: 'share1' })).accessLevel, 'READ')
+})
+
+test('the Share window after a handover: the new owner is sent the slate\'s rows, and sees the named editor as an editor', async () => {
+  await makePublic()
+  await db.slateAccess.insertOne({ _id: 's1', slateId: 's1', type: 'public', userId: null, owningUserId: 'owner', accessKey: 'edit-link', slateAccessPermissionId: 'EDIT', endedAt: null })
+  // a slate handed over before handovers moved its rows: they still carry the former owner's id, or none
+  await db.users.insertOne({ _id: 'boss', orgId: 'A', teams: [team('A')], profile: {} })
+  await db.slates.updateOne({ _id: 's1' }, { $set: { userId: 'boss', formerOwnerId: 'owner' } })
+  await db.slateAccess.updateOne({ slateId: 's1', userId: 'person' }, { $unset: { owningUserId: '' } })
+  const sent = (await meteor.subscribe('slateAccess', { userId: 'boss' }, { slateId: 's1' })).docs
+  assert.deepEqual(sent.map((row) => [row.userId ?? null, row.slateAccessPermissionId]).sort(), [[null, 'EDIT'], ['person', 'EDIT']])
+  assert.deepEqual((await meteor.subscribe('slateAccess', { userId: 'boss' }, {})).docs, [], 'without the slate, only its own rows')
+})
+
+test('the Share window for a project\'s manager, and right after a change made in it: the slate\'s true rows', async () => {
+  await makePublic()
+  await db.users.insertMany([{ _id: 'lead', orgId: 'A', teams: [team('A')], profile: {} }, { _id: 'helper', orgId: 'A', teams: [team('A')], profile: {} }])
+  await db.projects.insertOne({ _id: 'drive', rootId: 'drive', parentId: null, ownerId: 'owner', orgId: 'A', name: 'Plans' })
+  await db.projectAccess.insertMany([
+    { _id: 'pa1', projectId: 'drive', kind: 'user', userId: 'lead', role: 'manager' },
+    { _id: 'pa2', projectId: 'drive', kind: 'user', userId: 'helper', role: 'editor' },
+  ])
+  await db.slates.updateOne({ _id: 's1' }, { $set: { projectId: 'drive' } })
+  const rows = async (userId) => (await meteor.subscribe('slateAccess', { userId }, { slateId: 's1' })).docs.map((row) => [row.userId ?? null, row.slateAccessPermissionId]).sort()
+  assert.deepEqual(await rows('lead'), [['person', 'EDIT']], 'a manager may change its sharing, and is sent its rows')
+  assert.deepEqual(await rows('helper'), [], 'an editor of the project may not, and is sent nothing of it')
+  // the manager makes a view link in the window: what it is sent next is that link, and what a visitor gets
+  await meteor.call('slateAccess.configureLink', { userId: 'lead' }, { slateId: 's1', type: 'public', permission: 'READ' })
+  assert.deepEqual(await rows('lead'), [[null, 'READ'], ['person', 'EDIT']])
+  assert.equal((await meteor.call('slates.open', { userId: 'helper' }, { shareId: 'share1' })).accessLevel, 'EDIT', 'the project editor edits through the project')
+  await db.users.insertOne({ _id: 'third', orgId: 'B', teams: [team('B')], profile: {} })
+  assert.equal((await meteor.call('slates.open', { userId: 'third' }, { shareId: 'share1' })).accessLevel, 'READ')
+})
+
+test('a public workshop slate through the API: a name counts only where there is no general link row', async () => {
+  await makePublic()
+  await db.slates.updateOne({ _id: 's1' }, { $set: { creative: { model: { kind: 'workshop' } } } })
+  const write = async () => {
+    const minted = (await tokens.createApiToken({ userId: 'person', name: 'now', scopes: ['slates:read', 'slates:write'] })).token
+    const found = await tokens.authenticateApiRequest({ headers: { authorization: `Bearer ${minted}` } })
+    return (await tokens.authorizeTokenForSlate(found.token, 'share1', true)).authorized
+  }
+  assert.equal(await write(), true, 'named EDIT, no general row: writes')
+  await db.slateAccess.insertOne({ _id: 's1', slateId: 's1', type: 'public', userId: null, owningUserId: 'owner', accessKey: 'edit-link', slateAccessPermissionId: 'EDIT', endedAt: null })
+  for (const role of ['NONE', 'READ']) {
+    await nameAs(role)
+    assert.equal(await write(), false, `named ${role}, general EDIT link: a workshop is written by its collaborators only`)
+  }
+})

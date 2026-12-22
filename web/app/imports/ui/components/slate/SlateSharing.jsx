@@ -39,6 +39,7 @@ import NavigateNext from '@mui/icons-material/NavigateNext'
 import Box from '@mui/material/Box'
 import CONSTANTS from '../../../api/common/constants'
 import { Permissions, SlateAccess, Slates } from '../../../api/common/models'
+import { sharedLink, shownVisibility } from '../../../api/common/shared-link.mjs'
 import PublishStatus from '../library/PublishStatus'
 import { markShareAttempt } from '../GuestSaveNudge'
 import { publishKindFor } from '../library/libraryCopy.mjs'
@@ -148,13 +149,7 @@ export default function SlateSharing({ slate }) {
     if (!Meteor.subscribe(CONSTANTS.publications.shareableSlate, slate?.options?.id).ready()) return null
     const s = Slates.findOne({ _id: slate?.options?.id })
     if (!s) return null
-    if (s?.options?.isUnlisted) {
-      return 'unlisted'
-    }
-    if (s?.options?.isPrivate) {
-      return 'private'
-    }
-    return 'public'
+    return shownVisibility(s)
   })
   const [openShareDialog, setOpenShareDialog] = useAtom(isShareDialogOpen)
   const [, setSlatePrivacy] = useAtom(slatePrivacy)
@@ -193,16 +188,14 @@ export default function SlateSharing({ slate }) {
       canInvite: claims.some(claim => claim.userId === Meteor.userId()),
     }
   })
+  // every open row of this slate, for someone who may manage its sharing (server/publications.js): what its visitors are
+  // given, whoever's id a row carries. No row of the slate's own link: "can view", as the server gives (methods/slate-role.mjs).
   const { accessReady, slateAccess } = useTracker(() => ({
-    accessReady: Meteor.subscribe(CONSTANTS.publications.slateAccess, {}).ready(),
+    accessReady: Meteor.subscribe(CONSTANTS.publications.slateAccess, { slateId: slate?.options?.id }).ready(),
     slateAccess: SlateAccess.find({ slateId: slate?.options?.id }).fetch(),
   }))
 
-  const link = slateAccess.find(access => access._id === slateId) ||
-    slateAccess.find(access => !access.userId && access.accessKey &&
-      access.type === visibility && ['unlisted', 'public'].includes(access.type))
-  // A protected link keeps its role under guard.role (server/link-protection).
-  const permission = link?.guard?.role || link?.slateAccessPermissionId || CONSTANTS.slateAccessPermissions.read.id
+  const { link, permission } = sharedLink({ rows: slateAccess, slateId, visibility })
   const [panel, setPanel] = useState(null)
   const expandedPanel = panel ?? visibility
   const panelPermission = link?.type === expandedPanel ? permission : CONSTANTS.slateAccessPermissions.read.id

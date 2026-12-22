@@ -18,6 +18,16 @@ export function slateVisibility(board) {
   return board.options?.isPublic ? 'public' : board.options?.isUnlisted ? 'unlisted' : 'private'
 }
 
+// The rows the rule reads besides those of the slate's visibility: on a public slate, the person's own name (stored as a
+// 'private' row), which counts where the slate has no general link row (ownSlateRole). Every door loads both
+// ({ slateId, type } and this), so a named editor is an editor at each of them. null: nothing more to read.
+export function ownNameQuery(board, user) {
+  if (slateVisibility(board) !== 'public' || !user?._id || user._id === board.userId) return null
+  return { slateId: board._id, type: 'private', userId: user._id }
+}
+// What a door read with ownNameQuery: the person's own name only, whatever else the store answered.
+export const ownName = (query, rows) => (query ? rows.filter(row => row.slateId === query.slateId && row.type === 'private' && row.userId === query.userId) : [])
+
 // Native saves and the canvas reader use the same active grant rows. A bare
 // board URL cannot choose between two different invitations on older slates.
 //
@@ -50,7 +60,9 @@ export function courseSlateCap(board, user, role) {
  */
 export function deckAuthorRole(board, user, isAdmin, rows, invitation, projectRole = null) {
   const were = rows.map(row => (row.endedAt ? { ...row, endedAt: null, slateAccessPermissionId: row.endedRole } : row))
-  const role = maxSlateRole(ownSlateRole(board, user, adminOn(isAdmin, board), were, invitation, (_board, all) => all), projectRoleToSlateRole(projectRole))
+  const open = invitation === undefined && user?._id && slateVisibility(board) === 'public' && !were.some(row => row.slateId === board._id && row.type === 'public')
+  // (on a public slate with no link row, a deck its author published stays up)
+  const role = open ? 'EDIT' : maxSlateRole(ownSlateRole(board, user, adminOn(isAdmin, board), were, invitation, (_board, all) => all), projectRoleToSlateRole(projectRole))
   return courseSlateCap(board, user, role)
 }
 
@@ -77,7 +89,13 @@ function ownSlateRole(board, user, isAdmin, rows, invitation, counting = standin
   if (general.length === 1) return permitted(general[0])
   if (isAdmin) return 'EDIT'
   if (type === 'unlisted') return null
-  // The bare public URL retains its signed-in default on boards with no grants.
-  // When historical rows disagree, it is still a publicly readable board.
-  return grants.length ? 'READ' : 'EDIT'
+  // A public slate with no link row: whom its owner named on it keeps the name's role (a viewer, an ended or removed name,
+  // NONE: what everyone gets). Only the person's own name (ownNameQuery), never another's key.
+  if (!general.length && user?._id && invitation === undefined) {
+    const own = counting(board, rows.filter(row => row.slateId === board._id && row.type === 'private' && row.userId === user._id), user)
+      .find(row => row.userId === user._id)
+    return maxSlateRole('READ', permitted(own))
+  }
+  // A public slate with no link row, or with rows that disagree, is read by everyone, as its owner is told (SlateSharing.jsx).
+  return 'READ'
 }

@@ -15,7 +15,7 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf
 
 // [collection, equality fields, then (optional) the one sort or range field]
 const PUBLICATION_READS = {
-  'CONSTANTS.publications.slateAccess': [['slateAccess', ['userId']], ['slateAccess', ['owningUserId']]],
+  'CONSTANTS.publications.slateAccess': [['slateAccess', ['userId']], ['slateAccess', ['owningUserId']], ['slateAccess', ['slateId']]],
   'CONSTANTS.publications.tags': { none: 'the seeded tag catalog (a few dozen rows)' },
   'CONSTANTS.publications.aiContent': [['aiContent', ['aid']], ['aiContent', ['aid', 'aiDerived']]],
   'CONSTANTS.publications.slateOperationRuns': [['slateOperationRuns', ['slateShareId'], 'revision'], ['slateOperationRuns', ['slateShareId'], 'createdAt']],

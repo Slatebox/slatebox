@@ -144,7 +144,33 @@ test("slate authorization follows owner, public, and collaborator permissions", 
     true,
   );
 
+  // a public slate with no link row: everyone reads it, nobody but its owner writes
   slateDoc.options.isPublic = true;
+  assert.equal(
+    (await service.authorizeTokenForSlate(collaborator, "demo", true))
+      .authorized,
+    false,
+  );
+  assert.equal(
+    (await service.authorizeTokenForSlate(collaborator, "demo")).authorized,
+    true,
+  );
+  // the same account named on it as an editor (a 'private' row): it writes, as before
+  accessDoc = { slateId: "slate-1", userId: "collaborator", type: "private", slateAccessPermissionId: "EDIT", accessKey: "k-collaborator" };
+  assert.equal(
+    (await service.authorizeTokenForSlate(collaborator, "demo", true))
+      .authorized,
+    true,
+  );
+  // named as a viewer: it reads
+  accessDoc = { ...accessDoc, slateAccessPermissionId: "READ" };
+  assert.equal(
+    (await service.authorizeTokenForSlate(collaborator, "demo", true))
+      .authorized,
+    false,
+  );
+  // its general link set to edit: then anyone signed in writes
+  accessDoc = { slateId: "slate-1", type: "public", slateAccessPermissionId: "EDIT" };
   assert.equal(
     (await service.authorizeTokenForSlate(collaborator, "demo", true))
       .authorized,

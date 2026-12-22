@@ -6,6 +6,8 @@ import { canEditSlate, canReadSlate, findSlate } from './common/slate-access'
 // a slate's subscriptions stop when its sharing no longer lets this person read it (link end dates too)
 import { keepSlateReadable } from './link-protection/live-recheck-meteor'
 import { namedAccess, PERSON_FIELDS } from './sharing/named-access-meteor'
+import { linkOwnerFor } from './sharing/link-owner'
+import { slateAccessSelector } from './sharing/access-publication.mjs'
 import { PLAN_FIELDS } from './metering/migrations.mjs'
 import { runFields, runsSince } from '../imports/api/common/slate-operation-runs.mjs'
 import CONSTANTS from '../imports/api/common/constants'
@@ -50,15 +52,18 @@ import './agents/suggestions-publication'
 // learn.inFlight: how many courses the person has in flight, for the menu's My courses (2).
 import './learn/in-flight'
 
-Meteor.publish(CONSTANTS.publications.slateAccess, async function () {
+// opts.slateId: the Share window's slate. Someone who may manage its sharing (sharing/link-owner.js, as slateAccess.get
+// asks) gets every open row of that slate too, whoever's id they carry: rows an import or a handover left under another
+// owner's id, or a slate in a project they manage, are what the slate's visitors are given, so the window shows them.
+Meteor.publish(CONSTANTS.publications.slateAccess, async function (opts) {
   if (this.userId) {
     // never an ended row, nor one of a team they are out of already (sharing/named-access.mjs)
     const user = await Meteor.users.findOneAsync(this.userId, { fields: PERSON_FIELDS })
     const former = await namedAccess.formerRowIds(user)
-    return SlateAccess.find({ // bounded: this person's own access rows
-      $or: [{ userId: this.userId, ...(former.length && { _id: { $nin: former } }) }, { owningUserId: this.userId }],
-      endedAt: null,
-    })
+    const slateId = typeof opts?.slateId === 'string' ? opts.slateId : null
+    const managedSlateId = slateId && await linkOwnerFor(slateId, this.userId) ? slateId : null
+    // bounded: this person's own access rows, and the rows of the one slate they manage
+    return SlateAccess.find(slateAccessSelector({ userId: this.userId, former, managedSlateId }))
   }
   this.ready()
   return null

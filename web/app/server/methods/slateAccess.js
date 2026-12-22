@@ -8,27 +8,14 @@ import { Random } from 'meteor/random'
 import { MongoInternals } from 'meteor/mongo'
 import { Meteor } from 'meteor/meteor'
 import { audit } from '../audit/recorder.mjs'
-import { slateInArchive, slateProjectRoleOf } from '../projects/access-meteor'
-import { projectCan } from '../../imports/api/common/project-roles.mjs'
+import { slateInArchive } from '../projects/access-meteor'
 import { SlateLinkSecrets } from '../link-protection/meteor'
 import { withMembers } from '../teams/memberships.mjs'
 import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
+import { linkOwnerFor } from '../sharing/link-owner'
 import { createShareRecipients } from '../sharing/share-recipients.mjs'
 
 const method = {}
-
-// Whose sharing a person may change on a slate's own link: the owner's, and on a slate in a
-// project, its owner's for the project's owner and managers (server/projects). Answers the
-// slate's owner id, or null.
-async function linkOwnerFor(slateId, userId) {
-  if (typeof slateId !== 'string' || !userId) return null
-  const board = await Slates.findOneAsync({ _id: slateId }, { fields: { _id: 1, userId: 1, projectId: 1 } })
-  if (!board) return null
-  if (board.userId === userId) return userId
-  if (!board.projectId) return null
-  const user = await Meteor.users.findOneAsync({ _id: userId }, { fields: { _id: 1, orgId: 1 } })
-  return projectCan(await slateProjectRoleOf(board, user), 'share') ? board.userId : null
-}
 
 method[CONSTANTS.methods.slateAccess.get] = async (opts) => {
   const user = await Meteor.userAsync()

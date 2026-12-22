@@ -5,7 +5,7 @@ import { Meteor } from 'meteor/meteor'
 import AuthManager from '../../imports/api/common/AuthManager'
 import CONSTANTS from '../../imports/api/common/constants'
 import { GuestViews, SlateAccess, Slates } from '../../imports/api/common/models'
-import { deckAuthorRole, resolveSlateRole, slateVisibility } from '../methods/slate-role.mjs'
+import { deckAuthorRole, ownName, ownNameQuery, resolveSlateRole, slateVisibility } from '../methods/slate-role.mjs'
 import { FORMER_GRANT_FIELDS, GRANT_FIELDS, PERSON_FIELDS } from '../sharing/named-access.mjs'
 import { canEditNativeSlate } from '../methods/native-slate-save.mjs'
 import { slateInArchive, slateProjectRoleOf } from '../projects/access-meteor'
@@ -47,9 +47,13 @@ async function viewer(userId) {
 // An unlisted slate whose link has a password or an end date (server/link-protection) is read only
 // by whoever that link is open to now, and by whoever the sharing names: the same rule as the canvas.
 const grantFields = { ...GRANT_FIELDS, guard: 1 }
-const grantsFor = async (slate, user) => openGuardedRows(await SlateAccess.find({ slateId: slate._id, type: slateVisibility(slate) }, {
-  fields: grantFields,
-}).fetchAsync(), { user, isUnlocked: isLinkUnlocked })
+// On a public slate, the person's own name too (methods/slate-role.mjs ownNameQuery).
+const grantsFor = async (slate, user) => {
+  const read = (query) => SlateAccess.find(query, { fields: grantFields }).fetchAsync()
+  const own = ownNameQuery(slate, user)
+  return openGuardedRows([...await read({ slateId: slate._id, type: slateVisibility(slate) }), ...ownName(own, own ? await read(own) : [])],
+    { user, isUnlocked: isLinkUnlocked })
+}
 
 // architectureLink: true only at the doors that serve the drawing itself (the canvas's live edits and
 // agent runs, a guest's admission): a Living architecture slate anyone with the link opens

@@ -70,7 +70,8 @@ try {
   await access.updateOne({ type: 'unlisted' }, { $set: { slateAccessPermissionId: 'COMMENT' } })
   await deny(save(null, stale, 'visitor'))
   await slates.updateOne({ _id: 'native' }, { $set: { 'options.isUnlisted': false, 'options.isPublic': true } })
-  await save(editor)
+  await save(editor) // A public slate with no public link row: whom its owner named keeps the name's role,
+  await deny(save({ _id: 'stranger', orgId: 'elsewhere' })) // and it is read-only for anyone else.
   await deny(save(null, stale, 'visitor')) // Unsigned public default is read-only.
   await access.insertOne({ slateId: 'native', type: 'public', slateAccessPermissionId: 'READ' })
   await deny(save(editor))

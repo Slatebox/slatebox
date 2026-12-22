@@ -107,6 +107,19 @@ test('slateAccess: a person is sent only the grants they hold or gave', async ()
   assert.deepEqual(ids(await sub('slateAccess', null)), [])
 })
 
+test('slateAccess: the Share window\'s slate, for whoever may manage it: every open row of that slate, no other slate\'s', async () => {
+  // a link row a team import or handover left under someone else's id (the window's rows are by slate)
+  await db.slateAccess.insertMany([
+    { _id: 'p_link', slateId: 'slate-p', type: 'unlisted', userId: null, owningUserId: 'former', slateAccessPermissionId: 'EDIT', accessKey: 'k-l', endedAt: null },
+    { _id: 'p_ended', slateId: 'slate-p', type: 'private', userId: 'gone', owningUserId: 'owner', slateAccessPermissionId: 'EDIT', accessKey: 'k-g', endedAt: new Date(1) },
+  ])
+  assert.deepEqual(ids(await sub('slateAccess', 'owner', { slateId: 'slate-p' })), ['p_link', 'private_reader'])
+  for (const who of ['reader', 'stranger']) assert.deepEqual(ids(await sub('slateAccess', who, { slateId: 'slate-p' })), who === 'reader' ? ['private_reader'] : [], `${who} manages nothing here`)
+  assert.deepEqual(ids(await sub('slateAccess', null, { slateId: 'slate-p' })), [])
+  assert.deepEqual(ids(await sub('slateAccess', 'owner', { slateId: 'slate-x' })), ['private_reader'], 'a slate it does not own sends nothing more')
+  assert.deepEqual(ids(await sub('slateAccess', 'owner', { slateId: { $ne: null } })), ['private_reader'], 'an id that is not a string is ignored')
+})
+
 test('shareableSlate: only the subscriber\'s own slate', async () => {
   assert.deepEqual(ids(await sub('shareableSlate', 'stranger', 'slate-p')), [])
   assert.deepEqual(ids(await sub('shareableSlate', 'reader', 'slate-p')), [])

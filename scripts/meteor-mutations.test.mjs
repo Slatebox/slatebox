@@ -16,7 +16,7 @@ const app = join(root, 'web/app')
 const MUTATIONS = [
   // slateAccess.js
   ['meteor-slate-access', 'server/methods/slateAccess.js', 'if (user && await linkOwnerFor(opts?.id, user._id)) {', 'if (user) {'],
-  ['meteor-slate-access', 'server/methods/slateAccess.js', "return projectCan(await slateProjectRoleOf(board, user), 'share') ? board.userId : null", 'return board.userId'],
+  ['meteor-slate-access', 'server/sharing/link-owner.js', "return projectCan(await slateProjectRoleOf(board, user), 'share') ? board.userId : null", 'return board.userId'],
   ['meteor-slate-access', 'server/methods/slateAccess.js', "if (!initialize && type !== 'private') await refuseSharing(", 'if (false) await refuseSharing('],
   ['meteor-slate-access', 'server/methods/slateAccess.js', "if (initialize && type !== 'private' && await sharingRefusalFor(", 'if (false && await sharingRefusalFor('],
   ['meteor-slate-access', 'server/methods/slateAccess.js', '!await users.findOne(withMembers(orgId, { _id: memberId }), { projection: { _id: 1 }, session })', 'false'],
@@ -65,7 +65,9 @@ const MUTATIONS = [
   ['meteor-publications', 'server/publications.js', 'if (!canEdit && !await canReadSlate(this.userId, slate, { architectureLink: true })) {', 'if (!slate) {'],
   ['meteor-publications', 'server/publications.js', '{ fields: runFields(canEdit) }', '{ fields: runFields(true) }'],
   ['meteor-publications', 'server/publications.js', 'if (slate && await canReadSlate(this.userId, slate)) {', 'if (slate) {'],
-  ['meteor-publications', 'server/publications.js', '$or: [{ userId: this.userId, ...(former.length && { _id: { $nin: former } }) }, { owningUserId: this.userId }],', '$or: [{}],'],
+  ['meteor-publications', 'server/sharing/access-publication.mjs', '$or: [', '$or: [{},'],
+  // the managed slate's rows only for someone who may manage it (sharing/link-owner.js)
+  ['meteor-publications', 'server/publications.js', 'slateId && await linkOwnerFor(slateId, this.userId) ? slateId : null', 'slateId'],
   ['meteor-publications', 'server/publications.js', 'return Slates.find({ _id: slateId, userId: Meteor.userId() })', 'return Slates.find({ _id: slateId })'],
   ['meteor-publications', 'server/publications.js', '  ) {\n    msearch.userId = this.userId\n  } else if', '  ) {\n  } else if'],
   // aiContent (edges A3): an aid alone is not a key
@@ -170,7 +172,10 @@ const MUTATIONS = [
   // both ways out of the team, kept names (studentsKeep) or not
   ['named-access', "server/roster/service.mjs", "      if (!keepShares) await io.endNamedAccess(userId, orgId, { until })\n      else await io.endNamedAccess(userId, orgId, { until, studentsKeep: true })\n", ""],
   ['named-access', "server/methods/users.js", "standingGrants(slate, await SlateAccess", "((_s, rows) => rows)(slate, await SlateAccess"],
-  ['named-access', "server/publications.js", "...(former.length && { _id: { $nin: former } })", ""],
+  ['named-access', 'server/sharing/access-publication.mjs', '...(former.length && { _id: { $nin: former } })', ''],
+  // whom the owner named on a public slate with no link row keeps the name's role (methods/slate-role.mjs)
+  ['named-access', 'server/methods/slate-role.mjs', "return maxSlateRole('READ', permitted(own))", "return 'READ'"],
+  ['named-access', 'server/methods/slate-role.mjs', "if (slateVisibility(board) !== 'public' || !user?._id || user._id === board.userId) return null", 'return null'],
   ['named-access', "server/methods/slateAccess.js", "$unset: { endedAt: '', endedWhy: '', endedRole: '', endedUntil: '' },", ""],
 ]
 

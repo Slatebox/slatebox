@@ -246,10 +246,10 @@ test('every door of the slate rule reads protected links through openGuardedRows
   const read = (path) => readFile(new URL(`../web/app/server/${path}`, import.meta.url), 'utf8')
   const openRole = await read('common/slate-open-role.mjs')
   assert.match(openRole, /const listed = user\?\._id && slate\.userId === user\._id \? \[\] : await listGrants\(/)
-  assert.match(openRole, /const grants = await openGuardedRows\(listed, /)
-  assert.match(await read('methods/native-slate-save.mjs'), /await openGuardedRows\(await access\.find\(/)
+  assert.match(openRole, /const grants = await openGuardedRows\(\[\.\.\.listed, \.\.\.named\], /)
+  assert.match(await read('methods/native-slate-save.mjs'), /const read = \(query\) => access\.find\(query, [\s\S]*?await openGuardedRows\(\[\.\.\.await read\(/)
   const access = await read('common/slate-access.js')
-  assert.match(access, /openGuardedRows\(await SlateAccess\.find\(/)
+  assert.match(access, /const read = \(query\) => SlateAccess\.find\(query, [\s\S]*?openGuardedRows\(\[\.\.\.await read\(/)
   // canReadSlate no longer opens every unlisted slate: only one whose link is unprotected.
   assert.match(access, /if \(!links\.some\(isGuarded\)\) return true/)
   const slates = await read('methods/slates.js')

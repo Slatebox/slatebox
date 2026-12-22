@@ -21,7 +21,7 @@
 // person may not open it, and { slate, accessLevel, invitation, linkEnd } when they may. linkEnd:
 // the first end date still to come on the slate's protected links (ms), or null: the relay's room
 // token ends no later (collaborator-details.mjs), so a link that ends closes the live room too.
-import { resolveSlateRole, slateVisibility } from '../methods/slate-role.mjs'
+import { ownName, ownNameQuery, resolveSlateRole, slateVisibility } from '../methods/slate-role.mjs'
 import { openGuardedRows } from '../link-protection/guard.mjs'
 import { nextLinkEnd } from '../link-protection/live-recheck.mjs'
 
@@ -45,7 +45,10 @@ export async function openSlateRole({ findSlate, findGrant, listGrants, slateAdm
   if (!user && !slate.options?.isPublic && !slate.options?.isUnlisted && !projectRole) return null
   const isAdmin = user?._id ? await slateAdmin(user, slate) : false
   const listed = user?._id && slate.userId === user._id ? [] : await listGrants({ slateId: slate._id, type: slateVisibility(slate) })
-  const grants = await openGuardedRows(listed, { user, now: now(), isUnlocked: isLinkUnlocked })
+  // and on a public slate the person's own name (methods/slate-role.mjs ownNameQuery)
+  const own = ownNameQuery(slate, user)
+  const named = own ? ownName(own, await listGrants(own)) : []
+  const grants = await openGuardedRows([...listed, ...named], { user, now: now(), isUnlocked: isLinkUnlocked })
   let accessLevel = resolveSlateRole(slate, user, isAdmin, grants, invitation, projectRole)
   // A protected link that is closed to this person: whoever the slate's sharing names, a team admin
   // and the project's people still open it as they would by its own address.

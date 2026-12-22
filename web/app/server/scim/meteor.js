@@ -10,7 +10,7 @@ import { Accounts } from 'meteor/accounts-base'
 import { MongoInternals } from 'meteor/mongo'
 import CONSTANTS from '../../imports/api/common/constants'
 import {
-  APILinks, LoginLinks, Organizations, Permissions, ScimGroups, ScimTokens, SlateApiTokens, Slates,
+  APILinks, LoginLinks, Organizations, Permissions, ScimGroups, ScimTokens, SlateAccess, SlateApiTokens, Slates,
 } from '../../imports/api/common/models'
 import { teamSecurityOn } from '../../imports/api/common/team-security.mjs'
 import { createTrustedUser } from '../common/accounts'
@@ -32,6 +32,7 @@ import { projectsCore } from '../projects/meteor'
 import { endTeamRoles } from '../teams/end-roles-meteor'
 import { namedAccess, ENDED } from '../sharing/named-access-meteor'
 import { handOverTrash } from '../trash/meteor'
+import { handOverLinks } from '../sharing/hand-over-links.mjs'
 import { keepPublishedDecks } from '../methods/published-deck-meteor'
 import { shownName } from '../../imports/api/common/person-name.mjs'
 
@@ -182,6 +183,7 @@ const store = {
       // a school's student account keeps its own work when it leaves a team
       if ((await users().findOne({ _id: from }, { projection: { 'classroom.student': 1 } }))?.classroom?.student === true) return 0
       const moved = await Slates.updateAsync({ orgId, userId: from }, { $set: { userId: to, formerOwnerId: from } }, { multi: true })
+      if (moved) await handOverLinks({ slates: Slates.rawCollection(), slateAccess: SlateAccess.rawCollection() }, { orgId, from, to })
       await handOverTrash(orgId, from, to)
       return moved
     },

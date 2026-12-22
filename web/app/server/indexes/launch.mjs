@@ -5,7 +5,7 @@
 //   comments     { slateId, timestamp }             a slate's comments, newest first (comments publication)
 //   messages     { userId, type, timestamp }        a person's own system and agent messages
 //   messages     { slateShareId, type, timestamp }  one slate's chat
-//   slateAccess  { userId } and { owningUserId }    the slateAccess publication's two sides ($or)
+//   slateAccess  { userId } and { owningUserId }    the slateAccess publication's own sides ($or; a managed slate's rows: indexes/slates.mjs)
 //   guestViews   { guestCollaboratorId, slateId }   a guest's receipt for a slate it worked on
 export const LAUNCH_INDEXES = Object.freeze([
   { collection: 'slates', key: { shareId: 1 }, name: 'launch_shareId' },

@@ -5,7 +5,8 @@
 import { Meteor } from 'meteor/meteor'
 import { MongoInternals } from 'meteor/mongo'
 import { Random } from 'meteor/random'
-import { Organizations, Permissions, SlateApiTokens, Slates } from '../../imports/api/common/models'
+import { Organizations, Permissions, SlateAccess, SlateApiTokens, Slates } from '../../imports/api/common/models'
+import { handOverLinks } from '../sharing/hand-over-links.mjs'
 import { membersChanged } from '../methods/business'
 import { audit } from '../audit/recorder.mjs'
 import { createTeamsCore } from './teams-core.mjs'
@@ -47,6 +48,7 @@ async function handOverSlates(orgId, fromUserId) {
   const moved = owner && owner._id !== fromUserId
     ? await Slates.updateAsync({ orgId, userId: fromUserId }, { $set: { userId: owner._id, formerOwnerId: fromUserId } }, { multi: true })
     : 0
+  if (moved) await handOverLinks({ slates: Slates.rawCollection(), slateAccess: SlateAccess.rawCollection() }, { orgId, from: fromUserId, to: owner._id })
   if (owner) await handOverTrash(orgId, fromUserId, owner._id)
   await projectsCore.personLeftTeam(fromUserId, orgId, { handOverTo: owner && owner._id !== fromUserId ? owner._id : null })
   return moved

@@ -1,4 +1,4 @@
-import { resolveSlateRole, slateVisibility } from './methods/slate-role.mjs'
+import { ownName, ownNameQuery, resolveSlateRole, slateVisibility } from './methods/slate-role.mjs'
 import { projectRoleToSlateRole } from './projects/project-role.mjs'
 /* eslint-disable no-underscore-dangle */
 import { createHash, randomBytes } from 'node:crypto'
@@ -172,14 +172,10 @@ export function createApiTokenService({
     const slate = await slates.findOneAsync({ shareId })
     if (!slate) return { slate: null, authorized: false }
     const type = slateVisibility(slate)
-    const rows = await slateAccess
-      .find(
-        { slateId: slate._id, type },
-        {
-          fields: GRANT_FIELDS,
-        }
-      )
-      .fetchAsync()
+    const read = (query) => slateAccess.find(query, { fields: GRANT_FIELDS }).fetchAsync()
+    // on a public slate, the account's own name too (methods/slate-role.mjs ownNameQuery)
+    const own = ownNameQuery(slate, token.userId ? { _id: token.userId } : null)
+    const rows = [...await read({ slateId: slate._id, type }), ...ownName(own, own ? await read(own) : [])]
     // named on it: the name counts while the account is in its team (sharing/named-access.mjs), so the account is read
     const person = token.userId && rows.some((row) => row.userId === token.userId)
       ? await users.findOneAsync({ _id: token.userId }, { fields: { _id: 1, ...PERSON_FIELDS } }) : null
@@ -190,7 +186,8 @@ export function createApiTokenService({
       ? general[0].slateAccessPermissionId
       : null
     const isOwner = Boolean(token.userId) && slate.userId === token.userId
-    const member = token.userId ? grants.find((grant) => grant.userId === token.userId) : undefined
+    // (on a public slate a name counts only where there is no general link row, as in the rule: methods/slate-role.mjs)
+    const member = token.userId ? grants.find((grant) => grant.userId === token.userId && (grant.type === type || !general.length)) : undefined
     const projectRole = !isOwner && projectRoleOf && slate.projectId && token.userId
       ? await projectRoleOf(slate, { _id: token.userId }) : null
     let role
@@ -200,8 +197,8 @@ export function createApiTokenService({
     else if (!member && type !== 'public') role = resolveSlateRole(slate, caller, false, [], undefined, projectRole)
     else role = resolveSlateRole(slate, caller, false, grants, undefined, projectRole)
     // New workshop writes require an explicit collaborator (a grant, or an editor's role in the
-    // slate's project); ordinary public canvases retain their established default role for a
-    // signed-in account on the bare URL.
+    // slate's project). A public canvas gives a signed-in account its general link's role; with no
+    // general link, the higher of READ and the account's own name on it (methods/slate-role.mjs).
     const projectEdits = projectRoleToSlateRole(projectRole) === 'EDIT'
     const archived = Boolean(inArchive && slate.projectId && await inArchive(slate))
     if (archived && role) role = 'READ'

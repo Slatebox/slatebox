@@ -180,6 +180,7 @@ export function createTeamImporter({
     const slateIds = new Map() // source slate id -> new
     const shareIds = new Map() // source share id -> new
     const slateShares = new Map() // source slate id -> its new share id
+    const slateOwners = new Map() // source slate id -> its new owner (whose links its rows are)
     const fileUrls = new Map() // source url -> new url
     const fileNames = new Map() // source url -> 'sbx-file:<sha256>'
     const done = new Set() // section:sourceId already taken
@@ -375,6 +376,7 @@ export function createTeamImporter({
               }
         })
         const owner = (isId(d.userId) && members.get(d.userId)?.newId) || ownerId
+        slateOwners.set(d._id, owner)
         const at = now()
         const slate = {
           ...row,
@@ -482,7 +484,8 @@ export function createTeamImporter({
       async links(d) {
         if (!isPlain(d) || !slateIds.has(d.slateId)) return skip('links', d?._id, 'slate_missing')
         if (!VISIBILITY.includes(d.type) || !ROLES.includes(d.role)) return skip('links', d._id, 'invalid')
-        const grant = { _id: newId(), slateId: slateIds.get(d.slateId), type: d.type, slateAccessPermissionId: d.role, teamImportId: importId }
+        // the slate's new owner's row, as sharing writes it (owningUserId, orgId): the Share window and the owner's lists read it
+        const grant = { _id: newId(), slateId: slateIds.get(d.slateId), owningUserId: slateOwners.get(d.slateId) || ownerId, orgId, type: d.type, slateAccessPermissionId: d.role, teamImportId: importId }
         if (d.userId) {
           const member = members.get(d.userId)
           if (!member) return skip('links', d._id, 'person_missing')
@@ -912,6 +915,8 @@ export function createTeamImporter({
   async function takeSeat(importId, from, to, { keepRoles }) {
     for (const name of ['slates', 'snapshots', 'presentations', 'presentationChats', 'slateAccess'])
       await db[name].updateMany({ teamImportId: importId, userId: from }, { $set: { userId: to } })
+    // a slate's link rows are its owner's: they follow the slate
+    await db.slateAccess.updateMany({ teamImportId: importId, owningUserId: from }, { $set: { owningUserId: to } })
     await db.comments.updateMany({ teamImportId: importId, createdByUserId: from }, { $set: { createdByUserId: to } })
     for (const comment of await db.comments.find({ teamImportId: importId, mentionedTeamMembers: from }, { projection: { _id: 1, mentionedTeamMembers: 1 } }).toArray())
       await db.comments.updateOne({ _id: comment._id }, { $set: { mentionedTeamMembers: [...new Set(comment.mentionedTeamMembers.map((id) => (id === from ? to : id)))] } })
@@ -959,7 +964,7 @@ export function createTeamImporter({
 
     let settings = 'imported'
     if (into) {
-      for (const name of ['users', 'permissions', 'slates', 'presentations'])
+      for (const name of ['users', 'permissions', 'slates', 'presentations', 'slateAccess'])
         await db[name].updateMany({ teamImportId: importId, orgId: staging }, { $set: { orgId: into } })
       // The team's own brand kit and agent choices win; the moved ones are left out.
       if (await db.orgSettings.findOne({ orgId: into, teamImportId: { $ne: importId } }, { projection: { _id: 1 } })) {

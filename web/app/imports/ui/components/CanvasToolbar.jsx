@@ -247,9 +247,12 @@ export default function CanvasToolbar({ slate, title: appTitle, privacy: appPriv
   const setShareAsk = useSetAtom(shareDialogAsk)
   const copyPlan = copyLinkPlan({ owner, privacy })
   const linkType = privacy.isPublic ? 'public' : privacy.isUnlisted ? 'unlisted' : 'private'
-  const ownKey = useTracker(() => (owner && slate?.options?.id && linkType !== 'private'
-    ? ownLinkKey(SlateAccess.find({ slateId: slate.options.id }, { fields: { slateId: 1, userId: 1, accessKey: 1, type: 1 } }).fetch(), slate.options.id, linkType)
-    : null), [owner, slate?.options?.id, linkType])
+  // the slate's rows by slate (server/publications.js): a link a handover or import left under another id is the owner's too
+  const ownKey = useTracker(() => {
+    if (!owner || !slate?.options?.id || linkType === 'private') return null
+    Meteor.subscribe(CONSTANTS.publications.slateAccess, { slateId: slate.options.id })
+    return ownLinkKey(SlateAccess.find({ slateId: slate.options.id }, { fields: { slateId: 1, userId: 1, accessKey: 1, type: 1 } }).fetch(), slate.options.id, linkType)
+  }, [owner, slate?.options?.id, linkType])
   async function copyLink() {
     if (copyPlan === 'share') { setShareAsk(COPY_SOURCE); openShare(); return }
     const url = slateLinkUrl({ accessKey: ownKey, href: window.location.href, origin: window.location.origin })

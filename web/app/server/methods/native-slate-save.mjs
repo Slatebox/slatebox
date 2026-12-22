@@ -1,4 +1,4 @@
-import { resolveSlateRole, slateVisibility } from './slate-role.mjs'
+import { ownName, ownNameQuery, resolveSlateRole, slateVisibility } from './slate-role.mjs'
 import { GRANT_FIELDS } from '../sharing/named-access.mjs'
 import { openGuardedRows } from '../link-protection/guard.mjs'
 import { hasWorkshop, workshopNamesSlate } from '../../imports/api/common/workshop-notes.mjs'
@@ -103,9 +103,11 @@ export async function canEditNativeSlate({ access, guestViews, slateAdmin = asyn
         userId: null, actualGuest: { $ne: false }, timestamp: { $gt: now - 86400000 } }))) return false
   // a team admin's right on it, worked out the one way every door does (roster/staff-reach.mjs slateAdmin)
   const admin = user?._id ? await slateAdmin(user, board) : false
-  const grants = await openGuardedRows(await access.find({ slateId: board._id, type: visibility }, {
-    projection: { ...grantFields, guard: 1 },
-  }).toArray(), { user, now, isUnlocked: isLinkUnlocked })
+  // on a public slate, the person's own name too (methods/slate-role.mjs ownNameQuery)
+  const read = (query) => access.find(query, { projection: { ...grantFields, guard: 1 } }).toArray()
+  const own = ownNameQuery(board, user)
+  const grants = await openGuardedRows([...await read({ slateId: board._id, type: visibility }), ...ownName(own, own ? await read(own) : [])],
+    { user, now, isUnlocked: isLinkUnlocked })
   const invitation = routeKey !== board.shareId && routeKey !== board.options?.url_name ? routeKey : undefined
   // Older clients omit their URL. Existing unsigned admissions can use the
   // sole general edit grant; mixed-grant slates require a specific invitation.

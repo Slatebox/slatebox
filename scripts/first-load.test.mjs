@@ -768,7 +768,7 @@ test('a visitor with no session subscribes to nothing the server would answer wi
   assert.match(read('imports/ui/components/MessageListener.jsx'), /if \(Meteor\.userId\(\)\) \{\s+Meteor\.subscribe\(CONSTANTS\.publications\.messages,/)
   // and the server indeed answers a visitor with nothing (so skipping is no change for them)
   const pubs = read('server/publications.js')
-  assert.match(pubs, /publications\.slateAccess, async function \(\) \{\s+if \(this\.userId\) \{[\s\S]*?\}\s+this\.ready\(\)/)
+  assert.match(pubs, /publications\.slateAccess, async function \(opts\) \{\s+if \(this\.userId\) \{[\s\S]*?\}\s+this\.ready\(\)/)
   assert.match(pubs, /publications\.messages, async function \(opts\) \{\s+if \(!this\.userId \|\|/)
 })
 
