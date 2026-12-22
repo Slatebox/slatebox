@@ -11,13 +11,19 @@
 import { storedPhotoAddress } from '../../api/common/stored-photo.mjs'
 
 export const PICTURE_LIMITS = Object.freeze({
-  atOnce: 4, readMs: 30_000, tries: 3, retryMs: 1500,
-  // a site that let this many run out of time is not asked again
-  strikes: 4,
+  atOnce: 4,
+  // Another site: how long it may send nothing, and take in all. One that let this many run out of time is not asked
+  // again, and after as many in all, no site is waited for as long: photos that never come must not add up.
+  quietMs: 8000, longestMs: 60_000, strikes: 4, hurryMs: 1500,
+  // This app, which may have a whole class in line: it holds a request up to 25 s, then says when to come back. Asked
+  // again for as long as photos keep coming; given up when none has for this long.
+  oursQuietMs: 45_000, oursLongestMs: 180_000, patienceMs: 120_000, retryMs: 1500, tries: 3,
   bytes: 40 * 1024 * 1024, // what is read at all
   written: 7.5 * 1024 * 1024, // the engine writes up to 8 MB
   small: 400 * 1024, // written as it is
   side: 4096, pixels: 16e6, // what every browser can draw, phones too
+  // all the photos of one picture together, shared out evenly: what a browser opens at once when it draws them
+  allWritten: 160 * 1024 * 1024, allPixels: 200e6,
   unknown: 2048, // the longer side of a picture whose note is not known
 })
 
@@ -105,7 +111,8 @@ export async function shrinkPicture(blob, need, limits = PICTURE_LIMITS) {
     const fits = blob.size <= limits.written
     if (/svg/.test(blob.type) || !(size.width > 0 && size.height > 0)) return fits ? blob : null
     let scale = shrinkBy(size, need, limits)
-    if (fits && (blob.size <= limits.small || scale > 0.9)) return blob
+    // a small file can still be a very large picture to open
+    if (fits && (scale > 0.9 || (blob.size <= limits.small && size.width * size.height <= limits.pixels / 8))) return blob
     const type = blob.type === 'image/jpeg' ? 'image/jpeg' : 'image/png'
     const canvas = document.createElement('canvas')
     try {
@@ -116,7 +123,7 @@ export async function shrinkPicture(blob, need, limits = PICTURE_LIMITS) {
         ink.imageSmoothingQuality = 'high'
         ink.drawImage(img, 0, 0, canvas.width, canvas.height)
         const made = await new Promise((resolve) => canvas.toBlob(resolve, type, 0.9))
-        if (made?.size && made.size <= limits.written) return made.size < blob.size || !fits ? made : blob
+        if (made?.size && made.size <= limits.written) return made.size < blob.size || !fits || size.width * size.height > limits.pixels ? made : blob
       }
       return fits ? blob : null
     } finally {
@@ -145,36 +152,78 @@ export function createPictures({ inline, pages = false, fetcher = globalThis.fet
   const origin = (() => { try { return new URL(base).origin } catch { return null } })()
   const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
 
+  let slow = 0
+  let came = null // when the last photo came through this app
+
   // → the file, null when it cannot be read
-  async function ask(address) {
+  async function ask(address, ours) {
     const site = new URL(address).origin
-    for (let tries = 1; tries <= limits.tries; tries += 1) {
+    came ??= Date.now()
+    for (let tries = 1; ; tries += 1) {
       if ((strikes.get(site) || 0) >= limits.strikes) return null
-      const stop = new AbortController()
-      let timer
+      let again = 0
       try {
-        const late = new Promise((_, reject) => { timer = setTimeout(() => { strikes.set(site, (strikes.get(site) || 0) + 1); stop.abort(); reject(new Error('late')) }, limits.readMs) })
-        const answer = (async () => {
-          const response = await fetcher(address, { mode: 'cors', credentials: 'omit', signal: stop.signal })
-          return { status: response.status, blob: response.ok ? await response.blob() : null }
-        })()
-        const { status, blob } = await Promise.race([answer, late])
-        if (blob) return blob.size && blob.size <= limits.bytes && /^image\//.test(blob.type) ? blob : null
-        // the server is handing over all it can at once: a moment later there is room
-        if (status !== 503) return null
-      } catch {
+        const quiet = ours ? limits.oursQuietMs : slow >= limits.strikes ? limits.hurryMs : limits.quietMs
+        const { status, wait, blob } = await answerOf(address, quiet, ours ? limits.oursLongestMs : limits.longestMs)
+        if (blob) {
+          if (ours) { came = Date.now(); strikes.delete(site) }
+          return blob.size && blob.size <= limits.bytes && /^image\//.test(blob.type) ? blob : null
+        }
+        // in line behind others: there is room a moment later
+        const busy = status === 503 || status === 429
+        if (!busy && status !== 502) return null
+        // its store fails: a few of these, and it is not asked for the rest
+        if (!busy) strikes.set(site, (strikes.get(site) || 0) + 1)
+        if (ours && busy ? Date.now() - came > limits.patienceMs : tries >= limits.tries) return null
+        again = Math.max(wait * 1000, limits.retryMs)
+      } catch (err) {
+        if (!err?.late) return null
+        strikes.set(site, (strikes.get(site) || 0) + 1)
+        if (!ours) slow += 1
         return null
-      } finally {
-        clearTimeout(timer)
       }
-      if (tries < limits.tries) await pause(limits.retryMs * tries)
+      // not everyone at the same moment again
+      await pause(again * (1 + Math.random() / 2))
     }
-    return null
+  }
+  /** One request → { status, wait (seconds, as it asks), blob }; throws when it fails, sends nothing for `quiet`, or takes too long. */
+  async function answerOf(address, quiet, longest) {
+    const stop = new AbortController()
+    const timers = {}
+    let give
+    const late = new Promise((_, reject) => { give = () => { reject(Object.assign(new Error('late'), { late: true })); stop.abort() } })
+    const heard = () => { clearTimeout(timers.quiet); timers.quiet = setTimeout(give, quiet) }
+    timers.longest = setTimeout(give, longest)
+    heard()
+    const answer = async () => {
+      const response = await fetcher(address, { mode: 'cors', credentials: 'omit', signal: stop.signal })
+      if (!response.ok) return { status: response.status, wait: Number(response.headers?.get('retry-after')) || 0, blob: null }
+      const type = response.headers?.get('content-type')?.split(';')[0].trim() || ''
+      const reader = response.body?.getReader?.()
+      if (!reader) return { status: response.status, blob: await response.blob() }
+      const parts = []
+      let size = 0
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        heard()
+        parts.push(value)
+        size += value.length
+        if (size > limits.bytes) { stop.abort(); return { status: 413, blob: null } }
+      }
+      return { status: response.status, blob: new Blob(parts, { type }) }
+    }
+    try {
+      return await Promise.race([answer(), late])
+    } finally {
+      clearTimeout(timers.quiet)
+      clearTimeout(timers.longest)
+    }
   }
   async function read(address) {
     if (!/^(?:https?|blob):/.test(address)) return null
     const ours = origin && storedPhotoAddress(address, origin)
-    return (ours && await ask(ours)) || ask(address)
+    return (ours && await ask(ours, true)) || ask(address, false)
   }
 
   let line = Promise.resolve()
@@ -184,7 +233,7 @@ export function createPictures({ inline, pages = false, fetcher = globalThis.fet
     return done
   }
   const larger = (a, b) => !b || (a && (a.width > b.width * 1.05 || a.height > b.height * 1.05))
-  async function ready(address, need) {
+  async function ready(address, need, share) {
     let photo = photos.get(address)
     if (!photo) {
       photo = { file: read(address), made: null, need: null }
@@ -192,7 +241,7 @@ export function createPictures({ inline, pages = false, fetcher = globalThis.fet
     }
     const file = photo.file && await photo.file
     if (file && (!photo.made || (photo.need && larger(need, photo.need)))) {
-      photo.made = await oneAtATime(() => shrink(file, need, limits)).catch(() => null)
+      photo.made = await oneAtATime(() => shrink(file, need, share)).catch(() => null)
       photo.need = need
     }
     if (!pages) photo.file = null
@@ -211,11 +260,12 @@ export function createPictures({ inline, pages = false, fetcher = globalThis.fet
       if (address && !skip(address, m.index) && !wanted.has(address)) wanted.set(address, null)
     }
     const queue = [...wanted.keys()]
+    const share = { ...limits, written: Math.min(limits.written, limits.allWritten / queue.length), pixels: Math.min(limits.pixels, limits.allPixels / queue.length) }
     await Promise.all(Array.from({ length: limits.atOnce }, async () => {
       while (queue.length) {
         const address = queue.shift()
         const size = sizes.get(address)
-        wanted.set(address, await ready(address, size ? { width: size.width * scale, height: size.height * scale } : null))
+        wanted.set(address, await ready(address, size ? { width: size.width * scale, height: size.height * scale } : null, share))
       }
     }))
 

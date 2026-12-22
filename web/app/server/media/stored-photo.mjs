@@ -4,17 +4,27 @@
 //   - Only a picture this app stored (keyOf + isUpload), never a path from the request, never another site.
 //   - Its type is told from its bytes, never from its name: PNG, JPEG, GIF or WebP, what an upload may be. An SVG is
 //     refused (uploads turn one into a PNG): it is a document, and could run on this app's own address.
-//   - A stranger cannot tie the server up: so many a minute for one address and for everyone (take), a large picture
-//     counting for more; only a few read at once, the rest wait their turn briefly; and nobody holds a picture in
-//     memory by reading it slowly.
+//   - One address can be a whole school: 30 people exporting a slate of 45 photos at once are 1,350 requests. They wait
+//     in line; what is limited is the memory the photos take here together (PHOTO_DESK.room), and one address never has
+//     all of it. Beyond that, so many a minute for one address and for everyone (take), a large picture counting for more.
+//     A line that is too long, or slow, answers 503 with Retry-After, and the page asks again.
+//   - Nobody holds a picture in memory by reading it slowly, and a store that never answers does not keep its place.
+//   - Every refusal of a file is the same 404, whether it is gone, too large, of another kind or not ours.
+//   - A browser may keep a photo for an hour (its own person's browser only); this server and shared caches keep none, so
+//     a photo that was removed is gone from here at once.
 // Pure Node, no Meteor (stored-photo-route.js mounts it).
 import { createHash } from 'node:crypto'
 
-export const MAX_PHOTO = 25 * 1024 * 1024
-// at once in one server process, and for one address; how many may wait, and how long; how long a read and a send may take
-export const PHOTO_DESK = Object.freeze({ together: 6, perAddress: 4, waiting: 60, waitMs: 8000, readMs: 20_000, sendMs: 60_000 })
-/** What one a minute counts: this much of a picture. */
-const SHARE = 4 * 1024 * 1024
+const MB = 1024 * 1024
+export const MAX_PHOTO = 25 * MB
+// room: bytes of photos in memory at once in one server process, and for one address (a photo takes MAX_PHOTO until its
+// size is known); how many may wait, in all and for one address, and how long; how long a read and a send may take
+export const PHOTO_DESK = Object.freeze({ room: 240 * MB, perAddress: 180 * MB, waiting: 4000, perAddressWaiting: 3000, waitMs: 25_000, readMs: 20_000, sendMs: 60_000 })
+// A minute's requests, for one server process (address-limit.mjs). A class behind one school address exports a slate of 45
+// photos together, then again: 2,700, and as many as three times that when the photos are large.
+export const PHOTO_RATE = Object.freeze({ perAddress: 9000, everyone: 24_000, busy: 18_000 })
+/** What one of them counts: this much of a picture. */
+const SHARE = 4 * MB
 
 /** 'image/png' and so on when these bytes are a photo a browser can read, else null. */
 export function photoType(bytes) {
@@ -27,37 +37,53 @@ export function photoType(bytes) {
   return null
 }
 
-/** A few at a time: enter(who) → a function that leaves, or null when the line is full or the wait too long. */
-export function createDesk({ together, perAddress, waiting, waitMs }) {
-  const inside = new Map()
-  const line = []
-  let count = 0
-  const fits = (who) => count < together && (inside.get(who) || 0) < perAddress
-  const admit = (who) => {
-    count += 1
-    inside.set(who, (inside.get(who) || 0) + 1)
-    let left = false
-    return () => {
-      if (left) return
-      left = true
-      count -= 1
-      if (inside.get(who) > 1) inside.set(who, inside.get(who) - 1)
-      else inside.delete(who)
-      for (let i = line.findIndex((one) => fits(one.who)); i >= 0; i = line.findIndex((one) => fits(one.who))) {
-        const [next] = line.splice(i, 1)
-        clearTimeout(next.timer)
-        next.done(admit(next.who))
-      }
+/**
+ * Room for so many bytes: enter(who, size, gone) → { fits(bytes), leave() }, or null when the line is full, the wait too
+ * long, or who asked has gone (gone: a promise). fits: it needs only this much, so others may come in.
+ */
+export function createDesk({ room, perAddress, waiting, perAddressWaiting = waiting, waitMs }) {
+  const held = new Map()
+  const inLine = new Map()
+  const line = new Set()
+  let all = 0
+  const count = (map, who, by) => { const n = (map.get(who) || 0) + by; if (n > 0) map.set(who, n); else map.delete(who) }
+  const open = (who, size) => all + size <= room && (held.get(who) || 0) + size <= perAddress
+  const out = (one) => { if (line.delete(one)) { clearTimeout(one.timer); count(inLine, one.who, -1) } }
+  const next = () => {
+    const full = new Set()
+    for (const one of line) {
+      if (all >= room) return
+      // first come, first served within an address
+      if (full.has(one.who)) continue
+      if (!open(one.who, one.size)) { full.add(one.who); continue }
+      out(one)
+      one.done(admit(one.who, one.size))
     }
   }
+  const admit = (who, size) => {
+    let mine = size
+    all += size
+    count(held, who, size)
+    const fits = (bytes) => {
+      if (bytes >= mine) return
+      all -= mine - bytes
+      count(held, who, bytes - mine)
+      mine = bytes
+      next()
+    }
+    return { fits, leave: () => fits(0) }
+  }
   return {
-    enter(who) {
-      if (fits(who)) return Promise.resolve(admit(who))
-      if (line.length >= waiting) return Promise.resolve(null)
+    enter(who, size, gone) {
+      if (!inLine.get(who) && open(who, size)) return Promise.resolve(admit(who, size))
+      if (line.size >= waiting || (inLine.get(who) || 0) >= perAddressWaiting) return Promise.resolve(null)
       return new Promise((done) => {
-        const one = { who, done }
-        one.timer = setTimeout(() => { line.splice(line.indexOf(one), 1); done(null) }, waitMs)
-        line.push(one)
+        const one = { who, size, done }
+        const give = () => { out(one); done(null) }
+        one.timer = setTimeout(give, waitMs)
+        line.add(one)
+        count(inLine, who, 1)
+        gone?.then(give)
       })
     },
   }
@@ -84,15 +110,17 @@ export function createStoredPhoto({ on = () => true, keyOf, isUpload, read, addr
     const who = addressOf(req)
     const turn = take(who)
     if (!turn.ok) return refuse(429, turn.retryAfter)
-    const leave = await desk.enter(who)
-    if (!leave) return refuse(503, 2)
-    // gone while waiting
-    if (res.destroyed) return leave()
-
-    // The place is given up once the read is over and the answer is sent, or given up on: the bytes are in memory until then.
     const sent = new Promise((done) => { res.once('close', done) })
+    const place = await desk.enter(who, MAX_PHOTO, sent)
+    if (res.destroyed) return place?.leave()
+    if (!place) return refuse(503, 2)
+
+    // The place is given up once the read is over and the answer is sent, or given up on: the bytes are in memory until
+    // then. A read that never ends has no bytes to speak of.
     const reading = Promise.resolve().then(() => read(key, MAX_PHOTO))
-    Promise.allSettled([reading, sent]).then(leave)
+    const never = setTimeout(place.leave, limits.readMs * 2)
+    reading.catch(() => {}).then(() => clearTimeout(never))
+    Promise.allSettled([reading, sent]).then(place.leave)
     let late
     let bytes
     try {
@@ -103,7 +131,8 @@ export function createStoredPhoto({ on = () => true, keyOf, isUpload, read, addr
       clearTimeout(late)
     }
     if (!bytes) return refuse(404)
-    if (bytes.length > MAX_PHOTO) return refuse(413)
+    if (bytes.length > MAX_PHOTO) return refuse(404)
+    place.fits(bytes.length)
     const type = photoType(bytes)
     if (!type) return refuse(404)
     for (let more = SHARE; more < bytes.length; more += SHARE) take(who)

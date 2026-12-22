@@ -5,8 +5,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import { createServer, request } from 'node:http'
+import { connect } from 'node:net'
 import { createRequire } from 'node:module'
-import { createDesk, createStoredPhoto, MAX_PHOTO, PHOTO_DESK, photoType } from '../web/app/server/media/stored-photo.mjs'
+import { createDesk, createStoredPhoto, MAX_PHOTO, PHOTO_DESK, PHOTO_RATE, photoType } from '../web/app/server/media/stored-photo.mjs'
 import { STORED_PHOTO_PATH, isStoredPhotoKey, storedPhotoAddress } from '../web/app/imports/api/common/stored-photo.mjs'
 import { uploadKey } from '../web/app/server/common/upload-keys.mjs'
 import { uploadKeysIn } from '../web/app/server/common/upload-removal.mjs'
@@ -118,17 +119,52 @@ test('gone, too large, a store that fails or never answers', async (t) => {
     },
   })
   assert.equal((await get(`${BASE}/${key('png')}`)).status, 404)
-  assert.equal((await get(`${BASE}/${key('jpg')}`)).status, 413)
+  assert.equal((await get(`${BASE}/${key('jpg')}`)).status, 404, 'too large reads like not there')
   assert.equal((await get(`${BASE}/${key('gif')}`)).status, 502)
   const at = Date.now()
   assert.equal((await get(`${BASE}/${key('webp')}`)).status, 502)
   assert.ok(Date.now() - at < 350, 'the page is told, not kept waiting')
 })
 
-test('only a few are read at once, each address has its share, and a line that is too long is told to come back', async (t) => {
+test('a class behind one school address: 30 people export a slate of 45 photos at once, and again, and all of it comes', async (t) => {
+  // 4 MB each: 5.4 GB in a round if they were all here together
+  const big = Buffer.concat([JPG, Buffer.alloc(4 * 1024 * 1024 - JPG.length)])
+  let here = 0, most = 0
+  const { origin } = await serve(t, {
+    take: createAddressLimit(PHOTO_RATE),
+    read: async () => { here += 1; most = Math.max(most, here); await new Promise((done) => { setTimeout(done, 5) }); here -= 1; return big },
+  })
+  // Connections first, a hundred at a time (this machine's own queue for new ones holds 128); then every request at once.
+  const open = () => new Promise((done, no) => { const socket = connect(Number(new URL(origin).port), '127.0.0.1', () => done(socket)); socket.once('error', no) })
+  const ask = (socket, from) => new Promise((done, no) => {
+    request(`${origin}${STORED_PHOTO_PATH}?of=${encodeURIComponent(`${BASE}/${key('jpg')}`)}`, { createConnection: () => socket, headers: { 'x-from': from, connection: 'close' } }, (res) => {
+      let size = 0
+      res.on('data', (part) => { size += part.length })
+      res.on('end', () => done(res.statusCode === 200 && size === big.length ? 'photo' : res.statusCode))
+    }).on('error', no).end()
+  })
+  const lesson = async () => {
+    const sockets = []
+    while (sockets.length < 30 * 45) sockets.push(...await Promise.all(Array.from({ length: 50 }, open)))
+    const elsewhere = await open()
+    const all = Promise.all(sockets.map((socket) => ask(socket, 'school')))
+    await new Promise((done) => { setTimeout(done, 100) })
+    const at = Date.now()
+    assert.equal(await ask(elsewhere, 'home'), 'photo')
+    assert.ok(Date.now() - at < 3000, `somebody elsewhere does not stand in the school's line (${Date.now() - at} ms)`)
+    assert.equal(await Promise.race([all.then(() => 'over'), 'still going']), 'still going')
+    return [...new Set(await all)]
+  }
+  assert.deepEqual(await lesson(), ['photo'])
+  assert.deepEqual(await lesson(), ['photo'])
+  assert.ok(most * MAX_PHOTO <= PHOTO_DESK.room, `${most} read at once`)
+  assert.ok(PHOTO_DESK.room <= 256 * 1024 * 1024, 'however many addresses ask')
+})
+
+test('the photos in memory together stay within the room, each address has its share, and a line too long is told to come back', async (t) => {
   let now = 0, most = 0
   const { get } = await serve(t, {
-    limits: { ...PHOTO_DESK, together: 3, perAddress: 2, waiting: 4, waitMs: 5000 },
+    limits: { ...PHOTO_DESK, room: 3 * MAX_PHOTO, perAddress: 2 * MAX_PHOTO, waiting: 4, perAddressWaiting: 4, waitMs: 5000 },
     read: async () => { now += 1; most = Math.max(most, now); await new Promise((done) => { setTimeout(done, 40) }); now -= 1; return PNG },
   })
   const ask = async (from) => { const res = await get(`${BASE}/${key('png')}`, { headers: { 'x-from': from } }); await res.arrayBuffer(); return res }
@@ -144,23 +180,44 @@ test('only a few are read at once, each address has its share, and a line that i
   assert.equal((await ask('one')).status, 200)
 })
 
-test('a place waited for too long is given up, and one given back goes to who can take it', async () => {
-  const desk = createDesk({ together: 2, perAddress: 1, waiting: 5, waitMs: 40 })
-  const a = await desk.enter('a')
-  const b = await desk.enter('b')
-  const second = desk.enter('a')
-  const c = desk.enter('c')
-  b()
-  assert.equal(typeof await c, 'function', 'c takes b\'s place: a has its share')
+test('a place waited for too long is given up, one given back goes to who can take it, and who has gone leaves the line', async () => {
+  const desk = createDesk({ room: 20, perAddress: 10, waiting: 5, perAddressWaiting: 2, waitMs: 40 })
+  const a = await desk.enter('a', 10)
+  const b = await desk.enter('b', 10)
+  const second = desk.enter('a', 10)
+  const c = desk.enter('c', 10)
+  b.leave()
+  const inside = await c
+  assert.ok(inside, 'c takes b\'s place: a has its share')
   assert.equal(await second, null, 'a\'s second waited too long')
-  a(); a()
-  assert.equal(typeof await desk.enter('d'), 'function')
-  assert.equal(await desk.enter('e'), null, 'leaving twice gives one place back')
+  // it is smaller than it might have been: the next one fits beside it
+  a.fits(4)
+  assert.ok(await desk.enter('a', 5))
+  a.fits(9)
+  assert.ok(await desk.enter('a', 1), 'a place never grows')
+  const line = [desk.enter('a', 1), desk.enter('a', 1)]
+  assert.equal(await Promise.race([desk.enter('a', 1), 'waits']), null, 'one address cannot fill the line')
+  assert.deepEqual(await Promise.all(line), [null, null])
+  let go
+  const left = desk.enter('a', 1, new Promise((done) => { go = done }))
+  go()
+  assert.equal(await Promise.race([left, new Promise((done) => { setTimeout(() => done('waits'), 10) })]), null)
+  a.leave(); a.leave(); inside.leave()
+  assert.ok(await desk.enter('d', 10))
+  assert.equal(await desk.enter('e', 10), null, 'leaving twice gives one place back')
+})
+
+test('a store that never answers gives its places back', async (t) => {
+  let dead = true
+  const { get } = await serve(t, { limits: { ...PHOTO_DESK, room: MAX_PHOTO, perAddress: MAX_PHOTO, waitMs: 1000, readMs: 40 }, read: async () => (dead ? new Promise(() => {}) : PNG) })
+  assert.equal((await get(`${BASE}/${key('png')}`)).status, 502)
+  dead = false
+  assert.equal((await get(`${BASE}/${key('png')}`)).status, 200)
 })
 
 test('somebody who reads slowly does not keep the photo in memory', async (t) => {
   const big = Buffer.concat([PNG, Buffer.alloc(20 * 1024 * 1024)])
-  const { origin, get } = await serve(t, { limits: { ...PHOTO_DESK, together: 1, perAddress: 1, sendMs: 150 }, read: async () => big })
+  const { origin, get } = await serve(t, { limits: { ...PHOTO_DESK, room: MAX_PHOTO, perAddress: MAX_PHOTO, sendMs: 150 }, read: async () => big })
   const closed = new Promise((done) => {
     const req = request(`${origin}${STORED_PHOTO_PATH}?of=${encodeURIComponent(`${BASE}/${key('png')}`)}`, (res) => { res.pause(); res.on('close', done); res.on('error', () => {}); setTimeout(() => res.resume(), 600) })
     req.on('error', done)
@@ -173,6 +230,18 @@ test('somebody who reads slowly does not keep the photo in memory', async (t) =>
   assert.equal(next.status, 200)
   assert.ok(Date.now() - at < 500, 'its place was taken back')
   await closed
+})
+
+test('a photo takes only its own size once that is known, so others come in beside one still being sent', async (t) => {
+  const some = Buffer.concat([PNG, Buffer.alloc(12 * 1024 * 1024)])
+  const room = MAX_PHOTO + some.length
+  const { origin, get } = await serve(t, { limits: { ...PHOTO_DESK, room, perAddress: room }, read: async () => some })
+  const slow = await new Promise((done, no) => { request(`${origin}${STORED_PHOTO_PATH}?of=${encodeURIComponent(`${BASE}/${key('png')}`)}`, (res) => { res.pause(); done(res) }).on('error', no).end() })
+  slow.on('error', () => {})
+  const next = await Promise.race([get(`${BASE}/${key('png')}`), new Promise((done) => { setTimeout(() => done({ status: 'waits' }), 1500) })])
+  assert.equal(next.status, 200)
+  await next.body.cancel()
+  slow.destroy()
 })
 
 test('so many a minute for one address, a large photo counting for more', async (t) => {

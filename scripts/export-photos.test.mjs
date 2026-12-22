@@ -47,7 +47,7 @@ function web(answers) {
   return { fetcher, asked }
 }
 const photo = (words, type = 'image/jpeg') => new Response(new Blob([words], { type }), { headers: { 'content-type': type } })
-const pictures = (fetcher, more = {}) => createPictures({ inline: loadInlinePictures, fetcher, base: `${APP}/canvas/abc`, shrink: async (blob) => blob, limits: { ...PICTURE_LIMITS, readMs: 60, retryMs: 5 }, ...more })
+const pictures = (fetcher, more = {}) => createPictures({ inline: loadInlinePictures, fetcher, base: `${APP}/canvas/abc`, shrink: async (blob) => blob, limits: { ...PICTURE_LIMITS, quietMs: 60, oursQuietMs: 60, hurryMs: 10, retryMs: 5 }, ...more })
 const written = (words, type = 'image/jpeg') => `data:${type};base64,${Buffer.from(words).toString('base64')}`
 
 test('Slatebox Cloud: a photo at files.slatebox.com is asked for through the app, once, and written in', async () => {
@@ -132,11 +132,58 @@ test('a site that keeps timing out is not waited for again and again', async () 
   assert.ok(Date.now() - at < 1000)
 })
 
-test('the server is busy: asked again a moment later', async () => {
-  let times = 0
-  const { fetcher } = web((address) => (address !== through(upload(1)) ? null : (times += 1) < 3 ? new Response(null, { status: 503 }) : photo('sea')))
-  assert.deepEqual(addressesIn(await pictures(fetcher).write(svgOf([upload(1)]))), [written('sea')])
-  assert.equal(times, 3)
+test('photos that never come, on as many sites, do not add up', async () => {
+  const { fetcher } = web(() => new Promise(() => {}))
+  const at = Date.now()
+  const made = pictures(fetcher, { limits: { ...PICTURE_LIMITS, quietMs: 200, hurryMs: 10 } })
+  await made.write(svgOf(Array.from({ length: 40 }, (_, i) => `https://slow${i}.example/a.jpg`)))
+  assert.equal(made.missing, 40)
+  assert.ok(Date.now() - at < 700, `${Date.now() - at} ms, not 2,000`)
+})
+
+test('a large photo on a slow line is waited for as long as it keeps coming', async () => {
+  const drip = (parts, gap) => new Response(new ReadableStream({ async start(to) { for (let i = 0; i < parts; i += 1) { await new Promise((done) => { setTimeout(done, gap) }); to.enqueue(new Uint8Array([65 + i])) } to.close() } }), { headers: { 'content-type': 'image/jpeg' } })
+  const { fetcher } = web((address) => (address === through(upload(1)) ? drip(6, 30) : address === through(upload(2)) ? drip(2, 150) : null))
+  const made = pictures(fetcher)
+  const [slow, stuck] = addressesIn(await made.write(svgOf([upload(1), upload(2)])))
+  assert.equal(slow, written('ABCDEF'))
+  assert.ok(isGray(stuck))
+})
+
+test('the server is busy: asked again a moment later, for as long as photos keep coming', async () => {
+  const all = Array.from({ length: 12 }, (_, i) => upload(i))
+  const times = new Map()
+  // each is told to come back five times: more than a server that fails is asked
+  const { fetcher } = web((address) => { const n = (times.get(address) || 0) + 1; times.set(address, n); return n <= 5 ? new Response(null, { status: n % 2 ? 503 : 429 }) : photo('sea') })
+  const made = pictures(fetcher, { limits: { ...PICTURE_LIMITS, retryMs: 20, patienceMs: 260 } })
+  assert.deepEqual(addressesIn(await made.write(svgOf(all))), all.map(() => written('sea')))
+  assert.equal(made.missing, 0)
+  // it never has room: given up
+  const { fetcher: full } = web((address) => (address.startsWith(APP) ? new Response(null, { status: 503 }) : null))
+  const none = pictures(full, { limits: { ...PICTURE_LIMITS, retryMs: 5, patienceMs: 60 } })
+  const at = Date.now()
+  await none.write(svgOf(all))
+  assert.equal(none.missing, 12)
+  assert.ok(Date.now() - at < 500)
+})
+
+test('its store fails: asked a few times, not for every photo', async () => {
+  const { fetcher, asked } = web((address) => (address.startsWith(APP) ? new Response(null, { status: 502 }) : null))
+  const made = pictures(fetcher)
+  await made.write(svgOf(Array.from({ length: 45 }, (_, i) => upload(i))))
+  assert.equal(made.missing, 45)
+  assert.ok(asked.filter((a) => a.startsWith(APP)).length <= 8, `${asked.filter((a) => a.startsWith(APP)).length}`)
+})
+
+test('many photos in one picture share what a browser can open at once', async () => {
+  const shares = []
+  const { fetcher } = web(() => photo('sea'))
+  const shrink = async (blob, _, limits) => { shares.push(limits); return blob }
+  await pictures(fetcher, { shrink }).write(svgOf([upload(1)]))
+  await pictures(fetcher, { shrink }).write(svgOf(Array.from({ length: 100 }, (_, i) => upload(i))))
+  assert.deepEqual([shares[0].pixels, shares[0].written], [PICTURE_LIMITS.pixels, PICTURE_LIMITS.written])
+  assert.equal(shares.slice(1).reduce((n, one) => n + one.pixels, 0), PICTURE_LIMITS.allPixels)
+  assert.ok(shares.slice(1).reduce((n, one) => n + one.written, 0) <= PICTURE_LIMITS.allWritten + 1)
 })
 
 test('only the photos in the picture are read: not those of notes left out, nor outside the page', async () => {

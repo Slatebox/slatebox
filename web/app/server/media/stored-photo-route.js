@@ -5,10 +5,11 @@ import { createAddressLimit } from '../address-limit.mjs'
 import { requestBucket } from '../metering/client-address.mjs'
 import { readStoredObject, storedFileKey } from '../common/fileStore'
 import { STORED_PHOTO_PATH, isStoredPhotoKey } from '../../imports/api/common/stored-photo.mjs'
-import { createStoredPhoto } from './stored-photo.mjs'
+import { PHOTO_RATE, createStoredPhoto } from './stored-photo.mjs'
 
-// A slate of 45 photos asks 45 times; a school or an office is one address.
-const take = createAddressLimit({ name: 'stored photos', perAddress: 600, everyone: 2400, busy: 1800 })
+// Anyone may ask, signed in or not: guests and viewers of a shared slate make pictures too, and a photo's own address
+// gives it to anyone already.
+const take = createAddressLimit({ name: 'stored photos', ...PHOTO_RATE })
 const photo = createStoredPhoto({ keyOf: storedFileKey, isUpload: isStoredPhotoKey, read: readStoredObject, addressOf: requestBucket, take })
 
 app.get(STORED_PHOTO_PATH, (req, res, next) => { photo(req, res).catch(next) })
