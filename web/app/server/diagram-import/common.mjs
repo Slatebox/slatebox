@@ -107,7 +107,7 @@ export function plainText(value) {
 }
 
 // An HTML label is read up to 200,000 characters (its markup included); its text keeps 10,000.
-const HTML_CHARS = 200000
+export const HTML_CHARS = 200000
 
 /**
  * Tags taken out, a <script> or <style> with what it holds, in one pass (indexOf, never a regex

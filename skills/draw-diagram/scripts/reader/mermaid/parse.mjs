@@ -3,7 +3,7 @@
 // quadrant charts by kinds.mjs (MERMAID_KINDS lists every kind read). Any other kind is refused
 // with its name, so nothing half-drawn reaches a slate. The model uses Mermaid's own names for
 // shapes, line ends and strokes, so tests compare it with Mermaid's parser directly.
-import { nextMatch, upTo, withoutBetween } from './text-scan.mjs'
+import { nextMatch, nextOf, upTo, withoutBetween } from './text-scan.mjs'
 import { decodeLabel } from './text.mjs'
 import { MERMAID_LIMITS, MERMAID_LINE, MERMAID_MAX_LENGTH, MermaidError, invalid, tooLarge, tooManyLines, tooManyNotes } from './errors.mjs'
 import { KIND_READERS, MERMAID_KINDS_SAID } from './kinds.mjs'
@@ -51,7 +51,7 @@ export function mermaidBlock(text, { inline = false } = {}) {
  */
 export function extractMermaid(text) {
   const source = `${text ?? ''}`.replace(/^﻿/, '').replace(/\r\n?/g, '\n')
-  // (spaces and tabs only beside a fence: \s also takes line breaks, and a text of nothing but them took seconds)
+  // (spaces and tabs only beside a fence: \s also takes line breaks)
   return mermaidBlock(source)?.body ?? source
 }
 
@@ -208,11 +208,21 @@ function parseFlowchart(text, headLine) {
     throw invalid(message, lineAt(at))
   }
   const peek = (s) => body.startsWith(s, i)
+  // Where a mark is next, from i on: found once, and remembered until the reading passes it.
+  const marks = new Map()
+  const next = (mark) => {
+    if (!marks.has(mark)) marks.set(mark, nextOf(body, mark))
+    return marks.get(mark)(i)
+  }
+  const classed = (id, cls) => {
+    if (classOf.has(id)) classOf.get(id).push(cls)
+    else classOf.set(id, [cls])
+  }
   const skipInline = () => {
     while (i < n && isSpace(body[i])) i += 1
   }
   const restOfLine = () => {
-    const end = body.indexOf('\n', i)
+    const end = next('\n')
     const line = body.slice(i, end < 0 ? n : end)
     i = end < 0 ? n : end
     return line
@@ -285,10 +295,10 @@ function parseFlowchart(text, headLine) {
     // Unquoted: up to the first closer on this line.
     let best = null
     for (const [close, shape] of closers) {
-      const at = body.indexOf(close, i)
+      const at = next(close)
       if (at >= 0 && (!best || at < best.at)) best = { at, close, shape }
     }
-    const eol = body.indexOf('\n', i)
+    const eol = next('\n')
     if (!best || (eol >= 0 && best.at > eol)) fail(`Expected ${closers.map(([c]) => c).join(' or ')} to close the label.`)
     raw = body.slice(i, best.at)
     i = best.at + best.close.length
@@ -339,7 +349,7 @@ function parseFlowchart(text, headLine) {
     if (peek(':::')) {
       i += 3
       const cls = readId()
-      if (cls) classOf.set(id, [...(classOf.get(id) || []), cls])
+      if (cls) classed(id, cls)
     }
     return id
   }
@@ -435,8 +445,8 @@ function parseFlowchart(text, headLine) {
       skipInline()
       if (body[i] !== '|') fail('A line label in |...| never ends with |.')
     } else {
-      const end = body.indexOf('|', i)
-      const eol = body.indexOf('\n', i)
+      const end = next('|')
+      const eol = next('\n')
       if (end < 0 || (eol >= 0 && end > eol)) fail('A line label in |...| never ends with |.')
       raw = body.slice(i, end)
       i = end
@@ -533,11 +543,12 @@ function parseFlowchart(text, headLine) {
     } else if (keywordWithArgs('classDef')) {
       i += 'classDef'.length
       const [, names = '', props = ''] = restOfLine().trim().match(/^(\S+)\s+(.*)$/) || []
-      for (const name of names.split(',')) classDefs.set(name.trim(), styleProps(props))
+      const look = styleProps(props)
+      for (const name of names.split(',')) classDefs.set(name.trim(), look)
     } else if (keywordWithArgs('class')) {
       i += 'class'.length
       const [, ids = '', cls = ''] = restOfLine().trim().match(/^(\S+)\s+(\S+)/) || []
-      for (const id of new Set(ids.split(',').map((x) => x.trim()))) classOf.set(id, [...(classOf.get(id) || []), cls])
+      for (const id of new Set(ids.split(',').map((x) => x.trim()))) classed(id, cls)
     } else if (keywordWithArgs('style')) {
       i += 'style'.length
       const [, id = '', props = ''] = restOfLine().trim().match(/^(\S+)\s+(.*)$/) || []

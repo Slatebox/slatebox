@@ -275,7 +275,7 @@ const ER_RESERVED = new Set(['direction', 'erdiagram', 'style', 'classdef', 'cla
 const ER_WORD = /^(?!(?:PK|FK|UK)$)[*A-Za-z_][A-Za-z0-9\-_[\]()]*$/i
 /** A row's words as one field name Mermaid reads: ASCII letters, digits, _ and -, starting with a letter or _. */
 const erName = (row) => {
-  const name = row.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^[_-]+|[_-]+$/g, '').slice(0, 60)
+  const name = row.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^[_-]+|(?<![_-])[_-]+$/g, '').slice(0, 60)
   return !name ? 'field' : /^[A-Za-z_]/.test(name) && !/^(PK|FK|UK)$/i.test(name) ? name : `_${name}`
 }
 const LEFT_OF = Object.fromEntries(Object.entries(ER_LEFT).map(([sym, word]) => [word, sym]))

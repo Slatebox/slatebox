@@ -396,6 +396,33 @@ test('slates.importDiagram: a new private slate named after the diagram, remembe
   await assert.rejects(w.registry.run({ kind: 'person', userId: 'guest', scopes: ['slates:write'] }, 'slates.importDiagram', { fileName: 'x.dot', text: 'digraph { a }' }), { status: 403 })
 })
 
+test('Graphviz defaults: each node and line has them, a label that names its node names each', () => {
+  const read = (text) => importFile({ fileName: 'a.dot', bytes: Buffer.from(text) }).model
+  const { notes, lines } = read(`digraph G {
+    node [label="\\N of \\G" shape=record style="filled,rounded" fillcolor=red penwidth=3 "my own"=1]
+    edge [label="a\\lb" style=dashed weight=2]
+    a; b [label="<p> in | out"]; "$&" [shape=box]
+    subgraph { node [label=<x<br/>y> URL="https://slatebox.com/a"]; c; d }
+    a -> b -> c [label="own"]; d -> a
+  }`)
+  assert.deepEqual(notes.map((n) => n.text), ['a of G', 'in\nout', '$& of G', 'x\ny', 'x\ny'])
+  assert.ok(notes.every((n) => n.fill === '#ff0000'))
+  assert.deepEqual(notes.map((n) => Boolean(n.link)), [false, false, false, true, true])
+  assert.deepEqual(lines.map((l) => [l.label, l.dashed]), [['own', true], ['own', true], ['a\nb', true]])
+})
+
+test('a Lucid CSV: a row with fewer cells than the header, one with several texts, and arrows', () => {
+  const { model } = importFile({ fileName: 'a.csv', bytes: Buffer.from(`Id,Name,Line Source,Line Destination,Source Arrow,Destination Arrow,${Array.from({ length: 400 }, (_, i) => `Text Area ${i + 1}`).join(',')}\n\n1,Process\n2,Process,,,,,One,,Three\n3,Line,1,2,None,Arrow,goes to\n`) })
+  assert.deepEqual(model.notes.map((n) => n.text), ['', 'One\nThree'])
+  assert.deepEqual(model.lines, [{ from: '1', to: '2', label: 'goes to', startArrow: false, endArrow: true }])
+})
+
+test('a PlantUML file with a few lines Slatebox does not read is drawn, one of nearly nothing else is refused', () => {
+  const file = (count) => importFile({ fileName: 'a.puml', bytes: Buffer.from(`@startuml\n[One] --> [Two]\n${`${'some words '.repeat(100)}\n`.repeat(count)}@enduml`) })
+  assert.equal(file(5).model.notes.length, 2)
+  assert.throws(() => file(600), { code: 'diagram_too_large', message: /nothing Slatebox reads/ })
+})
+
 test('slates.importDiagram with shareId: drawn beside what the slate holds, ids that never clash, one run per plan for open canvases', async () => {
   const w = world()
   const out = await w.registry.run(ana, 'slates.importDiagram', { shareId: 'board', fileName: 'release-board.excalidraw', data: fixture('release-board.excalidraw').toString('base64') })

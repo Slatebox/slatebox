@@ -1,5 +1,5 @@
-// The texts, files and addresses people and other programs send, at a length nobody types: each is read in about the time
-// its length says. Every reading here is ended when its time is up; the texts are made up from a seed (generated-texts.mjs).
+// Texts, files and addresses of any length are read in about the time their length says. The texts are made up from a seed
+// (generated-texts.mjs).
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import vm from 'node:vm'
@@ -30,9 +30,12 @@ const SHARED = '../web/app/imports/api/common/'
 const SERVER = '../web/app/server/'
 const PAID = '../enterprise/'
 const file = (kind) => SHARED + `architecture/extract/${kind}.mjs`
+const workflow = (text) => `jobs:\n  a:\n    steps:\n      - run: |\n          ${text.replace(/\s+/g, ' ')}\n`
 const extract = (path) => (m, text) => m.extract(path, text)
 const mermaid = (m, text) => m.parseMermaid(text)
 const chart = (name, start) => [name, SHARED + 'mermaid/parse.mjs', mermaid, start, MERMAID]
+const rowsOf = (text) => Array.from({ length: 40 }, (_, i) => ({ options: { id: `n${i}`, text: `Order\n${text.slice(i * 10_000, (i + 1) * 10_000).replace(/\n/g, ' ')}`, xPos: i * 100, yPos: 0, width: 90, height: 90 } }))
+const imported = (format) => (m, text) => m.readDiagram(format, Buffer.from(text))
 const noteOf = (text) => ({ options: {}, nodes: [{ options: { id: 'a', text, xPos: 0, yPos: 0, width: 9, height: 9 } }] })
 
 // group: [name, module, (module, text) => read it, what the text begins with, its length], …
@@ -66,9 +69,14 @@ const GROUPS = {
     chart('a flowchart', 'flowchart LR\n'), chart('a gantt', 'gantt\n'), chart('a quadrant chart', 'quadrantChart\n'), chart('a kanban', 'kanban\n'),
     chart('an architecture', 'architecture-beta\n'), chart('a class diagram', 'classDiagram\n'), chart('an entity diagram', 'erDiagram\n'),
     chart('a state diagram', 'stateDiagram-v2\n'), chart('a C4 diagram', 'C4Context\n'), chart('a mind map', 'mindmap\n'),
-    ['a slate as mermaid', SHARED + 'mermaid/export.mjs', (m, text) => m.slateToMermaid(noteOf(text)), 'a'],
+    ['a slate as mermaid', SHARED + 'mermaid/export.mjs', (m, text) => { for (const format of ['auto', 'er']) m.slateToMermaid(noteOf(text), { format }) }, 'a'],
+    ['a slate of rows', SHARED + 'mermaid/export.mjs', (m, text) => m.slateToMermaid({ options: {}, nodes: rowsOf(text) }, { format: 'er' }), 'a', 400_000],
   ],
   'files and texts people bring': [
+    ['a graphviz file', SERVER + 'diagram-import/index.mjs', imported('dot'), 'digraph {\n', 400_000],
+    ['a plantuml file', SERVER + 'diagram-import/index.mjs', imported('plantuml'), '@startuml\n', 400_000],
+    ['a plantuml mind map', SERVER + 'diagram-import/index.mjs', imported('plantuml'), '@startmindmap\n', 400_000],
+    ['a lucid file', SERVER + 'diagram-import/index.mjs', imported('lucid'), 'Id,Name,Line Source,Line Destination\n', 400_000],
     ['a mermaid file', SERVER + 'diagram-import/readers/mermaid.mjs', (m, text) => m.sniffMermaid(text), ''],
     ['the words of a link', SHARED + 'slate-links.mjs', (m, text) => m.linkText(text), 'a'],
     ['a slate as an outline', SHARED + 'markdown/outline-md.mjs', (m, text) => m.outlineToMarkdown(m.outlineOfSlate(noteOf(text))), 'a'],
@@ -91,12 +99,12 @@ const GROUPS = {
   ],
   'recipes and clouds': [
     ['terraform and kubernetes', PAID + 'recipes/github-infrastructure/extract.mjs', (m, text) => { m.terraformFacts('a.tf', text); m.k8sFacts('a.yaml', text) }, 'resource "aws_b" "c" {\n'],
-    ['a workflow', PAID + 'recipes/github-infrastructure/extract.mjs', (m, text) => m.workflowFacts('.github/workflows/a.yml', JSON.stringify({ jobs: { a: { steps: [{ run: text }] } } })), 'docker push '],
+    ['a workflow', PAID + 'recipes/github-infrastructure/extract.mjs', (m, text) => m.workflowFacts('.github/workflows/a.yml', workflow(text)), 'docker push '],
   ],
 }
 
 for (const [group, cases] of Object.entries(GROUPS))
-  test(`long texts are read in time: ${group}`, async () => {
+  test(`texts of any length: ${group}`, async () => {
     const slow = []
     for (const [name, path, read, start, length = LONG] of cases) {
       const module = await import(path)
@@ -104,6 +112,11 @@ for (const [group, cases] of Object.entries(GROUPS))
     }
     assert.deepEqual(slow, [])
   })
+
+test('a workflow\'s images are read from its steps', async () => {
+  const { workflowFacts } = await import(PAID + 'recipes/github-infrastructure/extract.mjs')
+  assert.deepEqual(workflowFacts('.github/workflows/a.yml', workflow('docker push ghcr.io/a/b:1')).workflow.jobs[0].images, ['ghcr.io/a/b'])
+})
 
 test('marks, links and headings are found the way the patterns say', () => {
   const next = numbers(3)

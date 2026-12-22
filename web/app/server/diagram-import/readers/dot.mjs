@@ -2,7 +2,8 @@
 // edges (a -> b -> c, a -> { b c }) with their label, style and arrow direction, default attribute
 // statements, and cluster subgraphs as frames. Positions (pos) are not read: the notes are laid out
 // again in the graph's rankdir. Read by a small parser: nothing in the file is run.
-import { checkCounts, cleanText, color, IMPORT_LIMITS, plainText, refuse, safeLink, stripTags } from '../common.mjs'
+import { checkTime } from '../budget.mjs'
+import { checkCounts, cleanText, color, HTML_CHARS, IMPORT_LIMITS, plainText, refuse, safeLink, stripTags } from '../common.mjs'
 
 const MAX_TOKENS = 400000
 
@@ -142,17 +143,40 @@ const SHAPES = {
 const TEXT_ONLY = new Set(['plaintext', 'plain', 'none'])
 const DIRECTIONS = { TB: 'TB', LR: 'LR', BT: 'BT', RL: 'RL' }
 
+// The attributes a graph is drawn from here (Graphviz knows some 170 more), and how much of each is read: twice a note's
+// text of a label (an escape is two characters), a link's length of anything else.
+const DRAWN = new Set(['label', 'xlabel', 'shape', 'style', 'fillcolor', 'color', 'fontcolor', 'url', 'href', 'dir', 'arrowhead', 'arrowtail', 'rankdir'])
+const LABEL_CHARS = 2 * IMPORT_LIMITS.textChars
+const VALUE_CHARS = 4000
+const attribute = (key, token) => ({ value: String(token.v).slice(0, token.html ? HTML_CHARS : /label$/.test(key) ? LABEL_CHARS : VALUE_CHARS), html: Boolean(token.html) })
+
+/** The text with `by` for each mark, up to what a label can show. */
+function filled(text, mark, by) {
+  const [first, ...rest] = text.split(mark)
+  let out = first
+  for (const part of rest) {
+    if (out.length >= LABEL_CHARS) break
+    out += by.slice(0, LABEL_CHARS) + part
+  }
+  return out
+}
+
 /** A DOT label as plain lines: \n \l \r end a line, \N is the node's name, \G the graph's; records lose their {|}. */
 function labelText(attrs, name, graphName, record) {
   if (attrs.label === undefined) return name
   const { value, html } = attrs.label
-  if (html) return plainText(value)
+  // (a label that does not name its node reads the same wherever it is used)
+  const own = !html && value.includes('\\N') && name !== ''
+  const key = record ? 'record' : 'text'
+  if (!own && attrs.label[key] !== undefined) return attrs.label[key]
+  const text = html ? plainText(value) : wordsOf(value, name, graphName, record)
+  if (!own) attrs.label[key] = text
+  return text
+}
+
+function wordsOf(value, name, graphName, record) {
   // A quoted or plain label is plain text: "latency < 100ms" stays as written.
-  let text = String(value)
-    .replace(/\\[nlr]/g, '\n')
-    .replace(/\\N/g, name)
-    .replace(/\\G/g, graphName || '')
-    .replace(/\\(.)/g, '$1')
+  let text = filled(filled(value.replace(/\\[nlr]/g, '\n'), '\\N', name), '\\G', graphName || '').replace(/\\(.)/g, '$1')
   // A record's <port> names are not drawn.
   if (record) text = stripTags(text).replace(/[{}]/g, '').split('|').map((part) => part.trim()).filter(Boolean).join('\n')
   return cleanText(text)
@@ -184,14 +208,13 @@ export function readDot(text) {
     while (peek()?.t === '[') {
       k += 1
       while (peek() && peek().t !== ']') {
-        const key = take('id')
-        let value = { value: 'true' }
+        const key = String(take('id').v).toLowerCase()
+        let token = { v: 'true' }
         if (peek()?.t === '=') {
           k += 1
-          const v = take('id')
-          value = { value: v.v, html: Boolean(v.html) }
+          token = take('id')
         }
-        attrs[String(key.v).toLowerCase()] = value
+        if (DRAWN.has(key)) attrs[key] = attribute(key, token)
         if (peek()?.t === ',' || peek()?.t === ';') k += 1
       }
       take(']')
@@ -262,6 +285,7 @@ export function readDot(text) {
   }
 
   function statement(scope, depth) {
+    checkTime()
     const token = peek()
     if (token.t === 'id' && !token.quoted && ['graph', 'node', 'edge'].includes(String(token.v).toLowerCase()) && peek(1)?.t === '[') {
       k += 1
@@ -273,8 +297,10 @@ export function readDot(text) {
     if (token.t === 'id' && peek(1)?.t === '=') {
       k += 2
       const value = take('id')
-      scope.graph[String(token.v).toLowerCase()] = { value: value.v, html: Boolean(value.html) }
-      if (scope.top) graphAttrs[String(token.v).toLowerCase()] = { value: value.v, html: Boolean(value.html) }
+      const key = String(token.v).toLowerCase()
+      if (!DRAWN.has(key)) return
+      scope.graph[key] = attribute(key, value)
+      if (scope.top) graphAttrs[key] = scope.graph[key]
       return
     }
     const left = endpoint(scope, depth)

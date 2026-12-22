@@ -38,7 +38,20 @@ const WORK = 4_000_000 // checks the rounds may spend, so a huge diagram stays q
 const TOP = Symbol('top')
 
 const WIDE = /[ᄀ-ᅟ⺀-꓏가-힣豈-﫿︰-﹏＀-｠￠-￦\u{1f300}-\u{1faff}]/u
-const charsOf = (text) => [...`${text ?? ''}`].reduce((sum, ch) => sum + (WIDE.test(ch) ? 2 : 1), 0)
+function charsOf(text) {
+  let sum = 0
+  // (nothing before U+1100 is wide)
+  for (const ch of `${text ?? ''}`) sum += ch >= '\u1100' && WIDE.test(ch) ? 2 : 1
+  return sum
+}
+/** size(text), worked out once for each text. */
+const once = (size) => {
+  const known = new Map()
+  return (text) => {
+    if (!known.has(text)) known.set(text, size(text))
+    return known.get(text)
+  }
+}
 
 /** A line's label as the canvas draws it: 13px text in a chip (svg.connectable setLabel). */
 export function labelSize(text) {
@@ -82,6 +95,8 @@ export function noteSize(text, shape = 'rectangle') {
  * (top-left corners).
  */
 export function layoutDiagram({ nodes, edges, groups: given = [], direction = 'TB' }) {
+  const labelled = once(labelSize)
+  const titled = once(titleSize)
   const size = new Map(nodes.map((n) => [n.id, { width: n.width, height: n.height }]))
   const orderOf = new Map()
   nodes.forEach((n, i) => orderOf.set(n.id, n.order ?? i))
@@ -175,7 +190,7 @@ export function layoutDiagram({ nodes, edges, groups: given = [], direction = 'T
       let previous = from
       for (let i = layerOf.get(from) + 1; i < layerOf.get(to); i += 1) {
         const id = `\u0000lane${lane++}`
-        const across = line.label ? (horizontal ? labelSize(line.label).height : labelSize(line.label).width) + 16 : LANE
+        const across = line.label ? (horizontal ? labelled(line.label).height : labelled(line.label).width) + 16 : LANE
         block.lanes.set(id, { across })
         ordered[i].push(id)
         chained.push([previous, id])
@@ -313,7 +328,7 @@ export function layoutDiagram({ nodes, edges, groups: given = [], direction = 'T
       const [first, second] = ia < ib ? [line.a, line.b] : [line.b, line.a]
       const i = Math.min(ia, ib)
       if (line.label) {
-        const chip = labelSize(line.label)
+        const chip = labelled(line.label)
         gaps[i] = Math.max(gaps[i], (block.horizontal ? chip.width : chip.height) + LABEL_CLEAR * 2 + Math.abs(thickness[i] - thickness[i + 1]) / 2)
       }
       const dx = Math.abs(centreAcross(second) - centreAcross(first))
@@ -390,7 +405,7 @@ export function layoutDiagram({ nodes, edges, groups: given = [], direction = 'T
       inner.set(block.key, laid)
       if (block.framed) {
         const group = groupById.get(block.id)
-        const title = titleSize(group.title)
+        const title = titled(group.title)
         const width = Math.max(laid.width + PAD * 2 + block.shift, title.width + PAD, 160)
         frameSize.set(block.id, { width, height: laid.height + PAD + PAD_TOP })
       }
@@ -466,7 +481,7 @@ export function layoutDiagram({ nodes, edges, groups: given = [], direction = 'T
       const seg = { x: Math.min(p.x, q.x), y: Math.min(p.y, q.y), width: Math.abs(p.x - q.x), height: Math.abs(p.y - q.y) }
       let chip = null
       if (line.label) {
-        const s = labelSize(line.label)
+        const s = labelled(line.label)
         const mid = { x: p.x + (q.x - p.x) * line.at, y: p.y + (q.y - p.y) * line.at }
         chip = { x: mid.x - s.width / 2, y: mid.y - s.height / 2, width: s.width, height: s.height }
         // Another line's label in the same place.
@@ -484,11 +499,11 @@ export function layoutDiagram({ nodes, edges, groups: given = [], direction = 'T
           if (overlaps(seg, grown) && segmentHitsBox(p, q, grown)) found.push({ id, kind: 'line', p, q, line })
         }
         if (frame) {
-          const t = titleBox(box, groupById.get(id).title)
+          const t = titleBox(box, titled(groupById.get(id).title))
           if (overlaps(seg, grow(t, CLEAR)) && segmentHitsBox(p, q, grow(t, CLEAR))) found.push({ id, kind: 'title', p, q, line })
         }
         if (chip) {
-          const target = frame ? (held ? titleBox(box, groupById.get(id).title) : box) : box
+          const target = frame ? (held ? titleBox(box, titled(groupById.get(id).title)) : box) : box
           if (overlaps(chip, grow(target, LABEL_CLEAR))) found.push({ id, kind: 'label', chip, line })
         }
       }
@@ -596,7 +611,7 @@ export function layoutDiagram({ nodes, edges, groups: given = [], direction = 'T
         moved.add(`title:${problem.id}`)
         // First time: the contents start right of the title, so a line from above passes beside
         // it. After that, a little more each time.
-        const room = titleSize(groupById.get(problem.id).title).width - PAD + CLEAR
+        const room = titled(groupById.get(problem.id).title).width - PAD + CLEAR
         block.shift = block.shift < room ? room : block.shift + 60
         continue
       }
@@ -838,10 +853,7 @@ export function layoutMindMap({ nodes, children, root }) {
 // ─── Geometry ──────────────────────────────────────────────────────────────────────────
 const grow = (b, by) => ({ x: b.x - by, y: b.y - by, width: b.width + by * 2, height: b.height + by * 2 })
 const overlaps = (a, b) => a.x <= b.x + b.width && b.x <= a.x + a.width && a.y <= b.y + b.height && b.y <= a.y + a.height
-const titleBox = (frame, title) => {
-  const t = titleSize(title)
-  return { x: frame.x, y: frame.y, width: Math.min(frame.width, t.width), height: t.height }
-}
+const titleBox = (frame, title) => ({ x: frame.x, y: frame.y, width: Math.min(frame.width, title.width), height: title.height })
 function exitPoint(box, p, q) {
   const dx = q.x - p.x
   const dy = q.y - p.y

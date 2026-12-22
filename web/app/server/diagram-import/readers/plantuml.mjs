@@ -3,6 +3,7 @@
 // frame, dashed and dotted arrows), and mind maps and work breakdowns (@startmindmap, @startwbs)
 // as mind maps. Sequence, class, Gantt and the other kinds are refused by name. Preprocessor lines
 // (!include, !define ...) are never followed or run. No positions: laid out again.
+import { checkTime } from '../budget.mjs'
 import { appendText, checkCounts, cleanText, color, IMPORT_LIMITS, refuse } from '../common.mjs'
 
 export function sniffPlantUml(text) {
@@ -30,15 +31,18 @@ const FRAMES = new Set(['package', 'node', 'rectangle', 'folder', 'frame', 'clou
 
 // A bare name may hold dots (a.b) but never starts or ends with one, so a run of dots is the
 // arrow's alone: no line can be matched in more than one way (which would take exponential time).
-const ID = String.raw`(?:\[\*\]|\[[^\]\n]{1,500}\]|\([^)\n]{1,500}\)|:[^:\n]{1,500}:|"[^"\n]{1,500}"|[\p{L}\p{N}_$](?:[\p{L}\p{N}_.$]*[\p{L}\p{N}_$])?)`
+const ID = String.raw`(?:\[\*\]|\[[^\]\n]{1,500}\]|\([^)\n]{1,500}\)|:[^:\n]{1,500}:|"[^"\n]{1,500}"|[\p{L}\p{N}_$](?:[\p{L}\p{N}_.$]{0,248}[\p{L}\p{N}_$])?)`
 // An arrow: ends (<, *, o, #, x, }, +, ^, |>), a body of -, . or = with an optional [style] or
 // direction inside (the body's second part only after it, so its dashes split one way only).
 const ARROW = String.raw`(<\|?|[*o#x}+^])?([-.=]+(?:(?:\[[^\]\n]*\]|left|right|up|down|le|ri|do|l|r|u|d)[-.=]*)?)(\|?>|[*o#x{+^])?`
 // A line longer than this is no diagram statement PlantUML users write: skipped, never matched.
 const MAX_LINE = 2000
+// With more than this many characters in lines it does not read, a file is not one of these diagrams.
+const MAX_UNREAD = 500000
 const RELATION = new RegExp(String.raw`^(${ID})\s*(?:"[^"]*"\s*)?${ARROW}\s*(?:"[^"]*"\s*)?(${ID})\s*(?::\s*(.*))?$`, 'u')
-const DECLARE = new RegExp(String.raw`^(${Object.keys(SHAPES).join('|')})\s+(${ID})(?:\s+as\s+(${ID}))?(?:\s+(#[\w]+))?\s*(\{)?\s*$`, 'iu')
-const SHORT = new RegExp(String.raw`^(\[[^\]\n]+\]|\([^)\n]+\)|:[^:\n]+:)(?:\s+as\s+([\p{L}\p{N}_.]+))?(?:\s+(#\w+))?\s*$`, 'u')
+// (these two read a line without spaces at its ends)
+const DECLARE = new RegExp(String.raw`^(${Object.keys(SHAPES).join('|')})\s+(${ID})(?:\s+as\s+(${ID}))?(?:\s+(#[\w]+))?(?:\s*(\{))?$`, 'iu')
+const SHORT = new RegExp(String.raw`^(\[[^\]\n]+\]|\([^)\n]+\)|:[^:\n]+:)(?:\s+as\s+([\p{L}\p{N}_.]+))?(?:\s+(#\w+))?$`, 'u')
 
 /** Block comments /' ... '/ removed (keeping the line count), with indexOf: an unclosed one ends the file. */
 function withoutBlockComments(source) {
@@ -68,12 +72,17 @@ function readMindmap(lines, wbs) {
   // * (or + and - for the right and left sides), deeper with more; _ after the stars drops the box.
   const items = []
   let multi = null
+  const add = (item) => {
+    items.push(item)
+    checkCounts(items.length + 1, 0)
+  }
   for (const raw of lines) {
+    checkTime()
     const line = raw.trim()
     if (multi) {
       if (/;\s*$/.test(line)) {
         multi.text = appendText(multi.text, line.replace(/;\s*$/, ''))
-        items.push(multi)
+        add(multi)
         multi = null
       } else multi.text = appendText(multi.text, line)
       continue
@@ -85,15 +94,14 @@ function readMindmap(lines, wbs) {
       multi = { depth, text: m[4].trim() }
       if (/;\s*$/.test(multi.text)) {
         multi.text = multi.text.replace(/;\s*$/, '')
-        items.push(multi)
+        add(multi)
         multi = null
       }
       continue
     }
-    items.push({ depth, text: m[4].trim() })
+    add({ depth, text: m[4].trim() })
   }
   if (!items.length) refuse(`This ${wbs ? 'work breakdown' : 'mind map'} has no items.`)
-  checkCounts(items.length + 1, 0)
   return items
 }
 
@@ -165,7 +173,10 @@ export function readPlantUml(text) {
     }
     return key
   }
+  let unread = 0
   for (const [index, raw] of body.entries()) {
+    checkTime()
+    if (notes.size > IMPORT_LIMITS.notes) checkCounts(notes.size + groups.length, 0)
     const line = raw.trim()
     const at = start + index + 2
     if (skipping) {
@@ -220,7 +231,7 @@ export function readPlantUml(text) {
       continue
     }
     // Activity diagrams, the new syntax: start, :step;, stop, one after another.
-    if (/^(start|stop|end)$/i.test(line) || /^:[\s\S]*;$/.test(line) || (/^-+>\s*.*;$/.test(line) && activity)) {
+    if (/^(start|stop|end)$/i.test(line) || /^:[\s\S]*;$/.test(line) || (activity && /^-+>.*;$/.test(line))) {
       activity ||= { last: null, label: '' }
       let key
       if (/^start$/i.test(line)) key = startEnd('start')
@@ -316,6 +327,8 @@ export function readPlantUml(text) {
       continue
     }
     warnings.add(`Some lines were not read (the first: line ${at}).`)
+    unread += line.length
+    if (unread > MAX_UNREAD) refuse('Most of this PlantUML file is nothing Slatebox reads. Split it into smaller diagrams.', 'diagram_too_large')
   }
   if (!notes.size) refuse('This PlantUML diagram holds nothing Slatebox draws as notes: boxes and the arrows between them.', 'diagram_empty')
   checkCounts(notes.size + groups.length, lines.length)

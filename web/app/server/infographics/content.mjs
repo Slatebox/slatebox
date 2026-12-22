@@ -91,7 +91,7 @@ export function planRequest({ brief, facts, config = CONFIG_DEFAULTS }) {
 // ---------- what is safely fixable ----------
 
 const ID_OK = /^[A-Za-z0-9_-]{1,64}$/
-const slug = (value) => String(value ?? '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9_-]+/g, '-').replace(/^[-_]+|[-_]+$/g, '').slice(0, 32).replace(/[-_]+$/, '')
+const slug = (value) => String(value ?? '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9_-]+/g, '-').replace(/^[-_]+|(?<![-_])[-_]+$/g, '').slice(0, 32).replace(/[-_]+$/, '')
 const filled = (value) => typeof value === 'string' && value.trim().length > 0
 
 /** A title from the person's words: their first sentence, cut at a word within 90 characters. */

@@ -1,14 +1,19 @@
 // Lucidchart and Lucidspark's CSV export (File › Export › CSV of shape data): shapes with their
 // text, lines between them with their arrows and labels, and containers (Contained By) as frames.
 // The CSV has no positions, so the notes are laid out again; a .vsdx export keeps them.
+import { checkTime } from '../budget.mjs'
 import { checkCounts, cleanText, refuse } from '../common.mjs'
 
 export const sniffLucidCsv = (text) => /^﻿?"?Id"?,/i.test(text) && /line source/i.test(String(text).slice(0, 4000))
 
+const MAX_ROWS = 20000
 
-/** RFC 4180 rows. */
-export function parseCsv(text) {
+/** RFC 4180 rows, the empty ones left out; no more than one past `most`. */
+export function parseCsv(text, most = Infinity) {
   const rows = []
+  const add = (row) => {
+    if (row.some((value) => value !== '')) rows.push(row)
+  }
   let row = []
   let field = ''
   let quoted = false
@@ -28,16 +33,17 @@ export function parseCsv(text) {
     } else if (c === '\n' || c === '\r') {
       if (c === '\r' && text[i + 1] === '\n') i += 1
       row.push(field)
-      rows.push(row)
+      add(row)
+      if (rows.length > most) return rows
       row = []
       field = ''
     } else field += c
   }
   if (field || row.length) {
     row.push(field)
-    rows.push(row)
+    add(row)
   }
-  return rows.filter((r) => r.some((value) => value !== ''))
+  return rows
 }
 
 function lucidShape(name = '') {
@@ -53,7 +59,7 @@ function lucidShape(name = '') {
 }
 
 export function parseLucidCsv(text) {
-  const rows = parseCsv(String(text).replace(/^﻿/, ''))
+  const rows = parseCsv(String(text).replace(/^﻿/, ''), MAX_ROWS)
   if (rows.length < 2) refuse('The Lucid CSV holds no shapes.')
   const header = rows[0].map((h) => h.trim().toLowerCase())
   const col = (name) => header.indexOf(name)
@@ -62,15 +68,24 @@ export function parseLucidCsv(text) {
   const source = col('line source')
   const destination = col('line destination')
   const containedBy = col('contained by')
+  const sourceArrow = col('source arrow')
+  const destinationArrow = col('destination arrow')
   if (id < 0 || name < 0 || source < 0 || destination < 0) refuse('This is not a Lucid CSV export (it needs the columns Id, Name, Line Source and Line Destination).')
   const textCols = header.map((h, k) => (/^text area \d+$/.test(h) ? k : -1)).filter((k) => k >= 0)
-  if (rows.length > 20000) refuse('The Lucid CSV holds more than 20,000 rows; a slate holds up to 1,000 notes.', 'diagram_too_large')
+  if (rows.length > MAX_ROWS) refuse('The Lucid CSV holds more than 20,000 rows; a slate holds up to 1,000 notes.', 'diagram_too_large')
   const shapes = []
   const lines = []
   let title = null
   for (const row of rows.slice(1)) {
+    checkTime()
     const kind = (row[name] || '').trim()
-    const words = cleanText(textCols.map((k) => row[k] || '').filter(Boolean).join('\n'))
+    // (a row may have fewer cells than the header)
+    const said = []
+    for (const k of textCols) {
+      if (k >= row.length) break
+      if (row[k]) said.push(row[k])
+    }
+    const words = cleanText(said.join('\n'))
     if (/^(page|document)$/i.test(kind)) {
       title = title || words || null
       continue
@@ -78,7 +93,7 @@ export function parseLucidCsv(text) {
     if (row[source] || row[destination] || /^line$/i.test(kind)) {
       if (row[source] && row[destination]) {
         const arrow = (value) => Boolean(value) && !/^none$/i.test(value)
-        lines.push({ from: row[source], to: row[destination], label: words, startArrow: arrow(row[col('source arrow')]), endArrow: col('destination arrow') < 0 ? true : arrow(row[col('destination arrow')]) })
+        lines.push({ from: row[source], to: row[destination], label: words, startArrow: arrow(row[sourceArrow]), endArrow: destinationArrow < 0 ? true : arrow(row[destinationArrow]) })
       }
       continue
     }
