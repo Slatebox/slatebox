@@ -336,6 +336,20 @@ test('a slate that carries a course\'s mark and is not the course\'s keeps its o
   }
 })
 
+test('removing a course\'s slates leaves a slate in one of their places that is no course\'s, with its sharing', async () => {
+  const w = publishWorld()
+  const out = await w.publisher.publish({ compiled: compiledAI('era'), itemId: ITEM, version: 1 })
+  const ids = Object.values(out.slates).map(({ slateId }) => slateId)
+  const gone = courseSlateId(ITEM, 1, 'gone')
+  const taken = courseSlateId(ITEM, 1, 'taken')
+  await w.slates.insertOne({ _id: taken, shareId: 'shtaken', userId: 'bob', options: { id: taken, name: 'Plan' }, nodes: [] })
+  for (const slateId of [taken, gone, ids[0]]) await w.access.insertOne({ slateId, type: 'private', userId: 'eve', slateAccessPermissionId: 'EDIT' })
+  assert.equal(await w.publisher.removeSlates([...ids, taken, gone]), ids.length)
+  for (const id of ids) assert.equal(docOf(w, id), undefined)
+  assert.equal(docOf(w, taken).options.name, 'Plan')
+  assert.deepEqual(w.access.docs.map((row) => row.slateId), [taken], 'what was left of a slate that is gone goes too')
+})
+
 test("saves keep a slate's own settings: a course's slates stay its own, any other slate stays an ordinary one", async () => {
   const w = publishWorld()
   const out = await w.publisher.publish({ compiled: compiledAI('era'), itemId: 'own-course', version: 1, owner: { userId: 'olga' } })

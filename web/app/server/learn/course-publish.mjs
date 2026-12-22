@@ -292,14 +292,17 @@ export function createCoursePublisher({ saveCore, slates, access, presentations,
     }
   }
 
-  async function removeSlates(slateIds) {
-    if (!slateIds.length) return
-    const rows = await slates.find({ _id: { $in: slateIds } }, { projection: { shareId: 1 } }).toArray()
+  async function removeSlates(ids) {
+    if (!ids.length) return
+    const rows = await slates.find({ _id: { $in: ids } }, { projection: COURSE_MARK_FIELDS }).toArray()
+    // a slate in one of these places that is no course's keeps all it has: its sharing and its answers too
+    const others = new Set(rows.filter((row) => !isCourseSlate(row)).map((row) => row._id))
+    const slateIds = ids.filter((id) => !others.has(id))
     await presentations.deleteMany({ _id: { $in: slateIds.map(courseTourId) }, 'learn.compiled': true })
     await access.deleteMany({ slateId: { $in: slateIds } })
     for (const id of slateIds) await keys.remove(id)
     await slates.deleteMany({ _id: { $in: slateIds }, 'options.learn.compiled': true })
-    return rows.length
+    return rows.length - others.size
   }
 
   /**
