@@ -66,7 +66,7 @@ const WORKED_OUT = {
 }
 // The parts of a slate deleted for good (trash/core.mjs purgeSelectors), where deleted-slates/core.mjs removes them.
 const SLATE_PARTS = 'web/app/server/deleted-slates/core.mjs'
-if (/\bremoveParts\b/.test(read(SLATE_PARTS))) WORKED_OUT[SLATE_PARTS] = [['for (const { collection, selector } of purgeSelectors(row)) removed += (await parts(collection'], purged]
+if (/\bremoveParts\b/.test(read(SLATE_PARTS))) WORKED_OUT[SLATE_PARTS] = [['removed += (await parts(collection'], purged]
 
 const files = sources().map((path) => [path, readFileSync(join(root, path), 'utf8')])
 const { names, places } = collectionsIn(files)
