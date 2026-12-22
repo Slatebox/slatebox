@@ -17,6 +17,7 @@ import { mentionWords } from '../common/outside-names.mjs'
 import { outsideComments } from '../common/outside-names-meteor'
 import { isStudentAccount } from '../../imports/api/common/classroom.mjs'
 import { isInstanceAdmin } from '../permissions'
+import { cleanProjectKey } from '../../imports/api/common/project-link-key.mjs'
 import { canCommentSlate, canReadSlate, findSlate } from '../common/slate-access'
 import { shownName } from '../../imports/api/common/person-name.mjs'
 
@@ -29,12 +30,13 @@ const SENT_LIST_MAX = 50
 // while they may comment on the slate, the recipients are the people it names whom its author may name (mention-recipients.mjs), the
 // text is its text. Answers true, whoever was told and however many: the answer is never a way to ask who is in a team.
 method[CONSTANTS.methods.messages.recreateMessagesForComment] = async function recreateMessagesForComment(opts) {
-  check(opts, Match.ObjectIncluding({ commentId: String, text: Match.Maybe(String) }))
+  check(opts, Match.ObjectIncluding({ commentId: String, text: Match.Maybe(String), projectKey: Match.Maybe(String) }))
   const author = this.userId && await Meteor.users.findOneAsync(this.userId, { fields: { ...VIEWER_FIELDS, profile: 1, emails: 1 } })
   if (!author) return null
   const comment = await Comments.findOneAsync({ _id: opts.commentId, createdByUserId: author._id })
   const placed = comment && await findSlate({ slateId: comment.slateId })
-  if (!placed || !await canCommentSlate(author._id, placed)) return null
+  const ownRight = Boolean(placed) && await canCommentSlate(author._id, placed)
+  if (!ownRight && !(placed && await canCommentSlate(author._id, placed, { projectKey: cleanProjectKey(opts.projectKey) }))) return null
   await Messages.removeAsync({ commentId: comment._id })
   const slate = await Slates.findOneAsync({ _id: comment.slateId }, { fields: { 'options.name': 1, orgId: 1, userId: 1 } })
   const recipients = await mentionRecipients({
@@ -52,12 +54,16 @@ method[CONSTANTS.methods.messages.recreateMessagesForComment] = async function r
       return told
     },
   })
+  // Someone who comments by a project's link alone tells only people who can open the slate themselves: the message holds
+  // the slate's name and the comment's words, and never the link.
+  const told = []
+  for (const userId of recipients) if (ownRight || await canReadSlate(userId, placed)) told.push(userId)
   const userName = shownName(author) || author.emails?.[0]?.address?.split('@')[0] || 'Someone'
   const slateName = slate?.options?.name || 'a slate'
   const text = typeof opts.text === 'string' ? opts.text.slice(0, 5000) : comment.text
   const note = `[${slateName}] from ${userName}: ${text}`
   // to someone outside the slate's team, with the names they see there (common/outside-names.mjs)
-  const people = recipients.length ? await Meteor.users.find({ _id: { $in: recipients } }, { fields: VIEWER_FIELDS }).fetchAsync() : []
+  const people = told.length ? await Meteor.users.find({ _id: { $in: told } }, { fields: VIEWER_FIELDS }).fetchAsync() : []
   const inside = new Set(people.filter((one) => inSlateTeam(one, slate) || seesTeamList(one, author.orgId)).map((one) => one._id))
   let outsideNote = null
   const noteFor = async (userId) => {
@@ -68,7 +74,7 @@ method[CONSTANTS.methods.messages.recreateMessagesForComment] = async function r
     }
     return outsideNote
   }
-  for (const userId of recipients) {
+  for (const userId of told) {
     await Messages.insertAsync({
       timestamp: new Date().valueOf(),
       commentId: comment._id,

@@ -265,7 +265,11 @@ test('the canvas sends the link\'s key to every door: slates.open, the room toke
   // the four saves of an open slate (an edit, its picture, the sizes of notes grown to fit their words, what could not be
   // saved before: saveUnsaved) name the link too,
   // and so does the save sent as the page is hidden (leave-save.mjs)
-  assert.equal((canvas.match(/projectKey: projectKeyRef\.current,/g) || []).length, 5)
+  // and the comment drawer, for its own calls
+  assert.equal((canvas.match(/projectKey: projectKeyRef\.current,/g) || []).length, 6)
+  // the slate's comments, and a deleted comment note's
+  assert.match(canvas, /Meteor\.subscribe\(CONSTANTS\.publications\.comments, withProjectKey\(\{/)
+  assert.match(canvas, /comments\.removeForDeletedNote, \{\s*nodeId: pkg\.data\.id,\s*\.\.\.withProjectKey\(\{ slateId: slate\.current\.options\.id \}\)/)
   assert.match(canvas, /watchLeave\(leaveKeyOf\(sBase\), \(\) => slate\.current && [^\n]*leaveSaveOf\(\{\n\s+projectKey: projectKeyRef\.current,/)
   const save = source('imports/api/client/saveSlateLite.js')
   assert.match(save, /\.\.\.\(projectKey && \{ projectKey \}\)/)

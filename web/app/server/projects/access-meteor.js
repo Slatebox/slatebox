@@ -7,6 +7,7 @@ import AuthManager from '../../imports/api/common/AuthManager'
 import CONSTANTS from '../../imports/api/common/constants'
 import { ProjectAccess, Projects } from '../../imports/api/common/models'
 import { createProjectAccess } from './project-access.mjs'
+import { projectRoleToSlateRole } from './project-role.mjs'
 import { recipeHooks } from '../recipes-hooks.mjs'
 import { departedHolds } from '../roster/departed-meteor'
 import { staffReach } from '../roster/staff-reach-meteor'
@@ -29,6 +30,9 @@ export const projectAccess = createProjectAccess({
 //   projectKey: a drive link's key the address carried (?p=<key>); token: an API token's account
 export const slateProjectRoleOf = (board, user, { projectKey = null, token = false, publicView = true } = {}) =>
   projectAccess.slateProjectRole(board, user, { linkKey: typeof projectKey === 'string' ? projectKey : null, token, publicView })
+
+// The role a project's link gives by itself on this slate, as a slate's role (READ, COMMENT, EDIT), or null.
+export const slateLinkRoleOf = async (board, projectKey) => projectRoleToSlateRole(await projectAccess.slateLinkRole(board, projectKey))
 
 // Whether anyone besides the slate's owner may edit it through its team (a team admin) or its
 // project (the project's people, its team's grants, its links): api-token-core.mjs othersCanEdit.

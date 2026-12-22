@@ -131,6 +131,14 @@ export function createProjectAccess({ projects, projectAccess, users, isTeamAdmi
       if (drive && !token && viaLink && (await publicView(board, drive))) return 'viewer'
       return null
     },
+    // The role a drive link gives by itself, from the stored link, when its key is given for a slate of that drive; else null.
+    // The person's own role never counts here: a slate's comments ask it (common/slate-access.js canReadComments).
+    async slateLinkRole(board, linkKey) {
+      if (!board?.projectId || typeof linkKey !== 'string' || !linkKey) return null
+      const drive = await driveOf(board.projectId)
+      const link = drive && await projectAccess.findOne({ projectId: drive._id, kind: 'link', accessKey: linkKey }, { projection: { role: 1 } })
+      return link ? resolveProjectRole({ _id: drive._id }, null, [{ projectId: drive._id, kind: 'link', accessKey: linkKey, role: link.role }], { linkKey }) : null
+    },
     // Whether the slate sits in a read-only archive (last term's class): nobody changes it, its owner included.
     async slateInArchive(board) {
       if (!board?.projectId) return false

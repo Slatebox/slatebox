@@ -5,6 +5,7 @@ import { Tracker } from 'meteor/tracker'
 import { useLocation, useNavigationType } from '../../ui/router'
 import { deviceSlates, endSession, forgetDevice, forgetNames, getOpenPage, ownNames, stopKeeping, sweepCopies } from './offlineDevice'
 import { forgetPlace } from '../common/signin-place.mjs'
+import { forgetDrafts } from '../../ui/components/comment-drafts.mjs'
 import {
   afterLogout, clearSession, clearSignedOut, forgetMember, isSignedOut, markSignedOut, mayStartGuest, noAccountPath, noAccountTarget,
   rememberMember, signOutAndLeave, storedMember, SIGN_IN_PATH,
@@ -65,6 +66,7 @@ async function signOutNow() {
   leaving = true
   stopKeeping()
   try { forgetPlace(window.sessionStorage) } catch { /* storage is blocked */ }
+  forgetDrafts()
   // (first, and with no server: the names are gone even when this page is closed before the rest)
   forgetNames()
   let provider = null
@@ -97,6 +99,7 @@ export function logoutQuietly(callback) {
  * except changes that wait to be saved, which stay for that same person (endSession). */
 export const signOutHere = () => new Promise((resolve) => {
   staying = true
+  forgetDrafts()
   // (when the server does not answer for it, this browser still lets go of the session, as Sign out does)
   Meteor.logout(async (error) => {
     try { if (error) await Accounts.makeClientLoggedOut() } finally { staying = false; resolve() }
@@ -136,6 +139,8 @@ Meteor.startup(() => {
   Accounts.onLogout(() => {
     // whatever ended the session, and whoever goes on here: no name of its slates is painted again
     forgetNames()
+    // (Sign out in another tab marked this browser; a session that only expired keeps its person's typed words)
+    if (signedOut()) forgetDrafts()
     const id = Meteor.userId()
     const next = afterLogout({
       leaving, quiet, staying,

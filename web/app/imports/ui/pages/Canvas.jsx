@@ -687,13 +687,30 @@ export default function Canvas() {
   // when this page asked for the slate it shows (0: drawn from the copy on this device, which may be older)
   const askedAt = React.useRef(0)
   useCanvasTheme(canvasRef, () => (slate.current?.v2 ?? slate.current)?.options?.containerStyle)
+  // The server ended the comments while the page is open: the project's link they came by was lowered, renewed or switched
+  // off, or their role was. The open drawer then says so, and keeps showing the words they had typed.
+  // (not when this page itself lets them go: another slate, or leaving)
+  const commentsStopped = React.useRef(() => {})
+  const here = React.useRef(false)
+  useEffect(() => { here.current = true; return () => { here.current = false } }, [])
+  commentsStopped.current = async (slateId) => {
+    if (!here.current || !projectKeyRef.current || slate.current?.options?.id !== slateId) return
+    const now = await Meteor.callAsync(CONSTANTS.methods.slates.open, withProjectKey({ shareId: id })).catch(() => undefined)
+    if (now === undefined) return
+    const may = [CONSTANTS.slateAccessPermissions.comment.id, CONSTANTS.slateAccessPermissions.edit.id].includes(now?.accessLevel) || Boolean(now?.accountMayComment)
+    if (!may && accessLevel.current.isCommentOnly) Object.assign(accessLevel.current, { isCommentOnly: false, isReadOnly: true })
+    setCommentDrawer((was) => (was.open ? { ...was, canComment: may } : was))
+  }
   function openComments(node) {
     setCommentDrawer({
       nodeId: node.options.id,
       slateId: slate.current.options.id,
       shareId: slate.current.shareId,
       // Readers read; the comment role (or edit) posts and resolves, on a phone in view mode too. The server checks it too.
-      canComment: Boolean(Meteor.userId()) && !accessLevel.current.isReadOnly,
+      // (someone it lets comment who has no account yet is asked to make one: CommentDrawer)
+      canComment: Boolean(!accessLevel.current.isReadOnly || accessLevel.current.accountMayComment),
+      projectKey: projectKeyRef.current,
+      own: Boolean(Meteor.userId() && Meteor.userId() === slate.current.userId),
       slateName: slate.current.options.name,
       orgId: slateOrgId.current,
       open: true,
@@ -903,7 +920,7 @@ export default function Canvas() {
         if (pkg.data.isComment && pkg.type === 'onNodeDeleted') {
           await Meteor.callAsync(CONSTANTS.methods.comments.removeForDeletedNote, {
             nodeId: pkg.data.id,
-            slateId: slate.current.options.id,
+            ...withProjectKey({ slateId: slate.current.options.id }),
           }).catch((error) => console.warn("The deleted note's comments were not removed.", error?.reason ?? error))
         }
 
@@ -1425,9 +1442,8 @@ export default function Canvas() {
 
   useTracker(() => {
     if (slate.current) {
-      Meteor.subscribe(CONSTANTS.publications.comments, {
-        slateId: slate.current.options.id,
-      })
+      const slateId = slate.current.options.id
+      Meteor.subscribe(CONSTANTS.publications.comments, withProjectKey({ slateId }), { onStop: () => { commentsStopped.current(slateId) } })
       // Count comments per target node (resolved vs unresolved) and badge each commented note without touching its text
       // (comment-badges.mjs: the badge is the engine node's, never the v1 wrapper's).
       badgeNotes(slate.current.nodes.allNodes, Comments.find({}).fetch())
@@ -1553,6 +1569,7 @@ export default function Canvas() {
             CONSTANTS.slateAccessPermissions.comment.id,
           isEditable:
             getSlate.accessLevel === CONSTANTS.slateAccessPermissions.edit.id,
+          accountMayComment: Boolean(getSlate.accountMayComment),
         }
       }
       accessLevel.current.isMU = getSlate?.isMU

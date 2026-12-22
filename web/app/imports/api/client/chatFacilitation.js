@@ -5,6 +5,9 @@
 // me as the panel's package).
 import { Meteor } from 'meteor/meteor'
 import executeSlateOperations from './executeSlateOperations'
+import { recalledLearning } from './learn'
+import { commentOptions } from '../../ui/components/comment-calls.mjs'
+import { canvasProjectKey } from '../../ui/common/canvasProjectKey.mjs'
 import { engineSettingChanges } from '../common/chat-intents/facilitation-run.mjs'
 
 const liveSlate = () => (typeof window === 'undefined' ? null : window.slate ?? null)
@@ -24,6 +27,9 @@ function drawSettings(changes) {
   }
 }
 
+// The project link this page was opened by, for the comments it may read and post by it (server/actions/comments.mjs).
+const pageProjectKey = () => (typeof window === 'undefined' ? null : canvasProjectKey(new URLSearchParams(window.location.search), recalledLearning()))
+
 // typed: false for words the person did not type (a starter, a library entry, the voice agent): nothing saves before a click.
 export function facilitationContext({ shareId, board, readNodes, readSelection, typed = true }) {
   const nodes = () => { try { return JSON.parse(readNodes()) } catch { return board?.nodes || [] } }
@@ -31,7 +37,7 @@ export function facilitationContext({ shareId, board, readNodes, readSelection, 
   return {
     shareId,
     typed,
-    call: (actionId, input) => Meteor.callAsync(actionId, input),
+    call: (actionId, input) => Meteor.callAsync(actionId, input, ...commentOptions(actionId, pageProjectKey())),
     now: () => new Date(),
     slate: { name: board?.options?.name || liveSlate()?.options?.name || '', nodes: nodes(), projectId: board?.projectId ?? null, options: liveSlate()?.options ?? board?.options ?? {} },
     selection: selected?.noteId ? { noteId: selected.noteId } : null,

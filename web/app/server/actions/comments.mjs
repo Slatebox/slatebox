@@ -3,6 +3,9 @@
 //   read                anyone who may open the slate (a token acts as its account)
 //   add, resolve        the slate's comment role: COMMENT or EDIT by its sharing (owner decision
 //                       2026-11-23), never plain read access
+//                       A project link opens the slate at its role for the page it was opened with (ctx.projectKey):
+//                       a link for commenting or editing shows the comments, and an account posts by it; a link for
+//                       viewing shows none (canReadComments, server/common/slate-access.js)
 //   remove              your own comment; the Slatebox agent's replies, by anyone who may edit
 // "@Slatebox ..." in a comment asks the Slatebox agent here, on the server, whichever surface
 // posted it (the drawer, REST, MCP add_comment, exec).
@@ -48,9 +51,10 @@ const noCommentRole = () =>
 // drawer) by the session's rule (deps.canComment, or the edit right where that is not given).
 const loadCommenter = async (principal, input, ctx) => {
   if (principal.kind === 'person') {
-    const found = await ctx.deps.resolveSlateForUser(input.shareId, principal.userId)
+    const byLink = { projectKey: ctx.projectKey }
+    const found = await ctx.deps.resolveSlateForUser(input.shareId, principal.userId, byLink)
     if (!found?.slate || !found.canRead) throw problem(404, 'not_found', 'Slate not found or unavailable.')
-    const may = found.canEdit || (ctx.deps.canComment ? await ctx.deps.canComment(found.slate, principal.userId) : false)
+    const may = found.canEdit || (ctx.deps.canComment ? await ctx.deps.canComment(found.slate, principal.userId, byLink) : false)
     if (!may) throw noCommentRole()
     ctx.access = { canEdit: Boolean(found.canEdit), role: found.canEdit ? 'EDIT' : 'COMMENT' }
     return found.slate
@@ -62,11 +66,14 @@ const loadCommenter = async (principal, input, ctx) => {
 
 // "@Slatebox ..." asks the Slatebox agent, as the commenter, when they may edit the slate (the agent
 // works with the asker's rights). The comment is kept either way; agentNote says why no task.
-async function askFromComment({ principal, deps, slate, canEdit, text, nodeId, commentId }) {
+async function askFromComment({ principal, deps, slate, canEdit, projectKey, text, nodeId, commentId }) {
   const request = slateboxRequest(text)
   const tasks = deps.agentTasks
   if (!request || !tasks?.store) return {}
   if (!canEdit) return { agentNote: 'The Slatebox agent works only for people who can edit this slate, so it was not asked.' }
+  // It works as the asker, without the page's project link: where only that link lets them edit, it could do nothing.
+  if (projectKey && !(await deps.resolveSlateForUser(slate.shareId, principal.userId))?.canEdit)
+    return { agentNote: 'Your comment is posted. The Slatebox agent does not work through a project\'s link yet: ask for an invitation to the project to use it here.' }
   try {
     const label = await tasks.labelOf(principal, slate)
     const doc = await tasks.store.create({ slate, by: { userId: principal.userId, label }, text: request, assignee: 'slatebox', nodeId, commentId })
@@ -75,6 +82,14 @@ async function askFromComment({ principal, deps, slate, canEdit, text, nodeId, c
   } catch (error) {
     return { agentNote: String(error?.message || 'The Slatebox agent could not take that.').slice(0, 200) }
   }
+}
+
+// The slate, for reading its comments: a project's link for viewing opens the slate and not these.
+const loadForReading = async (principal, input, ctx) => {
+  const slate = await loadSlateForCaller(false, { byProjectLink: true })(principal, input, ctx)
+  if (principal.kind === 'person' && ctx.projectKey && !(await ctx.deps.canReadComments(slate, principal.userId, { projectKey: ctx.projectKey })))
+    throw problem(403, 'comment_role_required', 'This project link does not show comments. Ask for a link for commenting, or an invitation to the project.')
+  return slate
 }
 
 const hasNote = (slate, id) => (slate.nodes || []).some((node) => node?.options?.id === id)
@@ -98,7 +113,7 @@ export const commentsList = defineAction({
     additionalProperties: false,
   },
   output: { type: 'object', properties: { comments: { type: 'array', items: comment } }, required: ['comments'] },
-  load: loadSlateForCaller(false),
+  load: loadForReading,
   tool: { name: 'list_comments', title: 'Read comments', description: 'Read the comments people left on a slate\'s notes, or on one note: the team\'s feedback on a diagram, plan or board.' },
   async handler(principal, input, { deps, resource: slate }) {
     const rows = await deps.comments.list({ slateId: slate._id, slate, readerId: principal.userId, nodeId: input.noteId, unresolved: input.unresolved })
@@ -142,7 +157,7 @@ export const commentsAdd = defineAction({
   // stays false: the call only adds a comment and deletes or overwrites nothing (the agent run it
   // may start is its own task, under its own holds); remove_comment, the removal, is destructive.
   tool: { name: 'add_comment', title: 'Comment on a note', description: 'Leave a comment on a note of a shared slate, under the person\'s name, where the team sees it live.', annotations: { openWorldHint: true } },
-  async handler(principal, input, { deps, now, resource: slate, access }) {
+  async handler(principal, input, { deps, now, resource: slate, access, projectKey }) {
     if (!hasNote(slate, input.noteId)) throw noNote()
     const text = input.text.trim()
     if (!text) throw problem(400, 'invalid_request', 'Write the comment.')
@@ -159,7 +174,7 @@ export const commentsAdd = defineAction({
       resolved: false,
     }
     const id = await deps.comments.add(row)
-    const asked = await askFromComment({ principal, deps, slate, canEdit: Boolean(access?.canEdit), text, nodeId: input.noteId, commentId: id })
+    const asked = await askFromComment({ principal, deps, slate, canEdit: Boolean(access?.canEdit), projectKey, text, nodeId: input.noteId, commentId: id })
     return { ...commentEntry({ ...row, _id: id }, principal.userId), ...asked }
   },
 })
@@ -216,7 +231,7 @@ export const commentsRemove = defineAction({
   input: { type: 'object', properties: { shareId: shareIdInput, commentId }, required: ['shareId', 'commentId'], additionalProperties: false },
   output: { type: 'object', properties: { commentId: { type: 'string' }, removed: { type: 'boolean' } }, required: ['commentId', 'removed'] },
   successStatus: 200,
-  load: loadSlateForCaller(false),
+  load: loadSlateForCaller(false, { byProjectLink: true }),
   tool: { name: 'remove_comment', title: 'Remove your comment', description: 'Remove a comment the person wrote on a slate.' },
   async handler(principal, input, { deps, resource: slate, access }) {
     const row = await deps.comments.get({ slateId: slate._id, commentId: input.commentId })

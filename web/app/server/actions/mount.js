@@ -27,7 +27,7 @@ import { createPrivateSlateOperation } from '../create-slate-api.mjs'
 import { createSlateInviteOperation } from '../slate-invite-api.mjs'
 import { PERSON_FIELDS } from '../sharing/named-access.mjs'
 import { deleteOwnedSlate, embedViewerOrigin, generateSlateShareId, slateOpenStores } from '../methods/slates'
-import { canCommentSlate, deckAuthorMayKeep } from '../common/slate-access'
+import { canCommentSlate, canReadComments, deckAuthorMayKeep } from '../common/slate-access'
 import { resolvePresentationSlate } from '../methods/creative-slates'
 import { slateSaveCore } from '../slate-save'
 import CONSTANTS from '../../imports/api/common/constants'
@@ -192,9 +192,10 @@ export const deps = {
     operationRuns: SlateOperationRuns,
     // The session rule the canvas uses: what this account may open and edit.
     // The drawer's comment rule (comments.add for a signed-in page): the sharing comment role.
-    canComment: (slate, userId) => canCommentSlate(userId, slate),
-    async resolveSlateForUser(shareId, userId) {
-      const access = await resolvePresentationSlate(shareId, userId)
+    canReadComments: (slate, userId, { projectKey = null } = {}) => canReadComments(userId, slate, { projectKey }),
+    canComment: (slate, userId, { projectKey = null } = {}) => canCommentSlate(userId, slate, { projectKey }),
+    async resolveSlateForUser(shareId, userId, { projectKey = null } = {}) {
+      const access = await resolvePresentationSlate(shareId, userId, true, projectKey)
       return access ? { slate: access.slateBase, canRead: Boolean(access.accessLevel), canEdit: access.canEdit } : null
     },
     newId: () => Random.id(),

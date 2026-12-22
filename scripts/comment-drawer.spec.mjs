@@ -7,7 +7,8 @@
 //      names them and tells them (a notification); both comments are listed, newest first;
 //   4. that member marks the thread resolved; the owner's open drawer shows it resolved, live;
 //   5. after a reload (the thread's address again) the owner still sees both comments, resolved;
-//   6. a guest (no account) on the link reads both comments and "Resolved" (no input, no switch), after a reload too.
+//   6. a guest (no account) on the link reads both comments and "Resolved", after a reload too; in the input's place one
+//      line says commenting needs a free account, with the button to make one.
 //
 //   SLATEBOX_ORIGIN=http://127.0.0.1:3911 npx playwright test -c scripts/playwright.config.mjs comment-drawer.spec.mjs
 // SLATEBOX_SHOTS names a folder for screenshots; SLATEBOX_CHROMIUM a Chromium executable. Accounts are on .invalid
@@ -150,7 +151,9 @@ async function commentsOnASharedSlate(browser, errors, owner) {
     await expect.poll(() => listed(guest), { timeout: 20000 }).toEqual([`Thanks @Ada Note looks good ${RUN}`, `Owner first ${RUN}`])
     // a guest reads: whether the thread is resolved, never the switch or the input (commenting needs an account)
     await expect(drawer(guest).getByText('Resolved', { exact: true })).toBeVisible()
-    await expect(drawer(guest).getByText(/You can read the comments here/)).toBeVisible()
+    await expect(drawer(guest).getByText('Commenting needs a free account.')).toBeVisible()
+    // (a visitor's is a link to the sign-up page, a guest account's a button)
+    await expect(drawer(guest).locator('[data-comment-account]').getByText('Create a free account')).toBeVisible()
     await expect(switchOf(guest)).toHaveCount(0)
     await expect(drawer(guest).getByPlaceholder("Mention team members using '@'")).toHaveCount(0)
     await shot(guest, `comment-drawer-guest-${i}`)

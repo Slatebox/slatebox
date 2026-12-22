@@ -134,6 +134,10 @@ test('the account menu signs out to the sign-in page, not to My slates', () => {
   const client = app('imports/api/client/signOut.js')
   assert.match(client, /window\.location\.replace\(path\)/, 'a whole new page load: nothing of the session stays in memory')
   assert.match(client, /Accounts\.onLogout\(/)
+  // words typed in a comment and not posted go too: by Sign out here, in another tab, and when a page signs out of an account
+  assert.match(client, /stopKeeping\(\)\n\s+forgetDrafts\(\)/)
+  assert.match(client, /staying = true\n\s+forgetDrafts\(\)/)
+  assert.match(client, /if \(signedOut\(\)\) forgetDrafts\(\)/)
   assert.match(client, /Accounts\.onLogin\(\(\) => clearSignedOut/)
   // what waits is saved or asked about before anything is forgotten (offline-edits.spec.mjs walks it)
   const asks = client.indexOf('return mayLeave()')

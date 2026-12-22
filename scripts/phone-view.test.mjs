@@ -475,7 +475,8 @@ test('the canvas wires Edit and Done into the bar under it, through the engine\'
   assert.match(canvas, /<PhoneModeButton editing=\{phoneMode\.offerDone\} onChange=\{setPhoneEditing\} \/>/)
   assert.match(canvas, /\(canShowConversation \|\| showHuddle \|\| \(addInBar && showTools\) \|\| phoneModeControl\) &&\n\s*<CanvasBottomBar conversation=\{canShowConversation\} huddle=\{showHuddle\} mode=\{phoneModeControl\}/)
   // Comments: the drawer posts for a commenter in view mode, a tap on a comment note opens its thread, and Comment adds one.
-  assert.match(canvas, /canComment: Boolean\(Meteor\.userId\(\)\) && !accessLevel\.current\.isReadOnly,/)
+  // (accountMayComment: a visitor on a project's comment link, whom the drawer offers an account: comment-drawer-render.test.mjs)
+  assert.match(canvas, /canComment: Boolean\(!accessLevel\.current\.isReadOnly \|\| accessLevel\.current\.accountMayComment\),/)
   assert.match(canvas, /if \(!phoneView \|\| selectionFrame\?\.kind !== 'node' \|\| selectionFrame\.ids\?\.length !== 1\) return/)
   assert.match(canvas, /if \(!tapped\?\.options\?\.isComment\) return/)
   assert.match(canvas, /handleNodeCreated\(addNote\(slate\.current, \{ key: 'comment' \}\)\)/)

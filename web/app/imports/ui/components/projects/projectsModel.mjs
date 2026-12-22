@@ -19,9 +19,9 @@ export const ROLE_HELP = Object.freeze({
 })
 export const LINK_WORDS = Object.freeze({
   none: 'Only people with access',
-  viewer: 'Anyone with the link can view the slates in this project, with or without an account',
-  commenter: 'Anyone with the link can comment',
-  editor: 'Anyone with the link can edit the slates in this project, with or without an account',
+  viewer: 'Anyone with the link can view the slates in this project, but not their comments, with or without an account',
+  commenter: 'Anyone with the link can read the comments on the slates in this project, and write them with an account',
+  editor: 'Anyone with the link can edit the slates in this project and read their comments, with or without an account',
 })
 // said under an editor link: what it doesn't give (server/projects: a link changes slates, never the project)
 export const LINK_EDITOR_NOTE = 'To add slates or folders, someone needs an invitation.'

@@ -198,6 +198,8 @@ export const FACILITATION_ROWS = [
 
   // ── comments ───────────────────────────────────────────────────────────────────────────────────
   { intent: 'comments.add', actionId: 'comments.add', card: 'comment', mcpTool: 'add_comment',
+    // a guest: Save your work in place of a card whose words would be refused (index.mjs guestIntentRefusal)
+    guestReason: 'Commenting needs a free account. Your comment is kept while you make one.',
     match: (w, raw) => {
       const typed = commandWords(raw)
       const m = typed.match(/^(?:add\s+a\s+|leave\s+a\s+|post\s+a\s+)?comment\s+on\s+(?:the\s+)?(?:note\s+)?(["“'‘][^"”'’]+["”'’]|[^:—–]+?)\s*[:—–]\s*(.+)$/i)

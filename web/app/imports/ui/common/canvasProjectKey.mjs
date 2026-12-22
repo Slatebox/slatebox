@@ -6,10 +6,9 @@
 // A course step opened from a shared project (/canvas/<id>?learn=<projectId>) may come without ?p=
 // (a drill-in, a reload of an older address): the link kept for this tab with that course
 // (rememberLearning in imports/api/client/learn.js) is used then, and only for the same project.
-const KEY = /^[A-Za-z0-9_-]{16,64}$/
+import { cleanProjectKey } from '../../api/common/project-link-key.mjs'
 
-/** A drive link key when it has the shape of one, else null. */
-export const cleanProjectKey = (value) => (typeof value === 'string' && KEY.test(value) ? value : null)
+export { cleanProjectKey }
 
 /**
  * @param {{ get(name: string): string|null }} params   the address's search params

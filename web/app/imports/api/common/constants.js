@@ -675,6 +675,8 @@ const CONSTANTS = {
       event: 'architecturePublic.event',
     },
     comments: {
+      // The drawer's save of your own comment's words and whom it names.
+      saveOwn: 'comments.saveOwn',
       // A deleted comment note takes its comments with it (resolve and remove are registry actions).
       removeForDeletedNote: 'comments.removeForDeletedNote',
     },

@@ -12,7 +12,7 @@ import Typography from '@mui/material/Typography'
 import { Box, Divider, keyframes } from '@mui/material'
 import CONSTANTS from '../../api/common/constants'
 import { globalMessage } from '../jotai/atoms'
-import { loginDestination, outsideApp, rememberLoginReturn, signupPath } from '../../api/common/login-return.mjs'
+import { loginDestination, outsideApp, rememberLoginReturn, signupPath, withRememberedLink } from '../../api/common/login-return.mjs'
 import { accountKind } from '../../api/common/account-kind.mjs'
 import { handOverGuest, sessionToHandOver } from '../../api/client/guest-handover'
 import BrandBar from '../common/BrandBar'
@@ -59,7 +59,10 @@ export default function Login() {
   const [query] = useSearchParams()
   // A workshop room being joined, an app's consent page (?oauth=), or the pay sheet a &pay= link
   // asked for (billing/pay/pay-url.mjs), else home.
-  const signedInPlace = loginDestination(query)
+  const asked = loginDestination(query)
+  // read once: a reset or a sign-in link may take the remembered place while this page is open
+  const [linked] = React.useState(() => ({ asked, place: withRememberedLink(asked, globalThis.localStorage, Date.now()) }))
+  const signedInPlace = linked.asked === asked ? linked.place : asked
   const destination = signedInPlace !== '/' ? signedInPlace : loginReturn(query) || '/'
   // Sent here by "Get Slatebox Business" (?pay=business, growth tick 64): the plan picked and its price, before signing in.
   const businessWall = useBusinessWall({ pay: query.get('pay'), plan: query.get('plan'), account: 'signed-out' })

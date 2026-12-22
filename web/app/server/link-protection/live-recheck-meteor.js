@@ -10,9 +10,14 @@ import { followSlate } from './slate-marks-meteor'
 
 /** Call from a publication that has just let sub read slate (the record findSlate answers). */
 // architectureLink: the publication let a Living architecture slate's link in (canReadSlate's option).
-// may: the right the publication asked for when it is more than reading: (userId, slate) => whether they still have it.
-export async function keepSlateReadable(sub, slate, { architectureLink = false, may = null } = {}) {
+// may: the right the publication asked for when it is more than reading: (userId, slate, how) => whether they still have it.
+// projectKey, inPage: how the person came, as the publication asked with it (the key of a project's link, or that a page
+// asks, so the project link they came by before counts). Every question is asked the same way. A project's link that is
+// switched off, lowered or made new marks the project's slates, and the link and the visit are both in the print
+// (common/relay-seat-prints.mjs), so neither needs a watch of its own; a visit that ends by its date shows there too.
+export async function keepSlateReadable(sub, slate, { architectureLink = false, projectKey = null, inPage = false, may = null } = {}) {
   if (!slate?._id) return
+  const how = { projectKey, inPage }
   const slateId = slate._id
   // In only by a Living architecture slate's link alone rests on its recipe's own record, which marks no slate and shows in
   // no print, so every regular pass must ask. byRecipe stays current through the questions (slateStillReadable's recipe());
@@ -22,7 +27,7 @@ export async function keepSlateReadable(sub, slate, { architectureLink = false, 
   let answered = false
   const recipe = (onlyByLink) => { byRecipe = onlyByLink; answered = true }
   if (architectureLink && !may && slate.projectId && !slate.options?.isPublic) {
-    canReadSlate(sub.userId, slate).then((without) => { if (!answered) byRecipe = !without }, () => { if (!answered) byRecipe = true })
+    canReadSlate(sub.userId, slate, how).then((without) => { if (!answered) byRecipe = !without }, () => { if (!answered) byRecipe = true })
   }
   // While the slate is in the trash it is missing from findSlate, so its print does not change from pass to pass and the
   // print alone would never ask again. Ask every pass while it is gone, so an owner who keeps their own page through the
@@ -39,9 +44,9 @@ export async function keepSlateReadable(sub, slate, { architectureLink = false, 
       return slateStillReadable({
         sub,
         fresh,
-        may,
+        may: may && ((userId, record) => may(userId, record, how)),
         architectureLink,
-        read: (record, options) => canReadSlate(sub.userId, record, options),
+        read: (record, options) => canReadSlate(sub.userId, record, { ...how, ...options }),
         ownerWhileTrashed,
         recipe,
       })

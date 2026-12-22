@@ -2,7 +2,7 @@
 /* eslint-disable func-names */
 import { Meteor } from 'meteor/meteor'
 import { Match } from 'meteor/check'
-import { canEditSlate, canReadSlate, canReadTalk, findSlate } from './common/slate-access'
+import { canEditSlate, canReadComments, canReadSlate, canReadTalk, findSlate } from './common/slate-access'
 // a slate's subscriptions stop when its sharing no longer lets this person read it (link end dates too)
 import { keepSlateReadable } from './link-protection/live-recheck-meteor'
 import { namedAccess, PERSON_FIELDS } from './sharing/named-access-meteor'
@@ -39,6 +39,7 @@ import { publishPeople } from './common/publish-people.mjs'
 import { publishShownComments, SAVED_EDIT } from './common/outside-names.mjs'
 import { chatReader, commentsReader, followReader } from './common/outside-names-meteor'
 import { publishPeopleByRight, publishSlatePeople, SHOWN_FIELDS, VIEWER_FIELDS } from './common/slate-people.mjs'
+import { cleanProjectKey } from '../imports/api/common/project-link-key.mjs'
 
 // Every .find( here has a limit, finds by _id, or says on its line why it is bounded ("// bounded: <why>"), and
 // every selector has an index (server/indexes): scripts/publication-bounds.test.mjs and
@@ -229,13 +230,15 @@ Meteor.publish(CONSTANTS.publications.messages, async function (opts) {
   return follow ? publishShownComments(this, { name: 'messages', cursor, follow }) : cursor
 })
 
-// Comments of one slate (optionally one note), for anyone who can read that slate: the newest first, up to
-// publicationLimit (filter.limit asks for more).
+// Comments of one slate (optionally one note), for whoever may read them (canReadComments: anyone who can read that slate,
+// except by a project's link for viewing): the newest first, up to publicationLimit (filter.limit asks for more).
+// projectKey: a project link's key the page was opened with.
 Meteor.publish(CONSTANTS.publications.comments, async function (filter) {
-  if (!Match.test(filter, Match.ObjectIncluding({ slateId: String, nodeId: Match.Maybe(String), limit: Match.Maybe(Match.Integer) }))) return this.ready()
+  if (!Match.test(filter, Match.ObjectIncluding({ slateId: String, nodeId: Match.Maybe(String), limit: Match.Maybe(Match.Integer), projectKey: Match.Maybe(String) }))) return this.ready()
   const slate = await findSlate({ slateId: filter.slateId })
-  if (!await canReadSlate(this.userId, slate)) return this.ready()
-  await keepSlateReadable(this, slate)
+  const byLink = { projectKey: cleanProjectKey(filter.projectKey) }
+  if (!await canReadComments(this.userId, slate, byLink)) return this.ready()
+  await keepSlateReadable(this, slate, { ...byLink, may: canReadComments })
   const query = { slateId: filter.slateId }
   if (filter.nodeId) query.nodeId = filter.nodeId
   const cursor = Comments.find(query, { sort: { timestamp: -1 }, limit: publicationLimit('comments', filter.limit) })

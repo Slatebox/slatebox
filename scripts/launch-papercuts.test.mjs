@@ -3,7 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { loginDestination, loginQueryFor, signupPath } from '../web/app/imports/api/common/login-return.mjs'
+import { loginDestination, loginQueryFor, recalledLoginReturn, rememberLoginReturn, signupPath, withRememberedLink } from '../web/app/imports/api/common/login-return.mjs'
 import { businessLoginPath, businessSheetPath, loginReturn } from '../web/app/imports/ui/components/billing/pay/pay-url.mjs'
 
 const read = (path) => readFileSync(new URL(`../web/app/${path}`, import.meta.url), 'utf8')
@@ -99,4 +99,26 @@ test('a pay link survives Create an account, an address that already has an acco
   assert.equal(loginReturn(query), '/team?pay=business&plan=monthly')
   const login = read('imports/ui/pages/Login.jsx')
   assert.ok(login.includes("const destination = signedInPlace !== '/' ? signedInPlace : loginReturn(query) || '/'"))
+})
+
+test('someone who has an account already, met while making one to comment: signing in comes back to the slate, by its project link, whose key is in no address', () => {
+  const key = 'K'.repeat(24)
+  const back = `/canvas/share-1?p=${key}`
+  const query = loginQueryFor(back)
+  assert.equal(query, 'slate=share-1')
+  const kept = new Map()
+  const storage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) }
+  const asked = loginDestination(new URLSearchParams(query))
+  assert.equal(withRememberedLink(asked, storage, 1000), '/canvas/share-1', 'nothing remembered')
+  rememberLoginReturn(storage, back, 1000)
+  assert.equal(withRememberedLink(asked, storage, 2000), back)
+  assert.equal(withRememberedLink('/canvas/share-2', storage, 2000), '/canvas/share-2', 'another slate gets no key')
+  assert.equal(withRememberedLink('/profile', storage, 2000), '/profile')
+  assert.equal(withRememberedLink(asked, storage, 1000 + 31 * 60 * 1000), '/canvas/share-1', 'forgotten after half an hour')
+  // the emailed link and a reset password read it back from this device
+  assert.equal(recalledLoginReturn(storage, 2000), back)
+  rememberLoginReturn(storage, `${back}&next=//evil.example`, 1000)
+  assert.equal(recalledLoginReturn(storage, 1000), '/')
+  assert.match(read('imports/ui/pages/Login.jsx'), /withRememberedLink\(asked, globalThis\.localStorage, Date\.now\(\)\)/)
+  assert.match(read('imports/ui/common/Register.jsx'), /const back = getRegistrationDetails\.loginReturn \|\| getRegistrationDetails\.signInReturn \|\| ''/)
 })

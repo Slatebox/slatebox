@@ -18,7 +18,10 @@ import Switch from '@mui/material/Switch'
 import { Mention, MentionsInput } from 'react-mentions'
 import { MENTION_DEFAULTS } from './mention-defaults.mjs'
 import { mentionListStyle } from './mention-list-style.mjs'
-import { commentCall } from './comment-calls.mjs'
+import { commentCall, commentOptions } from './comment-calls.mjs'
+import { draftKey, keepDraft, readDraft } from './comment-drafts.mjs'
+import { COMMENT_ACCOUNT_WORDS, commentReturn } from './comment-account.mjs'
+import { useSaveYourWork } from './saveYourWork'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import Box from '@mui/material/Box'
@@ -69,6 +72,10 @@ export default function CommentDrawer({
   shareId,
   // The slate's comment role (COMMENT or EDIT by its sharing): readers see comments, never post.
   canComment = true,
+  // The project link's key the page was opened with (?p=), handed to each comment call.
+  projectKey = null,
+  // The slate is this person's own.
+  own = false,
   orgId,
   slateId,
   nodeId,
@@ -78,6 +85,16 @@ export default function CommentDrawer({
   const [message, setMessage] = useAtom(globalMessage)
   const [editableComment, setEditableComment] = React.useState(null)
   const [comment, setComment] = React.useState('')
+  const saveYourWork = useSaveYourWork()
+  // Posting needs an account: a guest, or someone with no session, is asked to make one in the box's place.
+  const user = useTracker(() => Meteor.user())
+  const hasAccount = Boolean(user) && user.isAnonymous !== true
+  const mayWrite = canComment && hasAccount
+  const back = commentReturn({ pathname: globalThis.location?.pathname, projectKey })
+  const byLink = projectKey ? { projectKey } : {}
+  // the words typed for this note and not posted yet (comment-drafts.mjs)
+  const draft = draftKey({ userId: user?._id, slateId, nodeId })
+  useEffect(() => { setComment(readDraft(draft)) }, [draft])
   const theme = createTheme()
   const listStyle = mentionListStyle(useTheme().palette)
   const [canRemoveComments, setCanRemoveComments] = useState(false)
@@ -131,8 +148,6 @@ export default function CommentDrawer({
     },
   }
 
-  // the people the comment being written names (comment-members.mjs)
-  const attachedTeamMembers = () => mentionedIds(editableComment ? editableComment.text : comment)
 
   const updateComment = (e) => {
     const uc = cloneDeep(editableComment)
@@ -159,7 +174,7 @@ export default function CommentDrawer({
   const resolveCommentSwitched = comments.every((c) => c.resolved)
 
   // Resolve and remove go through the registry (comments.resolve, comments.remove), as posting does.
-  const comment$ = { call: (id, input) => Meteor.callAsync(id, input), setMessage }
+  const comment$ = { call: (id, input) => Meteor.callAsync(id, input, ...commentOptions(id, projectKey)), setMessage }
 
   const resolveComments = async (e) => {
     const done = await commentCall(comment$, 'comments.resolve', { shareId, noteId: nodeId, resolved: e.target.checked }, 'The comments could not be resolved.')
@@ -172,29 +187,40 @@ export default function CommentDrawer({
 
   const handleCommentChange = (e) => {
     setComment(e.target.value)
+    keepDraft(draft, e.target.value)
+  }
+
+  // Tells the people a saved comment names, on the server (messages.recreateMessagesForComment: mention-recipients.mjs).
+  const tellNamed = async (commentId, text, mentioned) => {
+    const told = await Meteor.callAsync(CONSTANTS.methods.messages.recreateMessagesForComment, { commentId, text: commentDisplayText(text), ...byLink })
+    if (!mentioned.length) return
+    if (!Array.isArray(told)) throw new Error('not told')
+    if (told.length < mentioned.length)
+      setMessage({ visible: true, text: 'The comment is saved. Some of the people it names cannot open this slate, so they were not told.', severity: 'info' })
   }
 
   const sendComment = async () => {
     if (comment.trim() !== '') {
       // Posted on the server (comments.add): the slate's comment role decides, and "@Slatebox …"
       // asks the Slatebox agent there, the same as from the API, MCP or exec.
-      const done = await commentCall(comment$, 'comments.add', { shareId, noteId: nodeId, text: comment }, 'The comment could not be posted.')
+      const sent = comment
+      const done = await commentCall(comment$, 'comments.add', { shareId, noteId: nodeId, text: sent }, 'The comment could not be posted.')
       if (!done.ok) return
+      // posted: only the words that were sent leave the box
+      if (readDraft(draft) === sent) keepDraft(draft, '')
+      setComment((now) => (now === sent ? '' : now))
       const posted = done.value
       const commId = posted.commentId
-      const mentioned = attachedTeamMembers()
+      const mentioned = mentionedIds(sent)
       if (posted.agentNote) setMessage({ visible: true, text: posted.agentNote, severity: 'info' })
       if (mentioned.length) {
-        // the people it names are told on the server (messages.recreateMessagesForComment: mention-recipients.mjs)
         try {
-          await Comments.updateAsync({ _id: commId }, { $set: { mentionedTeamMembers: mentioned } })
-          await Meteor.callAsync(CONSTANTS.methods.messages.recreateMessagesForComment, { commentId: commId, text: commentDisplayText(comment) })
+          await Meteor.callAsync(CONSTANTS.methods.comments.saveOwn, { commentId: commId, mentionedTeamMembers: mentioned, ...byLink })
+          await tellNamed(commId, sent, mentioned)
         } catch {
           setMessage({ visible: true, text: 'The comment is posted, but the people it names could not be told.', severity: 'warning' })
         }
       }
-
-      setComment('')
     } else {
       setMessage({
         visible: true,
@@ -211,29 +237,16 @@ export default function CommentDrawer({
   }
 
   const saveEditableComment = async () => {
-    Comments.updateAsync(
-      { _id: editableComment._id },
-      {
-        $set: {
-          text: editableComment.text,
-          resolved: false,
-          mentionedTeamMembers: attachedTeamMembers(),
-        },
-      }
-    )
-    // remove all the old messages based on this commentId and recreate them
-    await Meteor.callAsync(
-      CONSTANTS.methods.messages.recreateMessagesForComment,
-      {
-        commentId: editableComment._id,
-        text: commentDisplayText(editableComment.text),
-        mentionedTeamMembers: attachedTeamMembers(),
-        slateId,
-        nodeId,
-        userId: Meteor.userId(),
-      }
-    )
+    const { _id: commentId, text } = editableComment
+    const mentioned = mentionedIds(text)
+    // refused (the comment role was taken back): said, and the words stay in the box
+    const done = await commentCall({ call: (id, input) => Meteor.callAsync(id, input), setMessage }, CONSTANTS.methods.comments.saveOwn,
+      { commentId, text, mentionedTeamMembers: mentioned, ...byLink }, 'The comment could not be saved.')
+    if (!done.ok) return
     setEditableComment(null)
+    // the old messages of this comment go, and the people it names now are told
+    await tellNamed(commentId, text, mentioned).catch(() =>
+      setMessage({ visible: true, text: 'The comment is saved, but the people it names could not be told.', severity: 'warning' }))
   }
 
   const discardEditableComment = () => {
@@ -267,7 +280,7 @@ export default function CommentDrawer({
                 <Typography variant="h5">Comment</Typography>
               </Box>
             </Grid>
-            {Meteor.user() && canComment && comments.length > 0 ? (
+            {mayWrite && comments.length > 0 ? (
               <Grid size={12}>
                 <Tooltip
                   title="Mark once resolved"
@@ -318,7 +331,7 @@ export default function CommentDrawer({
                 )}
               </div>
             )}
-            {canComment ? (<>
+            {mayWrite ? (<>
             <Grid style={{ minHeight: '80px' }} size={10}>
               <StyledMentionsInput
                 value={comment}
@@ -343,11 +356,31 @@ export default function CommentDrawer({
                 Go
               </Button>
             </Grid>
-            </>) : (
+            </>) : canComment ? (
+              <Grid size={12}>
+                <Box data-comment-account="" sx={{ mx: 2, mb: 2, display: 'grid', gap: 1.5, justifyItems: 'start' }}>
+                  <Typography variant="body2">{COMMENT_ACCOUNT_WORDS.line}</Typography>
+                  <Button variant="outlined" sx={{ textTransform: 'none' }}
+                    {...(user
+                      // a guest: the form over this slate, which they never leave
+                      ? { onClick: () => saveYourWork({ message: COMMENT_ACCOUNT_WORDS.message, savedNote: COMMENT_ACCOUNT_WORDS.saved, returnAfterSave: true, signInReturn: own ? null : back.place }) }
+                      : { component: 'a', href: back.signUp })}>{COMMENT_ACCOUNT_WORDS.button}</Button>
+                </Box>
+              </Grid>
+            ) : (
               <Grid size={12}>
                 <Typography variant="body2" color="text.secondary" sx={{ mx: 2, mb: 2 }}>
-                  You can read the comments here. Commenting needs the comment role on this slate: ask its owner.
+                  {projectKey && comments.length === 0 ? COMMENT_ACCOUNT_WORDS.viewLink
+                    : 'You can read the comments here. Commenting needs the comment role on this slate: ask its owner.'}
                 </Typography>
+              </Grid>
+            )}
+            {!mayWrite && comment.trim() && (
+              <Grid size={12}>
+                <Box data-comment-kept="" sx={{ mx: 2, mb: 2 }}>
+                  <Typography variant="caption">{COMMENT_ACCOUNT_WORDS.kept}</Typography>
+                  <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', userSelect: 'text' }}>{commentDisplayText(comment)}</Typography>
+                </Box>
               </Grid>
             )}
             <Grid size={12}>
@@ -417,7 +450,7 @@ export default function CommentDrawer({
                       </>
                     ) : (
                       <>
-                        {Meteor.userId() === c.createdByUserId && (
+                        {mayWrite && Meteor.userId() === c.createdByUserId && (
                           <Tooltip title="Edit">
                             <IconButton
                               size="small"

@@ -45,7 +45,8 @@ const ARCH_JOIN = /^\/canvas\/[A-Za-z0-9_-]{1,80}\?join=1$/
 // courseSignupPath): back into the course at that stop, their progress with them (learn.claimGuest).
 // A slate opened signed out that this person may not open as they are (?slate=<share id>): back to it after signing in.
 const SLATE_ID = /^[A-Za-z0-9_-]{1,80}$/
-const SLATE_PAGE = /^\/canvas\/[A-Za-z0-9_-]{1,80}$/
+// With ?p=, the project link it was opened by: kept on this device only, never in the sign-in page's address (loginQueryFor).
+const SLATE_PAGE = /^\/canvas\/([A-Za-z0-9_-]{1,80})(\?p=[A-Za-z0-9_-]{16,64})?$/
 const COURSE_SLUG = /^[A-Za-z0-9_-]{1,120}$/
 const COURSE_STOP = /^[A-Za-z0-9_.~-]{1,120}$/
 const COURSE_PLAY = /^\/library\/[A-Za-z0-9_-]{1,120}\/play(\?step=[A-Za-z0-9_.~-]{1,120})?$/
@@ -81,13 +82,15 @@ const allowed = (path) =>
     /^\/tips\/[a-f0-9]{48}$/.test(path) || ARCH_JOIN.test(path) || SLATE_PAGE.test(path) || PHONE_PAGE.test(path) || COURSE_PLAY.test(path) || /^\/education\/verify(\?token=[A-Za-z0-9_-]{43})?$/.test(path) || path === '/teach' || path === '/lti/rejoin'))
 
 /**
- * The sign-in page's query that comes back to a place (only a recipe being set up), for a link to
+ * The sign-in page's query that comes back to a place (a recipe being set up, a slate), for a link to
  * /login/<email> made somewhere else (an account that already exists, met while making one): '' otherwise.
  */
 export function loginQueryFor(path) {
   // An MCP app's consent page (an account made from it that already existed signs in and goes back to it).
   const consent = typeof path === 'string' && /^\/oauth\/consent\?request=([0-9a-f]{32})$/.exec(path)
   if (consent) return `oauth=${consent[1]}`
+  const slate = typeof path === 'string' && SLATE_PAGE.exec(path)
+  if (slate) return `slate=${slate[1]}`
   if (typeof path !== 'string' || !RECIPE_INSTALL.test(path)) return ''
   const [where, query = ''] = path.split('?')
   return `install=${where.slice('/recipes/install/'.length)}${query ? `&${query}` : ''}`
@@ -165,6 +168,22 @@ export function rememberLoginReturn(storage, destination, now) {
     if (allowed(destination)) storage.setItem(KEY, `${destination}|${now}`)
   } catch {
     // Storage blocked (a private window): the person goes home after signing in.
+  }
+}
+
+/**
+ * The sign-in page's place for a slate, with the project link it was opened by when this device remembers it
+ * (rememberLoginReturn): the page's own address names the slate only. Any other place as it is.
+ */
+export function withRememberedLink(destination, storage, now) {
+  if (!SLATE_PAGE.test(destination || '')) return destination
+  try {
+    const saved = storage.getItem(KEY) || ''
+    const cut = saved.lastIndexOf('|')
+    const path = saved.slice(0, cut)
+    return path.startsWith(`${destination}?p=`) && SLATE_PAGE.test(path) && now - Number(saved.slice(cut + 1)) < LIFETIME_MS ? path : destination
+  } catch {
+    return destination
   }
 }
 

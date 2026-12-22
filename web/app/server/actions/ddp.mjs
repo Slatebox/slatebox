@@ -4,6 +4,7 @@
 import { toActionError } from './errors.mjs'
 import { principalFromUser } from './principal.mjs'
 import { withAuditContext } from '../audit/recorder.mjs'
+import { cleanProjectKey } from '../../imports/api/common/project-link-key.mjs'
 
 export function mountDdp(registry, options) {
   const methods = ddpMethodsFor(registry, registry.list(), options)
@@ -17,14 +18,16 @@ export function ddpMethodsFor(registry, actions, { makeError, loadUser, scopes }
   for (const action of actions) {
     if (!action.mounts.ddp) continue
     // A second argument { idempotencyKey } (actions that take one): a method Meteor sends again after
-    // a reconnect, or a Try again, is the same request, answered once (the registry's record).
+    // a reconnect, or a Try again, is the same request, answered once (the registry's record). And { projectKey }: the
+    // project link's key the page was opened with, for the actions that read ctx.projectKey (comments.*); never input.
     methods[action.id] = async function callAction(input, options) {
       const user = this.userId ? await loadUser(this.userId) : null
       const idempotencyKey = action.idempotency !== 'none' && typeof options?.idempotencyKey === 'string' ? options.idempotencyKey : undefined
+      const projectKey = cleanProjectKey(options?.projectKey)
       try {
         // The activity log's door and address for what this call records (server/audit/recorder.mjs).
         const result = await withAuditContext({ via: 'app', address: this.connection?.clientAddress || null }, () =>
-          registry.run(principalFromUser(user, scopes), action.id, input ?? {}, { idempotencyKey }))
+          registry.run(principalFromUser(user, scopes), action.id, input ?? {}, { idempotencyKey, projectKey }))
         return result.body
       } catch (error) {
         const failure = toActionError(error, action.failure)

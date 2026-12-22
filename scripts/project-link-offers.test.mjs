@@ -199,7 +199,7 @@ test('the server could not say what they may do of their own accord: asked again
 
 test('Share says what a link for editing gives, and what it does not', async () => {
   const { default: ProjectShareDialog } = await import('../web/app/imports/ui/components/projects/ProjectShareDialog.jsx')
-  for (const [link, words, note] of [['editor', 'Anyone with the link can edit the slates in this project, with or without an account', true], ['viewer', 'Anyone with the link can view the slates in this project, with or without an account', false]]) {
+  for (const [link, words, note] of [['editor', 'Anyone with the link can edit the slates in this project and read their comments, with or without an account', true], ['viewer', 'Anyone with the link can view the slates in this project, but not their comments, with or without an account', false]]) {
     world = { own: 'owner', link, slates: [] }
     const host = document.createElement('div')
     document.body.appendChild(host)

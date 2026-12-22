@@ -347,10 +347,10 @@ test('wiring: the canvas shows the bar, signed-out guests are admitted only thro
 test('a public view reaches the drawing only: chat, comments, transcripts, calls and voice stay with the team', () => {
   const access = read('web/app/server/common/slate-access.js')
   // strict unless a door asks: no account and no link option is a refusal
-  assert.match(access, /export async function canReadSlate\(userId, given, \{ architectureLink = false \} = \{\}\)/)
-  assert.match(access, /if \(!architectureLink\) return false/)
-  assert.match(access, /projectRoleFor\(slate, user, \{ publicView: architectureLink \}\)/)
-  assert.match(access, /const projectRoleFor = async \(slate, user, \{ publicView = false \} = \{\}\)/)
+  assert.match(access, /export async function canReadSlate\(userId, given, \{ architectureLink = false, projectKey = null \} = \{\}\)/)
+  assert.match(access, /if \(!architectureLink && !projectKey\) return false/)
+  assert.match(access, /projectRoleFor\(slate, user, \{ publicView: architectureLink, projectKey \}\)/)
+  assert.match(access, /const projectRoleFor = async \(slate, user, \{ publicView = false, projectKey = null \} = \{\}\)/)
   // only the live edits and agent runs of the drawing opt in
   const pubs = read('web/app/server/publications.js')
   const optIns = pubs.match(/canReadSlate\([^)]*\), \{ architectureLink: true \}\)|canReadSlate\(this\.userId, slate, \{ architectureLink: true \}\)/g) || []

@@ -1,18 +1,39 @@
 // methods
 import { Meteor } from 'meteor/meteor'
-import { check } from 'meteor/check'
+import { check, Match } from 'meteor/check'
 import CONSTANTS from '../../imports/api/common/constants'
 import { Comments, Messages } from '../../imports/api/common/models'
-import { canEditSlate, findSlate } from '../common/slate-access'
+import { cleanProjectKey } from '../../imports/api/common/project-link-key.mjs'
+import { canCommentSlate, canEditSlate, findSlate } from '../common/slate-access'
 
 const method = {}
+// as long as comments.add takes (server/actions/comments.mjs)
+const COMMENT_LENGTH = 4000
 
 // Posting, resolving and removing one comment are the registry's comments.* actions
-// (server/actions/comments.mjs). This is only the cascade when a comment note is deleted from
-// the canvas: whoever may edit the slate removes that note's comments and their notifications.
+// (server/actions/comments.mjs). projectKey: the project link's key the page was opened with, checked
+// at each call like theirs.
+
+// The drawer's save of the writer's own comment: its words, and whom it names. Their right to comment is asked again.
+method[CONSTANTS.methods.comments.saveOwn] = async function saveOwn(opts) {
+  check(opts, { commentId: String, text: Match.Maybe(String), mentionedTeamMembers: Match.Maybe([String]), projectKey: Match.Maybe(String) })
+  const comment = this.userId && await Comments.findOneAsync({ _id: opts.commentId, createdByUserId: this.userId })
+  if (!comment || !await canCommentSlate(this.userId, await findSlate({ slateId: comment.slateId }), { projectKey: cleanProjectKey(opts.projectKey) }))
+    throw new Meteor.Error(403, 'You can no longer comment on this slate, so the comment was not changed.')
+  const text = opts.text?.trim()
+  if (opts.text !== undefined && opts.text !== null && !text) throw new Meteor.Error(400, 'Write the comment.')
+  if (text?.length > COMMENT_LENGTH) throw new Meteor.Error(400, `A comment holds up to ${COMMENT_LENGTH} characters.`)
+  return Comments.updateAsync({ _id: comment._id }, { $set: {
+    ...(text && { text, resolved: false }),
+    mentionedTeamMembers: [...new Set(opts.mentionedTeamMembers ?? [])].slice(0, 50),
+  } })
+}
+
+// The cascade when a comment note is deleted from the canvas: whoever may edit the slate removes
+// that note's comments and their notifications.
 method[CONSTANTS.methods.comments.removeForDeletedNote] = async function removeForDeletedNote(opts) {
-  check(opts, { slateId: String, nodeId: String })
-  if (!this.userId || !await canEditSlate(this.userId, await findSlate({ slateId: opts.slateId })))
+  check(opts, { slateId: String, nodeId: String, projectKey: Match.Maybe(String) })
+  if (!this.userId || !await canEditSlate(this.userId, await findSlate({ slateId: opts.slateId }), { projectKey: cleanProjectKey(opts.projectKey) }))
     throw new Meteor.Error(403, 'Only someone who may edit this slate can remove its comments.')
   const removeComments = await Comments.removeAsync({ slateId: opts.slateId, nodeId: opts.nodeId })
   const removeMessages = await Messages.removeAsync({ slateId: opts.slateId, nodeId: opts.nodeId })

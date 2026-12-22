@@ -33,7 +33,7 @@ import { audit, withAuditContext } from '../audit/recorder.mjs'
 import { principalFromUser } from '../actions/principal.mjs'
 import { API_TOKEN_SCOPES } from '../api-token-core.mjs'
 import { removeSlates } from './slates-remove.mjs'
-import { projectAccess, slateInArchive, slateProjectRoleOf } from '../projects/access-meteor'
+import { projectAccess, slateInArchive, slateLinkRoleOf, slateProjectRoleOf } from '../projects/access-meteor'
 import { checkPlacement } from '../projects/place.mjs'
 import { slateSort, slatesByOwnerName } from '../projects/core.mjs'
 import { projectCan } from '../../imports/api/common/project-roles.mjs'
@@ -198,7 +198,11 @@ export async function getSlatesForUser(opts, user) {
       // The slate as it was before its first style is for those who may edit it (Revert to original):
       // it may hold notes its author deleted since.
       if (accessLevel !== 'EDIT' && slate.options) delete slate.options.styleOriginal
-      return { isMU: user?.isMasterUser, accessLevel, slateBase: slate }
+      // Someone with no session holds a project's link for commenting or editing as a viewer (project-access.mjs
+      // slateProjectRole): the page then says that an account is all they need to comment.
+      const accountMayComment = !user && accessLevel === 'READ' && Boolean(opts.projectKey) &&
+        ['COMMENT', 'EDIT'].includes(await slateLinkRoleOf(slate, opts.projectKey)) && !(await slateInArchive(slate))
+      return { isMU: user?.isMasterUser, accessLevel, slateBase: slate, ...(accountMayComment && { accountMayComment }) }
     } else if (user && !/^[a-zA-Z0-9]{8}$/.test(opts.shareId)) {
       // A slate in the trash keeps its address: never a new slate there. Whoever may restore it
       // is told where it is; anyone else is turned away as from any slate they may not open.

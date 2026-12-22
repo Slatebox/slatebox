@@ -74,15 +74,16 @@ test("the drawer posts, resolves and removes through the registry actions, with 
   assert.doesNotMatch(drawer, /toggleResolve|methods\.comments\.remove/);
 });
 
-test("the old messages.toggleResolve and messages.remove methods are gone; only the deleted-note cascade stays, behind slate access", () => {
+test("the old messages.toggleResolve and messages.remove methods are gone; the drawer's own save and the deleted-note cascade stay, each behind slate access", () => {
   const constants = app("imports/api/common/constants.js");
   assert.doesNotMatch(constants, /messages\.toggleResolve|messages\.remove'/);
   assert.match(constants, /removeForDeletedNote: 'comments\.removeForDeletedNote'/);
   const methods = app("server/methods/comments.js");
-  assert.equal((methods.match(/^method\[/gm) || []).length, 1);
+  assert.equal((methods.match(/^method\[/gm) || []).length, 2);
+  assert.match(methods, /createdByUserId: this\.userId \}\)\n\s+if \(!comment \|\| !await canCommentSlate\(this\.userId, /);
   assert.match(methods, /method\[CONSTANTS\.methods\.comments\.removeForDeletedNote\]/);
-  assert.match(methods, /!this\.userId \|\| !await canEditSlate\(this\.userId, await findSlate\(\{ slateId: opts\.slateId \}\)\)\)\s*throw new Meteor\.Error\(403/);
-  assert.match(methods, /check\(opts, \{ slateId: String, nodeId: String \}\)/);
+  assert.match(methods, /!this\.userId \|\| !await canEditSlate\(this\.userId, await findSlate\(\{ slateId: opts\.slateId \}\), \{ projectKey: cleanProjectKey\(opts\.projectKey\) \}\)\)\s*throw new Meteor\.Error\(403/);
+  assert.match(methods, /check\(opts, \{ slateId: String, nodeId: String, projectKey: Match\.Maybe\(String\) \}\)/);
   const canvas = app("imports/ui/pages/Canvas.jsx");
   assert.match(canvas, /CONSTANTS\.methods\.comments\.removeForDeletedNote, \{\s*nodeId: pkg\.data\.id,/);
 });

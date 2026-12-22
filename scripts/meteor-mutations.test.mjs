@@ -59,7 +59,12 @@ const MUTATIONS = [
   ['relay-seats', 'server/common/relay-seats.mjs', 'for (const page of seat.pages) page(role)', ''],
   ['relay-seats', 'server/common/relay-seats-meteor.js', 'if (!held?.n || held.role !== next.role) return', ''],
   // publications.js
-  ['meteor-publications', 'server/publications.js', 'if (!await canReadSlate(this.userId, slate)) return this.ready()', 'if (!slate) return this.ready()'],
+  ['meteor-publications', 'server/publications.js', 'if (!await canReadComments(this.userId, slate, byLink)) return this.ready()', 'if (!slate) return this.ready()'],
+  // comments through a project's link: the key's role, that project only, asked again while a drawer is open
+  ['project-link-comments', 'server/link-protection/live-recheck-meteor.js', 'if (driveId) handles.push(', 'if (false) handles.push('],
+  ['project-link-comments', 'server/actions/slate-access.mjs', 'projectKey: byProjectLink ? ctx.projectKey : null', 'projectKey: null'],
+  ['project-link-comments', 'server/methods/comments.js', '{ projectKey: cleanProjectKey(opts.projectKey) }))\n    throw new Meteor.Error(403, \'You can', '{ projectKey: cleanProjectKey(opts.projectKey) }) && !comment)\n    throw new Meteor.Error(403, \'You can'],
+  ['project-link-comments', 'server/methods/messages.js', 'if (ownRight || await canReadSlate(userId, placed)) told', 'told'],
   ['meteor-publications', 'server/publications.js', 'if (!slate || !await canReadTalk(this.userId, slate)) {', 'if (!slate) {'],
   ['meteor-publications', 'server/publications.js', 'if (!await canReadSlate(this.userId, slate, { architectureLink: true })) continue', ''],
   ['meteor-publications', 'server/publications.js', 'if (!canEdit && !await canReadSlate(this.userId, slate, { architectureLink: true })) {', 'if (!slate) {'],

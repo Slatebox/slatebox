@@ -790,3 +790,16 @@ test('save card: how each way to save from it ended is counted (emailed, closed,
   assert.match(nudge, /const moreWays = \(\) => \{ clicked\('sign-up'\); outcome\('more'\); session\.write\(SAVE_MORE_KEY, moreSave\(Date\.now\(\), card\.screen\)\); done\(\); saveYourWork\(\) \}/)
   assert.match(nudge, /if \(dialogOpen\) return\n\s*const more = readMoreSave\(session\.read\(SAVE_MORE_KEY\), Date\.now\(\)\)\n\s*if \(!more \|\| !user\?\.id\) return\n[\s\S]*?if \(!user\.member && !user\.guest\) return\n\s*session\.remove\(SAVE_MORE_KEY\)\n\s*reportSaveMethod\(saveCardMethodKind\('more', user\.member \? 'done' : 'closed', more\.screen\)\)/)
 })
+
+test('a guest who comments in Ask Slatebox is asked for an account first, their words back in the box; a member gets the card', async () => {
+  const { guestIntentRefusal } = await import('../web/app/imports/api/common/chat-intents/index.mjs')
+  const { FACILITATION_ROWS } = await import('../web/app/imports/api/common/chat-intents/facilitation.mjs')
+  const { matchFacilitationIntent } = await import('../web/app/imports/api/common/chat-intents/facilitation-match.mjs')
+  const found = matchFacilitationIntent('comment on "Plan": looks good')
+  assert.equal(found.intent, 'comments.add')
+  assert.match(guestIntentRefusal(found, true, FACILITATION_ROWS).reason, /needs a free account/)
+  assert.equal(guestIntentRefusal(found, false, FACILITATION_ROWS), null)
+  assert.equal(guestIntentRefusal(matchFacilitationIntent('show comments'), true, FACILITATION_ROWS), null)
+  const native = readFileSync(new URL('../web/app/imports/ui/components/NativeCanvasConversation.jsx', import.meta.url), 'utf8')
+  assert.match(native, /if\(guestComment\) \{\n\s+forget\(id\);setText\(message\)\n\s+setRefusal\(\{\.\.\.guestComment,message\}\)/)
+})

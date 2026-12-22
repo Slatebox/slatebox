@@ -216,7 +216,7 @@ export default function Register({ user = null }) {
   // An account already there: sign in to it, or reset its password, then back to what opened this (a
   // recipe setup's address rides along on the sign-in page and is remembered for the reset link).
   const handleExistingUser = async (email) => {
-    const back = getRegistrationDetails.loginReturn || ''
+    const back = getRegistrationDetails.loginReturn || getRegistrationDetails.signInReturn || ''
     // Made from the sign-in page's Create an account (SignUp.jsx): the query it came with, so any place it was going
     // (the pay sheet, a room, a device sign-in) survives; otherwise only a recipe setup or a consent page rides along.
     const backQuery = (back && getRegistrationDetails.loginQuery) || loginQueryFor(back)

@@ -48,6 +48,7 @@ import {PendingInviteCards,SharePresentTurn,createCardSession} from './chat-card
 import {chatClientSteps,liveCanOpen,runChatAction} from '../../api/client/chatActions'
 import {roomsHere} from '../../api/common/rooms/flag.mjs'
 import {useSearchParams} from '../router'
+import {FACILITATION_ROWS} from '../../api/common/chat-intents/facilitation.mjs'
 import {matchFacilitationIntent} from '../../api/common/chat-intents/facilitation-match.mjs'
 import {cardForPending,pressCard,startIntent} from '../../api/common/chat-intents/facilitation-run.mjs'
 import {facilitationContext} from '../../api/client/chatFacilitation.js'
@@ -390,6 +391,13 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       // A fact edit ("change the 6 to 7 and cite ...") is read only on a slate whose notes carry facts (the live one, else the saved one).
       const factsHere=typeof window!=='undefined' && slateCarriesFacts(window.slate?.v2 ?? window.slate) || slateCarriesFacts(board)
       const facilitation=made ? null : matchFacilitationIntent(message,{factsHere})
+      // A guest's comment: an account first, with the words back in the box, and the card opens once they have one.
+      const guestComment=guestIntentRefusal(facilitation,Meteor.user()?.isAnonymous===true,FACILITATION_ROWS)
+      if(guestComment) {
+        forget(id);setText(message)
+        setRefusal({...guestComment,message})
+        return {text:guestComment.reason,ok:false}
+      }
       if(facilitation) {
         remember({id,message,reply:'',pending:true})
         pendingTurn.current=id

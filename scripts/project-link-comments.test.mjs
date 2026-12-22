@@ -1,0 +1,257 @@
+// Comments on a slate opened through a project's link (/canvas/<id>?p=<key>), at the real doors: the comments.* actions as the
+// page calls them, the comments publication, the comment's own save, its mentions, and the deleted note's cascade. The link's
+// role decides, in its own project only, asked at every call; the key stays out of everything that is stored or sent.
+// Run: node --import ./scripts/one-engine.mjs --import ./scripts/enterprise-resolve.mjs --test scripts/project-link-comments.test.mjs
+import assert from 'node:assert/strict'
+import { beforeEach, test } from 'node:test'
+import { meteor } from './meteor-stubs.mjs'
+
+meteor.Meteor.settings.public = { ...meteor.Meteor.settings.public }
+meteor.mock('server/exec/meteor', { createMeteorExec: () => ({}), ensureExecCollections() {}, execLimits: () => ({}), readSlateByShareId: async () => null, audienceOf: async () => null })
+
+await import('../web/app/server/methods/comments.js')
+await import('../web/app/server/methods/messages.js')
+await import('../web/app/server/publications.js')
+const { registry, deps } = await import('../web/app/server/actions/mount.js')
+const { ddpMethodsFor } = await import('../web/app/server/actions/ddp.mjs')
+const { getSlatesForUser } = await import('../web/app/server/methods/slates.js')
+const { projectsCore } = await import('../web/app/server/projects/meteor.js')
+const { ProjectAccess, Slates } = await import('../web/app/imports/api/common/models.js')
+const { Meteor, db } = meteor
+Meteor.methods(ddpMethodsFor(registry, registry.list().filter((action) => action.id.startsWith('comments.')), {
+  makeError: (code, reason, details) => new Meteor.Error(code, reason, details),
+  loadUser: (userId) => Meteor.users.findOneAsync(userId, { fields: { _id: 1, isAnonymous: 1 } }),
+  scopes: ['slates:read', 'slates:write', 'slates:delete'],
+}))
+
+const note = (id) => ({ options: { id, text: id, xPos: 0, yPos: 0, width: 100, height: 60 }, relationships: { associations: [] } })
+const slate = (id, projectId) => ({ _id: id, shareId: `share-${id}`, userId: 'owner', orgId: 'A', projectId, sharingRevision: 1, nodes: [note('n1')], options: { id, name: `Plan ${id}`, isPrivate: true } })
+const owner = { kind: 'person', userId: 'owner', tokenId: null, scopes: [] }
+/** The project's link at a role (none: switched off; rotate: a new key), by the project's own Share. */
+async function link(role, projectId = 'drive', more = {}) {
+  await projectsCore.share(owner, projectId, { link: role, ...more })
+  return (await db.projectAccess.findOne({ projectId, kind: 'link' }))?.accessKey ?? null
+}
+
+beforeEach(async () => {
+  meteor.resetDb()
+  await db.organizations.insertMany([{ _id: 'A', name: 'Team A' }, { _id: 'B', name: 'Team B' }])
+  const member = (_id, orgId, more = {}) => ({ _id, orgId, isAnonymous: false, teams: [{ orgId, via: 'invite' }], emails: [{ address: `${_id}@x.example`, verified: true }], profile: { firstName: _id }, ...more })
+  await db.users.insertMany([
+    member('owner', 'A', { isOrgOwner: true }), member('mate', 'A'),
+    // eve reaches the project by its link alone; bob is on her team; gus is the guest account the link makes for a visitor
+    member('eve', 'B'), member('bob', 'B'), { _id: 'gus', isAnonymous: true },
+  ])
+  await db.permissions.insertOne({ _id: 'p1', userId: 'owner', orgId: 'A', claimId: 'admin' })
+  await db.projects.insertMany([
+    { _id: 'drive', rootId: 'drive', parentId: null, ownerId: 'owner', orgId: 'A', name: 'Launch' },
+    { _id: 'folder', rootId: 'drive', parentId: 'drive', ownerId: 'owner', orgId: 'A', name: 'Inside' },
+    { _id: 'other', rootId: 'other', parentId: null, ownerId: 'owner', orgId: 'A', name: 'Elsewhere' },
+  ])
+  await db.slates.insertMany([slate('s1', 'folder'), slate('s2', 'other'), slate('s3', null)])
+  await db.comments.insertMany(['s1', 's2', 's3'].map((id) => ({ _id: `c-${id}`, slateId: id, nodeId: 'n1', text: 'private words', createdByUserId: 'mate', timestamp: 1, resolved: false })))
+})
+
+const as = (userId) => ({ userId, connection: { id: `conn-${userId}`, clientAddress: '127.0.0.1' } })
+const said = async (promise) => { try { return { ok: await promise } } catch (error) { return { no: error.details?.status ?? error.error } } }
+const post = (userId, key, more = {}) => meteor.call('comments.add', as(userId), { shareId: 'share-s1', noteId: 'n1', text: 'By the link', ...more }, key ? { projectKey: key } : undefined)
+const read = async (userId, key, slateId = 's1') => (await meteor.subscribe('comments', userId ? as(userId) : {}, { slateId, ...(key && { projectKey: key }) })).docs.map((d) => d._id)
+
+test('reading: a link for commenting or editing shows the comments, to a guest and a visitor too; nobody without the key', async () => {
+  for (const role of ['commenter', 'editor']) {
+    const key = await link(role)
+    for (const who of ['eve', 'gus', null]) {
+      assert.deepEqual(await read(who, key), ['c-s1'], `${role} ${who}`)
+      assert.deepEqual(await read(who, null), [], `${role} ${who} without the key`)
+      assert.deepEqual(await read(who, 'x'.repeat(24)), [], 'another key')
+    }
+    const list = await meteor.call('comments.list', as('eve'), { shareId: 'share-s1' }, { projectKey: key })
+    assert.deepEqual(list.comments.map((c) => c.text), ['private words'])
+    assert.deepEqual(await said(meteor.call('comments.list', as('eve'), { shareId: 'share-s1' })), { no: 404 })
+  }
+})
+
+test('a link for viewing opens the slate and none of its comments; who may read them by their own right still does', async () => {
+  const key = await link('viewer')
+  for (const who of ['eve', 'gus', null]) {
+    assert.equal((await getSlatesForUser({ shareId: 'share-s1', projectKey: key }, who && await Meteor.users.findOneAsync(who)))?.accessLevel, 'READ', `${who} opens the slate`)
+    assert.deepEqual(await read(who, key), [], `${who} sees no comment`)
+  }
+  const list = (who) => said(meteor.call('comments.list', as(who), { shareId: 'share-s1' }, { projectKey: key }))
+  assert.deepEqual(await list('eve'), { no: 403 })
+  // the owner, a team mate invited to view, and a slate whose own sharing lets them read
+  assert.deepEqual(await read('owner', key), ['c-s1'])
+  await projectsCore.share(owner, 'drive', { userId: 'mate', role: 'viewer' })
+  assert.deepEqual(await read('mate', key), ['c-s1'])
+  assert.equal((await list('mate')).ok?.comments.length, 1)
+  await db.slates.updateOne({ _id: 's1' }, { $set: { 'options.isPrivate': false, 'options.isUnlisted': true } })
+  await db.slateAccess.insertOne({ _id: 'g1', slateId: 's1', type: 'unlisted', userId: null, accessKey: 'AAAA1111', slateAccessPermissionId: 'READ' })
+  assert.deepEqual(await read('eve', key), ['c-s1'], 'a single slate\'s own link is as it was')
+})
+
+test('someone with no session is told by the page that an account is all they need, on a link that lets one comment', async () => {
+  const open = async (who, key) => Boolean((await getSlatesForUser({ shareId: 'share-s1', projectKey: key }, who && await Meteor.users.findOneAsync(who)))?.accountMayComment)
+  for (const [role, may] of [['viewer', false], ['commenter', true], ['editor', true]]) {
+    const key = await link(role)
+    assert.equal(await open(null, key), may, role)
+    assert.equal(await open('eve', key), false, 'someone signed in has their role already')
+  }
+})
+
+test('posting: an account comments by a comment link and by an edit link, never by a view link; a guest never', async () => {
+  for (const [role, eve] of [['viewer', { no: 403 }], ['commenter', 'posts'], ['editor', 'posts']]) {
+    const key = await link(role)
+    const done = await said(post('eve', key))
+    if (eve === 'posts') assert.equal(done.ok?.author, 'eve', role)
+    else assert.deepEqual(done, eve, role)
+    assert.deepEqual(await said(post('eve', null)), { no: 404 }, 'without the key')
+    assert.deepEqual(await said(post('gus', key)), { no: 403 }, 'a guest needs an account')
+  }
+})
+
+test('only that project: the key opens no comment of another project, or of a slate in none', async () => {
+  const key = await link('editor')
+  for (const id of ['s2', 's3']) {
+    assert.deepEqual(await read('eve', key, id), [])
+    assert.deepEqual(await said(post('eve', key, { shareId: `share-${id}` })), { no: 404 })
+    assert.deepEqual(await said(meteor.call('comments.list', as('eve'), { shareId: `share-${id}` }, { projectKey: key })), { no: 404 })
+    assert.deepEqual(await said(meteor.call('comments.removeForDeletedNote', as('eve'), { slateId: id, nodeId: 'n1', projectKey: key })), { no: 403 })
+  }
+  assert.equal(await db.comments.countDocuments({}), 3)
+})
+
+test('a lowered, renewed or switched-off link stops at the next call: posting, changing, resolving, reading', async () => {
+  const key = await link('commenter')
+  const { commentId } = await post('eve', key)
+  const change = (text) => said(meteor.call('comments.saveOwn', as('eve'), { commentId, text, projectKey: key }))
+  const resolve = () => said(meteor.call('comments.resolve', as('eve'), { shareId: 'share-s1', noteId: 'n1' }, { projectKey: key }))
+  assert.deepEqual(await change('Changed'), { ok: 1 })
+  assert.equal((await resolve()).ok?.comments, 2)
+  await link('viewer')
+  assert.deepEqual([await said(post('eve', key)), await change('Later'), await resolve()], [{ no: 403 }, { no: 403 }, { no: 403 }])
+  assert.deepEqual(await read('eve', key), [], 'a view link shows none')
+  const fresh = await link('commenter', 'drive', { rotate: true })
+  assert.notEqual(fresh, key)
+  assert.deepEqual([await said(post('eve', key)), await change('Later'), await read('eve', key)], [{ no: 404 }, { no: 403 }, []], 'the old key')
+  await link('none')
+  assert.deepEqual([await said(post('eve', fresh)), await read('eve', fresh)], [{ no: 404 }, []], 'switched off')
+  assert.equal((await db.comments.findOne({ _id: commentId })).text, 'Changed')
+})
+
+// What the subscription watches (the stand-in's observers never fire by themselves).
+async function opened(userId, key, whileOpening = null) {
+  const watched = []
+  const saved = [ProjectAccess.find, Slates.find]
+  for (const collection of [ProjectAccess, Slates]) {
+    const find = collection.find.bind(collection)
+    collection.find = (...args) => {
+      const cursor = find(...args)
+      cursor.observeChangesAsync = async (callbacks) => { watched.push({ of: collection, callbacks }); if (collection === ProjectAccess) await whileOpening?.(); return { stop() {} } }
+      return cursor
+    }
+  }
+  const state = { stopped: false }
+  try {
+    await meteor.publications.get('comments').call({ ...as(userId), ready() {}, onStop() {}, stop() { state.stopped = true } }, { slateId: 's1', projectKey: key })
+  } finally { [ProjectAccess.find, Slates.find] = saved }
+  state.linkChanged = async () => {
+    for (const { of, callbacks } of watched) if (of === ProjectAccess) (callbacks.changed ?? callbacks.removed)('link_drive', {})
+    for (let i = 0; i < 50 && !state.stopped; i += 1) await new Promise((r) => setTimeout(r, 2))
+  }
+  return state
+}
+
+test('a drawer left open: its comments stop when the link is lowered to viewing, renewed or switched off, and go on otherwise', async () => {
+  const key = await link('editor')
+  const still = await opened('eve', key)
+  await link('commenter')
+  await still.linkChanged()
+  assert.equal(still.stopped, false, 'a link for commenting still shows them')
+  await link('viewer')
+  await still.linkChanged()
+  assert.equal(still.stopped, true, 'lowered to viewing')
+  await link('commenter')
+  const renewed = await opened('eve', key)
+  await link('commenter', 'drive', { rotate: true })
+  await renewed.linkChanged()
+  assert.equal(renewed.stopped, true, 'the slate itself did not change: the link is watched')
+  const fresh = await link('commenter')
+  const off = await opened('gus', fresh)
+  await link('none')
+  await off.linkChanged()
+  assert.equal(off.stopped, true)
+})
+
+test('a link switched off just as the drawer opens, before anything watches it, shows no more either', async () => {
+  const key = await link('commenter')
+  const state = await opened('eve', key, () => link('none'))
+  assert.equal(state.stopped, true, 'asked once more when the watch is on: no change is reported for what happened before it')
+  const kept = await opened('eve', await link('commenter'))
+  assert.equal(kept.stopped, false)
+})
+
+test('your own comment is yours to change and remove by the link; nobody else\'s, and no other field', async () => {
+  const key = await link('commenter')
+  const { commentId } = await post('eve', key)
+  await meteor.call('comments.saveOwn', as('eve'), { commentId, text: '  New words ', mentionedTeamMembers: ['bob'], projectKey: key })
+  const row = await db.comments.findOne({ _id: commentId })
+  assert.deepEqual([row.text, row.mentionedTeamMembers, row.resolved, row.createdByUserId], ['New words', ['bob'], false, 'eve'])
+  assert.deepEqual(await said(meteor.call('comments.saveOwn', as('eve'), { commentId: 'c-s1', text: 'Mine now', projectKey: key })), { no: 403 })
+  assert.deepEqual(await said(meteor.call('comments.saveOwn', as('eve'), { commentId, text: '   ', projectKey: key })), { no: 400 })
+  assert.deepEqual(await said(meteor.call('comments.saveOwn', as('eve'), { commentId, text: 'x'.repeat(4001), projectKey: key })), { no: 400 })
+  await assert.rejects(meteor.call('comments.saveOwn', as('eve'), { commentId, slateId: 's2', projectKey: key }))
+  assert.deepEqual(await said(meteor.call('comments.remove', as('eve'), { shareId: 'share-s1', commentId: 'c-s1' }, { projectKey: key })), { no: 403 })
+  assert.equal((await said(meteor.call('comments.remove', as('eve'), { shareId: 'share-s1', commentId }, { projectKey: key }))).ok?.removed, true)
+})
+
+test('a comment note deleted by someone editing by the link takes its comments along; a commenter\'s cannot', async () => {
+  const cascade = (userId, key) => said(meteor.call('comments.removeForDeletedNote', as(userId), { slateId: 's1', nodeId: 'n1', ...(key && { projectKey: key }) }))
+  assert.deepEqual(await cascade('eve', await link('commenter')), { no: 403 })
+  const key = await link('editor')
+  assert.deepEqual(await cascade('eve', null), { no: 403 })
+  assert.equal((await cascade('eve', key)).ok?.removeComments, 1)
+})
+
+test('mentions by the link reach only people who can open the slate themselves; the message holds no key', async () => {
+  const key = await link('commenter')
+  const { commentId } = await post('eve', key)
+  const named = async (ids) => {
+    await meteor.call('comments.saveOwn', as('eve'), { commentId, mentionedTeamMembers: ids, projectKey: key })
+    await meteor.call('messages.recreateMessagesForComment', as('eve'), { commentId, text: 'Look', projectKey: key })
+    return (await db.messages.find({ commentId }).toArray()).map((m) => m.userId).sort()
+  }
+  // bob is on eve's team but cannot open the slate: its name and the words are not sent to him
+  assert.deepEqual(await named(['bob', 'owner']), ['owner'])
+  assert.equal(await meteor.call('messages.recreateMessagesForComment', as('eve'), { commentId, text: 'Look' }), null, 'without the key nobody is told')
+  assert.doesNotMatch(JSON.stringify(await db.messages.find({}).toArray()), new RegExp(key))
+  // the team's own names stay the team's: they are not published to someone here by the link
+  assert.deepEqual((await meteor.subscribe('orgUsersForGuest', as('eve'), { slateId: 's1', orgId: 'A', projectKey: key })).docs, [])
+  // on a slate shared with her by name, a teammate she names is told as before
+  await projectsCore.share(owner, 'drive', { userId: 'eve', role: 'commenter' })
+  assert.deepEqual(await named(['bob', 'owner']), ['bob', 'owner'])
+})
+
+test('the Slatebox agent is not asked by the link alone: the comment stays and says so', async () => {
+  const asked = []
+  const before = deps.agentTasks
+  deps.agentTasks = { store: { create: async (task) => { asked.push(task); return { _id: 't1' } } }, labelOf: async () => 'Eve' }
+  try {
+    const key = await link('editor')
+    const done = await post('eve', key, { text: '@Slatebox tidy this up' })
+    assert.match(done.agentNote, /does not work through a project's link yet/)
+    assert.equal(asked.length, 0)
+    await projectsCore.share(owner, 'drive', { userId: 'eve', role: 'editor' })
+    assert.equal((await post('eve', key, { text: '@Slatebox tidy this up' })).agentTask, 't1')
+  } finally { deps.agentTasks = before }
+})
+
+test('the key is stored nowhere: not with the comment, in the activity log or in a retry\'s record', async () => {
+  const key = await link('commenter')
+  await meteor.call('comments.add', as('eve'), { shareId: 'share-s1', noteId: 'n1', text: 'Once' }, { projectKey: key, idempotencyKey: 'again-1' })
+  await post('eve', key)
+  assert.deepEqual(await said(post('eve', key, { projectKey: key })), { no: 400 }, 'it is no input of the action')
+  const kept = {}
+  for (const name of ['comments', 'messages', 'slates', 'users', 'auditEvents', 'apiIdempotencyRecords']) kept[name] = await db[name].find({}).toArray()
+  for (const name of ['comments', 'auditEvents', 'apiIdempotencyRecords']) assert.ok(kept[name].length, `${name} holds what this call left`)
+  assert.doesNotMatch(JSON.stringify(kept), new RegExp(key))
+})

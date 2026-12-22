@@ -30,7 +30,7 @@ registerHooks({
         source: `const h = () => globalThis.__paySheetTest
 export const Meteor = { get settings() { return h().settings }, userId: () => h().userId(), user: () => h().user(),
   users: { find: (q) => ({ fetch: () => h().users(q) }) }, subscribe: (n, a) => h().subscribe(n, a),
-  callAsync: (n, a) => h().call(n, a), isClient: true, isServer: false, startup: (f) => f() }`,
+  callAsync: (n, a, o) => h().call(n, a, o), isClient: true, isServer: false, startup: (f) => f() }`,
       }
     }
     if (url === STUB + 'auth') {
@@ -53,7 +53,7 @@ export const Mention = ({ data }) => React.createElement('output', { 'data-menti
 const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
 const { JSDOM } = await import(pathToFileURL(appRequire.resolve('jsdom')).href)
 const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', { url: 'http://localhost/canvas/share1', pretendToBeVisual: true })
-for (const k of ['window', 'document', 'navigator', 'HTMLElement', 'HTMLInputElement', 'Element', 'Node', 'SVGElement', 'DocumentFragment', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'MutationObserver', 'Event', 'CustomEvent', 'KeyboardEvent', 'MouseEvent', 'FocusEvent']) {
+for (const k of ['window', 'document', 'navigator', 'HTMLElement', 'HTMLInputElement', 'Element', 'Node', 'SVGElement', 'DocumentFragment', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'MutationObserver', 'Event', 'CustomEvent', 'KeyboardEvent', 'MouseEvent', 'FocusEvent', 'sessionStorage', 'localStorage', 'location']) {
   Object.defineProperty(globalThis, k, { value: dom.window[k], configurable: true, writable: true })
 }
 dom.window.matchMedia = (query) => ({ matches: false, media: query, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} })
@@ -78,7 +78,11 @@ globalThis.__paySheetTest = {
   users: () => PEOPLE,
   subscribe: (name, args) => { world.subs.push({ name, args }); return { ready: () => true, stop() {} } },
   watch: () => () => {},
-  call: async (name, args) => { world.calls.push({ name, args }); return { 'comments.resolve': { resolved: 2 }, 'comments.add': { commentId: 'k9' } }[name] ?? false },
+  call: async (name, args, options) => {
+    world.calls.push({ name, args, ...(options && { options }) })
+    if (world.refuse?.[name]) throw Object.assign(new Error('refused'), { reason: world.refuse[name] })
+    return { 'comments.resolve': { resolved: 2 }, 'comments.add': { commentId: 'k9' }, 'comments.saveOwn': 1, 'messages.recreateMessagesForComment': world.told ?? ['m1'] }[name] ?? false
+  },
   collections: { comments: () => COMMENTS.slice().sort((a, b) => b.timestamp - a.timestamp) },
 }
 
@@ -87,9 +91,9 @@ const { createRoot } = await import('app:react-dom/client')
 const { act } = await import('app:react')
 const { Provider } = await import('app:jotai')
 const { default: CommentDrawer } = await import('../web/app/imports/ui/components/CommentDrawer.jsx')
-// the author's own write of whom the comment names (Comments.allow update)
-const { Comments } = await import('../web/app/imports/api/common/models.js')
-Comments.updateAsync = async (selector, modifier) => { world.calls.push({ name: 'Comments.update', args: { selector, modifier } }); return 1 }
+const { registrationDetails, globalMessage } = await import('../web/app/imports/ui/jotai/atoms.js')
+const { createStore } = await import('app:jotai')
+const store = createStore()
 
 const host = document.getElementById('root')
 const root = createRoot(host)
@@ -100,7 +104,7 @@ after(async () => {
 const wait = (ms) => act(() => new Promise((r) => setTimeout(r, ms)))
 const props = { shareId: 'share1', orgId: 'org1', slateId: 's1', slateName: 'Plan', nodeId: 'n1', open: true, closeDrawer() {} }
 async function draw(extra = {}) {
-  await act(async () => root.render(React.createElement(Provider, null, React.createElement(CommentDrawer, { ...props, ...extra }))))
+  await act(async () => root.render(React.createElement(Provider, { store }, React.createElement(CommentDrawer, { ...props, ...extra }))))
   await wait(30)
 }
 const mentionList = () => document.querySelector('[data-mention-list]')?.getAttribute('data-mention-list')
@@ -139,19 +143,118 @@ test('a comment that names someone: posted on the server, then the server tells 
   const go = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Go')
   await act(async () => { go.click() })
   await wait(20)
-  assert.deepEqual(world.calls.map((c) => c.name), ['comments.add', 'Comments.update', 'messages.recreateMessagesForComment'])
+  assert.deepEqual(world.calls.map((c) => c.name), ['comments.add', 'comments.saveOwn', 'messages.recreateMessagesForComment'])
   assert.deepEqual(world.calls[0].args, { shareId: 'share1', noteId: 'n1', text: 'Thanks @[Max Lee](max) for this' })
-  assert.deepEqual(world.calls[1].args, { selector: { _id: 'k9' }, modifier: { $set: { mentionedTeamMembers: ['max'] } } })
+  assert.deepEqual(world.calls[1].args, { commentId: 'k9', mentionedTeamMembers: ['max'] })
   assert.equal(world.calls[2].args.commentId, 'k9')
 })
 
-test('a guest on a shared slate: the drawer asks for the slate\'s team\'s names, and "@" lists them', async () => {
-  world.me = { _id: 'g1', isAnonymous: true }
+test('a member of another team on a shared slate: the drawer asks for the slate\'s team\'s names, and "@" lists them', async () => {
+  world.me = { _id: 'v1', orgId: 'org2', isAnonymous: false }
   world.subs = []
   await draw()
   assert.deepEqual(world.subs.filter((s) => s.name === 'orgUsersForGuest').at(-1)?.args, { orgId: 'org1', slateId: 's1' })
   assert.deepEqual(JSON.parse(mentionList()).map((m) => m.id), ['ana', 'max', 'zed'])
   assert.match(document.body.textContent, /A later one.*First thought/)
+})
+
+const KEY = 'K'.repeat(24)
+const box = () => document.querySelector('textarea')
+const button = (text) => [...document.querySelectorAll('button, a')].find((b) => b.textContent.trim() === text)
+async function type(text, into = box()) {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, 'value').set.call(into, text)
+    into.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
+  })
+}
+const press = async (el) => { await act(async () => { el.click() }); await wait(20) }
+
+test('a guest who may comment sees one line and a button in the box\'s place, which makes an account over the same slate', async () => {
+  world.me = { _id: 'g1', isAnonymous: true }
+  await draw({ projectKey: KEY })
+  assert.equal(box(), null, 'nothing to type in')
+  assert.equal(document.querySelectorAll('input[type="checkbox"]').length, 0, 'no switch the server would refuse')
+  assert.match(document.body.textContent, /Commenting needs a free account\./)
+  assert.match(document.body.textContent, /A later one.*First thought/, 'the comments are read')
+  await press(button('Create a free account'))
+  const asked = store.get(registrationDetails)
+  // the form opens over the slate and closes there; signing in to an account they already have comes back by the same link
+  assert.deepEqual([asked.registrationOpen, asked.returnAfterSave, asked.signInReturn], [true, true, `/canvas/share1?p=${KEY}`])
+  // the account made, the box is there with no reload
+  world.me = { _id: 'g1', isAnonymous: false }
+  await draw({ projectKey: KEY })
+  assert.ok(box())
+  assert.doesNotMatch(document.body.textContent, /needs a free account/)
+  // on a slate of their own, signing in goes home, where the slate comes along
+  world.me = { _id: 'g1', isAnonymous: true }
+  await draw({ own: true })
+  await press(button('Create a free account'))
+  assert.equal(store.get(registrationDetails).signInReturn, undefined)
+})
+
+test('a visitor with no session at all gets the same line, and a sign-up page that names the slate and never the key', async () => {
+  world.me = null
+  await draw({ projectKey: KEY })
+  assert.equal(box(), null)
+  assert.equal(button('Create a free account').getAttribute('href'), '/signup?slate=share1')
+})
+
+test('opened through a project link: every call carries the key, beside the input', async () => {
+  world.me = { ...PEOPLE[1], orgId: 'org2', isAnonymous: false }
+  world.calls = []
+  await draw({ projectKey: KEY })
+  await type('Hello @[Ana Diaz](ana)')
+  await press(button('Go'))
+  assert.deepEqual(world.calls, [
+    { name: 'comments.add', args: { shareId: 'share1', noteId: 'n1', text: 'Hello @[Ana Diaz](ana)' }, options: { projectKey: KEY } },
+    { name: 'comments.saveOwn', args: { commentId: 'k9', mentionedTeamMembers: ['ana'], projectKey: KEY } },
+    { name: 'messages.recreateMessagesForComment', args: { commentId: 'k9', text: 'Hello @Ana Diaz', projectKey: KEY } },
+  ])
+  assert.equal(box().value, '', 'posted: the box is empty')
+  world.told = []
+  await type('Again @[Ana Diaz](ana)')
+  await press(button('Go'))
+  world.told = undefined
+  assert.match(store.get(globalMessage).text, /cannot open this slate, so they were not told/)
+})
+
+test('typed words are never lost: refused, on another note, after a reload, and when commenting is taken back', async () => {
+  world.me = { ...PEOPLE[0], orgId: 'org1' }
+  world.refuse = { 'comments.add': 'Your role on this slate does not include commenting.' }
+  await draw()
+  await type('Half a thought')
+  await press(button('Go'))
+  world.refuse = null
+  assert.equal(box().value, 'Half a thought', 'refused: still in the box')
+  await draw({ nodeId: 'n2' })
+  assert.equal(box().value, '', 'another note\'s box is its own')
+  await draw()
+  assert.equal(box().value, 'Half a thought')
+  const { readDraft, draftKey } = await import('../web/app/imports/ui/components/comment-drafts.mjs')
+  const key = draftKey({ userId: 'ana', slateId: 's1', nodeId: 'n1' })
+  assert.equal(dom.window.sessionStorage.getItem(key), 'Half a thought', 'kept in the tab, for a reload')
+  assert.equal(readDraft(draftKey({ userId: 'max', slateId: 's1', nodeId: 'n1' })), '', 'and shown to nobody else')
+  await draw({ canComment: false })
+  assert.equal(box(), null)
+  assert.match(document.querySelector('[data-comment-kept]').textContent, /Half a thought/)
+  await draw()
+  await press(button('Go'))
+  assert.equal(box().value, '')
+  assert.equal(dom.window.sessionStorage.getItem(key), null)
+})
+
+test('an edit that is refused stays in its box and says why', async () => {
+  world.me = { ...PEOPLE[0], orgId: 'org1' }
+  world.refuse = { 'comments.saveOwn': 'You can no longer comment on this slate, so the comment was not changed.' }
+  await draw()
+  await press(document.querySelector('[data-testid="EditIcon"]').closest('button'))
+  const edit = [...document.querySelectorAll('textarea')].at(-1)
+  await type('Better words', edit)
+  await press(document.querySelector('[data-testid="DoneIcon"]').closest('button'))
+  world.refuse = null
+  assert.equal([...document.querySelectorAll('textarea')].at(-1).value, 'Better words')
+  assert.match(store.get(globalMessage).text, /was not changed/)
+  await press(document.querySelector('[data-testid="CancelIcon"]').closest('button'))
 })
 
 test('a reader of the slate (no comment role) sees the comments and whether they are resolved, never the input', async () => {
@@ -161,4 +264,30 @@ test('a reader of the slate (no comment role) sees the comments and whether they
   assert.equal(document.querySelectorAll('input[type="checkbox"]').length, 0, 'no resolve switch')
   assert.match(document.body.textContent, /Not Resolved/)
   assert.match(document.body.textContent, /You can read the comments here/)
+})
+
+test('by a project link for viewing: no comments, one line that says how to get them, and typed words stay readable', async () => {
+  world.me = { ...PEOPLE[1], orgId: 'org2', isAnonymous: false }
+  await draw({ projectKey: KEY })
+  await type('Almost sent')
+  const shown = COMMENTS.splice(0)
+  try {
+    // the link was lowered while the drawer was open: the comments go (Canvas.jsx commentsStopped)
+    await draw({ projectKey: KEY, canComment: false })
+    assert.equal(box(), null)
+    assert.match(document.body.textContent, /This link does not show comments\. To read and write them, ask for a link for commenting, or an invitation to the project\./)
+    assert.doesNotMatch(document.body.textContent, /You can read the comments here/)
+    assert.match(document.querySelector('[data-comment-kept]').textContent, /Almost sent/)
+  } finally { COMMENTS.push(...shown) }
+})
+
+test('signing out forgets the words typed and not posted, in the tab too, and nothing else', async () => {
+  const { draftKey, forgetDrafts, keepDraft, readDraft } = await import('../web/app/imports/ui/components/comment-drafts.mjs')
+  const keys = ['n1', 'n2', 'n3'].map((nodeId) => draftKey({ userId: 'ana', slateId: 's1', nodeId }))
+  for (const key of keys) keepDraft(key, 'Private words')
+  dom.window.sessionStorage.setItem('something-else', 'stays')
+  forgetDrafts()
+  assert.deepEqual(keys.map((key) => readDraft(key)), ['', '', ''])
+  assert.deepEqual(keys.map((key) => dom.window.sessionStorage.getItem(key)), [null, null, null])
+  assert.equal(dom.window.sessionStorage.getItem('something-else'), 'stays')
 })

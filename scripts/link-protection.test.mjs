@@ -375,7 +375,7 @@ test('an open subscription stops when the sharing changes so this person may not
   assert.equal(far[0], RECHECK_MAX_DELAY_MS)
   // the slate's subscriptions ask again: comments, chat, agent runs, transcripts, the names beside comments, live edits
   const pubs = await readFile(new URL('../web/app/server/publications.js', import.meta.url), 'utf8')
-  assert.equal(pubs.match(/await keepSlateReadable\(this, slate(, \{ (architectureLink: true|may: canReadTalk) \})?\)/g).length, 6)
+  assert.equal(pubs.match(/await keepSlateReadable\(this, slate(, \{ (architectureLink: true|may: canReadTalk|\.\.\.byLink, may: canReadComments) \})?\)/g).length, 6)
   // chat and transcripts ask for the right to comment, before and while they are open
   assert.equal(pubs.match(/canReadTalk\(this\.userId, slate\)\) \{[^}]*?(return this\.ready\(\)\s+\}\s+)?await keepSlateReadable\(this, slate, \{ may: canReadTalk \}\)/g).length, 2)
   // agent runs and live edits ask with the Living architecture link the publication let in; the team's own parts never do
@@ -386,7 +386,10 @@ test('an open subscription stops when the sharing changes so this person may not
   // owner of a trashed slate, and keeps byRecipe current through its recipe() callback
   assert.match(wiring, /const fresh = await findSlate\(\{ slateId \}\)/)
   assert.match(wiring, /return slateStillReadable\(\{/)
-  assert.match(wiring, /read: \(record, options\) => canReadSlate\(sub\.userId, record, options\),/)
+  assert.match(wiring, /read: \(record, options\) => canReadSlate\(sub\.userId, record, \{ \.\.\.how, \.\.\.options \}\),/)
+  // the publication's own right is asked the way the person came: by a project's link, from a page
+  assert.match(wiring, /const how = \{ projectKey, inPage \}/)
+  assert.match(wiring, /may: may && \(\(userId, record\) => may\(userId, record, how\)\),/)
   assert.match(wiring, /ownerWhileTrashed,/)
   // asked every pass while the slate is in the trash, so a former owner (given away or deleted) ends at the next pass
   assert.match(wiring, /trashed = !fresh/)
@@ -396,7 +399,7 @@ test('an open subscription stops when the sharing changes so this person may not
   assert.match(wiring, /collection\('slateTrash'\)\.findOne\(\{ _id: slateId \}, \{ projection: \{ userId: 1 \} \}\)/)
   // the owner exception at the top of keepSlateReadable is gone: the owner is watched too, so a former owner is caught
   assert.doesNotMatch(wiring, /if \(sub\.userId && slate\.userId === sub\.userId\) return/)
-  assert.match(wiring, /export async function keepSlateReadable\(sub, slate, \{ architectureLink = false, may = null \} = \{\}\)/)
+  assert.match(wiring, /export async function keepSlateReadable\(sub, slate, \{ architectureLink = false, projectKey = null, inPage = false, may = null \} = \{\}\)/)
 })
 
 test('slateStillReadable: the owner is asked against who owns the slate now, through the trash, and the link is asked without it first', async () => {
