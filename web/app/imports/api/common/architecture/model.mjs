@@ -11,7 +11,7 @@
 // Keys (the outside keys a recipe's note ids come from):
 //   svc:<repo>:<compose|k8s|tf|helm|serverless>:<name>   mod:<repo>:<path>   api:<repo>:<METHOD> <path>
 //   ext:<repo>:<package>
-import { matchAny } from './glob.mjs'
+import { MAX_PATH, matchAny } from './glob.mjs'
 import { roleOf } from './roles.mjs'
 import { contextPath, readContext } from './context.mjs'
 import { moduleOwner } from './extract/codeowners.mjs'
@@ -59,6 +59,7 @@ export const MODEL_LIMITS = Object.freeze({ modules: 60, externals: 10, fileByte
 /** Whether a scan reads this path: a context file, or a file some extractor reads and the config does not exclude. */
 export function wantedPath(path, config = {}) {
   if (contextPath(path)) return !/(?:^|\/)node_modules\//.test(path)
+  if (path.length > MAX_PATH) return false
   if (matchAny([...DEFAULT_EXCLUDES, ...(config.exclude || [])], path)) return false
   if (config.include?.length && !matchAny(config.include, path)) return false
   return extractorsFor(path, config).length > 0

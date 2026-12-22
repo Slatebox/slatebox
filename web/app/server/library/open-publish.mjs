@@ -16,7 +16,7 @@ import { personalDataChecks } from './refine-ai.mjs'
 
 // The words people read on a slate or a deck: note text, titles, captions and narration, never ids or styles.
 const TEXT_KEYS = new Set(['text', 'title', 'name', 'caption', 'narrative', 'narration', 'summary', 'label', 'subtitle', 'headline', 'body', 'note'])
-const stripTags = (value) => value.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim()
+const stripTags = (value) => value.replace(/<[^<>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim()
 
 /** Every string a reader sees in a slate's notes and a deck, tags stripped. */
 export function readableText(content) {

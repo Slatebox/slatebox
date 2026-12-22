@@ -26,7 +26,7 @@ export function slateShareImage(slate, cloudUrl) {
 /** What a public slate's share card says beside its picture: its name and description, or none. */
 export function slateShareText(slate) {
   if (!publicSlate(slate)) return null
-  const plain = (value, max) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '')
+  const plain = (value, max) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max).replace(/[\uD800-\uDBFF]$/, '') : '')
   const name = plain(slate.options.name, 120)
   if (!name || /^untitled( slate)?$/i.test(name)) return null
   return { title: name, description: plain(slate.options.description, 300) }

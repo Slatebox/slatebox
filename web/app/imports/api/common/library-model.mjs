@@ -222,7 +222,10 @@ export function plainText(value, { lines = false } = {}) {
 
 /** Plain text of at most `n` characters, with … where it was cut (never through the middle of a character). */
 export function clippedText(value, n) {
-  const s = plainText(String(value ?? '').slice(0, Math.max(4000, n * 4)))
+  const given = String(value ?? '')
+  const max = Math.max(4000, n * 4)
+  // a tag the cut went through is dropped whole, never shown as words
+  const s = plainText(given.length > max ? given.slice(0, max).replace(/<[a-z/!][^<>]*$/i, '') : given)
   return s.length > n ? s.slice(0, n - 1).replace(/[\uD800-\uDBFF]$/, '').trimEnd() + '…' : s
 }
 

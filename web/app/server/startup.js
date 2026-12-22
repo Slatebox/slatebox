@@ -524,7 +524,7 @@ onPageLoad(async (sink) => {
       const title = deckPageTitle(slate, presentation)
       if (title) {
         sink.appendToHead(deckPageHead(slate, presentation, { appOrigin, shareId: slateId }))
-        sink.appendToBody(deckWordsHtml(slate, presentation, deckStepTitles(presentation, [], { narrative: presentation.showNarrative !== false })))
+        sink.appendToBody(deckWordsHtml(slate, presentation, deckStepTitles(presentation, [], { narrative: presentation.showNarrative === true })))
         if (sink.request) pageTitles.set(sink.request, title)
       }
     }

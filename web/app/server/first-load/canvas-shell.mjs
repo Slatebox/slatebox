@@ -186,7 +186,7 @@ export const linkOnlySlate = (slate, { openLink = false } = {}) => Boolean(slate
  * opens (an unlisted one, canvasShellTitle; a Living architecture slate its recipe opens, server/startup.js).
  */
 export function plainShellTitle(rawName) {
-  const name = typeof rawName === 'string' ? rawName.replace(/\s+/g, ' ').trim().slice(0, 120) : ''
+  const name = typeof rawName === 'string' ? rawName.replace(/\s+/g, ' ').trim().slice(0, 120).replace(/[\uD800-\uDBFF]$/, '') : ''
   return name && !/^untitled( slate)?$/i.test(name) ? name : CANVAS_SHELL_WORDS.kind
 }
 

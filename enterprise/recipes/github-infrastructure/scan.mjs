@@ -5,7 +5,7 @@
 // scan.mjs): the same commit as last time, no call; a later one, 1 compare and 1 contents call per
 // changed infrastructure file (at most 60); otherwise 1 tarball call with only the infrastructure
 // files (extract.mjs infraPath), files over 1 MB skipped. Facts are names only, kept in the ledger.
-import { matchAny } from '/imports/api/common/architecture/glob.mjs'
+import { MAX_PATH, matchAny } from '/imports/api/common/architecture/glob.mjs'
 import { infraFacts, infraPath } from './extract.mjs'
 
 export const INFRA_SCAN = Object.freeze({ incrementalFiles: 60, v: 1 })
@@ -13,7 +13,7 @@ export const infraConfigKey = (config = {}) => JSON.stringify({ include: config.
 
 /** Whether the scan reads this path for these settings. */
 export function wantedInfra(path, config = {}) {
-  if (!infraPath(path)) return false
+  if (path.length > MAX_PATH || !infraPath(path)) return false
   if (config.exclude?.length && matchAny(config.exclude, path)) return false
   if (config.include?.length && !matchAny(config.include, path)) return false
   return true

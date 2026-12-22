@@ -345,12 +345,15 @@ test('a deck\'s step with no words for the audience gives none: never its speake
 test('a deck\'s words: a step that cannot be read gives none, captions kept off the screen stay off, and long words are cut whole', () => {
   assert.deepEqual(crawl.deckStepTitles({ viewpoints: [{ nodeIds: 3 }, null, { headline: { a: 1 } }] }), ['', '', ''])
   assert.deepEqual(crawl.deckStepTitles({ viewpoints: [{ narrative: 'Only spoken. More.' }] }, [], { narrative: false }), [''])
-  assert.match(startup, /deckStepTitles\(presentation, \[\], \{ narrative: presentation\.showNarrative !== false \}\)/)
+  assert.match(startup, /deckStepTitles\(presentation, \[\], \{ narrative: presentation\.showNarrative === true \}\)/)
   assert.equal(crawl.deckStepTitles({ viewpoints: Array.from({ length: 500 }, () => ({ headline: 'Step' })) }).length, crawl.OUTLINE_LIMITS.entries)
   const title = heads.deckPageTitle(SLATES.pub.slate, { ...deck(), name: `${'a'.repeat(118)}\u{1F680}\u{1F680}` })
   assert.ok(title.isWellFormed(), title)
   assert.equal(clippedText('a < b and <b>bold</b> words', 80), 'a b and bold words')
   assert.equal(clippedText('<'.repeat(100000), 80), '')
+  assert.equal(clippedText(`Our logo <img src="data:${'a'.repeat(12000)}"> and team`, 200), 'Our logo')
+  const long = `${'a'.repeat(119)}\u{1F680}`
+  assert.ok(canvasShell.plainShellTitle(long).isWellFormed() && share.slateShareText({ options: { ...SLATES.pub.slate.options, name: long } }).title.isWellFormed())
 })
 
 // ---- the wiring and the app's side -----------------------------------------------------------------------------------

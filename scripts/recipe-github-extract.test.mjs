@@ -162,6 +162,7 @@ test('the scan reads only what it needs; context patches without a full scan; te
   assert.ok(wantedPath('packages/api/src/index.ts') && wantedPath('docker-compose.yml') && wantedPath('.github/CODEOWNERS'))
   for (const p of ['packages/api/src/index.test.ts', 'node_modules/x/index.js', 'dist/a.js', 'gen/api.pb.go', 'README.md', 'logo.png']) assert.ok(!wantedPath(p), p)
   assert.ok(!wantedPath('src/legacy/a.ts', { exclude: ['src/legacy/**'] }))
+  assert.equal(wantedPath('node_modules/' + 'a/'.repeat(600) + 'x.js'), false)
   const ctx = readContext(new Map(Object.entries(FILES).filter(([p]) => /package\.json|pnpm|CODEOWNERS|tsconfig/.test(p))))
   assert.deepEqual(ctx.packages.map((p) => p.name), ['@acme/api', '@acme/ledger', '@acme/worker'])
   const next = patchContext(ctx, [{ path: 'packages/refunds/package.json', text: '{"name":"@acme/refunds"}' }, { path: 'packages/worker/package.json', text: null }])
@@ -207,6 +208,8 @@ test('path patterns with several wildcards read as people write them', () => {
   assert.equal(scopeGlob('docs/architecture/*.mmd', 'docs/architecture/a/b.mmd'), false)
   assert.equal(scopeGlob('docs/**', 'docs/a/b.md'), true)
   assert.equal(scopeGlob('docs', 'docs/a.md'), false)
+  assert.equal(scopeGlob('docs/**', 'docs/a\nb.md'), false)
+  assert.equal(matchGlob('/docs/***', 'docs/a/b.md'), true)
   assert.equal(scopeGlob('docs/{a,b}.md', 'docs/a.md'), false)
   // Past the lengths read, nothing matches: a permission never covers more than it says.
   assert.equal(scopeGlob('**', 'a/'.repeat(600)), false)

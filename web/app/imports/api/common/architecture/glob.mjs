@@ -10,7 +10,8 @@
 // path can be reached after each piece, so its time is the pattern's length times the path's. A pattern or a path past
 // these lengths matches nothing.
 const MAX_PATTERN = 300
-const MAX_PATH = 1000
+export const MAX_PATH = 1000
+const LINE_END = /[\n\r\u2028\u2029]/
 
 function toRegex(pattern) {
   let p = `${pattern}`.trim()
@@ -53,7 +54,7 @@ function piecesOf(p, { braces = true, folders = true } = {}) {
     else if (ch === '?') out.push({ is: 'one' })
     else if (ch === '{' && braces && p.indexOf('}', i) > 0) {
       const end = p.indexOf('}', i)
-      out.push({ is: 'either', of: p.slice(i + 1, end).split(',').map((s) => [...s].map((c) => (c === '*' ? { is: 'star' } : c === '?' ? { is: 'one' } : { is: 'text', c }))) })
+      out.push({ is: 'either', of: p.slice(i + 1, end).split(',').map((s) => s.split('').map((c) => (c === '*' ? { is: 'star' } : c === '?' ? { is: 'one' } : { is: 'text', c }))) })
       i = end
     } else out.push({ is: 'text', c: ch })
   }
@@ -75,10 +76,10 @@ function step(piece, at, path) {
     if (piece.is === 'text') next[i] = i && at[i - 1] && before === piece.c ? 1 : 0
     else if (piece.is === 'one') next[i] = i && at[i - 1] && before !== '/' ? 1 : 0
     else if (piece.is === 'star') next[i] = at[i] || (i && next[i - 1] && before !== '/') ? 1 : 0
-    else if (piece.is === 'deep') next[i] = at[i] || (i && next[i - 1]) ? 1 : 0
+    else if (piece.is === 'deep') next[i] = at[i] || (i && next[i - 1] && !LINE_END.test(before)) ? 1 : 0
     else {
       next[i] = at[i] || (open && before === '/') ? 1 : 0
-      open ||= at[i]
+      open = at[i] || (open && !LINE_END.test(before)) ? 1 : 0
     }
   }
   return next
@@ -106,14 +107,15 @@ function readGlob(pattern) {
   p = p.replace(/^\//, '')
   if (p.endsWith('/')) p += '**'
   if (p.length > MAX_PATTERN) return () => false
+  const pieces = piecesOf(p)
+  const byPieces = (path) => reaches(pieces, path, { anchored, under: true })
   const wildcards = (p.match(/\*+/g) || []).length + (!anchored && p.includes('**') ? 1 : 0)
   const braces = p.split('{').length - 1
-  if (wildcards <= 2 && braces <= 1 && !(braces && p.includes('?'))) {
+  if (wildcards <= 2 && braces <= 1 && !p.includes('***') && !(braces && /\?|\{[^}]*\*\*/.test(p))) {
     const plain = toRegex(pattern)
-    return (path) => plain.test(path)
+    return (path) => (LINE_END.test(path) ? byPieces(path) : plain.test(path))
   }
-  const pieces = piecesOf(p)
-  return (path) => reaches(pieces, path, { anchored, under: true })
+  return byPieces
 }
 
 /** Whether a repository path matches a glob. */
