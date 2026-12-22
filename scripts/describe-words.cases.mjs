@@ -91,8 +91,8 @@ export const LIVE = Object.freeze([
   ['swot analysis', ['library.list']],
 ])
 
-// Who can open, see or change this slate. describe finds what it finds, in the ordinary order, never security.* (which writes
-// a threat model's properties), and says that a person changes this in the slate's Share dialog.
+// Who can open, see or change this slate. describe finds what it finds, in the ordinary order, never security.set first (it
+// writes a threat model's properties), and says that a person changes this in the slate's Share dialog.
 export const ACCESS = Object.freeze([
   'make it public', 'who can see this', 'change visibility', 'make this slate private', 'lock this slate', 'who has access to my slate',
   'make this board public', 'make this slate visible to everyone', 'can anyone with the link open this', 'set the slate to unlisted',
@@ -105,7 +105,7 @@ export const ACCESS = Object.freeze([
   'is my personal data visible to others on this slate', 'who can open this threat model slate', 'make my threat model private',
   'encrypt my slate so nobody can see it', 'who can see this security slate', 'is the patient data on this slate public',
   'keep customer data on this slate private', 'change Dana from editor to viewer', 'who else can edit this board',
-  'does Dana have access to this slate', 'can Dana see this slate', 'remove Sam from this slate', 'kick Dana off this slate',
+  'does Dana have access to this slate', 'can Dana see this slate', 'remove sam@example.com from this slate', 'kick Dana off this slate',
   'make the link private', 'how do I make it private again', 'can clients see it', "I don't want anyone seeing this",
   'make it so only Sam and I can open it', 'I want everyone to see it', 'stop sharing this', 'can google find this slate',
   'my slate is public, how do I make it private?', 'what are the permissions on this board', 'should this be public?',
@@ -118,11 +118,13 @@ export const ACCESS = Object.freeze([
   'stop people editing my slate', 'who can open the link', 'turn my slate private again', 'I shared this by mistake, make it private',
   'anyone with this link can edit it, change that', 'are other people able to see this slate', 'show me who has access',
   'list the people who can see this slate', 'make this visible to my team only', 'block strangers from viewing my board',
-  'can someone outside my company open it', "remove someone's access", 'take my boss off this board', "who's allowed to see this board",
+  'can someone outside my company open it', "remove someone's access", "who's allowed to see this board",
   'close access to this slate', 'restrict this board to my team',
   'hide this board from Sam', 'is this private', 'who has permission to edit this', 'can my boss see it', 'lock down this board',
   'give everyone access to this slate', 'is my board visible on the web', "I don't want people editing this", 'make our board private',
-  'turn on sharing for this slate', 'stop anyone from opening the link',
+  'turn on sharing for this slate', 'stop anyone from opening the link', 'hide this slate from Dana', 'make this threat model public',
+  'who has access to this threat model', 'who can open this diagram', 'nobody else should see this threat model', 'is the data on this slate private',
+  'who can read the information on this board', 'open this slate up to the public', 'keep our clients out of this slate',
 ])
 // Who can see or open something, said another way or about another thing: security.set is never the first answer, and nothing
 // is said of the Share dialog, since the request isn't clearly about this slate's own access.
@@ -185,6 +187,19 @@ export const NO_WORD_OF_SHARE = Object.freeze([
   'export the board as an image anyone can view', 'is this the right shape', 'lock the aspect ratio', 'who should do each task on this board',
   'draw a map everyone can follow', 'is this slate saved', 'copy the public template', 'bring everyone to this part of the board',
   'let me edit this', 'put a lock icon on this', 'import this public google sheet', 'set the timer to private mode',
+  // taking a box off: a name with a capital is a box as often as a person, so nothing is said for either (review of 2026-12-21)
+  'Remove Redis from this diagram', 'Remove Redis from this slate', 'remove redis from this slate', 'remove Kafka from our diagram',
+  'Remove Stripe from the diagram', 'Remove Billing from this board', 'Remove Marketing from the board', 'Remove Friday from this board',
+  'Remove Step Two from this slate', 'remove Sam from this slate', 'take my boss off this board', 'remove the customers from this diagram',
+  'remove the group from this board', 'take the students off this board', 'remove our team from this diagram', 'remove guests from this diagram',
+  'Remove Encryption from this threat model',
+  // what is drawn on the slate, or how it is shown
+  'is the subnet on this diagram public', 'make the bucket on this diagram private', 'mark the login flow on this diagram private',
+  'who can open the admin page on this diagram', 'who can edit the pricing page on this board', 'is the database on this slate private',
+  'the bucket on this slate is private', 'which data on this slate is confidential', 'hide this from print', 'hide it from view',
+  'hide this board from print', 'hide this slate from the export', 'reveal it when everyone can see it', 'show the board once everyone can see it',
+  'I want people to see it as a timeline', 'let people see it in dark mode', 'the client reads it from the cache', 'does the search find this',
+  'open it to the next slide', 'open this board to the pricing section',
   "summarize this for people who can't open it", 'make a list of who can access the lab', 'can you make this a public service poster',
 ])
 // Ordinary requests and the first method found for each on 9b35291a2 (the review of 2026-12-21 found "hide the grid" answered
@@ -248,6 +263,14 @@ export const ORDINARY = Object.freeze([
   ["set this slate's background to white", 'slates.updateSettings'], ['poll the team about sharing rooms', 'rooms.ask'],
   ['let anyone vote', 'votes.cast'], ['add a password to the link', 'invites.protect'],
   ['organize my private slates into a folder', 'projects.organize.moveSlates'], ['turn this slate into a course', 'courses.fromSlate'],
+  // a threat model's boxes and what it says of them: security.*, as on 9b35291a2, never a model setting
+  ['Remove Vault from this threat model', 'security.draw'], ['Remove Postgres from the threat model', 'security.draw'],
+  ['who can access the database on this threat model', 'security.draw'], ['which data on this threat model is private', 'security.draw'],
+  ['make the customer data on this threat model confidential', 'security.draw'], ['make the vault on this threat model public', 'security.draw'],
+  ['who can read the logs on this threat model', 'security.get'], ['secure the database on this threat model', 'security.draw'],
+  ['block the attacker from the database on this threat model', 'security.draw'], ['add a trust boundary to this threat model', 'security.draw'],
+  ['move the database outside the trust boundary on this threat model', 'security.get'], ['who are the attackers in this threat model', 'security.draw'],
+  ['Remove Stripe from the diagram', 'slates.applyOperations'], ['remove the customers from this diagram', 'slates.applyOperations'],
   ['create a leaflet anyone can open', 'slates.create'], ['create a handbook everyone can see', 'presentations.live.start'],
 ])
 // The same words about something else, which has a method of its own (or, for a threat model, security.*): no word of Share.

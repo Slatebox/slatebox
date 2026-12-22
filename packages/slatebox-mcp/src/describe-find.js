@@ -69,21 +69,24 @@ const ACCESS = '(?:access|permissions?|rights|sharing|visibility|privacy)(?: set
 const STATE = '(?:(?:to|be|being|as|back|from|a|not|made|set|still|now|currently|already|really|completely|both|or|public|private) ){0,5}?' +
   `(?:public|private|unlisted|confidential|(?:view|read|invite)[ -]only|(?:visible|open|hidden|accessible|limited|restricted) (?:to|from|for|on) (?:only |just )?(?:me|${PEOPLE}))` +
   '(?= (?:to|for|again|so|and|or|please|here|now|yet|instead|until|but|on|with|by|from|if|unless|when|then|right|only)\\b| ,|$)' // not "a public api"
+// What a slate says, all of it. A box on a diagram ("the bucket", "the admin page") is drawn there, and "public" is said of it.
+const CONTENT = '(?:data|information|info|contents?|notes|details|everything)'
+const ON_THIS_SLATE = `on (?:(?:this|my|our|the) (?:(?!${NOT_NEXT}\\b)[\\w-]+ ){0,2}?(?:slate|(?:white)?board|canvas))(?![\\w'-])`
 const accessOf = (it) => new RegExp([
-  `\\bwho(?:ever)?(?: else| all)? (?:can|could|may|gets to|is able to|should be able to|is allowed to|has permission to)(?: still| also| currently| now)? ${SEE} (?:${it}|(?:[\\w-]+ ){1,5}on ${THIS_SLATE})`,
-  `(?<!\\b(?:ask|tell|remind|invite|show|teach|help|send|for|how do|how did|how would) )\\b${PEOPLE} (?:(?!(?:how|where|what|why|which|and|then|but)\\b)[\\w'-]+ ){0,5}?${SEE} ${it}`,
+  `\\bwho(?:ever)?(?: else| all)? (?:can|could|may|gets to|is able to|should be able to|is allowed to|has permission to)(?: still| also| currently| now)? ${SEE} (?:${it}|(?:[\\w-]+ ){0,4}?${CONTENT} ${ON_THIS_SLATE})`,
+  `(?<!\\b(?:ask|tell|remind|invite|show|teach|help|send|for|when|once|until|after|before|how do|how did|how would) )\\b${PEOPLE} (?:(?!(?:how|where|what|why|which|and|then|but)\\b)[\\w'-]+ ){0,5}?${SEE} ${it}(?! (?:as|in|on|from)\\b)`,
   `\\bonly (?:[\\w-]+ ){1,5}?(?:can|could|should|may|to) ${SEE} ${it}`,
-  `\\b(?:can|could|does|did|will|should) (?:(?!(?:you|i|we|me|us|let|slatebox|agents?)\\b)[\\w-]+ ){1,3}?(?:see|view|find) ${it}`,
+  `\\b(?:can|could|does|did|will|should) (?:(?!(?:you|i|we|me|us|the|let|slatebox|agents?)\\b)[\\w-]+ ){1,3}?(?:see|view|find) ${it}`,
   `\\b(?:make|making|keep|keeping|set|turn|switch|change|leave|want|need|is|are|was|be|should|can|could|will) ${it} ${STATE}`,
-  `${it} (?:is|was|became|went|should|must|needs) ${STATE}`,
-  `\\b(?:on|in) ${THIS_SLATE} ${STATE}|\\bvisible to ${PEOPLE} on ${THIS_SLATE}`,
+  `(?<!\\b(?:on|in|inside) )${it} (?:is|was|became|went|should|must|needs) ${STATE}`,
+  `\\b(?:is|are|keep) (?:[\\w-]+ ){0,3}?${CONTENT} (?:${ON_THIS_SLATE} ${STATE}|visible to ${PEOPLE} ${ON_THIS_SLATE})`,
   `\\b${ACCESS} (?:to|on|for|of) ${it}|\\b(?:this|my|our|the) ${SLATE}'s ${ACCESS}(?= ,|$| for| to)`,
-  `\\bhide ${it} from (?:${PEOPLE}|[\\w-]+$)`,
+  `\\bhide ${it} from ${PEOPLE}`,
   `\\bwho (?:[\\w']+ ){0,3}(?:shared? ${it} with|${it} (?:been )?shared with)|\\bshare ${it} publicly`,
   `\\b(?:unpublish|unshare|stop sharing) ${it}`,
-  `\\bopen ${it} (?:up )?to (?:${PEOPLE}|the)\\b`,
-  `\\b(?:keep|lock|block|ban|take|remove) ${PEOPLE} (?:out of|off|from) ${it}|\\brestrict ${it} to ${PEOPLE}|\\b(?:kick|boot|uninvite) [\\w-]+ (?:out of|off of|off|from) ${it}`,
-  `\\b(?:hide|secure|publish|lock|lock down) ${THIS_SLATE}(?: down)?(?= ,|$| so\\b| from\\b)|\\bis ${THIS_SLATE} locked`,
+  `\\bopen ${it} (?:up )?to ${PEOPLE}\\b`,
+  `\\b(?:keep|lock|block|ban) ${PEOPLE} (?:out of|off|from) ${it}|\\brestrict ${it} to ${PEOPLE}|\\b(?:kick|boot|uninvite) [\\w-]+ (?:out of|off of|off|from) ${it}`,
+  `\\b(?:hide|secure|publish|lock|lock down) ${THIS_SLATE}(?: down)?(?= ,|$| so\\b)|\\bis ${THIS_SLATE} locked`,
 ].join('|'))
 const OF_THIS_SLATE = accessOf(THIS_SLATE)
 const OF_IT = accessOf(IT)
@@ -95,7 +98,9 @@ const OF_NOTHING_ELSE = new RegExp(`^(?:please |can you |could you |how do i |ho
   `(?:(?:restrict|change|limit|control|choose|see|check|show(?: me)?) )?who (?:else )?can ${SEE}`,
   '(?:change|switch|make|move|demote|promote|turn) (?!an? |the |my |me )[\\w-]+ (?:from |to |into )?(?:an? )?(?:editor|viewer)(?: to (?:an? )?(?:editor|viewer))?',
 ].join('|')})$`)
-const REMOVE_SOMEONE = new RegExp(`\\b[Rr]emove (?:[A-Z][a-z]+|\\S+@\\S+)(?: [A-Z][a-z]+)? from (?:this|that|my|our|the) ${SLATE}\\b`)
+// One person, by address or as the name a slate is hidden from. "Remove Sam from this slate" isn't here: said of a box ("remove
+// Redis from this slate") it reads the same, and that is the commonest edit there is.
+const ONE_PERSON = new RegExp(`\\b(?:[Rr]emove \\S+@\\S+ from|[Hh]ide(?= [^@]* from (?:[A-Z][a-z]+|\\S+@\\S+)$)) (?:this|that|my|our|the) ${SLATE}\\b`)
 // "add a note saying who can see this", "start a timer and make it visible to everyone": it is the note's words, or the timer
 const MAKING = /\b(?:draw|diagram|sketch|add|create|write|build|design|explain|say|saying|says|called|titled)\b.*(?<!(?:\band|\bthen|\bbut|,) )$/
 const ANOTHER_THING = new RegExp(`\\b(?:an?|the|my|our|your|another|some) (?!(?:[\\w-]+ ){0,2}?(?:${SLATE}|${GROUP}|flow ?chart|mind map|org chart|link|way)\\b)\\w`)
@@ -107,7 +112,7 @@ export function aboutThisSlatesAccess(q) {
   // what something is for says nothing of access ("add a title so everyone can see it"), but "make it so only we can" does
   const said = ` ${asked.toLowerCase()} `.replace(/\bwho's\b/g, 'who is').replace(/[.,;:!?()"]+/g, ' , ').replace(/\s+/g, ' ').replace(/(?: ,)* $/, '').trim()
     .replace(/(?<!\b(?:make|set) (?:it|this)| (?:slate|board|whiteboard|canvas|diagram)(?= so (?:that )?(?:only|nobody|no one)\b)) so (?:that )?(?!that\b)[^,]*/g, '')
-  if (OF_NOTHING_ELSE.test(said) || REMOVE_SOMEONE.test(asked)) return true
+  if (OF_NOTHING_ELSE.test(said) || ONE_PERSON.test(asked)) return true
   const named = OF_THIS_SLATE.exec(said)
   if (named && !MAKING.test(said.slice(0, named.index))) return true
   const it = OF_IT.exec(said)
@@ -158,7 +163,6 @@ export function findMethods(methods, q) {
     .map(([method, points]) => ({ method, points, titled: titled(method), near: near(method) }))
     .sort((a, b) => b.titled - a.titled || b.points - a.points || b.near - a.near || a.method.name.localeCompare(b.method.name))
     .map(({ method }) => method)
-  if (aboutThisSlatesAccess(q)) return found.filter((method) => !method.name.startsWith('security.'))
   if (found[0]?.name !== 'security.set' || !SEE_OR_OPEN.test(q)) return found
   const [set, next, ...rest] = found
   return next ? [next, set, ...rest] : []

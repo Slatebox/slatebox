@@ -5,8 +5,8 @@
 //
 //   1. each plain request (describe-words.cases.mjs LIVE) finds its method, on the Cloud and the open source registry
 //   2. so do the phrases docs/conversation.md promises, and the requests of the pick-rate eval (agent-pick-eval.mjs)
-//   3. a question about who can open this slate never finds security.*, and is told whose step it is (ACCESS); no other request
-//      is, security.set is never the first answer to who can see something, and ordinary requests keep their first answer
+//   3. a question about who can open this slate is told whose step it is (ACCESS), and no other request is; security.set is
+//      never the first answer to who can see something, no method is taken out, and ordinary requests keep their first answer
 //   4. a WAITING request is tested from the day the first of its methods is in the registry
 //   5. the package's copy of the search is the app's; the words name real methods and reach no tool list
 // Run: node --import ./scripts/one-engine.mjs --import ./scripts/enterprise-resolve.mjs --test scripts/describe-words.test.mjs
@@ -59,21 +59,23 @@ test('plain requests find their method, on Cloud and on the open source app', (t
 const says = (manifest, input) => (describeClient(manifest, input).next ?? '').includes(ACCESS_NEXT)
 const editions = [['cloud', cloud, 1], ['open source', core, 2]]
 
-test('who can open this slate: the ordinary answer, never a threat model\'s methods, and whose step it is', () => {
+test('who can open this slate: the ordinary answer, and whose step it is', () => {
   assert.ok(ACCESS.length >= 60 && new Set(ACCESS).size === ACCESS.length, String(ACCESS.length))
   for (const [edition, manifest] of editions) for (const q of ACCESS) {
     const answer = describeClient(manifest, { q })
-    const all = [...answer.methods.map(({ name }) => name), ...(answer.more ?? [])]
-    assert.deepEqual(all.filter((name) => name.startsWith('security.')), [], `${edition}: ${q}`)
     assert.ok(answer.next?.endsWith(ACCESS_NEXT), `${edition}: ${q}: ${answer.next}`)
     assert.deepEqual(local.describeClient(manifest, { q }), answer, q)
   }
   // the order is the ordinary one: a word no method has, put at the end, makes most of these no request of access
   // (nothing is said), and the same methods come in the same order
-  const order = (q) => findMethods(cloud.methods, q).map(({ name }) => name).filter((name) => !name.startsWith('security.'))
+  const order = (q) => findMethods(cloud.methods, q).map(({ name }) => name)
   const plain = ACCESS.filter((q) => !says(cloud, { q: `${q} zzqx` }))
   assert.ok(plain.length >= 40, String(plain.length))
   for (const q of plain) assert.deepEqual(order(q), order(`${q} zzqx`), q)
+  // nothing is taken out: asked who can open a threat model, describe still finds the methods that read and draw one
+  for (const q of ['make my threat model private', 'who can open this threat model slate', 'make this threat model public']) {
+    assert.deepEqual(order(q).filter((name) => /^security\.(?:draw|get)$/.test(name)).sort(), ['security.draw', 'security.get'], q)
+  }
   // what no method does, one person's access and a public slate made private included
   assert.match(ACCESS_NEXT, /a person changes this in the slate's Share dialog/)
   assert.match(ACCESS_NEXT, /No method makes a slate public, takes a public one back to private, lists who has access, or changes or removes one person/)
