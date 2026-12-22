@@ -102,6 +102,34 @@ export function warmOrder(fetched, root, resolve) {
 }
 
 /**
+ * Whose slices go first when two chunks run at once: `first(run)` runs a page's slices; `behind(pause)` is the pause of a
+ * chunk no page waits for, which gives the thread back and then stays aside until no page's slices are running.
+ */
+export function chunkTurns() {
+  let running = 0
+  let waiting = []
+  const done = () => {
+    running -= 1
+    if (running) return
+    const wake = waiting
+    waiting = []
+    for (const go of wake) go()
+  }
+  return {
+    first(run) {
+      running += 1
+      const ended = Promise.resolve().then(run)
+      ended.then(done, done)
+      return ended
+    },
+    behind: (pause) => async () => {
+      await pause()
+      while (running) await new Promise((resolve) => { waiting.push(resolve) })
+    },
+  }
+}
+
+/**
  * import() in slices: `prefetch()` fetches and installs the chunk (answers the entry's absolute id) while `watch`
  * collects what was fetched; then the chunk's modules are warmed with `require` in slices, and `load()` (the plain
  * import(), which now finds everything evaluated but the entry) runs last. Where there is nothing to watch with, no

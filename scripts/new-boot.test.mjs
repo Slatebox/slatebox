@@ -7,8 +7,9 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { runInSlices } from '../web/app/imports/api/client/boot-slices.mjs'
 import { BOOT_WARM } from '../web/app/imports/api/client/boot-warm.mjs'
-import { isStylesheet, warmOrder } from '../web/app/imports/api/client/sliced-import.mjs'
+import { chunkTurns, isStylesheet, warmOrder } from '../web/app/imports/api/client/sliced-import.mjs'
 
 const app = resolve(dirname(fileURLToPath(import.meta.url)), '../web/app')
 const read = (path) => readFileSync(join(app, path), 'utf8')
@@ -126,4 +127,28 @@ test('a chunk\'s first modules run in a task of their own, never in the one its 
     if (before === undefined) delete globalThis.window; else globalThis.window = before
     globalThis.Package = packages
   }
+})
+
+test('the enterprise chunk stands aside while a page\'s own modules run, then goes on; a page that fails holds nothing', async () => {
+  const log = []
+  const turns = chunkTurns()
+  let at = 0
+  const pause = () => new Promise((resolve) => { setImmediate(resolve) })
+  const step = (name) => () => { at += 10; log.push(name) }
+  const options = { now: () => at, budget: 8, pauseFirst: true }
+  const behind = runInSlices(['e1', 'e2', 'e3'].map(step), () => log.push('enterprise'), { ...options, pause: turns.behind(pause) })
+  while (log.length < 1) await pause()
+  const page = turns.first(() => runInSlices(['p1', 'p2', 'p3', 'p4'].map(step), () => { log.push('page'); return 'page' }, { ...options, pause }))
+  assert.equal(await page, 'page')
+  await behind
+  const own = log.slice(log.indexOf('p1'), log.indexOf('page') + 1)
+  assert.deepEqual(own, ['p1', 'p2', 'p3', 'p4', 'page'], 'nothing of the other chunk in between')
+  assert.deepEqual(log.filter((name) => !own.includes(name)), ['e1', 'e2', 'e3', 'enterprise'])
+  await assert.rejects(turns.first(async () => { throw new Error('gone') }), /gone/)
+  const late = await Promise.race([turns.behind(pause)().then(() => 'on'), new Promise((resolve) => { setTimeout(resolve, 500, 'held') })])
+  assert.equal(late, 'on')
+  const glue = read('imports/api/client/sliced-import-meteor.js')
+  assert.match(glue, /const AFTER_THE_PAGE = '\/enterprise\/client'/)
+  assert.match(glue, /id === AFTER_THE_PAGE\s+\? runInSlices\(steps, last, \{ now, pause: turns\.behind\(pause\)/)
+  assert.match(read('client/enterprise.js'), /slicedImport\(module, '\/enterprise\/client'/)
 })
