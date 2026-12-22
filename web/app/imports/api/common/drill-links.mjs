@@ -125,6 +125,31 @@ export function opensOnClick({ text, link, kept, origin }) {
   return Boolean(line) && !/^Up:/.test(line)
 }
 
+/** How far (px) the label stands off its note: past the line dots (12 px out from each edge, 18 px to press). */
+export const LABEL_OFF = 24
+
+/** The least room (px) between the label and what it must not lie on: a label against the note's bar reads as part of it. */
+const LABEL_GAP = 6
+const crosses = (a, b, gap = 0) => a.left < b.right + gap && b.left < a.right + gap && a.top < b.bottom + gap && b.top < a.bottom + gap
+const covers = (a, b) => a.left <= b.left && a.top <= b.top && a.right >= b.right && a.bottom >= b.bottom
+
+/**
+ * Where the label of a note that opens a slate goes: under it, else over it, else beside it, the first place that is
+ * in the canvas (`area`) and on nothing in `avoid` (other notes, the note's bar, its turn knob). `clear` false: no
+ * such place, so it is words only, never a button over another note. A box holding the whole note (a frame, a page)
+ * is not in the way. Boxes: { left, top, right, bottom } in screen px; `size`: { width, height }.
+ */
+export function labelPlace({ note, area, size, avoid = [], off = LABEL_OFF }) {
+  const left = Math.max(area.left + 4, Math.min(note.left, area.right - size.width - 4))
+  const boxOf = (x, y) => ({ left: x, top: y, right: x + size.width, bottom: y + size.height })
+  const spots = [boxOf(left, note.bottom + off), boxOf(left, note.top - off - size.height), boxOf(note.right + off, note.top), boxOf(note.left - off - size.width, note.top)]
+  const others = avoid.filter((box) => box && box.right > box.left && box.bottom > box.top && !covers(box, note))
+  const inside = spots.filter((spot) => covers(area, spot))
+  const free = inside.find((spot) => !others.some((box) => crosses(spot, box, LABEL_GAP)))
+  const at = free ?? inside[0] ?? spots[0]
+  return { left: at.left, top: at.top, clear: Boolean(free) }
+}
+
 /** A press that moved this far (px) is a drag or a pan, never a click on the link. */
 export const CLICK_SLOP = 6
 

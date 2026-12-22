@@ -13,7 +13,7 @@ import { slateOpenStores } from './slates'
 import { trash } from '../trash/meteor'
 import apiTokenService from '../api-token-auth.mjs'
 import { tokenLike } from '../actions/principal.mjs'
-import { trailAnswer, validShareId } from '../common/slate-trail.mjs'
+import { slateHolds, trailAnswer, validShareId } from '../common/slate-trail.mjs'
 
 const levelOf = (v) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 40) : null)
 let origins = null
@@ -23,7 +23,7 @@ const seen = (slate, edit) => {
   if (!origins) origins = linkOrigins(Meteor.absoluteUrl())
   // the slates its notes open, not counting the one above it (the legend's "Up:" row): drawn as a pile (drill zoom)
   const inside = childLinksOf(nodes, origins, { exclude: [slate.shareId, o.up?.shareId] }).length
-  return { readable: true, edit, name: String(o.name || '').slice(0, 120), level: levelOf(o.level), up: o.up || null, notes: nodes.length, inside }
+  return { readable: true, edit, name: String(o.name || '').slice(0, 120), level: levelOf(o.level), up: o.up || null, notes: nodes.length, inside, holds: slateHolds(slate) }
 }
 
 /** look(shareId) for the walk, as this caller sees each slate. inPage: a page asks, so the link of a slate's project counts. */

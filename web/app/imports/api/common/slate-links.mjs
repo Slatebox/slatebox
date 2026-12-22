@@ -184,9 +184,13 @@ export function stackFor(to, entry, trail = []) {
 
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`
 
+/** What a slate holds besides notes (slates.trail's `holds`), as the label over a linked note says it. */
+export const HOLDS = Object.freeze({ course: 'a course', quiz: 'a quiz', poll: 'a poll', board: 'a board' })
+
 /**
- * The words shown over a note that opens another slate, on hover and focus: "Components · API — 14 notes,
- * 3 slates inside ›". `entry`: slates.trail's answer for the slate; `text`: the note's link words.
+ * The words shown by a note that opens another slate, on hover and focus: "Components · API — 14 notes,
+ * 3 slates inside ›", "Safety check — a quiz ›". Never "0 notes": a slate can hold what is no note. `entry`:
+ * slates.trail's answer for the slate; `text`: the note's link words.
  */
 export function drillHint(entry, text = '') {
   if (entry?.state === 'none') return 'Not shared with you'
@@ -194,8 +198,9 @@ export function drillHint(entry, text = '') {
   if (entry?.state === 'trash') return 'This slate is in the trash.'
   const name = trailLabel({ name: entry?.name || text, level: entry?.level }) || 'Linked slate'
   const parts = []
-  // a board is no note, so a slate with only a quiz counts none: then no count is said
-  if (entry?.notes > 0) parts.push(count(entry.notes, 'note', 'notes'))
+  // a board is no note, so a slate with only a quiz counts none: it is named, and no count is said
+  if (Object.hasOwn(HOLDS, entry?.holds ?? '')) parts.push(HOLDS[entry.holds])
+  if (entry?.notes > 0 && entry.holds !== 'course') parts.push(count(entry.notes, 'note', 'notes'))
   if (Number.isFinite(entry?.inside) && entry.inside > 0) parts.push(`${count(entry.inside, 'slate', 'slates')} inside`)
   return `${name}${parts.length ? ` — ${parts.join(', ')}` : ''} ›`
 }

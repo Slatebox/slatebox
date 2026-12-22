@@ -10,10 +10,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { DRILL_FRESH_MS, drillDirection, drillFor, noteIdsOf, screenBoxIn, screenBoxOf, solidColor } from '../web/app/imports/api/common/drill-zoom.mjs'
 import { drillHint, linksAfterEdit, mergeTrail, stackDepth, stackFor, stepTrail, trailLabel } from '../web/app/imports/api/common/slate-links.mjs'
-import { linkedSlates } from '../web/app/server/common/slate-trail.mjs'
+import { linkedSlates, slateHolds } from '../web/app/server/common/slate-trail.mjs'
+import { labelPlace } from '../web/app/imports/api/common/drill-links.mjs'
+import { buildQuizBoard } from '../web/app/imports/api/common/learn/quiz.mjs'
 
+const { catalogPreset } = createRequire(new URL('../web/app/package.json', import.meta.url))('slateboxjs/catalog')
 const src = (path) => readFileSync(new URL(`../web/app/${path}`, import.meta.url), 'utf8')
 
 test('stackDepth: one card for a slate with nothing inside, more for more, the dot for one that will not open', () => {
@@ -47,11 +51,54 @@ test('drillHint: the level and name, how many notes and slates are inside, in pl
   assert.ok(!/\bAI\b/.test(drillHint({ state: 'open', name: 'x' })))
 })
 
+test('drillHint: a quiz, a poll, a course or a board is named, and nothing ever says 0 notes', () => {
+  const say = (more) => drillHint({ state: 'open', name: 'Safety', inside: 0, notes: 0, ...more })
+  assert.equal(say({ holds: 'quiz' }), 'Safety — a quiz ›')
+  assert.equal(say({ holds: 'poll', notes: 2 }), 'Safety — a poll, 2 notes ›')
+  assert.equal(say({ holds: 'course', notes: 40, inside: 3 }), 'Safety — a course, 3 slates inside ›')
+  assert.equal(say({ holds: 'board', notes: 1 }), 'Safety — a board, 1 note ›')
+  for (const more of [{}, { holds: null }, { holds: 'constructor' }]) assert.equal(say(more), 'Safety ›')
+})
+
+test('slateHolds: what a slate holds besides notes', () => {
+  const board = (workshop) => ({ creative: { revision: 0, model: { version: 1, kind: 'workshop', workshop } } })
+  const { workshop: quiz } = buildQuizBoard({ title: 'Safety', questions: [{ type: 'truefalse', prompt: 'Safe?', answer: false }] })
+  assert.equal(slateHolds(board(quiz)), 'quiz')
+  const known = { 'quick-poll': 'poll', 'confidence-scale': 'board', rank: 'board', pipeline: 'board', 'graded-sort': 'quiz', 'now-next-later': 'board' }
+  for (const [id, holds] of Object.entries(known)) assert.equal(slateHolds(board(catalogPreset(id))), holds, id)
+  assert.equal(slateHolds(board({ version: 1, title: 'Sprint', lanes: [], cards: [] })), 'board')
+  assert.equal(slateHolds({ ...board({ lanes: [], cards: [] }), boards: { b2: { model: { kind: 'workshop', workshop: quiz } } } }), 'quiz', 'on any of its boards')
+  assert.equal(slateHolds({ ...board(quiz), options: { learn: { itemId: 'i1' } } }), 'course')
+  for (const slate of [{ nodes: [] }, {}, null, { creative: { model: { kind: 'drawing' } } }]) assert.equal(slateHolds(slate), null)
+})
+
+test('labelPlace: under the note past its line dots, else over it, else beside it, never as a button over another note', () => {
+  const area = { left: 0, top: 0, right: 800, bottom: 600 }
+  const size = { width: 150, height: 26 }
+  const note = { left: 300, top: 200, right: 420, bottom: 260 }
+  const at = (avoid = [], n = note) => labelPlace({ note: n, area, size, avoid })
+  assert.deepEqual(at(), { left: 300, top: 284, clear: true })
+  const under = { left: 280, top: 290, right: 500, bottom: 350 }
+  assert.deepEqual(at([under]), { left: 300, top: 150, clear: true })
+  const over = { left: 280, top: 100, right: 500, bottom: 170 }
+  assert.deepEqual(at([under, over]), { left: 444, top: 200, clear: true })
+  assert.deepEqual(at([under, over, { left: 440, top: 190, right: 700, bottom: 280 }]), { left: 126, top: 200, clear: true })
+  assert.equal(at([{ left: 0, top: 0, right: 299, bottom: 600 }, { left: 421, top: 0, right: 800, bottom: 600 }, under, over]).clear, false)
+  assert.equal(at([{ left: 100, top: 100, right: 700, bottom: 500 }]).clear, true, 'a frame round the note is not in the way')
+  assert.deepEqual(at([{ left: 0, top: 310, right: 800, bottom: 354 }]), { left: 300, top: 150, clear: true }, 'never right against the note\'s bar')
+  assert.deepEqual(at([], { left: 740, top: 540, right: 860, bottom: 590 }), { left: 646, top: 490, clear: true }, 'inside the canvas at its corner')
+  // the dots: 12 px out from the middle of each edge, 18 px to press
+  for (const spot of [at(), at([under]), at([under, over])]) {
+    const box = { left: spot.left, top: spot.top, right: spot.left + size.width, bottom: spot.top + size.height }
+    for (const [x, y] of [[360, 188], [432, 230], [360, 272], [288, 230]]) assert.ok(x + 9 <= box.left || x - 9 >= box.right || y + 9 <= box.top || y - 9 >= box.bottom, `${x},${y}`)
+  }
+})
+
 test('linkedSlates: the counts the reader made ride along with an open slate only', async () => {
-  const rows = { open1: { readable: true, name: 'Open', level: 'Components', notes: 14, inside: 3 }, shut1: { readable: false, notes: 9, inside: 1 }, odd01: { readable: true, name: 'Odd', notes: -1, inside: 1.5 } }
+  const rows = { open1: { readable: true, name: 'Open', level: 'Components', notes: 14, inside: 3, holds: 'quiz' }, shut1: { readable: false, notes: 9, inside: 1, holds: 'quiz' }, odd01: { readable: true, name: 'Odd', notes: -1, inside: 1.5, holds: 'toString' } }
   const got = await linkedSlates(async (id) => rows[id] ?? null, ['open1', 'shut1', 'odd01'])
   assert.deepEqual(got, [
-    { shareId: 'open1', state: 'open', name: 'Open', level: 'Components', notes: 14, inside: 3 },
+    { shareId: 'open1', state: 'open', name: 'Open', level: 'Components', notes: 14, inside: 3, holds: 'quiz' },
     { shareId: 'shut1', state: 'none' },
     { shareId: 'odd01', state: 'open', name: 'Odd', level: null },
   ])
@@ -156,9 +203,11 @@ test('the canvas: piles, the zoom through the camera, the veil, reduced motion a
   assert.ok(veil.includes('setTimeout(() => lowerVeil(0), VEIL_MAX_MS)'), 'the veil never stays')
   assert.ok(veil.includes("document.body.appendChild(el)"), 'the veil outlives the canvas that raised it')
   const hint = src('imports/ui/components/DrillHint.jsx')
-  assert.ok(hint.includes('role="tooltip"') && hint.includes("setAttribute('aria-describedby', TIP_ID)"), 'the focused pile is described by the hint')
+  assert.ok(hint.includes("setAttribute('aria-describedby', TIP_ID)"), 'the focused pile is described by the label')
+  assert.ok(hint.includes('<button id={TIP_ID} type="button"') && hint.includes('open(tip.shareId, { event, noteId: tip.noteId })'), 'the label is a button that opens the slate')
+  assert.ok(hint.includes('if (!tip.opens) return <div id={TIP_ID} role="tooltip"'), 'and words only where it opens nothing')
   const server = src('server/methods/slate-trail.js')
-  assert.ok(server.includes('notes: nodes.length, inside'), 'the server counts what is inside a linked slate')
+  assert.ok(server.includes('notes: nodes.length, inside, holds: slateHolds(slate)'), 'the server tells what is inside a linked slate')
 })
 
 test('a drill-in note added to the top slate gives it a trail at once (no reload): linksAfterEdit + the canvas wiring', () => {

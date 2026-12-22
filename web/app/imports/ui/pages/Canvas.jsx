@@ -2922,7 +2922,7 @@ export default function Canvas() {
               <Guarded what="The question" again={id}><QuestionHere boards={boardModels} shareId={id} canvas={canvasRef.current} top={trailOn && (slateTrail.trail.length > 1 || slateTrail.links.length > 0) ? 52 : 12} /></Guarded>
             )}
             <Beside again={id}>
-            {trailOn && !phone && <DrillHint canvas={canvasRef.current} v2={slate.current.v2} status={slateTrail.status} origins={slateTrail.origins} />}
+            {trailOn && <DrillHint canvas={canvasRef.current} v2={slate.current.v2} status={slateTrail.status} origins={slateTrail.origins} open={(shareId, opts) => openSlateRef.current?.(shareId, opts)} />}
             </Beside>
             <Guarded what="The link" again={linkSheet} onClose={() => setLinkSheet(null)}>
             {trailOn && <SlateLinkSheet target={linkSheet} status={slateTrail.status} onClose={() => { if (Date.now() - linkSheetAt.current >= SHEET_SETTLE_MS) setLinkSheet(null) }}
