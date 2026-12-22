@@ -42,11 +42,13 @@ import CONSTANTS from '../../imports/api/common/constants'
 import { isCloudEdition } from '../../imports/api/common/edition.mjs'
 import { teamSecurityOn } from '../../imports/api/common/team-security.mjs'
 import { createRequestLimit } from '../address-limit.mjs'
+import { requestBucket } from '../metering/client-address.mjs'
 import { withTrustedFields } from '../common/accounts'
 import { createPublicFetch } from '../common/public-fetch.mjs'
 import { loadMasterKey, open } from '../metering/vault.mjs'
 import { STATE_COOKIE, SsoError, beginSignIn, completeSignIn, discover, endSessionUrl, openState, refreshSession, verifyLogoutToken } from './oidc.mjs'
 import { beginSamlSignIn, completeSamlSignIn, mongoSamlStore, spMetadata } from './saml.mjs'
+import { createAnswerCount } from './saml-answers.mjs'
 import {
   OTHER_TEAM, SESSION_CHECK_CAP, SESSION_CHECK_ID, admitInvited, connectionIssuer, decideAccount, decideTeamAccount, isBreakGlass, joinTeamUpdate, linkModifier,
   newUserDocument, revokeCredentials, revokedModifier, sessionCheckQuery, sessionCheckRecord, ssoIdentity, ssoService, teamIdentity, teamToJoin,
@@ -365,11 +367,14 @@ function refused(res, error, clear) {
 }
 
 // The routes anyone may call without a session (policy.mjs SSO_LIMITS): asking which connection signs in an
-// address, starting a sign-in (each stores a request or fetches the provider's discovery) and a provider's
-// back-channel logout (each fetches its keys).
+// address, starting a sign-in (each stores a request or fetches the provider's discovery), a SAML answer (each is
+// parsed and its signature checked; refused ones count on their own as well) and a provider's back-channel logout
+// (each fetches its keys).
 const tooMany = createRequestLimit(SSO_LIMITS.discover)
 const tooManyStarts = createRequestLimit(SSO_LIMITS.start)
 const tooManyLogouts = createRequestLimit(SSO_LIMITS.logout)
+const tooManyAnswers = createRequestLimit(SSO_LIMITS.answer)
+const admitAnswer = createAnswerCount()
 
 function routes() {
   const handlers = WebApp.handlers || WebApp.connectHandlers
@@ -428,6 +433,11 @@ function routes() {
     }
   })
 
+  handlers.use('/sso/saml', (req, res, next) => {
+    // before the body is read
+    if (req.method === 'POST' && tooManyAnswers(req)) return refused(res, new SsoError('too-many', 'too many SAML answers from one address'))
+    return next()
+  })
   handlers.use('/sso/saml', form, async (req, res) => {
     const match = /^\/([A-Za-z0-9]{1,40})\/(acs|metadata)\/?(\?.*)?$/.exec(req.url)
     const connection = match ? await connectionById(match[1]) : null
@@ -442,7 +452,9 @@ function routes() {
     if (req.method !== 'POST') return redirect(res, '/login?sso=no-sign-in')
     try {
       if (!connection.enabled) throw new SsoError('no-connection', 'the connection is off')
-      const result = await completeSamlSignIn({ connection, origin: origin(), store: requests, body: req.body })
+      const result = await completeSamlSignIn({
+        connection, origin: origin(), store: requests, body: req.body, admit: (elements) => admitAnswer(requestBucket(req), elements),
+      })
       return await finishSignIn(req, res, { connection, claims: result.claims, binding: result.binding, next: result.next, started: result.started })
     } catch (error) {
       return refused(res, error)

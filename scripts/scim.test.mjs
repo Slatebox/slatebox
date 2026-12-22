@@ -864,3 +864,36 @@ test('self-host: SCIM provisions at the domains the server administrator gave th
   const meteor = read('web/app/server/scim/meteor.js')
   assert.match(meteor, /\(await import\('\.\.\/sso'\)\)\.serverConnectionsFor\(orgId\)/)
 })
+
+test('a group change as large as a body may be is worked out at once: the same members as one at a time', async () => {
+  const { store, service } = acme()
+  const group = await service.createGroup('acme', { displayName: 'Everyone' }, BASE)
+  const names = (n, prefix) => Array.from({ length: n }, (_, i) => `${prefix}${i}`)
+  const patch = (...Operations) => service.patchGroup('acme', group.body.id, { Operations })
+  const from = performance.now()
+  // some 60,000 names fit in 1 MB: added and taken out again, and in many small steps
+  await patch({ op: 'add', path: 'members', value: names(60_000, 'u') }, { op: 'remove', path: 'members', value: names(60_000, 'u').reverse() })
+  await patch({ op: 'add', path: 'members', value: names(60_000, 'u') }, ...names(998, 'v').map((value) => ({ op: 'add', path: 'members', value: [value] })), { op: 'remove', path: 'members' })
+  assert.ok(performance.now() - from < 3000, `${Math.round(performance.now() - from)} ms`)
+  assert.deepEqual(store.db.groups.get(group.body.id).members, [])
+  const people = []
+  for (const name of ['ada', 'bea', 'cy']) people.push((await service.createUser('acme', userBody({ userName: `${name}@acme.test`, emails: [{ value: `${name}@acme.test`, primary: true }], externalId: name }), BASE)).body.id)
+  const [ada, bea, cy] = people
+  const members = () => store.db.groups.get(group.body.id).members
+  await patch({ op: 'add', path: 'members', value: [{ value: ada }, { value: bea }, { value: ada }] }, { op: 'add', path: 'members', value: [{ value: cy }] })
+  assert.deepEqual(members(), [ada, bea, cy])
+  await patch({ op: 'remove', path: 'members', value: [{ value: ada }, { value: 'nobody' }] }, { op: 'add', path: 'members', value: ada })
+  assert.deepEqual(members(), [bea, cy, ada])
+  await patch({ op: 'replace', path: 'members', value: [{ value: cy }, { value: cy }] })
+  assert.deepEqual(members(), [cy])
+  await assert.rejects(patch({ op: 'add', path: 'members', value: ['nobody'] }), refusal(400, 'invalidValue'))
+  assert.deepEqual(members(), [cy])
+})
+
+test('over HTTP: the token is asked for before a body is read', async () => {
+  const { call, close } = await server()
+  try {
+    assert.equal((await call('POST', '/Users', { token: null, body: '{ not json' })).status, 401)
+    assert.equal((await call('POST', '/Users', { body: '{ not json' })).status, 400)
+  } finally { await close() }
+})

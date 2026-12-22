@@ -452,7 +452,9 @@ export function createScimService({ store, gate = () => true, onEvent = () => {}
   async function patchGroup(orgId, id, body) {
     await writable(orgId)
     const group = await visibleGroup(orgId, id)
-    const next = { displayName: group.displayName, externalId: group.externalId || '', members: [...(group.members || [])] }
+    const next = { displayName: group.displayName, externalId: group.externalId || '' }
+    // in the order they came, each once
+    let members = new Set(group.members || [])
     const valuesOf = (value) => (Array.isArray(value) ? value : [value]).map((item) => (item && typeof item === 'object' ? item.value : item)).filter((v) => typeof v === 'string' && v)
     for (const { op, path, value } of normalizePatch(body)) {
       if (path === 'displayname') {
@@ -462,9 +464,8 @@ export function createScimService({ store, gate = () => true, onEvent = () => {}
         next.externalId = op === 'remove' ? '' : String(value ?? '').slice(0, 256)
       } else if (path === 'members') {
         const ids = value === undefined || value === null ? null : valuesOf(value)
-        if (op === 'remove') next.members = ids ? next.members.filter((member) => !ids.includes(member)) : []
-        else if (op === 'replace') next.members = [...new Set(ids || [])]
-        else next.members = [...new Set([...next.members, ...(ids || [])])]
+        if (op === 'replace' || (op === 'remove' && !ids)) members = new Set(op === 'replace' ? ids : [])
+        else for (const id of ids || []) { if (op === 'remove') members.delete(id); else members.add(id) }
       } else if (path === 'id' || path === 'schemas' || path === 'meta') {
         // Okta's path-less replace repeats the id; it changes nothing.
       } else {
@@ -472,7 +473,9 @@ export function createScimService({ store, gate = () => true, onEvent = () => {}
       }
     }
     if (next.displayName !== group.displayName) await uniqueName(orgId, next.displayName, group._id)
-    const added = next.members.filter((member) => !(group.members || []).includes(member))
+    next.members = [...members]
+    const before = new Set(group.members || [])
+    const added = next.members.filter((member) => !before.has(member))
     await teamMemberIds(orgId, added)
     await saveGroup(orgId, group, next)
     return noContent()

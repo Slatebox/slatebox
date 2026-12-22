@@ -16,7 +16,10 @@ const MAX_KEYS = 20_000
 export const WIDER = 4
 export const FEW = 20
 
-/** → take(key) → { ok: true } | { ok: false, by: 'address' | 'everyone', retryAfter (seconds) }. name: in the log of refusals. */
+/**
+ * → take(key) → { ok: true, back } | { ok: false, by: 'address' | 'everyone', retryAfter (seconds) }. name: in the log of
+ * refusals. back(), once: this one does not count after all (for a limit on what went wrong, when it went well).
+ */
 export function createAddressLimit({ name = null, perAddress, everyone = Infinity, busy = everyone, windowMs = 60_000, now = Date.now, maxKeys = MAX_KEYS }) {
   const seen = new Map()
   let all = { start: -Infinity, count: 0 }
@@ -47,7 +50,8 @@ export function createAddressLimit({ name = null, perAddress, everyone = Infinit
     row.count += 1
     if (wider) wider.count += 1
     all.count += 1
-    return { ok: true }
+    const counted = [row, wider, all].filter(Boolean)
+    return { ok: true, back: () => { for (const one of counted.splice(0)) one.count -= 1 } }
   }
 }
 

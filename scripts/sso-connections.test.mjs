@@ -521,11 +521,11 @@ test('a session single sign-on did not make is refused for an account that signs
 test('a rate limit keys on the address the proxy saw, never one the caller wrote', () => {
   // the one reader of addresses (scripts/request-address.test.mjs) is what these limits count with
   const index = read('server/sso/index.js')
-  for (const name of ['discover', 'start', 'logout']) assert.match(index, new RegExp(`= createRequestLimit\\(SSO_LIMITS\\.${name}\\)`))
+  for (const name of ['discover', 'start', 'logout', 'answer']) assert.match(index, new RegExp(`= createRequestLimit\\(SSO_LIMITS\\.${name}\\)`))
   assert.doesNotMatch(index, /split\(','\)\[0\]/, 'nothing takes the left-most X-Forwarded-For entry')
-  for (const limited of ["'/sso/discover'", "'/sso/start'", "'/sso/oidc'"]) {
+  for (const limited of ["'/sso/discover'", "'/sso/start'", "'/sso/saml'", "'/sso/oidc'"]) {
     const from = index.indexOf(`handlers.use(${limited}`)
-    assert.match(index.slice(from, from + 600), /tooMany(Starts|Logouts)?\(req\)/, `${limited} is rate limited`)
+    assert.match(index.slice(from, from + 600), /tooMany(Starts|Logouts|Answers)?\(req\)/, `${limited} is rate limited`)
   }
   assert.doesNotMatch(index, /asked\.clear\(\)/, 'a full table never resets every limit')
 })

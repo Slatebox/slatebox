@@ -34,7 +34,6 @@ const send = (res, status, body) => {
  */
 export function mountScim(app, { express, authenticate, service, limiter = null, origin, log = () => {}, around = (_caller, _req, run) => run() }) {
   const router = express.Router({ caseSensitive: false })
-  router.use(express.json({ type: ['application/scim+json', 'application/json'], limit: BODY_LIMIT }))
 
   const base = () => `${String(origin()).replace(/\/$/, '')}${SCIM_BASE}`
 
@@ -77,6 +76,9 @@ export function mountScim(app, { express, authenticate, service, limiter = null,
       return next(error)
     }
   })
+
+  // a body is read for a team's token only
+  router.use(express.json({ type: ['application/scim+json', 'application/json'], limit: BODY_LIMIT }))
 
   // around(caller, req, run): what each request runs inside (the Meteor side: the activity log's
   // context, so the entries a request makes name its token and address).

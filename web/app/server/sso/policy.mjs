@@ -203,4 +203,15 @@ export const SSO_LIMITS = Object.freeze({
   discover: Object.freeze({ name: 'sso discover', perAddress: 120, busy: 600, everyone: 3000 }),
   start: Object.freeze({ name: 'sso start', perAddress: 120, busy: 600, everyone: 3000 }),
   logout: Object.freeze({ name: 'sso logout', perAddress: 240, busy: 1000, everyone: 3000 }),
+  answer: Object.freeze({ name: 'sso answer', perAddress: 240, busy: 1000, everyone: 3000 }),
+})
+
+/**
+ * SAML answers that were refused, counted the same way beside SSO_LIMITS.answer (saml-answers.mjs). An answer that signs
+ * somebody in counts toward neither. long: those of more than longFrom elements, which take the longest to check.
+ */
+export const SSO_REFUSED = Object.freeze({
+  any: Object.freeze({ name: 'sso answer refused', perAddress: 30, busy: 150, everyone: 300 }),
+  long: Object.freeze({ name: 'sso long answer refused', perAddress: 10, busy: 45, everyone: 100 }),
+  longFrom: 1000,
 })
