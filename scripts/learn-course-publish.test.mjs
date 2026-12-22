@@ -22,6 +22,7 @@ import { createLearnAttempts } from '../web/app/server/learn/attempts.mjs'
 import { createEnrollments } from '../web/app/server/learn/enrollments.mjs'
 import { createSlateSaveCore } from '../web/app/server/slate-save-core.mjs'
 import { resolveSlateRole } from '../web/app/server/methods/slate-role.mjs'
+import { saveNativeSlate } from '../web/app/server/methods/native-slate-save.mjs'
 import { LEARN_DECK_STEPS, sanitizeBakedDeck } from '../web/app/server/methods/presentationDeck.mjs'
 import { playableDeck } from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
 import { copyDocument } from '../web/app/server/actions/slate-copy.mjs'
@@ -228,6 +229,40 @@ test('an unpublished course\'s slates go private (only the owner); published aga
   assert.equal(await w.publisher.setReadable(ITEM, true), Object.keys(out.slates).length)
   const doc = docOf(w, out.rootSlateId)
   assert.equal(resolveSlateRole(doc, null, false, grantsOf(w, doc), undefined, null), 'READ')
+})
+
+test("saves keep a slate's own settings: a course's slates stay its own, any other slate stays an ordinary one", async () => {
+  const w = publishWorld()
+  const out = await w.publisher.publish({ compiled: compiledAI('era'), itemId: 'own-course', version: 1, owner: { userId: 'olga' } })
+  const deps = { slates: w.slates, saveCore: w.saveCore, access: w.access, guestViews: libraryCollection(),
+    rememberInvitedEdit: async () => {}, recordGuestEdit: async () => false, denied: () => new Error('save-denied') }
+  const page = (id, shareId, options, more = {}) => ({ slate: { shareId, nodes: [], options: { id, name: 'Plan', isPrivate: true, isUnlisted: false, isPublic: false, ...options } }, ...more })
+  const learn = { compiled: true, itemId: 'own-course', version: 9 }
+  // an ordinary slate, saved by its owner and by an editor
+  await saveNativeSlate(deps, { _id: 'bob' }, page('plan', 'shplan', {}))
+  await w.access.insertOne({ slateId: 'plan', type: 'private', userId: 'eve', slateAccessPermissionId: 'EDIT' })
+  for (const _id of ['bob', 'eve', 'bob', 'eve']) {
+    await saveNativeSlate(deps, { _id }, page('plan', 'shplan', { learn, name: `Plan of ${_id}` }))
+    const plan = docOf(w, 'plan')
+    assert.equal(plan.options.name, `Plan of ${_id}`)
+    assert.equal(plan.options.learn, undefined)
+    assert.equal(isCourseSlate(plan), false)
+  }
+  // a course's slate keeps its mark through its owner's save, whatever the page sent, and nobody else saves it
+  const root = docOf(w, out.rootSlateId)
+  const mark = structuredClone(root.options.learn)
+  for (const options of [{}, { learn }, { learn: null }]) {
+    await saveNativeSlate(deps, { _id: 'olga' }, { ...page(root._id, root.shareId, { ...options, name: 'Renamed' }), nativeConversationRevision: root.nativeConversationRevision ?? 0 })
+    assert.equal(docOf(w, root._id).options.name, 'Renamed')
+    assert.deepEqual(docOf(w, root._id).options.learn, mark)
+  }
+  await assert.rejects(saveNativeSlate(deps, { _id: 'eve' }, page(root._id, root.shareId, {})), /save-denied/)
+  // unpublished and published again: the course's slates change, the ordinary one does not
+  for (const readable of [false, true]) {
+    assert.equal(await w.publisher.setReadable('own-course', readable), Object.keys(out.slates).length)
+    assert.deepEqual([docOf(w, root._id).options.isUnlisted, docOf(w, root._id).options.isPrivate], [readable, !readable])
+    assert.deepEqual([docOf(w, 'plan').options.isUnlisted, docOf(w, 'plan').options.isPrivate], [false, true])
+  }
 })
 
 test('a copy of a course slate is an ordinary slate: its maker shares it as they like (review A3)', async () => {

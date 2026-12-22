@@ -14,6 +14,7 @@
 // presentationQuality({ deck | steps, style, notes, stageNotes }) →
 //   { ok, items: [{ id, label, pass, severity: 'coach', detail?, fixHint?, steps? }], coaching: [suggestion], moves }
 // A suggestion: { id, item, step (1-based, as a person counts), index, ask, change: { kind, ... }, auto }.
+import { withoutTags } from './mermaid/text-scan.mjs'
 import { STYLE_IDS, STYLES } from '../../ui/components/presentations/presentationStyles.mjs'
 
 export const PRESENTATION_QUALITY_VERSION = 1
@@ -50,7 +51,7 @@ const COACHING_ORDER = Object.freeze(['no-caption-walkthrough', 'camera-move', '
 
 const plain = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 const text = (value) => (typeof value === 'string' ? value : '')
-const wordList = (value) => text(value).replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').trim().split(/\s+/).filter(Boolean)
+const wordList = (value) => withoutTags(text(value)).replace(/&nbsp;/g, ' ').trim().split(/\s+/).filter(Boolean)
 const idsOf = (list) => [list ?? []].flat().filter((id) => typeof id === 'string' || typeof id === 'number').map(String)
 const styleIdOf = (style) => (typeof style === 'string' ? style : plain(style) && typeof style.id === 'string' ? style.id : '')
 

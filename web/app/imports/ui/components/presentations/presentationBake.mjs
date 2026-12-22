@@ -20,6 +20,7 @@
 // where only those changed, else kept as their own note. And the first time a slate wears a style,
 // the slate as it was is kept (options.styleOriginal), so "Revert to original" brings it back
 // (revertToOriginal).
+import { withoutTags } from '../../../api/common/mermaid/text-scan.mjs'
 import { notePos } from 'slateboxjs/operations'
 import * as shapes from 'slateboxjs/shapes'
 import { composeDeck, deckQuality, engineTextHeight, fitNoteFont, frameBox, localDirection, normalizeDirection, showsOn } from './presentationCompose.mjs'
@@ -59,7 +60,7 @@ const parse = (slateJSON) => (typeof slateJSON === 'string' ? JSON.parse(slateJS
 const idOf = (node) => (node?.options?.id == null ? '' : String(node.options.id))
 
 /** A note's words as people read them (markup and spacing aside). */
-export const wordsOf = (text) => String(text ?? '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim()
+export const wordsOf = (text) => withoutTags(String(text ?? '')).replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim()
 
 /** Whether a note was added by a style (any role). */
 export const isStyleArt = (node) => typeof node?.options?.styleRole === 'string' && node.options.styleRole !== ''

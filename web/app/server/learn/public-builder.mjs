@@ -3020,7 +3020,7 @@ export function createPublicCourseBuilder({
       if (caps.takeResourceRead) await caps.takeResourceRead({ userId: person.userId, address: principal?.address })
       read = await reader.readUrl(String(input.url))
     } else if (input.text !== undefined) read = reader.fromText({ text: input.text, title: input.title || '' })
-    else if (input.upload !== undefined) read = reader.fromUpload(input.upload || {})
+    else if (input.upload !== undefined) read = await reader.fromUpload(input.upload || {})
     else {
       const slate = readSlate ? await readSlate(principal, String(input.slateId)) : null
       if (!slate) throw problem(404, 'not_found', 'Slate not found or unavailable.')

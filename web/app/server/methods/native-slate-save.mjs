@@ -22,7 +22,14 @@ export const protectedOptions = new Set([
   // the slate above this one and its level (nested-slate navigation): set by trail.setParent and
   // Living architecture, never by a page's save
   'up', 'level',
+  // the published course a slate is part of: set by the course publisher (learn/course-publish.mjs), never by a page's save
+  'learn',
 ])
+
+// A first save stores neither: a slate's custom address and its course are never the page's to say.
+const notOnFirstSave = ['url_name', 'learn']
+// The ids the course publisher gives its slates (learn/course-publish.mjs courseSlateId).
+const COURSE_SLATE_ID = /^crs[0-9a-f]{21}$/
 
 export function validOptionKey(key) {
   return validKey(key)
@@ -143,7 +150,10 @@ export async function saveNativeSlate({ slates, saveCore, access, guestViews, sl
   let board = await slates.findOne({ _id: id }, { projection })
   if (!board) {
     if (!user?._id || typeof snapshot.shareId !== 'string' || !snapshot.shareId) throw denied()
+    // Its id and its address are its own: never a course's slate id, another slate's address or a sharing link's.
+    if (COURSE_SLATE_ID.test(id)) throw denied()
     if (await slates.findOne({ shareId: snapshot.shareId, _id: { $ne: id } }, { projection: { _id: 1 } })) throw denied()
+    if (await access.findOne({ accessKey: snapshot.shareId }, { projection: { _id: 1 } })) throw denied()
     if (isTrashed && await isTrashed({ id, shareId: snapshot.shareId })) throw denied()
     if (wasDeleted && await wasDeleted({ id, shareId: snapshot.shareId })) throw denied()
     // A first save into a project: the person must be an editor of it, and the slate is its team's.
@@ -161,7 +171,8 @@ export async function saveNativeSlate({ slates, saveCore, access, guestViews, sl
     // save must reauthorize against the winning document.
     const made = await saveCore.create({
       row: { _id: id, userId: user._id, ...(orgId && { orgId }), ...(placed?.projectId && { projectId: placed.projectId }),
-        shareId: snapshot.shareId, created: now, lastSaved: now, nodes: snapshot.nodes, options },
+        shareId: snapshot.shareId, created: now, lastSaved: now, nodes: snapshot.nodes,
+        options: Object.fromEntries(Object.entries(options).filter(([key]) => !notOnFirstSave.includes(key))) },
       actor: browserActor(user, request),
       source: 'create',
     })

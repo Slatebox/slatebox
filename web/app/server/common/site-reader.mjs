@@ -7,9 +7,13 @@
 // to 8,000 characters and goes to the model as outside data (<data name="site">), never as
 // instructions, and never to the drawing model. Reads are cached per host and capped per person and
 // per address a day (settings.start.siteReader), so a guest cannot turn Slatebox into a crawler.
+// What is fetched is read by page-text.mjs, through page-pool.mjs.
 // No Meteor and no new dependency: the tests run it against TLS servers on 127.0.0.1.
 import { FetchRefused, safeFetch } from './safe-fetch.mjs'
-import { GUESS_LIMITS, guessHosts, nameLabel, probeSummary } from './site-guess.mjs'
+import { GUESS_LIMITS, guessHosts, nameLabel } from './site-guess.mjs'
+import { readApart } from './page-pool.mjs'
+
+export { charsetOf, decodeEntities, decodePage, extractText, navLinks, pickLinks, robotsAllow, ruleMatches } from './page-text.mjs'
 
 export const SITE_READER_DEFAULTS = Object.freeze({
   enabled: true,
@@ -95,145 +99,6 @@ export function siteHostsFromTurns(turns, max = SITE_READER_DEFAULTS.hostsPerTal
   return found
 }
 
-// --- robots.txt --------------------------------------------------------------------------------
-
-/** Whether a robots.txt rule covers `path`. A star stands for any text, a $ at the end for the end of the address. */
-export function ruleMatches(rule, path) {
-  const whole = rule.endsWith('$')
-  const parts = (whole ? rule.slice(0, -1) : rule).split('*')
-  if (parts.length === 1) return whole ? path === parts[0] : path.startsWith(parts[0])
-  if (!path.startsWith(parts[0])) return false
-  let at = parts[0].length
-  const last = parts.pop()
-  for (const part of parts.slice(1)) {
-    const found = path.indexOf(part, at)
-    if (found < 0) return false
-    at = found + part.length
-  }
-  return whole ? path.length - last.length >= at && path.endsWith(last) : path.indexOf(last, at) >= 0
-}
-
-/** Whether robots.txt lets Slatebox read `path`: the rules for "Slatebox" if any, else for "*". Longest match wins; Allow wins a tie. */
-export function robotsAllow(robots, path = '/') {
-  const groups = []
-  let current = null
-  let lastWasAgent = false
-  for (const raw of String(robots ?? '').split(/\r?\n/)) {
-    const line = raw.split('#', 1)[0].trim()
-    const at = line.indexOf(':')
-    if (at < 0) continue
-    const key = line.slice(0, at).trim().toLowerCase()
-    const value = line.slice(at + 1).trim()
-    if (key === 'user-agent') {
-      if (!lastWasAgent || !current) { current = { agents: [], rules: [] }; groups.push(current) }
-      current.agents.push(value.toLowerCase())
-      lastWasAgent = true
-    } else {
-      lastWasAgent = false
-      if (!current) continue
-      if (key === 'allow' || key === 'disallow') current.rules.push({ allow: key === 'allow', path: value })
-    }
-  }
-  const mine = groups.filter((group) => group.agents.some((agent) => agent.split('/', 1)[0].trim() === 'slatebox'))
-  const chosen = mine.length ? mine : groups.filter((group) => group.agents.includes('*'))
-  let best = null
-  for (const rule of chosen.flatMap((group) => group.rules)) {
-    if (!rule.path) continue // "Disallow:" with nothing allows everything
-    if (!ruleMatches(rule.path, path)) continue
-    if (!best || rule.path.length > best.path.length || (rule.path.length === best.path.length && rule.allow)) best = rule
-  }
-  return best ? best.allow : true
-}
-
-// --- text from HTML ----------------------------------------------------------------------------
-
-const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', mdash: '—', ndash: '–', hellip: '…', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', copy: '©', reg: '®', trade: '™', middot: '·', bull: '•' }
-export function decodeEntities(text) {
-  return String(text ?? '').replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, name) => {
-    if (name[0] === '#') {
-      const code = name[1] === 'x' || name[1] === 'X' ? parseInt(name.slice(2), 16) : parseInt(name.slice(1), 10)
-      return Number.isFinite(code) && code > 0 && code < 0x110000 ? String.fromCodePoint(code) : ''
-    }
-    return ENTITIES[name.toLowerCase()] ?? whole
-  })
-}
-const squash = (text) => decodeEntities(text.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim()
-const attr = (tag, name) => {
-  const match = new RegExp('\\s' + name + '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\'|([^\\s>]+))', 'i').exec(tag)
-  return match ? decodeEntities(match[1] ?? match[2] ?? match[3] ?? '') : null
-}
-
-/** The charset a page's bytes are in: its <meta charset> (or http-equiv), else UTF-8. Only labels Node decodes. */
-export function charsetOf(bytes) {
-  const head = Buffer.from(bytes).subarray(0, 2048).toString('latin1')
-  const match = /<meta[^>]+charset\s*=\s*["']?\s*([a-z0-9_-]+)/i.exec(head)
-  const label = (match?.[1] || 'utf-8').toLowerCase()
-  try { new TextDecoder(label); return label } catch { return 'utf-8' }
-}
-export const decodePage = (bytes) => new TextDecoder(charsetOf(bytes)).decode(bytes)
-
-/** A page's links in its navigation (and header), as { href, text }, before nav is dropped from the text. */
-export function navLinks(html) {
-  const out = []
-  const zones = [...String(html).matchAll(/<(nav|header)\b[^>]*>([\s\S]*?)<\/\1>/gi)].map((m) => m[2])
-  for (const zone of zones.length ? zones : [String(html)]) {
-    for (const m of zone.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
-      const href = attr(m[1], 'href')
-      if (href) out.push({ href, text: squash(m[2]).slice(0, 80) })
-    }
-  }
-  return out
-}
-
-/**
- * A page's readable text: its title, meta description, og: title and description, then its headings,
- * paragraphs and list items, in order. Scripts, styles, noscript, svg, templates, nav and footers go.
- * → { title, text }
- */
-export function extractText(html) {
-  const page = String(html ?? '')
-  const title = squash(/<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(page)?.[1] ?? '')
-  const metas = []
-  for (const m of page.matchAll(/<meta\b[^>]*>/gi)) {
-    const name = (attr(m[0], 'name') || attr(m[0], 'property') || '').toLowerCase()
-    if (name === 'description' || name === 'og:title' || name === 'og:description' || name === 'og:site_name') {
-      const content = attr(m[0], 'content')
-      if (content) metas.push(content.replace(/\s+/g, ' ').trim())
-    }
-  }
-  const body = page
-    .replace(/<!--[\s\S]*?-->/g, ' ')
-    .replace(/<(script|style|noscript|svg|template|nav|footer|iframe|head)\b[\s\S]*?<\/\1>/gi, ' ')
-  const parts = []
-  for (const m of body.matchAll(/<(h[1-3]|p|li|dt|dd|blockquote)\b[^>]*>([\s\S]*?)<\/\1>/gi)) {
-    const words = squash(m[2])
-    if (words.length < 2) continue
-    parts.push(/^h/i.test(m[1]) ? '# ' + words : words)
-  }
-  const lines = [...new Set([title && 'Title: ' + title, ...metas, ...parts].filter(Boolean))]
-  return { title, text: lines.join('\n') }
-}
-
-const LINK_WORDS = /\b(?:about|product|products|platform|docs|documentation|pricing|architecture|how[- ]it[- ]works|how|features|solutions|overview)\b/i
-
-/** Up to `max` same-host pages from the homepage's navigation that say what the thing is. */
-export function pickLinks(links, base, host, max = SITE_LIMITS.links) {
-  const out = []
-  for (const { href, text } of links) {
-    let url
-    try { url = new URL(href, base) } catch { continue }
-    if (url.protocol !== 'https:' || url.href.length > 2048) continue
-    const name = url.hostname.toLowerCase().replace(/^www\./, '')
-    if (name !== host) continue
-    url.hash = ''
-    if (url.pathname === '/' || out.some((item) => item.url === url.href)) continue
-    if (!LINK_WORDS.test(url.pathname.replace(/[/_-]+/g, ' ')) && !LINK_WORDS.test(text)) continue
-    out.push({ url: url.href, name: (text || url.pathname.split('/').filter(Boolean).at(-1) || 'Page').slice(0, 40) })
-    if (out.length >= max) break
-  }
-  return out
-}
-
 // --- the reader ----------------------------------------------------------------------------------
 
 /** The reader's settings, read from settings.start.siteReader over the defaults (bounded). */
@@ -263,6 +128,7 @@ const reasonOf = (error) => {
  *   fetch?(url, opts) → { bytes, contentType }    safeFetch by default (tests add their lookup and ca)
  *   settings?() → settings.start.siteReader        read on each call, so an admin's change applies at once
  *   now?() → ms
+ *   readApart?(task, input) → Promise             the page pool's by default
  *   counter?: { take(key, cap) → boolean, give(key) }   the day's reads, shared by every app server (meteor.js keeps
  *                                                  them in Mongo); in memory when left out (one server, the tests)
  * }
@@ -276,6 +142,7 @@ const reasonOf = (error) => {
 export function createSiteReader(deps = {}) {
   const fetchPage = deps.fetch || safeFetch
   const now = deps.now || Date.now
+  const read = deps.readApart || readApart
   const cache = new Map() // host → { at, digest }
   const probes = new Map() // host → { at, ttl, site: { host, title, description } | null }
   const counter = deps.counter || memoryCounter()
@@ -309,7 +176,7 @@ export function createSiteReader(deps = {}) {
     while (cache.size > SITE_LIMITS.cacheEntries) cache.delete(cache.keys().next().value)
   }
 
-  async function read(rawHost, actor = {}) {
+  async function readSite(rawHost, actor = {}) {
     const settings = siteReaderSettings(deps.settings?.())
     const host = cleanHost(rawHost)
     if (!host) return { ok: false, host: String(rawHost ?? '').slice(0, 80), pages: [], text: '', reason: 'notPublic' }
@@ -328,30 +195,30 @@ export function createSiteReader(deps = {}) {
     const done = (digest) => { keep(host, digest); return digest }
 
     // robots.txt first: a missing one (or one that will not answer) lets Slatebox read; a Disallow does not
-    let robots = ''
-    try { robots = decodePage((await get(`https://${host}/robots.txt`, ['text/plain', 'text/html'])).bytes) } catch { robots = '' }
-    if (!robotsAllow(robots, '/')) return done({ ok: false, host, pages: [], text: '', reason: 'robots' })
+    let robots = null
+    try { robots = (await get(`https://${host}/robots.txt`, ['text/plain', 'text/html'])).bytes } catch { robots = null }
+    const allowed = async (paths) => (robots && paths.length ? read('robots', { bytes: robots, paths }) : paths.map(() => true))
 
-    let home
+    let first
+    let llms
     try {
-      home = await get(`https://${host}/`)
+      const [homeAllowed, llmsAllowed] = await allowed(['/', '/llms.txt'])
+      if (!homeAllowed) return done({ ok: false, host, pages: [], text: '', reason: 'robots' })
+      const home = await get(`https://${host}/`)
+      first = await read('home', { bytes: home.bytes, contentType: home.contentType, host, max: SITE_LIMITS.text, links: SITE_LIMITS.links })
+      llms = llmsAllowed ? [{ url: `https://${host}/llms.txt`, name: 'llms.txt', plain: true }] : []
     } catch (error) {
       // a failure is kept only briefly (SITE_LIMITS.failMs): the rest of this talk does not wait on it again, a later talk may read it
       const digest = { ok: false, host, pages: [], text: '', reason: reasonOf(error) }
       keep(host, digest, SITE_LIMITS.failMs)
       return digest
     }
-    const html = decodePage(home.bytes)
-    const first = home.contentType === 'text/html' || home.contentType === 'application/xhtml+xml' ? extractText(html) : { title: '', text: html.replace(/\s+/g, ' ').trim() }
     const pages = [{ name: 'Home', text: first.text }]
-    const links = home.contentType === 'text/plain' || home.contentType === 'text/markdown' ? [] : pickLinks(navLinks(html), `https://${host}/`, host)
-    const more = links.filter((link) => robotsAllow(robots, new URL(link.url).pathname))
-    const llms = robotsAllow(robots, '/llms.txt') ? [{ url: `https://${host}/llms.txt`, name: 'llms.txt', plain: true }] : []
+    const linksAllowed = await allowed(first.links.map((link) => new URL(link.url).pathname)).catch(() => [])
+    const more = first.links.filter((link, i) => linksAllowed[i])
     const settled = await Promise.allSettled([...more, ...llms].map(async (link) => {
       const page = await get(link.url, link.plain ? ['text/plain', 'text/markdown'] : TEXT_TYPES)
-      const body = decodePage(page.bytes)
-      const text = page.contentType === 'text/html' || page.contentType === 'application/xhtml+xml' ? extractText(body).text : body.replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim()
-      return { name: link.name, text }
+      return { name: link.name, text: await read('page', { bytes: page.bytes, contentType: page.contentType, max: SITE_LIMITS.text }) }
     }))
     for (const result of settled) if (result.status === 'fulfilled' && result.value.text) pages.push(result.value)
 
@@ -390,12 +257,12 @@ export function createSiteReader(deps = {}) {
       if (left <= 0) return Promise.reject(new FetchRefused('The address took too long to answer.'))
       return fetchPage(url, { allowHosts, userAgent: SITE_USER_AGENT, accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.1', maxBytes, timeoutMs: Math.min(SITE_LIMITS.probeMs, left), contentTypes })
     }
-    let robots = ''
-    try { robots = decodePage((await get(`https://${host}/robots.txt`, ['text/plain', 'text/html'], 256 * 1024)).bytes) } catch { robots = '' }
-    if (!robotsAllow(robots, '/')) return { site: null, ttl: SITE_LIMITS.cacheMs }
+    let robots = null
+    try { robots = (await get(`https://${host}/robots.txt`, ['text/plain', 'text/html'], 256 * 1024)).bytes } catch { robots = null }
     try {
+      if (robots && !(await read('robots', { bytes: robots, paths: ['/'] }))[0]) return { site: null, ttl: SITE_LIMITS.cacheMs }
       const home = await get(`https://${host}/`, ['text/html', 'application/xhtml+xml'], SITE_LIMITS.pageBytes)
-      const summary = probeSummary(decodePage(home.bytes))
+      const summary = await read('probe', { bytes: home.bytes })
       return { site: summary ? { host, ...summary } : null, ttl: SITE_LIMITS.cacheMs }
     } catch {
       return { site: null, ttl: SITE_LIMITS.failMs }
@@ -431,7 +298,7 @@ export function createSiteReader(deps = {}) {
     return { sites, capped }
   }
 
-  return { read, guess, settings: () => siteReaderSettings(deps.settings?.()) }
+  return { read: readSite, guess, settings: () => siteReaderSettings(deps.settings?.()) }
 }
 
 /** The day's read counts in this server's memory: the tests, and a single app server without the shared store. */

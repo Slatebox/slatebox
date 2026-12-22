@@ -6,6 +6,7 @@
 // Pure, so the server and the tests read the same.
 
 // Words that hold a place instead of saying something; a note made only of these (and sequence markers) says nothing.
+import { withoutTags } from './mermaid/text-scan.mjs'
 const FILLER = new Set(['placeholder', 'placeholders', 'tbd', 'tba', 'tbc', 'todo', 'fixme', 'lorem', 'ipsum', 'dolor', 'sit', 'amet',
   'text', 'label', 'node', 'note', 'item', 'box', 'element', 'entry', 'untitled', 'sample', 'example', 'dummy', 'insert', 'enter',
   'your', 'here', 'type', 'add', 'click', 'edit', 'new', 'title', 'heading', 'subtitle', 'description', 'content', 'xxx', 'xx',
@@ -18,8 +19,7 @@ const SPELLED = new Set('one two three four five six seven eight nine ten eleven
 const ROMAN = new Set('ii iii iv v vi vii viii ix x xi xii'.split(' '))
 const marker = (word) => /^#?\d{1,3}$/.test(word) || /^[a-z]$/.test(word) || /^\d{1,3}(st|nd|rd|th)$/.test(word) || SPELLED.has(word) || ROMAN.has(word)
 
-const plain = (text) => String(text ?? '')
-  .replace(/<[^>]*>/g, ' ')
+const plain = (text) => withoutTags(String(text ?? ''))
   .replace(/&nbsp;|&#160;/gi, ' ')
   .replace(/&[a-z]+;|&#\d+;/gi, ' ')
 const normalized = (text) => plain(text).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()

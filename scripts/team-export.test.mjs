@@ -621,6 +621,31 @@ test('a hostile archive cannot choose ids, take over documents, smuggle secrets 
   assert.equal(JSON.stringify(report).includes('exists'), false)
 })
 
+test('an imported slate has no custom address and no published course; how a course slate is shown stays', async () => {
+  const world = seed()
+  const learn = { compiled: true, itemId: 'a-course', version: 3, key: 'era' }
+  const bytes = await craft([
+    { t: 'doc', s: 'team', d: { _id: 'team-in', name: 'Moving' } },
+    { t: 'doc', s: 'index', d: { slates: [{ id: 'one', shareId: 'c0c0c0c0c1' }, { id: 'two', shareId: 'c0c0c0c0c2' }] } },
+    { t: 'doc', s: 'slates', d: { _id: 'one', shareId: 'c0c0c0c0c1', options: { name: 'One', url_name: 'Lk7pQ2xz', learn, isUnlisted: true, viewPort: { showGrid: true } }, nodes: [] } },
+    { t: 'doc', s: 'slates', d: { _id: 'two', shareId: 'c0c0c0c0c2', options: { name: 'Two', url_name: { a: 1 }, learn: 'odd' }, nodes: [] } },
+  ])
+  const importer = importerFor(world)
+  const { importId, report } = await importer.importArchive(readArchive(from(bytes)), { actorUserId: world.root })
+  assert.deepEqual(report.skipped, [])
+  const stored = (name) => world.db.slates.docs().find((slate) => slate.teamImportId === importId && slate.options.name === name)
+  // before it is confirmed, and after
+  for (const confirm of [false, true]) {
+    if (confirm) await importer.confirm(importId)
+    const { options } = stored('One')
+    assert.equal('url_name' in options, false)
+    assert.deepEqual(options.learn, { compiled: true, version: 3, key: 'era' })
+    assert.deepEqual(options.viewPort, { showGrid: true })
+    assert.equal(options.isUnlisted === true, confirm, 'its own sharing comes back on confirm')
+    assert.equal('url_name' in stored('Two').options, false)
+  }
+})
+
 test('the team style, the slates and the presentations of an archive are kept as plain values', async () => {
   const world = seed()
   const odd = 'red;x:y'

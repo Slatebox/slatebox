@@ -6,6 +6,7 @@
 // reactions, and read what can be read without a model. The model pass (fold.mjs) sees only the
 // threads that score, and only their trimmed text; when it is off or over budget, what this file
 // reads is the whole answer (marked lower confidence).
+import { withoutBetween } from '/imports/api/common/mermaid/text-scan.mjs'
 import { resolveDue } from './dates.mjs'
 import { normalKey, plain } from '../_shared/text.mjs'
 
@@ -206,7 +207,7 @@ const STOP = new Set(['the', 'and', 'for', 'will', 'have', 'with', 'this', 'that
 
 /** Terms a message uses that read like vocabulary: acronyms (PSP, 3DS2), quoted terms, "X means Y". */
 export function conceptsIn(raw) {
-  const text = String(raw || '').replace(/<[^>]+>/g, ' ')
+  const text = withoutBetween(String(raw || ''), '<', '>', ' ', 1)
   const terms = []
   for (const m of text.matchAll(/\b([A-Z0-9]{0,3}[A-Z][A-Z0-9]{1,6})\b/g)) if (!/^\d+$/.test(m[1]) && !COMMON_CAPS.has(m[1])) terms.push({ term: m[1] })
   for (const m of text.matchAll(/["“]([A-Za-z][\w -]{2,30})["”]/g)) terms.push({ term: m[1].trim() })

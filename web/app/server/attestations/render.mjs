@@ -3,6 +3,7 @@
 // server-side SVG uses (server/common/render-svg.mjs: no environment, a time limit, a small heap),
 // and a PDF made with pdf-lib. The SVG names no outside address (a picture note is drawn as a
 // labelled box; only data: pictures are drawn), so drawing it reaches no network.
+import { upTo } from '../../imports/api/common/mermaid/text-scan.mjs'
 import { notePos } from 'slateboxjs/operations'
 import getBounds from 'svg-path-bounds'
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
@@ -87,7 +88,11 @@ export function wrapText(text, width, fontSize) {
 }
 
 // Formatting tags some older notes carry are dropped; any other text ("<app>") is the note's own words.
-const nodeText = (o) => clean(String(o.text ?? '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/?(b|i|u|s|em|strong|span|div|p|font|sub|sup)(\s[^>]*)?>/gi, ''))
+const nodeText = (o) => {
+  const text = String(o.text ?? '').replace(/<br\s*\/?>/gi, '\n')
+  const tagged = upTo(text, '>')
+  return clean(tagged.replace(/<\/?(b|i|u|s|em|strong|span|div|p|font|sub|sup)(\s[^>]*)?>/gi, '') + text.slice(tagged.length))
+}
 
 function noteSvg(node) {
   const o = node.options || {}

@@ -3,10 +3,11 @@
 // same shape as Google Docs' slateOutline in enterprise/server/google/docs.mjs, makes it from a slate). Each section a "## "
 // heading, its notes as nested bullets (two spaces a level), links kept. A presentation passes its
 // frames as sections. Pure and deterministic: the same outline gives the same bytes.
+import { withoutTags } from '../mermaid/text-scan.mjs'
 import { lineText } from './board-md.mjs'
 
 export const OUTLINE_LIMITS = Object.freeze({ notes: 400, noteChars: 1000, titleChars: 120 })
-const plain = (value, max) => `${value ?? ''}`.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max)
+const plain = (value, max) => withoutTags(`${value ?? ''}`).replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max)
 const noteText = (node) => plain(node?.options?.text, OUTLINE_LIMITS.noteChars)
 const noteLink = (node) => {
   const raw = node?.options?.link?.url || node?.options?.link || node?.options?.style?.link || null
@@ -74,5 +75,5 @@ export function outlineToMarkdown(outline, { header = null } = {}) {
     }
     if (items.length) out.push('')
   }
-  return `${out.join('\n').replace(/\n{3,}/g, '\n\n').replace(/\s+$/, '')}\n`
+  return `${out.join('\n').replace(/\n{3,}/g, '\n\n').replace(/(?<!\s)\s+$/, '')}\n`
 }

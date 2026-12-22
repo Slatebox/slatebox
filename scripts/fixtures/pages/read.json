@@ -1,0 +1,1482 @@
+{
+ "pages": {
+  "a blog post": {
+   "charset": "utf-8",
+   "site": {
+    "title": "How we ship — Acme Blog",
+    "text": "Title: How we ship — Acme Blog\nShipping every week\nAcme Blog\n# How we ship\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 3 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 4 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 5 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 6 explains one more step of the plan.\n# Next"
+   },
+   "nav": [
+    {
+     "href": "/",
+     "text": "Home"
+    },
+    {
+     "href": "/about",
+     "text": "About us"
+    }
+   ],
+   "links": [
+    {
+     "url": "https://site.example/about",
+     "name": "About us"
+    }
+   ],
+   "probe": {
+    "title": "How we ship — Acme Blog",
+    "description": "Shipping every week"
+   },
+   "article": "# How we ship\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 3 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 4 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 5 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 6 explains one more step of the plan.\n# Next",
+   "credit": {
+    "title": "How we ship",
+    "author": "Jane Roe",
+    "site": "Acme Blog",
+    "canonicalUrl": "https://site.example/posts/ship",
+    "date": "2026-03-04",
+    "license": ""
+   },
+   "paywalled": false,
+   "login": false,
+   "phrase": "The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it."
+  },
+  "navs inside navs": {
+   "charset": "utf-8",
+   "site": {
+    "title": "Docs",
+    "text": "Title: Docs\nOuter words stay.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 3 explains one more step of the plan."
+   },
+   "nav": [
+    {
+     "href": "/docs",
+     "text": "Docs"
+    },
+    {
+     "href": "/docs/start",
+     "text": "Start"
+    }
+   ],
+   "links": [
+    {
+     "url": "https://site.example/docs",
+     "name": "Docs"
+    },
+    {
+     "url": "https://site.example/docs/start",
+     "name": "Start"
+    }
+   ],
+   "probe": {
+    "title": "Docs",
+    "description": ""
+   },
+   "article": "Outer words stay.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 3 explains one more step of the plan.",
+   "credit": {
+    "title": "Docs",
+    "author": "",
+    "site": "site.example",
+    "canonicalUrl": "https://site.example/posts/one",
+    "date": "",
+    "license": ""
+   },
+   "paywalled": false,
+   "login": false,
+   "phrase": "The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it."
+  },
+  "paragraphs never closed": {
+   "charset": "utf-8",
+   "site": {
+    "title": "Old style",
+    "text": "Title: Old style\n# Notes\nFirst thing Second thing Third thing"
+   },
+   "nav": [],
+   "links": [],
+   "probe": {
+    "title": "Old style",
+    "description": ""
+   },
+   "article": "# Notes\nFirst thing\nSecond thing\nThird thing\nOne\nTwo\nThree\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 3 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 4 explains one more step of the plan.",
+   "credit": {
+    "title": "Old style",
+    "author": "",
+    "site": "site.example",
+    "canonicalUrl": "https://site.example/posts/one",
+    "date": "",
+    "license": ""
+   },
+   "paywalled": false,
+   "login": false,
+   "phrase": "The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it."
+  },
+  "a comment with tags in it": {
+   "charset": "utf-8",
+   "site": {
+    "title": "Comments",
+    "text": "Title: Comments\nShown words\nMore shown\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan."
+   },
+   "nav": [],
+   "links": [],
+   "probe": {
+    "title": "Comments",
+    "description": ""
+   },
+   "article": "Shown words\nMore shown\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.",
+   "credit": {
+    "title": "Comments",
+    "author": "",
+    "site": "site.example",
+    "canonicalUrl": "https://site.example/posts/one",
+    "date": "",
+    "license": ""
+   },
+   "paywalled": false,
+   "login": false,
+   "phrase": "The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it."
+  },
+  "a comment never closed": {
+   "charset": "utf-8",
+   "site": {
+    "title": "Open comment",
+    "text": "Title: Open comment\nBefore it\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.\nthis too"
+   },
+   "nav": [],
+   "links": [],
+   "probe": {
+    "title": "Open comment",
+    "description": ""
+   },
+   "article": "Before it\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.\nthis too",
+   "credit": {
+    "title": "Open comment",
+    "author": "",
+    "site": "site.example",
+    "canonicalUrl": "https://site.example/posts/one",
+    "date": "",
+    "license": ""
+   },
+   "paywalled": false,
+   "login": false,
+   "phrase": "The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it."
+  },
+  "uppercase tags": {
+   "charset": "utf-8",
+   "site": {
+    "title": "LOUD PAGE",
+    "text": "Title: LOUD PAGE\nWritten in 1998\n# Loud\nCapital words\nOne\nTwo"
+   },
+   "nav": [
+    {
+     "href": "/ABOUT",
+     "text": "About"
+    }
+   ],
+   "links": [
+    {
+     "url": "https://site.example/ABOUT",
+     "name": "About"
+    }
+   ],
+   "probe": {
+    "title": "LOUD PAGE",
+    "description": "Written in 1998"
+   },
+   "article": "# Loud\nCapital words\nOne\nTwo",
+   "credit": {
+    "title": "LOUD PAGE",
+    "author": "",
+    "site": "site.example",
+    "canonicalUrl": "https://site.example/posts/one",
+    "date": "",
+    "license": ""
+   },
+   "paywalled": false,
+   "login": false,
+   "phrase": ""
+  },
+  "tags in mixed case": {
+   "charset": "utf-8",
+   "site": {
+    "title": "Mixed",
+    "text": "Title: Mixed\nOpened big, closed small\nOpened small, closed big"
+   },
+   "nav": [
+    {
+     "href": "/docs",
+     "text": "Docs"
+    }
+   ],
+   "links": [
+    {
+     "url": "https://site.example/docs",
+     "name": "Docs"
+    }
+   ],
+   "probe": {
+    "title": "Mixed",
+    "description": ""
+   },
+   "article": "Opened big, closed small\nOpened small, closed big",
+   "credit": {
+    "title": "Mixed",
+    "author": "",
+    "site": "site.example",
+    "canonicalUrl": "https://site.example/posts/one",
+    "date": "",
+    "license": ""
+   },
+   "paywalled": false,
+   "login": false,
+   "phrase": ""
+  },
+  "attributes with > in quotes": {
+   "charset": "utf-8",
+   "site": {
+    "title": "Arrows",
+    "text": "Title: Arrows\n\"a\ny\">Words after an arrow\n'>Odd one\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan."
+   },
+   "nav": [
+    {
+     "href": "/product",
+     "text": "b\">Product"
+    }
+   ],
+   "links": [
+    {
+     "url": "https://site.example/product",
+     "name": "b\">Product"
+    }
+   ],
+   "probe": {
+    "title": "Arrows",
+    "description": ""
+   },
+   "article": "y\">Words after an arrow\n'>Odd one\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.",
+   "credit": {
+    "title": "Arrows",
+    "author": "",
+    "site": "site.example",
+    "canonicalUrl": "https://site.example/posts/one",
+    "date": "",
+    "license": ""
+   },
+   "paywalled": false,
+   "login": false,
+   "phrase": "The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it."
+  },
+  "script text that holds a closing tag": {
+   "charset": "utf-8",
+   "site": {
+    "title": "Scripts",
+    "text": "Title: Scripts\nBefore\nAfter\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan."
+   },
+   "nav": [],
+   "links": [],
+   "probe": {
+    "title": "Scripts",
+    "description": ""
+   },
+   "article": "Before\nAfter\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.",
+   "credit": {
+    "title": "Scripts",
+    "author": "",
+    "site": "site.example",
+    "canonicalUrl": "https://site.example/posts/one",
+    "date": "",
+    "license": ""
+   },
+   "paywalled": false,
+   "login": false,
+   "phrase": "The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it."
+  },
+  "a script never closed": {
+   "charset": "utf-8",
+   "site": {
+    "title": "Cut",
+    "text": "Title: Cut\nKept words here\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\npart of the code"
+   },
+   "nav": [],
+   "links": [],
+   "probe": {
+    "title": "Cut",
+    "description": ""
+   },
+   "article": "Kept words here\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\npart of the code",
+   "credit": {
+    "title": "Cut",
+    "author": "",
+    "site": "site.example",
+    "canonicalUrl": "https://site.example/posts/one",
+    "date": "",
+    "license": ""
+   },
+   "paywalled": false,
+   "login": false,
+   "phrase": "The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it."
+  },
+  "lists and definitions": {
+   "charset": "utf-8",
+   "site": {
+    "title": "Lists",
+    "text": "Title: Lists\nPour\nStir well\nServe\nWhisk\nA tool for eggs\nOuter Inner one\nInner two"
+   },
+   "nav": [],
+   "links": [],
+   "probe": {
+    "title": "Lists",
+    "description": ""
+   },
+   "article": "Pour\nStir well\nServe\nWhisk\nA tool for eggs\nOuter Inner one\nInner two",
+   "credit": {
+    "title": "Lists",
+    "author": "",
+    "site": "site.example",
+    "canonicalUrl": "https://site.example/posts/one",
+    "date": "",
+    "license": ""
+   },
+   "paywalled": false,
+   "login": false,
+   "phrase": ""
+  },
+  "headings of every size": {
+   "charset": "utf-8",
+   "site": {
+    "title": "Headings",
+    "text": "Title: Headings\n# One\n# Two\n# Three 3\nWords below them"
+   },
+   "nav": [],
+   "links": [],
+   "probe": {
+    "title": "Headings",
+    "description": ""
+   },
+   "article": "# One\n# Two\n# Three 3\n# Four\nWords below them",
+   "credit": {
+    "title": "Headings",
+    "author": "",
+    "site": "site.example",
+    "canonicalUrl": "https://site.example/posts/one",
+    "date": "",
+    "license": ""
+   },
+   "paywalled": false,
+   "login": false,
+   "phrase": ""
+  },
+  "a byline by rel": {
+   "charset": "utf-8",
+   "site": {
+    "title": "Bylined",
+    "text": "Title: Bylined\n# Bylined\nBy Jane Roe\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 3 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 4 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 5 explains one more step of the plan."
+   },
+   "nav": [
+    {
+     "href": "/u/7",
+     "text": "Jane Roe"
+    }
+   ],
+   "links": [],
+   "probe": {
+    "title": "Bylined",
+    "description": ""
+   },
+   "article": "# Bylined\nBy Jane Roe\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 3 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 4 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 5 explains one more step of the plan.",
+   "credit": {
+    "title": "Bylined",
+    "author": "Jane Roe",
+    "site": "site.example",
+    "canonicalUrl": "https://site.example/posts/one",
+    "date": "",
+    "license": ""
+   },
+   "paywalled": false,
+   "login": false,
+   "phrase": "The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it."
+  },
+  "a byline by rel among others": {
+   "charset": "utf-8",
+   "site": {
+    "title": "Bylined",
+    "text": "Title: Bylined\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 3 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 4 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 5 explains one more step of the plan."
+   },
+   "nav": [
+    {
+     "href": "/x",
+     "text": "Not me"
+    },
+    {
+     "href": "/y",
+     "text": "Sam Poe"
+    }
+   ],
+   "links": [],
+   "probe": {
+    "title": "Bylined",
+    "description": ""
+   },
+   "article": "The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 3 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 4 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 5 explains one more step of the plan.",
+   "credit": {
+    "title": "Bylined",
+    "author": "Sam Poe",
+    "site": "site.example",
+    "canonicalUrl": "https://site.example/posts/one",
+    "date": "",
+    "license": ""
+   },
+   "paywalled": false,
+   "login": false,
+   "phrase": "The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it."
+  },
+  "a byline by rel without quotes": {
+   "charset": "utf-8",
+   "site": {
+    "title": "Bylined",
+    "text": "Title: Bylined\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 3 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 4 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 5 explains one more step of the plan."
+   },
+   "nav": [
+    {
+     "href": "/y",
+     "text": "Ann Loe"
+    }
+   ],
+   "links": [],
+   "probe": {
+    "title": "Bylined",
+    "description": ""
+   },
+   "article": "The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 3 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 4 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 5 explains one more step of the plan.",
+   "credit": {
+    "title": "Bylined",
+    "author": "Ann Loe",
+    "site": "site.example",
+    "canonicalUrl": "https://site.example/posts/one",
+    "date": "",
+    "license": ""
+   },
+   "paywalled": false,
+   "login": false,
+   "phrase": "The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it."
+  },
+  "a byline by its address": {
+   "charset": "utf-8",
+   "site": {
+    "title": "Bylined | The Paper",
+    "text": "Title: Bylined | The Paper\nThe Paper\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 3 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 4 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 5 explains one more step of the plan."
+   },
+   "nav": [
+    {
+     "href": "/authors/kim-doe/",
+     "text": "Kim Doe"
+    }
+   ],
+   "links": [],
+   "probe": {
+    "title": "Bylined | The Paper",
+    "description": ""
+   },
+   "article": "The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 3 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 4 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 5 explains one more step of the plan.",
+   "credit": {
+    "title": "Bylined",
+    "author": "Kim Doe",
+    "site": "The Paper",
+    "canonicalUrl": "https://site.example/posts/one",
+    "date": "",
+    "license": ""
+   },
+   "paywalled": false,
+   "login": false,
+   "phrase": "The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it."
+  },
+  "an author page that is no byline": {
+   "charset": "utf-8",
+   "site": {
+    "title": "T",
+    "text": "Title: T\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 3 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 4 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 5 explains one more step of the plan."
+   },
+   "nav": [
+    {
+     "href": "/authors/",
+     "text": "All of our many authors on one long page of names"
+    },
+    {
+     "href": "/people/lee",
+     "text": "Lee .ai"
+    }
+   ],
+   "links": [],
+   "probe": {
+    "title": "T",
+    "description": ""
+   },
+   "article": "The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 3 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 4 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 5 explains one more step of the plan.",
+   "credit": {
+    "title": "T",
+    "author": "Lee.ai",
+    "site": "site.example",
+    "canonicalUrl": "https://site.example/posts/one",
+    "date": "",
+    "license": ""
+   },
+   "paywalled": false,
+   "login": false,
+   "phrase": "The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it."
+  },
+  "structured data": {
+   "charset": "utf-8",
+   "site": {
+    "title": "Data",
+    "text": "Title: Data\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 3 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 4 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 5 explains one more step of the plan."
+   },
+   "nav": [],
+   "links": [],
+   "probe": {
+    "title": "Data",
+    "description": ""
+   },
+   "article": "The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 3 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 4 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 5 explains one more step of the plan.",
+   "credit": {
+    "title": "The headline",
+    "author": "Rae Moe",
+    "site": "Daily",
+    "canonicalUrl": "https://site.example/posts/one",
+    "date": "2025-01-02",
+    "license": ""
+   },
+   "paywalled": false,
+   "login": false,
+   "phrase": "The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it."
+  },
+  "structured data as a graph": {
+   "charset": "utf-8",
+   "site": {
+    "title": "Graph",
+    "text": "Title: Graph\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 3 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 4 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 5 explains one more step of the plan."
+   },
+   "nav": [],
+   "links": [],
+   "probe": {
+    "title": "Graph",
+    "description": ""
+   },
+   "article": "The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 3 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 4 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 5 explains one more step of the plan.",
+   "credit": {
+    "title": "Second one",
+    "author": "Lou Voe",
+    "site": "site.example",
+    "canonicalUrl": "https://site.example/posts/one",
+    "date": "",
+    "license": ""
+   },
+   "paywalled": false,
+   "login": false,
+   "phrase": "The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it."
+  },
+  "structured data that does not parse": {
+   "charset": "utf-8",
+   "site": {
+    "title": "Broken data",
+    "text": "Title: Broken data\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 3 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 4 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 5 explains one more step of the plan."
+   },
+   "nav": [],
+   "links": [],
+   "probe": {
+    "title": "Broken data",
+    "description": ""
+   },
+   "article": "The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 3 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 4 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 5 explains one more step of the plan.",
+   "credit": {
+    "title": "The whole one",
+    "author": "",
+    "site": "site.example",
+    "canonicalUrl": "https://site.example/posts/one",
+    "date": "",
+    "license": ""
+   },
+   "paywalled": false,
+   "login": false,
+   "phrase": "The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it."
+  },
+  "a paywall in the data": {
+   "charset": "utf-8",
+   "site": {
+    "title": "Members",
+    "text": "Title: Members\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 3 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 4 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 5 explains one more step of the plan."
+   },
+   "nav": [],
+   "links": [],
+   "probe": {
+    "title": "Members",
+    "description": ""
+   },
+   "article": "The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 3 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 4 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 5 explains one more step of the plan.",
+   "credit": {
+    "title": "Members",
+    "author": "",
+    "site": "site.example",
+    "canonicalUrl": "https://site.example/posts/one",
+    "date": "",
+    "license": ""
+   },
+   "paywalled": true,
+   "login": false,
+   "phrase": "The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it."
+  },
+  "a paywall as text in the data": {
+   "charset": "utf-8",
+   "site": {
+    "title": "Members",
+    "text": "Title: Members\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 3 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 4 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 5 explains one more step of the plan."
+   },
+   "nav": [],
+   "links": [],
+   "probe": {
+    "title": "Members",
+    "description": ""
+   },
+   "article": "The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 3 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 4 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 5 explains one more step of the plan.",
+   "credit": {
+    "title": "Members",
+    "author": "",
+    "site": "site.example",
+    "canonicalUrl": "https://site.example/posts/one",
+    "date": "",
+    "license": ""
+   },
+   "paywalled": true,
+   "login": false,
+   "phrase": "The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it."
+  },
+  "a paywall by class": {
+   "charset": "utf-8",
+   "site": {
+    "title": "Members",
+    "text": "Title: Members\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 3 explains one more step of the plan."
+   },
+   "nav": [],
+   "links": [],
+   "probe": {
+    "title": "Members",
+    "description": ""
+   },
+   "article": "The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 3 explains one more step of the plan.",
+   "credit": {
+    "title": "Members",
+    "author": "",
+    "site": "site.example",
+    "canonicalUrl": "https://site.example/posts/one",
+    "date": "",
+    "license": ""
+   },
+   "paywalled": true,
+   "login": false,
+   "phrase": "The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it."
+  },
+  "a paywall by tier": {
+   "charset": "utf-8",
+   "site": {
+    "title": "Members",
+    "text": "Title: Members\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 3 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 4 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 5 explains one more step of the plan."
+   },
+   "nav": [],
+   "links": [],
+   "probe": {
+    "title": "Members",
+    "description": ""
+   },
+   "article": "The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 3 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 4 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 5 explains one more step of the plan.",
+   "credit": {
+    "title": "Members",
+    "author": "",
+    "site": "site.example",
+    "canonicalUrl": "https://site.example/posts/one",
+    "date": "",
+    "license": ""
+   },
+   "paywalled": true,
+   "login": false,
+   "phrase": "The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it."
+  },
+  "a paywall by tier, the other way round": {
+   "charset": "utf-8",
+   "site": {
+    "title": "Members",
+    "text": "Title: Members\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 3 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 4 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 5 explains one more step of the plan."
+   },
+   "nav": [],
+   "links": [],
+   "probe": {
+    "title": "Members",
+    "description": ""
+   },
+   "article": "The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 3 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 4 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 5 explains one more step of the plan.",
+   "credit": {
+    "title": "Members",
+    "author": "",
+    "site": "site.example",
+    "canonicalUrl": "https://site.example/posts/one",
+    "date": "",
+    "license": ""
+   },
+   "paywalled": true,
+   "login": false,
+   "phrase": "The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it."
+  },
+  "a free tier": {
+   "charset": "utf-8",
+   "site": {
+    "title": "Free",
+    "text": "Title: Free\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 3 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 4 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 5 explains one more step of the plan."
+   },
+   "nav": [],
+   "links": [],
+   "probe": {
+    "title": "Free",
+    "description": ""
+   },
+   "article": "The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 3 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 4 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 5 explains one more step of the plan.",
+   "credit": {
+    "title": "Free",
+    "author": "",
+    "site": "site.example",
+    "canonicalUrl": "https://site.example/posts/one",
+    "date": "",
+    "license": ""
+   },
+   "paywalled": false,
+   "login": false,
+   "phrase": "The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it."
+  },
+  "a paywall in words": {
+   "charset": "utf-8",
+   "site": {
+    "title": "Members",
+    "text": "Title: Members\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 3 explains one more step of the plan.\nSubscribe to continue reading"
+   },
+   "nav": [],
+   "links": [],
+   "probe": {
+    "title": "Members",
+    "description": ""
+   },
+   "article": "The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 3 explains one more step of the plan.\nSubscribe to continue reading",
+   "credit": {
+    "title": "Members",
+    "author": "",
+    "site": "site.example",
+    "canonicalUrl": "https://site.example/posts/one",
+    "date": "",
+    "license": ""
+   },
+   "paywalled": true,
+   "login": false,
+   "phrase": "The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it."
+  },
+  "a login page": {
+   "charset": "utf-8",
+   "site": {
+    "title": "Sign in",
+    "text": "Title: Sign in\nForgot it?"
+   },
+   "nav": [],
+   "links": [],
+   "probe": {
+    "title": "Sign in",
+    "description": ""
+   },
+   "article": "Forgot it?",
+   "credit": {
+    "title": "Sign in",
+    "author": "",
+    "site": "site.example",
+    "canonicalUrl": "https://site.example/posts/one",
+    "date": "",
+    "license": ""
+   },
+   "paywalled": false,
+   "login": true,
+   "phrase": ""
+  },
+  "a login page without quotes": {
+   "charset": "utf-8",
+   "site": {
+    "title": "Sign in",
+    "text": "Title: Sign in\n# Welcome back\nUse your work account."
+   },
+   "nav": [],
+   "links": [],
+   "probe": {
+    "title": "Sign in",
+    "description": ""
+   },
+   "article": "# Welcome back\nUse your work account.",
+   "credit": {
+    "title": "Sign in",
+    "author": "",
+    "site": "site.example",
+    "canonicalUrl": "https://site.example/posts/one",
+    "date": "",
+    "license": ""
+   },
+   "paywalled": false,
+   "login": true,
+   "phrase": ""
+  },
+  "an article with a small sign-in form": {
+   "charset": "utf-8",
+   "site": {
+    "title": "Long read",
+    "text": "Title: Long read\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 3 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 4 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 5 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 6 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 7 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 8 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 9 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 10 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 11 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 12 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 13 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 14 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 15 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 16 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 17 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 18 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 19 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 20 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 21 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 22 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 23 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 24 explains one more step of the plan."
+   },
+   "nav": [],
+   "links": [],
+   "probe": {
+    "title": "Long read",
+    "description": ""
+   },
+   "article": "The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 3 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 4 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 5 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 6 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 7 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 8 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 9 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 10 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 11 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 12 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 13 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 14 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 15 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 16 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 17 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 18 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 19 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 20 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 21 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 22 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 23 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 24 explains one more step of the plan.",
+   "credit": {
+    "title": "Long read",
+    "author": "",
+    "site": "site.example",
+    "canonicalUrl": "https://site.example/posts/one",
+    "date": "",
+    "license": ""
+   },
+   "paywalled": false,
+   "login": false,
+   "phrase": "The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it."
+  },
+  "tables and fonts": {
+   "charset": "utf-8",
+   "site": {
+    "title": "Essay",
+    "text": "Title: Essay\nOne quote"
+   },
+   "nav": [],
+   "links": [],
+   "probe": {
+    "title": "Essay",
+    "description": ""
+   },
+   "article": "The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 3 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 4 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 5 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 6 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 7 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 8 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 9 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 10 explains one more step of the plan.\nOne quote",
+   "credit": {
+    "title": "Essay",
+    "author": "",
+    "site": "site.example",
+    "canonicalUrl": "https://site.example/posts/one",
+    "date": "",
+    "license": ""
+   },
+   "paywalled": false,
+   "login": false,
+   "phrase": "The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it."
+  },
+  "single breaks and headings in divs": {
+   "charset": "utf-8",
+   "site": {
+    "title": "Divs",
+    "text": "Title: Divs\n# A part"
+   },
+   "nav": [],
+   "links": [],
+   "probe": {
+    "title": "Divs",
+    "description": ""
+   },
+   "article": "# A part\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan. The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan. The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 3 explains one more step of the plan. The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 4 explains one more step of the plan. The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 5 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 7 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 8 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 9 explains one more step of the plan.",
+   "credit": {
+    "title": "Divs",
+    "author": "",
+    "site": "site.example",
+    "canonicalUrl": "https://site.example/posts/one",
+    "date": "",
+    "license": ""
+   },
+   "paywalled": false,
+   "login": false,
+   "phrase": "The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it."
+  },
+  "several articles": {
+   "charset": "utf-8",
+   "site": {
+    "title": "Feed",
+    "text": "Title: Feed\nShort one\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 3 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 4 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 5 explains one more step of the plan.\nAnother short one"
+   },
+   "nav": [],
+   "links": [],
+   "probe": {
+    "title": "Feed",
+    "description": ""
+   },
+   "article": "The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 3 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 4 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 5 explains one more step of the plan.",
+   "credit": {
+    "title": "Feed",
+    "author": "",
+    "site": "site.example",
+    "canonicalUrl": "https://site.example/posts/one",
+    "date": "",
+    "license": ""
+   },
+   "paywalled": false,
+   "login": false,
+   "phrase": "The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it."
+  },
+  "an article in an article": {
+   "charset": "utf-8",
+   "site": {
+    "title": "Nested",
+    "text": "Title: Nested\nBefore the inner one.\nInner words here.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 3 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 4 explains one more step of the plan."
+   },
+   "nav": [],
+   "links": [],
+   "probe": {
+    "title": "Nested",
+    "description": ""
+   },
+   "article": "Before the inner one.\nInner words here.",
+   "credit": {
+    "title": "Nested",
+    "author": "",
+    "site": "site.example",
+    "canonicalUrl": "https://site.example/posts/one",
+    "date": "",
+    "license": ""
+   },
+   "paywalled": false,
+   "login": false,
+   "phrase": ""
+  },
+  "main without an article": {
+   "charset": "utf-8",
+   "site": {
+    "title": "Main",
+    "text": "Title: Main\nSide words\nHead words\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 3 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 4 explains one more step of the plan.\nMore\nForm words"
+   },
+   "nav": [],
+   "links": [],
+   "probe": {
+    "title": "Main",
+    "description": ""
+   },
+   "article": "The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 3 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 4 explains one more step of the plan.",
+   "credit": {
+    "title": "Main",
+    "author": "",
+    "site": "site.example",
+    "canonicalUrl": "https://site.example/posts/one",
+    "date": "",
+    "license": ""
+   },
+   "paywalled": false,
+   "login": false,
+   "phrase": "The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it."
+  },
+  "words and no tags": {
+   "charset": "utf-8",
+   "site": {
+    "title": "",
+    "text": ""
+   },
+   "nav": [],
+   "links": [],
+   "probe": null,
+   "article": "Just a page of words with no tags at all, 3 2 & so on.",
+   "credit": {
+    "title": "",
+    "author": "",
+    "site": "site.example",
+    "canonicalUrl": "https://site.example/posts/one",
+    "date": "",
+    "license": ""
+   },
+   "paywalled": false,
+   "login": false,
+   "phrase": "Just a page of words with no tags at all, 3 2 & so on."
+  },
+  "entities": {
+   "charset": "utf-8",
+   "site": {
+    "title": "Fish & Chips — café",
+    "text": "Title: Fish & Chips — café\n“Best” &unknown;\n1 < 2 && 3 > 2 …\n© © ©"
+   },
+   "nav": [],
+   "links": [],
+   "probe": {
+    "title": "Fish & Chips — café",
+    "description": "“Best” &unknown;"
+   },
+   "article": "1 < 2 && 3 > 2 …\n© © ©",
+   "credit": {
+    "title": "Fish & Chips — café",
+    "author": "",
+    "site": "site.example",
+    "canonicalUrl": "https://site.example/posts/one",
+    "date": "",
+    "license": ""
+   },
+   "paywalled": false,
+   "login": false,
+   "phrase": ""
+  },
+  "meta written every way": {
+   "charset": "utf-8",
+   "site": {
+    "title": "Lines joined",
+    "text": "Title: Lines joined\nSecond\nSpaced\nWords here"
+   },
+   "nav": [],
+   "links": [],
+   "probe": {
+    "title": "Lines joined",
+    "description": "Second"
+   },
+   "article": "Words here",
+   "credit": {
+    "title": "Spaced",
+    "author": "Solo",
+    "site": "site.example",
+    "canonicalUrl": "https://site.example/posts/one",
+    "date": "",
+    "license": ""
+   },
+   "paywalled": false,
+   "login": false,
+   "phrase": ""
+  },
+  "links in a header": {
+   "charset": "utf-8",
+   "site": {
+    "title": "Links",
+    "text": "Title: Links"
+   },
+   "nav": [
+    {
+     "href": "/features",
+     "text": "Features"
+    },
+    {
+     "href": "https://other.example/docs",
+     "text": "Docs"
+    },
+    {
+     "href": "mailto:x@example.com",
+     "text": "Mail"
+    },
+    {
+     "href": "/how-it-works?a=1&b=2#top",
+     "text": "How it works"
+    }
+   ],
+   "links": [
+    {
+     "url": "https://site.example/features",
+     "name": "Features"
+    },
+    {
+     "url": "https://site.example/how-it-works?a=1&b=2",
+     "name": "How it works"
+    }
+   ],
+   "probe": {
+    "title": "Links",
+    "description": ""
+   },
+   "article": "",
+   "credit": {
+    "title": "Links",
+    "author": "",
+    "site": "site.example",
+    "canonicalUrl": "https://site.example/posts/one",
+    "date": "",
+    "license": ""
+   },
+   "paywalled": false,
+   "login": false,
+   "phrase": ""
+  },
+  "links and no nav": {
+   "charset": "utf-8",
+   "site": {
+    "title": "Links",
+    "text": "Title: Links"
+   },
+   "nav": [
+    {
+     "href": "/docs",
+     "text": "Docs"
+    },
+    {
+     "href": "/careers",
+     "text": "Careers"
+    },
+    {
+     "href": "/platform",
+     "text": "Platform"
+    }
+   ],
+   "links": [
+    {
+     "url": "https://site.example/docs",
+     "name": "Docs"
+    },
+    {
+     "url": "https://site.example/platform",
+     "name": "Platform"
+    }
+   ],
+   "probe": {
+    "title": "Links",
+    "description": ""
+   },
+   "article": "Docs Careers Platform Never closed",
+   "credit": {
+    "title": "Links",
+    "author": "",
+    "site": "site.example",
+    "canonicalUrl": "https://site.example/posts/one",
+    "date": "",
+    "license": ""
+   },
+   "paywalled": false,
+   "login": false,
+   "phrase": ""
+  },
+  "names that begin alike": {
+   "charset": "utf-8",
+   "site": {
+    "title": "Alike",
+    "text": "Title: Alike\nHead"
+   },
+   "nav": [],
+   "links": [],
+   "probe": {
+    "title": "Alike",
+    "description": ""
+   },
+   "article": "line one line two",
+   "credit": {
+    "title": "Alike",
+    "author": "",
+    "site": "site.example",
+    "canonicalUrl": "https://site.example/posts/one",
+    "date": "2024-05-06",
+    "license": "https://creativecommons.org/licenses/by/4.0/"
+   },
+   "paywalled": false,
+   "login": false,
+   "phrase": ""
+  },
+  "a tag cut at the end": {
+   "charset": "utf-8",
+   "site": {
+    "title": "Cut",
+    "text": "Title: Cut\nWhole words\nHalf a para"
+   },
+   "nav": [],
+   "links": [],
+   "probe": {
+    "title": "Cut",
+    "description": ""
+   },
+   "article": "Whole words\nHalf a para",
+   "credit": {
+    "title": "Cut",
+    "author": "",
+    "site": "site.example",
+    "canonicalUrl": "https://site.example/posts/one",
+    "date": "",
+    "license": ""
+   },
+   "paywalled": false,
+   "login": false,
+   "phrase": ""
+  },
+  "stray marks": {
+   "charset": "utf-8",
+   "site": {
+    "title": "Stray",
+    "text": "Title: Stray\na done\n1 3\nTwice"
+   },
+   "nav": [],
+   "links": [],
+   "probe": {
+    "title": "Stray",
+    "description": ""
+   },
+   "article": "a done\n1 3\nTwice",
+   "credit": {
+    "title": "Stray",
+    "author": "",
+    "site": "site.example",
+    "canonicalUrl": "https://site.example/posts/one",
+    "date": "",
+    "license": ""
+   },
+   "paywalled": false,
+   "login": false,
+   "phrase": ""
+  },
+  "svg and templates": {
+   "charset": "utf-8",
+   "site": {
+    "title": "Pictures",
+    "text": "Title: Pictures\nYes, words\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan."
+   },
+   "nav": [],
+   "links": [],
+   "probe": {
+    "title": "Pictures",
+    "description": ""
+   },
+   "article": "Yes, words\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 1 explains one more step of the plan.\nThe release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. Part 2 explains one more step of the plan.",
+   "credit": {
+    "title": "Pictures",
+    "author": "",
+    "site": "site.example",
+    "canonicalUrl": "https://site.example/posts/one",
+    "date": "",
+    "license": ""
+   },
+   "paywalled": false,
+   "login": false,
+   "phrase": "The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it."
+  },
+  "another alphabet": {
+   "charset": "utf-8",
+   "site": {
+    "title": "Страница",
+    "text": "Title: Страница\nОписание страницы\n# Заголовок\nİstanbul’da güzel bir gün\n東京は今日も晴れです。\nK is a Kelvin sign"
+   },
+   "nav": [],
+   "links": [],
+   "probe": {
+    "title": "Страница",
+    "description": "Описание страницы"
+   },
+   "article": "# Заголовок\nİstanbul’da güzel bir gün\n東京は今日も晴れです。\nK is a Kelvin sign",
+   "credit": {
+    "title": "Страница",
+    "author": "",
+    "site": "site.example",
+    "canonicalUrl": "https://site.example/posts/one",
+    "date": "",
+    "license": ""
+   },
+   "paywalled": false,
+   "login": false,
+   "phrase": ""
+  },
+  "words said twice": {
+   "charset": "utf-8",
+   "site": {
+    "title": "Twice",
+    "text": "Title: Twice\nSaid twice.\nSaid once."
+   },
+   "nav": [],
+   "links": [],
+   "probe": {
+    "title": "Twice",
+    "description": ""
+   },
+   "article": "Said twice.\nSaid once.",
+   "credit": {
+    "title": "Twice",
+    "author": "",
+    "site": "site.example",
+    "canonicalUrl": "https://site.example/posts/one",
+    "date": "",
+    "license": ""
+   },
+   "paywalled": false,
+   "login": false,
+   "phrase": ""
+  }
+ },
+ "robots": {
+  "0": [
+   "/",
+   "/a",
+   "/abc",
+   "/a1b2c",
+   "/private",
+   "/docs/x.pdf",
+   "/docs/x.pdfs",
+   "/search?q=1",
+   "/x/edit",
+   "/x/edit/",
+   "/xy",
+   "/x1y",
+   "/[a]",
+   "/$z",
+   "/ab",
+   "/aba",
+   "/abab",
+   "/about"
+  ],
+  "1": [],
+  "2": [
+   "/",
+   "/a",
+   "/abc",
+   "/a1b2c",
+   "/private",
+   "/docs/x.pdf",
+   "/docs/x.pdfs",
+   "/search?q=1",
+   "/x/edit",
+   "/x/edit/",
+   "/xy",
+   "/x1y",
+   "/[a]",
+   "/$z",
+   "/ab",
+   "/aba",
+   "/abab",
+   "/about"
+  ],
+  "3": [
+   "/",
+   "/a",
+   "/abc",
+   "/a1b2c",
+   "/docs/x.pdf",
+   "/docs/x.pdfs",
+   "/search?q=1",
+   "/x/edit",
+   "/x/edit/",
+   "/xy",
+   "/x1y",
+   "/[a]",
+   "/$z",
+   "/ab",
+   "/aba",
+   "/abab",
+   "/about"
+  ],
+  "4": [
+   "/",
+   "/a",
+   "/abc",
+   "/a1b2c",
+   "/private",
+   "/docs/x.pdf",
+   "/docs/x.pdfs",
+   "/search?q=1",
+   "/x/edit/",
+   "/xy",
+   "/x1y",
+   "/[a]",
+   "/$z",
+   "/ab",
+   "/aba",
+   "/abab",
+   "/about"
+  ],
+  "5": [
+   "/",
+   "/a",
+   "/abc",
+   "/a1b2c",
+   "/private",
+   "/docs/x.pdfs",
+   "/x/edit",
+   "/x/edit/",
+   "/xy",
+   "/x1y",
+   "/[a]",
+   "/$z",
+   "/ab",
+   "/aba",
+   "/abab",
+   "/about"
+  ],
+  "6": [
+   "/",
+   "/a",
+   "/private",
+   "/docs/x.pdf",
+   "/docs/x.pdfs",
+   "/search?q=1",
+   "/x/edit",
+   "/x/edit/",
+   "/xy",
+   "/x1y",
+   "/[a]",
+   "/$z",
+   "/ab",
+   "/aba",
+   "/abab",
+   "/about"
+  ],
+  "7": [
+   "/"
+  ],
+  "8": [
+   "/",
+   "/a",
+   "/abc",
+   "/a1b2c",
+   "/private",
+   "/docs/x.pdf",
+   "/docs/x.pdfs",
+   "/search?q=1",
+   "/x/edit",
+   "/x/edit/",
+   "/[a]",
+   "/ab",
+   "/aba",
+   "/abab",
+   "/about"
+  ],
+  "9": [
+   "/",
+   "/a",
+   "/abc",
+   "/a1b2c",
+   "/private",
+   "/docs/x.pdf",
+   "/docs/x.pdfs",
+   "/search?q=1",
+   "/x/edit",
+   "/x/edit/",
+   "/xy",
+   "/x1y",
+   "/$z",
+   "/ab",
+   "/aba",
+   "/abab",
+   "/about"
+  ],
+  "10": [
+   "/",
+   "/a",
+   "/abc",
+   "/a1b2c",
+   "/private",
+   "/docs/x.pdf",
+   "/docs/x.pdfs",
+   "/search?q=1",
+   "/x/edit",
+   "/x/edit/",
+   "/xy",
+   "/x1y",
+   "/[a]",
+   "/$z",
+   "/ab",
+   "/about"
+  ]
+ },
+ "markdown": [
+  "# Title\nSee the docs and bold code.",
+  "c [e] (f) [](g) [h]",
+  "const a = 1\n# Two\n- item x\nopen fence",
+  "a\nb",
+  "[one](two",
+  "![one",
+  "[a]] (b) ce)",
+  "# Deep\n####### Too deep\n#tag"
+ ],
+ "captions": [
+  "Hello there. General Kenobi. <>",
+  "Words marks {open Last one"
+ ]
+}

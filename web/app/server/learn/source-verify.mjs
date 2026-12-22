@@ -19,6 +19,7 @@
 // vouch for a video's publisher, no redirect to another site (a link shortener could be pointed at spam later), and a
 // cap on how many candidates one call checks (each one is up to three fetches). No Meteor: the fetch is injected (tests pass a fake, the server and the CLI use
 // safeFetch).
+import { matchInTag, nextMatch, nextOf, tagsOf, withoutBetween, withoutElements } from '../../imports/api/common/mermaid/text-scan.mjs'
 import { parseMediaUrl } from 'slateboxjs/operations'
 import { FetchRefused, safeFetch } from '../common/safe-fetch.mjs'
 
@@ -48,10 +49,27 @@ export function videoPublishersFrom(settings) {
   return [...new Set([...COURSE_VIDEO_PUBLISHERS, ...(Array.isArray(extra) ? extra.filter((name) => typeof name === 'string' && name.trim()).map((name) => name.trim()) : [])])]
 }
 
+// The text without its footnote marks: <sup ... class="reference ...>, to the </sup> after it.
+function withoutNoteMarks(text) {
+  const open = /<sup/gi
+  const gt = nextOf(text, '>')
+  const mark = nextMatch(text, /class="reference/gi)
+  const close = nextMatch(text, /<\/sup>/gi)
+  let out = ''
+  let kept = 0
+  for (let m = open.exec(text); m; m = open.exec(text)) {
+    const held = mark(open.lastIndex)
+    const end = held && close(held.index + held[0].length)
+    if (!end) break
+    const tag = gt(open.lastIndex)
+    if (tag >= 0 && held.index >= tag) continue
+    out += text.slice(kept, m.index)
+    kept = open.lastIndex = end.index + end[0].length
+  }
+  return kept ? out + text.slice(kept) : text
+}
 /** A page's words as a reader sees them: no tags, scripts, styles or footnote marks; entities and curly quotes made plain. */
-export const pageWords = (html) => String(html ?? '')
-  .replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ')
-  .replace(/<sup[^>]*class="reference[\s\S]*?<\/sup>/gi, '').replace(/<[^>]+>/g, ' ')
+export const pageWords = (html) => withoutBetween(withoutNoteMarks(withoutElements(withoutElements(String(html ?? ''), 'script', ' ', { prefix: true }), 'style', ' ', { prefix: true })), '<', '>', ' ', 1)
   .replace(/&nbsp;|&#160;/g, ' ').replace(/&amp;/g, '&').replace(/&#39;|&#x27;|&#8217;|&rsquo;|’/g, "'").replace(/&quot;|&#8220;|&#8221;|“|”/g, '"')
   .replace(/&#8211;|&ndash;|–/g, '-').replace(/\s+/g, ' ')
 /** A phrase written by hand, made plain the same way (curly quotes, runs of spaces). */
@@ -120,11 +138,13 @@ export function pageDate(html) {
     if (month < 1 || month > 12 || (day !== null && (day < 1 || day > 31))) return null
     return day ? `${m[1]}-${m[2]}-${m[3]}` : `${m[1]}-${m[2]}`
   }
+  const metas = tagsOf(raw, 'meta', { prefix: true })
   const metaContent = (names) => {
     for (const name of names) {
       const esc = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-      const tag = new RegExp(`<meta[^>]+(?:property|name|itemprop)\\s*=\\s*["']${esc}["'][^>]*>`, 'i').exec(raw)
-      const content = tag && /content\s*=\s*["']([^"']+)["']/i.exec(tag[0])
+      const named = new RegExp(`^<meta[^>]+(?:property|name|itemprop)\\s*=\\s*["']${esc}["']`, 'i')
+      const tag = metas.find((one) => named.test(one))
+      const content = tag && /content\s*=\s*["']([^"']+)["']/i.exec(tag)
       const found = content && iso(content[1])
       if (found) return found
     }
@@ -133,7 +153,7 @@ export function pageDate(html) {
   const published = ['article:published_time', 'datePublished', 'date', 'dc.date', 'dcterms.date', 'dc.date.issued', 'dcterms.created', 'citation_publication_date', 'citation_date', 'pubdate', 'publish-date', 'og:published_time']
   const modified = ['article:modified_time', 'dateModified', 'dcterms.modified', 'og:updated_time', 'last-modified']
   const jsonLd = (key) => iso(new RegExp(`"${key}"\\s*:\\s*"([^"]+)"`).exec(raw)?.[1])
-  const timeTag = iso(/<time[^>]+datetime\s*=\s*["']([^"']+)["']/i.exec(raw)?.[1])
+  const timeTag = iso(matchInTag(raw, 'time', /datetime\s*=\s*["']([^"']+)["']/gi)?.[1])
   return metaContent(published) || jsonLd('datePublished') || metaContent(modified) || jsonLd('dateModified') || timeTag || null
 }
 
@@ -168,7 +188,7 @@ const STOP = new Set(['the', 'inc', 'ltd', 'llc', 'official', 'channel'])
 const SUFFIX = new Set(['research', 'ai', 'labs', 'lab', 'news', 'team', 'blog', 'tv', 'videos', 'live'])
 const tokens = (name) => plainPhrase(name).toLowerCase().replace(/[^a-z0-9]+/g, ' ').split(' ').filter((word) => word && !STOP.has(word))
 /** The organizations an artifact's `org` names ("EMBL-EBI and Google DeepMind" names two). */
-export const orgNames = (org) => String(org ?? '').split(/\s*(?:,|;|&|\band\b|\bwith\b)\s*/i).map((name) => name.trim()).filter(Boolean)
+export const orgNames = (org) => String(org ?? '').split(/(?:(?<!\s)\s+)?(?:,|;|&|\band\b|\bwith\b)\s*/i).map((name) => name.trim()).filter(Boolean)
 /**
  * The same organization: the same words, or one is the other plus words like Research, AI or Labs ("IBM" and "IBM
  * Research"). Never a looser contains: "IBM Research Fans" is not IBM.

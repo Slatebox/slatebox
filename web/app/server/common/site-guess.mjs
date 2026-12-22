@@ -6,7 +6,8 @@
 //   chipFor(guess)          the chip the person taps: "k12.io (Describe a teaching need)", no dots past the host
 // Probing itself runs in site-reader.mjs (createSiteReader().guess), over the same safe fetch, robots rules,
 // cache and per-person and per-address caps as a full read. Pure: no Meteor, no network here.
-import { decodeEntities, extractText } from './site-reader.mjs'
+import { tagsOf } from '../../imports/api/common/mermaid/text-scan.mjs'
+import { decodeEntities, extractText } from './page-text.mjs'
 
 export const GUESS_LIMITS = Object.freeze({ names: 2, sites: 2, name: 30, chip: 40, title: 120, description: 200 })
 export const GUESS_TLDS = Object.freeze(['com', 'io', 'ai', 'app', 'dev'])
@@ -97,10 +98,10 @@ export function probeSummary(html) {
   const page = extractText(html)
   const title = page.title.replace(/\s+/g, ' ').trim().slice(0, GUESS_LIMITS.title)
   // its own description only (meta description, else og:description): never body text
-  const head = String(html ?? '').slice(0, 200000)
+  const tags = tagsOf(String(html ?? '').slice(0, 200000), 'meta')
   let description = ''
   for (const name of ['description', 'og:description']) {
-    for (const tag of head.match(/<meta\b[^>]*>/gi) || []) {
+    for (const tag of tags) {
       const key = /\s(?:name|property)\s*=\s*["']?([^"'\s>]+)/i.exec(tag)?.[1]?.toLowerCase()
       const content = /\scontent\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(tag)
       if (key === name && content && !description) description = decodeEntities(content[1] ?? content[2] ?? '')
@@ -112,7 +113,7 @@ export function probeSummary(html) {
   return { title, description }
 }
 
-const TRAILING = /\s+(?:a|an|and|the|of|for|to|with|in|on|by|or|at|your|our)$/i
+const TRAILING = /(?<!\s)\s+(?:a|an|and|the|of|for|to|with|in|on|by|or|at|your|our)$/i
 
 /**
  * The chip for a guessed site: the host, then a few words of its title in brackets, at most 40 characters. The
@@ -122,7 +123,7 @@ const TRAILING = /\s+(?:a|an|and|the|of|for|to|with|in|on|by|or|at|your|our)$/i
 export function chipFor({ host, title = '', description = '' }) {
   const label = String(host)
   const room = GUESS_LIMITS.chip - label.length - 3
-  const parts = String(title || description).split(/\s+[|·•–—:-]\s+|\s*[|·•]\s*/).map((part) => part.trim()).filter(Boolean)
+  const parts = String(title || description).split(/(?<!\s)\s+[|·•–—:-]\s+|(?:(?<!\s)\s+)?[|·•]\s*/).map((part) => part.trim()).filter(Boolean)
   const name = label.split('.')[0]
   const words = (parts.find((part) => part.toLowerCase().replace(/[^a-z0-9]/g, '') !== label.replace(/[^a-z0-9]/g, '') && part.toLowerCase().replace(/[^a-z0-9]/g, '') !== name) || '')
     .replace(/[^A-Za-z0-9 &'’,-]/g, ' ').replace(/\s+/g, ' ').trim()

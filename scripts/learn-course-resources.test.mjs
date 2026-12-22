@@ -156,7 +156,7 @@ test('reader: a paywall, a sign-in, too little text and too many bytes are refus
   } finally { await srv.close() }
 })
 
-test('reader: pasted text, files (text, Markdown, HTML, captions) and slates', () => {
+test('reader: pasted text, files (text, Markdown, HTML, captions) and slates', async () => {
   const reader = createResourceReader({ fetch: async () => { throw new FetchRefused('no network here') } })
   const pasted = reader.fromText({ text: `# My notes on evals\n${BODY}` })
   assert.equal(pasted.ok, true)
@@ -167,12 +167,12 @@ test('reader: pasted text, files (text, Markdown, HTML, captions) and slates', (
   assert.equal(captionsText(vtt), WORDS.trim(), 'timings, cue numbers and voice tags go; a line said twice in a row once')
   const srt = `1\n00:00:01,000 --> 00:00:04,000\nHello there.\n\n2\n00:00:04,000 --> 00:00:06,000\nGeneral Kenobi.`
   assert.equal(captionsText(srt), 'Hello there. General Kenobi.')
-  const upload = reader.fromUpload({ name: 'talk-transcript.vtt', base64: Buffer.from(`WEBVTT\n\n00:00.000 --> 00:01.000\n${BODY}`).toString('base64') })
+  const upload = await reader.fromUpload({ name: 'talk-transcript.vtt', base64: Buffer.from(`WEBVTT\n\n00:00.000 --> 00:01.000\n${BODY}`).toString('base64') })
   assert.equal(upload.ok, true)
   assert.equal(upload.resource.title, 'talk transcript')
-  assert.equal(reader.fromUpload({ name: 'deck.pptx', base64: 'AAAA' }).reason, 'file_type', 'PDF, Word and PowerPoint wait for their readers')
+  assert.equal((await reader.fromUpload({ name: 'deck.pptx', base64: 'AAAA' })).reason, 'file_type', 'PDF, Word and PowerPoint wait for their readers')
   const tooBig = Buffer.alloc(RESOURCE_LIMITS.uploadBytes + 10, 97).toString('base64')
-  assert.equal(reader.fromUpload({ name: 'a.txt', base64: tooBig }).reason, 'too_large')
+  assert.equal((await reader.fromUpload({ name: 'a.txt', base64: tooBig })).reason, 'too_large')
   assert.equal(markdownText('# Title\nSee [the docs](https://x.dev) and **bold** `code`.\n![pic](a.png)'), '# Title\nSee the docs and bold code.')
   // a slate: its notes top to bottom, left to right
   const nodes = [{ options: { text: 'Second row right', xPos: 300, yPos: 200 } }, { options: { text: 'First', xPos: 0, yPos: 0 } }, { options: { text: 'Second row left', xPos: 0, yPos: 210 } }]

@@ -13,7 +13,8 @@ import { runAIAction, chargeProviderCall } from '../metering/context.mjs'
 import { actionEstimateMicros, aiPrice } from '../metering/prices.mjs'
 import { refusalDetails } from '../metering/refusal-pay.mjs'
 import { safeFetch } from '../common/safe-fetch.mjs'
-import { decodePage, extractText, SITE_USER_AGENT } from '../common/site-reader.mjs'
+import { SITE_USER_AGENT } from '../common/site-reader.mjs'
+import { readApart } from '../common/page-pool.mjs'
 import { exportSlateFile } from '../common/slate-export.mjs'
 import { slateViewModel } from '../mcp/slate-view.mjs'
 import { drawnSlate } from '../actions/slate-view.mjs'
@@ -71,9 +72,7 @@ const priceOf = (chosen) => aiPrice(typeof chosen?.connection?.model === 'string
 /** A page at a public https address, as text (the safe fetcher: public addresses, redirects checked, capped). */
 async function readUrl(url) {
   const fetched = await safeFetch(url, { contentTypes: PAGE_TYPES, maxBytes: 1.5 * 1024 * 1024, timeoutMs: 10000, userAgent: SITE_USER_AGENT })
-  const text = decodePage(fetched.bytes)
-  if (/html/.test(fetched.contentType || '')) return extractText(text)
-  return { title: '', text }
+  return readApart('words', { bytes: fetched.bytes, contentType: fetched.contentType })
 }
 
 /** A compiled variant drawn as the export draws a slate (a PNG at 1x), for the vision check; null when it cannot be. */

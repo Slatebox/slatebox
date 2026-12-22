@@ -347,6 +347,9 @@ export function createTeamImporter({
         for (const flag of SLATE_FLAGS) delete row[flag]
         const options = { ...(row.options || {}) }
         for (const flag of OPTION_FLAGS) delete options[flag]
+        // An imported slate has no custom address and belongs to no published course here; how a course's slate is shown stays.
+        delete options.url_name
+        if (isPlain(options.learn)) delete options.learn.itemId
         const visibility = { isPublic: options.isPublic === true, isUnlisted: options.isUnlisted === true }
         let off = 0
         eachObject(row, (item) => {
