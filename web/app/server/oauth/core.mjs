@@ -149,7 +149,9 @@ const withoutListing = (value) => `${value}`.replace(LISTING, '')
 // client that found the metadata through WWW-Authenticate checks that its resource is identical to that address),
 // while a token for /mcp, or for any of these, opens all of them (sameResource).
 export const listingQuery = (search) => (typeof search === 'string' && new RegExp(`^${LISTING.source}`, 'i').test(search) ? search : '')
-const sameResource = (a, b) => withoutTrailingSlashes(withoutListing(a)) === withoutTrailingSlashes(withoutListing(b))
+// An address of ours is far shorter than 500 letters: a longer one is no resource of this server, and is not read.
+const LONGEST_RESOURCE = 500
+const sameResource = (a, b) => `${a}`.length <= LONGEST_RESOURCE && withoutTrailingSlashes(withoutListing(a)) === withoutTrailingSlashes(withoutListing(b))
 
 // An error the consent page shows (code, message).
 const consentError = (code, message) => Object.assign(new Error(message), { code })

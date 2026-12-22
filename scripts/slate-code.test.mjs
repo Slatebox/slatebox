@@ -162,6 +162,8 @@ test('the app\'s once-a-browser emptying of its modules is done before any comes
 test('Accept-Encoding is read by its commas and semicolons: ordinary headers, and thousands of spaces in no time', () => {
   for (const header of ['br', 'gzip, deflate, br', 'gzip, br;q=1.0', 'BR ; Q=0.5', ' br ;q=0.1, gzip']) assert.equal(takes(header, 'br'), true, header)
   for (const header of ['', undefined, 'gzip', 'br;q=0', 'br ; q=0.0', 'brotli', 'x-br', 'gzip;q=1, br;q=0']) assert.equal(takes(header, 'br'), false, String(header))
+  assert.equal(takes(`br, ${'x'.repeat(196)}`, 'br'), true)
+  assert.equal(takes(`br, ${'x'.repeat(197)}`, 'br'), false, 'over 200 letters')
   const from = performance.now()
   for (const header of [`br${' '.repeat(300_000)}x`, `br;${' '.repeat(300_000)}x`, `br${'; '.repeat(150_000)}`]) takes(header, 'br')
   assert.ok(performance.now() - from < 500, `${Math.round(performance.now() - from)} ms`)

@@ -645,6 +645,30 @@ test("the directory profile /mcp/apps: its own protected resource, the same sign
   assert.equal(new URL(refused.location).searchParams.get("error"), "invalid_target");
 });
 
+test("a resource is read up to 500 letters: with or without slashes at its end as before, a longer one is refused at both routes", async (t) => {
+  const { origin, grant, register, authorize, tokenRequest } = await setup(t);
+  const ask = async (resource, post) => {
+    const params = { response_type: "code", client_id: (await register()).body.client_id, code_challenge: pkce().challenge, code_challenge_method: "S256", resource };
+    if (!post) return authorize(params);
+    // a form holds far more than an address does
+    const response = await fetch(`${origin}/oauth/authorize`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(params) });
+    return { location: response.headers.get("location") };
+  };
+  const at = `${origin}/mcp`;
+  for (const resource of [at, `${at}/`, `${at}?tools=all`, `${origin}/mcp/apps`, `${origin}/mcp/apps/`, at + "/".repeat(500 - at.length)]) {
+    assert.match((await ask(resource)).location, /^\/oauth\/consent\?request=/, resource.slice(0, 60));
+  }
+  const { client, tokens } = await grant();
+  const refresh = (refresh_token, resource) => tokenRequest({ grant_type: "refresh_token", client_id: client.client_id, refresh_token, resource });
+  for (const resource of [at + "/".repeat(501 - at.length), `${at}${"/".repeat(30_000)}x`]) {
+    const from = performance.now();
+    assert.equal(new URL((await ask(resource, true)).location).searchParams.get("error"), "invalid_target");
+    assert.equal((await refresh(tokens.refresh_token, resource)).body.error, "invalid_target");
+    assert.ok(performance.now() - from < 1000, `${Math.round(performance.now() - from)} ms`);
+  }
+  assert.equal((await refresh(tokens.refresh_token, `${at}/`)).status, 200, "a refused resource does not use up the refresh token");
+});
+
 test("personal access tokens keep working on /mcp unchanged", async (t) => {
   const { world, mcp } = await setup(t);
   const { token } = await world.mint(["slates:read"]);

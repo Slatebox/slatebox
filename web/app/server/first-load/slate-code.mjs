@@ -87,8 +87,8 @@ const squeeze = {
   br: (body) => best(body, { params: { [zlib.BROTLI_PARAM_QUALITY]: 9, [zlib.BROTLI_PARAM_MODE]: zlib.BROTLI_MODE_TEXT, [zlib.BROTLI_PARAM_LGWIN]: 22, [zlib.BROTLI_PARAM_SIZE_HINT]: body.length } }),
   gzip: promisify(gzip),
 }
-/** Whether an Accept-Encoding header takes this packing ('br', 'gzip'): named, and not with q=0. */
-export const takes = (header, name) => `${header ?? ''}`.split(',').some((part) => {
+/** Whether an Accept-Encoding header takes this packing ('br', 'gzip'): named, and not with q=0. One over 200 letters takes none. */
+export const takes = (header, name) => (`${header ?? ''}`.length > 200 ? '' : `${header ?? ''}`).split(',').some((part) => {
   const [what, ...more] = part.toLowerCase().split(';').map((text) => text.trim())
   return what === name && Number(more.find((text) => text.startsWith('q='))?.slice(2) ?? 1) > 0
 })
