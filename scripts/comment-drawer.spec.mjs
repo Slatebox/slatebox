@@ -9,6 +9,9 @@
 //   5. after a reload (the thread's address again) the owner still sees both comments, resolved;
 //   6. a guest (no account) on the link reads both comments and "Resolved", after a reload too; in the input's place one
 //      line says commenting needs a free account, with the button to make one.
+// And by a project's link (/canvas/<slate>?p=<key>, 2026-12-22): on a link for commenting a person from outside posts and the
+// owner sees it, a guest reads and is told an account is all they need; the owner lowers the link to viewing, and both open
+// drawers empty by themselves, with the words typed in one still there; after a reload the same.
 //
 //   SLATEBOX_ORIGIN=http://127.0.0.1:3911 npx playwright test -c scripts/playwright.config.mjs comment-drawer.spec.mjs
 // SLATEBOX_SHOTS names a folder for screenshots; SLATEBOX_CHROMIUM a Chromium executable. Accounts are on .invalid
@@ -160,3 +163,67 @@ async function commentsOnASharedSlate(browser, errors, owner) {
     if (i === 0) { await guest.reload(); await ready(guest) }
   }
 }
+
+test('comments by a project\'s link: post and read on a link for commenting; lowered to viewing, open drawers stop', async ({ browser }) => {
+  const errors = []
+  const call = (page, method, input) => page.evaluate(([m, i]) => window.Meteor.callAsync(m, i), [method, input])
+  const link = (page, projectId, role) => page.evaluate(async ([projectId, link]) => {
+    const input = { projectId, link }
+    try { return await window.Meteor.callAsync('projects.share', input) } catch (error) {
+      if (error.error !== 'confirmation_required') throw error
+      return window.Meteor.callAsync('projects.share', { ...input, confirm: true })
+    }
+  }, [projectId, role])
+  const owner = await fresh(browser, errors, 'owner')
+  await member(owner, 'Ada')
+  const { projectId } = await call(owner, 'projects.create', { name: `Field school ${RUN}` })
+  const made = await call(owner, 'slates.importMermaid', { mermaid: 'flowchart LR\n  a[One] --> b[Two]', name: `Plan ${RUN}`, projectId })
+  const shareId = made.shareId
+  expect(shareId, JSON.stringify(made).slice(0, 300)).toBeTruthy()
+  await owner.goto(P(`${ORIGIN}/canvas/${shareId}`))
+  await owner.waitForFunction(() => window.slate?.v2?.addNode, null, { timeout: 90000 })
+  const thread = await owner.evaluate(() => window.slate.v2.addNode({ x: 500, y: 180, width: 40, height: 40, text: '', shape: 'rectangle', isComment: true }).options.id)
+  await expect.poll(() => owner.evaluate(async (s) => (await window.Meteor.callAsync('slates.open', { shareId: s }).catch(() => null))?.slateBase?.nodes?.length ?? 0, shareId), { timeout: 30000 }).toBeGreaterThanOrEqual(3)
+  const key = (await link(owner, projectId, 'commenter')).link.url.split('/p/')[1]
+  await owner.goto(P(`${ORIGIN}/canvas/${shareId}?note=${thread}`))
+  await ready(owner)
+  await input(owner).fill(`Owner ${RUN}`)
+  await drawer(owner).getByRole('button', { name: 'Go' }).click()
+  await expect.poll(() => listed(owner), { timeout: 15000 }).toEqual([`Owner ${RUN}`])
+
+  // someone from outside, with an account
+  const at = P(`${ORIGIN}/canvas/${shareId}?note=${thread}&p=${key}`)
+  const other = await fresh(browser, errors, 'member')
+  await member(other, 'Max')
+  await other.goto(at)
+  await ready(other)
+  await expect.poll(() => listed(other), { timeout: 20000 }).toEqual([`Owner ${RUN}`])
+  await input(other).fill(`From outside ${RUN}`)
+  await drawer(other).getByRole('button', { name: 'Go' }).click()
+  const both = [`From outside ${RUN}`, `Owner ${RUN}`]
+  await expect.poll(() => listed(other), { timeout: 15000 }).toEqual(both)
+  await expect.poll(() => listed(owner), { timeout: 15000 }).toEqual(both)
+  await input(other).fill(`Not posted ${RUN}`)
+
+  // someone new: a guest, who reads
+  const guest = await fresh(browser, errors, 'guest')
+  await guest.goto(at)
+  await ready(guest)
+  await expect.poll(() => listed(guest), { timeout: 20000 }).toEqual(both)
+  await expect(drawer(guest).locator('[data-comment-account]').getByText('Create a free account')).toBeVisible()
+  await expect(input(guest)).toHaveCount(0)
+
+  // lowered to viewing: both open drawers stop by themselves, and a reload brings nothing back
+  await link(owner, projectId, 'viewer')
+  for (const [page, words] of [[other, true], [guest, false]]) for (const again of [false, true]) {
+    if (again) { await page.reload(); await ready(page) }
+    await expect(drawer(page).getByText('This link does not show comments.', { exact: false })).toBeVisible({ timeout: 30000 })
+    expect(await listed(page)).toEqual([])
+    if (words) await expect(drawer(page)).toContainText(`Not posted ${RUN}`)
+    await expect(drawer(page).getByRole('button', { name: 'Go' })).toHaveCount(0)
+    await shot(page, `comment-drawer-view-link-${words ? 'member' : 'guest'}-${again ? 'again' : 'live'}`)
+  }
+  // the owner's own drawer goes on
+  expect(await listed(owner)).toEqual(both)
+  expect(errors, 'no page errors').toEqual([])
+})
