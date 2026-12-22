@@ -9,8 +9,8 @@ export const match = (path) => path.endsWith('.rb') && !/(?:^|\/)config\/routes\
 
 export function extract(path, text) {
   const imports = new Set()
-  for (const m of text.matchAll(/^\s*require_relative\s+['"]([^'"]+)['"]/gm)) imports.add(`./${m[1]}`)
-  for (const m of text.matchAll(/^\s*require\s+['"]([^'"]+)['"]/gm)) imports.add(m[1])
+  for (const m of text.matchAll(/^[^\S\r\n\u2028\u2029]*require_relative\s+['"]([^'"]+)['"]/gm)) imports.add(`./${m[1]}`)
+  for (const m of text.matchAll(/^[^\S\r\n\u2028\u2029]*require\s+['"]([^'"]+)['"]/gm)) imports.add(m[1])
   return { lang: 'ruby', imports: [...imports].sort() }
 }
 

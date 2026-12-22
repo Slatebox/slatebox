@@ -11,9 +11,10 @@ export const match = (path) => /(?:^|\/)(serverless\.ya?ml|template\.ya?ml|samco
 const queueName = (arn) => `${arn ?? ''}`.split(':').pop().replace(/[^\w.-]/g, '') || null
 
 export function extract(path, text) {
-  if (!/(^|\n)\s*(functions|Resources)\s*:/.test(text)) return {}
+  if (!/(^|\n)[^\S\n]*(functions|Resources)\s*:/.test(text)) return {}
   const doc = parseYaml(text) || {}
   const services = []
+  const queues = new Map()
   const endpoints = []
   const fn = (name, events) => {
     const refs = []
@@ -30,8 +31,11 @@ export function extract(path, text) {
         const arn = typeof spec === 'string' ? spec : spec?.arn ?? spec?.Properties?.Queue ?? spec?.Properties?.Topic ?? spec?.Properties?.Stream ?? spec?.topic
         const q = queueName(typeof arn === 'object' ? JSON.stringify(arn) : arn)
         if (q) {
-          if (!services.some((s) => s.name === `queue:${q}`)) services.push({ name: `queue:${q}`, label: q, kind: 'queue', image: null, refs: [], source: 'serverless' })
-          services.find((s) => s.name === `queue:${q}`).refs.push({ to: `fn:${name}`, protocol: type.toLowerCase(), via: 'event' })
+          if (!queues.has(q)) {
+            queues.set(q, { name: `queue:${q}`, label: q, kind: 'queue', image: null, refs: [], source: 'serverless' })
+            services.push(queues.get(q))
+          }
+          queues.get(q).refs.push({ to: `fn:${name}`, protocol: type.toLowerCase(), via: 'event' })
         }
       }
     }

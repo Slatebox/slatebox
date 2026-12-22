@@ -8,6 +8,7 @@
 // makes the next run a full scan (contextPath). Also each package's framework markers (roles.mjs
 // markersOf: next, react-native, bullmq, celery…), by folder, so a service built from it is drawn
 // as what it is (a front end, an app, a worker).
+import { upTo, withoutBetween } from '../mermaid/text-scan.mjs'
 import { markersOf, pythonMarkersOf } from './roles.mjs'
 import { matchGlob } from './glob.mjs'
 import { parseYaml } from './yaml.mjs'
@@ -24,7 +25,7 @@ function json(text) {
   } catch {
     // tsconfig allows comments and trailing commas
     try {
-      return JSON.parse(text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:"'])\/\/[^\n]*/g, '$1').replace(/,(\s*[}\]])/g, '$1'))
+      return JSON.parse(withoutBetween(text, '/*', '*/').replace(/(^|[^:"'])\/\/[^\n]*/g, '$1').replace(/,(\s*[}\]])/g, '$1'))
     } catch {
       return null
     }
@@ -45,17 +46,21 @@ const tomlString = (text, section, key) => {
 const tomlList = (text, section, key) => {
   const at = text.search(new RegExp(`^\\[${section.replace(/\./g, '\\.')}\\]\\s*$`, 'm'))
   if (at < 0) return []
-  const m = text.slice(at).match(new RegExp(`^\\s*${key}\\s*=\\s*\\[([\\s\\S]*?)\\]`, 'm'))
+  // (up to the last "]": a list that starts before it also ends)
+  const m = upTo(text.slice(at), ']').match(new RegExp(`^[^\\S\\r\\n\\u2028\\u2029]*${key}\\s*=\\s*\\[([\\s\\S]*?)\\]`, 'm'))
   return m ? [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]) : []
 }
 
 /** The most workspace patterns read from one repository. */
 const WORKSPACE_GLOBS = 200
 
-/** files: Map<path, text> of context files. → context */
-export function readContext(files) {
+/** files: Map<path, text> of context files. at(path, text): told of each file before it is read, and at(null) after the last. → context */
+export function readContext(files, at = () => {}) {
   const context = { packages: [], tsPaths: {}, tsBase: '', goModules: [], crates: [], pythonRoots: [], codeowners: [], workspaceGlobs: [], markers: {} }
-  const get = (path) => files.get(path) ?? null
+  const get = (path) => {
+    if (files.has(path)) at(path, files.get(path))
+    return files.get(path) ?? null
+  }
   // JS workspaces: the globs, then each package.json under them.
   const root = json(get('package.json') || '') || {}
   const globs = Array.isArray(root.workspaces) ? root.workspaces : Array.isArray(root.workspaces?.packages) ? root.workspaces.packages : []
@@ -66,6 +71,7 @@ export function readContext(files) {
     if (!path.endsWith('package.json') || path === 'package.json') continue
     const dir = dirname(path)
     if (!context.workspaceGlobs.some((g) => matchGlob(`/${g.replace(/\/$/, '')}`, dir) && dir.split('/').length === `${g}`.replace(/\/$/, '').split('/').length)) continue
+    at(path, text)
     const pkg = json(text)
     if (pkg?.name) context.packages.push({ name: `${pkg.name}`, dir })
   }
@@ -77,10 +83,11 @@ export function readContext(files) {
     context.tsBase = `${ts.compilerOptions.baseUrl ?? '.'}`.replace(/^\.\/?/, '')
   }
   for (const [path, text] of files) {
+    at(path, text)
     const marked = path.endsWith('package.json') ? markersOf(json(text)) : /(?:^|\/)pyproject\.toml$/.test(path) ? pythonMarkersOf(text) : []
     if (marked.length) context.markers[dirname(path)] = [...new Set([...(context.markers[dirname(path)] || []), ...marked])].sort()
     if (path.endsWith('go.mod')) {
-      const module = text.match(/^\s*module\s+(\S+)/m)?.[1]
+      const module = text.match(/^[^\S\r\n\u2028\u2029]*module\s+(\S+)/m)?.[1]
       if (module) context.goModules.push({ module, dir: dirname(path) })
     }
     if (path.endsWith('Cargo.toml')) {
@@ -88,7 +95,7 @@ export function readContext(files) {
       if (name) context.crates.push({ name, dir: dirname(path) })
     }
     if (path.endsWith('pyproject.toml') || path.endsWith('setup.cfg')) {
-      const dirOption = text.match(/^\s*package_dir\s*=\s*\n?\s*=\s*(\S+)/m)
+      const dirOption = text.match(/^[^\S\r\n\u2028\u2029]*package_dir\s*=\s*=\s*(\S+)/m)
       const where = [...tomlList(text, 'tool.setuptools.packages.find', 'where'), ...(dirOption ? [dirOption[1]] : [])]
       for (const w of where) context.pythonRoots.push(joinPath(dirname(path), w))
     }
@@ -99,18 +106,20 @@ export function readContext(files) {
   const members = cargo ? tomlList(cargo, 'workspace', 'members').slice(0, WORKSPACE_GLOBS) : []
   if (members.length) context.crates = context.crates.filter((c) => members.some((m) => matchGlob(`/${m}`, c.dir)))
   context.goModules.sort((a, b) => b.module.length - a.module.length)
+  at(null)
   return context
 }
 
 /**
  * The context with some context files changed (text null: removed), without reading every file
  * again. → the new context, or null when the change needs a full scan (the root package.json,
- * pnpm-workspace.yaml, the root Cargo.toml or a Python package root changed).
+ * pnpm-workspace.yaml, the root Cargo.toml or a Python package root changed). at: as readContext's.
  */
-export function patchContext(context, changes) {
+export function patchContext(context, changes, at = () => {}) {
   const next = structuredClone(context)
   for (const { path, text } of changes) {
     if (['package.json', 'pnpm-workspace.yaml', 'pnpm-workspace.yml', 'Cargo.toml'].includes(path) || /(?:^|\/)(pyproject\.toml|setup\.cfg)$/.test(path)) return null
+    at(path, text)
     const dir = dirname(path)
     if (path.endsWith('package.json')) {
       const marked = text === null ? [] : markersOf(json(text))
@@ -127,7 +136,7 @@ export function patchContext(context, changes) {
       return null
     } else if (path.endsWith('go.mod')) {
       next.goModules = next.goModules.filter((m) => m.dir !== dir)
-      const module = text?.match(/^\s*module\s+(\S+)/m)?.[1]
+      const module = text?.match(/^[^\S\r\n\u2028\u2029]*module\s+(\S+)/m)?.[1]
       if (module) next.goModules.push({ module, dir })
       next.goModules.sort((a, b) => b.module.length - a.module.length)
     } else if (path.endsWith('Cargo.toml')) {
@@ -138,5 +147,6 @@ export function patchContext(context, changes) {
       next.codeowners = text === null ? [] : parseCodeowners(text)
     }
   }
+  at(null)
   return next
 }

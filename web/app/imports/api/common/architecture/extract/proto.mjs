@@ -3,13 +3,15 @@
 // architecture GitHub Action (Slatebox/architecture-action) can use it.
 //
 // Protocol buffers: each rpc of each service is an endpoint (RPC Service.Method).
+import { withoutBetween } from '../../mermaid/text-scan.mjs'
 import { lineAt } from './paths.mjs'
 
 export const match = (path) => path.endsWith('.proto')
 
 export function extract(path, text) {
-  const source = text.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' ')).replace(/\/\/[^\n]*/g, (m) => ' '.repeat(m.length))
+  const source = withoutBetween(text, '/*', '*/', (m) => m.replace(/[^\n]/g, ' ')).replace(/\/\/[^\n]*/g, (m) => ' '.repeat(m.length))
   const endpoints = []
+  let room = source.length * 4 + 100_000
   for (const s of source.matchAll(/\bservice\s+(\w+)\s*\{/g)) {
     let depth = 1
     let end = s.index + s[0].length
@@ -19,6 +21,7 @@ export function extract(path, text) {
       end += 1
     }
     const body = source.slice(s.index + s[0].length, end)
+    if ((room -= body.length) < 0) break
     for (const r of body.matchAll(/\brpc\s+(\w+)\s*\(/g))
       endpoints.push({ method: 'RPC', path: `${s[1]}.${r[1]}`, group: s[1], file: path, line: lineAt(text, s.index + s[0].length + r.index), source: 'proto' })
   }

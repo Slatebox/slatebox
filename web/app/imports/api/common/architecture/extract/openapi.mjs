@@ -23,17 +23,18 @@ export function extract(path, text) {
   if (!doc || typeof doc.paths !== 'object' || !doc.paths) return {}
   const lines = text.split('\n')
   const lineOf = (route) => {
-    const k = lines.findIndex((l) => l.trim().replace(/^["']|["']?\s*:\s*\{?$/g, '') === route || l.trim().startsWith(`${route}:`) || l.includes(`"${route}"`))
+    const k = lines.findIndex((l) => l.trim().replace(/^["']|["']?(?:(?<!\s)\s+)?:\s*\{?$/g, '') === route || l.trim().startsWith(`${route}:`) || l.includes(`"${route}"`))
     return k >= 0 ? k + 1 : null
   }
   const endpoints = []
   for (const [route, item] of Object.entries(doc.paths)) {
     if (!item || typeof item !== 'object') continue
+    let line // (looked for once a path, when it has a method)
     for (const method of METHODS) {
       const op = item[method]
       if (!op || typeof op !== 'object') continue
       const tag = Array.isArray(op.tags) && op.tags.length ? `${op.tags[0]}` : route.split('/').filter(Boolean)[0] || 'root'
-      endpoints.push({ method: method.toUpperCase(), path: route, group: tag, file: path, line: lineOf(route), source: 'openapi', summary: typeof op.summary === 'string' ? op.summary.slice(0, 120) : null })
+      endpoints.push({ method: method.toUpperCase(), path: route, group: tag, file: path, line: line ??= lineOf(route), source: 'openapi', summary: typeof op.summary === 'string' ? op.summary.slice(0, 120) : null })
     }
   }
   return { endpoints, api: { title: `${doc.info?.title ?? ''}`.slice(0, 120) || null } }

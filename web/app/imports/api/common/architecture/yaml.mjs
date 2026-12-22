@@ -95,7 +95,7 @@ function toLines(source) {
   return source
     .split('\n')
     .map((raw) => {
-      const line = stripComment(raw.replace(/\t/g, '  ')).replace(/\s+$/, '')
+      const line = stripComment(raw.replace(/\t/g, '  ')).replace(/(?<!\s)\s+$/, '')
       return { indent: line.length - line.trimStart().length, text: line.trim(), raw }
     })
 }

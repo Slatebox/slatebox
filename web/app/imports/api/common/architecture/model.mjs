@@ -56,9 +56,9 @@ export const DEFAULT_EXCLUDES = Object.freeze([
 
 export const MODEL_LIMITS = Object.freeze({ modules: 60, externals: 10, fileBytes: 1024 * 1024, splitFiles: 150 })
 
-/** Whether a scan reads this path: a context file, or a file some extractor reads and the config does not exclude. */
+/** Whether a scan reads this path: a context file or a file some extractor reads, and the config does not exclude it. */
 export function wantedPath(path, config = {}) {
-  if (contextPath(path)) return !/(?:^|\/)node_modules\//.test(path)
+  if (contextPath(path)) return !/(?:^|\/)node_modules\//.test(path) && !matchAny(config.exclude, path)
   if (path.length > MAX_PATH) return false
   if (matchAny([...DEFAULT_EXCLUDES, ...(config.exclude || [])], path)) return false
   if (config.include?.length && !matchAny(config.include, path)) return false
@@ -88,29 +88,47 @@ export function extractFacts(path, text, config = {}) {
 }
 
 /**
- * Every wanted file of a repository read once (a tarball's files). → { facts, context }
+ * A scan that takes a repository's files one at a time, keeping what they say and not their text: take(path, text) for
+ * each, then finish(at) → { facts, context }. at: context.mjs readContext's.
  * facts: { [path]: facts } for every non-context wanted path; context: readContext of the context files.
  */
-export function scanFiles(files, config = {}) {
+export function openScan(config = {}) {
   const contextFiles = new Map()
   const facts = {}
-  for (const [path, text] of files) {
-    if (!wantedPath(path, config)) continue
-    if (contextPath(path)) contextFiles.set(path, text)
-    if (!contextPath(path) || extractorsFor(path, config).length) {
-      const f = extractFacts(path, text, config)
-      if (Object.keys(f).length || Object.values(LANGUAGES).some((l) => l.match(path))) facts[path] = f
-    }
+  return {
+    take(path, text) {
+      if (!wantedPath(path, config)) return
+      if (contextPath(path)) contextFiles.set(path, text)
+      if (!contextPath(path) || extractorsFor(path, config).length) {
+        const f = extractFacts(path, text, config)
+        if (Object.keys(f).length || Object.values(LANGUAGES).some((l) => l.match(path))) facts[path] = f
+        else delete facts[path] // (a path listed twice: its last text counts)
+      }
+    },
+    finish: (at) => ({ facts, context: readContext(contextFiles, at) }),
   }
-  return { facts, context: readContext(contextFiles) }
+}
+
+/** Every wanted file of a repository read once (a tarball's files). → { facts, context } (openScan) */
+export function scanFiles(files, config = {}) {
+  const scan = openScan(config)
+  for (const [path, text] of files) scan.take(path, text)
+  return scan.finish()
 }
 
 const isPackageDir = (context, dir) => [...(context.packages || []), ...(context.crates || [])].some((p) => p.dir === dir)
 
-function moduleOf(path, context, depth) {
-  const pkg = [...(context.packages || []), ...(context.crates || [])]
-    .filter((p) => p.dir && (path === p.dir || path.startsWith(`${p.dir}/`)))
-    .sort((a, b) => b.dir.length - a.dir.length)[0]
+/** The folders that are packages or crates: folder → the first one there. */
+const packageDirs = (context) => {
+  const dirs = new Map()
+  for (const p of [...(context.packages || []), ...(context.crates || [])]) if (p.dir && !dirs.has(p.dir)) dirs.set(p.dir, p)
+  return dirs
+}
+
+function moduleOf(path, packages, depth) {
+  // the deepest package folder the path is in
+  let pkg = null
+  for (let at = path; at && !pkg; at = at.slice(0, Math.max(0, at.lastIndexOf('/')))) pkg = packages.get(at)
   if (pkg) return { path: pkg.dir, name: pkg.name }
   const dir = dirname(path)
   // A JVM source root (src/main/java/com/acme/billing): modules are packages, one level below the
@@ -145,9 +163,10 @@ export function buildModel({ repo, sha = null, facts, context, config = {} }) {
   // Files into modules; past the cap, one folder level less.
   const codeFiles = paths.filter((p) => facts[p].lang)
   let depth = Math.max(1, Math.min(4, Number(config.groupingDepth) || 2))
+  const packages = packageDirs(context)
   let assign
   for (;;) {
-    assign = new Map(codeFiles.map((p) => [p, moduleOf(p, context, depth)]))
+    assign = new Map(codeFiles.map((p) => [p, moduleOf(p, packages, depth)]))
     const count = new Set([...assign.values()].map((m) => m.path)).size
     if (count <= MODEL_LIMITS.modules || depth === 1) break
     depth -= 1
@@ -164,7 +183,7 @@ export function buildModel({ repo, sha = null, facts, context, config = {} }) {
       if (!big.some(([path]) => path === m.path)) continue
       const level = (m.path ? m.path.split('/').length : 0) + 1
       if (level > 4) continue
-      next.set(file, moduleOf(file, context, level))
+      next.set(file, moduleOf(file, packages, level))
     }
     if (new Set([...next.values()].map((m) => m.path)).size > MODEL_LIMITS.modules) break
     assign = next

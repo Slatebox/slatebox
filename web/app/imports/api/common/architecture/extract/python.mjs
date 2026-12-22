@@ -12,11 +12,13 @@ export function extract(path, text) {
   const imports = new Set()
   const source = text.replace(/"""[\s\S]*?"""|'''[\s\S]*?'''/g, '')
   for (const m of source.matchAll(/^[ \t]*import[ \t]+([\w.]+(?:[ \t]*,[ \t]*[\w.]+)*)/gm))
-    for (const name of m[1].split(',')) imports.add(name.trim().split(/\s+as\s+/)[0])
-  for (const m of source.matchAll(/^[ \t]*from[ \t]+(\.*[\w.]*)[ \t]+import[ \t]+\(?([\w*, \t]+)/gm)) {
-    const names = m[2].split(',').map((n) => n.trim().split(/\s+as\s+/)[0]).filter((n) => n && n !== '*')
-    imports.add(m[1])
-    for (const name of names) imports.add(`${m[1]}${m[1].endsWith('.') ? '' : '.'}${name}`)
+    for (const name of m[1].split(',')) imports.add(name.trim().split(/(?<!\s)\s+as\s+/)[0])
+  for (const m of source.matchAll(/^[ \t]*from([ \t]+)(?:([\w.]+)[ \t]+)?import[ \t]+\(?([\w*, \t]+)/gm)) {
+    const from = m[2] || ''
+    if (!from && m[1].length < 2) continue
+    const names = m[3].split(',').map((n) => n.trim().split(/(?<!\s)\s+as\s+/)[0]).filter((n) => n && n !== '*')
+    imports.add(from)
+    for (const name of names) imports.add(`${from}${from.endsWith('.') ? '' : '.'}${name}`)
   }
   return { lang: 'python', imports: [...imports].filter(Boolean).sort() }
 }

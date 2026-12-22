@@ -17,9 +17,13 @@ export const dirname = (path) => (path.includes('/') ? path.slice(0, path.lastIn
 export const basename = (path) => path.slice(path.lastIndexOf('/') + 1)
 export const joinPath = (...parts) => normalize(parts.filter((p) => p !== '' && p != null).join('/'))
 
+// where the last answer was: the next one is most often further on in the same text, and is counted from there
+let last = { text: '', offset: 0, line: 1 }
 /** The 1-based line a character offset sits on. */
 export function lineAt(text, offset) {
-  let line = 1
-  for (let i = 0; i < offset && i < text.length; i += 1) if (text.charCodeAt(i) === 10) line += 1
+  const from = last.text === text && last.offset <= offset ? last : { offset: 0, line: 1 }
+  let { line } = from
+  for (let i = from.offset; i < offset && i < text.length; i += 1) if (text.charCodeAt(i) === 10) line += 1
+  last = { text, offset, line }
   return line
 }

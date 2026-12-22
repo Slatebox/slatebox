@@ -4,15 +4,16 @@
 //
 // Rust: use crate::a::b (a module of the same crate), use other_crate::... (a Cargo workspace
 // member, context.crates) and mod x; (a file beside this one).
+import { withoutBetween } from '../../mermaid/text-scan.mjs'
 import { dirname, joinPath } from './paths.mjs'
 
 export const match = (path) => path.endsWith('.rs')
 
 export function extract(path, text) {
-  const source = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '')
+  const source = withoutBetween(text, '/*', '*/').replace(/\/\/[^\n]*/g, '')
   const imports = new Set()
-  for (const m of source.matchAll(/^\s*(?:pub(?:\([\w ]+\))?\s+)?use\s+([\w:]+)/gm)) imports.add(m[1])
-  for (const m of source.matchAll(/^\s*(?:pub(?:\([\w ]+\))?\s+)?mod\s+(\w+)\s*;/gm)) imports.add(`mod:${m[1]}`)
+  for (const m of source.matchAll(/^[^\S\r\n\u2028\u2029]*(?:pub(?:\([\w ]+\))?\s+)?use\s+([\w:]+)/gm)) imports.add(m[1])
+  for (const m of source.matchAll(/^[^\S\r\n\u2028\u2029]*(?:pub(?:\([\w ]+\))?\s+)?mod\s+(\w+)\s*;/gm)) imports.add(`mod:${m[1]}`)
   return { lang: 'rust', imports: [...imports].sort() }
 }
 

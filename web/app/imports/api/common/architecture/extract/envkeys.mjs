@@ -16,7 +16,7 @@ const LOCAL = /^(localhost|127\.0\.0\.1|0\.0\.0\.0|example\.(com|org)|[\w-]+\.ex
 export function extract(path, text) {
   const env = []
   if (/env\.(?:example|sample|template|dist)$/.test(path)) {
-    for (const m of text.matchAll(/^\s*(?:export\s+)?([A-Z][A-Z0-9_]*)\s*=/gm)) env.push(m[1])
+    for (const m of text.matchAll(/^[^\S\r\n\u2028\u2029]*(?:export\s+)?([A-Z][A-Z0-9_]*)\s*=/gm)) env.push(m[1])
   } else {
     for (const m of text.matchAll(/\bprocess\.env\.([A-Z][A-Z0-9_]*)\b/g)) env.push(m[1])
     for (const m of text.matchAll(/\bprocess\.env\[\s*['"]([A-Z][A-Z0-9_]*)['"]\s*\]/g)) env.push(m[1])

@@ -5,6 +5,7 @@
 // Routes written in code, found by pattern: Express, Fastify and Koa (app.get('/x', ...)), Next.js
 // (app/**/route.ts exports and pages/api/**), Flask and FastAPI decorators, Rails config/routes.rb
 // (resources and verbs), Go net/http, chi and gin. Each with its file and line.
+import { nextMatch, nextOf } from '../../mermaid/text-scan.mjs'
 import { lineAt } from './paths.mjs'
 
 const VERB = '(get|post|put|patch|delete|head|options|all)'
@@ -35,7 +36,7 @@ export function extract(path, text) {
     // The names a router or server is kept under: app, router, server, fastify, and any name
     // assigned from express(), Router(), fastify(), new Koa() or new Router().
     const names = new Set(['app', 'router', 'server', 'fastify', 'routes'])
-    for (const m of text.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:new\s+)?(?:express\s*\(|(?:express\.)?Router\s*\(|fastify\s*\(|Fastify\s*\(|Koa\s*\(|KoaRouter\s*\()/g)) names.add(m[1])
+    for (const m of text.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:new\s+)?(?:express\s*\(|(?:express\.)?Router\s*\(|fastify\s*\(|Fastify\s*\(|Koa\s*\(|KoaRouter\s*\()/g)) if (names.size < 200) names.add(m[1])
     const owners = [...names].map((n) => n.replace(/\$/g, '\\$')).join('|')
     for (const m of text.matchAll(new RegExp(`\\b(?:${owners})\\.${VERB}\\(\\s*['"\`](/[^'"\`]*)['"\`]`, 'g')))
       push(m[1] === 'all' ? 'ANY' : m[1], m[2], m.index, 'express')
@@ -46,8 +47,20 @@ export function extract(path, text) {
       else if (route.startsWith('/api/') && /export\s+default/.test(text)) push('ANY', route, text.search(/export\s+default/), 'next')
     }
   } else if (path.endsWith('.py')) {
-    for (const m of text.matchAll(/@\w+\.route\(\s*['"](\/[^'"]*)['"](?:[^)]*methods\s*=\s*\[([^\]]*)\])?/g)) {
-      const methods = m[2] ? [...m[2].matchAll(/['"](\w+)['"]/g)].map((x) => x[1]) : ['GET']
+    const flask = /@\w+\.route\(\s*['"](\/[^'"]*)['"]/g
+    const closed = nextOf(text, ')')
+    const listed = nextMatch(text, /methods\s*=\s*\[/g)
+    const lastList = text.lastIndexOf(']')
+    for (let m = flask.exec(text); m; m = flask.exec(text)) {
+      // the methods named before the route's closing bracket, the last list of them
+      const end = closed(flask.lastIndex)
+      let list = null
+      for (let l = listed(flask.lastIndex); l && (end < 0 || l.index < end) && l.index + l[0].length <= lastList; l = listed(l.index + 1)) list = l
+      const from = list && list.index + list[0].length
+      const to = list && text.indexOf(']', from)
+      if (list) flask.lastIndex = to + 1
+      const named = list ? text.slice(from, to) : ''
+      const methods = named ? [...named.matchAll(/['"](\w+)['"]/g)].map((x) => x[1]) : ['GET']
       for (const method of methods) push(method, m[1], m.index, 'flask')
     }
     for (const m of text.matchAll(new RegExp(`@\\w+\\.${VERB}\\(\\s*['"](/[^'"]*)['"]`, 'g'))) push(m[1], m[2], m.index, 'fastapi')
@@ -55,8 +68,8 @@ export function extract(path, text) {
     for (const m of text.matchAll(/\b(?:http|mux)\.HandleFunc\(\s*"(\/[^"]*)"/g)) push('ANY', m[1].replace(/^(GET|POST|PUT|PATCH|DELETE) /, ''), m.index, 'net/http')
     for (const m of text.matchAll(/\b\w+\.(Get|Post|Put|Patch|Delete|GET|POST|PUT|PATCH|DELETE)\(\s*"(\/[^"]*)"/g)) push(m[1], m[2], m.index, 'chi/gin')
   } else if (path.endsWith('routes.rb')) {
-    for (const m of text.matchAll(/^\s*resources?\s+:(\w+)/gm)) endpoints.push(...restOf(m[1], path, lineAt(text, m.index), path).map(({ path0, ...e }) => e))
-    for (const m of text.matchAll(/^\s*(get|post|put|patch|delete)\s+['"](\/?[^'"]+)['"]/gm)) push(m[1], m[2].startsWith('/') ? m[2] : `/${m[2]}`, m.index, 'rails')
+    for (const m of text.matchAll(/^[^\S\r\n\u2028\u2029]*resources?\s+:(\w+)/gm)) endpoints.push(...restOf(m[1], path, lineAt(text, m.index), path).map(({ path0, ...e }) => e))
+    for (const m of text.matchAll(/^[^\S\r\n\u2028\u2029]*(get|post|put|patch|delete)\s+['"](\/?[^'"]+)['"]/gm)) push(m[1], m[2].startsWith('/') ? m[2] : `/${m[2]}`, m.index, 'rails')
   }
   return endpoints.length ? { endpoints } : {}
 }

@@ -4,7 +4,7 @@
 // types them. Used by the templates (templates.mjs), by Draw from code (componentView) and by
 // STRIDE prompts on any slate (stridePlans). Pure: the engine's applier is passed in.
 import { diagramPlans, importOrigin, lastNoteLook } from '../mermaid/index.mjs'
-import { buildModel, scanFiles } from '../architecture/model.mjs'
+import { COMPONENT_LIMITS, modelOfFiles } from './files-model.mjs'
 import { cleanProps, LINE_FIELDS, lineSummary, NOTE_FIELDS, readSecurity, SECURITY_VERSION, slateParts, stridePrompts } from './model.mjs'
 
 // How each kind of part looks: a Mermaid shape (drawn as the slate's own) and its colors.
@@ -182,7 +182,7 @@ export function drawSpec(spec, slate, apply, { preset } = {}) {
 const KIND_ELEMENT = { service: 'process', function: 'process', store: 'datastore', queue: 'queue', ingress: 'gateway', external: 'external' }
 const TIER_TITLE = { gateway: 'Ways in', process: 'Services', queue: 'Queues and streams', datastore: 'Data stores', external: 'Outside services' }
 const PROTOCOL_OF = { sql: 'sql', mongo: 'mongo', redis: 'redis', amqp: 'amqp', kafka: 'kafka', nats: 'nats', http: 'http', grpc: 'grpc', ws: 'ws' }
-export const COMPONENT_LIMITS = Object.freeze({ parts: 200, flows: 600 })
+export { COMPONENT_LIMITS }
 
 /**
  * The component-architecture view of a repository model (the architecture extractors'
@@ -245,20 +245,22 @@ export function componentView(model, { name } = {}) {
 
 export const FILE_LIMITS = Object.freeze({ files: 2000, bytes: 4 * 1024 * 1024 })
 
-/**
- * The component view straight from a repository's files, read by the MIT architecture extractors
- * (docker-compose, Kubernetes, Terraform, Helm, serverless, routes and imports): paths and names
- * are kept, never the code. files: [{ path, text }] or a Map. → componentView's spec.
- */
-export function componentViewFromFiles(files, { repo = null, sha = null, name } = {}) {
+/** The files as [path, text] pairs, refused when there are too many or too much of them. files: [{ path, text }] or a Map. */
+export function componentFiles(files) {
   const list = files instanceof Map ? [...files] : (files || []).map((f) => [f.path, f.text])
   if (list.length > FILE_LIMITS.files) throw Object.assign(new Error(`Send up to ${FILE_LIMITS.files} files.`), { status: 413, code: 'payload_too_large' })
   const bytes = list.reduce((n, [, text]) => n + String(text ?? '').length, 0)
   if (bytes > FILE_LIMITS.bytes) throw Object.assign(new Error('The files are too large to read at once.'), { status: 413, code: 'payload_too_large' })
-  const { facts, context } = scanFiles(list.map(([path, text]) => [String(path), String(text ?? '')]))
-  const model = buildModel({ repo: repo || 'repository', sha, facts, context })
-  return componentView({ ...model, repo, sha }, { name })
+  return list.map(([path, text]) => [String(path), String(text ?? '')])
 }
+
+/**
+ * The component view straight from a repository's files, read by the MIT architecture extractors
+ * (docker-compose, Kubernetes, Terraform, Helm, serverless, routes and imports): paths and names
+ * are kept, never the code. files: componentFiles'. → componentView's spec. The server reads them in a process of
+ * its own instead (server/apart/component-reader.mjs), then draws the model it answers.
+ */
+export const componentViewFromFiles = (files, { repo = null, sha = null, name } = {}) => componentView({ ...modelOfFiles(componentFiles(files), { repo }), repo, sha }, { name })
 
 /**
  * STRIDE prompts as sticky notes beside a slate's typed parts: one note per part or flow that has

@@ -15,7 +15,7 @@ import {
   AT_REST, AUTH, CARRIES, DATA_CLASSES, ELEMENTS, IN_TRANSIT, PROTOCOLS, SECURITY_LIMITS,
   SecurityError, applySecurityPatch, canonicalSecurity, lineSummary, readSecurity, securityReport, slateParts,
 } from '../../imports/api/common/security/model.mjs'
-import { COMPONENT_LIMITS, FILE_LIMITS, componentView, componentViewFromFiles, drawSpec, stridePlans } from '../../imports/api/common/security/views.mjs'
+import { COMPONENT_LIMITS, FILE_LIMITS, componentFiles, componentView, componentViewFromFiles, drawSpec, stridePlans } from '../../imports/api/common/security/views.mjs'
 import { craSpec, fdaSpec, threatModelSpec } from '../../imports/api/common/security/templates.mjs'
 
 const keys = (list) => list.map((item) => item.key)
@@ -320,10 +320,14 @@ export const securityDraw = defineAction({
     const apply = (s, plan) => deps.applySlateOperationPlanToJSON(s, plan, { userMessage: 'Security', requireMatches: true })
     let spec
     try {
-      spec = input.files !== undefined ? componentViewFromFiles(input.files, { repo: input.repo, sha: input.sha })
+      // (the server reads the files in a process of its own: deps.readComponents, server/apart/components.mjs)
+      const read = input.files !== undefined && deps.readComponents ? await deps.readComponents(componentFiles(input.files), { repo: input.repo, person: principal.userId }) : null
+      spec = read ? componentView({ ...read, repo: input.repo ?? null, sha: input.sha ?? null })
+        : input.files !== undefined ? componentViewFromFiles(input.files, { repo: input.repo, sha: input.sha })
         : input.what === 'architecture' ? componentView(input.architecture) : DRAWINGS[input.what]?.()
     } catch (error) {
       if (error?.status === 413) throw problem(413, 'payload_too_large', error.message)
+      if (error?.name === 'ReadingError') throw problem(error.status, error.code, error.message)
       throw error
     }
     if (input.what === 'architecture' && !spec.parts.length)

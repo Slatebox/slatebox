@@ -6,6 +6,8 @@
 // references <type>.<name>. and module.<name>. inside them. Only resources a diagram is about are
 // kept (functions, services, stores, queues, load balancers); the references join across files.
 
+import { withoutBetween } from '../../mermaid/text-scan.mjs'
+
 export const match = (path) => path.endsWith('.tf')
 
 const TYPES = [
@@ -38,14 +40,17 @@ function blockBody(text, open) {
 }
 
 export function extract(path, text) {
-  const source = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)(#|\/\/)[^\n]*/g, '$1')
+  const source = withoutBetween(text, '/*', '*/').replace(/(^|\s)(#|\/\/)[^\n]*/g, '$1')
   const blocks = []
-  for (const m of source.matchAll(/^\s*(resource|module)\s+"([\w-]+)"(?:\s+"([\w-]+)")?\s*\{/gm)) {
+  // (blocks sit side by side: one inside another counts only so far)
+  let room = source.length * 4 + 100_000
+  for (const m of source.matchAll(/^[^\S\r\n\u2028\u2029]*(resource|module)\s+"([\w-]+)"(?:\s+"([\w-]+)")?\s*\{/gm)) {
     const body = blockBody(source, m.index + m[0].length - 1)
+    if ((room -= body.length) < 0) break
     const id = m[1] === 'module' ? `module.${m[2]}` : `${m[2]}.${m[3]}`
     const refs = new Set()
     for (const r of body.matchAll(/\b(module\.[\w-]+|[a-z][a-z0-9]*_[\w]+\.[\w-]+)\./g)) if (!r[1].startsWith('var.') && !r[1].startsWith('local.') && !r[1].startsWith('data.')) refs.add(r[1])
-    const src = m[1] === 'module' ? body.match(/^\s*source\s*=\s*"([^"]+)"/m)?.[1] ?? null : null
+    const src = m[1] === 'module' ? body.match(/^[^\S\r\n\u2028\u2029]*source\s*=\s*"([^"]+)"/m)?.[1] ?? null : null
     blocks.push({ id, type: m[1] === 'module' ? 'module' : m[2], name: m[1] === 'module' ? m[2] : m[3], refs: [...refs].filter((r) => r !== id).sort(), source: src })
   }
   return blocks.length ? { terraform: blocks } : {}

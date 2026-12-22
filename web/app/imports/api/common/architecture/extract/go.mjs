@@ -5,14 +5,16 @@
 // Go imports, resolved through go.mod's module path (context.goModules): an import under the
 // module is a folder of the repository; the standard library (no dot in the first part) is left out.
 
+import { upTo, withoutBetween } from '../../mermaid/text-scan.mjs'
+
 export const match = (path) => path.endsWith('.go') && !path.endsWith('_test.go') && !path.endsWith('.pb.go')
 
 export function extract(path, text) {
   const imports = new Set()
-  const source = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '')
-  for (const m of source.matchAll(/^\s*import\s+(?:[\w.]+\s+)?"([^"]+)"/gm)) imports.add(m[1])
-  for (const block of source.matchAll(/^\s*import\s*\(([\s\S]*?)\)/gm))
-    for (const m of block[1].matchAll(/(?:^|\n)\s*(?:[\w.]+\s+)?"([^"]+)"/g)) imports.add(m[1])
+  const source = withoutBetween(text, '/*', '*/').replace(/\/\/[^\n]*/g, '')
+  for (const m of source.matchAll(/^[^\S\r\n\u2028\u2029]*import\s+(?:[\w.]+\s+)?"([^"]+)"/gm)) imports.add(m[1])
+  for (const block of upTo(source, ')').matchAll(/^[^\S\r\n\u2028\u2029]*import\s*\(([\s\S]*?)\)/gm))
+    for (const m of block[1].matchAll(/(?:^|\n)[^\S\n]*(?:[\w.]+\s+)?"([^"]+)"/g)) imports.add(m[1])
   return { lang: 'go', imports: [...imports].sort() }
 }
 

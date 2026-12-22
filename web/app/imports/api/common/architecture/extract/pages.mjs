@@ -5,24 +5,26 @@
 // site's root, at most 20, without the address or anchor). Names and paths only, never the page's
 // prose. A repository that is a docs site, or a plugin made of skills and commands, has no code to
 // draw: its pages are what Living architecture draws instead (rules.mjs contentParts).
+import { headingOf } from '../../mermaid/text-scan.mjs'
 import { dirname, joinPath } from './paths.mjs'
 
 export const match = (path) => /\.mdx?$/i.test(path) && !/(?:^|\/)node_modules\//.test(path)
 export const PAGE_LIMITS = Object.freeze({ title: 80, links: 20 })
 
-const clean = (s) => String(s || '').replace(/[*_`]/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim().slice(0, PAGE_LIMITS.title)
+const clean = (s) => String(s || '').slice(0, 4000).replace(/[*_`]/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim().slice(0, PAGE_LIMITS.title)
 
 export function extract(path, text) {
   const body = String(text || '')
   let title = null
   const front = body.match(/^---\r?\n([\s\S]*?)\r?\n---/)
   if (front) {
-    const field = (k) => front[1].match(new RegExp(`^${k}:\\s*["']?([^"'\\n]+?)["']?\\s*$`, 'm'))?.[1]
+    // (the words up to the line's end, or up to one closing quote. A space before that quote is no part of them)
+    const field = (k) => front[1].match(new RegExp(`^${k}:\\s*(?=\\S)["']?([^"'\\n]*[^"'\\s])(?:[^\\S\\n]*["'])?\\s*$`, 'm'))?.[1]
     title = clean(field('title') || field('name') || '') || null
   }
   if (!title) {
     const rest = body.replace(/```[\s\S]*?```/g, '')
-    const h = rest.match(/^#{1,3}\s+(.+?)\s*#*\s*$/m)?.[1]
+    const h = headingOf(rest.match(/^#{1,3}\s+(?=\S).+$/m)?.[0] || '')
     title = h ? clean(h) || null : null
   }
   const links = new Set()

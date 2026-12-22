@@ -3,7 +3,7 @@
 // Every place looked for (a ">", a closing tag, an attribute) is found once and remembered until the reading passes it,
 // so the time taken follows the text's length and nothing else. Each function says which pattern it reads like: the
 // answers are the same, tags written in any case included. No parser: a tag ends at its first ">", quoted or not.
-// Pure and dependency-free: the server and the browser's shared code use it. It is kept with the Mermaid
+// Pure and dependency-free: the server, its page worker and the browser's shared code use it. It is kept with the Mermaid
 // reader because the recipes, the architecture core and the draw-diagram skill may import from this folder.
 
 /** The text in lower case with every character at its own place (two characters change length or become a plain letter). */

@@ -11,7 +11,7 @@ export const match = (path) => /^(?:\.github\/|docs\/)?CODEOWNERS$/.test(path)
 export function parseCodeowners(text) {
   const rules = []
   for (const raw of `${text ?? ''}`.split('\n')) {
-    const line = raw.replace(/(^|\s)#.*$/, '').trim()
+    const line = raw.replace(/(^|\s)#[^]*$/, '').trim()
     if (!line) continue
     const [pattern, ...owners] = line.split(/\s+/)
     rules.push({ pattern, owners: owners.filter((o) => /^@|@/.test(o)).slice(0, 5) })

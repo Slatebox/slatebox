@@ -13,7 +13,7 @@ export function extract(path, text) {
   const methods = []
   if (/\bMeteor\.methods\s*\(/.test(text)) {
     // keys of the methods object: 'area.action': or 'area.action'( or async 'area.action'(
-    for (const m of text.matchAll(/^\s*(?:async\s+)?['"`]([A-Za-z][\w-]*(?:[./][\w-]+)+)['"`]\s*(?::|\()/gm)) methods.push(m[1])
+    for (const m of text.matchAll(/^[^\S\r\n\u2028\u2029]*(?:async\s+)?['"`]([A-Za-z][\w-]*(?:[./][\w-]+)+)['"`]\s*(?::|\()/gm)) methods.push(m[1])
     // [CONSTANTS.methods.area.action]: a constant's path names the method's area and action
     for (const m of text.matchAll(/\[\s*(?:[\w$]+\.)*methods\.([A-Za-z]\w*)\.([A-Za-z]\w*)\s*\]\s*(?::|\()/g)) methods.push(`${m[1]}.${m[2]}`)
   }

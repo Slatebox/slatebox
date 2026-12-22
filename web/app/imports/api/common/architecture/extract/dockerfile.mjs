@@ -39,11 +39,11 @@ export function extract(path, text) {
   let cmd = null
   let entrypoint = null
   for (const line of instructions(text)) {
-    const m = line.match(/^(\w+)\s+(.*)$/)
+    const m = line.match(/^(\w+)\s+(?=\S)(.*)$/)
     if (!m) continue
     const [, op, rest] = [m[0], m[1].toUpperCase(), m[2]]
     if (op === 'FROM') {
-      const parts = rest.replace(/--platform=\S+\s+/i, '').split(/\s+/)
+      const parts = rest.replace(/--platform=\S+(\s+|$)/i, (found, gap) => (gap ? '' : found)).split(/\s+/)
       const image = parts[0]
       const as = /^as$/i.test(parts[1] || '') ? parts[2] : null
       stages.push({ image, ...(as && { name: as }) })

@@ -5,17 +5,48 @@
 // JavaScript and TypeScript imports: import/export ... from, require(), dynamic import(). The raw
 // specifiers are the file's facts; resolve() turns one into a repository path or an outside package
 // using the workspace packages and tsconfig paths (context.mjs).
+import { nextMatch, withoutBetween } from '../../mermaid/text-scan.mjs'
 import { dirname, joinPath, normalize } from './paths.mjs'
 
 export const match = (path) => /\.(?:[cm]?[jt]sx?)$/.test(path) && !/\.d\.[cm]?ts$/.test(path)
 
-const stripComments = (text) => text.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:\\'"`])\/\/[^\n]*/g, '$1')
+const stripComments = (text) => withoutBetween(text, '/*', '*/', ' ').replace(/(^|[^:\\'"`])\/\/[^\n]*/g, '$1')
+
+// What import and export statements name: import 'x', import a, { b } from 'x', export * from 'x' (type or not).
+// A clause runs over words, braces, commas and stars to its first other character, which must be the quote.
+function fromClauses(source) {
+  const out = []
+  const word = /(?:^|[^\w$.])(?:import|export)(?=\s)/g
+  const quoteAt = nextMatch(source, /[^\w*{}\s,$]/g)
+  const named = /['"]([^'"\n]+)['"]/y
+  let spec
+  let read = -1
+  let from = -1
+  for (let m = word.exec(source); m; m = word.exec(source)) {
+    const start = word.lastIndex
+    const at = quoteAt(start)?.index ?? -1
+    if (at < 0) break
+    if (at !== read) {
+      read = named.lastIndex = at
+      spec = named.exec(source)
+      // where "from" stands when it is the clause's last word, with whitespace on both sides
+      let end = at
+      while (end > 0 && /\s/.test(source[end - 1])) end -= 1
+      from = end < at && source.slice(end - 4, end) === 'from' && /\s/.test(source[end - 5] || '') ? end - 4 : -1
+    }
+    if (spec && (from - start >= 3 || /^\s+(?:type\s+)?$/.test(source.slice(start, at)))) {
+      out.push(spec[1])
+      word.lastIndex = named.lastIndex = at + spec[0].length
+    } else word.lastIndex = m.index + 1
+  }
+  return out
+}
 
 export function extract(path, text) {
   const source = stripComments(text)
   const found = new Set()
+  for (const spec of fromClauses(source)) found.add(spec)
   const patterns = [
-    /(?:^|[^\w$.])(?:import|export)\s+(?:type\s+)?(?:[\w*{}\s,$]+?\s+from\s+)?['"]([^'"\n]+)['"]/g,
     /(?:^|[^\w$.])require\s*\(\s*['"]([^'"\n]+)['"]\s*\)/g,
     /(?:^|[^\w$.])import\s*\(\s*['"]([^'"\n]+)['"]\s*\)/g,
   ]
