@@ -13,6 +13,7 @@
 // The published deck's logo (top left, BasePresent.jsx) sat under the caption at 390 (the caption spans the screen
 // less 12px a side). captionPlaceSx keeps the caption clear of the logo on every width while the logo shows: the
 // caption is as wide as the screen less the logo's room, and centered on the screen when that leaves it clear.
+import { plainColor } from '../../../api/common/svg-values.mjs'
 
 /** Below MUI's sm breakpoint (600px): theme.breakpoints.down('sm'). */
 export const PHONE_BAR = '@media (max-width: 599.95px)'
@@ -89,7 +90,7 @@ export function refineButtonSx(color, glowing = false) {
     borderRadius: '50%',
     animation: glowing ? 'iconGlowPulse 2s infinite' : 'none',
     '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
-    color: color || 'common.white',
+    color: plainColor(color) || 'common.white',
   }
 }
 

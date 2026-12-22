@@ -8,16 +8,17 @@
 //   node scripts/draw-page.mjs --write  remakes them (after a change to the sources: the check names what changed)
 //
 // --write runs esbuild ESBUILD_VERSION through npx (no dependency of the app); the check needs no esbuild. The engine
-// (slateboxjs) is a file dependency that moves on its own, so it is not in the stamp: scripts/draw-page.test.mjs runs the
-// built layout on every kind of diagram and holds its answer to the sources' and the installed engine's, which is what a
-// change in the engine would break.
+// (slateboxjs) moves on its own, and these files hold a copy of a part of it: DRAW_ENGINE is a hash of that part (the
+// files of its build that the sources import, followed as they import each other), so an app that ships with an engine
+// whose part differs is told to make them again. scripts/draw-page.test.mjs also runs the built layout on every kind of
+// diagram and holds its answer to the sources' and the installed engine's.
 //
 // Of the vendor icon list (1,700 icons, half the layout's size) only the rows a diagram can name are kept (services.mjs).
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, relative } from 'node:path'
+import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 
@@ -56,11 +57,36 @@ export async function hashed(sources) {
   return Object.fromEntries(await Promise.all(files.map(async (file) => [file, sha(await of(file)).slice(0, 12)])))
 }
 
+// A built file names the others by a hash of all they hold; what counts is what this part holds.
+const CHUNK = /-[\w-]{8}(?=\.mjs\b)/g
+const IMPORTED = /(?:\bfrom|\bimport)\s*["'](\.{1,2}\/[^"']+)["']/g
+
+/** A hash of the engine's files that these sources take in: what they import of it, and what that imports. */
+export function engineHash(sources, home = join(app, 'node_modules/slateboxjs')) {
+  const wanted = new Set()
+  for (const file of sources) {
+    if (!existsSync(join(app, file))) continue
+    for (const [, name] of readFileSync(join(app, file), 'utf8').matchAll(/["'](slateboxjs(?:\/[\w/-]+)?)["']/g)) wanted.add(name)
+  }
+  const { exports } = JSON.parse(readFileSync(join(home, 'package.json'), 'utf8'))
+  const queue = [...wanted].map((name) => join(home, exports[name.replace('slateboxjs', '.')].import))
+  const held = new Map()
+  while (queue.length) {
+    const file = queue.pop()
+    if (held.has(file)) continue
+    const text = readFileSync(file, 'utf8')
+    held.set(file, sha(text.replace(CHUNK, '')))
+    for (const [, next] of text.matchAll(IMPORTED)) queue.push(join(dirname(file), next))
+  }
+  return sha([...held.values()].sort().join()).slice(0, 12)
+}
+
 /** What the files on disk were made from, and what is wrong with them now: [] when they are up to date. */
 export async function stale() {
-  const { DRAW_FILES, DRAW_SOURCES } = await import(`${new URL(`file://${LIST}`)}?${Date.now()}`)
+  const { DRAW_ENGINE, DRAW_FILES, DRAW_SOURCES } = await import(`${new URL(`file://${LIST}`)}?${Date.now()}`)
   const now = await hashed(Object.keys(DRAW_SOURCES))
   const wrong = Object.keys(now).filter((file) => now[file] !== DRAW_SOURCES[file]).map((file) => `${file} changed`)
+  if (engineHash(Object.keys(DRAW_SOURCES)) !== DRAW_ENGINE) wrong.push('the engine (slateboxjs) they were made with is not the one installed')
   const wanted = Object.values(DRAW_FILES).map((url) => url.split('/').pop())
   const have = readdirSync(PUBLIC).filter((file) => file.endsWith('.js'))
   for (const file of wanted) {
@@ -101,7 +127,8 @@ async function write() {
     const literal = (value) => JSON.stringify(value, null, 2).replace(/"([^"]+)"/g, "'$1'").replace(/(?<!\{)\n\}$/, ',\n}')
     writeFileSync(LIST, ['// Made by scripts/draw-page.mjs (that script says what these are). Do not edit by hand: node scripts/draw-page.mjs --write',
       `export const DRAW_FILES = Object.freeze(${literal(files)})`, '/** Each source and a hash of it: the check (scripts/draw-page.mjs) compares them. */',
-      `export const DRAW_SOURCES = Object.freeze(${literal(await hashed(sources))})`, ''].join('\n'))
+      `export const DRAW_SOURCES = Object.freeze(${literal(await hashed(sources))})`,
+      '/** A hash of the part of the engine they hold. */', `export const DRAW_ENGINE = '${engineHash(sources)}'`, ''].join('\n'))
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

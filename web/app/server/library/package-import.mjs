@@ -17,6 +17,7 @@ import { sanitizeArtwork } from 'slateboxjs/operations'
 import { isIndexable, isPublicCourse } from '../../imports/api/common/learn/public-course-model.mjs'
 import { publicSources } from '../../imports/api/common/infographics/public-sources.mjs'
 import { PACKAGE_KINDS, buildPackage, inlineAssets, rehostAssets, signPackage, verifyPackage, licenseOf } from './package.mjs'
+import { DrawingUnreadable, plainDeckInTurns, plainSetInTurns } from '../common/plain-stored.mjs'
 import { checkSize, contentHash, snapshotDeck, snapshotSlate, snapshotWorkshop } from './snapshot.mjs'
 import { checkAllowance, spendAllowance } from './uses.mjs'
 import { validateWorkshop } from 'slateboxjs/workshops/model'
@@ -188,17 +189,21 @@ export function createLibraryPackages(deps) {
 
   // ---------- library.importPackage ----------
   // The content as this server would keep a version of its own: stripped and checked again, whatever the package says.
-  function cleanContent(kind, content, format = null) {
+  async function cleanContent(kind, content, format = null) {
     if (kind === 'component') {
       let workshop
       try { workshop = validateWorkshop(structuredClone(content.workshop)) } catch (error) { throw fail(400, 'invalid_package', `This smart component's board does not check: ${error?.message || 'unreadable'}.`) }
       return { kind, workshop: snapshotWorkshop(workshop) }
     }
     if (!content.slate || typeof content.slate !== 'object') throw fail(400, 'invalid_package', 'This package holds no slate.')
-    const slate = snapshotSlate(content.slate)
-    const deck = content.deck ? snapshotDeck(content.deck) : null
+    let slate = snapshotSlate(content.slate)
+    const deck = content.deck ? await plainDeckInTurns(snapshotDeck(content.deck)).catch((error) => {
+      throw error instanceof DrawingUnreadable ? fail(400, 'invalid_package', `This package's presentation can't be read. ${error.message}`) : error
+    }) : null
     if (kind === 'presentation' && !deck) throw fail(400, 'invalid_package', 'This presentation package holds no presentation.')
     if (format === 'infographic') cleanInfographic(slate)
+    // styles and drawings as plain values, as a save keeps them (common/plain-stored.mjs)
+    slate = await plainSetInTurns(slate)
     // an infographic slate's sources are read again from its own provenance (never taken from the package as written)
     const sources = format === 'infographic' ? publicSources(slate.options?.infographic) : null
     return { kind, slate, ...(deck && { deck }), ...(sources && sources.length && { sources }) }
@@ -280,7 +285,7 @@ export function createLibraryPackages(deps) {
       content = made.content
       Object.assign(item, { versionCount: made.version, preview: previewOf(made.content), ...(publish ? { publishedVersion: made.version, publishedAt: at(), publishedCount: 1 } : { pendingVersion: made.version }) })
     } else {
-      content = cleanContent(kind, pkg.content, format)
+      content = await cleanContent(kind, pkg.content, format)
       // too large is refused before a picture is stored: a refused import leaves nothing behind (and spends no allowance)
       checkSize(content)
       if (h.storeAsset && Object.keys(pkg.assets || {}).length) content = await rehostAssets(content, pkg.assets, { store: (asset) => h.storeAsset(principal, asset) })

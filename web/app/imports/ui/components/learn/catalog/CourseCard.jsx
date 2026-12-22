@@ -8,13 +8,14 @@ import Tooltip from '@mui/material/Tooltip'
 import CourseHeroArt from '../coursePage/CourseHeroArt'
 import { paletteGradient, safePalette } from '../coursePage/courseTheme.mjs'
 import { authorLine, cardAriaLabel, cardLine } from './catalogCopy.mjs'
+import { plainColor } from '../../../../api/common/svg-values.mjs'
 
 /** The badge a course gives, as a small seal in its color (its name in the tooltip and for screen readers). */
 export function BadgeSeal({ badge, size = 30 }) {
   if (!badge) return null
   return (
     <Tooltip title={`Badge: ${badge.name}`}>
-      <Box role="img" aria-label={`Badge: ${badge.name}`} data-course-badge="" sx={{ width: size, height: size, borderRadius: '50%', bgcolor: badge.color, border: '2px solid rgba(255,255,255,0.85)', boxShadow: '0 1px 4px rgba(0,0,0,0.35)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+      <Box role="img" aria-label={`Badge: ${badge.name}`} data-course-badge="" sx={{ width: size, height: size, borderRadius: '50%', bgcolor: plainColor(badge.color, 'primary.main'), border: '2px solid rgba(255,255,255,0.85)', boxShadow: '0 1px 4px rgba(0,0,0,0.35)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
         <Box component="svg" viewBox="0 0 24 24" aria-hidden="true" sx={{ width: size * 0.55, height: size * 0.55 }}>
           <path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
         </Box>

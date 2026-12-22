@@ -8,11 +8,8 @@
 // received one.
 const MAX_DEPTH = 64
 
-const isPlainObject = (value) => {
-  if (value === null || typeof value !== 'object') return false
-  const proto = Object.getPrototypeOf(value)
-  return proto === Object.prototype || proto === null
-}
+// Every object is looked into, by every name it answers to. (Bytes have none.)
+const hasKeys = (value) => value !== null && typeof value === 'object' && !Array.isArray(value) && !ArrayBuffer.isView(value)
 
 export const isUnsafeKey = (key) => key.startsWith('$') || key.includes('.') || key.includes('\0')
 
@@ -30,8 +27,8 @@ function firstUnsafeKey(value, path = '', depth = 0) {
     }
     return null
   }
-  if (!isPlainObject(value)) return null
-  for (const key of Object.keys(value)) {
+  if (!hasKeys(value)) return null
+  for (const key in value) {
     const here = path ? `${path}.${key}` : key
     if (isUnsafeKey(key)) return { path: here, kind: kindOfKey(key) }
     const found = firstUnsafeKey(value[key], here, depth + 1)
@@ -46,10 +43,10 @@ export const unsafeKeyPath = (value) => firstUnsafeKey(value)?.path ?? null
 // A Mongo modifier from a browser ({ $set: { 'options.name': value } }): its operators and dotted
 // paths are the modifier's own syntax; only the values it writes are checked.
 export function unsafeModifierPath(modifier) {
-  if (!isPlainObject(modifier)) return unsafeKeyPath(modifier)
+  if (!hasKeys(modifier)) return unsafeKeyPath(modifier)
   for (const [operator, fields] of Object.entries(modifier)) {
     if (!operator.startsWith('$')) return unsafeKeyPath(modifier)
-    if (!isPlainObject(fields)) continue
+    if (!hasKeys(fields)) continue
     for (const [field, value] of Object.entries(fields)) {
       if (field.includes('\0') || field.split('.').some((part) => part.startsWith('$') && part !== '$' && part !== '$[]')) return `${operator}.${field}`
       const found = firstUnsafeKey(value, `${operator}.${field}`)

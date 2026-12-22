@@ -19,7 +19,8 @@ export const SCENE_LIMITS = Object.freeze({ elements: 2000, notes: 200, lines: 4
 
 // One line of plain text: control and invisible characters become spaces.
 const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f​-‏‪-‮⁠-⁯﻿]/gu
-const plain = (text, max) => String(text ?? '').normalize('NFKC').replace(CONTROL, ' ').replace(/[ \t]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim().slice(0, max)
+// (Only the start of a long text is read: a note takes max characters of it.)
+const plain = (text, max) => String(text ?? '').slice(0, max * 10).normalize('NFKC').replace(CONTROL, ' ').replace(/[ \t]+/g, ' ').split('\n').map((line) => line.trim()).filter(Boolean).join('\n').slice(0, max)
 const num = (value, fallback = 0) => (Number.isFinite(Number(value)) ? Number(value) : fallback)
 
 /** The elements of a drawing: an array, a scene ({ elements }), or its JSON. Null when it is none of those. */

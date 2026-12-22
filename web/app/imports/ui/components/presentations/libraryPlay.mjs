@@ -6,6 +6,7 @@
 import { isBakedDeck, playableDeck } from './presentationBake.mjs'
 import { composeInfographicDeck } from './presentationInfographic.mjs'
 import { slateCarriesFacts } from '../infographics/factsModel.mjs'
+import { plainBackground } from '../../../api/common/svg-values.mjs'
 
 const parsed = (json) => {
   if (!json) return null
@@ -51,7 +52,7 @@ export function publishedLook(row) {
   try {
     const deck = playableDeck({ deck: row.deck, viewpoints: row.viewpoints, slateJSON: row.slateJSON })
     const slate = parsed(row.slateJSON)
-    return deck ? { deck, background: slate?.options?.containerStyle?.backgroundColor || null } : null
+    return deck ? { deck, background: plainBackground(slate?.options?.containerStyle?.backgroundColor) } : null
   } catch {
     return null
   }

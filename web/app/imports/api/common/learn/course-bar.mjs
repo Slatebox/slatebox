@@ -12,6 +12,7 @@ import { DEFAULT_TYPE, ERA_PALETTES } from './course-script.mjs'
 import { cleanBeat, cleanCam, nearestStop } from './course-resume.mjs'
 import { placeWords } from './course-opening.mjs'
 import { badgePercent, groupedPlace, questionWords } from './course-finish.mjs'
+import { plainColors, plainFont } from '../svg-values.mjs'
 
 /** What a stop is called on the bar (its aria label and the place line). */
 export const STOP_WORDS = Object.freeze({
@@ -31,7 +32,7 @@ export function stopEra(eras = [], stop) {
   return list.find((e) => e.id === stop?.era) || list.find((e) => e.id === 'opening') || list[0] || { id: 'opening', title: '', span: '', palette: ERA_PALETTES.opening }
 }
 
-const paletteOf = (era) => era?.palette || ERA_PALETTES.opening
+const paletteOf = (era) => plainColors(era?.palette) || ERA_PALETTES.opening
 
 /**
  * The furthest stop index the bar may move to: the furthest reached, but never past a stop whose gate is unmet (that
@@ -253,7 +254,7 @@ export function orderedPoint(tour, order, index, stepIds = []) {
 /** The faces a course script names (the app's own fonts.css), with fallbacks: the bar's mono crumb and Inter UI. */
 export function barFaces(type = DEFAULT_TYPE) {
   return {
-    mono: `"${type?.mono || DEFAULT_TYPE.mono}", ui-monospace, SFMono-Regular, Menlo, monospace`,
+    mono: `"${plainFont(type?.mono, DEFAULT_TYPE.mono)}", ui-monospace, SFMono-Regular, Menlo, monospace`,
     ui: '"Inter", system-ui, -apple-system, "Segoe UI", sans-serif',
   }
 }

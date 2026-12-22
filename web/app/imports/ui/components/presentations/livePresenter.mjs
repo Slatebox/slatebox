@@ -28,6 +28,7 @@ import { followWebLink } from '../../../api/common/web-link.mjs'
 import { browserPause } from '../../../api/client/boot-slices.mjs'
 import { SWIPE_HELD } from './presentationSteps.mjs'
 import { loadPieces } from '../../../api/client/slate-load-slices.mjs'
+import { loadsNothing, plainBackground, plainColors } from '../../../api/common/svg-values.mjs'
 
 const LOCKED = { allowDrag: false, allowMenu: false, allowContext: false, allowResize: false, showMenu: false }
 // What counts as the learner using the course page (mountLearner: boards further on are drawn while it is idle after it).
@@ -85,7 +86,8 @@ export function revealDelayMs(k, count, { reveal = 'fade', calm = false } = {}) 
 
 /** The motion a deck flies with: the worn style's (its camera, never its look), else a calm one. */
 export function motionOf(deck) {
-  const style = STYLES[deck?.style?.id]
+  const id = deck?.style?.id
+  const style = Object.hasOwn(STYLES, `${id}`) ? STYLES[id] : null
   return { motion: style?.motion || CALM_MOTION, dim: style?.dim ?? 0.28 }
 }
 
@@ -141,7 +143,7 @@ export function emphasis(deck, index, ids, notes = null, override = null) {
  */
 export function stageSurface(deck, slateJSON) {
   const kept = deck?.style ? cleanStyleRef(deck.style)?.overrides?.bg : null
-  return kept || slateJSON?.options?.containerStyle?.backgroundColor || '#ffffff'
+  return plainBackground(kept) || plainBackground(slateJSON?.options?.containerStyle?.backgroundColor) || '#ffffff'
 }
 
 /**
@@ -845,7 +847,7 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
   // the era's ground for their words, Back and the gate's words on its second ground, so they read on any era's slate.
   let worn = ''
   const wear = (index) => {
-    const p = typeof paletteOf === 'function' ? paletteOf(steps[index]) : null
+    const p = typeof paletteOf === 'function' ? plainColors(paletteOf(steps[index])) : null
     if (!p?.accent || !p?.bg) return
     const key = `${p.accent}|${p.bg}|${p.bg2}|${p.ink}`
     if (key === worn) return
@@ -875,7 +877,7 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
   }
   // The smart components: real boards on the slate in answering mode, view-only until their stop is the current one.
   // Their one instruction line (the engine's lesson title) is set in the course's display face, as its prompts are.
-  const display = specs.find((spec) => spec?.style?.headerFontFamily)?.style.headerFontFamily
+  const display = specs.map((spec) => spec?.style?.headerFontFamily).find((family) => family && loadsNothing(family))
   if (display) root.style.setProperty('--slatebox-board-display-font', display)
   const boards = new Map()
   const scopes = new Map()

@@ -55,6 +55,7 @@ import ChatCard from './chat-cards/facilitation-cards.jsx'
 import {slateCarriesFacts} from './infographics/factsModel.mjs'
 import {focusChatBox} from './presence/agentDetailsFocus.mjs'
 import { lazyInside as lazy } from '../common/guarded'
+import { plainColor } from '../../api/common/svg-values.mjs'
 
 // The library (a view inside this conversation) and its cards: the library chunk, loaded on demand.
 const LibraryView=lazy(loadLibrary)
@@ -691,8 +692,8 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     hold={hold} canSubmit={Boolean(text.trim())} placeholder={replying ? `Reply to ${replying.name}, or @Slatebox` : goal && firstTurn ? goal.placeholder : empty ? (board.library?.mode==='build' ? 'Describe the board, or pick a shape' : 'What are you working on?') : agents.some(a=>a.canAsk) ? `Ask anything, or @${agents.find(a=>a.canAsk).name}` : 'Ask anything'} maxLength={goal && firstTurn ? GOAL_ANSWER_MAX : 1200} error={error}
     extra={!hold && <>
       {/* Who the next message goes to, after "@name": × hands the conversation back to Slatebox. */}
-      {replying && <Box data-replying-to={replying.name} sx={{display:'inline-flex',alignItems:'center',gap:.5,px:1,py:.25,mb:.5,borderRadius:'12px',border:'1px solid',borderColor:replying.color,typography:'caption'}}>
-        <span>Replying to <b style={{color:replying.color}}>{replying.name}</b></span>
+      {replying && <Box data-replying-to={replying.name} sx={{display:'inline-flex',alignItems:'center',gap:.5,px:1,py:.25,mb:.5,borderRadius:'12px',border:'1px solid',borderColor:plainColor(replying.color, 'divider'),typography:'caption'}}>
+        <span>Replying to <b style={{color:plainColor(replying.color)}}>{replying.name}</b></span>
         <Box component="button" type="button" aria-label={`Stop replying to ${replying.name}`} data-replying-clear="" onClick={()=>setReplyingTo(null)}
           sx={{border:0,background:'none',cursor:'pointer',p:0,lineHeight:1,font:'inherit',color:'text.secondary'}}>×</Box>
       </Box>}
@@ -714,7 +715,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       {/* A first-run drawing (typed steps) opens with its planned starters until its first message. */}
       {(seededStarters || canvasStarters(board.nodes)).map(({label},i)=><Button key={label} size="small" onClick={()=>{setReplyingTo(null);suggest((seededStarters || canvasStarters(liveNodes()))[i])}}>{label}</Button>)}
       {/* Your invited agents: "@GitHub " starts a message to one, in the box, as the @ picker puts it there. */}
-      {agents.filter(a=>a.canAsk).map(a=><Button key={'agent-'+a.agentId} size="small" data-mention-agent={a.name} sx={{color:a.color}} onClick={()=>suggest({text:`@${a.name} `+withoutMention(text,a.name)})}>@{a.name}</Button>)}
+      {agents.filter(a=>a.canAsk).map(a=><Button key={'agent-'+a.agentId} size="small" data-mention-agent={a.name} sx={{color:plainColor(a.color)}} onClick={()=>suggest({text:`@${a.name} `+withoutMention(text,a.name)})}>@{a.name}</Button>)}
       <AddShort onBrowse={()=>browse()} />
     </Box>} />
   if(view) return <ConversationPanel anchor="top" onClose={onClose} composer={composer}>

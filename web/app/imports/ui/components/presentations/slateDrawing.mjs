@@ -3,23 +3,18 @@
 // (export-svg-sanitize.mjs): only drawing is left, whoever sent it and whenever it was stored.
 //
 // The reader reads XML. A drawing stored as a page's own markup (an old deck: a bare &nbsp;, an attribute with no
-// value) is read by the browser's HTML reader first, in a document of its own where nothing runs or loads.
-import { sanitizeExportSvg } from '../../../api/common/export-svg-sanitize.mjs'
-
-const written = (svg) => sanitizeExportSvg(svg, { pictures: 'linked' }).svg.replace(/^<\?xml[^>]*\?>\s*/, '')
+// value) is repaired first (svg-repair.mjs), as text: no browser reads it before the reader has.
+import { finish } from '../../../api/common/steps.mjs'
+import { readDrawing } from '../../../api/common/svg-repair.mjs'
 
 /** The drawing's markup, safe to insert; '' when there is none or it cannot be read. */
-export function slateDrawing(svg, { Parser = globalThis.DOMParser, Serializer = globalThis.XMLSerializer } = {}) {
-  if (typeof svg !== 'string' || !svg.trim()) return ''
+export function slateDrawing(svg) {
+  const start = typeof svg === 'string' ? svg.search(/<svg[\s>]/i) : -1
+  if (start === -1) return ''
   try {
-    return written(svg)
-  } catch {
-    try {
-      const drawn = new Parser().parseFromString(svg, 'text/html').querySelector('svg')
-      return drawn ? written(new Serializer().serializeToString(drawn)) : ''
-    } catch (error) {
-      console.error('The slate’s drawing could not be read:', error)
-      return ''
-    }
+    return finish(readDrawing(svg.slice(start), { pictures: 'linked' })).svg.replace(/^<\?xml[^>]*\?>\s*/, '')
+  } catch (error) {
+    console.error('The slate’s drawing could not be read:', error)
+    return ''
   }
 }

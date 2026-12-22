@@ -137,6 +137,9 @@ export async function saveNativeSlate({ slates, saveCore, access, guestViews, sl
   const patch = request.patch
   if (patch !== undefined && !validSavePatch(patch)) throw denied()
   const options = Object.fromEntries(Object.entries(snapshot.options).filter(([key]) => validKey(key) && !retiredFlags.includes(key)))
+  // A drawing that can't be read is left out of the save, and the page is told in words (plain-stored.mjs drawingsLeft).
+  let refused = null
+  const answered = at => (refused ? { savedAt: at, refused: refused.message } : at)
   let board = await slates.findOne({ _id: id }, { projection })
   if (!board) {
     if (!user?._id || typeof snapshot.shareId !== 'string' || !snapshot.shareId) throw denied()
@@ -163,13 +166,14 @@ export async function saveNativeSlate({ slates, saveCore, access, guestViews, sl
       source: 'create',
     })
     if (made.created) {
+      refused = made.refused
       // A delete for good that recorded this slate after the check above and finished before this insert
       // (deleted-slates removeForGood) would leave it made again: its record wins, and the slate goes.
       if (wasDeleted && await wasDeleted({ id, shareId: snapshot.shareId })) {
         await slates.deleteOne({ _id: id, shareId: snapshot.shareId, userId: user._id })
         throw denied()
       }
-      return now
+      return answered(now)
     }
     board = await slates.findOne({ _id: id }, { projection })
     if (!board || board.userId !== user._id || board.shareId !== snapshot.shareId) throw denied()
@@ -221,8 +225,9 @@ export async function saveNativeSlate({ slates, saveCore, access, guestViews, sl
   // what it changed (patch), so a save never needs one to leave other people's notes alone.
   const { _id: _slateId, ...holding } = conditions
   try {
-    await saveCore.save({ slateId: id, actor: browserActor(user, request), source: 'autosave', conditions: holding, ...saveNames(request),
+    const saved = await saveCore.save({ slateId: id, actor: browserActor(user, request), source: 'autosave', conditions: holding, ...saveNames(request),
       build: async current => ({ set: { nodes: await notesFor(current), ...fields } }) })
+    refused = saved?.refused
   } catch (error) {
     if (error?.code !== 'save_refused') throw error
     // A workshop change was saved between this save's read and its write: made again on it.
@@ -237,8 +242,8 @@ export async function saveNativeSlate({ slates, saveCore, access, guestViews, sl
     let canKeep = false
     try { canKeep = await recordGuestEdit(board, request.guestCollaboratorId, request.routeKey, request.keepProof) }
     catch { console.warn('Could not prepare the guest’s saved slate for My Slates.') }
-    return { savedAt: now, canKeep }
+    return { savedAt: now, canKeep, ...(refused && { refused: refused.message }) }
   }
   if (request.hasLocalEdit === true) await rememberInvitedEdit(user?._id, board, request.routeKey)
-  return now
+  return answered(now)
 }

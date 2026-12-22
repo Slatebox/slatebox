@@ -290,3 +290,27 @@ test("an administrator who brought something in as a draft and asks again to pub
   await here.lib.library.importPackage(here.t.person("ana"), { package: slatePkg });
   await assert.rejects(here.lib.library.importPackage(here.t.person("ana"), { package: slatePkg, publish: true }), { status: 403, code: "reviewer_required" });
 });
+
+test("what a package brings is kept as plain values: every slate and deck, not only an infographic", async () => {
+  const here = await server({ users: { ana: { name: "Ana" } } });
+  const odd = "red;x:y";
+  const slate = { options: { name: "Team map; {all}", containerStyle: { backgroundColor: odd } }, nodes: [
+    { options: { id: "a", text: odd, backgroundColor: odd, lineColor: "#123456", fontFamily: 'x"}a{b:c', svgContent: '<path d="M0 0h9" fill="url(//elsewhere.example/x)" stroke="red"/>' } },
+    { options: { id: "b", text: "kept", backgroundColor: ["red"], fontFamily: "IBM Plex Mono" } },
+  ] };
+  const deck = { name: "Deck", viewpoints: [], slateJSON: JSON.stringify(slate) };
+  for (const [kind, content] of [["slate", { kind: "slate", slate }], ["presentation", { kind: "presentation", slate, deck }]]) {
+    const pkg = buildPackage({ item: { _id: `p-${kind}`, kind, slug: `map-${kind}`, title: "Team map", summary: "Who does what", authorName: "Ben", license: "CC-BY-4.0" }, version: { n: 1, content }, origin: "https://app.slatebox.test" });
+    const made = await here.lib.library.importPackage(here.t.person("ana"), { package: pkg });
+    const { draft } = await here.lib.items.findOne({ _id: made.itemId });
+    for (const kept of [draft.slate, ...(draft.deck ? [JSON.parse(draft.deck.slateJSON)] : [])]) {
+      const [a, b] = kept.nodes.map((node) => node.options);
+      assert.equal(kept.options.name, slate.options.name);
+      assert.equal(kept.options.containerStyle.backgroundColor, "#ffffff");
+      assert.deepEqual([a.text, a.backgroundColor, a.lineColor, a.fontFamily], [odd, "#ffffff", "#123456", undefined]);
+      assert.equal(a.svgContent, '<path d="M0 0h9" stroke="red"/>');
+      assert.deepEqual([b.text, b.fontFamily], ["kept", "IBM Plex Mono"]);
+    }
+    assert.equal(Boolean(draft.deck), kind === "presentation");
+  }
+});

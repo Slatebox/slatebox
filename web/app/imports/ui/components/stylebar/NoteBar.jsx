@@ -52,6 +52,7 @@ import { VENDOR_PACK_INFO } from '../../../api/common/vendor-icons/info.mjs'
 import { noteIconCredit } from './iconCredits'
 import { deleteNotes } from './deleteNotes.mjs'
 import PhoneTextSheet from './PhoneTextSheet'
+import { plainColor } from '../../../api/common/svg-values.mjs'
 
 const ALIGN_X = [
   { key: 'left', name: 'Left', icon: <FormatAlignLeftIcon /> },
@@ -471,9 +472,9 @@ export default function NoteBar({
     </Pop>
   )
 
-  const fillDot = <span className={`sb-dot ${style.fill.mixed ? 'sb-mixed' : ''}`} style={{ background: style.fill.value }} aria-hidden />
+  const fillDot = <span className={`sb-dot ${style.fill.mixed ? 'sb-mixed' : ''}`} style={{ background: plainColor(style.fill.value, '#ffffff') }} aria-hidden />
   const textMark = (
-    <span className="sb-textmark" aria-hidden>A<i style={{ background: style.textColour.mixed ? 'linear-gradient(90deg,#1b1f1d 50%,#fff 50%)' : style.textColour.value === 'auto' ? 'linear-gradient(90deg,#1b1f1d 50%,#fff 50%)' : style.textColour.value }} /></span>
+    <span className="sb-textmark" aria-hidden>A<i style={{ background: style.textColour.mixed ? 'linear-gradient(90deg,#1b1f1d 50%,#fff 50%)' : style.textColour.value === 'auto' ? 'linear-gradient(90deg,#1b1f1d 50%,#fff 50%)' : plainColor(style.textColour.value, '#1b1f1d') }} /></span>
   )
   const isGroup = several && (() => { const g = options.map((o) => o.groupId || null); return g[0] && g.every((x) => x === g[0]) })()
 

@@ -13,6 +13,7 @@ import {
   TOUCH_WINDOW,
 } from "../web/app/server/slate-save-core.mjs";
 import { edgeNGrams, FIELD_LIMIT, GRAM_LIMIT, searchText } from "../web/app/server/slate-search-fields.mjs";
+import { plainStored, plainStoredSet } from "../web/app/server/common/plain-stored.mjs";
 import { memoryMongo } from "./memory-mongo.mjs";
 
 const note = (id, text, x = 0) => ({ options: { id, text, xPos: x, yPos: 0 }, relationships: { associations: [] } });
@@ -505,4 +506,254 @@ test("an ordinary save never asks the event log about its name, however long the
   assert.equal(asked.length, 1);
   assert.equal(asked[0].slateId, "s1");
   assert.ok(asked[0].revision.$gt >= (await slates.findOne({ _id: "s1" })).revision - HISTORY_LIMIT - 1, "the log is read one slate, and only so far back");
+});
+
+// Styles and drawings are stored as plain values, whoever wrote them (common/plain-stored.mjs).
+const AWAY = "url(//elsewhere.example/x)";
+const loud = (id) => ({
+  options: {
+    id, text: `Words: ${AWAY}; {braces} <b>`, name: "a;b", link: { url: "https://x.example/a(1);b" }, image: "https://x.example/p(1).png", xPos: 1, yPos: 2,
+    backgroundColor: `red;x:${AWAY}`, lineColor: AWAY, foregroundColor: "red}a{b:c", fontFamily: "a';x:url(b)", filters: { vect: "\\75rl(x)" },
+    textStyles: { 0: { color: AWAY, weight: "700" } }, fillGradient: { type: "linear", stops: [{ offset: 0, color: AWAY }, { offset: 1, color: "#fff" }] },
+    svgContent: `<svg><path d="M0 0h9" fill="${AWAY}" stroke="red"/></svg>`,
+  },
+  relationships: { associations: [{ id: "l", target: "b", lineColor: `${AWAY}`, label: `${AWAY};` }] },
+});
+
+test("a save keeps every note and its words, and stores its colors, fonts and drawing plain", async () => {
+  const { slates, core } = setup();
+  await seed(core);
+  const saved = await core.save({ slateId: "s1", actor: person, source: "save", build: () => ({ set: { nodes: [note("a", "Alpha"), loud("b"), note("c", "Gamma")], "options.containerStyle": { backgroundColor: `red;x:${AWAY}`, backgroundImage: "https://x.example/p(1).png" } } }) });
+  assert.equal(saved.saved, true);
+  const { nodes, options } = await slates.findOne({ _id: "s1" });
+  assert.deepEqual(nodes.map((n) => n.options.id), ["a", "b", "c"]);
+  const kept = nodes[1], was = loud("b");
+  for (const key of ["id", "text", "name", "link", "image", "xPos", "yPos"]) assert.deepEqual(kept.options[key], was.options[key], key);
+  assert.deepEqual([kept.options.backgroundColor, kept.options.lineColor, kept.options.foregroundColor, kept.options.textStyles[0], kept.options.fillGradient.stops[1]],
+    ["#ffffff", "#333333", "#333333", { color: "#333333", weight: "700" }, { offset: 1, color: "#fff" }]);
+  assert.equal(kept.relationships.associations[0].label, was.relationships.associations[0].label);
+  assert.equal(options.containerStyle.backgroundImage, "https://x.example/p(1).png");
+  const styles = JSON.stringify([kept.options.backgroundColor, kept.options.lineColor, kept.options.fontFamily, kept.options.filters, kept.options.fillGradient, kept.options.svgContent, kept.relationships.associations[0].lineColor, options.containerStyle.backgroundColor]);
+  assert.doesNotMatch(styles, /elsewhere|\\\\75rl|x:url/);
+  assert.match(kept.options.svgContent, /<path d="M0 0h9" stroke="red"\/>/);
+});
+
+test("a save makes plain only the notes and settings it changes; one the slate already holds stays, and is no change", async () => {
+  const { slates, events, core } = setup();
+  await seed(core);
+  // a slate from before styles were stored plain
+  const old = loud("b"), ground = { backgroundColor: `red;x:${AWAY}` };
+  await slates.updateOne({ _id: "s1" }, { $set: { nodes: [note("a", "Alpha"), old, note("c", "Gamma")], "options.containerStyle": ground } });
+  const turned = Object.fromEntries(Object.entries(structuredClone(old)).reverse()); // (the same note, its keys in another order)
+  const saved = await core.save({ slateId: "s1", actor: person, source: "save", expectedRevision: 1, build: () => ({ set: { nodes: [note("a", "Alpha", 9), turned, note("c", "Gamma")], "options.containerStyle": { ...ground } } }) });
+  assert.deepEqual([saved.notes, saved.fields, events.docs().at(-1).properties], [["a"], [], [["a", "options.xPos"]]]);
+  let stored = await slates.findOne({ _id: "s1" });
+  assert.deepEqual([stored.nodes[1], stored.options.containerStyle], [old, ground]);
+  // someone edits that note, and the slate's style
+  const edited = structuredClone(old); edited.options.xPos = 50;
+  await core.save({ slateId: "s1", actor: person, source: "save", build: () => ({ set: { nodes: [note("a", "Alpha", 9), edited, note("c", "Gamma")], "options.containerStyle": { ...ground, wide: true } } }) });
+  stored = await slates.findOne({ _id: "s1" });
+  assert.deepEqual([stored.nodes[1].options.xPos, stored.nodes[1].options.lineColor, stored.nodes[1].options.text, stored.options.containerStyle], [50, "#333333", old.options.text, { backgroundColor: "#ffffff", wide: true }]);
+  // a copy of an older slate, and an older version brought back
+  await core.create({ row: { _id: "s2", shareId: "share2", userId: "owner", nodes: [old], options: {} }, actor: person, source: "create" });
+  assert.equal((await slates.findOne({ _id: "s2" })).nodes[0].options.lineColor, "#333333");
+  await core.save({ slateId: "s1", actor: person, source: "restore", build: () => ({ set: { nodes: [note("a", "Alpha"), old] } }) });
+  assert.equal((await slates.findOne({ _id: "s1" })).nodes[1].options.lineColor, "#333333");
+});
+
+test("a note is made plain whatever its id is", async () => {
+  const odd = { backgroundColor: `red;x:${AWAY}` };
+  const sent = [
+    [{ options: { id: "a", ...odd } }, note("a", "Alpha"), note("b", "Beta")], [note("a", "Alpha"), note("b", "Beta"), { options: { ...odd } }], [note("a", "Alpha"), note("b", "Beta"), { options: { id: null, ...odd } }],
+    [note("a", "Alpha"), note("b", "Beta"), { options: { id: 5, ...odd } }], [note("a", "Alpha"), note("b", "Beta"), { svgContent: `<path fill="${AWAY}"/>`, ...odd }], { a: { options: { id: "a", ...odd } } },
+  ];
+  for (const nodes of sent) {
+    const { slates, core } = setup();
+    await seed(core, [note("a", "Alpha"), note("b", "Beta")]);
+    await core.save({ slateId: "s1", actor: person, source: "save", build: setNodes(nodes) });
+    const stored = (await slates.findOne({ _id: "s1" })).nodes;
+    assert.equal(Object.keys(stored).length, Object.keys(nodes).length);
+    assert.doesNotMatch(JSON.stringify(stored), /elsewhere/);
+  }
+});
+
+test("a color keeps its value without the spaces and the semicolon around it", () => {
+  const options = { backgroundColor: " rgb(1,2,3); ", lineColor: "red;", fontFamily: "Arial;", fillGradient: "linear-gradient(90deg, red, blue) ;" };
+  assert.deepEqual(plainStored({ options }).options, { backgroundColor: "rgb(1,2,3)", lineColor: "red", fontFamily: "Arial", fillGradient: "linear-gradient(90deg, red, blue)" });
+  assert.deepEqual(plainStored({ options: { lineColor: "red;x:y;" } }).options, { lineColor: "#333333" });
+});
+
+test("a note's gradient of colors stays as it is, in every form the canvas draws", () => {
+  for (const color of ["rgb(1,2,3)-rgb(200,100,50)", "#ffffff-rgb(1,2,3)", "rgb(1,2,3)-#ffffff", "rgba(1,2,3,.5)-#000", "#111111-#222222-#333333", "90-rgb(1,2,3)-#fff"]) assert.equal(plainStored({ options: { backgroundColor: color } }).options.backgroundColor, color);
+  for (const color of ["rgb(1,2,3)-url(//example.com/a)", "#fff-image-set(//example.com/a)"]) assert.equal(plainStored({ options: { backgroundColor: color } }).options.backgroundColor, "#ffffff");
+});
+
+const drawnNote = (id, svgContent) => { const made = note(id, ""); return { ...made, options: { ...made.options, svgContent } }; };
+
+test("a page's long save whose drawings are still being read never goes over the page's next one", async () => {
+  const { slates, core } = setup();
+  await seed(core, [note("a", "First")]);
+  const drawing = (n) => `<svg><title>&amp;</title>${`<path id="p${n}" d="M0 0h9v9z"/>`.repeat(20_000)}</svg>`;
+  const long = core.save({ slateId: "s1", actor: person, source: "autosave", saveId: "page-1", build: setNodes([note("a", "Earlier"), ...[1, 2, 3, 4].map((n) => drawnNote(`d${n}`, drawing(n)))]) });
+  const next = core.save({ slateId: "s1", actor: person, source: "autosave", saveId: "page-2", covers: ["page-1"], build: setNodes([note("a", "Later")]) });
+  assert.equal((await next).saved, true);
+  assert.equal((await long).saved, true); // (made first, whole)
+  const { nodes } = await slates.findOne({ _id: "s1" });
+  assert.deepEqual(nodes.map((one) => one.options.text), ["Later"]);
+});
+
+test("a slate that changes while a save's drawings are read keeps both changes, and no drawing is read twice", async () => {
+  const { slates, core } = setup();
+  await seed(core, [note("a", "Mine"), note("b", "Theirs")]);
+  let builds = 0;
+  const big = `<svg><title>&amp;</title>${'<path id="q" d="M0 0h9v9z" fill="url(//example.com/x)"/>'.repeat(20_000)}</svg>`;
+  const long = core.save({ slateId: "s1", actor: person, source: "autosave", build: (current) => { builds += 1; return { set: { nodes: [...current.nodes, drawnNote("c", big)] } }; } });
+  // (another server saves the same slate: only the slate's revision tells this one)
+  await new Promise((done) => { setTimeout(done, 5); });
+  await slates.updateOne({ _id: "s1", revision: 1 }, { $set: { nodes: [note("a", "Mine"), note("b", "Theirs, later")], revision: 2 } });
+  assert.equal((await long).saved, true);
+  const { nodes } = await slates.findOne({ _id: "s1" });
+  assert.deepEqual(nodes.map((one) => one.options.text), ["Mine", "Theirs, later", ""]);
+  assert.doesNotMatch(nodes[2].options.svgContent, /example/);
+  assert.equal(builds, 2);
+});
+
+test("a new slate is stored plain too", async () => {
+  const { slates, core } = setup();
+  await seed(core, [loud("a")]);
+  const [stored] = (await slates.findOne({ _id: "s1" })).nodes;
+  assert.equal(stored.options.lineColor, "#333333");
+  assert.equal(stored.options.text, loud("a").options.text);
+});
+
+test("a plain slate is stored as it was sent, at the cost of one walk", () => {
+  const drawing = '<path d="M0 0h9v9z" fill="url(#a)" style="fill:rgb(1, 2, 3)"/>';
+  const nodes = Array.from({ length: 2000 }, (_, i) => ({ options: { ...note(`n${i}`, "Words; {all} (kinds)").options, backgroundColor: "rgb(1, 2, 3)", fontFamily: "'Fraunces', Georgia, serif", filters: { vect: "drop-shadow(1px 2px 3px rgba(0,0,0,.3))" }, svgContent: i % 4 ? undefined : drawing }, relationships: { associations: [] } }));
+  assert.equal(plainStoredSet({ nodes, name: AWAY }).nodes, nodes);
+  const took = Math.min(...[0, 1, 2].map(() => { const t = performance.now(); plainStoredSet({ nodes }); return performance.now() - t; }));
+  assert.ok(took < 100, `${took} ms`);
+});
+
+test("a long value costs no more than its length, and one that cannot be read is not taken", () => {
+  for (const text of [" ".repeat(200000) + "!", `<svg><path fill="${AWAY}"/>${" ".repeat(200000)}<g/></svg>`, `<svg>${"<g ".repeat(60000)}`, `${"url(".repeat(50000)}`, `<path fill="${AWAY}"/>${"\n".repeat(200000)}x`]) {
+    const t = performance.now();
+    plainStored({ svgContent: text, backgroundColor: text, fontFamily: text });
+    assert.ok(performance.now() - t < 1500, text.slice(0, 30));
+  }
+  assert.deepEqual(plainStored({ svgContent: `<svg><path fill="${AWAY}"`, text: "Words" }), { text: "Words" });
+});
+
+test("saves of one slate are kept in the order they came, whatever each has to read and whoever makes it", async () => {
+  const long = `<svg><title>&amp;</title>${'<path d="M0 0h9v9z"/>'.repeat(20_000)}</svg>`;
+  for (const [who, later] of [[person, note("a", "Second")], [agent, note("a", "Second")], [person, { ...drawnNote("a", '<svg><path d="M0 0h9"/></svg>'), relationships: {} }]]) {
+    const { slates, core } = setup();
+    await seed(core, [note("a", "Start")]);
+    const text = later.options.text;
+    const first = core.save({ slateId: "s1", actor: person, source: "autosave", build: setNodes([note("a", "First"), drawnNote("d", long.replace("<title>", `<title id="${who.kind}${text}">`))]) });
+    await new Promise((done) => { setTimeout(done, 5); });
+    const second = core.save({ slateId: "s1", actor: who, source: "autosave", build: setNodes([later]) });
+    assert.deepEqual([(await first).saved, (await second).saved], [true, true]);
+    assert.deepEqual((await slates.findOne({ _id: "s1" })).nodes.map((one) => one.options.text), [text]);
+  }
+});
+
+test("a save whose drawings take too long to read is refused, and the next one is made", async () => {
+  const { slates, events } = setup();
+  const core = createSlateSaveCore({ slates, events, now: () => 1, readingMs: 1 });
+  await core.create({ row: { _id: "s1", shareId: "s1", userId: "owner", nodes: [note("a", "Start")], options: {} }, actor: person, source: "create" });
+  const long = core.save({ slateId: "s1", actor: person, source: "autosave", build: setNodes([note("a", "First"), drawnNote("slow", `<svg>${'<path id="slow" d="M0 0h9v9z"/>'.repeat(60_000)}</svg>`)]) });
+  const next = core.save({ slateId: "s1", actor: person, source: "autosave", build: setNodes([note("a", "Second")]) });
+  await assert.rejects(long, { code: "drawings_too_slow", status: 503 });
+  assert.equal((await next).saved, true);
+  assert.deepEqual((await slates.findOne({ _id: "s1" })).nodes.map((one) => one.options.text), ["Second"]);
+});
+
+test("a drawing that can't be read is left out of a save, everything else is kept, and the save says so", async () => {
+  const { slates, core } = setup();
+  const good = '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h9"/></svg>';
+  const cut = '<svg><path fill="red" d="M0 0h9"/><!-- a note that never ends</svg>';
+  const stored = async () => Object.fromEntries((await slates.findOne({ _id: "s1" })).nodes.map((one) => [one.options.id, one.options.svgContent]));
+  await seed(core, [drawnNote("a", good), note("b", "Beta")]);
+  // changed: the note keeps the drawing it had; new: the note has none
+  let saved = await core.save({ slateId: "s1", actor: person, source: "save", build: setNodes([drawnNote("a", cut), drawnNote("n", cut), note("b", "Later")]) });
+  assert.deepEqual(saved.refused.notes, ["a", "n"]);
+  assert.match(saved.refused.message, /^2 drawings can't be read, so they are left out; everything else is kept\. .*unclosed comment/);
+  assert.deepEqual(await stored(), { a: good, n: undefined, b: undefined });
+  assert.equal((await slates.findOne({ _id: "s1" })).nodes[2].options.text, "Later");
+  // one the slate held already stays in its own note as it is, moved or not, and nowhere else
+  await slates.updateOne({ _id: "s1" }, { $set: { nodes: [drawnNote("old", cut)] } });
+  const moved = drawnNote("old", cut);
+  moved.options.xPos = 40;
+  saved = await core.save({ slateId: "s1", actor: person, source: "save", build: setNodes([moved, drawnNote("copy", cut)]) });
+  assert.deepEqual([saved.saved, saved.refused.notes], [true, ["copy"]]);
+  assert.deepEqual(await stored(), { old: cut, copy: undefined });
+  saved = await core.save({ slateId: "s1", actor: person, source: "save", build: setNodes([moved, note("b", "Beta")]) });
+  assert.equal(saved.refused, undefined);
+  // a new slate, and a preview
+  assert.deepEqual((await core.create({ row: { _id: "s2", shareId: "s2", userId: "owner", nodes: [drawnNote("a", cut)], options: {} }, actor: person, source: "create" })).refused.notes, ["a"]);
+  assert.equal((await core.check({ current: await slates.findOne({ _id: "s2" }), set: { nodes: [drawnNote("a", cut)] }, expectedRevision: 1 })).refused.notes.length, 1);
+});
+
+test("a drawing that is not quite XML is repaired as it is saved", async () => {
+  const { slates, core } = setup();
+  await seed(core, [drawnNote("a", '<svg viewBox="0 0 9 9"><title>Fish & chips</title><path fill=red d="M0 0h9"/></svg>'), drawnNote("b", '<path onclick="go()" d="M0 0h9"/>')]);
+  const { nodes } = await slates.findOne({ _id: "s1" });
+  assert.match(nodes[0].options.svgContent, /^<svg [^>]*viewBox="0 0 9 9"><title>Fish &amp; chips<\/title><path fill="red" d="M0 0h9"\/><\/svg>$/);
+  assert.equal(nodes[1].options.svgContent, '<path d="M0 0h9"/>');
+});
+
+test("many drawings in one save keep their colors", async () => {
+  const { slates, core } = setup();
+  const icon = (k) => `<svg><style>.c${k}{fill:red}</style>${`<path class="c${k}" d="M0 0h9"/>`.repeat(200)}</svg>`;
+  await seed(core, Array.from({ length: 400 }, (_, k) => drawnNote(`n${k}`, icon(k))));
+  const { nodes } = await slates.findOne({ _id: "s1" });
+  assert.equal(nodes.filter((one) => one.options.svgContent.split('style="fill:red;"').length === 201).length, 400);
+});
+
+test("a key may have any name, and what is beside it and under it is stored plain all the same", async () => {
+  const NAMES = ["constructor", "__proto__", "toString", "hasOwnProperty", "valueOf"];
+  // (a server's framework copies what a page sends key by key)
+  const copied = (value) => {
+    if (Array.isArray(value)) return value.map(copied);
+    if (!value || typeof value !== "object") return value;
+    const out = {};
+    for (const key of Object.keys(value)) out[key] = copied(value[key]);
+    return out;
+  };
+  const drawing = (name, more = "") => `<svg xmlns="http://www.w3.org/2000/svg"><style>.${name}{fill:red} #${name} path{stroke:blue}</style><g id="${name}"><path class="${name}"${more} d="M0 0h9"/></g><use href="#${name}"/></svg>`;
+  const sent = (name) => {
+    const extra = (value) => JSON.parse(`{"${name}":${JSON.stringify(value)}}`);
+    const look = (color) => ({ svgContent: drawing(name, ' onclick="go()"'), fillColor: color });
+    const line = { id: "l1", lineColor: "red;}", ...extra(look("url(x)")) };
+    return {
+      nodes: [
+        { ...note("a", "Alpha"), ...extra(look("blue;")) },
+        { options: { ...note("b", "Beta").options, ...look("green;"), ...extra(look("url(x)")) }, relationships: { associations: [line], ...extra(look("red;")) } },
+      ],
+      options: { name: "Plan", containerStyle: { backgroundColor: "white;", ...extra(look("red;")) }, ...extra("kept") },
+    };
+  };
+  for (const name of NAMES)
+    for (const arrived of [(value) => value, copied]) {
+      const { slates, core } = setup();
+      const { nodes, options } = arrived(sent(name));
+      const check = async (how) => {
+        const row = await slates.findOne({ _id: "s1" });
+        // what is stored is what its own keys say, and holds no value the checks leave out
+        const text = JSON.stringify(row);
+        assert.doesNotMatch(text, /onclick|<style|url\(x\)|[;}]"[,}]?"?(?:fill|line|background)Color|"(?:fill|line|background)Color":"[^"]*[;}(]/, `${name}, ${how}`);
+        assert.equal(row.nodes[1].options.fillColor, "green", `${name}, ${how}`);
+        assert.equal(row.nodes[1].options.text, "Beta");
+        const drawn = row.nodes[1].options.svgContent;
+        assert.match(drawn, new RegExp(`<g id="[^"]*${name}">.*style="fill:red;stroke:blue;"`), `${name}, ${how}`);
+        assert.equal(drawn.replaceAll(name, "n1"), plainStored({ svgContent: drawing("n1") }).svgContent, `${name}, ${how}`);
+        const all = (value) => value && typeof value === "object" && (Object.getPrototypeOf(value) === Object.prototype || Array.isArray(value) ? Object.values(value).forEach(all) : assert.fail(`${name}, ${how}: a stored object takes values from another`));
+        all(row);
+      };
+      await core.create({ row: { _id: "s1", shareId: "share1", userId: "owner", nodes, options: { id: "s1", ...options } }, actor: person, source: "create" });
+      await check("as it is made");
+      await slates.updateOne({ _id: "s1" }, { $set: { nodes: [note("a", "Alpha"), note("b", "Beta")], options: { id: "s1", name: "Plan" } } });
+      assert.equal((await core.save({ slateId: "s1", actor: person, source: "save", build: () => ({ set: { nodes, "options.containerStyle": options.containerStyle } }) })).saved, true);
+      await check("as it is saved");
+    }
 });

@@ -88,6 +88,16 @@ test('restore brings the slate back whole; a taken vanity name and a deleted pro
   assert.equal((await w.slates.findOne({ shareId: 'share3' })).projectId, undefined, 'its project is gone: among its owner\'s slates')
 })
 
+test('a slate comes back with its colors and fonts as plain values, its words as they were', async () => {
+  const w = world()
+  await w.slates.insertOne({ _id: 's9', shareId: 'share9', userId: 'ana', options: { name: 'Old; {one}' }, nodes: [{ options: { id: 'a', text: 'red;x:y', backgroundColor: 'red;x:y', lineColor: '#123456' } }] })
+  await w.del('s9')
+  await w.registry.run(w.agent('ana'), 'trash.restore', { shareId: 'share9' })
+  const back = await w.slates.findOne({ shareId: 'share9' })
+  assert.deepEqual(back.nodes[0].options, { id: 'a', text: 'red;x:y', backgroundColor: '#ffffff', lineColor: '#123456' })
+  assert.equal(back.options.name, 'Old; {one}')
+})
+
 test('permission denied: someone else, a project editor, a token without slates:delete; the project owner may', async () => {
   const w = world({ projectRoles: { ana: 'owner', cy: 'editor' } })
   await w.del('s2')

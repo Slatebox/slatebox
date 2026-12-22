@@ -4,6 +4,7 @@
 // for a person, and it matches their pointer on the canvas.
 
 import { guestNameFor } from './guest-name.mjs'
+import { plainColor } from './svg-values.mjs'
 
 /**
  * @param {{clientID: number, key?: string, userName?: string, color?: string}[]} users the relay's peers (this client excluded)
@@ -13,12 +14,14 @@ import { guestNameFor } from './guest-name.mjs'
 export function presentPeople(users, selfKey) {
   const people = new Map()
   for (const user of users) {
+    // (what a peer's page sent: a name that is not text is no name)
+    const name = typeof user.userName === 'string' ? user.userName.slice(0, 200) : ''
     // A peer with no key is counted per client.
     const key = user.key || `client:${user.clientID}`
     if (selfKey && key === selfKey) continue
     const guestName = user.key ? guestNameFor(user.key) : ''
-    const guest = !user.userName || user.userName === guestName
-    const tab = { clientID: user.clientID, userName: user.userName || 'Guest', color: user.color, guest }
+    const guest = !name || name === guestName
+    const tab = { clientID: user.clientID, userName: name || 'Guest', color: plainColor(user.color, '#999'), guest }
     const person = people.get(key)
     if (!person) people.set(key, { key, clientIDs: [user.clientID], ...tab })
     else {

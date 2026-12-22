@@ -14,6 +14,7 @@ import { STYLE_CHIPS, STYLES, textOn } from '../presentations/presentationStyles
 import { shownBackground } from '../presentations/presentationBackground.mjs'
 import { GradientPicker, PicturePicker } from './StyleBackground'
 import { hasStyleOriginal, playsWornStyle, revertToOriginal, revertedPresentation, setSlateBackground, takeOffStyle, wearStyle, wornStyle } from '../presentations/presentationBake.mjs'
+import { plainColor } from '../../../api/common/svg-values.mjs'
 
 /**
  * Draw a styled (or unstyled) slate as one step of this person's own undo: the engine replaces the
@@ -234,7 +235,7 @@ export default function SlateStyle({ slate = null }) {
         onSubmit={(event) => { event.preventDefault(); pickBackground(hex.trim()) }}
         sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1 }}
       >
-        <Box aria-hidden="true" sx={{ width: 20, height: 20, borderRadius: '6px', border: 1, borderColor: 'divider', bgcolor: HEX.test(hex.trim()) ? hex.trim() : 'transparent' }} />
+        <Box aria-hidden="true" sx={{ width: 20, height: 20, borderRadius: '6px', border: 1, borderColor: 'divider', bgcolor: HEX.test(hex.trim()) ? plainColor(hex.trim()) : 'transparent' }} />
         <InputBase
           value={hex}
           disabled={busy}

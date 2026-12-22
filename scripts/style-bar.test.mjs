@@ -11,6 +11,14 @@ import {
 
 const note = (options) => ({ options: { id: 'n', text: 'Keep me', fontSize: 18, backgroundColor: '#fbdfac', fontColor: '#1b1f1d', ...options } })
 
+test('a fill or a border that is not one plain color is shown as a plain one', () => {
+  for (const colour of ['url(x.svg)', 'red;x:y', '#abc-#x url(y)', '\\75rl(x)']) {
+    assert.equal(selectionStyle([{ backgroundColor: colour, borderColor: colour }]).fill.value, '#ffffff', colour)
+    assert.equal(selectionStyle([{ borderColor: colour }]).border.value, null, colour)
+  }
+  assert.equal(fillOf({ backgroundColor: 'teal' }).colour, 'teal')
+})
+
 test('text sizes are S, M, L and XL; any other size is Custom with its number', () => {
   assert.deepEqual(SIZES.map(s => [s.key, s.size]), [['S', 14], ['M', 18], ['L', 28], ['XL', 44]])
   assert.deepEqual(sizeChoice(14), { key: 'S' })

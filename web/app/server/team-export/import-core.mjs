@@ -41,6 +41,8 @@ import { addressQuery } from './invite.mjs'
 import { encodeUseKeys } from '../methods/ai/connection-store.mjs'
 import { USE_KEYS } from '../methods/ai/connections.mjs'
 import { LIMITS, OPTION_FLAGS, SECTIONS, SLATE_FLAGS, UPDATE_THIS_SERVER, contentHash, eachObject, matchesContentHash, mapStrings, replaceUrls } from './format.mjs'
+import { SETTING_TYPES, plainSetting } from '../../imports/api/common/team-style.mjs'
+import { DrawingUnreadable, plainDeckInTurns, plainSetInTurns, plainValueInTurns } from '../common/plain-stored.mjs'
 import { LIBRARY_LICENSE, slugify, transition } from '../../imports/api/common/library-model.mjs'
 import { contentHash as libraryContentHash } from '../library/snapshot.mjs'
 
@@ -192,6 +194,11 @@ export function createTeamImporter({
       count(section, 'skipped')
       if (report.skipped.length < 1000) report.skipped.push({ section, ...(id !== undefined && { id: String(id).slice(0, 200) }), reason })
     }
+    // A deck, or null when its drawing can't be read.
+    const readable = (deck) => deck.catch((error) => {
+      if (error instanceof DrawingUnreadable) return null
+      throw error
+    })
     const remember = (section, sourceId, created) =>
       db.importMap.insertOne({ _id: newId(), importId, section, sourceId: String(sourceId).slice(0, 300), newId: created })
 
@@ -392,6 +399,7 @@ export function createTeamImporter({
         content = rewrite(content ?? null)
         if (isPlain(content)) {
           if (unsafeKeyPath(content)) return skip('versions', d._id, 'unsafe_keys')
+          content = await plainSetInTurns(content)
           if (isPlain(content.options)) content.options.id = slateId
           if ('shareId' in content) content.shareId = slateShares.get(d.slateId) ?? null
         }
@@ -429,7 +437,9 @@ export function createTeamImporter({
         const reason = checkDoc('presentations', d)
         if (reason) return skip('presentations', d?._id, reason)
         if (!shareIds.has(d.slateShareId)) return skip('presentations', d._id, 'slate_missing')
-        const row = owned(rewrite({ ...d }))
+        const deck = await readable(plainDeckInTurns(rewrite({ ...d })))
+        if (!deck) return skip('presentations', d._id, 'drawing_unreadable')
+        const row = owned(deck)
         delete row.isFeatured
         await db.presentations.insertOne({
           ...row,
@@ -469,7 +479,11 @@ export function createTeamImporter({
       async settings(d) {
         const reason = checkDoc('settings', d)
         if (reason) return skip('settings', d?._id, reason)
-        const row = owned(rewrite({ ...d }))
+        const known = SETTING_TYPES.includes(d.type)
+        const row = owned(await plainValueInTurns(rewrite({ ...d })))
+        if (known && row.value !== undefined && row.value !== null) row.value = plainSetting(row.type, row.value)
+        // a logo is a picture this archive brought, never an address elsewhere
+        if (row.type === 'logo' && row.value?.url && ![...fileUrls.values()].includes(row.value.url)) return skip('settings', d._id, 'logo_elsewhere')
         await db.orgSettings.insertOne({ ...row, _id: newId(), orgId, teamImportId: importId })
         count('settings')
       },
@@ -555,6 +569,9 @@ export function createTeamImporter({
             if (isPlain(item.behaviour) && Array.isArray(item.behaviour.rules)) for (const rule of item.behaviour.rules) if (isPlain(rule)) rule.on = false
           })
         }
+        if (isPlain(content.slate)) content.slate = await plainSetInTurns(content.slate)
+        if (isPlain(content.deck)) content.deck = await readable(plainDeckInTurns(content.deck))
+        if (content.deck === null && isPlain(d.content.deck)) return skip('library', d._id, 'drawing_unreadable')
         const id = newId()
         const author = (isId(d.authorId) && members.get(d.authorId)) || null
         const title = shortText(d.title, 200).trim() || 'Imported item'

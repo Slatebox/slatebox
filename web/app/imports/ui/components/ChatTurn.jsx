@@ -10,6 +10,7 @@ import { alpha, keyframes } from '@mui/material/styles'
 import AutoAwesome from '@mui/icons-material/AutoAwesome'
 import { SPACE } from '../common/AccountLayout'
 import Hexagon from './AgentMark'
+import { plainColor } from '../../api/common/svg-values.mjs'
 
 const visuallyHidden = { position: 'absolute', width: '1px', height: '1px', p: 0, m: '-1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap', border: 0 }
 
@@ -33,7 +34,7 @@ const bubble = (you) => ({
 function AgentMark({ agent }) {
   return <Box aria-hidden="true" sx={{ flex: 'none', width: 26, height: 26, display: 'grid', placeItems: 'center', mt: SPACE.hair / 2 }}>
     {agent.iconUrl
-      ? <Box component="img" src={agent.iconUrl} alt="" sx={{ width: 22, height: 22, borderRadius: '6px', border: `2px solid ${agent.color}` }} />
+      ? <Box component="img" src={agent.iconUrl} alt="" sx={{ width: 22, height: 22, borderRadius: '6px', border: `2px solid ${plainColor(agent.color, '#6d28d9')}` }} />
       : <Hexagon color={agent.color} size={24} style={{}} />}
   </Box>
 }
@@ -57,10 +58,10 @@ export default function ChatTurn({ who, children, after = null, as = 'li', agent
   return <Box component={as} data-chat-turn={who} {...(asAgent && { 'data-chat-agent': agent.name })} {...rest} sx={{ display: 'flex', flexDirection: 'column', alignItems: you ? 'flex-end' : 'stretch', my: SPACE.text, listStyle: 'none' }}>
     <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-start', justifyContent: you ? 'flex-end' : 'flex-start', width: '100%' }}>
       {!you && (asAgent ? <AgentMark agent={agent} /> : <Spark />)}
-      <Box sx={asAgent ? { ...bubble(false), borderLeft: `3px solid ${agent.color}` } : bubble(you)}>
+      <Box sx={asAgent ? { ...bubble(false), borderLeft: `3px solid ${plainColor(agent.color, '#6d28d9')}` } : bubble(you)}>
         <Box component="span" sx={visuallyHidden}>{whoSaid(who, agent)}</Box>
         {example && <Typography variant="caption" component="span" aria-hidden="true" data-chat-example="" sx={{ display: 'block', fontWeight: 700, color: 'primary.main', lineHeight: 1.4 }}>{EXAMPLE_LABEL}</Typography>}
-        {asAgent && <Typography variant="caption" component="span" aria-hidden="true" sx={{ display: 'block', fontWeight: 700, color: agent.color, lineHeight: 1.4 }}>{agent.name}</Typography>}
+        {asAgent && <Typography variant="caption" component="span" aria-hidden="true" sx={{ display: 'block', fontWeight: 700, color: plainColor(agent.color, '#6d28d9'), lineHeight: 1.4 }}>{agent.name}</Typography>}
         {typeof children === 'string'
           ? <Typography variant="body2" component="span" sx={{ whiteSpace: 'pre-wrap', display: 'block', lineHeight: 1.5 }}>{children}</Typography>
           : children}

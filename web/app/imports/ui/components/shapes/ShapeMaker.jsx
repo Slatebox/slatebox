@@ -30,6 +30,7 @@ import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined'
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined'
 import SearchIcon from '@mui/icons-material/Search'
 import { globalMessage } from '../../jotai/atoms'
+import { plainColor } from '../../../api/common/svg-values.mjs'
 
 const viewBoxOf = (aspect = 1) => {
   const w = aspect >= 1 ? 100 : 100 * aspect
@@ -45,7 +46,7 @@ export function ShapePreview({ shape, fill = '#c9d8f0', stroke = '#3c5a8a', size
   const { box } = viewBoxOf(shape.aspect)
   return (
     <svg viewBox={box} width={size} height={size} aria-hidden style={{ display: 'block' }}>
-      <path d={shape.d} fill={fill} fillRule={shape.fillRule === 'evenodd' ? 'evenodd' : 'nonzero'} stroke={stroke} strokeWidth={2} vectorEffect="non-scaling-stroke" />
+      <path d={shape.d} fill={plainColor(fill, '#c9d8f0')} fillRule={shape.fillRule === 'evenodd' ? 'evenodd' : 'nonzero'} stroke={plainColor(stroke, '#3c5a8a')} strokeWidth={2} vectorEffect="non-scaling-stroke" />
     </svg>
   )
 }

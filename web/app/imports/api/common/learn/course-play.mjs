@@ -29,6 +29,7 @@
 import { ERA_PALETTES } from './course-script.mjs'
 import { isGraded, writeRule } from './component-taking.mjs'
 import { badgePercent } from './course-finish.mjs'
+import { plainColors } from '../svg-values.mjs'
 
 /**
  * → 'play' (the version's slates and tour are here), 'latest' (an older version that predates its slates: move to the
@@ -63,13 +64,16 @@ export function componentGate(saved, need = 'answered') {
   return { answered: true, passed }
 }
 
+// What an object keeps under a name that was saved, never what every object has (constructor).
+const own = (object, name) => (object && Object.hasOwn(object, name) ? object[name] : null)
+
 /** Every gated component of the tour with what the learner's saved answers say of it. */
 export function gatesOf(tour, components = {}) {
   const out = {}
   for (const step of tour?.steps || []) {
     const id = step.gate?.component
-    if (!id || out[id]) continue
-    out[id] = componentGate(components?.[id] || null, step.gate.need)
+    if (!id || Object.hasOwn(out, id)) continue
+    out[id] = componentGate(own(components, id), step.gate.need)
   }
   return out
 }
@@ -103,7 +107,7 @@ export function heldQuestions(tour) {
 export function eraPalette(script, step) {
   const eras = script?.eras || []
   const era = eras.find((e) => e.id === step?.era) || eras[0]
-  return era?.palette || ERA_PALETTES.opening
+  return plainColors(era?.palette) || ERA_PALETTES.opening
 }
 
 /** A course slate's boards (presentations.stepSlate boards) as learn mode attaches them: an id and a model each. */
@@ -116,7 +120,7 @@ export function courseBoardSpecs(boards) {
 /** The shareId of the course slate the tour names `key` (the enrollment's slates), else null. */
 export function slateShareOf(slates, key) {
   if (!key) return null
-  return slates?.slates?.[key]?.shareId || null
+  return own(slates?.slates, key)?.shareId || null
 }
 
 /** The edits a learner's own answer is made of (round 2 boards report a drag as edits): a marker placed on a line or
@@ -284,7 +288,7 @@ export function stepsLeft(progress, path = []) {
   const done = new Map((progress?.steps || []).map((s) => [s.stepId, Boolean(s.done)]))
   return (Array.isArray(path) ? path : [])
     .filter((step) => step?.stepId && step.required !== false && !done.get(step.stepId))
-    .map((step) => ({ stepId: step.stepId, kind: LEFT_KINDS[step.kind] ? step.kind : 'read' }))
+    .map((step) => ({ stepId: step.stepId, kind: own(LEFT_KINDS, step.kind) ? step.kind : 'read' }))
 }
 
 /**
@@ -334,10 +338,10 @@ export function regroupComponents(components = {}, tour, group) {
   const id = String(group.checkStepId)
   let out = components
   ;(tour?.steps || []).forEach((stop, i) => {
-    const own = String(stop?.id || '')
-    if (own !== id && !own.startsWith(`${id}~q`)) return
+    const stopId = String(stop?.id || '')
+    if (stopId !== id && !stopId.startsWith(`${id}~q`)) return
     const cid = stopComponent(tour, i)
-    const mine = cid ? components[cid] : null
+    const mine = cid ? own(components, cid) : null
     if (!mine) return
     out = { ...out, [cid]: { ...mine, correct: group.passed === true, group: { ...(mine.group || {}), ...group } } }
   })

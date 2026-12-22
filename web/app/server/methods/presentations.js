@@ -11,6 +11,7 @@ import { Random } from 'meteor/random'
 import { deleteStoredFile, storeFile, storedFileBase } from '../common/fileStore'
 import { finishSnapshot, ownedSnapshotKey } from '../common/presentationSnapshot.mjs'
 import { DEFAULT_PRESET_QUERY, currentLogo, defaultPreset } from '../../imports/api/common/brandSettings.mjs'
+import { barColors } from '../../imports/api/common/team-style.mjs'
 import CONSTANTS from '../../imports/api/common/constants'
 import {
   SlatePresentations,
@@ -41,6 +42,8 @@ import { pushInDeckRecord } from '../../imports/ui/components/presentations/pres
 import { storedSlateLayout } from './presentationLayout.mjs'
 import { promptsKey } from '../ai-control/prompts/index.mjs'
 import { audit } from '../audit/recorder.mjs'
+import { plainDeckDrawingInTurns, plainSetInTurns } from '../common/plain-stored.mjs'
+import { playerLogo } from './organization-settings-core.mjs'
 import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
 import { draftedNotes, withoutSpeakerNotes } from '../../imports/api/common/speaker-notes.mjs'
 import { SOURCE_OWNER } from '../../imports/api/common/presentation-private.mjs'
@@ -82,9 +85,10 @@ async function publishedLook({ slateShareId, presentation, presentationData, dir
     const ids = new Set(JSON.parse(copy).nodes.map((node) => String(node.options.id)))
     return wanted.every((id) => ids.has(id))
   }
-  let slateJSON = playerSlateCopy(saved)
+  // (its colors, fonts and drawings as plain values, as a save stores them: common/plain-stored.mjs)
+  let slateJSON = playerSlateCopy(saved && await plainSetInTurns(saved))
   if (!covers(slateJSON) && typeof sent === 'string' && sent.length <= MAX_SLATE_JSON) {
-    try { slateJSON = playerSlateCopy(JSON.parse(sent)) } catch { slateJSON = null }
+    try { slateJSON = playerSlateCopy(await plainSetInTurns(JSON.parse(sent))) } catch { slateJSON = null }
   }
   if (!covers(slateJSON) || slateJSON.length > MAX_SLATE_JSON) return null
   const ref = cleanStyleRef(style || direction.style)
@@ -202,15 +206,6 @@ async function mayChangePublished(userId, row) {
   return slate.userId === userId || Boolean(await slateProjectRoleOf(slate, await Meteor.userAsync(), { publicView: false }))
 }
 
-/** A presentation's bar colors: the team's one slate style (the default preset), whatever made the slate. */
-function barColors(orgSettings) {
-  const style = defaultPreset(orgSettings)?.value || {}
-  return {
-    presentationMenuBgColorKey: style.presentationMenuBgColorKey || null,
-    presentationControlsColorKey: style.presentationControlsColorKey || null,
-  }
-}
-
 method[CONSTANTS.methods.presentations.forPlayer] = async ({
   slateShareId,
   asPublished,
@@ -246,10 +241,15 @@ method[CONSTANTS.methods.presentations.forPlayer] = async ({
           { type: 'logo', 'value.logoType': 'squareLogo' },
         ],
       }).fetchAsync() : []
-      const bar = barColors(orgSettings)
+      // the team's one slate style (the default preset), whatever made the slate
+      const bar = barColors(defaultPreset(orgSettings)?.value)
       presentationMenuBgColorKey = bar.presentationMenuBgColorKey
       presentationControlsColorKey = bar.presentationControlsColorKey
-      logoUrl = currentLogo(orgSettings, 'squareLogo')?.value?.url || null
+      logoUrl = await playerLogo(currentLogo(orgSettings, 'squareLogo')?.value?.url, {
+        base: storedFileBase(),
+        orgId,
+        viewer: async () => (Meteor.userId() ? Meteor.users.findOneAsync(Meteor.userId(), { fields: { orgId: 1, teams: 1 } }) : null),
+      })
     }
 
     let presentation = await publishedDeckOf(slateDetails)
@@ -291,7 +291,7 @@ method[CONSTANTS.methods.presentations.forPlayer] = async ({
 
   if (user?.orgId) {
     const orgSettings = await OrganizationSettings.find({ orgId: user.orgId, ...DEFAULT_PRESET_QUERY }).fetchAsync()
-    const bar = barColors(orgSettings)
+    const bar = barColors(defaultPreset(orgSettings)?.value)
     presentationMenuBgColorKey = bar.presentationMenuBgColorKey
     presentationControlsColorKey = bar.presentationControlsColorKey
   }
@@ -439,6 +439,10 @@ method[CONSTANTS.methods.presentations.publish] = async ({
   // published page wears the same dress. A known style only; a deck with its own look wears that.
   const dress = publishedBoardStyle(boardStyle, look)
 
+  const drawing = await plainDeckDrawingInTurns(svg).catch((error) => {
+    throw error.code ? new Meteor.Error(error.code.replaceAll('_', '-'), error.message) : error
+  })
+
   // now set the isPublished flag on this one
   await SlatePresentations.updateAsync(
     { _id: presentation._id },
@@ -449,7 +453,7 @@ method[CONSTANTS.methods.presentations.publish] = async ({
         publishedFor: slateShareId,
         ...(dress ? { boardStyle: dress } : {}),
         snapshotGeneration,
-        svg,
+        svg: drawing,
         intentionId,
         background,
         orientData,

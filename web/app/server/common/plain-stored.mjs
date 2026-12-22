@@ -1,0 +1,315 @@
+// A slate's styles and drawings as plain values, made so as it is saved: a color is a color, a font a name, and a
+// drawing loads nothing. The canvas and the page read them the same way when they draw; here the stored slate says the
+// same, for whatever reads it next.
+//
+// A save is never refused for a value and no note is left out: only the value changes. Words, addresses, pictures and
+// everything that is not a style are never looked into. What needs no change is the same object as before, so a save
+// of a slate that is already plain costs one walk.
+//
+// A drawing is stored as the reader writes it, always. One that is not quite XML is repaired first (svg-repair.mjs). One
+// that still can't be read is not taken: its note keeps the drawing it had, or has none, and the save says so
+// (drawingsLeft); one the slate already holds, in that note, stays as it is.
+//
+// A server stores through plainSetInTurns, plainDeckInTurns and plainValueInTurns: every drawing is read, whatever its
+// size, in turns that let other requests be answered (turns.mjs), and only then is the value walked.
+import { createHash } from 'node:crypto'
+import { finish } from '../../imports/api/common/steps.mjs'
+import { sheetLimits } from '../../imports/api/common/svg-sheet.mjs'
+import { SvgSanitizeError } from '../../imports/api/common/export-svg-sanitize.mjs'
+import { readDrawing } from '../../imports/api/common/svg-repair.mjs'
+import { loadsNothing, plainFont, plainGradient } from '../../imports/api/common/svg-values.mjs'
+import { inTurns, oneAtATime, turns } from './turns.mjs'
+
+// A note's or a slate's property that says how it looks, by its name: backgroundColor, lineColor, fillGradient, filters.
+// A board's own content (creative.model) is not looked into: its reader takes hex colors only (slateboxjs workshops/model).
+const STYLE = /colou?rs?$|gradient|shadow|cursor$|^(?:fill|stroke|filters?|font|fontFamily|background|borderStyle|borderRadius|glow)$/i
+// Under one of those, a word that is not a style.
+const NOT_STYLE = /name$|label$|title$|text$|url$|image$|href$|^src$|key$|^id$|ids$/i
+const FONT = /font$|family$/i
+const DRAWING = /^(?:svgContent|svg)$/
+const GROUND = /background|fill/i
+const COLOR = /colou?rs?$|stroke/i
+const MAX_STYLE = 4000
+const MAX_DEPTH = 12
+
+// Every object is looked into, whatever its keys are named. (Bytes hold no text.)
+const holdsValues = (value, depth) => Boolean(value) && typeof value === 'object' && depth <= MAX_DEPTH && !ArrayBuffer.isView(value)
+
+// Whether an object shows values that are not its own keys'. It is stored as its own keys alone.
+function takesValues(value) {
+  const from = Object.getPrototypeOf(value)
+  return from !== null && from !== Object.prototype && from !== Array.prototype && Object.keys(from).length > 0
+}
+
+// The value ends nothing and calls nothing but colors, gradients, transforms and filters. (A brace is how an object or a
+// list written as text starts, which no style is made of.)
+const isPlain = (value) => value.length <= MAX_STYLE && !/[;{}<>\\]|\/\*/.test(value) && (loadsNothing(value) || plainGradient(value))
+
+// The value without the spaces around it and without what ends it in a sheet: "rgb(1, 2, 3);" is that color.
+function bare(value) {
+  let end = value.length
+  while (end && /[\s;]/.test(value[end - 1])) end -= 1
+  return value.slice(0, end).trimStart()
+}
+
+const plainStyle = (key, given) => {
+  const value = given.length <= MAX_STYLE ? bare(given) : given
+  if (isPlain(value)) return value
+  if (FONT.test(key)) return plainFont(value, '') || undefined
+  if (GROUND.test(key)) return '#ffffff'
+  return COLOR.test(key) ? '#333333' : undefined
+}
+
+// What the styles of one save's drawings may add to them, all together (a slate is stored in 16 MB at most).
+const MAX_ADDED = 8e6
+/** How long one save's drawings may take to read, ms. */
+const MAX_READING_MS = 30_000
+
+/**
+ * One save's reading, and what came of it. known: what each drawing read so far is stored as, by its exact text, or null
+ * for one that can't be read; why: the reason, by the same text; left: the notes a drawing was not taken for.
+ */
+export const newReading = ({ most = MAX_READING_MS } = {}) => ({ most, added: MAX_ADDED, known: new Map(), why: new Map(), unstyled: new Set(), left: new Map() })
+
+/** Reading took too long: nothing of the save is stored, and whoever waits for it goes on. */
+export class DrawingsTooSlow extends Error {
+  constructor() {
+    super('The drawings on this slate took too long to read, so this change was not saved. Try again, or save fewer drawings at once.')
+    this.status = 503
+    this.code = 'drawings_too_slow'
+  }
+}
+
+/** A drawing that can't be read, on its own (a deck's). */
+export class DrawingUnreadable extends Error {
+  constructor(why) {
+    super(`This drawing can't be read, so it was not saved. ${why}`)
+    this.status = 422
+    this.code = 'drawing_unreadable'
+  }
+}
+
+/** What a reading left out, in words for whoever saved: { message, notes }, or null when it took everything. */
+export function drawingsLeft(read) {
+  const said = []
+  if (read.left.size) {
+    const [[, why]] = read.left
+    said.push(read.left.size === 1 ? `1 drawing can't be read, so it is left out; everything else is kept. ${why}` : `${read.left.size} drawings can't be read, so they are left out; everything else is kept. The first: ${why}`)
+  }
+  const plain = read.unstyled.size
+  if (plain) said.push(`${plain === 1 ? '1 drawing has a style sheet' : `${plain} drawings have style sheets`} too large to use, so ${plain === 1 ? 'it is' : 'they are'} kept without the sheet's colors.`)
+  return said.length ? { message: said.join(' '), notes: [...read.left.keys()] } : null
+}
+
+const HEAD = /^<\?xml[^>]*\?>\s*/
+// The names a drawing's first tag may carry change nothing in it.
+const NAMESPACES = /^<svg(?: xmlns(?::xlink)?="http:\/\/www\.w3\.org\/(?:2000\/svg|1999\/xlink)")*/
+const sameDrawing = (one, other) => one.replace(NAMESPACES, '') === other.replace(NAMESPACES, '')
+
+// A drawing as it is stored: as the reader writes it. The text itself when it is written so already.
+function* storedDrawing(svg, read) {
+  const whole = /^\s*(?:<\?xml[^>]*\?>\s*)?<svg[\s>]/i.test(svg)
+  try {
+    const limits = sheetLimits()
+    const most = limits.written = Math.min(limits.written, read.added)
+    const { svg: clean, unstyled } = yield* readDrawing(whole ? svg : `<svg xmlns:xlink="http://www.w3.org/1999/xlink">${svg}</svg>`, { pictures: 'linked', limits })
+    read.added -= most - limits.written
+    if (unstyled) read.unstyled.add(svg)
+    yield
+    const kept = clean.replace(HEAD, '').trimEnd()
+    const again = whole ? kept : kept.replace(/^<svg[^>]*>/, '').slice(0, -'</svg>'.length)
+    yield
+    return sameDrawing(again, svg) ? svg : again
+  } catch (error) {
+    read.why.set(svg, error instanceof SvgSanitizeError ? error.message : 'Its SVG is too complex.')
+    return null
+  }
+}
+
+function plainDrawing(svg, read) {
+  if (!read.known.has(svg)) read.known.set(svg, finish(storedDrawing(svg, read)))
+  return read.known.get(svg)
+}
+
+/**
+ * The value itself when it is plain already, else a copy with only its styles and drawings changed. was: what the slate
+ * holds in its place, for a drawing that can't be read. place: the note it is in, to name it by.
+ */
+export function plainStored(value, key = '', style = false, depth = 0, read = newReading(), was = undefined, place = '') {
+  if (typeof value === 'string') {
+    if (DRAWING.test(key)) {
+      const plain = plainDrawing(value, read)
+      if (plain !== null || value === was) return plain ?? value
+      if (!read.left.has(place)) read.left.set(place, read.why.get(value))
+      return typeof was === 'string' ? was : undefined
+    }
+    return style ? plainStyle(key, value) : value
+  }
+  if (!holdsValues(value, depth)) return value
+  let copy = takesValues(value) ? { ...value } : null
+  for (const name of Object.keys(value)) {
+    const inner = value[name]
+    if (inner === null || (typeof inner !== 'string' && typeof inner !== 'object')) continue
+    const own = Array.isArray(value) ? key : name
+    const next = plainStored(inner, own, !NOT_STYLE.test(own) && (style || STYLE.test(own)), depth + 1, read, was && typeof was === 'object' && Object.hasOwn(was, name) ? was[name] : undefined, place)
+    if (next === inner) continue
+    copy ??= Array.isArray(value) ? [...value] : { ...value }
+    if (next === undefined && !Array.isArray(value)) delete copy[name]
+    else copy[name] = next ?? ''
+  }
+  return copy ?? value
+}
+
+const NOTHING = { holds: () => false, was: () => undefined }
+
+/**
+ * An update's $set with its notes and settings (nodes, "options.containerStyle") plain; anything else is left as it is.
+ * stored: what the slate holds now. holds(path, value): this note (path "nodes") or this setting already, just as it is:
+ * one it holds is not this save's to change, and stays. was(path, value): the note of the same id, or the setting.
+ */
+export function plainStoredSet(set, stored = NOTHING, read = newReading()) {
+  if (!set || typeof set !== 'object') return set
+  let copy = null
+  read.left.clear()
+  for (const [path, value] of Object.entries(set)) {
+    if (!/^(?:nodes|options)/.test(path)) continue
+    const key = path.slice(path.lastIndexOf('.') + 1)
+    let next
+    if (path === 'nodes' && Array.isArray(value)) {
+      const notes = value.map((note) => {
+        const id = note?.options?.id ?? ''
+        const plain = plainStored(note, key, false, 1, read, stored.was(path, note), id)
+        if (plain === note) return note
+        if (!stored.holds(path, note)) return plain
+        read.left.delete(id)
+        return note
+      })
+      next = notes.some((note, i) => note !== value[i]) ? notes : value
+    } else {
+      next = plainStored(value, key, STYLE.test(key), 0, read, stored.was(path, value), path)
+      if (next !== value && stored.holds(path, value)) {
+        next = value
+        read.left.delete(path)
+      }
+    }
+    if (next === value) continue
+    copy ??= { ...set }
+    copy[path] = next ?? null
+  }
+  return copy ?? set
+}
+
+// ─── A deck ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+// A published deck's drawing, stored as a slate's is; one that can't be read is refused (it is what the deck shows).
+function takenDrawing(svg, read) {
+  const plain = plainDrawing(svg, read)
+  if (plain === null) throw new DrawingUnreadable(read.why.get(svg))
+  read.known.set(plain, plain) // (what the reader wrote is not read again)
+  return plain
+}
+export const plainDeckDrawing = (svg, read = newReading()) => (typeof svg === 'string' ? takenDrawing(svg, read) : svg == null ? svg : '')
+
+function slateOf(deck) {
+  if (typeof deck?.slateJSON !== 'string') return null
+  try {
+    return JSON.parse(deck.slateJSON)
+  } catch {
+    return null // (no player reads a copy that is not JSON)
+  }
+}
+
+// (its slate copy is walked as a slate, on its own)
+function plainDeckOf(deck, slate, read) {
+  const svg = plainDeckDrawing(deck?.svg, read)
+  const plain = plainStored(svg === deck?.svg ? deck : { ...deck, svg }, '', false, 0, read)
+  const next = slate && plainStoredSet(slate, undefined, read)
+  return next === slate ? plain : { ...plain, slateJSON: JSON.stringify(next) }
+}
+
+/** A deck (a stored presentation, or its copy in a package or an archive) with its styles and its slate copy plain. */
+export const plainDeck = (deck) => plainDeckOf(deck, slateOf(deck), newReading())
+
+// ─── In turns ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+// Every drawing a value holds, by the names plainStored reads them under.
+function drawingsIn(value, key = '', depth = 0, found = new Set()) {
+  if (typeof value === 'string') {
+    if (DRAWING.test(key)) found.add(value)
+  } else if (holdsValues(value, depth))
+    for (const name of Object.keys(value)) drawingsIn(value[name], Array.isArray(value) ? key : name, depth + 1, found)
+  return found
+}
+
+// The drawings this server's reader wrote, or found to be written so already, by a digest of their exact text: they need
+// no second reading. It is kept in this process alone (never in a note, a slate or the database, where anyone could
+// write it), so it always speaks of the reader that is running.
+const MAX_READ = 20_000
+const readBefore = new Set()
+const digest = (text) => createHash('sha256').update(text).digest('base64')
+
+/**
+ * Reads every drawing the values hold, in turns, into `read`: after it, walking them reads none. who: whose work it is
+ * (a person, else a slate), one at a time; null for work that waits for nobody.
+ */
+async function readAhead(values, read, who = null) {
+  const drawings = new Set()
+  for (const value of values) drawingsIn(value, '', -1, drawings)
+  const left = []
+  for (const svg of drawings) {
+    if (read.known.has(svg)) continue
+    if (readBefore.has(digest(svg))) read.known.set(svg, svg)
+    else left.push(svg)
+  }
+  if (!left.length) return
+  const work = async () => {
+    const turn = turns()
+    const until = performance.now() + read.most
+    const pause = async (always) => {
+      await turn(always)
+      if (performance.now() > until) throw new DrawingsTooSlow()
+    }
+    await pause(true)
+    for (const svg of left) {
+      const plain = await inTurns(storedDrawing(svg, read), pause)
+      read.known.set(svg, plain)
+      await pause()
+      if (plain !== null && !read.unstyled.has(svg)) {
+        if (readBefore.size >= MAX_READ) readBefore.delete(readBefore.values().next().value)
+        readBefore.add(digest(plain))
+      }
+      await pause()
+    }
+    await pause(true) // (the walk and the write that follow are a turn of their own)
+  }
+  await (who === null ? work() : oneAtATime(who, work))
+}
+
+/**
+ * plainStoredSet, its drawings read in turns first. read: newReading(), to pass again when the save is made again because
+ * the slate changed under it (no drawing is read twice), and to ask what was left out (drawingsLeft).
+ */
+export async function plainSetInTurns(set, { stored, read = newReading(), who = null } = {}) {
+  if (!set || typeof set !== 'object') return set
+  await readAhead(Object.entries(set).filter(([path]) => /^(?:nodes|options)/.test(path)).map(([path, value]) => ({ [path.slice(path.lastIndexOf('.') + 1)]: value })), read, who)
+  return plainStoredSet(set, stored, read)
+}
+
+/** plainStored, its drawings read in turns first. */
+export async function plainValueInTurns(value, read = newReading()) {
+  await readAhead([value], read)
+  return plainStored(value, '', false, 0, read)
+}
+
+/** plainDeckDrawing, read in turns first. */
+export async function plainDeckDrawingInTurns(svg, read = newReading()) {
+  await readAhead([{ svg }], read)
+  return plainDeckDrawing(svg, read)
+}
+
+/** plainDeck, its drawings read in turns first. */
+export async function plainDeckInTurns(deck, read = newReading()) {
+  const slate = slateOf(deck)
+  await readAhead([deck, slate], read)
+  return plainDeckOf(deck, slate, read)
+}

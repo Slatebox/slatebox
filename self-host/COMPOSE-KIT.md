@@ -45,7 +45,7 @@ The init command creates `.state/instance.env` and `.state/settings.json` with p
 
 ### Keep a pilot’s boards when you add team hostnames
 
-Have guest owners save their accounts before changing the address. Browser guest sessions belong to the original origin. Back up the installation, point the two DNS names at this Docker host, and allow the proxy to accept HTTP and HTTPS. From the running pilot’s `self-host/` directory, keep its existing Compose project name. Generate a separate settings directory, then use it to start the HTTPS proxy.
+Have guest owners save their accounts before changing the address. Browser guest sessions belong to the original origin. Back up the installation, point the two DNS names at this Docker host, and allow the proxy to accept HTTP and HTTPS. From the running pilot’s `self-host/` directory, keep its existing Compose project name. Generate a separate settings directory, then use it to start the HTTPS proxy. A team logo uploaded under the old address is hidden from people outside the team until an admin uploads it again.
 
 ```sh
 ROOT_URL=https://boards.example.com WS_URL=wss://live.example.com ./run promote .team-state

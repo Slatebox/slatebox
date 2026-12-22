@@ -27,6 +27,7 @@ import { stepOf } from './presentations/presentationSteps.mjs'
 import { PHONE_QUERY, phoneAskShown } from './presentations/presenterBar.mjs'
 import { PlayLoading } from './SlateLoading'
 import { PLAY_BG, PLAY_INK } from './library/playLoading.mjs'
+import { plainBackground } from '../../api/common/svg-values.mjs'
 
 // load: where the deck comes from (default: the slate's published presentation); a library item's Play hands in its own.
 const publishedDeck = (slateShareId) => Meteor.callAsync(CONSTANTS.methods.presentations.forPlayer, { slateShareId, asPublished: true })
@@ -74,9 +75,9 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
       const styled = publishedLook(pinnedPrezi)
       if (!playerCanPlay(pinnedPrezi)) { setUnavailable(true); return }
       // set the background color of the Container to match the background color of the slate
-      let bg = pinnedPrezi.background || '#19241e'
+      let bg = plainBackground(pinnedPrezi.background) || '#19241e'
       if (mobileOrTouch && bg.match(/linear-|radial-/)) {
-        const parts = pinnedPrezi.background.split('(')
+        const parts = bg.split('(')
         if (parts.length > 1) {
           const innerParts = parts[1].split(',')
           if (innerParts.length > 0) {

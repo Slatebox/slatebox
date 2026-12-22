@@ -13,9 +13,10 @@ function asImportError(error) {
   return error
 }
 
-const HEAD = /^\s*(flowchart|graph|mindmap|gantt|sequenceDiagram|classDiagram|stateDiagram|erDiagram|journey|pie|gitGraph|timeline|kanban|quadrantChart|C4Context|C4Container|C4Component|C4Dynamic|C4Deployment|architecture-beta)\b/m
+// (at a line's start, every space but a line break: \s takes those too, and a file of nothing but them took minutes)
+const HEAD = /^[^\S\r\n\u2028\u2029]*(flowchart|graph|mindmap|gantt|sequenceDiagram|classDiagram|stateDiagram|erDiagram|journey|pie|gitGraph|timeline|kanban|quadrantChart|C4Context|C4Container|C4Component|C4Dynamic|C4Deployment|architecture-beta)\b/m
 /** Mermaid source, or Markdown holding a mermaid block. */
-export const sniffMermaid = (text) => /^\s*(```|~~~)\s*mermaid/m.test(text) || HEAD.test(extractMermaid(text).replace(/^\s*---[\s\S]*?---\s*/, '').replace(/^\s*%%[^\n]*\n/gm, '').split('\n').find((l) => l.trim()) || '')
+export const sniffMermaid = (text) => /^[^\S\r\n\u2028\u2029]*(```|~~~)\s*mermaid/m.test(text) || HEAD.test(extractMermaid(text).replace(/^\s*---[\s\S]*?---\s*/, '').replace(/^[^\S\r\n\u2028\u2029]*%%[^\n]*\n/gm, '').split('\n').find((l) => l.trim()) || '')
 
 export function readMermaid(text) {
   try {

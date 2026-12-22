@@ -16,6 +16,7 @@ import PlayArrowRoundedIcon from '@mui/icons-material/PlayArrowRounded'
 import learnApi from '../../../api/client/learn'
 import { continueEntries, continueLabel } from '../../../api/common/learn/course-continue.mjs'
 import { recallEntry, recallLabel, recallWhen } from '../../../api/common/learn/recall.mjs'
+import { plainColors } from '../../../api/common/svg-values.mjs'
 
 const FALLBACK = { bg: '#15110e', bg2: '#2b2119', ink: '#f6efe3', accent: '#e8b765', muted: '#cbbca5' }
 
@@ -34,7 +35,7 @@ export function ContinueCards({ entries, surface, heading = 'Continue where you 
       {compact && heading !== null && <Typography id={headingId} component="h2" sx={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>{heading}</Typography>}
       <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', sm: 'repeat(auto-fill, minmax(min(360px, 100%), 1fr))' } }}>
         {entries.map((e) => {
-          const p = { ...FALLBACK, ...(e.palette || {}) }
+          const p = { ...FALLBACK, ...plainColors(e.palette) }
           return (
             <Box
               key={e.itemId}

@@ -2,14 +2,15 @@
 // What the painted page looks like beside the engine's own drawing is held in a browser (scripts/draw-link.spec.mjs), and
 // how fast it is by scripts/boot-tbt-budget.mjs (DRAW_PATH, DRAW_BUDGET).
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import { test } from 'node:test'
 import vm from 'node:vm'
 import { DIAGRAMS, SHOP, fragmentOf } from './draw-page-diagrams.mjs'
-import { stale } from './draw-page.mjs'
+import { engineHash, stale } from './draw-page.mjs'
 import { BOOT_PATHS, DRAW_BUDGET, DRAW_PATH, SERVER_PAGES, budgetFor, overBudget, overDrawn } from './boot-tbt-budget.mjs'
 import { readDrawLink } from '../web/app/imports/api/common/draw-link/read.mjs'
 import { slateOfDraw } from '../web/app/imports/api/common/draw-link/slate.mjs'
@@ -21,7 +22,7 @@ import { countOpen } from '../web/app/imports/api/client/draw-page/count.mjs'
 import { fitViewOf } from '../web/app/imports/api/client/slate-load-slices.mjs'
 import { GROWTH_STORAGE_KEY } from '../web/app/imports/api/common/growth.mjs'
 import { pageDark } from '../web/app/imports/api/common/page-mode.mjs'
-import { DRAW_FILES } from '../web/app/server/first-load/draw-files.mjs'
+import { DRAW_ENGINE, DRAW_FILES, DRAW_SOURCES } from '../web/app/server/first-load/draw-files.mjs'
 import { DRAW_TITLE, DRAW_WORDS, drawShellHead, drawShellHtml, servesDrawShell } from '../web/app/server/first-load/draw-shell.mjs'
 import { HASHED_CACHE, publicFileCacheControl } from '../web/app/server/launch/static-cache.mjs'
 import { BUNDLE_LOADER, bundleAfterPaint } from '../web/app/server/first-load/bundle-after-paint.mjs'
@@ -36,6 +37,29 @@ test("/draw's own files are made from the sources as they are now", async () => 
   // named by what they hold, so a browser and the CDN keep them
   for (const url of Object.values(DRAW_FILES)) assert.equal(publicFileCacheControl(url), HASHED_CACHE, url)
   assert.equal(publicFileCacheControl('/draw-link/page.js'), null)
+})
+
+test('they are out of date when the engine they were made with is not the one installed', () => {
+  const sources = Object.keys(DRAW_SOURCES)
+  assert.equal(engineHash(sources), DRAW_ENGINE)
+  const dir = mkdtempSync(join(tmpdir(), 'draw-engine-'))
+  try {
+    const engine = (name, { part = 'part', other = 'other' } = {}) => {
+      const home = join(dir, name)
+      mkdirSync(join(home, 'dist'), { recursive: true })
+      writeFileSync(join(home, 'package.json'), JSON.stringify({ exports: { './operations': { import: './dist/operations.mjs' }, './lines': { import: './dist/lines.mjs' } } }))
+      writeFileSync(join(home, 'dist/operations.mjs'), `import{a}from"./part-${name.padEnd(8, 'x')}.mjs";export{a}`)
+      writeFileSync(join(home, `dist/part-${name.padEnd(8, 'x')}.mjs`), `export const a="${part}"`)
+      writeFileSync(join(home, 'dist/lines.mjs'), 'export const l=1')
+      writeFileSync(join(home, 'dist/other.mjs'), `export const o="${other}"`)
+      return engineHash(sources, home)
+    }
+    const first = engine('one')
+    assert.equal(engine('two', { other: 'changed' }), first, 'a part they do not hold, and the names of files, do not count')
+    assert.notEqual(engine('three', { part: 'changed' }), first)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 test('the page is served with its own words, as the app writes them, and off the app bundle until it is asked for', () => {

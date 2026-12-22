@@ -1,7 +1,7 @@
 // Made by scripts/draw-page.mjs (that script says what these are). Do not edit by hand: node scripts/draw-page.mjs --write
 export const DRAW_FILES = Object.freeze({
   'page': '/draw-link/page.4c46b416d7.js',
-  'layout': '/draw-link/layout.7416cb070c.js',
+  'layout': '/draw-link/layout.045ba40cbd.js',
   'code': '/draw-link/code.a8802747fb.js',
 })
 /** Each source and a hash of it: the check (scripts/draw-page.mjs) compares them. */
@@ -37,9 +37,9 @@ export const DRAW_SOURCES = Object.freeze({
   'imports/api/common/mermaid/errors.mjs': 'e02157e0b25d',
   'imports/api/common/mermaid/export-kinds.mjs': '2eb5afa25735',
   'imports/api/common/mermaid/export.mjs': '724c98e00822',
-  'imports/api/common/mermaid/kinds.mjs': 'a263ffa45dcf',
+  'imports/api/common/mermaid/kinds.mjs': '8c7f79e533a0',
   'imports/api/common/mermaid/layout.mjs': '0552771d0b75',
-  'imports/api/common/mermaid/parse.mjs': 'cae2ab1ef5d5',
+  'imports/api/common/mermaid/parse.mjs': '9692a4391c3e',
   'imports/api/common/mermaid/plan.mjs': '9bad3622e057',
   'imports/api/common/mermaid/sync.mjs': '636024cdf246',
   'imports/api/common/mermaid/text.mjs': 'b40286bb61ba',
@@ -55,3 +55,5 @@ export const DRAW_SOURCES = Object.freeze({
   'imports/api/common/vendor-icons/services.mjs': 'edce884627fd',
   'imports/ui/common/canvasTheme.mjs': 'd5f1d46bdc6f',
 })
+/** A hash of the part of the engine they hold. */
+export const DRAW_ENGINE = 'a6719fb9ff3a'

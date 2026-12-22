@@ -8,6 +8,7 @@ import LinearProgress from '@mui/material/LinearProgress'
 import Typography from '@mui/material/Typography'
 import MuiLink from '@mui/material/Link'
 import learnApi from '../../../api/client/learn'
+import { plainColor } from '../../../api/common/svg-values.mjs'
 
 const day = (iso) => new Date(iso).toLocaleDateString('en-US', { dateStyle: 'medium', timeZone: 'UTC' })
 
@@ -57,7 +58,7 @@ export default function MyLearning({ grid }) {
         <Box component="ul" aria-label="My certificates" data-my-certificates="" sx={{ listStyle: 'none', p: 0, m: 0, mt: 1.5, display: 'grid', gap: 0.75 }}>
           {[...byCourse.values()].map((cert) => (
             <Box component="li" key={cert.certificateId} sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-              <Box aria-hidden="true" sx={{ width: 14, height: 14, borderRadius: '50%', bgcolor: cert.badge?.color || 'primary.main', flex: 'none' }} />
+              <Box aria-hidden="true" sx={{ width: 14, height: 14, borderRadius: '50%', bgcolor: plainColor(cert.badge?.color, 'primary.main'), flex: 'none' }} />
               <Typography fontWeight={600}>{cert.badge?.name || cert.course.title}</Typography>
               <Typography variant="body2" color={cert.expired ? 'warning.main' : 'text.secondary'}>
                 {cert.expired ? `Lapsed ${day(cert.expiresAt)}: take the course again to renew it` : cert.expiresAt ? `Lapses ${day(cert.expiresAt)}` : `Earned ${day(cert.issuedAt)}`}

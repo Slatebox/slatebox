@@ -29,6 +29,7 @@ import { continueEntries } from '../../api/common/learn/course-continue.mjs'
 import {
   CATALOG_PATH, CREATE_HINT, CREATE_LABEL, CREATE_PATH, EMPTY, FREE_LINE, GUEST_ACTION, GUEST_LINE, MY_COURSES_LINE, MY_COURSES_TITLE, renewalLine,
 } from '../../api/common/learn/my-courses.mjs'
+import { plainColor } from '../../api/common/svg-values.mjs'
 
 const GRID = { display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))', md: 'repeat(3, minmax(0, 1fr))' } }
 const ROWS = { display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))' } }
@@ -69,7 +70,7 @@ function CompletedRow({ row }) {
   return (
     <RowCard data-my-courses-completed={row.slug || row.projectId || row.title}>
       <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'center', minWidth: 0 }}>
-        <Box aria-hidden="true" sx={{ width: 36, height: 36, borderRadius: '50%', flexShrink: 0, display: 'grid', placeItems: 'center', bgcolor: cert?.badge?.color || 'success.main', color: '#fff' }}>
+        <Box aria-hidden="true" sx={{ width: 36, height: 36, borderRadius: '50%', flexShrink: 0, display: 'grid', placeItems: 'center', bgcolor: plainColor(cert?.badge?.color, 'success.main'), color: '#fff' }}>
           <WorkspacePremiumOutlined fontSize="small" />
         </Box>
         <Box sx={{ minWidth: 0 }}>

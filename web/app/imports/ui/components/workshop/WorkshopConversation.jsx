@@ -49,6 +49,7 @@ import RoutedIntentCard, { useCardHost } from '../chat-cards/RoutedIntentCard.js
 import { revealSuggestion } from '../AgentPresenceListener'
 import { focusChatBox } from '../presence/agentDetailsFocus.mjs'
 import { lazyInside as lazy } from '../../common/guarded'
+import { plainColor } from '../../../api/common/svg-values.mjs'
 
 const LibraryView = lazy(loadLibrary)
 LibraryView.what = 'The library'
@@ -815,8 +816,8 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     prompt={history.length && isPhone() ? null : "What should happen on this slate?"}
     extra={(focus || !hold || replying) && <>
       {/* Who the next message goes to, after "@name" or its chip's Ask in chat: × hands the conversation back to Slatebox. */}
-      {replying && <Box data-replying-to={replying.name} sx={{ display: 'inline-flex', alignItems: 'center', gap: .5, px: 1, py: .25, mb: .5, borderRadius: '12px', border: '1px solid', borderColor: replying.color, typography: 'caption' }}>
-        <span>Replying to <b style={{ color: replying.color }}>{replying.name}</b></span>
+      {replying && <Box data-replying-to={replying.name} sx={{ display: 'inline-flex', alignItems: 'center', gap: .5, px: 1, py: .25, mb: .5, borderRadius: '12px', border: '1px solid', borderColor: plainColor(replying.color), typography: 'caption' }}>
+        <span>Replying to <b style={{ color: plainColor(replying.color) }}>{replying.name}</b></span>
         <Box component="button" type="button" aria-label={`Stop replying to ${replying.name}`} data-replying-clear="" onClick={() => setReplyingTo(null)}
           sx={{ border: 0, background: 'none', cursor: 'pointer', p: 0, lineHeight: 1, font: 'inherit', color: 'text.secondary' }}>×</Box>
       </Box>}

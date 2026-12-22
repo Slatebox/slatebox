@@ -17,6 +17,7 @@ import { SCENES, paintTokens, sceneById } from '../../imports/api/common/infogra
 import { readableOn } from '../../imports/api/common/infographics/compile.mjs'
 import { sceneTokens } from '../../imports/api/common/learn/course-script.mjs'
 import { cardPalette } from '../../imports/api/common/learn/public-catalog.mjs'
+import { plainColor } from '../../imports/api/common/svg-values.mjs'
 
 export const OG_SIZE = Object.freeze({ width: 1200, height: 630 })
 const LEFT = 72
@@ -168,7 +169,7 @@ export function courseOgSvg(card, { faces = {} } = {}) {
   const factsY = Math.round(titleTop + (title.lines.length - 1) * lineHeight + 64)
   const badge = card.badge
   const seal = badge
-    ? `<g transform="translate(1104 534)"><circle r="46" fill="${badge.color}" stroke="${ink}" stroke-opacity="0.85" stroke-width="4"/><circle r="36" fill="none" stroke="#ffffff" stroke-opacity="0.6" stroke-width="2" stroke-dasharray="4 6"/><path d="M-16 0 l11 11 l22 -24" fill="none" stroke="#ffffff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></g>`
+    ? `<g transform="translate(1104 534)"><circle r="46" fill="${plainColor(badge.color, '#0f7b6c')}" stroke="${ink}" stroke-opacity="0.85" stroke-width="4"/><circle r="36" fill="none" stroke="#ffffff" stroke-opacity="0.6" stroke-width="2" stroke-dasharray="4 6"/><path d="M-16 0 l11 11 l22 -24" fill="none" stroke="#ffffff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></g>`
     : ''
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`
     + `<defs><linearGradient id="og-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${p.bg}"/><stop offset="1" stop-color="${p.bg2}"/></linearGradient>`

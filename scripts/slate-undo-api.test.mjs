@@ -311,3 +311,22 @@ test("undo and redo of an artwork change put the artwork back as it was, markup 
   assert.equal(b.options.artwork.tokens.accent, "#0000ff");
   assert.ok(b.options.svgContent.includes("<path"));
 });
+
+test("an agent's drawing with a bare & in its words is drawn, and a copy of one no browser reads is left out, saying so", async (t) => {
+  const env = await seeded(t);
+  await edit(env, "owner", { kind: "update_nodes", target: { ids: ["a"] }, changes: { artwork: { svg: '<svg viewBox="0 0 10 10"><title>Salt & pepper</title><rect width="10" height="10" fill="#f5b83d"/></svg>' } } });
+  const stored = async () => (await env.slates.findOne({ _id: "s1" })).nodes;
+  assert.match((await stored()).find((one) => one.options.id === "a").options.svgContent, /Salt &amp; pepper.*<rect[^>]*#f5b83d/);
+
+  // one stored long ago, cut off in the middle: it stays as it is
+  const cut = '<svg viewBox="0 0 10 10"><path d="M0 0h9';
+  await env.slates.updateOne({ _id: "s1" }, { $set: { nodes: (await stored()).map((one) => (one.options.id === "b" ? { ...one, options: { ...one.options, svgContent: cut } } : one)) } });
+  const saved = await edit(env, "owner", { kind: "duplicate_nodes", target: { ids: ["b"] }, ids: ["copy"] });
+  assert.equal(saved.body.report.warnings.length, 1);
+  assert.match(saved.body.report.warnings[0], /drawing/);
+  const now = await stored();
+  assert.equal(now.find((one) => one.options.id === "b").options.svgContent, cut);
+  const copy = now.find((one) => one.options.id === "copy");
+  assert.equal(copy.options.text, "Beta");
+  assert.ok(!copy.options.svgContent);
+});

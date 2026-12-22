@@ -162,6 +162,25 @@ test('keys a browser refuses, and Mongo operators, are found at any depth', () =
   assert.equal(unsafeModifierPath({ 'a.b': 1 }), 'a.b')
 })
 
+test('they are found whatever the names beside them are, in a value as it was read and as a server copies it', () => {
+  const copied = (value) => {
+    if (Array.isArray(value)) return value.map(copied)
+    if (!value || typeof value !== 'object') return value
+    const out = {}
+    for (const key of Object.keys(value)) out[key] = copied(value[key])
+    return out
+  }
+  for (const name of ['constructor', '__proto__', 'toString', 'hasOwnProperty', 'valueOf'])
+    for (const as of [(value) => value, copied]) {
+      const sent = (rest) => as(JSON.parse(`{"${name}":{"x":1}${rest}}`))
+      assert.equal(unsafeKeyPath({ shareId: sent(',"$ne":null') }), 'shareId.$ne', name)
+      assert.equal(unsafeKeyPath([sent(',"a":{"b.c":1}')]), '[0].a.b.c', name)
+      assert.match(unsafeKeyPath(as(JSON.parse(`{"a":{"${name}":{"$ne":null}}}`))), /^a\..*\$ne$/, name)
+      assert.equal(unsafeModifierPath({ $set: sent(',"a":{"$ne":null}') }), '$set.a.$ne', name)
+      assert.equal(unsafeKeyPath(sent(',"a":1')), null, name)
+    }
+})
+
 test('every method and publication handler refuses such arguments before it runs', () => {
   let ran = 0
   const handlers = { 'slates.get': function get(opts) { ran++; return this.who + opts.shareId }, '/slates/update': () => 'mutator', __dynamicImport: () => 'tree' }

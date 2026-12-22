@@ -567,7 +567,8 @@ export const iconRole = (icon) => {
   return ICON_ROLES.find(([re]) => re.test(name))?.[1] ?? 'service'
 }
 
-const ARCH_ID = '([\\w-]+)'
+// (An id may hold the dash a line is drawn with, so its length is bounded: a run of dashes reads in no time.)
+const ARCH_ID = '([\\w-]{1,200})'
 const ARCH_ITEM = new RegExp(`^(group|service)\\s+${ARCH_ID}(?:\\s*\\(([^)]*)\\))?(?:\\s*\\[([^\\]]*)\\])?(?:\\s+in\\s+${ARCH_ID})?$`)
 const ARCH_JUNCTION = new RegExp(`^junction\\s+${ARCH_ID}(?:\\s+in\\s+${ARCH_ID})?$`)
 const ARCH_EDGE = new RegExp(`^${ARCH_ID}(?:\\{group\\})?(?::([LRTB]))?\\s*(<)?-(?:\\[([^\\]]*)\\]-|-)(>)?\\s*(?:([LRTB]):)?${ARCH_ID}(?:\\{group\\})?$`)
@@ -670,7 +671,7 @@ function parseKanban(lines, head) {
 function parseQuadrant(lines, head) {
   const chart = { type: 'quadrant', title: null, xAxis: null, yAxis: null, quadrants: {}, points: [], warnings: [] }
   const axis = (text) => {
-    const [low, high] = text.split(/\s*-->\s*/)
+    const [low, high] = text.split('-->').map((side) => side.trim())
     return { low: words(low ?? ''), high: words(high ?? '') }
   }
   for (let index = head + 1; index < lines.length; index += 1) {
@@ -682,12 +683,12 @@ function parseQuadrant(lines, head) {
     else if ((m = line.match(/^x-axis\s+(.*)$/))) chart.xAxis = axis(m[1])
     else if ((m = line.match(/^y-axis\s+(.*)$/))) chart.yAxis = axis(m[1])
     else if ((m = line.match(/^quadrant-([1-4])\s+(.*)$/))) chart.quadrants[m[1]] = words(m[2])
-    else if ((m = line.match(/^(.+?)(?::::[\w-]+)?\s*:\s*\[\s*([-\d.]+)\s*,\s*([-\d.]+)\s*\](.*)$/))) {
-      const x = Number(m[2])
-      const y = Number(m[3])
+    else if ((m = line.match(/:\s*\[\s*([-\d.]+)\s*,\s*([-\d.]+)\s*\]/)) && m.index > 0) {
+      const x = Number(m[1])
+      const y = Number(m[2])
       if (![x, y].every((v) => Number.isFinite(v) && v >= 0 && v <= 1)) throw invalid('A point sits at [x, y], each from 0 to 1.', at)
       if (chart.points.length >= MERMAID_LIMITS.notes) throw tooManyNotes()
-      chart.points.push({ name: words(m[1]), x, y, line: at })
+      chart.points.push({ name: words(line.slice(0, m.index).trimEnd().replace(/:::[\w-]+$/, '')), x, y, line: at })
     } else if (isIgnored(line)) continue
     else throw invalid(`Couldn't read "${line.slice(0, 60)}" in a quadrant chart.`, at)
   }

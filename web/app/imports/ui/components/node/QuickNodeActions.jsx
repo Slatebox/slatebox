@@ -22,6 +22,7 @@ import addNote, { noteBase } from './addNote'
 import { loadBoardsRows } from '../library/libraryBus'
 import ShapeMaker from '../shapes/ShapeMaker'
 import { lazyInside as lazy } from '../../common/guarded'
+import { plainColor } from '../../../api/common/svg-values.mjs'
 
 // The dock's Boards and starters row: its own chunk, fetched when the dock first draws.
 const BoardsDock = lazy(() => loadBoardsRows().then((m) => ({ default: m.BoardsDock })))
@@ -40,7 +41,7 @@ function ShapeRow({ shapes, color, onPick }) {
       {shapes.map((shape) => (
         <Tooltip key={shape.key} title={shape.name} placement="top" aria-label={shape.key}>
           <ButtonBase onClick={() => onPick(shape)} sx={{
-            width: '10%', minHeight: 38, borderRadius: '8px', color,
+            width: '10%', minHeight: 38, borderRadius: '8px', color: plainColor(color),
             '&:hover, &:focus-visible': { bgcolor: 'rgba(255,255,255,.12)' },
             '&:focus-visible': { outline: '2px solid white' },
           }}>

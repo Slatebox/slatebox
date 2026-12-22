@@ -8,6 +8,7 @@ import { useSetAtom } from 'jotai'
 import useCanvasTheme from '../../common/useCanvasTheme'
 import { presentersOnScreen } from '../../jotai/atoms'
 import { CANVAS, canvasMode } from '../../common/canvasTheme.mjs'
+import { plainBackground } from '../../../api/common/svg-values.mjs'
 
 /**
  * The presenter's frame: the whole screen. It asks the browser for full screen (the Fullscreen
@@ -33,7 +34,7 @@ export default function PresenterFrame({ open, label = 'Presentation', title, st
   // A styled deck (immersive) keeps its own style's backdrop and ink in both modes: no theming.
   const [stage, setStage] = useState(null)
   const mode = useCanvasTheme(() => (immersive ? null : stage), () => background, [stage, background, immersive])
-  const surface = !immersive && canvasMode(mode, background) === 'dark' ? CANVAS.dark.background : background
+  const surface = !immersive && canvasMode(mode, background) === 'dark' ? CANVAS.dark.background : plainBackground(background)
   // While this frame is open the app's own notes (ProNudge) keep off the stage.
   const setPresenters = useSetAtom(presentersOnScreen)
   useEffect(() => {

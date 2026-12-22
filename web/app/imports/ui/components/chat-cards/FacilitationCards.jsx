@@ -12,6 +12,7 @@ import Checkbox from '@mui/material/Checkbox'
 import FormControlLabel from '@mui/material/FormControlLabel'
 import { brandPlanWords } from '../../../api/common/brand-apply.mjs'
 import RepoSyncCard from './RepoSyncCard.jsx'
+import { plainColor } from '../../../api/common/svg-values.mjs'
 
 const frame = { border: 1, borderColor: 'divider', borderRadius: 2, p: 1.5, display: 'grid', gap: 1, mt: 0.5 }
 const row = { display: 'flex', flexWrap: 'wrap', gap: 0.5, alignItems: 'center' }
@@ -230,7 +231,7 @@ export function PublishCard({ card, busy, onPress }) {
 export function BrandPreviewCard({ card, busy, onPress }) {
   return <Shell kind="brand-preview" title="Your brand kit on this slate">
     <Typography variant="body2">{brandPlanWords(card.summary)}</Typography>
-    {card.summary?.background && <Box sx={row}><Box sx={{ width: 16, height: 16, borderRadius: 0.5, border: 1, borderColor: 'divider', bgcolor: card.summary.background }} /><Typography variant="caption">Background</Typography></Box>}
+    {card.summary?.background && <Box sx={row}><Box sx={{ width: 16, height: 16, borderRadius: 0.5, border: 1, borderColor: 'divider', bgcolor: plainColor(card.summary.background, 'transparent') }} /><Typography variant="caption">Background</Typography></Box>}
     <Typography variant="caption" color="text.secondary">Nothing changes until you keep it.</Typography>
     <Box sx={row}>
       <Button size="small" variant="contained" disableElevation disabled={busy} onClick={() => onPress('keep')} data-card-press="keep">Keep</Button>

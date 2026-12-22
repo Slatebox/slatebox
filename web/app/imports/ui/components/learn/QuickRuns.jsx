@@ -9,6 +9,7 @@ import Typography from '@mui/material/Typography'
 import PlayArrowRoundedIcon from '@mui/icons-material/PlayArrowRounded'
 import coursesApi from '../../../api/client/courses'
 import { QUICK_RUNS_WORDS, featuredQuickRuns, quickRunLabel } from '../../../api/common/learn/featured-quick-runs.mjs'
+import { plainColors } from '../../../api/common/svg-values.mjs'
 
 const FALLBACK = { bg: '#15110e', bg2: '#2b2119', ink: '#f6efe3', accent: '#e8b765', muted: '#cbbca5' }
 
@@ -38,7 +39,7 @@ export function QuickRunCards({ runs, surface, heading = true }) {
       <Typography sx={{ fontSize: 14, color: 'text.secondary', mb: 1.5 }}>{QUICK_RUNS_WORDS.line}</Typography>
       <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, minmax(0, 1fr))' } }}>
         {runs.map((run) => {
-          const p = { ...FALLBACK, ...(run.palette || {}) }
+          const p = { ...FALLBACK, ...plainColors(run.palette) }
           return (
             <Box
               key={run.slug}

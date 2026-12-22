@@ -621,6 +621,32 @@ test('a hostile archive cannot choose ids, take over documents, smuggle secrets 
   assert.equal(JSON.stringify(report).includes('exists'), false)
 })
 
+test('the team style, the slates and the presentations of an archive are kept as plain values', async () => {
+  const world = seed()
+  const odd = 'red;x:y'
+  const setting = (d) => ({ t: 'doc', s: 'settings', d })
+  const bytes = await craft([
+    { t: 'doc', s: 'team', d: { _id: 'teamZ', name: 'Zed' } },
+    { t: 'doc', s: 'members', d: { _id: 'z1', email: 'z@zed.test', firstName: 'Zoe', roles: ['admin'], owner: true } },
+    { t: 'doc', s: 'index', d: { slates: [{ id: 'slateZ1', shareId: 'zzzz000001' }] } },
+    { t: 'doc', s: 'slates', d: { _id: 'slateZ1', shareId: 'zzzz000001', userId: 'z1', orgId: 'teamZ', options: { name: 'Z' }, nodes: [] } },
+    { t: 'doc', s: 'presentations', d: { _id: 'pz', slateShareId: 'zzzz000001', name: odd, slateJSON: JSON.stringify({ options: {}, nodes: [{ options: { id: 'a', text: odd, backgroundColor: odd } }] }) } },
+    setting({ _id: 'k1', type: 'preset', intentionId: 'default', value: { presentationMenuBgColorKey: odd, presentationControlsColorKey: [odd], categoryFont: 'x"}a{b:c', noteFont: 'Lora' } }),
+    setting({ _id: 'k2', type: 'color', value: { name: 'Ink', value: '#111111', role: 'primary' } }),
+    setting({ _id: 'k3', type: 'logo', value: { logoType: 'squareLogo', name: 'x', url: 'https://elsewhere.example/x.png' } }),
+  ])
+  const { importId, report } = await importerFor(world).importArchive(readArchive(from(bytes)), { actorUserId: world.root })
+  const kept = world.db.orgSettings.docs().filter((row) => row.teamImportId === importId)
+  assert.deepEqual(kept.map((row) => row.type), ['preset', 'color'])
+  const { presentationMenuBgColorKey, presentationControlsColorKey, categoryFont, noteFont } = kept[0].value
+  assert.deepEqual([presentationMenuBgColorKey, presentationControlsColorKey, categoryFont, noteFont], [null, null, null, 'Lora'])
+  assert.deepEqual(kept[1].value, { name: 'Ink', value: '#111111', role: 'primary' })
+  assert.equal(report.skipped.find((row) => row.id === 'k3').reason, 'logo_elsewhere')
+  const deck = world.db.presentations.docs().find((row) => row.teamImportId === importId)
+  assert.equal(deck.name, odd)
+  assert.deepEqual(JSON.parse(deck.slateJSON).nodes[0].options, { id: 'a', text: odd, backgroundColor: '#ffffff' })
+})
+
 test('an archive out of order, without its team or with a damaged file is refused and leaves nothing behind', async () => {
   const world = seed()
   const count = () => Object.entries(world.db).filter(([name]) => name !== 'imports').reduce((sum, [, c]) => sum + c.docs().length, 0)

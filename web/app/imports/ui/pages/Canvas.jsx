@@ -23,7 +23,7 @@ import { useLocation, useNavigate, useParams, useSearchParams } from '../router'
 import { dailyCall } from '../components/huddle/daily-call.mjs'
 import createSlate from '../../api/client/createSlate'
 import addMediaNote from '../../api/client/addMediaNote'
-import saveSlateLite, { leaveKeyOf, leaveSaveOf, rememberSaveBase } from '../../api/client/saveSlateLite'
+import saveSlateLite, { DRAWING_LEFT, leaveKeyOf, leaveSaveOf, rememberSaveBase } from '../../api/client/saveSlateLite'
 import { flushLeave, watchLeave } from '../../api/client/leaveSave'
 import { createSettledWriter, fontsSettled, maySettle } from '../../api/common/settled-sizes.mjs'
 import { canvasProjectKey } from '../common/canvasProjectKey.mjs'
@@ -2431,6 +2431,11 @@ export default function Canvas() {
     const made = connectNotes(v2, v2.getNode(phoneConnect.fromId), v2.getNode(step.toId), { limitsOf: connectLimitsOf, lift })
     if (!made.ok) setGlobalMessage({ visible: true, text: PHONE_CONNECT_COPY.refused, severity: 'info', autoHide: 5000 })
   }, [phoneConnect, selectionFrame, onPhone, barEditable]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const tell = ({ detail }) => setGlobalMessage({ visible: true, text: detail, severity: 'warning', autoHide: 12000 })
+    window.addEventListener(DRAWING_LEFT, tell)
+    return () => window.removeEventListener(DRAWING_LEFT, tell)
+  }, [setGlobalMessage])
   // Custom Shape with notes selected shapes them (one change, one undo step); with none, adds a note.
   const selectedOwnNotes = () => {
     const v2 = slate.current?.v2

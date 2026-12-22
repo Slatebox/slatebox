@@ -45,6 +45,7 @@ import { boardDress } from './presentationPlan.mjs'
 import { slateDrawing } from './slateDrawing.mjs'
 import { LOGO, PHONE_QUERY, captionPlaceSx, phoneBarSx } from './presenterBar.mjs'
 import { layoutBoxes, litWithGround, slateNoteBoxes } from './presentationDim.mjs'
+import { plainColor } from '../../../api/common/svg-values.mjs'
 
 // Whether two SVG viewpoints show the same: the same notes, framed the same, with the same narrative.
 const sameViewpoint = (a, b) => Boolean(a && b) && JSON.stringify([...(a.nodeIds || [])].map(String).sort()) === JSON.stringify([...(b.nodeIds || [])].map(String).sort())
@@ -765,6 +766,7 @@ const BasePresent = forwardRef(
                 <img
                   src={curPresentation.logoUrl || '/images/sb_yellow_boxes.svg'}
                   alt="Slatebox"
+                  referrerPolicy="no-referrer"
                   style={{ width: '100%' }}
                 />
               </a>
@@ -792,9 +794,9 @@ const BasePresent = forwardRef(
               alignItems: 'center',
               gap: (theme) => theme.spacing(1),
               bgcolor:
-                curPresentation?.presentationMenuBgColorKey || (chrome ? 'rgba(0,0,0,0.38)' : 'shell.main'),
-              color: curPresentation?.presentationControlsColorKey || (chrome ? chrome.ink : ''),
-              ...(chrome && { backdropFilter: 'blur(10px)', '& .MuiIconButton-root': { color: curPresentation?.presentationControlsColorKey || '#fff' } }),
+                plainColor(curPresentation?.presentationMenuBgColorKey) || (chrome ? 'rgba(0,0,0,0.38)' : 'shell.main'),
+              color: plainColor(curPresentation?.presentationControlsColorKey) || (chrome ? chrome.ink : ''),
+              ...(chrome && { backdropFilter: 'blur(10px)', '& .MuiIconButton-root': { color: plainColor(curPresentation?.presentationControlsColorKey) || '#fff' } }),
               px: 1,
               pr: 1.5,
               pt: 1,
@@ -805,7 +807,7 @@ const BasePresent = forwardRef(
               // A styled deck is full bleed: its controls are one small floating pill.
               ...(chrome && {
                 bottom: { xs: 10, sm: 16 }, py: 0.5, pl: 0.75, pr: 0.75, gap: 0.5, flexWrap: 'nowrap', borderRadius: '999px',
-                maxWidth: 'calc(100% - 20px)', boxShadow: 'none', '& .MuiIconButton-root': { color: curPresentation?.presentationControlsColorKey || '#fff', p: 1 },
+                maxWidth: 'calc(100% - 20px)', boxShadow: 'none', '& .MuiIconButton-root': { color: plainColor(curPresentation?.presentationControlsColorKey) || '#fff', p: 1 },
               }),
               // A phone (360 to 414 wide): icons and a compact counter, all inside the screen (presenterBar.mjs).
               ...phoneBarSx(chrome, { roomy }),
@@ -818,7 +820,7 @@ const BasePresent = forwardRef(
                   variant="overline"
                   sx={{
                     color:
-                      curPresentation?.presentationControlsColorKey ||
+                      plainColor(curPresentation?.presentationControlsColorKey) ||
                       'common.white',
                   }}
                 >
@@ -833,7 +835,7 @@ const BasePresent = forwardRef(
                       variant="h6"
                       sx={{
                         color:
-                          curPresentation?.presentationControlsColorKey ||
+                          plainColor(curPresentation?.presentationControlsColorKey) ||
                           'common.white',
                       }}
                     >
@@ -862,12 +864,12 @@ const BasePresent = forwardRef(
                       borderRadius: '50%',
                       p: 0,
                       bgcolor:
-                        curPresentation?.presentationControlsColorKey ||
+                        plainColor(curPresentation?.presentationControlsColorKey) ||
                         'primary.main',
-                      color: curPresentation?.presentationMenuBgColorKey || '',
+                      color: plainColor(curPresentation?.presentationMenuBgColorKey) || '',
                       '&:hover': {
                         bgcolor:
-                          curPresentation?.presentationControlsColorKey ||
+                          plainColor(curPresentation?.presentationControlsColorKey) ||
                           'primary.main',
                         opacity: 0.8,
                       },
@@ -892,7 +894,7 @@ const BasePresent = forwardRef(
                           onClick={() => handleNavigate('prev')}
                           sx={{
                             color:
-                              curPresentation?.presentationControlsColorKey ||
+                              plainColor(curPresentation?.presentationControlsColorKey) ||
                               '#fff',
                           }}
                         >
@@ -909,7 +911,7 @@ const BasePresent = forwardRef(
                           onClick={handleRestart}
                           sx={{
                             color:
-                              curPresentation?.presentationControlsColorKey ||
+                              plainColor(curPresentation?.presentationControlsColorKey) ||
                               '#fff',
                           }}
                         >
@@ -923,7 +925,7 @@ const BasePresent = forwardRef(
                           onClick={() => handleNavigate('next')}
                           sx={{
                             color:
-                              curPresentation?.presentationControlsColorKey ||
+                              plainColor(curPresentation?.presentationControlsColorKey) ||
                               '#fff',
                           }}
                         >
@@ -950,10 +952,10 @@ const BasePresent = forwardRef(
                       fontWeight: chrome ? 700 : undefined,
                       borderRadius: chrome ? '999px' : '50%',
                       bgcolor:
-                        curPresentation?.presentationControlsColorKey ||
+                        plainColor(curPresentation?.presentationControlsColorKey) ||
                         'common.white',
                       color:
-                        curPresentation?.presentationMenuBgColorKey || '#000',
+                        plainColor(curPresentation?.presentationMenuBgColorKey) || '#000',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
@@ -974,7 +976,7 @@ const BasePresent = forwardRef(
                       {...frameLinkProps(inFrame())}
                       style={{
                         color:
-                          curPresentation?.presentationControlsColorKey ||
+                          plainColor(curPresentation?.presentationControlsColorKey) ||
                           '#fff',
                       }}
                     >

@@ -11,6 +11,7 @@
 // - refuses a writer that names the revision it read (expectedRevision) only when a note or
 //   setting it changes was changed after that revision (scoped conflict). Saves that add notes,
 //   or change notes nobody else touched, go through, built on the slate as stored (a rebase);
+// - stores colors, fonts and drawings as plain values (common/plain-stored.mjs), whoever wrote them;
 // - builds the search fields from what it stores;
 // - appends one row to the event log (with the board's card moves, when it moved any: the move
 //   log, workshop-move-log.mjs).
@@ -24,6 +25,8 @@ import { createHash } from 'node:crypto'
 import { SEARCH_FIELDS, searchDescription, searchFieldsOf, searchName, searchText } from './slate-search-fields.mjs'
 import { moveAnnotation } from './workshop-move-log.mjs'
 import { releasedUploadKeys } from './common/upload-removal.mjs'
+import { drawingsLeft, newReading, plainSetInTurns } from './common/plain-stored.mjs'
+import { oneAtATime } from './common/turns.mjs'
 
 // How many saves the slate document remembers the touches of. For a caller whose revision is older,
 // the event log answers (touchesSince); without it, nothing can show its notes are untouched.
@@ -40,6 +43,9 @@ function compactTouch(revision, properties, fields) {
   return { revision, all: true, properties: [], fields }
 }
 const ATTEMPTS = 5
+// How long a save waits for the one before it on its slate, at most: past any reading's own limit, so only for one that
+// never ends.
+const LINE_MS = 90_000
 // The most save names one save records: its own, and those of the saves whose changes it holds too.
 export const SAVE_NAMES = 24
 // The most saves an old revision is checked across, from the event log, past the window.
@@ -115,6 +121,30 @@ function changedProperties(id, before, after) {
     } else if (!same(x, y)) out.push([id, key])
   }
   return out
+}
+
+// Whether the slate holds a note, or a setting's value, already and just as it is: one a save sends back unchanged is not
+// that save's to change (plain-stored.mjs), whatever its id is. The stored notes are read only when one is asked about.
+// was: the setting as it is stored, or the note of the same id (for one note each).
+export function storedIn(current) {
+  let notes
+  let named
+  return {
+    holds(path, value) {
+      if (path !== 'nodes') return same(read(current, path), value)
+      notes ??= new Set((Array.isArray(current?.nodes) ? current.nodes : []).map(json))
+      return notes.has(json(value))
+    },
+    was(path, value) {
+      if (path !== 'nodes' || !Array.isArray(current?.nodes)) return read(current, path)
+      const id = noteId(value)
+      if (id === null) return undefined
+      named ??= byId(current.nodes)
+      const note = named.get(id)
+      named.delete(id)
+      return note
+    },
+  }
 }
 
 // Ids present before and after that differ, ids only on one side, and the properties touched:
@@ -285,6 +315,9 @@ function checkConflict(current, expected, diff, later) {
     throw new SlateSaveConflict(conflictWords(current, { expected, notes, fields: settings }), details(notes, settings))
 }
 
+// Whose reading of drawings it is (common/turns.mjs oneAtATime): a person's, a visitor's, else the slate's.
+const readerOf = (actor, slateId) => (actor?.userId ? `person ${actor.userId}` : actor?.visitor ? `visitor ${json(actor.visitor)}` : `slate ${slateId}`)
+
 function actorRow(actor = {}) {
   const row = { kind: actor.kind ?? 'person', userId: actor.userId ?? null }
   if (actor.tokenId) row.tokenId = actor.tokenId
@@ -305,8 +338,9 @@ function actorRow(actor = {}) {
  * @param stores.onReleased  told the upload keys a save stopped using (a deleted photo note), after
  *   the save is written: (keys, { slateId }). Its failure never fails the save
  *   (common/upload-removal.mjs removes them later, only when nothing names them).
+ * @param stores.readingMs  how long one save's drawings may take to read (plain-stored.mjs has its own)
  */
-export function createSlateSaveCore({ slates, events, now = Date.now, onEventError = () => {}, onWrite = null, onReleased = null }) {
+export function createSlateSaveCore({ slates, events, now = Date.now, onEventError = () => {}, onWrite = null, onReleased = null, readingMs }) {
   async function told(change) {
     if (!onWrite) return
     try {
@@ -409,15 +443,29 @@ export function createSlateSaveCore({ slates, events, now = Date.now, onEventErr
    * @param request.covers  the names of earlier saves of the same person whose changes this one holds: they are taken
    *   with it, whenever they arrive
    * @param request.kept  this save waited on a device: its first arrival may be long ago (the event log is asked too)
-   * @returns {{ revision, saved, notes, fields, slate }} `saved` is false when nothing changed
+   * @returns {{ revision, saved, notes, fields, slate, refused }} `saved` is false when nothing changed; `refused`
+   *   ({ message, notes }) names the drawings that can't be read, which were left out of it
    * @throws SlateSaveConflict (409 slate_changed) and SlateSaveRefused (conditions no longer hold)
    */
-  async function save({ slateId, actor, source, conditions = {}, build, expectedRevision, session, saveId = null, covers = [], kept = false }) {
+  // One slate's saves are made one after another, each from its read to its write, in the order they came: one that has
+  // much to read is not passed by a later one. (A save in a caller's transaction stands in no line: its transaction
+  // may hold what the line waits for. The slate's revision keeps it whole.)
+  const save = (request) => (request.session ? saveNow(request) : oneAtATime(`save ${request.slateId}`, () => saveNow(request), { patience: LINE_MS }))
+
+  async function saveNow({ slateId, actor, source, conditions = {}, build, expectedRevision, session, saveId = null, covers = [], kept = false }) {
     const options = session ? { session } : undefined
     if (expectedRevision !== undefined && (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0))
       throw new TypeError('expectedRevision must be a whole number of 0 or more')
     const saves = saveId ? [...new Set([saveId, ...covers])].slice(0, SAVE_NAMES) : []
     const named = saves.length ? { saves, savesBy: nameOwner(slateId, actor) } : {}
+    // Its drawings are read in turns, so other requests are answered meanwhile; when the slate changed under it, the next
+    // attempt reads only what is new. One reading at a time for a person (in a transaction it waits for no other).
+    const read = newReading({ most: readingMs })
+    const answer = (result) => {
+      const refused = drawingsLeft(read)
+      return refused ? { ...result, refused } : result
+    }
+    const who = session ? null : readerOf(actor, slateId)
     for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
       const current = await slates.findOne({ _id: slateId, ...conditions }, options)
       if (!current) throw new SlateSaveRefused()
@@ -427,7 +475,7 @@ export function createSlateSaveCore({ slates, events, now = Date.now, onEventErr
       if (saveId && await taken(current, slateId, actor, saveId, kept, options)) return { revision, saved: false, repeated: true, notes: [], fields: [], slate: current }
       const change = await build(current)
       if (!change) return { revision, saved: false, notes: [], fields: [], slate: current }
-      const set = stripSearch(change.set || {})
+      const set = await plainSetInTurns(stripSearch(change.set || {}), { stored: storedIn(current), read, who })
       const inc = change.inc || {}
       const diff = diffSlate(current, set)
       const notes = [...diff.added, ...diff.changed, ...diff.removed]
@@ -440,7 +488,7 @@ export function createSlateSaveCore({ slates, events, now = Date.now, onEventErr
         // one field such a save has always written: it is refused if they stopped holding.
         const held = await slates.updateOne({ _id: slateId, ...conditions }, { $set: { lastSaved: now() } }, options)
         if (!held.matchedCount) throw new SlateSaveRefused()
-        return { revision, saved: false, notes: [], fields: [], slate: current }
+        return answer({ revision, saved: false, notes: [], fields: [], slate: current })
       }
 
       if (expectedRevision !== undefined)
@@ -469,7 +517,7 @@ export function createSlateSaveCore({ slates, events, now = Date.now, onEventErr
         )
         if (touchedSomething || Object.keys(inc).length) await told({ kind: 'saved', slate: current, set, actor, source, notes, fields: diff.fields, session })
         await release(current, set, diff, slateId)
-        return { revision: next, saved: true, notes, fields: diff.fields, slate: current }
+        return answer({ revision: next, saved: true, notes, fields: diff.fields, slate: current })
       }
       // Either another save landed (the revision moved: build again on it), or the caller's
       // conditions no longer hold.
@@ -484,7 +532,10 @@ export function createSlateSaveCore({ slates, events, now = Date.now, onEventErr
    * { created: false } when a slate with that id already exists (a retried create), except
    * inside a caller's transaction, where the duplicate error is the caller's to handle.
    */
-  async function create({ row, actor, source, session }) {
+  async function create({ row: sent, actor, source, session }) {
+    const read = newReading({ most: readingMs })
+    const row = await plainSetInTurns(sent, { read, who: session ? null : readerOf(actor, sent._id) })
+    const refused = drawingsLeft(read)
     const at = row.lastSaved ?? now()
     const doc = {
       ...row,
@@ -508,18 +559,20 @@ export function createSlateSaveCore({ slates, events, now = Date.now, onEventErr
       session
     )
     await told({ kind: 'created', slate: doc, set: {}, actor, source, notes: [], fields: [], session })
-    return { created: true, revision: 1, slate: doc }
+    return { created: true, revision: 1, slate: doc, ...(refused && { refused }) }
   }
 
   /**
    * The conflict a save of `set` on `current` would meet with expectedRevision, without saving:
-   * a preview reports what its save would be told. Rejects with SlateSaveConflict.
+   * a preview reports what its save would be told. Rejects with SlateSaveConflict. → { refused }: as save's, or null.
    */
   async function check({ current, set, expectedRevision }) {
     if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0)
       throw new TypeError('expectedRevision must be a whole number of 0 or more')
-    const diff = diffSlate(current, stripSearch(set))
+    const read = newReading({ most: readingMs })
+    const diff = diffSlate(current, await plainSetInTurns(stripSearch(set), { stored: storedIn(current), read, who: `slate ${current._id}` }))
     checkConflict(current, expectedRevision, diff, await touchesSince(current, expectedRevision, diff, current._id, undefined))
+    return { refused: drawingsLeft(read) }
   }
 
   return { save, create, check }

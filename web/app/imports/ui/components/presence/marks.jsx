@@ -3,6 +3,7 @@
 import React from 'react'
 import Box from '@mui/material/Box'
 import { initialsOf } from '../../../api/common/corner-model.mjs'
+import { plainColor } from '../../../api/common/svg-values.mjs'
 
 export const MARK = 26
 
@@ -33,7 +34,7 @@ export function PersonMark({ person, colors, z = 0, size = MARK }) {
     <Box component="span" aria-hidden="true" data-person-mark={person.you ? 'you' : ''} data-speaking={person.speaking ? '' : undefined}
       sx={{
         position: 'relative', zIndex: z, width: size, height: size, borderRadius: '50%', flex: 'none',
-        display: 'grid', placeItems: 'center', bgcolor: person.color || '#486351', color: '#fff',
+        display: 'grid', placeItems: 'center', bgcolor: plainColor(person.color, '#486351'), color: '#fff',
         fontSize: size * 0.42, fontWeight: 700, letterSpacing: '.02em', lineHeight: 1,
         boxShadow: person.speaking ? `${ring}, 0 0 0 4px ${colors.speaking}` : ring,
       }}>
@@ -49,7 +50,7 @@ export function AgentMark({ name, color, colors, z = 0, paused = false, size = M
       sx={{ position: 'relative', zIndex: z, width: size, height: size, flex: 'none', display: 'grid', placeItems: 'center',
         ...(paused && { filter: 'grayscale(1)', opacity: 0.8 }) }}>
       <svg width={size} height={size} viewBox="0 0 24 24" style={{ position: 'absolute', inset: 0 }}>
-        <path d="M12 1.6l9 5.2v10.4L12 22.4 3 17.2V6.8z" fill={color} stroke={colors.surface} strokeWidth="2" strokeLinejoin="round" />
+        <path d="M12 1.6l9 5.2v10.4L12 22.4 3 17.2V6.8z" fill={plainColor(color, '#486351')} stroke={colors.surface} strokeWidth="2" strokeLinejoin="round" />
         <path d="M12 3.3l7.5 4.35v8.7L12 20.7l-7.5-4.35v-8.7z" fill="none" stroke={colors.edge} strokeWidth="1" strokeLinejoin="round" />
       </svg>
       <Box component="span" sx={{ position: 'relative', color: '#fff', fontSize: size * 0.42, fontWeight: 700, lineHeight: 1 }}>

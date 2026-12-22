@@ -247,13 +247,14 @@ export async function applyToCanvas(principal, input, { deps, mode, now, idempot
     throw problem(403, 'infographic_record', 'An infographic changes through infographics.update (update_infographic), not update_slate.')
   const apply = (target) => applyPlanTo(deps, target, plan, userMessage, mode !== 'preview', Boolean(stepOf))
   // built: the revision the plan was applied on, when newer than the one the caller read.
-  const respond = (result, revision, built = expectedRevision) => ({
+  // refused: the drawings that can't be read, which the save leaves out (common/plain-stored.mjs).
+  const respond = (result, revision, built = expectedRevision, refused = null) => ({
     ok: true,
     shareId: slate.shareId,
     revision,
     message: built > expectedRevision ? rebasedWords(result.materializedPlan.message, expectedRevision, built) : result.materializedPlan.message,
     operations: result.materializedPlan.operations,
-    report: result.report,
+    report: refused ? { ...result.report, warnings: [...(result.report?.warnings || []), refused.message] } : result.report,
   })
   // What a plan stores: the notes, and the slate settings its update_slate operations change.
   const setFor = (applied) => {
@@ -261,7 +262,7 @@ export async function applyToCanvas(principal, input, { deps, mode, now, idempot
     for (const operation of applied.materializedPlan.operations) {
       if (operation.kind !== 'update_slate') continue
       Object.keys(operation.changes).forEach((key) => {
-        const path = SLATE_OPTION_PATHS[key] ?? (stepOf ? STEP_OPTION_PATHS[key] : undefined)
+        const path = { __proto__: null, ...SLATE_OPTION_PATHS, ...(stepOf && STEP_OPTION_PATHS) }[key]
         // A slate key the engine accepts but this route cannot save is a contract gap, not a silent no-op.
         if (!path) throw problem(500, 'unsaved_slate_key', `The slate key ${key} cannot be saved by this server.`)
         set[path] = path.split('.').reduce((value, part) => value?.[part], applied.slate)
@@ -277,14 +278,15 @@ export async function applyToCanvas(principal, input, { deps, mode, now, idempot
   if (mode === 'preview') {
     // A preview names the conflict its save would meet.
     let previewed
+    let refused = null
     try {
       previewed = applyOrRefuseDeleted(apply, slate, slate, plan, expectedRevision)
-      await deps.saveCore.check({ current: slate, set: setFor(previewed), expectedRevision })
+      refused = (await deps.saveCore.check({ current: slate, set: setFor(previewed), expectedRevision }))?.refused
     } catch (error) {
       if (error?.code === 'slate_changed') throw conflict(error)
       throw error
     }
-    return { status: 200, body: respond(previewed, slate.revision ?? 0) }
+    return { status: 200, body: respond(previewed, slate.revision ?? 0, expectedRevision, refused) }
   }
   // Run receipts are unique per token and key. A key that already names a receipt (one
   // written before the registry kept its own record) is refused before the slate changes.
@@ -326,7 +328,7 @@ export async function applyToCanvas(principal, input, { deps, mode, now, idempot
       throw problem(409, 'slate_changed', 'The slate changed while the operation was being applied. Refresh and retry.')
     throw error
   }
-  const response = respond(result, saved.revision, saved.saved ? saved.revision - 1 : expectedRevision)
+  const response = respond(result, saved.revision, saved.saved ? saved.revision - 1 : expectedRevision, saved.refused)
   await deps.operationRuns.insertAsync({
     userId: principal.userId,
     tokenId: principal.tokenId,

@@ -50,6 +50,7 @@ import { EDUCATION_METHODS, TEACH_ENTRY } from '../../api/education/methods.mjs'
 import { STAFF_WORDS, isStaffMode, staffModeEligible } from '../../api/education/staff-mode.mjs'
 import { isStudentAccount } from '../../api/common/classroom.mjs'
 import { useSaveYourWork } from './saveYourWork'
+import { plainColor } from '../../api/common/svg-values.mjs'
 
 // Only a server with a meter (Slatebox Cloud) has credits, a balance and Slatebox Pro to show.
 const metered = () => Meteor.settings.public.metered === true
@@ -67,7 +68,7 @@ export const initials = (name) => (name || 'Guest').split(/\s+/).filter(Boolean)
 export function Avatar({ name, size = 32, faded, colour }) {
   return <Box component="span" aria-hidden="true" sx={{ display: 'grid', placeItems: 'center', width: size, height: size, borderRadius: '50%',
     bgcolor: '#c8dcb8', color: '#1d3326', fontWeight: 800, fontSize: size * .4, letterSpacing: '.02em', flex: 'none', opacity: faded ? .9 : 1,
-    ...(colour && { boxShadow: `inset 0 0 0 2px ${colour}` }) }}>
+    ...(plainColor(colour) && { boxShadow: `inset 0 0 0 2px ${plainColor(colour)}` }) }}>
     {initials(name)}</Box>
 }
 

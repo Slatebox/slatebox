@@ -12,6 +12,7 @@ import NavigateNextIcon from '@mui/icons-material/NavigateNext'
 import BrandPreviewSlate, { CHROME } from '../BrandPreviewSlate'
 import { fitSize } from './fitTitle.mjs'
 import { fontsReady, measurer } from './measure'
+import { plainBackground, plainColor, plainFont } from '../../../api/common/svg-values.mjs'
 
 function Caption({ title, children = null }) {
   return (
@@ -46,7 +47,7 @@ function FittedTitle({ text, font, maxSize }) {
   return (
     <Box ref={box} sx={{ position: 'absolute', inset: '10px 12px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
       {fit && (
-        <Box component="span" data-fitted-title={fit.size} sx={{ fontFamily: `"${font}"`, fontSize: fit.size, lineHeight: 1.3, textAlign: 'center', whiteSpace: 'pre' }}>
+        <Box component="span" data-fitted-title={fit.size} sx={{ fontFamily: `"${plainFont(font)}"`, fontSize: fit.size, lineHeight: 1.3, textAlign: 'center', whiteSpace: 'pre' }}>
           {fit.lines.join('\n')}
         </Box>
       )}
@@ -58,17 +59,17 @@ function PresentationFrame({ style, logoUrl = null }) {
   const heading = style.headings[0]
   return (
     <Box data-brand-preview-presentation="" sx={{ position: 'relative', aspectRatio: '16 / 9', borderRadius: '10px', overflow: 'hidden', border: '1px solid', borderColor: 'divider',
-      background: style.backgroundColors.length > 1 ? `radial-gradient(circle, ${style.backgroundColors.join(', ')})` : style.background }}>
+      background: plainBackground(style.backgroundColors.length > 1 ? `radial-gradient(circle, ${style.backgroundColors.join(', ')})` : style.background) }}>
       <Box sx={{ position: 'absolute', top: 8, left: 8, width: 38, borderRadius: '4px', bgcolor: '#ffffff', opacity: 0.92, p: 0.25, display: 'flex' }}>
         <Box component="img" src={logoUrl || '/images/sb_yellow_boxes.svg'} alt={logoUrl ? 'Your square logo' : 'The Slatebox mark (no square logo yet)'} sx={{ width: '100%' }} />
       </Box>
-      <Box sx={{ position: 'absolute', inset: '18% 16% 30%', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '10px', bgcolor: heading.backgroundColor, color: heading.foregroundColor, px: 1 }}>
+      <Box sx={{ position: 'absolute', inset: '18% 16% 30%', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '10px', bgcolor: plainColor(heading.backgroundColor), color: plainColor(heading.foregroundColor), px: 1 }}>
         <FittedTitle text="Quarterly roadmap" font={style.headingFont} maxSize={Math.min(style.headingSize * 1.6, 40)} />
       </Box>
       <Box sx={{ position: 'absolute', left: '15%', right: '15%', bottom: 0, display: 'flex', alignItems: 'center', gap: 0.5, px: 1, py: 0.5,
-        bgcolor: style.barColor, color: style.controlsColor, borderTopLeftRadius: 10, borderTopRightRadius: 10 }}>
+        bgcolor: plainColor(style.barColor), color: plainColor(style.controlsColor), borderTopLeftRadius: 10, borderTopRightRadius: 10 }}>
         <Typography variant="caption" noWrap sx={{ flex: 1, color: 'inherit', minWidth: 0 }}>Quarterly roadmap</Typography>
-        <Box sx={{ width: 24, height: 24, borderRadius: '50%', bgcolor: style.controlsColor, color: style.barColor, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><PlayArrowIcon sx={{ fontSize: 16 }} /></Box>
+        <Box sx={{ width: 24, height: 24, borderRadius: '50%', bgcolor: plainColor(style.controlsColor), color: plainColor(style.barColor), display: 'flex', alignItems: 'center', justifyContent: 'center' }}><PlayArrowIcon sx={{ fontSize: 16 }} /></Box>
         <IconButton size="small" tabIndex={-1} aria-hidden sx={{ color: 'inherit', p: 0.25 }}><NavigateBeforeIcon fontSize="small" /></IconButton>
         <IconButton size="small" tabIndex={-1} aria-hidden sx={{ color: 'inherit', p: 0.25 }}><NavigateNextIcon fontSize="small" /></IconButton>
         <Typography variant="caption" sx={{ color: 'inherit', fontWeight: 700 }}>1/6</Typography>
@@ -80,7 +81,7 @@ function PresentationFrame({ style, logoUrl = null }) {
 function ShareCard({ style, picture = null }) {
   return (
     <Box data-brand-preview-share="" sx={{ borderRadius: '10px', overflow: 'hidden', border: '1px solid', borderColor: 'divider', bgcolor: 'background.paper' }}>
-      <Box sx={{ aspectRatio: '1.91 / 1', bgcolor: style.background, position: 'relative', '& svg': { width: '100%', height: '100%', display: 'block' } }}
+      <Box sx={{ aspectRatio: '1.91 / 1', bgcolor: plainColor(style.background), position: 'relative', '& svg': { width: '100%', height: '100%', display: 'block' } }}
         aria-hidden
         // eslint-disable-next-line react/no-danger
         dangerouslySetInnerHTML={picture ? { __html: picture } : undefined} />

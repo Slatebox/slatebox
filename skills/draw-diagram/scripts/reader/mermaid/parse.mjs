@@ -52,6 +52,19 @@ function yamlText(value) {
   return value
 }
 
+/** The text without its directives (%%{init: ...}%%), line breaks kept. Read in one pass: the first that never closes ends it. */
+function withoutDirectives(text) {
+  let out = ''
+  let at = 0
+  for (;;) {
+    const open = text.indexOf('%%{', at)
+    const close = open < 0 ? -1 : text.indexOf('}%%', open + 3)
+    if (close < 0) return out + text.slice(at)
+    out += text.slice(at, open) + text.slice(open, close).replace(/[^\n]/g, '')
+    at = close + 3
+  }
+}
+
 /** Front matter (---\ntitle: x\n---) and %% comments and directives, removed. */
 function prepare(source) {
   let text = source
@@ -64,8 +77,7 @@ function prepare(source) {
     text = '\n'.repeat(front[0].split('\n').length - 1) + text.slice(front[0].length)
   }
   // Directives (%%{init: ...}%%) and comment lines. A comment runs to the end of its line.
-  text = text.replace(/%%\{[\s\S]*?\}%%/g, (m) => m.replace(/[^\n]/g, ''))
-  text = text
+  text = withoutDirectives(text)
     .split('\n')
     .map((line) => (/^\s*%%/.test(line) ? '' : line))
     .join('\n')
@@ -658,7 +670,8 @@ function parseGantt(lines, headLine) {
       if (sections.length + tasks.length >= MERMAID_LIMITS.notes) throw tooManyNotes()
       section = { id: `section${sections.length + 1}`, title: decodeLabel(m[1]) }
       sections.push(section)
-    } else if ((m = content.match(/^([^:]+?)\s*:\s*(.*)$/))) {
+    } else if (content.indexOf(':') > 0) {
+      m = [content, content.slice(0, content.indexOf(':')).trimEnd(), content.slice(content.indexOf(':') + 1).trimStart()]
       if (sections.length + tasks.length >= MERMAID_LIMITS.notes) throw tooManyNotes()
       const name = decodeLabel(m[1])
       const parts = m[2].split(',').map((s) => s.trim()).filter(Boolean)

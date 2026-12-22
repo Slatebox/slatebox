@@ -8,6 +8,7 @@ import LockOutlinedIcon from '@mui/icons-material/LockOutlined'
 import WorkspacePremiumRoundedIcon from '@mui/icons-material/WorkspacePremiumRounded'
 import { bandPalette, readableInk } from './courseTheme.mjs'
 import { coursePlayerPath } from './coursePageModel.mjs'
+import { plainColor } from '../../../../api/common/svg-values.mjs'
 
 const STATE_WORDS = { done: 'done', next: 'up next', todo: 'not started' }
 const PULSE = {
@@ -91,7 +92,7 @@ export default function CoursePathTrack({ item, track, look }) {
           data-course-badge-node={track.badge.state}
           sx={{ display: 'flex', gap: 2, alignItems: 'center', borderRadius: { xs: 3, md: 4 }, border: 1, borderColor: 'divider', px: { xs: 2.5, md: 5 }, py: 2.5 }}
         >
-          <Box aria-hidden="true" sx={{ width: 48, height: 48, borderRadius: '50%', display: 'grid', placeItems: 'center', bgcolor: track.badge.state === 'earned' ? (track.badge.color || 'primary.main') : 'action.selected', color: track.badge.state === 'earned' ? '#fff' : 'text.secondary' }}>
+          <Box aria-hidden="true" sx={{ width: 48, height: 48, borderRadius: '50%', display: 'grid', placeItems: 'center', bgcolor: track.badge.state === 'earned' ? plainColor(track.badge.color, 'primary.main') : 'action.selected', color: track.badge.state === 'earned' ? '#fff' : 'text.secondary' }}>
             {track.badge.state === 'earned' ? <WorkspacePremiumRoundedIcon /> : <LockOutlinedIcon />}
           </Box>
           <Box sx={{ minWidth: 0 }}>

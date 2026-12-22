@@ -50,6 +50,7 @@ import { refineButtonSx } from './presentations/presenterBar.mjs'
 import buildFallbackPresentation, { reconcileViewpoints } from './presentations/buildFallbackPresentation.mjs'
 import { workshopScenes, workshopScenesKey } from './presentations/workshopScenes.mjs'
 import prepareSlateSurface from './presentations/prepareSlateSurface'
+import { cssUrl } from './presentations/presentationBackground.mjs'
 import {
   extractPresentationLayout,
   findPresentationViewpointElements,
@@ -67,6 +68,7 @@ import { slateCarriesFacts } from './infographics/factsModel.mjs'
 import StyleSheet from './presentations/StyleSheet'
 import SpeakerNotes from './presentations/SpeakerNotes'
 import PayNotice from './PayNotice'
+import { plainColor } from '../../api/common/svg-values.mjs'
 
 // How long the presenter waits for the AI's plan before it keeps the automatic one.
 // The server stops at 30 s (PLAN_TIME_LIMIT_MS: the model's slowest answers in a day took 24.5 s), and finds the
@@ -335,7 +337,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         // save the raw SVG for publishing prior to any manipulation
         setRawSvg(surface.rawSvg)
         if (surface.backgroundImage && containerRef.current) {
-          containerRef.current.style.backgroundImage = `url(${surface.backgroundImage})`
+          containerRef.current.style.backgroundImage = cssUrl(surface.backgroundImage)
           containerRef.current.style.backgroundSize = 'cover'
           containerRef.current.style.backgroundPosition = 'top center'
           // set the background of parent element of containerRef.current to match the dominant color of the image
@@ -1601,7 +1603,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         // The whole label, never cut: it does not shrink or wrap; a phone shows "Planning…", and the
         // full words name the progress indicator everywhere.
         <Box aria-live="polite" className="sb-presentation-planning" sx={{ display: 'flex', alignItems: 'center', gap: 0.5,
-          flexShrink: 0, whiteSpace: 'nowrap', color: curPresentation?.presentationControlsColorKey || 'common.white' }}>
+          flexShrink: 0, whiteSpace: 'nowrap', color: plainColor(curPresentation?.presentationControlsColorKey) || 'common.white' }}>
           <CircularProgress size={14} color="inherit" aria-label={planningSecond ? PLANNING_SECOND : PLANNING} />
           <Typography variant="caption" aria-hidden data-testid="presentation-planning-text" sx={{ display: { xs: 'none', sm: 'inline' }, whiteSpace: 'nowrap' }}>{planningSecond ? PLANNING_SECOND : PLANNING}</Typography>
           <Typography variant="caption" aria-hidden sx={{ display: { xs: 'inline', sm: 'none' }, whiteSpace: 'nowrap' }}>{planningSecond ? 'Still planning…' : 'Planning…'}</Typography>
@@ -1609,7 +1611,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
       )}
       {readyPlan && (
         <Box aria-live="polite" className="sb-presentation-plan-ready" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexShrink: 0, whiteSpace: 'nowrap',
-          color: curPresentation?.presentationControlsColorKey || 'common.white' }}>
+          color: plainColor(curPresentation?.presentationControlsColorKey) || 'common.white' }}>
           <Typography variant="caption" sx={{ whiteSpace: 'nowrap' }}>Slatebox's plan is ready</Typography>
           <Button size="small" variant="outlined" color="inherit" sx={{ minWidth: 0, py: 0, lineHeight: 1.6 }}
             onClick={(event) => {
@@ -1627,13 +1629,13 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         <Tooltip title={planNotice}>
           <Chip size="small" label="Directed by Slatebox" aria-label={planNotice} className="sb-presentation-plan-chip"
             onClick={(event) => setMoreAnchorEl(event.currentTarget)}
-            sx={{ display: { xs: 'none', sm: 'inline-flex' }, color: curPresentation?.presentationControlsColorKey || 'common.white', bgcolor: 'rgba(255,255,255,.14)', flexShrink: 0 }} />
+            sx={{ display: { xs: 'none', sm: 'inline-flex' }, color: plainColor(curPresentation?.presentationControlsColorKey) || 'common.white', bgcolor: 'rgba(255,255,255,.14)', flexShrink: 0 }} />
         </Tooltip>
       )}
       {planNotice && !planning && !curPresentation.deckLook && (
         <Typography variant="caption" aria-live="polite" className="sb-presentation-plan-notice"
           sx={{ maxWidth: { xs: '100%', sm: 360 }, flexBasis: { xs: '100%', sm: 'auto' }, textAlign: 'center', lineHeight: 1.3,
-            color: curPresentation?.presentationControlsColorKey || 'common.white' }}>
+            color: plainColor(curPresentation?.presentationControlsColorKey) || 'common.white' }}>
           {planNotice}
           {planRefusal && <>{' '}<PayNotice plain refusal={planRefusal} from="plan" retry={() => setPlanAgain(n => n + 1)} /></>}
           {!planRefusal && planRetryable(planNotice) && <>{' '}{planRetry}</>}
@@ -1679,7 +1681,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
                     data-present-style-button
                     onClick={(event) => setStyleAnchorEl(event.currentTarget)}
                     disabled={planning}
-                    sx={{ color: curPresentation?.presentationControlsColorKey || 'common.white' }}
+                    sx={{ color: plainColor(curPresentation?.presentationControlsColorKey) || 'common.white' }}
                   >
                     <PaletteIcon />
                   </IconButton>
@@ -1695,7 +1697,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         aria-pressed={notesOpen}
         data-present-notes-button
         onClick={() => setNotesOpen((open) => !open)}
-        sx={{ color: curPresentation?.presentationControlsColorKey || 'common.white' }}
+        sx={{ color: plainColor(curPresentation?.presentationControlsColorKey) || 'common.white' }}
       >
         <SpeakerNotesIcon />
       </IconButton>
@@ -1708,7 +1710,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
                 onClick={handleSettingsClick}
                 sx={{
                   color:
-                    curPresentation?.presentationControlsColorKey ||
+                    plainColor(curPresentation?.presentationControlsColorKey) ||
                     'common.white',
                 }}
               >
@@ -1723,7 +1725,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
                 }}
                 sx={(theme) => ({
                   color:
-                    curPresentation?.presentationControlsColorKey ||
+                    plainColor(curPresentation?.presentationControlsColorKey) ||
                     'common.white',
                   cursor: 'pointer',
                   position: 'relative',
@@ -1752,7 +1754,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
                   disabled={planning || currentPublished || !presentationId}
                   size="small"
                   startIcon={<PublishIcon />}
-                  sx={{ color: curPresentation?.presentationControlsColorKey || 'common.white' }}
+                  sx={{ color: plainColor(curPresentation?.presentationControlsColorKey) || 'common.white' }}
                 >
                   {offer.label}
                 </Button>
@@ -1883,7 +1885,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
                   aria-haspopup="dialog"
                   data-present-more
                   onClick={(event) => setMoreAnchorEl(event.currentTarget)}
-                  sx={{ color: curPresentation?.presentationControlsColorKey || 'common.white' }}
+                  sx={{ color: plainColor(curPresentation?.presentationControlsColorKey) || 'common.white' }}
                 >
                   <MoreHorizIcon />
                 </IconButton>

@@ -6,6 +6,7 @@ import {
 } from '../../../api/common/note-style.mjs'
 import { Choices } from './parts'
 import { lazyInside as lazy } from '../../common/guarded'
+import { plainColor } from '../../../api/common/svg-values.mjs'
 
 // The picker loads when someone opens Custom color, not with the app: the canvas route is eager,
 // and react-colorful 5.9 doubled in size (Oklab pickers we do not use).
@@ -15,7 +16,7 @@ RgbaColorPicker.what = 'Custom color'
 function Swatch({ colour, name, checked, onPick }) {
   return (
     <button type="button" className="sb-swatch" role="radio" aria-checked={Boolean(checked)} aria-label={name}
-      title={name} style={{ background: colour }} onClick={() => onPick(colour)} />
+      title={name} style={{ background: plainColor(colour, '#ffffff') }} onClick={() => onPick(colour)} />
   )
 }
 

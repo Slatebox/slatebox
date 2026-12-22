@@ -5,6 +5,7 @@
 // any device, as a guest or a member.
 import { inFlight } from './in-flight.mjs'
 import { afterQuickWords, resumeHref, resumeWords } from './course-finish.mjs'
+import { plainColors } from '../svg-values.mjs'
 
 /**
  * The entries to show, newest first: unfinished courses with a place (a course never opened has nowhere to continue
@@ -21,7 +22,7 @@ export function continueEntries(courses = [], { itemId = null, limit = 3 } = {})
     .map((c) => ({ c, after: afterQuickWords(c.finish) }))
     .map(({ c, after }) => ({
       itemId: c.itemId, slug: c.slug || c.itemId, title: c.title || 'Course', percent: Math.max(0, Math.min(100, Math.round(Number(c.percent) || 0))),
-      line: c.place.text, era: c.place.era?.title || '', span: after ? '' : c.place.era?.span || '', stop: c.place.stop || '', palette: c.place.palette || null,
+      line: c.place.text, era: c.place.era?.title || '', span: after ? '' : c.place.era?.span || '', stop: c.place.stop || '', palette: plainColors(c.place.palette),
       // where they are along the course: "Step 31 of 70", and how far that is (the card's track); after the quick run
       // (its finale saved as the place) the stop the full course goes on at, never "Step 44 of 44" (afterQuickWords)
       step: after || (Number.isInteger(c.place.index) && c.place.of ? `Step ${c.place.index + 1} of ${c.place.of}` : ''),

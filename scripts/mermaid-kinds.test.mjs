@@ -12,7 +12,7 @@ import { diagramPlans, parseMermaid, slateToMermaid, MermaidError } from '../web
 import { MARK_STYLE, STICKY_STYLE, readEnds } from '../web/app/imports/api/common/mermaid/kinds.mjs'
 import { boardOfChart } from '../web/app/imports/api/common/mermaid/boards.mjs'
 import { ROLE_LOOKS } from '../web/app/imports/api/common/architecture/roles.mjs'
-import { readMermaid } from '../web/app/server/diagram-import/readers/mermaid.mjs'
+import { readMermaid, sniffMermaid } from '../web/app/server/diagram-import/readers/mermaid.mjs'
 import { mermaidAccepts, mermaidKindStructure, mermaidModule } from './mermaid-oracle.mjs'
 import { KIND_CASES, ROUND_TRIP_KINDS } from './mermaid-kind-cases.mjs'
 
@@ -53,6 +53,20 @@ function structure(model) {
     lines: model.edges.map((e) => `${nameOf(e.from)} -${e.type === 'arrow_open' ? '' : e.type === 'double_arrow_point' ? '<>' : '>'}${e.stroke === 'dotted' ? '.' : ''}- ${nameOf(e.to)} : ${e.text}`).sort(),
   }
 }
+
+test('a file is known as Mermaid whatever space its first line starts with, and a file of line breaks is read at once', () => {
+  for (const space of ['', ' ', '\t', '\u00a0', '\u3000', '\f', '\v', '\u2003 ']) {
+    assert.ok(sniffMermaid(`${space}flowchart LR\n A --> B`), JSON.stringify(space))
+    assert.ok(sniffMermaid(`${space}\`\`\`mermaid\nflowchart LR\n A --> B\n\`\`\``), JSON.stringify(space))
+    assert.ok(sniffMermaid(`${space}%% a note\n${space}flowchart LR\n A --> B`), JSON.stringify(space))
+  }
+  assert.ok(!sniffMermaid('- one\n- two'))
+  for (const line of ['\n', '\r', '\r\n', '\u2028', ' \n']) {
+    const t = performance.now()
+    sniffMermaid(line.repeat(40000))
+    assert.ok(performance.now() - t < 1000, JSON.stringify(line))
+  }
+})
 
 // ─── Mermaid reads every case ──────────────────────────────────────────
 

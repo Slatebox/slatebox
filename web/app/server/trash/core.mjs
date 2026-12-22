@@ -23,6 +23,9 @@
 // Who may: the rule of Delete (slates.delete): the slate's owner, or the owner of its project. The owner of a
 // team's slate is asked for as someone in that team while the team is there; one who leaves it hands these slates over
 // (handOver), and one whose owner is out of the team is its owner's to manage: restored, it is theirs.
+import { plainSetInTurns } from '../common/plain-stored.mjs'
+import { storedIn } from '../slate-save-core.mjs'
+
 const problem = (status, code, message) => Object.assign(new Error(message), { status, code })
 
 export const TRASH_DAYS = 30
@@ -214,7 +217,8 @@ export function createTrash({
    */
   async function restore(principal, shareId) {
     const row = await rowFor(principal, shareId)
-    const back = { ...row.slate, ...(row.userId !== principal.userId && await ownerLeft(row) && { userId: principal.userId, formerOwnerId: row.userId }) }
+    // (its drawings are read here, before the transaction starts; one that can't be read comes back as it was)
+    const back = await plainSetInTurns({ ...row.slate, ...(row.userId !== principal.userId && await ownerLeft(row) && { userId: principal.userId, formerOwnerId: row.userId }) }, { stored: { ...storedIn(row.slate), holds: () => false } })
     let projectId = back.projectId || null
     if (projectId && !await projectExists(projectId)) {
       delete back.projectId

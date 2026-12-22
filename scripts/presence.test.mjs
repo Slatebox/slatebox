@@ -77,3 +77,14 @@ test('guest names spread: 200 keys give well over a hundred names', () => {
   const names = new Set(Array.from({ length: 200 }, (_, i) => guestNameFor(`key-${i}`)))
   assert.ok(names.size > 120, `only ${names.size} names`)
 })
+
+test('a peer\'s color is one plain color and their name is text, whatever their page sent', () => {
+  const colorOf = (color) => presentPeople([{ clientID: 1, key: 'k', userName: 'Ada', color }], 'me')[0].color
+  for (const color of ['#2d6cdf', 'teal', 'rgb(1, 2, 3)', 'hsl(120deg 50% 50% / 30%)']) assert.equal(colorOf(color), color)
+  for (const color of ['red;x:y', 'red}a{b:c', 'url(x.svg)', '\\75rl(x)', 'red /* x */', 'red\n', '', null, undefined, 7, ['red'], { color: 'red' }])
+    assert.equal(colorOf(color), '#999', String(color))
+  for (const userName of [{ toString: null, valueOf: null }, ['a'], 7, 'x'.repeat(5000)]) {
+    const name = presentPeople([{ clientID: 1, key: 'k', userName, color: 'red' }], 'me')[0].userName
+    assert.ok(typeof name === 'string' && name.length <= 200, 'a name never stops the page')
+  }
+})

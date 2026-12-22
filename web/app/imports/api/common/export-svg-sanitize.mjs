@@ -7,8 +7,11 @@
 //   - no event handler attribute (on*), no attribute of another namespace but xlink:href, xml:space
 //     and xml:lang, no xml:base;
 //   - no reference outside the file: a link (href) names an element of the file (#id), a picture is a
-//     data address (data:image/...;base64), a url() in an attribute names an element of the file, and
-//     a style (attribute or <style>) loads nothing but data addresses of fonts and pictures;
+//     data address (data:image/...;base64), an attribute calls only what is on a fixed list (svg-values.mjs:
+//     colors, transforms, filters, a url() that names an element of the file), and a style (attribute or
+//     <style>) the same, with data addresses of fonts and pictures;
+//   - no <style>: what its rules say is written onto the shapes they are for (svg-sheet.mjs), and only fonts written into
+//     the file stay in a sheet, written again from their parts;
 //   - no DOCTYPE (no entities), no processing instruction (no xml-stylesheet), no comment.
 // Every name and value is written escaped by this code, so what the browser parses is what this
 // code decided to keep, whatever the input's markup. Input this reader cannot read as XML is refused
@@ -18,6 +21,10 @@
 // linked pictures kept (pictures: 'linked').
 //
 // MIT, runs without Meteor, on the server and in the browser (scripts/hosted-export-inline.test.mjs).
+
+import { sheetLimits, sheetsOntoShapes } from './svg-sheet.mjs'
+import { finish } from './steps.mjs'
+import { LOCAL_REF, loadsNothing, sheetLoadsNothing } from './svg-values.mjs'
 
 export const SVG_NS = 'http://www.w3.org/2000/svg'
 export const XLINK_NS = 'http://www.w3.org/1999/xlink'
@@ -30,7 +37,7 @@ export class SvgSanitizeError extends Error {
 }
 
 // The drawing elements kept (XML names are case-sensitive).
-const ELEMENTS = new Set([
+export const ELEMENTS = new Set([
   'svg', 'g', 'defs', 'title', 'desc', 'symbol', 'use', 'switch',
   'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon',
   'text', 'tspan', 'textPath', 'image',
@@ -53,19 +60,22 @@ const DATA_IMAGE = /^data:image\/(?:png|jpeg|gif|webp|svg\+xml)(?:;charset=[\w-]
 const LINKED_IMAGE = /^(?:https?:\/\/|\/(?!\/)|data:image\/)/i
 // A font or picture a style may load (a style's @font-face, a fill pattern).
 const DATA_STYLE = /^data:(?:font\/[\w.+-]+|application\/(?:font-woff2?|x-font-[\w-]+|font-sfnt|vnd\.ms-fontobject|octet-stream)|image\/(?:png|jpeg|gif|webp|svg\+xml))(?:;charset=[\w-]+)?;base64,[A-Za-z0-9+/=\s]*$/
-// An id in this file. The engine names patterns and gradients by UUID, which may begin with a digit.
-const LOCAL_REF = /^#[\w.:-]+$/
-// CSS functions that load an address given as a string (CSS Images 4 image(), CSS Values 4 src()).
-const LOADS_BY_STRING = /\b(?:image|src)\(/
 
-const NAME = /[A-Za-z_][A-Za-z0-9_.:-]*/y
+/** Characters read in one step: about a millisecond. */
+export const STEP = 30_000
+// Shapes a sheet's rules are matched to: past it, the drawing is written without them.
+const MAX_SHAPES = 50_000
+// Tags open inside each other: further in, a shape is drawn without the groups around it (a browser reads each in the last).
+const MAX_DEEP = 200
+
+export const NAME = /[A-Za-z_][A-Za-z0-9_.:-]*/y
 const SPACE = /[ \t\r\n]*/y
 const ATTRIBUTE_NAME = /^[A-Za-z][A-Za-z0-9_.-]*$/
 
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
 
 // A character XML 1.0 allows.
-const xmlChar = (code) => code === 0x9 || code === 0xa || code === 0xd || (code >= 0x20 && code <= 0xd7ff) || (code >= 0xe000 && code <= 0xfffd) || (code >= 0x10000 && code <= 0x10ffff)
+export const xmlChar = (code) => code === 0x9 || code === 0xa || code === 0xd || (code >= 0x20 && code <= 0xd7ff) || (code >= 0xe000 && code <= 0xfffd) || (code >= 0x10000 && code <= 0x10ffff)
 
 // eslint-disable-next-line no-control-regex
 const BAD_CHARS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f￾￿]/
@@ -84,38 +94,57 @@ function decode(raw) {
   })
 }
 
-const escapeText = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-const escapeAttribute = (s) => escapeText(s).replace(/"/g, '&quot;').replace(/\t/g, '&#9;').replace(/\n/g, '&#10;').replace(/\r/g, '&#13;')
+// A replaced text may be thousands of small ones until something reads a character of it: read here, each piece costs
+// its own step and not the end's.
+function whole(text) {
+  text.charCodeAt(0)
+  return text
+}
+
+// The same for a long text, a piece at a time: cut where no reference is open.
+export function* decodeAll(raw, read = decode) {
+  if (raw.length <= STEP || !raw.includes('&')) return read(raw)
+  const parts = []
+  for (let at = 0; at < raw.length;) {
+    let end = Math.min(at + STEP, raw.length)
+    const open = end < raw.length ? raw.lastIndexOf('&', end - 1) : -1
+    if (open > at && open > end - 14) end = open
+    parts.push(whole(read(raw.slice(at, end))))
+    at = end
+    yield
+  }
+  return parts.join('')
+}
+
+export const plainSpaces = (text) => text.replace(/[\t\n\r]/g, ' ')
+
+// What `change` makes of a text, one that looks at each character by itself: a long one a piece at a time.
+export function* inPieces(text, change) {
+  if (text.length <= STEP) return change(text)
+  const parts = []
+  for (let at = 0; at < text.length; at += STEP) {
+    parts.push(whole(change(text.slice(at, at + STEP))))
+    yield
+  }
+  return parts.join('')
+}
+
+export const escapeText = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+export const escapeAttribute = (s) => escapeText(s).replace(/"/g, '&quot;').replace(/\t/g, '&#9;').replace(/\n/g, '&#10;').replace(/\r/g, '&#13;')
 
 // A value with the characters a browser ignores inside a scheme taken out (java\tscript:).
 // eslint-disable-next-line no-control-regex
 const squeezed = (value) => value.replace(/[\u0000- \u007f-\u009f]+/g, '').toLowerCase()
 
-// Every url(...) of a value names something the rule allows, and nothing else in it loads.
-function urlsAllowed(value, allowed) {
-  const opened = (value.match(/url\s*\(/gi) || []).length
-  let matched = 0
-  for (const [, , target] of value.matchAll(/url\s*\(\s*(['"]?)([^'"()]*)\1\s*\)/gi)) {
-    matched += 1
-    if (!allowed(target.trim())) return false
-  }
-  return matched === opened
-}
-
 /** Whether a style (a style attribute's declarations, or a <style> element's sheet) loads nothing from outside the file and runs nothing. */
-export function safeStyle(css) {
-  if (typeof css !== 'string') return false
-  // An escape could spell anything (\75 rl); a style the engine writes never needs one.
-  if (css.includes('\\') || css.includes('<')) return false
-  const flat = squeezed(css)
-  if (/@import|expression\(|javascript:|vbscript:|-moz-binding|behavior:|image-set\(|@namespace/.test(flat)) return false
-  // image("…") and src("…") load an address given as a string, outside url().
-  if (LOADS_BY_STRING.test(flat)) return false
-  return urlsAllowed(css, (target) => LOCAL_REF.test(target) || DATA_STYLE.test(target))
+export function safeStyle(css, tight = typeof css === 'string' ? squeezed(css) : '') {
+  if (typeof css !== 'string' || css.includes('<')) return false
+  if (/javascript:|vbscript:|-moz-binding|behavior:/.test(tight)) return false
+  return sheetLoadsNothing(css, (target) => LOCAL_REF.test(target) || DATA_STYLE.test(target))
 }
 
 // The value an attribute is written with, or null when it is left out.
-function keptAttribute(element, name, value, counts, pictures) {
+function keptAttribute(element, name, value, counts, pictures, tight = squeezed(value)) {
   const drop = () => {
     counts.attributes += 1
     return null
@@ -128,65 +157,90 @@ function keptAttribute(element, name, value, counts, pictures) {
     else return drop()
   }
   if (!ATTRIBUTE_NAME.test(local) || /^on/i.test(local)) return drop()
+  // (a page's reader takes HREF for href)
+  if (/^(?:href|style|src)$/i.test(local) && local !== 'href' && local !== 'style') return drop()
   if (local === 'href') {
     const target = value.trim()
     if (element === 'image' && (DATA_IMAGE.test(target) || (pictures === 'linked' && LINKED_IMAGE.test(target)))) return target
     if (LOCAL_HREF.has(element) && LOCAL_REF.test(target)) return target
     return drop()
   }
-  if (local === 'style') return safeStyle(value) ? value : drop()
-  const flat = squeezed(value)
-  if (/javascript:|vbscript:|data:/.test(flat) || LOADS_BY_STRING.test(flat)) return drop()
-  if (!urlsAllowed(value, (target) => LOCAL_REF.test(target))) return drop()
+  if (local === 'style') return safeStyle(value, tight) ? value : drop()
+  // (Names and words are kept in attributes too, a note's in aria-label and data-*: no browser reads those as a value.)
+  if (/^(?:aria-|data-|(?:id|class|role|rel|lang)$)/.test(local)) return value
+  if (/javascript:|vbscript:|data:/.test(tight) || !loadsNothing(value)) return drop()
   return value
 }
 
 /**
- * The SVG written again from the allowlist: { svg, removed: { elements, attributes } }, svg starting
- * with the XML declaration. Throws SvgSanitizeError when the input is not one SVG document this
+ * The SVG written again from the allowlist: { svg, removed: { elements, attributes }, unstyled }, svg starting
+ * with the XML declaration, unstyled when its sheets asked for too much and none of their styles were used. Throws SvgSanitizeError when the input is not one SVG document this
  * reader can read (a DOCTYPE, unclosed or mismatched tags, a root that is not <svg>).
  * pictures: 'data' (only pictures written into the file) or 'linked' (also a picture by its address, for a drawing shown
- * inside the app).
+ * inside the app). limits: how much its sheets may ask for (svg-sheet.mjs).
  */
-export function sanitizeExportSvg(input, { pictures = 'data' } = {}) {
+export const sanitizeExportSvg = (input, options) => finish(readExportSvg(input, options))
+
+/** The same in steps of about STEP characters, for a server that answers others between them (server/common/turns.mjs). */
+export function* readExportSvg(input, { pictures = 'data', limits = sheetLimits() } = {}) {
   const source = input instanceof Uint8Array ? new TextDecoder().decode(input) : input
   if (typeof source !== 'string' || !source.trim()) throw new SvgSanitizeError('The SVG is empty.')
   const s = source.charCodeAt(0) === 0xfeff ? source.slice(1) : source
-  const out = []
+  // What is written: `out`, joined into `done` at each step, so a long drawing never holds a million small texts.
+  const done = []
+  let out = []
+  const join = () => {
+    if (out.length) done.push(out.join(''))
+    out = []
+  }
   const counts = { elements: 0, attributes: 0 }
+  let unstyled = false
   // One frame per open element: { name, mode: 'keep' | 'unwrap' | 'drop' }.
   const stack = []
   let rootSeen = false
   let rootClosed = false
-  // A <style> being read: its open tag and its text are written once the sheet is known safe.
+  // A <style> being read.
   let style = null
+  // The sheets' texts, where the fonts among them are written, and the shapes with where their open tags are written
+  // (their places are in `out`, which is joined only when there are none).
+  const sheets = []
+  let shapes = s.includes('<style') ? [] : null
+  let fontsAt = null
+  const place = (list) => ({ list, at: list.push('') - 1 })
 
   const dropping = () => stack.length > 0 && stack[stack.length - 1].mode === 'drop'
 
-  const writeText = (raw) => {
-    const text = decode(raw)
+  function* writeText(raw) {
+    const text = yield* decodeAll(raw)
     if (!stack.length) {
       if (text.trim()) throw new SvgSanitizeError('The SVG has text outside its root.')
       return
     }
     if (dropping()) return
     if (style) style.text += text
-    else out.push(escapeText(text))
+    else out.push(yield* inPieces(text, escapeText))
   }
 
   let i = 0
+  let next = STEP
   const n = s.length
   while (i < n) {
+    if (i > next) {
+      next = i + STEP
+      if (!shapes) join()
+      yield
+    }
     const lt = s.indexOf('<', i)
     if (lt === -1) {
-      writeText(s.slice(i))
+      yield* writeText(s.slice(i))
       break
     }
-    if (lt > i) writeText(s.slice(i, lt))
+    if (lt > i) yield* writeText(s.slice(i, lt))
     i = lt
     if (s.startsWith('<!--', i)) {
       const end = s.indexOf('-->', i + 4)
       if (end === -1) throw new SvgSanitizeError('The SVG has an unclosed comment.')
+      counts.elements += 1 // (a page's reader may end it sooner)
       i = end + 3
       continue
     }
@@ -197,7 +251,7 @@ export function sanitizeExportSvg(input, { pictures = 'data' } = {}) {
       if (BAD_CHARS.test(text)) throw new SvgSanitizeError('The SVG holds a character XML does not allow.')
       if (!dropping()) {
         if (style) style.text += text
-        else out.push(escapeText(text))
+        else out.push(yield* inPieces(text, escapeText))
       }
       i = end + 3
       continue
@@ -207,6 +261,7 @@ export function sanitizeExportSvg(input, { pictures = 'data' } = {}) {
       // The XML declaration, or an instruction (xml-stylesheet): none is written again.
       const end = s.indexOf('?>', i + 2)
       if (end === -1) throw new SvgSanitizeError('The SVG has an unclosed processing instruction.')
+      if (i) counts.elements += 1
       i = end + 2
       continue
     }
@@ -220,8 +275,11 @@ export function sanitizeExportSvg(input, { pictures = 'data' } = {}) {
       const frame = stack.pop()
       if (!frame || frame.name !== m[0]) throw new SvgSanitizeError('The SVG has a closing tag that matches no open one.')
       if (frame.style) {
-        if (safeStyle(style.text)) out.push(style.open, escapeText(style.text), '</style>')
-        else counts.elements += 1
+        if (style.applies) {
+          if (!fontsAt && !shapes) join()
+          fontsAt ??= place(shapes ? out : done)
+          sheets.push(style.text)
+        } else counts.elements += 1
         style = null
       } else if (frame.mode === 'keep') out.push(`</${frame.name}>`)
       if (!stack.length) rootClosed = true
@@ -238,6 +296,10 @@ export function sanitizeExportSvg(input, { pictures = 'data' } = {}) {
     const seen = new Set()
     let selfClosing = false
     for (;;) {
+      if (j > next) {
+        next = j + STEP
+        yield
+      }
       SPACE.lastIndex = j
       SPACE.exec(s)
       const hadSpace = SPACE.lastIndex > j
@@ -272,7 +334,7 @@ export function sanitizeExportSvg(input, { pictures = 'data' } = {}) {
       if (seen.has(a[0])) throw new SvgSanitizeError('The SVG repeats an attribute.')
       seen.add(a[0])
       // XML turns white space in a value into spaces.
-      attributes.push([a[0], decode(raw).replace(/[\t\n\r]/g, ' ')])
+      attributes.push([a[0], yield* inPieces(yield* decodeAll(raw), plainSpaces)])
       j = end + 1
     }
     i = j
@@ -284,36 +346,81 @@ export function sanitizeExportSvg(input, { pictures = 'data' } = {}) {
     }
     let mode
     if (dropping() || style) mode = 'drop'
-    else if (ELEMENTS.has(name)) mode = 'keep'
+    else if (ELEMENTS.has(name)) mode = stack.length >= MAX_DEEP && !selfClosing && name !== 'style' ? 'unwrap' : 'keep'
     else if (UNWRAP.has(name)) mode = 'unwrap'
     else mode = 'drop'
     if (mode !== 'keep' && !dropping() && !style) counts.elements += 1
 
     let open = null
-    if (mode === 'keep') {
+    let shape = null
+    if (mode === 'keep' && name !== 'style') {
       const parts = [`<${name}`]
+      const written = {}
+      let own = 0 // where its own style is written: after its other attributes when it has none
       if (!stack.length) parts.push(` xmlns="${SVG_NS}" xmlns:xlink="${XLINK_NS}"`)
-      for (const [attribute, value] of attributes) {
-        const kept = keptAttribute(name, attribute, value, counts, pictures)
-        if (kept !== null) parts.push(` ${attribute}="${escapeAttribute(kept)}"`)
+      for (const [k, [attribute, value]] of attributes.entries()) {
+        if (k % 1000 === 999) yield
+        const kept = keptAttribute(name, attribute, value, counts, pictures, yield* inPieces(value, squeezed))
+        if (kept === null) continue
+        written[attribute] = kept
+        if (attribute === 'style') own = parts.length
+        parts.push(` ${attribute}="${yield* inPieces(kept, escapeAttribute)}"`)
       }
       open = parts.join('')
+      if (shapes) {
+        shape = { tag: name, id: written.id, classes: written.class, own: written.style ?? '', wrote: written.style ?? '', parent: stack[stack.length - 1]?.shape, at: out.length, before: parts.slice(0, own || parts.length).join(''), after: own ? parts.slice(own + 1).join('') : '' }
+        shapes.push(shape)
+        if (shapes.length > MAX_SHAPES) {
+          shapes = null
+          counts.elements += 1
+          if (fontsAt) {
+            const rest = out.splice(fontsAt.at + 1)
+            join()
+            fontsAt = place(done)
+            out = rest
+          }
+        }
+      }
     }
 
     if (selfClosing) {
       if (!stack.length) throw new SvgSanitizeError('The SVG is empty.')
-      if (mode === 'keep') out.push(`${open}/>`)
+      if (open) {
+        out.push(`${open}/>`)
+        if (shape) shape.after += '/>'
+      }
       continue
     }
-    const frame = { name, mode }
+    const frame = { name, mode, shape: shape ?? stack[stack.length - 1]?.shape }
     if (mode === 'keep' && name === 'style') {
       frame.style = true
-      style = { open: `${open}>`, text: '' }
+      // (a sheet for print, or in another language, is not for the screen)
+      const of = Object.fromEntries(attributes)
+      style = { text: '', applies: /^(?:|all|screen)$/i.test((of.media ?? '').trim()) && /^(?:|text\/css)$/i.test((of.type ?? '').trim()) }
     } else if (mode === 'keep') {
       out.push(`${open}>`)
+      if (shape) shape.after += '>'
     }
     stack.push(frame)
   }
   if (!rootSeen || stack.length) throw new SvgSanitizeError('The SVG is not complete.')
-  return { svg: `<?xml version="1.0" encoding="UTF-8"?>\n${out.join('')}`, removed: counts }
+  if (sheets.length) {
+    const { styles, fonts, moves, left, over } = yield* sheetsOntoShapes(sheets, shapes ?? [], { length: n, limits })
+    counts.elements += left
+    unstyled = Boolean(over || !shapes)
+    let k = 0
+    for (const shape of shapes ?? []) {
+      if ((k += 1) % 1000 === 0) yield
+      const { at, before, after, own } = shape
+      const css = styles.get(shape) ?? ''
+      if (!css && own === shape.wrote) continue
+      // (the text as it is written, checked last)
+      if (safeStyle(css + own)) out[at] = `${before} style="${escapeAttribute(css + own)}"${after}`
+      else counts.attributes += 1
+    }
+    const kept = [fonts, moves].filter((one) => one && safeStyle(one)).join('')
+    if (kept) fontsAt.list[fontsAt.at] = `<style>${escapeText(kept)}</style>`
+  }
+  join()
+  return { svg: `<?xml version="1.0" encoding="UTF-8"?>\n${done.join('')}`, removed: counts, unstyled }
 }

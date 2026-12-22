@@ -77,7 +77,7 @@ export function leftOutWarnings(counts) {
   return Object.entries(counts).filter(([, n]) => n > 0).map(([reason, n]) => (LEFT_OUT[reason] || LEFT_OUT.stillOut)(n))
 }
 
-const BASE64 = /^[A-Za-z0-9+/\s]*={0,2}\s*$/
+const BASE64 = /^[A-Za-z0-9+/\s]*(?:=\s*){0,2}$/
 const base64Size = (text) => Math.floor((text.replace(/\s+/g, '').length * 3) / 4)
 
 /**

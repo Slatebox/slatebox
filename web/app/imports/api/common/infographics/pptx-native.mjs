@@ -608,7 +608,7 @@ export function infographicPptxBuilder() {
       const role = typeof o.sbRole === 'string' ? o.sbRole : ''
       const section = o.sbPart && typeof o.sbPart.section === 'string' ? o.sbPart.section : null
       const label = xmlText(`${role || 'Note'} ${o.id}`.trim(), 120)
-      const art = pictures[String(o.id)]
+      const art = Object.hasOwn(pictures, String(o.id)) ? pictures[String(o.id)] : undefined
       const isPicture = Boolean(o.svgContent || o.artwork || o.image || art)
       const parts = []
       // A picture note's own box is drawn only when it is painted with a gradient: art sits on it.

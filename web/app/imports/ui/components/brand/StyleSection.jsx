@@ -22,6 +22,7 @@ import {
   backgroundKind, backgroundOf, backgroundValue, colorName, fontInfo, fontSize, inkOn, normalHex,
 } from './brandKit.mjs'
 import { ContrastBadge, Dot, Label } from './ui'
+import { plainColor, plainFont } from '../../../api/common/svg-values.mjs'
 
 /** A button showing a color; opens the kit's swatches, black and white, and any color. */
 export function ColorChoice({ value = null, palette, onChange, label, allowAuto = false, disabled = false, testId }) {
@@ -44,7 +45,7 @@ export function ColorChoice({ value = null, palette, onChange, label, allowAuto 
           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
             {swatches.map((s) => (
               <ButtonBase key={s.value} onClick={() => pick(s.value)} aria-label={s.name} title={s.name}
-                sx={{ width: 30, height: 30, borderRadius: '8px', bgcolor: s.value, border: '2px solid', borderColor: s.value === value ? 'primary.main' : 'rgba(0,0,0,.15)' }} />
+                sx={{ width: 30, height: 30, borderRadius: '8px', bgcolor: plainColor(s.value), border: '2px solid', borderColor: s.value === value ? 'primary.main' : 'rgba(0,0,0,.15)' }} />
             ))}
           </Box>
           <Box component="label" sx={{ display: 'flex', alignItems: 'center', gap: 1, cursor: 'pointer' }}>
@@ -67,9 +68,9 @@ function FontField({ label, family, size, isSet, onFamily, onSize, sample, disab
       <Label hint={isSet ? setHint : unsetHint}>{label}</Label>
       <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
         <TextField select size="small" value={info.family} disabled={disabled} onChange={(e) => onFamily(e.target.value)}
-          SelectProps={{ inputProps: { 'aria-label': `${label} font` }, renderValue: (v) => <Box component="span" sx={{ fontFamily: `"${v}"` }}>{v}</Box> }} sx={{ minWidth: 200, flex: '1 1 200px' }}>
+          SelectProps={{ inputProps: { 'aria-label': `${label} font` }, renderValue: (v) => <Box component="span" sx={{ fontFamily: `"${plainFont(v)}"` }}>{v}</Box> }} sx={{ minWidth: 200, flex: '1 1 200px' }}>
           {options.map((f) => (
-            <MenuItem key={f.family} value={f.family} sx={{ fontFamily: `"${f.family}"`, display: 'flex', gap: 1 }}>
+            <MenuItem key={f.family} value={f.family} sx={{ fontFamily: `"${plainFont(f.family)}"`, display: 'flex', gap: 1 }}>
               <span>{f.label === f.family ? f.family : `${f.family}`}</span>
               <Typography component="span" variant="caption" color="text.secondary" sx={{ fontFamily: 'inherit' }}>
                 {f.source === 'served' ? f.label : f.source === 'system' ? 'on every computer' : 'not available on slates'}
@@ -90,7 +91,7 @@ function FontField({ label, family, size, isSet, onFamily, onSize, sample, disab
           {info.family} is not one of the fonts slates can draw, so notes show in the reader&apos;s default font. Pick one of the fonts listed.
         </Typography>
       )}
-      <Box sx={{ fontFamily: `"${info.family}"`, fontSize: Math.min(size, 44), lineHeight: 1.25, overflowWrap: 'normal', wordBreak: 'normal', color: 'text.primary', minWidth: 0, overflow: 'hidden' }} aria-hidden data-font-sample={id}>
+      <Box sx={{ fontFamily: `"${plainFont(info.family)}"`, fontSize: Math.min(size, 44), lineHeight: 1.25, overflowWrap: 'normal', wordBreak: 'normal', color: 'text.primary', minWidth: 0, overflow: 'hidden' }} aria-hidden data-font-sample={id}>
         {sample}
       </Box>
     </Box>
@@ -115,7 +116,7 @@ function PairList({ title, hint, pairs, isSet, font, size, palette, onChange, di
       {pairs.map((p, i) => (
         // eslint-disable-next-line react/no-array-index-key
         <Box key={i} data-pair={`${id}-${i}`} sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-          <Box sx={{ px: 1.5, py: 0.75, borderRadius: '8px', bgcolor: p.backgroundColor, color: p.foregroundColor, fontFamily: `"${font}"`, fontWeight: 600, border: '1px solid rgba(0,0,0,.08)', minWidth: 52, textAlign: 'center' }} aria-hidden>Aa</Box>
+          <Box sx={{ px: 1.5, py: 0.75, borderRadius: '8px', bgcolor: plainColor(p.backgroundColor), color: plainColor(p.foregroundColor), fontFamily: `"${plainFont(font)}"`, fontWeight: 600, border: '1px solid rgba(0,0,0,.08)', minWidth: 52, textAlign: 'center' }} aria-hidden>Aa</Box>
           <ColorChoice label="Fill" value={p.backgroundColor} palette={palette} disabled={disabled} testId={`${id}-${i}-fill`}
             onChange={(v) => {
               const fill = normalHex(v)

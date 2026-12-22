@@ -10,6 +10,7 @@ import { recentColoursBySlate } from '../../jotai/atoms'
 import { BarButton, Pop, Choices, useRoving } from './parts'
 import { CustomColour } from './ColourPanel'
 import SecurityPanel from './SecurityPanel'
+import { plainColor } from '../../../api/common/svg-values.mjs'
 
 const Curved = () => <svg viewBox="0 0 24 24" aria-hidden><path d="M4 18 C 10 18, 14 6, 20 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
 const Elbow = () => <svg viewBox="0 0 24 24" aria-hidden><path d="M5 19 V 12 H 19 V 5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -71,7 +72,7 @@ export default function LineBar({ slate, line, mode, sendLine, layer, barRef, no
     <>
       <div ref={barRef} className="sb-style-bar" data-mode={mode} role="toolbar" aria-label="Line">
         <BarButton ref={anchorOf('colour')} label="Line color" caret expanded={open === 'colour'} controls="sb-pop-line-colour" onClick={() => toggle('colour')}>
-          <span className="sb-dot" style={{ background: v.colour }} aria-hidden />
+          <span className="sb-dot" style={{ background: plainColor(v.colour, '#666666') }} aria-hidden />
         </BarButton>
         {!phone && (
           <>
@@ -120,7 +121,7 @@ export default function LineBar({ slate, line, mode, sendLine, layer, barRef, no
       <Pop id="sb-pop-line-colour" open={open === 'colour'} onClose={close} anchor={anchors.current.colour} layer={layer} note={noteRect} label="Line color">
         <div className="sb-swatches" role="radiogroup" aria-label="Line color">
           {swatches.slice(0, 20).map((s, i) => (
-            <button key={s.colour + i} type="button" className="sb-swatch" role="radio" aria-label={s.name} title={s.name} style={{ background: s.colour }}
+            <button key={s.colour + i} type="button" className="sb-swatch" role="radio" aria-label={s.name} title={s.name} style={{ background: plainColor(s.colour, '#666666') }}
               aria-checked={v.colour?.toLowerCase() === s.colour.toLowerCase()} data-autofocus={i === 0 ? '' : undefined} onClick={() => colour(s.colour)} />
           ))}
           <button type="button" className="sb-swatch sb-plus" aria-label="Custom color…" onClick={() => setCustom(true)}>+</button>

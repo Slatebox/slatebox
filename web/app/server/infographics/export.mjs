@@ -26,6 +26,7 @@ import { dirname, join, resolve } from 'node:path'
 import { CANVA_TARGETS, EXPORT_FORMATS, PNG_SCALES, THEME_FONTS } from '../../imports/api/common/infographics/contract.mjs'
 import { canvaHandoffSet, sendFileToCanva, setCanvaHandoff } from '../canva/send.mjs'
 import { slateToEditablePptx, INFOGRAPHIC_PPTX_MIME } from '../../imports/api/common/infographics/pptx-native.mjs'
+import { LOCAL_REF, loadsNothing, sheetLoadsNothing } from '../../imports/api/common/svg-values.mjs'
 import { lineGeometry } from '../common/slate-export-svg.mjs'
 import { slateViewModel } from '../mcp/slate-view.mjs'
 import { a11yOf, artworkSvgOf, CANVA_LABELS, exportNameOf, frameOf as recordFrameOf, notesInFrame, unapprovedFacts } from '../../imports/ui/components/infographics/infographic-export.mjs'
@@ -389,46 +390,87 @@ const GRAPHIC_ELEMENTS = new Set(['svg', 'g', 'defs', 'title', 'desc', 'metadata
 const GRAPHIC_PREFIXED = new Set(['xmlns:xlink', 'xlink:href', 'xml:space', 'xml:lang'])
 const SAFE_HREF = /^(#[A-Za-z0-9_.:-]+|data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=\s]+)$/
 
-/** Refuses an SVG that could run or reach out, by allowlist: elements, attribute names, links, CSS. → the svg, or throws. */
+// The font files a sheet may carry, written into it.
+const GRAPHIC_FONT = /^data:font\/woff2;base64,[A-Za-z0-9+/=]+$/
+const GRAPHIC_TAG = /<\/?\s*([^\s/>!?"'=<]+)/y
+const GRAPHIC_ATTRIBUTE = /\s*([^\s=/<>"']+)\s*=\s*(?:"([^"]*)"|'([^']*)')/y
+const GRAPHIC_TAG_END = /\s*(\/?)>/y
+
+/**
+ * Refuses an SVG that could run or reach out, by allowlist: elements, attribute names, links, and what a value or a sheet
+ * may call (svg-values.mjs). Read once from start to end, each tag to its own ">" (one inside a quoted value is the value's).
+ * → the svg, or throws.
+ */
 export function checkGraphicSvg(svg) {
   const text = String(svg || '')
-  const head = text.trim()
+  const head = text.trimStart()
   if (!head.startsWith('<svg') && !head.startsWith('<?xml')) throw new InfographicExportError(400, 'invalid_request', 'svg is an SVG document.')
   if (Buffer.byteLength(text) > EXPORT_LIMITS.graphicSvgBytes) throw new InfographicExportError(413, 'too_large', 'That SVG is larger than 3 MB, more than Canva takes as a graphic.')
   const unsafe = (what) => new InfographicExportError(400, 'unsafe_svg', `That SVG holds ${what}, which Slatebox does not send.`)
-  // declarations and instructions: one XML declaration at the start, no DOCTYPE or entity
-  if (/<!(?!--|\[CDATA\[)/.test(text)) throw unsafe('an entity or a DOCTYPE')
-  if (/<\?(?!xml\s)/.test(text) || (text.match(/<\?/g) || []).length > 1) throw unsafe('a processing instruction')
-  const body = text.replace(/<!--[\s\S]*?-->/g, '')
-  for (const match of body.matchAll(/<\/?\s*([^\s/>!?]+)([^>]*)>/g)) {
-    const name = match[1]
-    if (/script$/i.test(name)) throw unsafe('a script')
-    const known = GRAPHIC_ELEMENTS.has(name)
-    if (match[0][1] === '/') {
-      if (!known) throw unsafe(`the element <${name.slice(0, 40)}>`)
-      continue
-    }
-    for (const attr of match[2].matchAll(/([^\s=/]+)\s*=\s*("([^"]*)"|'([^']*)')/g)) {
-      const key = attr[1]
-      const value = attr[3] ?? attr[4] ?? ''
-      if (/^on/i.test(key)) throw unsafe('an event attribute')
-      if (key.includes(':') && !GRAPHIC_PREFIXED.has(key) && !/^xmlns:/.test(key)) throw unsafe(`the attribute ${key.slice(0, 40)}`)
-      if (/&(?!(amp|lt|gt|quot|apos);)/.test(value)) throw unsafe('an encoded attribute value')
-      if (/^(href|xlink:href)$/.test(key) && !SAFE_HREF.test(value.trim())) throw unsafe('an outside link')
-      if (key === 'style' && /url\(|@import|expression|\\/i.test(value)) throw unsafe('an outside url()')
-      if (/^xmlns(:|$)/.test(key) && !['http://www.w3.org/2000/svg', 'http://www.w3.org/1999/xlink'].includes(value)) throw unsafe('an unknown namespace')
-      if (/url\(/i.test(value) && !/^url\(#[A-Za-z0-9_.:-]+\)$/.test(value.trim())) throw unsafe('an outside url()')
-    }
-    if (!known) throw unsafe(`the element <${name.slice(0, 40)}>`)
-    if (name === 'image' && !/\s(xlink:)?href\s*=/.test(match[2])) throw unsafe('an image without its picture')
+  const read = (pattern, at) => {
+    pattern.lastIndex = at
+    return pattern.exec(text)
   }
-  // the <style> text: font faces from embedded data and plain rules only
-  for (const css of body.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)) {
-    const rules = css[1].replace(/<!\[CDATA\[|\]\]>/g, '')
-    if (/@import|expression\s*\(|\\|javascript/i.test(rules)) throw unsafe('an outside url()')
-    for (const url of rules.matchAll(/url\(\s*(['"]?)([^'")]*)\1\s*\)/gi)) if (!/^(#[A-Za-z0-9_.:-]+|data:font\/woff2;base64,[A-Za-z0-9+/=]+)$/.test(url[2])) throw unsafe('an outside url()')
+  const after = (mark, at) => {
+    const end = text.indexOf(mark, at)
+    if (end === -1) throw unsafe('a part that never ends')
+    return end + mark.length
   }
-  if (/javascript\s*:/i.test(body)) throw unsafe('javascript:')
+  const checkSheet = (css) => {
+    // (a character written as an entity could spell anything)
+    if (/&(?!(?:amp|lt|gt|quot|apos);)/.test(css) || /javascript/i.test(css) || !sheetLoadsNothing(css, (address) => LOCAL_REF.test(address) || GRAPHIC_FONT.test(address))) throw unsafe('an outside url()')
+  }
+  let sheet = null // the words of the <style> being read
+  let at = 0
+  for (let lt = text.indexOf('<'); lt !== -1; lt = text.indexOf('<', at)) {
+    if (sheet !== null) sheet += text.slice(at, lt)
+    if (text.startsWith('<!--', lt)) at = after('-->', lt + 4)
+    else if (text.startsWith('<![CDATA[', lt)) {
+      at = after(']]>', lt)
+      if (sheet !== null) sheet += text.slice(lt + 9, at - 3)
+    } else if (text[lt + 1] === '!') throw unsafe('an entity or a DOCTYPE')
+    else if (text[lt + 1] === '?') {
+      // one XML declaration at the start
+      if (text.slice(0, lt).trim() || !/^<\?xml\s/.test(text.slice(lt, lt + 6))) throw unsafe('a processing instruction')
+      at = after('?>', lt)
+    } else {
+      const tag = read(GRAPHIC_TAG, lt)
+      if (!tag) throw unsafe('a broken tag')
+      const name = tag[1]
+      if (/script$/i.test(name)) throw unsafe('a script')
+      at = lt + tag[0].length
+      let picture = false
+      for (let attr = read(GRAPHIC_ATTRIBUTE, at); attr; attr = read(GRAPHIC_ATTRIBUTE, at)) {
+        at += attr[0].length
+        const key = attr[1]
+        const value = attr[2] ?? attr[3] ?? ''
+        if (/^on/i.test(key)) throw unsafe('an event attribute')
+        if (key.includes(':') && !GRAPHIC_PREFIXED.has(key) && !key.startsWith('xmlns:')) throw unsafe(`the attribute ${key.slice(0, 40)}`)
+        if (/&(?!(?:amp|lt|gt|quot|apos);)/.test(value)) throw unsafe('an encoded attribute value')
+        if (/^(?:xlink:)?href$/.test(key)) {
+          if (!SAFE_HREF.test(value.trim())) throw unsafe('an outside link')
+          picture = true
+        } else if (/^xmlns(?::|$)/.test(key)) {
+          if (!['http://www.w3.org/2000/svg', 'http://www.w3.org/1999/xlink'].includes(value)) throw unsafe('an unknown namespace')
+        } else if (/javascript\s*:/i.test(value)) throw unsafe('javascript:')
+        else if (key === 'style') checkSheet(value.replace(/&quot;/g, '"').replace(/&apos;/g, "'"))
+        else if (!/^(?:aria-|data-|(?:id|class)$)/.test(key) && !loadsNothing(value.replace(/&quot;/g, '"').replace(/&apos;/g, "'"))) throw unsafe('an outside url()')
+      }
+      if (!GRAPHIC_ELEMENTS.has(name)) throw unsafe(`the element <${name.slice(0, 40)}>`)
+      const end = read(GRAPHIC_TAG_END, at)
+      if (!end) throw unsafe('a broken tag')
+      at += end[0].length
+      const closing = text[lt + 1] === '/'
+      if (name === 'image' && !closing && !picture) throw unsafe('an image without its picture')
+      if (sheet !== null) {
+        // a sheet holds words only
+        if (!closing || name !== 'style') throw unsafe('an outside url()')
+        checkSheet(sheet)
+        sheet = null
+      } else if (name === 'style' && !closing && !end[1]) sheet = ''
+    }
+  }
+  if (sheet !== null) throw unsafe('a part that never ends')
   return text
 }
 

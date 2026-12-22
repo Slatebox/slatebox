@@ -3,6 +3,7 @@
 // updateLine (packageUp, collab.invoke, collab.send), so it is saved, shared and undoable as before.
 
 import { offeredFont } from './offered-font.mjs'
+import { plainColor } from './svg-values.mjs'
 
 // ── Text size ────────────────────────────────────────────────────────────────────────────────
 export const SIZES = [
@@ -175,7 +176,7 @@ export const LINE_SWATCHES = [
 export function fillOf(options = {}) {
   const raw = String(options.backgroundColor ?? '#ffffff')
   const parts = raw.includes('-#') ? raw.split('-').filter(Boolean) : [raw]
-  const colours = parts.map((p) => toHex(p) ?? p)
+  const colours = parts.map((p) => toHex(p) ?? plainColor(p, '#ffffff'))
   return { colours, colour: colours[colours.length - 1] }
 }
 
@@ -261,7 +262,7 @@ export function recentColoursAfter(list, colour) {
 const EFFECT_NAMES = { dropShadow: 'Shadow', blur: 'Blur', outline: 'Outline', postItNote: 'Sticky note', pencil: 'Pencil' }
 export function effectName(id) {
   if (!id || id === 'none' || id === 'None') return 'None'
-  return EFFECT_NAMES[id] ?? String(id).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase())
+  return (Object.hasOwn(EFFECT_NAMES, id) && EFFECT_NAMES[id]) || String(id).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase())
 }
 const effectId = (id) => (!id || id === 'none' || id === 'None' ? '' : id)
 
@@ -271,7 +272,7 @@ export function effectPackage(target, id) {
 }
 /** Every effect and animation that is on, in words (the Effects and animation row's value). */
 export function effectsSummary(options = {}, animations = {}) {
-  const animName = (id) => animations[id]?.display || effectName(id)
+  const animName = (id) => (Object.hasOwn(animations, id) && animations[id]?.display) || effectName(id)
   const parts = []
   if (options.filters?.vect) parts.push(effectName(options.filters.vect))
   if (options.animations?.vect) parts.push(animName(options.animations.vect))
@@ -380,7 +381,7 @@ export function selectionStyle(nodes) {
   const pick = (fn) => shared(list.map(fn))
   return {
     fill: pick((o) => fillOf(o).colour),
-    border: pick((o) => toHex(o.borderColor) ?? o.borderColor ?? null),
+    border: pick((o) => toHex(o.borderColor) ?? plainColor(o.borderColor)),
     borderWidth: pick((o) => borderWidthKey(o.borderWidth)),
     borderStyle: pick((o) => borderStyleKey(o.borderStyle)),
     textColour: pick((o) => (isAutoText(o) ? 'auto' : toHex(o.fontColor ?? o.foregroundColor))),

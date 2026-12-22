@@ -45,13 +45,14 @@ import {
   registrationDetails,
   getSVGCheckmarks,
 } from '../../jotai/atoms'
+import { plainColor } from '../../../api/common/svg-values.mjs'
 
 export default function NodeShape({
   node,
   height,
   onChange,
   iconDiscoveryMode = false,
-  contrastColor,
+  contrastColor: givenColor,
   sendSlateBgColor = '#000',
   sendNodeBgColor = '#333',
   shapeSearchLimit = 15,
@@ -275,6 +276,7 @@ export default function NodeShape({
     : iconDiscoveryMode
       ? '#000'
       : '#fff'
+  const contrastColor = plainColor(givenColor)
   const borderColor = contrastColor
   const slateBgStyle = {
     backgroundColor:

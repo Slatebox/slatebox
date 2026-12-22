@@ -139,6 +139,9 @@ export function leaveSaveOf(options) {
   }
 }
 
+/** A save left a drawing out: detail is the words for the person. */
+export const DRAWING_LEFT = 'slatebox:drawing-left'
+
 // The saves of a slate that no answer has come for, by when they were sent.
 const onTheirWay = new WeakMap()
 /** How long the oldest save of this slate has waited for its answer (ms), 0 with none on its way. */
@@ -163,6 +166,8 @@ const send = async (options) => {
     .catch((error) => onceLetIn(error, request))
   rememberSaveBase(slate, exportedSlate)
   answered(slate, request)
+  // A drawing the server can't read was left out: the page says so (Canvas.jsx).
+  if (result?.refused) window.dispatchEvent(new CustomEvent(DRAWING_LEFT, { detail: result.refused }))
   // The slate as this save stored it: the copy kept on this device follows it (offlineCanvas.js).
   Object.assign(slate, { savedExport: exportedSlate })
   // ...as it was then: a save can wait through a whole disconnect, and changes made meanwhile are not in it.

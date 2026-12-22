@@ -25,6 +25,7 @@ import uploadImage from '../../../api/client/uploadImage'
 import PayNotice from '../PayNotice'
 import { textOn } from '../presentations/presentationStyles.mjs'
 import { DIM_DEFAULT, DIM_MAX, GRADIENT_PRESETS, cssUrl, gradientCss, isPictureUrl, pictureAddress, sameGradient } from '../presentations/presentationBackground.mjs'
+import { plainBackground, plainColor } from '../../../api/common/svg-values.mjs'
 
 const label = { display: 'block', mt: 1.5, mb: 0.5, fontWeight: 600 }
 const swatchGrid = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(64px, 1fr))', gap: 0.75 }
@@ -32,7 +33,7 @@ const swatchGrid = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, mi
 function Swatch({ on = false, name, background, ink = '#000000', ...props }) {
   return (
     <ButtonBase role="radio" aria-checked={on} aria-label={name} sx={{ flexDirection: 'column', gap: 0.25, borderRadius: '8px', p: 0.25, fontSize: 11, fontWeight: on ? 700 : 500 }} {...props}>
-      <Box component="span" aria-hidden="true" sx={{ display: 'grid', placeItems: 'center', width: 40, height: 28, borderRadius: '8px', background, color: ink, border: '2px solid', borderColor: on ? 'primary.main' : 'divider' }}>
+      <Box component="span" aria-hidden="true" sx={{ display: 'grid', placeItems: 'center', width: 40, height: 28, borderRadius: '8px', background: plainBackground(background, 'transparent'), color: ink, border: '2px solid', borderColor: on ? 'primary.main' : 'divider' }}>
         {on && <CheckIcon sx={{ fontSize: 16 }} />}
       </Box>
       <Box component="span">{name}</Box>
@@ -98,7 +99,7 @@ export function GradientPicker({ current = null, busy = false, onApply }) {
         </Box>
       )}
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1 }}>
-        <Box aria-hidden="true" data-slate-gradient-preview sx={{ flex: 1, height: 32, borderRadius: '8px', border: 1, borderColor: 'divider', background: ready ? gradientCss(draft) : 'transparent' }} />
+        <Box aria-hidden="true" data-slate-gradient-preview sx={{ flex: 1, height: 32, borderRadius: '8px', border: 1, borderColor: 'divider', background: ready ? plainBackground(gradientCss(draft), 'transparent') : 'transparent' }} />
         <Button size="small" variant="outlined" disabled={busy || !ready || sameGradient(current, draft)} onClick={() => onApply(draft)} data-slate-gradient-apply>
           Use this gradient
         </Button>
@@ -175,9 +176,9 @@ export function PicturePicker({ current = null, color, tints, busy = false, onAp
     <Box data-slate-background-picture>
       {current && (
         <Box aria-hidden="true" data-slate-picture-preview sx={{
-          height: 64, borderRadius: '8px', border: 1, borderColor: 'divider', mb: 1, backgroundColor: color,
+          height: 64, borderRadius: '8px', border: 1, borderColor: 'divider', mb: 1, backgroundColor: plainColor(color, '#ffffff'),
           backgroundImage: `linear-gradient(${tintCss(color, current.dim)}, ${tintCss(color, current.dim)}), ${cssUrl(current.url)}`,
-          backgroundSize: `100% 100%, ${current.fit === 'repeat' ? 'auto' : current.fit}`, backgroundRepeat: `no-repeat, ${current.fit === 'repeat' ? 'repeat' : 'no-repeat'}`, backgroundPosition: 'center',
+          backgroundSize: `100% 100%, ${(current.fit === 'contain' && 'contain') || (current.fit === 'repeat' && 'auto') || 'cover'}`, backgroundRepeat: `no-repeat, ${current.fit === 'repeat' ? 'repeat' : 'no-repeat'}`, backgroundPosition: 'center',
         }} />
       )}
       <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>

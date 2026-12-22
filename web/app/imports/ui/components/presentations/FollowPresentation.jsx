@@ -5,6 +5,7 @@ import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import BasePresent from './BasePresent'
 import prepareSlateSurface from './prepareSlateSurface'
+import { cssUrl } from './presentationBackground.mjs'
 import { reconcileViewpoints } from './buildFallbackPresentation.mjs'
 import { workshopScenes } from './workshopScenes.mjs'
 import { stageCopy } from './stageCopy.mjs'
@@ -38,7 +39,7 @@ export default function FollowPresentation({ slate, deck, step, workshop }) {
       const scenes = workshopScenes(workshop)
       if (!active) return
       if (surface.backgroundImage && containerRef.current) {
-        containerRef.current.style.backgroundImage = `url(${surface.backgroundImage})`
+        containerRef.current.style.backgroundImage = cssUrl(surface.backgroundImage)
         containerRef.current.style.backgroundSize = 'cover'
       }
       // A deck with a look plays on a live canvas over this person's copy of the slate, as the

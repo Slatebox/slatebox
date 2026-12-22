@@ -8,6 +8,7 @@ import AutoFixNormalIcon from '@mui/icons-material/AutoFixNormal'
 import CloseIcon from '@mui/icons-material/Close'
 import { INK_COLORS, INK_SIZES, INK_TOOL_NAMES, inkDefaults, inkToolLabel, tidyInkMessage } from './ink-choices.mjs'
 import './ink.css'
+import { plainColor } from '../../../api/common/svg-values.mjs'
 
 const EraserIcon = () => (
   <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden focusable="false">
@@ -89,7 +90,7 @@ export default function InkTools({ engine, current, phone = false, open: openWan
           {sizes.map((size) => (
             <button key={size.value} type="button" className="sb-ink__size" aria-label={size.name} title={size.name}
               aria-pressed={current.size === size.value} onClick={() => choose({ tool, size: size.value })}>
-              <span style={{ width: Math.min(20, 3 + size.value * 1.2), height: Math.min(20, 3 + size.value * 1.2), background: current.color }} />
+              <span style={{ width: Math.min(20, 3 + size.value * 1.2), height: Math.min(20, 3 + size.value * 1.2), background: plainColor(current.color, '#1b1f1d') }} />
             </button>
           ))}
         </div>
