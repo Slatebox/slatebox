@@ -301,8 +301,8 @@ function AppWrapper() {
 }
 
 // What tells our server that a page broke: after the page, or at once when it breaks, and never from inside the tree, where
-// a part that breaks would take the telling with it.
-const tellOfBreaks = () => { import('../imports/api/client/page-errors').catch(() => { /* a page that breaks says so without it */ }) }
+// a part that breaks would take the telling with it. Not fetched (offline), it is asked for again a minute later.
+const tellOfBreaks = () => { import('../imports/api/client/page-errors').catch(() => { window.setTimeout(tellOfBreaks, 60000) }) }
 
 Meteor.startup(() => {
   // options

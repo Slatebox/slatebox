@@ -5,7 +5,7 @@ import { atom, useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { useSearchParams } from '../../../router'
 import CONSTANTS from '../../../../api/common/constants'
 import { allowance, globalMessage, registrationDetails } from '../../../jotai/atoms'
-import { POLL_DELAYS_MS, initialSheet, sheetReducer } from './sheet-machine.mjs'
+import { POLL_DELAYS_MS, initialSheet, sheetReducer, stoppedPay } from './sheet-machine.mjs'
 import { PAY_PARAMS, payRequestFromQuery } from './pay-url.mjs'
 import { newAttempt, payUi, paymentsHere } from './pay-env'
 import { BILLING_CONTACT_URL } from '../../../../api/common/contact.mjs'
@@ -16,6 +16,7 @@ import { preconnectStripe } from './stripe-hints.mjs'
 import { ACCOUNT_FIRST_ACTIONS, abandonedSignIn, dropPendingPay, isGuestAccount, takePendingPay } from './account-first.mjs'
 import { wantPayHost } from '../../../common/payHostWanted'
 import { lazy } from '../../../common/guarded'
+import PartStopped from '../../../common/PartStopped'
 
 // The one pay sheet (design §2): mounted once at the app root (App.jsx), it renders nothing until a
 // surface opens it with usePaySheet().open({ action, wallet, reason, retry, from }). The sheet and
@@ -306,9 +307,12 @@ export default function PaySheetHost({ children = null }) {
       <ProNudge account={account} sheetOpen={state.stage !== 'closed'} onGetPro={() => paySheet.open({ action: 'pro', from: 'profile', surface: 'recovery' })} />
       {opened.current && (
         <Suspense fallback={null}>
-          <PaySheet state={state} dispatch={dispatch} reset={() => setState(initialSheet)} again={state.stage !== 'closed'} onClose={() => setState(initialSheet)} />
+          <PaySheet state={state} dispatch={dispatch} reset={() => setState(initialSheet)}
+            again={state.stage !== 'closed'} says={stoppedPay(state, DONE_TOAST[state.paid?.kind])} onBreak={() => dispatch({ type: 'broke' })} onClose={() => dispatch({ type: 'close' })} />
         </Suspense>
       )}
+      {/* The window broke while a payment was under way: said until it is read (sheet-machine.mjs broke). */}
+      {state.stopped && <PartStopped says={stoppedPay(state)} onClose={() => dispatch({ type: 'stopped-read' })} />}
     </>
   )
 }

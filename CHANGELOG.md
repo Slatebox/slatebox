@@ -27,6 +27,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
   Slate style, a huddle, Ask Slatebox), a line says so and has a Try again button.
 - **If Listen to a call stops because something broke, it says so.** The line tells you that nothing more from the call
   reaches your slate, and Listen again starts over.
+- **If the payment window stops during a payment, it says what may have happened.** You are asked to check your account
+  before you pay again, and Slatebox still confirms a payment that went through.
 - **A page that breaks says so.** You see what happened and a Reload button, in place of a loading screen that never ends.
   Your server's log then names the kind of error and the file, and never who, which slate or any words. Nothing is sent
   with Do Not Track on.

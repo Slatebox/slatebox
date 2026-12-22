@@ -133,7 +133,7 @@ test('Facts and sources, its code not to be had: the slate stays, a line says it
   assert.equal(asked.length, 2, 'a fetch of its own, not the failure React.lazy kept')
   // closed, the button opens it again
   await press(line(page), 'Close')
-  assert.equal(line(page), null)
+  assert.ok(!line(page))
   assert.equal(page.at.querySelector('[data-facts-open]').getAttribute('aria-pressed'), 'false')
   await act(async () => page.at.querySelector('[data-facts-open]').click())
   await longer()
@@ -196,6 +196,66 @@ test('the boards row that cannot be fetched leaves Undo and + where they are, an
   await press(line(page), 'Try again')
   await settle()
   assert.equal(page.at.textContent, 'Undoboards+')
+  await page.end()
+})
+
+test('several parts down at once: one line at a time, over no other popup at the foot; one Try again asks for all of them', async () => {
+  const { mayShow } = await import('../web/app/imports/api/common/bottom-popups.mjs')
+  const { bottomWanting } = await import('../web/app/imports/api/client/bottom-popups.mjs')
+  let online = false
+  const tried = { Export: 0, Voice: 0, Share: 0 }
+  const parts = Object.keys(tried).map((name) => Object.assign(lazy(async () => { tried[name] += 1; if (!online) throw new TypeError('Failed to fetch'); return { default: () => h('b', null, name) } }), { what: name }))
+  const page = mount()
+  await page.draw(h(React.Suspense, { fallback: null }, h(Slate), parts.map((Part) => h(Part, { key: Part.what }))))
+  await settle()
+  const lines = () => [...page.at.querySelectorAll('[data-part-stopped]')].map((one) => one.textContent.split(' did ')[0])
+  assert.deepEqual(lines(), ['Export'])
+  assert.equal(mayShow('cookie', bottomWanting()), false, 'the cookie notice and the offers wait')
+  await press(line(page), 'Close')
+  assert.deepEqual(lines(), ['Voice'], 'the next one, once the first is closed')
+  online = true
+  await press(line(page), 'Try again')
+  await settle()
+  assert.deepEqual(lines(), [])
+  assert.match(page.at.textContent, /Voice.*Share/)
+  assert.deepEqual([tried.Voice, tried.Share], [2, 2])
+  assert.equal(mayShow('cookie', bottomWanting()), true)
+  await page.end()
+})
+
+test('one press of Close is enough: a part that breaks while it is shut too says nothing, and is tried again when it opens', async () => {
+  const Broken = () => { throw new Error('x') }
+  let setOpen = null
+  function Page() {
+    const [open, set] = React.useState(true)
+    setOpen = set
+    return h(Guarded, { what: 'Version history', again: open, onClose: () => set(false) }, h(Broken))
+  }
+  const page = mount()
+  await page.draw(h('main', null, h(Slate), h(Page)))
+  await press(line(page), 'Close')
+  assert.ok(!line(page))
+  await act(async () => setOpen(true))
+  assert.match(line(page).textContent, /^Version history stopped working/)
+  await page.end()
+})
+
+test('in the + menu, dark in the light mode too, the line has the menu\'s own ink', async () => {
+  const source = read('components/node/QuickNodeActions.jsx')
+  assert.match(source, /<Box sx=\{\{ display: 'contents', color: \(theme\) => dockInk\(theme\)\.text\.primary \}\}><React\.Suspense fallback=\{null\}><BoardsDock /)
+  const [, dock] = /const DOCK = '(#\w{6})'/.exec(source)
+  const { default: PartStopped } = await import('../web/app/imports/ui/common/PartStopped.jsx')
+  const page = mount()
+  await page.draw(h('div', { style: { color: 'rgb(230, 240, 235)' } }, h(PartStopped, { what: 'Boards and starters', inside: true, onTryAgain() {} })))
+  const light = (rgb) => { const [red, green, blue] = rgb.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)); return 0.2126 * red + 0.7152 * green + 0.0722 * blue }
+  // (jsdom leaves an inherited colour to the reader)
+  const inkOf = (one) => { const own = win.getComputedStyle(one).color; return /^rgb|^#/.test(own) ? own : inkOf(one.parentElement) }
+  const back = light([1, 3, 5].map((i) => parseInt(dock.slice(i, i + 2), 16)))
+  for (const part of [line(page), button(page.at, 'Try again')]) {
+    const ink = inkOf(part)
+    const ratio = (light(ink.match(/\d+/g).slice(0, 3).map(Number)) + 0.05) / (back + 0.05)
+    assert.ok(ratio > 4.5, `${part.tagName} ${ink} on ${dock}: ${ratio.toFixed(2)}`)
+  }
   await page.end()
 })
 

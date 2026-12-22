@@ -24,6 +24,10 @@ test('an error is one of the known names or React\'s number, never its message o
   // a name can be anybody's word; a thing thrown that is no error can be called anything
   for (const name of [SECRET, 'payroll.xlsx', 'Ana', 'AnaError']) assert.equal(errorName(Object.assign(new Error('x'), { name })), 'other', name)
   for (const odd of [null, undefined, SECRET, 7, {}, { name: 'payroll.xlsx' }, { name: 'TypeError', message: SECRET }]) assert.equal(errorName(odd), 'other')
+  // Meteor builds its errors itself: Errors by their prototype only
+  const theirs = Object.create(Error.prototype, { message: { value: SECRET }, stack: { value: `Error: ${SECRET}\n    at Canvas (/imports/ui/pages/Canvas.jsx:1:1)` } })
+  assert.equal(errorName(theirs), 'Error')
+  assert.equal(placesOf(theirs), '\n    at Canvas (/imports/ui/pages/Canvas.jsx:1:1)')
   // React's number only from React's own sentence
   for (const words of ['Minified React error #299; ana', 'Minified React error #48213; visit https://react.dev/errors/48213', 'x Minified React error #299; visit https://react.dev/errors/299']) assert.equal(errorName(new Error(words)), 'Error', words)
   // a part of the app that could not be fetched: the browser's own words for it, or an answer that was none
@@ -60,6 +64,8 @@ test('the file: one that loaded on its own is named by the browser; one that cam
   assert.equal(await fileOf('at Beside (/imports/ui/common/Beside.jsx:1:9)\nat Canvas (/imports/ui/pages/Canvas.jsx:1:9)', from(() => null)), 'ui/pages/Canvas.jsx')
   // a library's own file is passed over for the app's file that uses it
   assert.equal(await fileOf('at Portal (/node_modules/@mui/material/Portal/Portal.js:1:9)\nat Bar (/enterprise/client/Bar.jsx:1:9)', from(() => null)), 'enterprise/client/Bar.jsx')
+  // what guards a part is never what broke
+  assert.equal(await fileOf('at Drawn (/imports/ui/common/guarded.jsx:1:1)\nat x (/imports/ui/common/ready-part.mjs:1:1)\nat Canvas (/imports/ui/pages/Canvas.jsx:1:9)', from(() => null)), 'ui/pages/Canvas.jsx')
   // a file the app does not hold is nobody's to name
   assert.equal(await fileOf('at x (/imports/ana-jones-salary.js:1:1)\nat Canvas (/imports/ui/pages/Canvas.jsx:1:9)', { own: (id) => id === '/imports/ui/pages/Canvas.jsx', read: () => null }), 'ui/pages/Canvas.jsx')
   assert.equal(await fileOf('at x (/imports/ana-jones-salary.js:1:1)', { own: () => false, read: () => null }), 'other')
@@ -254,6 +260,6 @@ test('wired: the same method and limit as the connection reports, no word kept w
   const started = main.slice(main.indexOf('\nMeteor.startup('))
   assert.match(started, /window\.setTimeout\(tellOfBreaks, 4000\)/)
   assert.match(started, /window\.sbPage\?\.stopped\(unreached\(error\)\)\n\s+tellOfBreaks\(\)/)
-  assert.equal((main.slice(0, main.indexOf('\nMeteor.startup(')).match(/tellOfBreaks/g) || []).length, 1, 'nothing in the tree asks for it')
+  assert.equal((main.slice(0, main.indexOf('\nconst tellOfBreaks')).match(/tellOfBreaks|page-errors/g) || []).length, 0, 'nothing in the tree asks for it')
   assert.doesNotMatch(main, /^import .*page-errors/m)
 })

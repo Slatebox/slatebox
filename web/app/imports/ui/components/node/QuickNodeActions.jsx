@@ -4,6 +4,7 @@
 import React from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
+import Box from '@mui/material/Box'
 import Grid from '@mui/material/Grid2'
 import Tooltip from '@mui/material/Tooltip'
 import SvgIcon from '@mui/material/SvgIcon'
@@ -379,7 +380,7 @@ export default function QuickNodeActions({
           <SpeedDialAction
             key="boards"
             tooltipTitle=""
-            icon={<React.Suspense fallback={null}><BoardsDock onDone={handleActionMenuClose} dark /></React.Suspense>}
+            icon={<Box sx={{ display: 'contents', color: (theme) => dockInk(theme).text.primary }}><React.Suspense fallback={null}><BoardsDock onDone={handleActionMenuClose} dark /></React.Suspense></Box>}
             sx={speedDialActionStyles}
             // A group of real buttons, not a button holding buttons: the action's own Fab is drawn as a plain group.
             slotProps={{ fab: { component: 'div', role: 'group', tabIndex: -1, 'aria-label': 'Boards and starters', className: 'sb-boards-fab', disableRipple: true, disableFocusRipple: true,

@@ -117,6 +117,11 @@ keeps its rooms to itself.
   (`ui/common/guarded.jsx`). Ask Slatebox says "Ask Slatebox stopped working. Your slate is still open."
 - When its code could not be fetched, the line says so: "Export did not load. Check your connection, then try again." Try
   again asks for it again, and so does the connection coming back.
+- These lines show one at a time, and no other popup shows at the foot of the page while one is up
+  (`common/bottom-popups.mjs`).
+- If the payment window breaks while a payment is under way, the line says that it may have gone through and to check before
+  paying again. The server is still asked about that payment, and the window does not open again until the line is closed
+  (`billing/pay/sheet-machine.mjs`, `broke`).
 - If Listen to a call breaks, listening has stopped: a line says so, and **Listen again** starts over. Inside Zoom the agent
   may still be listening, and the line says that.
 - When the whole page breaks, or Slatebox could not load, a card says so with **Reload**, in place of the loading screen. It

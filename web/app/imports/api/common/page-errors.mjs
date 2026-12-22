@@ -25,7 +25,8 @@ const REACT = /^React [1-9]\d{0,2}$/
 const FILE = /^(?=.{1,120}$)[\w-]+(?:\.[\w-]+)*(?:\/[\w-]+(?:\.[\w-]+)*){0,9}\.(?:jsx?|mjs|cjs)$/
 const BUILD = /^[\w.+-]{1,40}$/
 
-const kindOf = (error) => Object.prototype.toString.call(error)
+// (Meteor builds its errors itself: they are Errors by their prototype only)
+const isError = (error) => error instanceof Error || /^\[object (?:Error|DOMException)\]$/.test(Object.prototype.toString.call(error))
 
 /**
  * A real error's name where it is one of NAMES, or 'React 299' for one of React's own in a built app (its message is only
@@ -33,7 +34,7 @@ const kindOf = (error) => Object.prototype.toString.call(error)
  */
 export function errorName(error) {
   if (unreached(error)) return 'Unreached'
-  if (!/^\[object (?:Error|DOMException)\]$/.test(kindOf(error))) return OTHER
+  if (!isError(error)) return OTHER
   const react = /^Minified React error #([1-9]\d{0,2}); visit https:\/\/react\.dev\/errors\/\1(?!\d)/.exec(String(error.message))
   if (react) return `React ${react[1]}`
   return KNOWN.has(error.name) ? error.name : OTHER
@@ -44,7 +45,7 @@ export function errorName(error) {
  * anything, a row that looks like a place too.
  */
 export function placesOf(error) {
-  if (!/^\[object (?:Error|DOMException)\]$/.test(kindOf(error)) || typeof error.stack !== 'string') return ''
+  if (!isError(error) || typeof error.stack !== 'string') return ''
   const words = String(error.message)
   const at = words ? error.stack.indexOf(words) : -1
   return at < 0 ? error.stack : error.stack.slice(at + words.length)
@@ -104,7 +105,7 @@ export function fileInScript(text, line, column) {
 export async function fileOf(stack, { own: holds, read }) {
   let first = null
   // (the guard around a part is never what broke)
-  const guard = (name) => name.endsWith('Beside.jsx')
+  const guard = (name) => /(?:^|\/)(?:Beside|guarded|PartStopped)\.jsx$|(?:^|\/)ready-part\.mjs$/.test(name)
   for (const { url, line, column } of framesOf(stack)) {
     const own = OWN_FILE.exec(url)
     if (own) {

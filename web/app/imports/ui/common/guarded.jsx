@@ -16,10 +16,29 @@ import { useAtom } from 'jotai'
 import Beside from './Beside'
 import PartStopped from './PartStopped'
 import { readyPart } from './ready-part.mjs'
+import { unreached } from '../../api/common/unreached.mjs'
 
-export function Guarded({ what, inside = false, quiet = false, again, onBreak, onClose, children }) {
-  return <Beside again={again} onBreak={onBreak} instead={({ error, tryAgain, close }) => (quiet ? null
-    : <PartStopped what={what} inside={inside} error={error} onTryAgain={tryAgain} onClose={() => { close(); onClose?.() }} />
+// Every part that could not be fetched is asked for again when the connection comes back, and on any one's Try again.
+let back = 0
+const listeners = new Set()
+const askAgain = () => { back += 1; for (const listener of listeners) listener() }
+const useBack = () => React.useSyncExternalStore((listener) => {
+  if (!listeners.size) window.addEventListener('online', askAgain)
+  listeners.add(listener)
+  return () => { listeners.delete(listener); if (!listeners.size) window.removeEventListener('online', askAgain) }
+}, () => back)
+
+const shut = (again) => again === false || again === null
+
+/**
+ * again: a value that, when it changes, gives a broken part another try. Where it says whether the part is open, a part that
+ * breaks while it is shut (false, null) says nothing: nobody asked for it, and it is tried again when it opens.
+ * says: words of its own for the line (the payment window's).
+ */
+export function Guarded({ what, says, inside = false, quiet = false, again, onBreak, onClose, children }) {
+  return <Beside again={again} onBreak={onBreak} instead={({ error, tryAgain, close }) => (quiet || shut(again) ? null
+    : <PartStopped what={what} says={says} inside={inside} error={error} onClose={() => { close(); onClose?.() }}
+      onTryAgain={() => { tryAgain(); if (unreached(error)) askAgain() }} />
   )}>{children}</Beside>
 }
 
@@ -29,14 +48,6 @@ export function GuardedOpen({ atom, shut = false, ...props }) {
   return <Guarded again={Boolean(open)} onClose={() => setOpen(shut)} {...props} />
 }
 
-// How often this page came back online: a part that could not be fetched is asked for again then.
-let back = 0
-const useBack = () => React.useSyncExternalStore((changed) => {
-  const heard = () => { back += 1; changed() }
-  window.addEventListener('online', heard)
-  return () => window.removeEventListener('online', heard)
-}, () => back)
-
 const guardedLazy = ({ inside = false, quiet = false } = {}) => (load) => {
   const part = readyPart(load, React.lazy)
   // chosen once per mount: a chunk already here draws in the first paint, and a part never remounts
@@ -44,10 +55,11 @@ const guardedLazy = ({ inside = false, quiet = false } = {}) => (load) => {
     const [Part] = React.useState(() => part.now() ?? part.lazy)
     return <Part {...props} />
   }
-  /** GuardedPart.what names it in the line (Export.what = 'Export'); `again` gives a broken one another try; every other prop is the part's. */
-  function GuardedPart({ again, ...props }) {
+  /** GuardedPart.what names it in the line (Export.what = 'Export'); `again` and `says` as Guarded has them, `onBreak` is called once it broke; every other prop is the part's. */
+  function GuardedPart({ again, says, onBreak, ...props }) {
     const { open, onClose } = props
-    return <Guarded what={GuardedPart.what} inside={inside} quiet={quiet || open === false} again={`${useBack()} ${again === undefined ? open : again}`} onBreak={part.again}
+    return <Guarded what={GuardedPart.what} says={says} inside={inside} quiet={quiet || open === false || shut(again)} again={`${useBack()} ${again === undefined ? open : again}`}
+      onBreak={() => { part.again(); onBreak?.() }}
       onClose={() => onClose?.()}><Drawn {...props} /></Guarded>
   }
   return GuardedPart

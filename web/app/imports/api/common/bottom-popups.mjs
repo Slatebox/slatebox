@@ -7,6 +7,8 @@
 
 /**
  * Highest first:
+ *   stopped   the line of a part that broke or could not be fetched (PartStopped.jsx): what the person just asked for
+ *             did not come, and the line says so, with Try again
  *   feedback  the Send feedback dialog (FeedbackDialog.jsx), while the person has it open: they asked for it, so every
  *             popup at the foot, the cookie notice too, waits behind it and comes back when it closes
  *   cookie    the cookie notice (CookieNotice.jsx): first, for a first-time visitor (owner 2026-12-17: it shows first and
@@ -21,7 +23,7 @@
  *   madeWith  the "Made with Slatebox · Make your own" mark (MadeWithSlatebox.jsx): the quietest, and the bar says the
  *             same thing
  */
-export const BOTTOM_POPUPS = Object.freeze(['feedback', 'cookie', 'proOffer', 'saveCard', 'archBar', 'madeWith'])
+export const BOTTOM_POPUPS = Object.freeze(['stopped', 'feedback', 'cookie', 'proOffer', 'saveCard', 'archBar', 'madeWith'])
 
 /** The popup whose turn it is among those that want one (any list or Set of names), or null. Unknown names never win. */
 export function bottomTurn(wanting) {
