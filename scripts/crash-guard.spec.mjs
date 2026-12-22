@@ -15,6 +15,7 @@
 //
 //   SLATEBOX_ORIGIN=http://127.0.0.1:4310 npx playwright test -c scripts/playwright.config.mjs crash-guard.spec.mjs
 // SLATEBOX_SHOTS=<folder> keeps a picture of each card.
+import { randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 
 const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3911'
@@ -44,7 +45,7 @@ const crash = (page, selector, whole = false) => page.evaluate(([at, outermost])
   set({ any: 'value' })
 }, [selector, whole])
 
-async function openSlate(browser, { width = 1440, height = 900, mode, dnt = false } = {}) {
+async function openSlate(browser, { width = 1440, height = 900, mode, dnt = false, account = false } = {}) {
   const context = await browser.newContext({ viewport: { width, height }, ...(width < 600 && { hasTouch: true, isMobile: true }) })
   await context.addInitScript(([chosen, asks]) => {
     if (chosen) localStorage.setItem('mui-mode', chosen)
@@ -53,6 +54,14 @@ async function openSlate(browser, { width = 1440, height = 900, mode, dnt = fals
   const page = await context.newPage()
   const reports = []
   page.on('websocket', (socket) => socket.on('framesent', ({ payload }) => { if (/connection\.report/.test(String(payload)) && /broke/.test(String(payload))) reports.push(String(payload)) }))
+  if (account) {
+    await page.goto(`${ORIGIN}/login?probe=1`)
+    await page.waitForFunction(() => window.Accounts && window.Meteor?.status().connected, null, { timeout: 60000 })
+    await page.evaluate(([email, password]) => new Promise((ok, no) => {
+      window.Accounts.createUser({ email, password, profile: { firstName: 'Crash', lastName: 'Guard' } }, (error) => (error ? no(error) : ok()))
+    }), [`crash-guard-${randomUUID()}@qa.slatebox.invalid`, randomUUID()])
+    await page.waitForFunction(() => Boolean(window.Meteor.userId() && window.Meteor.user()))
+  }
   await page.goto(`${ORIGIN}/new?empty=1&probe=1`)
   await page.waitForURL(/\/canvas\//, { timeout: 60000 })
   await page.waitForFunction(() => Boolean(window.slate?.v2?.canvas) && window.Meteor.status().connected, null, { timeout: 90000 })
@@ -162,28 +171,31 @@ for (const mode of ['light', 'dark']) {
       return [at, at.querySelector('button')].map((one) => { const ink = light(getComputedStyle(one).color); return (Math.max(ink, back) + 0.05) / (Math.min(ink, back) + 0.05) })
     })
     for (const ratio of ratios) expect(ratio).toBeGreaterThan(4.5)
+    // nothing over it is see-through once the menu stands
+    await expect.poll(() => line.evaluate((at) => { let all = 1; for (let up = at; up; up = up.parentElement) all *= Number(getComputedStyle(up).opacity); return all }), { timeout: 5000 }).toBe(1)
     await shot(page, `boards-row-stopped-${mode}`)
     await context.close()
   })
 }
 
-for (const [width, height, mode] of [[1440, 900, 'light'], [390, 844, 'dark']]) {
-  test(`Export pressed with the connection gone: a line says so, the slate stays, and Try again opens it (${width}, ${mode})`, async ({ browser }) => {
-    const { context, page, reports } = await openSlate(browser, { width, height, mode })
+// (a guest who presses Export is asked to save their work first: it is the account form that opens, so that is what the line names)
+for (const [width, height, mode, account] of [[1440, 900, 'light', true], [390, 844, 'dark', true], [390, 844, 'light', false]]) {
+  test(`Export pressed with the connection gone: a line says so, the slate stays, and Try again opens it (${width}, ${mode}, ${account ? 'an account' : 'a guest'})`, async ({ browser }) => {
+    const { context, page, reports } = await openSlate(browser, { width, height, mode, account })
     let refused = 0
     // what is asked for from here on does not come; the slate's own socket stays, so the report can be read
     await page.route(/dynamic-import/, (route) => { refused += 1; return route.abort('internetdisconnected') })
     await page.getByRole('button', { name: 'Slate settings and actions' }).first().click()
     await page.getByText('Export', { exact: true }).first().click()
     const line = page.locator('[data-part-stopped]')
-    await expect(line).toHaveText(/^Export did not load\. Check your connection, then try again\./, { timeout: 60000 })
+    await expect(line).toHaveText(account ? /^Export and Embed did not load\. Check your connection, then try again\./ : /^The account form did not load\. Check your connection, then try again\./, { timeout: 60000 })
     expect(refused).toBeGreaterThan(0)
     await expect(card(page)).toHaveCount(0)
     expect(await page.evaluate(() => Boolean(window.slate?.v2?.canvas))).toBe(true)
     const box = await line.boundingBox()
     expect(box.x).toBeGreaterThanOrEqual(16)
     expect(box.x + box.width).toBeLessThanOrEqual(width - 16)
-    await shot(page, `export-not-loaded-${width}`)
+    await shot(page, `export-not-loaded-${width}-${account ? 'account' : 'guest'}`)
     await expect.poll(() => reports.length).toBe(1)
     expect(reportOf(reports[0])).toMatchObject({ how: 'part', error: 'Unreached' })
     await page.unroute(/dynamic-import/)
@@ -239,7 +251,7 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
       const at = await line.boundingBox()
       expect(at.x).toBeGreaterThanOrEqual(16)
       expect(at.x + at.width).toBeLessThanOrEqual(width - 16)
-      for (const under of ['[data-cookie-notice]', '.sb-undo-redo', '.sb-add-dock .MuiSpeedDial-fab', 'aside[aria-label="Ask Slatebox"] textarea']) expect(overlap(at, await boxOf(page.locator(under))), `over ${under}`).toBe(false)
+      for (const under of ['[data-cookie-notice]', 'header', '.sb-undo-redo', '[aria-label="Zoom in"]', '[aria-label="Zoom out"]', '[aria-label="Fit to screen"]', '.sb-add-dock .MuiSpeedDial-fab', 'aside[aria-label="Ask Slatebox"] textarea']) expect(overlap(at, await boxOf(page.locator(under))), `over ${under}`).toBe(false)
       if (left === here.length) await shot(page, `three-stopped-${width}`)
       await line.getByRole('button', { name: 'Try again' }).click()
     }

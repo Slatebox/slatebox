@@ -1,6 +1,6 @@
 // In the place of a part that broke or could not be fetched (guarded.jsx): one line, Try again, and Close where it floats.
 // Floating ones show one at a time, the first that broke first: a blip can take several parts at once, and one over
-// another could not be read or pressed. They hold the foot of the screen like every popup there (bottom-popups.mjs).
+// another could not be read or pressed. They take turns with every popup at the foot of the screen (bottom-popups.mjs).
 import React from 'react'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -34,6 +34,9 @@ function Line({ says, inside, onTryAgain, onClose }) {
       ...(inside ? { py: 1.5, color: 'inherit' } : {
         // over a dialog too: what was asked for may have been about to open over one
         position: 'fixed', zIndex: 1500, left: 16, right: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 72px)', mx: 'auto', width: 'fit-content', maxWidth: 480,
+        // in the middle of the slate, beside a panel; on a phone under the header, for the foot is Undo's, Redo's and the zoom's
+        '@media (min-width:600px)': { right: 'calc(var(--sb-canvas-right, 0px) + 16px)' },
+        '@media (max-width:599.98px)': { top: 'calc(env(safe-area-inset-top, 0px) + 76px)', bottom: 'auto' },
         py: 1, px: 2, pr: 1, borderRadius: '12px', border: 1, borderColor: 'divider', color: 'text.primary', bgcolor: 'background.paper', boxShadow: 4,
       }) }}>
     <Box component="span" sx={{ flex: 1, textWrap: 'balance' }}>{says}</Box>
