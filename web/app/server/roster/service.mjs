@@ -861,7 +861,7 @@ export function createRosterService({ stores, io }) {
     const from = row.teacherUserId
     const movedFrom = (row.movedFrom || []).filter((m) => m.userId !== teacherId && m.userId !== from)
     if (from && from !== teacherId && !samePerson) movedFrom.push({ userId: from, at: at() })
-    await classes.updateOne({ _id: row._id }, { $set: { teacherUserId: teacherId, orgId, movedFrom }, $unset: { handingOver: '', heldFrom: '', carryFrom: '', teacherLeft: '', ...(teacherId !== row.teacherUserId && NO_CODE) } })
+    await classes.updateOne({ _id: row._id }, { $set: { teacherUserId: teacherId, orgId, movedFrom }, $unset: { handingOver: '', carryFrom: '', teacherLeft: '', ...(teacherId !== row.teacherUserId && NO_CODE) } })
     return true
   }
 
@@ -1111,7 +1111,7 @@ export function createRosterService({ stores, io }) {
     }
     const rows = await classes.find({ connectionId: connection._id, projectId: { $ne: null } }).toArray()
     // whoever taught a class is staff here too, after their roster row was deleted
-    const taughtOf = (row) => new Set([row.teacherUserId, row.heldFrom, ...(row.movedFrom || []).map((m) => m?.userId)].filter(Boolean))
+    const taughtOf = (row) => new Set([row.teacherUserId, ...(row.movedFrom || []).map((m) => m?.userId)].filter(Boolean))
     const leavers = new Set()
     // (someone with a current row here has not left it: asked only of the others)
     const current = new Set(staffRows.filter((one) => !one.archivedAt && !one.tombstone).map((one) => one.userId))
@@ -1996,11 +1996,11 @@ export function createRosterService({ stores, io }) {
         const leftBy = await printersWhoLeft(connection, row, out)
         // and the slates in it that the teacher before had shared publicly or by link: private now (held-slates.mjs)
         const tree = slates && row.projectId ? (await projects.find({ rootId: row.projectId }, { projection: { _id: 1 } }).toArray()).map((p) => p._id) : []
+        // how many came from a teacher before who left the roster (held): theirs again if the roster puts them back
+        const heldSlates = tree.length ? await slates.countDocuments({ projectId: { $in: tree }, 'held.classId': row._id }) : 0
         const madePrivate = tree.length ? (await slates.find({ projectId: { $in: tree }, 'held.classId': row._id, 'options.isPublic': { $ne: true }, 'options.isUnlisted': { $ne: true }, $or: [{ 'held.options.isPublic': true }, { 'held.options.isUnlisted': true }] }, { projection: { _id: 1 } }).toArray()).length : 0
-        return { cardsBefore: out.filter((p) => cardFromBefore(row, p, leftBy)).length, ...(madePrivate && { madePrivate }) }
+        return { cardsBefore: out.filter((p) => cardFromBefore(row, p, leftBy)).length, ...(heldSlates && { heldSlates }), ...(madePrivate && { madePrivate }) }
       })()),
-      // for whoever keeps it for someone who left the roster: why it is theirs, and whose it was
-      ...(row.teacherUserId === viewerId && row.heldFrom && row.heldFrom !== viewerId && { held: true, heldFor: await nameOfUser(row.heldFrom) }),
     }
   }
 

@@ -27,8 +27,7 @@ const classOut = {
     role: { type: 'string' }, code: { type: 'string' }, link: { type: 'string' },
     cardsBefore: { type: 'integer', description: 'For its teacher: sign-in cards printed before the class came to them, still working until new ones are printed.' },
     madePrivate: { type: 'integer', description: 'For its teacher: slates in the class that the teacher before, who left the school roster, had shared publicly or by link; private now, their links stopped.' },
-    held: { type: 'boolean', description: 'For its teacher: they keep it because its teacher is no longer on the school roster; it goes to the teacher the roster names at their first sign-in.' },
-    heldFor: { type: ['string', 'null'], description: 'With held: the name of the teacher who left, when known.' },
+    heldSlates: { type: 'integer', description: 'For its teacher: slates in the class from a teacher before them who left the school roster; they go back to that teacher, with the changes made since, if the roster puts them back in the class.' },
   },
   required: ['classId', 'name'],
 }

@@ -15,6 +15,7 @@ import { createStaffReach } from '../web/app/server/roster/staff-reach.mjs'
 import { createTrash } from '../web/app/server/trash/core.mjs'
 import { resolveSlateRole } from '../web/app/server/methods/slate-role.mjs'
 import { holderIdOf } from '../web/app/server/roster/service.mjs'
+import { heldSlatesNote } from '../web/app/imports/ui/classes/school-signin.mjs'
 import { MAX_TEAMS, activeMemberships, isMemberOf } from '../web/app/server/teams/memberships.mjs'
 import { createNamedAccess } from '../web/app/server/sharing/named-access.mjs'
 import { createDeletedSlates } from '../web/app/server/deleted-slates/core.mjs'
@@ -521,7 +522,13 @@ it('a departed teacher\'s own slates in the class are held while it waits, then 
   await w.sync(newTeacher())
   assert.equal((await S.classes.findOne({ _id: w.bio._id })).teacherUserId, sam, w.logged.join('\n'))
   assert.deepEqual([await owner('j-group'), await owner('j-moved'), (await S.slateTrash.findOne({ _id: 'j-trash' })).userId], [sam, sam, sam])
-  assert.equal((await w.service.listClasses(as(sam))).classes.find((c) => c.classId === w.bio._id).madePrivate, 1, 'the teacher who has the class is told it is private now')
+  const seen = (await w.service.listClasses(as(sam))).classes.find((c) => c.classId === w.bio._id)
+  assert.equal(seen.madePrivate, 1, 'the teacher who has the class is told it is private now')
+  assert.equal(seen.heldSlates, 2, 'and how many slates came from the teacher before (a count, no name)')
+  assert.equal(heldSlatesNote(seen.heldSlates), '2 slates here came from the teacher before you. If the school\'s roster puts them back in this class, those slates return to them, with your changes.')
+  assert.equal(heldSlatesNote(1), '1 slate here came from the teacher before you. If the school\'s roster puts them back in this class, that slate returns to them, with your changes.')
+  assert.ok(!JSON.stringify(seen).includes('Jordan'), 'no name')
+  assert.equal((await w.service.listClasses(as(w.jordan))).classes.find((c) => c.classId === w.bio._id), undefined)
   assert.equal(await w.slateRole(sam, 'j-group'), 'EDIT')
   assert.equal(await w.slateRole(w.jordan, 'j-group'), null)
   // Sam moves one out of the class and adds a name: that one stays as Sam left it; the name stays

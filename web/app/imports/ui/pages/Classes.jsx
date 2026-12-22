@@ -28,7 +28,7 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
 import AppPage from '../common/AppPage'
 import { qrSvg } from '../../api/common/qr-svg.mjs'
-import { CONFIRM_GONE_QUESTION, REMOVE_STOPPED_QUESTION, deletingNote, missingNote, partialNote, unplacedNote, unsureNote, waitingNote, removeStoppedLabel, stoppedNote, SCHOOL_AGES, movedNote, schoolAgesNote, unattendedNote, cardsBeforeNote, goneNote, notPrintedNote, printQuestion, heldNote, madePrivateNote, PRINT_BLOCKED, PRINT_STOPPED, teachersFullNote, LINK_KEY, classLine, copyTargets, itNote, linkQuestion, mayUseCode, noCodeNote, ownAccountNote, rosterStudentLine, schoolLink } from '../classes/school-signin.mjs'
+import { CONFIRM_GONE_QUESTION, REMOVE_STOPPED_QUESTION, deletingNote, missingNote, partialNote, unplacedNote, unsureNote, waitingNote, removeStoppedLabel, stoppedNote, SCHOOL_AGES, movedNote, schoolAgesNote, unattendedNote, cardsBeforeNote, goneNote, notPrintedNote, printQuestion, heldSlatesNote, madePrivateNote, PRINT_BLOCKED, PRINT_STOPPED, teachersFullNote, LINK_KEY, classLine, copyTargets, itNote, linkQuestion, mayUseCode, noCodeNote, ownAccountNote, rosterStudentLine, schoolLink } from '../classes/school-signin.mjs'
 import { secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
 const ATTEST = 'My school has authorized using Slatebox for my class.'
@@ -423,8 +423,12 @@ function ClassCard({ cls, classes = [], onChanged }) {
       )}
       {(cls.openPrints || []).map((p) => <PrintQuestion key={p.printId} print={p} focus={asked === p.printId} onAnswer={(printed) => answerPrint(p.printId, printed)} />)}
       {answered && <Alert severity="info" sx={{ mt: 1 }} onClose={() => setAnswered('')} data-print-answered="">{answered}</Alert>}
-      {cls.role === 'teacher' && cls.held && <Alert severity="info" sx={{ mt: 1 }} data-class-held="">{heldNote(cls.heldFor)}</Alert>}
-      {cls.role === 'teacher' && cls.madePrivate > 0 && <Alert severity="info" sx={{ mt: 1 }} data-class-made-private="">{madePrivateNote(cls.madePrivate)}</Alert>}
+      {cls.role === 'teacher' && (cls.heldSlates > 0 || cls.madePrivate > 0) && (
+        <Alert severity="info" sx={{ mt: 1 }} data-class-from-before="">
+          {cls.heldSlates > 0 && <Typography variant="body2" component="p" sx={{ m: 0 }} data-class-held-slates="">{heldSlatesNote(cls.heldSlates)}</Typography>}
+          {cls.madePrivate > 0 && <Typography variant="body2" component="p" sx={{ m: 0, mt: cls.heldSlates > 0 ? 1 : 0 }} data-class-made-private="">{madePrivateNote(cls.madePrivate)}</Typography>}
+        </Alert>
+      )}
       <Typography variant="body2" color="text.secondary">{classLine(cls)}</Typography>
       {cls.lastTerm && teacher && <Typography variant="body2" color="text.secondary" data-class-archive="">This class is from a past term and is read-only.{targets.length ? ' Copy it forward to keep using your slates.' : ' Add this term\'s class, then copy this one forward to keep using your slates.'}</Typography>}
       {copied && <Alert severity="success" sx={{ mt: 1 }} onClose={() => setCopied(null)}>Copied {copied.copied} {copied.copied === 1 ? 'slate' : 'slates'} into {copied.name}.</Alert>}

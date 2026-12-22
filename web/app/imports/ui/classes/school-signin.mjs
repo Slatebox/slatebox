@@ -142,8 +142,10 @@ export function unattendedNote(classes) {
 
 const howMany = (n, one, many) => `${n} ${n === 1 ? one : many}`
 /** On a class's card, for its teacher: sign-in cards printed before the class came to them, which still work. */
-/** On a class kept for someone who left the school's roster (heldFor: their name, or null), for whoever keeps it now. */
-export const heldNote = (heldFor) => `This class is with you because ${heldFor || 'its teacher'} is no longer on your school's roster. It goes to the teacher the roster names when they sign in to Slatebox. Its students keep their work.`
+/** Slates in a class from a teacher before who left the roster: a count, no name. */
+export const heldSlatesNote = (n) => (n === 1
+  ? '1 slate here came from the teacher before you. If the school\'s roster puts them back in this class, that slate returns to them, with your changes.'
+  : `${n} slates here came from the teacher before you. If the school's roster puts them back in this class, those slates return to them, with your changes.`)
 export const cardsBeforeNote = (n) => (n === 1
   ? '1 sign-in card for this class was printed before it came to you. It still works. Print a new one to replace it: once the print is done the old card stops working, and anyone signed in with it is signed out. A student uses this one card for all their classes from your school\'s roster.'
   : `${n} sign-in cards for this class were printed before it came to you. They still work. Print new ones to replace them: once the print is done the old cards stop working, and anyone signed in with them is signed out. A student uses this one card for all their classes from your school's roster.`)
