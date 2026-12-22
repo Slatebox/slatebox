@@ -218,7 +218,7 @@ test('files that take too long are said so in words for the one who sent them, a
   const program = async () => 'for (;;) {}'
   const reader = createComponentReader({ program, turns: turnsOf(), spare: () => 9999, limits: { ...READING, hardMs: 200 } })
   const draw = (deps) => securityDraw.handler({ kind: 'person', userId: 'ana' }, { what: 'architecture', files: [{ path: 'docker-compose.yml', text: 'services: {}' }] }, { deps, mode: 'save', now: () => 0 })
-  await assert.rejects(draw({ readComponents: reader }), (error) => {
+  await assert.rejects(draw({ readComponents: reader, loadUser: async (id) => ({ _id: id }) }), (error) => {
     assert.deepEqual([error.status, error.code, error.message], [422, 'reading_too_slow', 'These files took too long to read. Send fewer or smaller ones.'])
     return true
   })

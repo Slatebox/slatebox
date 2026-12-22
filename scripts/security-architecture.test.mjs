@@ -22,6 +22,8 @@ import {
   securityTables, SecurityError, stridePrompts, strideQuestions, zonesOf,
 } from '../web/app/imports/api/common/security/model.mjs'
 import { FILES as ACME_FILES, REPO as ACME_REPO, BASE_SHA as ACME_SHA } from '../web/app/imports/api/common/architecture/fixtures/acme-monorepo.mjs'
+import { problem } from '../web/app/server/actions/errors.mjs'
+import { modelOfFiles } from '../web/app/imports/api/common/security/files-model.mjs'
 import { componentView, componentViewFromFiles, drawSpec, freePrefix, stickyHeight, stridePlans } from '../web/app/imports/api/common/security/views.mjs'
 import { CRA_SECTIONS, FDA_VIEWS, SECURITY_TEMPLATES, craSpec, fdaSpec, threatModelSpec } from '../web/app/imports/api/common/security/templates.mjs'
 import { CRA, FDA } from '../web/app/imports/api/common/security/sources.mjs'
@@ -516,6 +518,39 @@ test('security.draw draws a repository\'s component view and STRIDE prompts besi
   await assert.rejects(registry.run(person('owner'), 'security.draw', { what: 'architecture', files, architecture: model }), (e) => e.status === 400)
   await assert.rejects(registry.run(person('owner'), 'security.draw', { what: 'architecture', files: [{ path: 'README.md', text: 'hi' }] }), (e) => e.status === 422)
   await assert.rejects(registry.run(person('owner'), 'security.draw', { what: 'threat-model', repo: 'a/b' }), (e) => e.status === 400)
+})
+
+test('files are read only for someone who may draw there, and the slate and the rights count as they are after the reading', async () => {
+  const files = [{ path: 'docker-compose.yml', text: 'services:\n  api: { image: api }\n  db: { image: postgres }\n' }]
+  const registry = world.build()
+  const { deps } = world
+  let read = 0
+  let meanwhile = () => {}
+  deps.readComponents = async (list, { repo }) => { read += 1; meanwhile(); return modelOfFiles(list, { repo }) }
+  deps.placeSlate = async (user, projectId) => {
+    if (projectId !== 'projectOurs000001') throw problem(404, 'not_found', 'no')
+    return { projectId, orgId: null }
+  }
+  // (a guest is refused by the registry already; the action refuses one itself too, before anything is read)
+  const as = (userId) => ({ ...person('owner'), userId })
+  const draw = (who, more = {}) => registry.run(who, 'security.draw', { what: 'architecture', files, ...more })
+  const slates = world.slates.length
+  for (const [who, more, status] of [
+    [person('guest'), {}, 403], [as('guest'), {}, 403], [as('guest'), { mode: 'preview' }, 403], [as('nobody'), {}, 403], [person('reader'), { shareId: 'demo' }, 404],
+    [person('owner'), { shareId: 'missing' }, 404], [person('owner'), { shareId: 'gallery' }, 400], [person('owner'), { projectId: 'projectTheirs0001' }, 404],
+  ]) await assert.rejects(draw(who, more), (e) => { assert.equal(e.status, status, `${who.kind} ${who.userId} ${JSON.stringify(more)}: ${e.message}`); return true })
+  assert.equal(read, 0, 'none of them had a file read')
+  // what changed while the files were read counts
+  const demo = world.byShareId('demo')
+  meanwhile = () => { demo.userId = 'someone' }
+  await assert.rejects(draw(person('owner'), { shareId: 'demo' }), (e) => e.status === 404)
+  demo.userId = 'owner'
+  meanwhile = () => { deps.placeSlate = async () => { throw problem(403, 'forbidden', 'no') } }
+  await assert.rejects(draw(person('owner'), { projectId: 'projectOurs000001' }), (e) => e.status === 403)
+  assert.deepEqual([read, world.slates.length, world.runs.length], [2, slates, 0], 'and nothing was drawn')
+  meanwhile = () => {}
+  const drawn = await draw(person('owner'), { shareId: 'demo' })
+  assert.deepEqual([drawn.body.lines, world.byShareId('demo').revision], [0, 1])
 })
 
 // ─── Copies, forks and the library ─────────────────────────────────────

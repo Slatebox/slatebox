@@ -318,6 +318,18 @@ export const securityDraw = defineAction({
     if ((input.repo !== undefined || input.sha !== undefined) && input.files === undefined) throw problem(400, 'invalid_request', 'repo and sha go with files.')
     if (input.what === 'stride' && input.shareId === undefined) throw problem(400, 'invalid_request', 'STRIDE prompts go beside a slate\'s parts: give its shareId.')
     const apply = (s, plan) => deps.applySlateOperationPlanToJSON(s, plan, { userMessage: 'Security', requireMatches: true })
+    // Who draws, and where: a slate they may write to, or a new one of their own (in a project they may add to).
+    const drawsOn = async () => {
+      if (input.shareId !== undefined) {
+        const slate = await securitySlate(principal, input.shareId, deps, true)
+        plainSlate(slate)
+        return { slate }
+      }
+      const user = await deps.loadUser(principal.userId)
+      if (!user || user.isAnonymous) throw problem(403, 'registration_required', 'Create an account to do this.')
+      return { user, placement: input.projectId !== undefined && mode !== 'preview' ? await deps.placeSlate(user, input.projectId, { token: principal.kind === 'agent' }) : null }
+    }
+    let where = await drawsOn()
     let spec
     try {
       // (the server reads the files in a process of its own: deps.readComponents, server/apart/components.mjs)
@@ -330,6 +342,8 @@ export const securityDraw = defineAction({
       if (error?.name === 'ReadingError') throw problem(error.status, error.code, error.message)
       throw error
     }
+    // (reading files takes a while: the slate and the rights as they are now)
+    if (input.files !== undefined) where = await drawsOn()
     if (input.what === 'architecture' && !spec.parts.length)
       throw problem(422, 'nothing_to_draw', input.files ? 'No services found: the view is drawn from docker-compose, Kubernetes, Terraform, Helm and serverless files.' : 'The architecture model names no services.')
     // The team's note look (its preset), for a slate with no note to take after; read once its team is known.
@@ -360,8 +374,7 @@ export const securityDraw = defineAction({
     }
     const url = (shareId) => new URL('/canvas/' + shareId, deps.appOrigin()).href
     if (input.shareId === undefined) {
-      const user = await deps.loadUser(principal.userId)
-      if (!user || user.isAnonymous) throw problem(403, 'registration_required', 'Create an account to do this.')
+      const { user, placement } = where
       const name = (input.name ?? spec.name).toString().trim().slice(0, 200) || spec.name
       await teamLook(user.orgId)
       const drawn = draw({ options: { name, description: '' }, nodes: [] })
@@ -369,7 +382,6 @@ export const securityDraw = defineAction({
       const sizes = counts(drawn.slate, { nodes: [] })
       const typed = Object.keys(report.security.notes).length + Object.keys(report.security.lines).length
       if (mode === 'preview') return { ok: true, mode, shareId: null, url: null, revision: 0, ...sizes, typed, findings: report.findings, message: drawn.message }
-      const placement = input.projectId !== undefined ? await deps.placeSlate(user, input.projectId, { token: principal.kind === 'agent' }) : null
       const shareId = await deps.generateShareId()
       const row = privateSlateDocument({ content: { options: drawn.slate.options, nodes: drawn.slate.nodes }, id: deps.newId(), user: placement?.projectId ? { _id: user._id, orgId: placement.orgId } : user, shareId, now: now() })
       row.security = canonicalSecurity(report.security)
@@ -377,8 +389,7 @@ export const securityDraw = defineAction({
       const made = await deps.saveCore.create({ row, actor: principal, source: 'security' })
       return { ok: true, mode, shareId, url: url(shareId), revision: made.revision, ...sizes, typed, findings: report.findings, message: drawn.message }
     }
-    const slate = await securitySlate(principal, input.shareId, deps, true)
-    plainSlate(slate)
+    const { slate } = where
     await teamLook(slate.orgId)
     const first = draw(slate)
     if (mode === 'preview') {
