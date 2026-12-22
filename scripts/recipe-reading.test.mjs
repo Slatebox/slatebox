@@ -31,15 +31,16 @@ const turnsOf = () => ({ living: createTurns({ most: 4, perPerson: 2 }), working
 const readerOf = (options = {}) => createRepoReader({ program: async () => program, turns: turnsOf(), spare: () => 9999, ...options })
 // a reader whose process runs this instead: what it says of the file it is at, then what it does
 const doing = (body, limits = {}, more = {}) => readerOf({ ...more, limits: { ...READING, ...limits }, program: async () => `
-  const pipe = new (require('node:net').Socket)({ fd: 3, readable: true, writable: true })
-  const send = (m) => { const b = Buffer.from(JSON.stringify(m)); const h = Buffer.alloc(5); h.writeUInt32BE(b.length); h[4] = 1; pipe.write(Buffer.concat([h, b])) }
+  const pipe = require('node:fs').createReadStream(null, { fd: 3, autoClose: false })
+  const send = (m) => { const b = Buffer.from(JSON.stringify(m)); const h = Buffer.alloc(5); h.writeUInt32BE(b.length); h[4] = 1; require('node:fs').writeSync(3, Buffer.concat([h, b])) }
   pipe.once('data', () => { ${body} }); pipe.on('end', () => process.exit(0))` })
 const plain = (value) => JSON.parse(JSON.stringify(value))
 const here = { run: (recipe, ctx) => recipe.run(ctx) }
 
 test('reading/generated/program.mjs is made from the source as it is now (node scripts/repo-reading-program.mjs --write)', () => {
   assert.equal(recipes.recorded(), recipes.stamp())
-  assert.deepEqual([...program.matchAll(/\brequire\("([^"]+)"\)/g)].map((m) => m[1]).sort(), ['node:net', 'node:zlib'], 'no engine, no files, no other programs')
+  assert.deepEqual([...program.matchAll(/\brequire\("([^"]+)"\)/g)].map((m) => m[1]).sort(), ['node:fs', 'node:zlib'], 'no engine, no network, no other programs (node:fs is for its pipe: it may open no file)')
+  assert.deepEqual([...program.matchAll(/createReadStream\)?\(([^,]*),/g)].map((m) => m[1]), ['null'], 'and opens none by a name')
   assert.doesNotMatch(program, /new Function\(|\beval\(/)
 })
 
@@ -155,8 +156,8 @@ test('everyone else is answered while a large drawing is synced, and one no slat
 test('a file about the whole repository is named when it is slow to read, and left out when the settings say so', async () => {
   const files = { 'src/a.ts': 'export const a = 1', 'pyproject.toml': `[project]\nname = "a"\n${'# notes\n'.repeat(1000)}` }
   // a reader that never gets past the file once it has named it
-  const slow = `const { write } = require('node:net').Socket.prototype
-    require('node:net').Socket.prototype.write = function (part, ...rest) { const wrote = write.call(this, part, ...rest); if (String(part).includes('"at":"pyproject.toml"')) for (;;) {} ; return wrote }\n`
+  const slow = `const { writeSync } = require('node:fs')
+    require('node:fs').writeSync = (fd, part, ...rest) => { const wrote = writeSync(fd, part, ...rest); if (String(part).includes('"at":"pyproject.toml"')) for (;;) {} ; return wrote }\n`
   const run = (exclude, limits) => {
     const github = createFakeGithub()
     github.addRepo(REPO, { files })
@@ -164,6 +165,31 @@ test('a file about the whole repository is named when it is slow to read, and le
   }
   await assert.rejects(run([], { stretchMs: 1500 }), { status: 422, message: 'pyproject.toml takes too long to read. Add it to the paths to leave out, then run this again.' })
   assert.ok((await run(['pyproject.toml'])).desired.slates.length)
+})
+
+test('a reader says everything in order while the app is busy, and ends at once when it has answered or an error is caught by nobody', async () => {
+  const files = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`src/m${i}.ts`, `import './m${i + 1}'\n// ${'x'.repeat(40000)}\n`]))
+  const run = async (busy, more = '') => {
+    const github = createFakeGithub()
+    github.addRepo(REPO, { files })
+    const t = createTestContext({ github, config: { repos: [REPO], labels: false } })
+    const said = []
+    const busily = (group) => Object.fromEntries(Object.entries(group).map(([name, fn]) => [name, (...args) => {
+      said.push([name, plain(args)])
+      // (the app's own thread does something else, and takes nothing from the pipe)
+      if (busy && said.length < 5) for (const until = Date.now() + 200; Date.now() < until;) { /* busy */ }
+      return fn(...args)
+    }]))
+    const ctx = { ...t.ctx, log: busily({ log: t.ctx.log }).log, ledger: busily(t.ctx.ledger) }
+    return { answer: plain(await readerOf({ program: async () => program + more }).run(architecture, ctx, { person: 'ana' })), said }
+  }
+  const quiet = await run(false)
+  assert.ok(quiet.said.length > 4)
+  assert.deepEqual(await run(true), quiet)
+  const from = Date.now()
+  await assert.rejects(run(false, "\n;setTimeout(() => { throw new Error('nobody') }, 0)"), { code: 'reading_failed', status: 503 })
+  await assert.rejects(run(false, "\n;Promise.reject(new Error('nobody'))"), { code: 'reading_failed', status: 503 })
+  assert.ok(Date.now() - from < 5000, 'not when its time ran out')
 })
 
 test('an archive taken in pieces holds what it holds whole', async () => {

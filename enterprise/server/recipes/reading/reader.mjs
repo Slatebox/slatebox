@@ -5,8 +5,8 @@
 // synced file. It holds no token, no environment and no network: what it needs it asks the app for over one pipe
 // (/server/apart/talk.mjs), as the recipe's own ctx. This file is the source; scripts/repo-reading-program.mjs bundles
 // it, with the recipes it runs, into generated/program.mjs.
+import { createReadStream, writeSync } from 'node:fs'
 import { createGunzip } from 'node:zlib'
-import { Socket } from 'node:net'
 import { takeFonts } from '/server/apart/no-engine.mjs'
 import { frame, frameReader } from '/server/apart/talk.mjs'
 import architecture from '../../../recipes/github-architecture/run.mjs'
@@ -29,10 +29,19 @@ const FILES = {
 // a file this long is named to the app before it is read, so a slow one can be said by its name
 const NAMED = 4096
 
-const pipe = new Socket({ fd: 3, readable: true, writable: true })
+// The pipe it was started with, read and written as a file already open: the server's Node (26.13.1) counts a net.Socket
+// on it as the network, which this process does not have. The Node on a developer's machine may not yet.
+const pipe = createReadStream(null, { fd: 3, autoClose: false })
+// (process.exit would wait for the read that is always open on the pipe, and the app for this process)
+const leave = () => process.kill(process.pid, 'SIGKILL')
 const send = (message) => {
-  const [head, body] = frame(message)
-  pipe.write(Buffer.concat([head, body]))
+  const bytes = Buffer.concat(frame(message))
+  // (at once, before what comes next: the app must know which file is being read when that takes too long)
+  try {
+    for (let from = 0; from < bytes.length;) from += writeSync(3, bytes, from)
+  } catch {
+    leave() // the app is gone
+  }
 }
 const calls = new Map()
 const streams = new Map()
@@ -142,8 +151,8 @@ function contextOf(job) {
   }
 }
 
-// the last word: over the pipe first, all of it, then on the output
-const finish = (reply) => pipe.write(Buffer.alloc(0), () => process.stdout.write(JSON.stringify(reply), () => process.exit(0)))
+// the last word, on the output: what went over the pipe is all there by now
+const finish = (reply) => process.stdout.write(JSON.stringify(reply), leave)
 const full = (error) => /allocation failed|out of memory|Invalid (?:string|array|typed array) length|Cannot create a string longer/i.test(error?.message || '')
 const failure = (error) => (full(error) && !error.from ? { ok: false, code: 'too_large', message: 'out of memory' } : { ok: false, code: 'recipe', from: error?.from ?? null, error: plainError(error, { stack: true }) })
 
@@ -180,5 +189,7 @@ pipe.on('data', frameReader({
   },
   onBytes: (id, bytes) => (streams.has(id) ? streams.get(id).piece(bytes) : eaten(id, bytes.length)),
 }))
-pipe.on('end', () => process.exit(0))
-pipe.on('error', () => process.exit(0))
+pipe.on('end', leave)
+pipe.on('error', leave)
+// (an error nobody caught, a promise's too, ends it as well: said, or the app would wait for its time to run out)
+process.on('uncaughtException', (error) => finish(full(error) ? failure(error) : { ok: false, code: 'failed', message: 'the reader stopped' }))

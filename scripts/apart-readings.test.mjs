@@ -229,7 +229,7 @@ test('its clock stands still while it waits for the app, and starts again for ea
       setTimeout(() => { resume(); pipe.write('x') }, each)
     })
   }
-  const asks = (n, then) => says(`const pipe = new (require('node:net').Socket)({ fd: 3, readable: true, writable: true }); let n = 0; pipe.on('data', () => { if (++n < ${n}) pipe.write('?'); else { ${then} } }); pipe.write('?')`)
+  const asks = (n, then) => says(`const { createReadStream, writeSync } = require('node:fs'); const pipe = createReadStream(null, { fd: 3, autoClose: false }); let n = 0; pipe.on('data', () => { if (++n < ${n}) writeSync(3, '?'); else { ${then} } }); writeSync(3, '?')`)
   assert.equal(await read(asks(3, 'answer({ ok: true, value: n })'), { talk: talk(300), limits: { hardMs: 800, stretchMs: 600 } }), 3)
   await assert.rejects(read(asks(1, 'for(;;){}'), { talk: talk(1), limits: { stretchMs: 1000 } }), { code: 'reading_too_slow', message: /^src\/a\.go takes too long/ })
 })
