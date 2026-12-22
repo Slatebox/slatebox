@@ -1,6 +1,6 @@
 // /new's start stays in small steps (2026-12-22). Three tasks held a phone's main thread for about 0.3 s, all of them code
-// being evaluated: the start page's own chunk in one go, @mui/system's index as one step of the start, and a chunk's
-// first modules in the task its answer arrived in. Each now runs in slices. A browser measures the time
+// being evaluated: the start page's own chunk in one go, @mui/system's index as one step of the start, and the enterprise
+// chunk's first modules in the task its answer arrived in. Each now runs in slices. A browser measures the time
 // (scripts/boot-tbt-budget.mjs); these count what one step runs, so the work cannot creep back into one step unseen.
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, statSync } from 'node:fs'
@@ -87,14 +87,14 @@ test('the start page\'s own code runs in slices: every module of its chunk but t
 
 test('/new waits for those slices before it draws the start page, and sends someone signed out to sign in without them', () => {
   const main = read('client/main.jsx')
-  assert.match(main, /const startPageParts = \(\) => \{ startParts \?\?= slicedImport\(module, '\.\.\/imports\/ui\/pages\/FirstSlate', \(\) => import\('\.\.\/imports\/ui\/pages\/FirstSlate'\)\); return startParts \}/)
+  assert.match(main, /const startPageParts = \(\) => \{ startParts \?\?= slicedImport\(module, '\.\.\/imports\/ui\/pages\/FirstSlate', \(\) => import\('\.\.\/imports\/ui\/pages\/FirstSlate'\), \{ pauseFirst: true \}\); return startParts \}/)
   const entry = main.slice(main.indexOf('function CreationEntry('), main.indexOf('function ServerPageHandOff('))
   assert.match(entry, /if \(route === 'first' && \(mayStart \|\| Meteor\.userId\(\) \|\| Meteor\.loggingIn\(\)\)\) use\(startPageParts\(\)\)\n\s+return <GuestStartGate>/)
   // the same rule as the gate's own (GuestStartGate.jsx): whoever it sends away waits for nothing
   assert.match(read('imports/ui/components/GuestStartGate.jsx'), /if \(!userId && !loggingIn && !mayStart\) return <Navigate/)
 })
 
-test('a chunk\'s first modules run in a task of their own, never in the one its answer arrives in', async () => {
+test('the start page\'s first modules run in a task of their own, never in the one its answer arrives in', async () => {
   const log = []
   const graph = { '/page.jsx': ['/a.mjs', '/b.mjs'], '/a.mjs': [], '/b.mjs': [] }
   const pauses = []
@@ -113,7 +113,7 @@ test('a chunk\'s first modules run in a task of their own, never in the one its 
       },
       require: (id) => log.push(id),
     }
-    const page = slicedImport(mod, './page', async () => { log.push('import'); return 'page' })
+    const page = slicedImport(mod, './page', async () => { log.push('import'); return 'page' }, { pauseFirst: true })
     await new Promise((resolve) => { setTimeout(resolve, 5) })
     assert.deepEqual(log, [], 'fetched and installed; nothing has run')
     assert.equal(pauses.length, 1, 'the thread is given back first')
@@ -149,6 +149,6 @@ test('the enterprise chunk stands aside while a page\'s own modules run, then go
   assert.equal(late, 'on')
   const glue = read('imports/api/client/sliced-import-meteor.js')
   assert.match(glue, /const AFTER_THE_PAGE = '\/enterprise\/client'/)
-  assert.match(glue, /id === AFTER_THE_PAGE\s+\? runInSlices\(steps, last, \{ now, pause: turns\.behind\(pause\)/)
+  assert.match(glue, /id === AFTER_THE_PAGE\s+\? runInSlices\(steps, last, \{ now, pause: turns\.behind\(pause\), hidden, ids, pauseFirst: true \}\)/)
   assert.match(read('client/enterprise.js'), /slicedImport\(module, '\/enterprise\/client'/)
 })

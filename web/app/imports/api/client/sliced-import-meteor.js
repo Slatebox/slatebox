@@ -53,8 +53,10 @@ const hidden = () => typeof document !== 'undefined' && document.visibilityState
  * @param {{ prefetch: Function, require: Function }} mod the calling file's Meteor `module`
  * @param {string} id the same id as the import() in `load`
  * @param {() => Promise<any>} load the plain import()
+ * @param {{ pauseFirst?: boolean }} [options] pauseFirst: the first slice in a task of its own, not in the one the answer
+ *   arrives in (it has read, installed and ordered the modules by then)
  */
-export function slicedImport(mod, id, load) {
+export function slicedImport(mod, id, load, { pauseFirst = false } = {}) {
   const pause = typeof window !== 'undefined' ? browserPause(window) : null
   if (!pause || hidden() || !mod || typeof mod.prefetch !== 'function' || !installer()) return load()
   return importInSlices({
@@ -67,10 +69,9 @@ export function slicedImport(mod, id, load) {
     require: (absolute) => mod.require(absolute),
     // a fetched module's import, resolved from that module (Meteor installs its stub before it asks for the fetch)
     resolve: (from, spec, entry) => (typeof entry?.module?.resolve === 'function' ? entry.module.resolve(spec) : null),
-    // (the first slice in a task of its own: the task the answer arrives in has read, installed and ordered the modules)
     slices: (steps, last, ids) => (id === AFTER_THE_PAGE
       ? runInSlices(steps, last, { now, pause: turns.behind(pause), hidden, ids, pauseFirst: true })
-      : turns.first(() => runInSlices(steps, last, { now, pause, hidden, ids, pauseFirst: true }))),
+      : turns.first(() => runInSlices(steps, last, { now, pause, hidden, ids, pauseFirst }))),
     known: () => remembered,
   })
 }

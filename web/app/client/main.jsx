@@ -81,7 +81,7 @@ const FirstSlate = lazy(() => import('../imports/ui/pages/FirstSlate'))
 // Its modules first, in slices (CreationEntry waits for them): run by that import() in one go they were /new's longest task
 // (about 45 ms, 180 on a phone; 2026-12-22). By the time the page is drawn, its import() finds them all run.
 let startParts = null
-const startPageParts = () => { startParts ??= slicedImport(module, '../imports/ui/pages/FirstSlate', () => import('../imports/ui/pages/FirstSlate')); return startParts }
+const startPageParts = () => { startParts ??= slicedImport(module, '../imports/ui/pages/FirstSlate', () => import('../imports/ui/pages/FirstSlate'), { pauseFirst: true }); return startParts }
 // A diagram carried in a link's fragment, drawn with no sign-up (skills/draw-diagram)
 const DrawLink = lazy(() => import('../imports/ui/pages/DrawLink'))
 // Sign in: its own page, loaded when opened (the library, a course and /new never need it first).
