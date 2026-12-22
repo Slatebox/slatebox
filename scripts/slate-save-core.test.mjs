@@ -13,7 +13,7 @@ import {
   TOUCH_WINDOW,
 } from "../web/app/server/slate-save-core.mjs";
 import { edgeNGrams, FIELD_LIMIT, GRAM_LIMIT, searchText } from "../web/app/server/slate-search-fields.mjs";
-import { plainStored, plainStoredSet } from "../web/app/server/common/plain-stored.mjs";
+import { drawingsLeft, newReading, plainSetInTurns, plainStored, plainStoredSet } from "../web/app/server/common/plain-stored.mjs";
 import { memoryMongo } from "./memory-mongo.mjs";
 
 const note = (id, text, x = 0) => ({ options: { id, text, xPos: x, yPos: 0 }, relationships: { associations: [] } });
@@ -756,4 +756,18 @@ test("a key may have any name, and what is beside it and under it is stored plai
       assert.equal((await core.save({ slateId: "s1", actor: person, source: "save", build: () => ({ set: { nodes, "options.containerStyle": options.containerStyle } }) })).saved, true);
       await check("as it is saved");
     }
+});
+
+test("a save says a drawing's sheet was too large only when it was, and only for a note it changes", async () => {
+  const said = async (sheet, held = false) => {
+    const read = newReading();
+    const note = { options: { id: "a", svgContent: `<svg viewBox="0 0 9 9"><style>${sheet}</style><path class="a" d="M0 0h9v9z"/></svg>` } };
+    await plainSetInTurns({ nodes: [note] }, { read, stored: { holds: () => held, was: () => note } });
+    return drawingsLeft(read)?.message;
+  };
+  const small = ["", " ", "/* none */", "@font-face{font-family:A;src:url(data:font/woff2;base64,AAAA)}", "@keyframes spin{to{opacity:0}}", "@import url(x);", "path{filter:url(https://a.invalid/x)}", ".b{fill:red}", ".a{fill:red}"];
+  for (const sheet of small) assert.equal(await said(sheet), undefined, sheet);
+  const large = ".a{fill:red}".repeat(200000);
+  assert.match(await said(large), /1 drawing has a style sheet too large to use/);
+  assert.equal(await said(large, true), undefined);
 });

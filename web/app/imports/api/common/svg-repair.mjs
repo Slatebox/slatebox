@@ -7,7 +7,7 @@
 // the drawing is refused (SvgSanitizeError). Read once from left to right, in steps.
 //
 // MIT, runs without Meteor, on the server and in the browser (scripts/svg-repair.test.mjs).
-import { ELEMENTS, NAME, STEP, SvgSanitizeError, decodeAll, escapeAttribute, escapeText, inPieces, plainSpaces, readExportSvg, xmlChar } from './export-svg-sanitize.mjs'
+import { ELEMENTS, NAME, STEP, SvgSanitizeError, TAGS, decodeAll, escapeAttribute, escapeText, inPieces, plainSpaces, readExportSvg, xmlChar } from './export-svg-sanitize.mjs'
 
 const NAMES = {
   amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0', copy: '©', reg: '®', trade: '™', hellip: '…', mdash: '—', ndash: '–',
@@ -27,7 +27,6 @@ const loose = (raw) => raw.replace(/&(?:#x([0-9a-f]{1,6})|#(\d{1,7})|([a-z][a-z0
   return xmlChar(code) ? String.fromCodePoint(code) : '\ufffd'
 })
 
-const TAGS = new Map([...ELEMENTS].map((name) => [name.toLowerCase(), name]))
 // Page tags that never hold anything.
 const VOID = new Set(['br', 'img', 'hr', 'input', 'meta', 'link', 'wbr', 'source', 'area', 'base', 'col', 'embed', 'track'])
 // A shape holds words about itself and nothing drawn: one left open ends where the next begins.

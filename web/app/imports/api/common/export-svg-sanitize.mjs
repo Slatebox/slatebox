@@ -36,7 +36,7 @@ export class SvgSanitizeError extends Error {
   }
 }
 
-// The drawing elements kept (XML names are case-sensitive).
+// The drawing elements kept, each by the name it is written with (a page knows them in any capitals: lineargradient).
 export const ELEMENTS = new Set([
   'svg', 'g', 'defs', 'title', 'desc', 'symbol', 'use', 'switch',
   'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon',
@@ -51,6 +51,8 @@ export const ELEMENTS = new Set([
 ])
 // Kept for what they hold: the element itself goes.
 const UNWRAP = new Set(['a'])
+// Every name above by its small letters. A name is put right once, before anything is decided by it.
+export const TAGS = new Map([...ELEMENTS, ...UNWRAP].map((name) => [name.toLowerCase(), name]))
 // Elements whose link (href) may name an element of the file.
 const LOCAL_HREF = new Set(['use', 'textPath', 'linearGradient', 'radialGradient', 'pattern', 'filter'])
 
@@ -273,7 +275,7 @@ export function* readExportSvg(input, { pictures = 'data', limits = sheetLimits(
       SPACE.exec(s)
       if (s[SPACE.lastIndex] !== '>') throw new SvgSanitizeError('The SVG has a broken closing tag.')
       const frame = stack.pop()
-      if (!frame || frame.name !== m[0]) throw new SvgSanitizeError('The SVG has a closing tag that matches no open one.')
+      if (!frame || frame.written !== m[0]) throw new SvgSanitizeError('The SVG has a closing tag that matches no open one.')
       if (frame.style) {
         if (style.applies) {
           if (!fontsAt && !shapes) join()
@@ -290,10 +292,11 @@ export function* readExportSvg(input, { pictures = 'data', limits = sheetLimits(
     NAME.lastIndex = i + 1
     const m = NAME.exec(s)
     if (!m) throw new SvgSanitizeError('The SVG has a broken tag.')
-    const name = m[0]
+    const name = TAGS.get(m[0].toLowerCase()) ?? m[0]
     let j = NAME.lastIndex
     const attributes = []
     const seen = new Set()
+    const named = new Set()
     let selfClosing = false
     for (;;) {
       if (j > next) {
@@ -333,9 +336,16 @@ export function* readExportSvg(input, { pictures = 'data', limits = sheetLimits(
       if (raw.includes('<')) throw new SvgSanitizeError('The SVG has a "<" in an attribute.')
       if (seen.has(a[0])) throw new SvgSanitizeError('The SVG repeats an attribute.')
       seen.add(a[0])
-      // XML turns white space in a value into spaces.
-      attributes.push([a[0], yield* inPieces(yield* decodeAll(raw), plainSpaces)])
+      // (one written all in capitals is the one a page reads, and there the first of two counts)
+      const attribute = /[a-z]/.test(a[0]) ? a[0] : a[0].toLowerCase()
       j = end + 1
+      if (named.has(attribute)) {
+        counts.attributes += 1
+        continue
+      }
+      named.add(attribute)
+      // XML turns white space in a value into spaces.
+      attributes.push([attribute, yield* inPieces(yield* decodeAll(raw), plainSpaces)])
     }
     i = j
 
@@ -391,7 +401,7 @@ export function* readExportSvg(input, { pictures = 'data', limits = sheetLimits(
       }
       continue
     }
-    const frame = { name, mode, shape: shape ?? stack[stack.length - 1]?.shape }
+    const frame = { name, written: m[0], mode, shape: shape ?? stack[stack.length - 1]?.shape }
     if (mode === 'keep' && name === 'style') {
       frame.style = true
       // (a sheet for print, or in another language, is not for the screen)

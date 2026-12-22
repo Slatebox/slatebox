@@ -239,7 +239,7 @@ export function* sheetsOntoShapes(sheets, shapes, { length, limits = sheetLimits
       if (shape.own) shape.own = animationsNamed(shape.own)
     }
   }
-  if (!rules.length) return { ...none, moves, left }
+  if (!rules.length) return { ...none, moves, left, over: false }
   if (rules.length > MAX_RULES) return none
 
   // Which shapes have a tag, a class or an id (a Map: a class may be called __proto__).

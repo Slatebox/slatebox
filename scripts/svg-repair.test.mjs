@@ -37,6 +37,37 @@ test('ordinary mistakes are repaired, and the drawing keeps what it shows', () =
   }
 })
 
+test('an element is known in any capitals, as on a page, and written by its own name', () => {
+  for (const [name, inner] of [['linearGradient', '<stop offset="0" stop-color="red"/>'], ['clipPath', '<rect width="5" height="5"/>'], ['textPath', 'words']])
+    for (const written of [name.toLowerCase(), name.toUpperCase()]) {
+      const { svg } = finish(readDrawing(`<svg viewBox="0 0 9 9"><${written} id="g">${inner}</${written}><rect width="9" height="9" fill="url(#g)"/></svg>`, { pictures: 'linked' }))
+      assert.ok(svg.includes(`<${name} id="g">${inner}</${name}>`), svg)
+    }
+  for (const [given, kept] of [['FILL="red"', 'fill="red"'], ['fill="red" FILL="blue"', 'fill="red"'], ['FILL="red" fill="blue"', 'fill="red"'], ['ONCLICK="go()" fill="red"', 'fill="red"'], ['HREF="https://a.invalid/x" fill="red"', 'fill="red"'], ['STYLE="fill:url(https://a.invalid/x)" fill="red"', 'fill="red"']])
+    for (const svg of [`<svg><path ${given} d="M0 0h9v9z"/></svg>`, `<svg><path ${given} d="M0 0h9v9z"></svg>`]) assert.equal(read(svg).replace('></path>', '/>'), `<path ${kept} d="M0 0h9v9z"/>`, svg)
+  // both ways of writing one name in the same drawing, each used by its id
+  const both = '<linearGradient id="a"><stop offset="0" stop-color="red"/></linearGradient><lineargradient id="b" href="#a"><STOP offset="1" stop-color="blue"/></lineargradient><rect fill="url(#a)"/><Rect fill="url(#b)"/>'
+  const right = '<linearGradient id="a"><stop offset="0" stop-color="red"/></linearGradient><linearGradient id="b" href="#a"><stop offset="1" stop-color="blue"/></linearGradient><rect fill="url(#a)"/><rect fill="url(#b)"/>'
+  assert.equal(read(`<svg>${both}</svg>`), right)
+  assert.equal(read(`<svg>${right}</svg>`), right)
+  assert.equal(read('<svg><lineargradient id="a"></linearGradient><path d="M0 0h9"/></svg>'), '<linearGradient id="a"></linearGradient><path d="M0 0h9"/>')
+  assert.equal(read('<svg><A HREF="https://a.invalid/"><path d="M0 0h9"/></A></svg>'), '<path d="M0 0h9"/>')
+})
+
+test('a name is put right before it is checked: one that is refused is refused in any capitals, and nothing makes it another', () => {
+  const ways = (name) => [name, name.toLowerCase(), name.toUpperCase(), name[0].toUpperCase() + name.slice(1), [...name].map((c, i) => (i % 2 ? c.toUpperCase() : c.toLowerCase())).join('')]
+  for (const name of ['script', 'foreignObject', 'iframe', 'animate', 'set', 'animateTransform', 'feImage', 'metadata', 'handler', 'video', 'svg:script', 'h:script'])
+    for (const written of ways(name)) for (const svg of [`<svg><${written} x="1">x</${written}><path d="M0 0h9"/></svg>`, `<svg><g><${written} x="1"/></g><path d="M0 0h9"/></svg>`]) assert.match(read(svg), /^(?:<g><\/g>)?<path d="M0 0h9"\/>$/, svg)
+  // letters that only become ASCII ones when their capitals change are not those letters
+  for (const written of ['\u017fcript', 'lin\u212aear', 'cl\u0130pPath', '\u017ftop', 'c\u0131rcle', 'lin\u0435arGradient']) for (const svg of [`<svg><${written} r="1">x</${written}><path d="M0 0h9"/></svg>`]) {
+    let out
+    try { out = read(svg) } catch (error) { out = error.name; assert.equal(error.constructor.name, 'SvgSanitizeError') }
+    assert.ok(!/<(?!\/?path)/.test(out), `${svg} ${out}`)
+  }
+  for (const name of ['onclick', 'onload', 'onfocus', 'xlink:href', 'href', 'src', 'style', 'xml:base', 'formaction'])
+    for (const written of ways(name)) for (const svg of [`<svg><path ${written}="javascript:go()" d="M0 0h9"/></svg>`, `<svg><path ${written}=javascript:go() d="M0 0h9"/></svg>`]) assert.equal(read(svg), '<path d="M0 0h9"/>', svg)
+})
+
 test('words that look like markup stay words', () => {
   const words = '&lt;path d="M0"&gt; &amp;lt;b&amp;gt;'
   assert.equal(read(`<svg><title>a & b</title><text>${words}</text><g aria-label="x>&lt;/g>&quot; y='1'"/></svg>`), `<title>a &amp; b</title><text>${words}</text><g aria-label="x&gt;&lt;/g&gt;&quot; y='1'"/>`)

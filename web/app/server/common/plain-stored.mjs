@@ -182,6 +182,7 @@ export function plainStoredSet(set, stored = NOTHING, read = newReading()) {
         if (plain === note) return note
         if (!stored.holds(path, note)) return plain
         read.left.delete(id)
+        for (const svg of drawingsIn(note)) read.unstyled.delete(svg) // (it keeps its sheet)
         return note
       })
       next = notes.some((note, i) => note !== value[i]) ? notes : value
