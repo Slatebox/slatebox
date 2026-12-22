@@ -16,6 +16,7 @@
 // (enterprise/server/credentials.mjs, kind 'key') under VAULT_ADDRESS. The secret key is sent only
 // to api.scaleway.com (X-Auth-Token) and used only to sign Object Storage requests; it never reaches
 // a result, a note, an error message or a log line.
+import { upTo } from '/imports/api/common/mermaid/text-scan.mjs'
 import { createHash, createHmac } from 'node:crypto'
 
 export const id = 'scaleway'
@@ -231,13 +232,13 @@ export function signS3Get({ host, region, path = '/', query = {}, accessKey, sec
 
 const unxml = (text) => String(text).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&')
 const tag = (xml, name) => {
-  const match = new RegExp(`<${name}>([\\s\\S]*?)</${name}>`).exec(xml)
+  const match = new RegExp(`<${name}>([\\s\\S]*?)</${name}>`).exec(upTo(`${xml}`, `</${name}>`))
   return match ? unxml(match[1]) : null
 }
 
 export function parseBuckets(xml) {
   const buckets = []
-  for (const match of String(xml).matchAll(/<Bucket>([\s\S]*?)<\/Bucket>/g)) {
+  for (const match of upTo(String(xml), '</Bucket>').matchAll(/<Bucket>([\s\S]*?)<\/Bucket>/g)) {
     const bucketName = tag(match[1], 'Name')
     if (bucketName) buckets.push({ name: bucketName, creationDate: tag(match[1], 'CreationDate') })
   }

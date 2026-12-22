@@ -31,13 +31,14 @@
 // request) until the canvas version is merged or a later merged edit no longer disagrees. Loop prevention: our own merged body is recognized by its hash,
 // and an import that changes nothing exports nothing new.
 import { applyPlanToJSON } from 'slateboxjs/operations'
-import { bodyHashOf, canonicalFromModel, canonicalGraph, extractMermaid, parseMermaid, readCanonicalHeader, slateToMermaid, syncPlans } from '/imports/api/common/mermaid/index.mjs'
+import { canonicalGraph, slateToMermaid, withoutDrillMark } from '/imports/api/common/mermaid/index.mjs'
 import { sha1Hex } from '/imports/api/common/mermaid/canonical.mjs'
 import { DIAGRAM_LABEL, slateToDiagram } from '/imports/api/common/diagram-export/index.mjs'
 import { guardedMermaid } from '/imports/api/common/diagram-export/mermaid-size.mjs'
-import { graphChanges, mergeGraphs } from './merge.mjs'
+import { readsHere, secretLike } from './file.mjs'
+import { graphChanges } from './merge.mjs'
 import { renderPage } from './pages.mjs'
-import { nestedSiblings, publicHeldSources, retiredToOffer, runSources, secretLike, siblingSection, sourceDiagramMaps, sourcePaths, sourcesOf } from './sources.mjs'
+import { nestedSiblings, publicHeldSources, retiredToOffer, runSources, siblingSection, sourceDiagramMaps, sourcePaths, sourcesOf } from './sources.mjs'
 
 const KEEP_PROPOSED = 5
 // A page's first line says Slatebox keeps it (pages.mjs HEAD; the vendor's OURS_MARK)
@@ -45,6 +46,7 @@ const OURS = 'Kept by Slatebox'
 // cursor.docs for a page whose file is a person's: never written over
 const PERSONS = 'person'
 const KEEP_CONFLICTS = 50
+const EVENT_ELEMENTS = 200 // the most an event lists
 const KEEP_SENT = 2 // graphs of the last proposals: the base for an edit made on top of one of them
 
 /** A conflict as the cursor keeps it, and its note on the slate. */
@@ -86,31 +88,13 @@ export function captionLines(slate, ids) {
     for (const line of `${node.options.text ?? ''}`.split('\n')) {
       const text = line.trim()
       if (!text || /^(Up|Path):\s/.test(text)) continue
-      out.push(text.replace(/\s*›\s*$/, ''))
+      out.push(withoutDrillMark(text))
     }
   }
   return out
 }
 
 const slug = (name) => `${name ?? ''}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'diagram'
-
-/** The file's Mermaid (a .md file holds it in a ```mermaid block). */
-const mermaidOf = (text) => extractMermaid(text)
-
-const FENCE = /^([ \t]*)(```|~~~)[ \t]*mermaid[^\n]*\n([\s\S]*?)\n[ \t]*\2[ \t]*$/m
-
-/** The file to write. A Markdown file (.md) keeps everything a person wrote around its diagram: only
- * its first mermaid block is replaced (one is added at the end when it has none). */
-function fileText(out, path, name, current = null) {
-  if (!/\.md$/i.test(path)) return out.mermaid
-  const block = out.mermaid.replace(/\n$/, '')
-  const text = typeof current === 'string' ? current.replace(/\r\n?/g, '\n') : ''
-  if (text.trim()) {
-    if (FENCE.test(text)) return text.replace(FENCE, (_all, indent, fence) => `${indent}${fence}mermaid\n${block}\n${indent}${fence}`)
-    return `${text.replace(/\s+$/, '')}\n\n\`\`\`mermaid\n${block}\n\`\`\`\n`
-  }
-  return `<!-- Kept by Slatebox from the slate "${`${name}`.replace(/--+/g, '-').slice(0, 100)}". Edit it here or on the canvas: both stay in step. -->\n\n\`\`\`mermaid\n${block}\n\`\`\`\n`
-}
 
 /** The ledger row holding a file's graphs: { base, sent }. */
 const graphsKey = (path) => `graphs:${path}`
@@ -119,14 +103,25 @@ const graphsKey = (path) => `graphs:${path}`
 const keepSent = (sent, hashes) => Object.fromEntries(Object.entries(sent || {}).filter(([h]) => hashes.includes(h)))
 
 /** The version of ours a file was edited from, when its header names one we still hold. */
-function startedFrom(entry, text) {
-  const header = readCanonicalHeader(mermaidOf(text))
-  return (header && entry.sent?.[header.hash]) || null
-}
+const startedFrom = (entry, file) => (file.header && entry.sent?.[file.header.hash]) || null
 
-function applyAll(slate, plans) {
+/** Whether the engine refused a drawing for its size: more notes or lines than a slate holds, or a place or a size past its edges. */
+const tooLarge = (error) => ['note_limit', 'connector_limit'].includes(error.code) || /\b(?:x|y|width|height) must be a number from /.test(error.message)
+
+/** The slate with a file's edits on it, one plan at a time (others are answered between them). */
+async function applyAll(slate, plans, path) {
   let out = slate
-  for (const plan of plans) out = applyPlanToJSON(out, plan, { userMessage: 'sync', requireMatches: true }).slate
+  for (const plan of plans) {
+    await new Promise((resolve) => { setImmediate(resolve) })
+    try {
+      out = applyPlanToJSON(out, plan, { userMessage: 'sync', requireMatches: true }).slate
+    } catch (cause) {
+      if (cause?.name !== 'OperationPlanError') throw cause
+      // (said in words, and not one to try again)
+      const why = tooLarge(cause) ? 'Make it shorter, or stop syncing it, then run this again.' : 'One of its edits does not fit what the slate holds. Check its last edits, or stop syncing it, then run this again.'
+      throw Object.assign(new Error(`${path} could not be drawn on its slate. ${why}`, { cause }), { name: 'DiagramRefused', code: 'diagram_refused', status: 422, forPeople: true })
+    }
+  }
   return out
 }
 
@@ -134,6 +129,8 @@ export default async function run(ctx) {
   const config = { folder: 'docs/architecture/', branch: 'slatebox/architecture', format: 'mmd', direction: 'LR', reviewers: [], ...ctx.instance.config }
   const trigger = ctx.run.trigger || {}
   const github = ctx.vendor.github
+  // the files' own text is read, merged and laid out in the reader's process, where the server has one (file.mjs)
+  const reading = ctx.reading || readsHere
   const cursor = { files: {}, ...(ctx.instance.cursor || {}) }
   const folder = config.folder && !config.folder.endsWith('/') ? `${config.folder}/` : config.folder || ''
   const push = trigger.kind === 'vendor' && trigger.event === 'github.push' && trigger.repo === config.repo ? trigger : null
@@ -184,9 +181,8 @@ export default async function run(ctx) {
   // Sync it anyway: the files the person let through although they look like they hold a secret
   const allowHeld = new Set(Array.isArray(config.allowHeld) ? config.allowHeld : [])
   const diagramHeld = []
-  const heldSecret = (map, path, content) => {
-    if (!map.source || allowHeld.has(path)) return false
-    const why = secretLike(content)
+  const checked = (map, path) => Boolean(map.source) && !allowHeld.has(path)
+  const heldSecret = (map, path, content, why = checked(map, path) ? secretLike(content) : null) => {
     if (!why) return false
     diagramHeld.push({ path, why: 'secret' })
     ctx.log('warn', 'secret_held', `${path} is held: it looks like it contains ${why}. Fix the slate, or choose Sync it anyway.`)
@@ -272,22 +268,18 @@ export default async function run(ctx) {
     // Repo → slate.
     const readFile = !entry.synced || (push ? (push.paths || []).includes(path) : trigger.kind === 'manual')
     let theirsText = null
+    let theirsFile = null
     if (readFile) {
       if (!ref) ref = (await github.head(config.repo)).sha
       theirsText = await github.contents(config.repo, path, ref)
+      if (theirsText !== null) theirsFile = await reading.diagram(theirsText, path)
       entry.commit = ref
     }
     let after = slate
     let fileGraph = entry.base
-    if (theirsText !== null) {
-      const hash = bodyHashOf(mermaidOf(theirsText))
-      let theirs
-      try {
-        theirs = canonicalFromModel(parseMermaid(mermaidOf(theirsText)))
-      } catch {
-        ctx.log('warn', 'file_unreadable', `${path} is not a Mermaid flowchart Slatebox can read; it is left as it is`)
-        theirs = null
-      }
+    if (theirsFile) {
+      const { hash, graph: theirs } = theirsFile
+      if (!theirs) ctx.log('warn', 'file_unreadable', `${path} is not a Mermaid flowchart Slatebox can read; it is left as it is`)
       if (theirs) {
         fileGraph = theirs
         if (hash === entry.synced || entry.proposed.includes(hash)) {
@@ -300,7 +292,7 @@ export default async function run(ctx) {
           entry.held = false
           // the canvas version of every conflict is in the file now
           entry.conflicts = []
-        } else if (!(startedFrom(entry, theirsText) || entry.base)) {
+        } else if (!(startedFrom(entry, theirsFile) || entry.base)) {
           // First contact with an existing file: the canvas stays as it is; the file will follow it.
           ctx.log('info', 'first_contact', `${path} exists; the slate is kept and the file will follow it`)
         } else if (map.role) {
@@ -313,16 +305,15 @@ export default async function run(ctx) {
         } else {
           // A person's edit on top of a file Slatebox wrote (its header names which: an edit made on
           // the pull request's branch) is merged against that version; else against the last merge.
-          const { merged, conflicts } = mergeGraphs(startedFrom(entry, theirsText) || entry.base, ours, theirs)
-          const sync = syncPlans(merged, { current: slate, base: ours, direction: config.direction })
-          if (sync.plans.length) {
-            after = applyAll(slate, sync.plans)
-            ctx.emit('mermaid.sync.imported', { file: path, slateId, added: sync.created.length, changed: sync.updated.length, removed: sync.deleted.length + sync.disconnected.length })
+          const { conflicts, plans, ...counts } = await reading.merge({ base: startedFrom(entry, theirsFile) || entry.base, ours, theirs, slate, direction: config.direction }, path)
+          if (plans.length) {
+            after = await applyAll(slate, plans, path)
+            ctx.emit('mermaid.sync.imported', { file: path, slateId, ...counts })
           }
-          if (conflicts.length) ctx.emit('mermaid.sync.conflict', { file: path, elements: conflicts.map((c) => `${c.kind}:${c.id}`) })
+          if (conflicts.length) ctx.emit('mermaid.sync.conflict', { file: path, elements: conflicts.slice(0, EVENT_ELEMENTS).map((c) => `${c.kind}:${c.id}`) })
           // this merge's conflicts replace the last ones (an element both sides now agree on is done)
           entry.conflicts = conflicts.map((c) => conflictRow(path, c)).slice(0, KEEP_CONFLICTS)
-          if (sync.plans.length) slates.push({ role: 'mapped', key: map.shareId, slateId, expectedRevision: revision, plans: sync.plans, notes: [] })
+          if (plans.length) slates.push({ role: 'mapped', key: map.shareId, slateId, expectedRevision: revision, plans, notes: [] })
           entry.base = theirs
           entry.synced = hash
         }
@@ -342,7 +333,7 @@ export default async function run(ctx) {
     // was proposed may have waited as an approval card (the vendor commits only what the branch lacks).
     // After a push (a merge), against the file as merged: what was proposed before may be in it, or
     // may have been left out (a file a person changed on the branch is never written over).
-    const fileNow = theirsText !== null ? bodyHashOf(mermaidOf(theirsText)) : entry.synced
+    const fileNow = theirsFile ? theirsFile.hash : entry.synced
     const branchNow = trigger.kind === 'manual' || push ? fileNow : entry.proposed.at(-1) ?? fileNow
     // A followed slate with nothing on it yet (its first run's notes still wait as suggestions) is not
     // written: an empty diagram never replaces a file.
@@ -356,8 +347,7 @@ export default async function run(ctx) {
       // its header says Slatebox wrote): it is not written over. The slate says so, and the next
       // export waits until that pull request is merged (the merge brings their edit to the slate).
       const onBranch = await github.contents(config.repo, path, config.branch)
-      const header = onBranch === null ? null : readCanonicalHeader(mermaidOf(onBranch))
-      const branchHash = onBranch === null ? null : bodyHashOf(mermaidOf(onBranch))
+      const { header, hash: branchHash } = onBranch === null ? { header: null, hash: null } : await reading.diagram(onBranch, path)
       const byPerson = onBranch !== null && (header ? header.bodyHash !== header.hash : !entry.proposed.includes(branchHash))
       entry.held = byPerson && branchHash !== fileNow
     } else if (exporting) entry.held = false
@@ -379,8 +369,11 @@ export default async function run(ctx) {
       if (!ref) ref = (await github.head(config.repo)).sha
       current = await github.contents(config.repo, path, ref)
     }
-    const content = exporting && !entry.held ? fileText(out, path, name, current) : null
-    if (exporting && !entry.held && !heldSecret(map, path, content)) {
+    const around = /\.md$/i.test(path) ? current : null
+    const file = { mermaid: out.mermaid, path, name, current: around, check: checked(map, path) }
+    // (with nothing of the repository's in it, there is no file to read)
+    const { content, secret } = exporting && !entry.held ? await (around === null ? readsHere : reading).place(file, path) : { content: null, secret: null }
+    if (exporting && !entry.held && !heldSecret(map, path, content, secret)) {
       // A Markdown file keeps its prose, as it is on the default branch.
       files.push({ path, content })
       const graph = canonicalGraph(after, { exclude })

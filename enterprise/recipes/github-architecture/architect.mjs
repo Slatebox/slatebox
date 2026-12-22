@@ -190,7 +190,7 @@ export async function readOverrides(ctx, views, drawn) {
     if (!nodes.length) continue
     const byId = new Map(nodes.map((n) => [n.options?.id, n.options]))
     for (const key of v.keys) {
-      const note = byId.get(ctx.slates.noteId(`node:${key}`))
+      const note = byId.get(await ctx.slates.noteId(`node:${key}`))
       const first = String(note?.text || '').split('\n')[0].trim()
       if (!first || !drawn[key]?.length) continue
       if (!drawn[key].includes(first) && goodName(first)) names[key] = first

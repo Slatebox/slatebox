@@ -20,6 +20,9 @@ const REPO = { type: 'string', pattern: '^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1
 const PATH = { type: 'string', pattern: '^(?!/)(?!.*\\.\\.)[\\w./-]{1,300}\\.(mmd|md|drawio|excalidraw)$' }
 // The most slates one Sync to GitHub keeper keeps (mapped by hand and followed by role together).
 export const MAX_SLATES = 40
+// The paths a permission covers: the folder and each file kept outside it (at most MAX_SLATES), with room to spare. Checked when
+// a permission is given; one given before is used as it was saved (server/recipes/permissions.mjs).
+const SCOPE_PATHS = Object.freeze({ type: 'array', minItems: 1, maxItems: 100, items: { type: 'string', maxLength: 320 } })
 // The Living architecture slates it can follow by role (manifest outputs of github-architecture).
 export const FOLLOWED_ROLES = Object.freeze(['arch-context', 'arch-containers', 'arch-data', 'arch-components', 'api', 'arch-modules'])
 
@@ -147,7 +150,7 @@ export const manifest = Object.freeze({
         type: 'object',
         additionalProperties: false,
         required: ['repos', 'branchPrefix', 'paths'],
-        properties: { repos: { type: 'array', items: REPO, minItems: 1, maxItems: 1 }, branchPrefix: { type: 'string', pattern: '^slatebox/' }, paths: { type: 'array', items: { type: 'string' }, minItems: 1 } },
+        properties: { repos: { type: 'array', items: REPO, minItems: 1, maxItems: 1 }, branchPrefix: { type: 'string', pattern: '^slatebox/' }, paths: SCOPE_PATHS },
       },
       // a branchPrefix ending in / covers the branches under it; without it, exactly that branch
       describe: (scope) => `Open pull requests in ${(scope?.repos || []).join(', ')} ${`${scope?.branchPrefix || 'slatebox/'}`.endsWith('/') ? `on branches named ${scope?.branchPrefix || 'slatebox/'}…` : `from ${scope.branchPrefix}`}, changing only ${(scope?.paths || []).join(', ')}`,
@@ -159,7 +162,7 @@ export const manifest = Object.freeze({
         type: 'object',
         additionalProperties: false,
         required: ['repos', 'branch', 'paths'],
-        properties: { repos: { type: 'array', items: REPO, minItems: 1, maxItems: 1 }, branch: { type: 'string', minLength: 1, maxLength: 120 }, paths: { type: 'array', items: { type: 'string' }, minItems: 1 }, defaultBranch: { type: 'boolean' } },
+        properties: { repos: { type: 'array', items: REPO, minItems: 1, maxItems: 1 }, branch: { type: 'string', minLength: 1, maxLength: 120 }, paths: SCOPE_PATHS, defaultBranch: { type: 'boolean' } },
       },
       describe: (scope) => `Commit to ${scope?.branch}${scope?.defaultBranch ? ' (no review)' : ''} in ${(scope?.repos || []).join(', ')}, changing only ${(scope?.paths || []).map((p) => `${p}`.replace(/\*\*$/, '')).join(', ')}`,
     },

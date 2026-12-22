@@ -48,12 +48,15 @@ export async function infraFactsAt(github, repo, sha, { config = {}, stored = nu
       }
     }
   }
-  const { files, skipped } = await github.tarball(repo, sha, { want: (path) => wantedInfra(path, config) })
   const facts = {}
-  for (const [path, text] of files) {
-    if (!wantedInfra(path, config)) continue
+  const take = (path, text) => {
+    if (!wantedInfra(path, config)) return
     const got = infraFacts(path, text)
     if (Object.keys(got).length) facts[path] = got
+    else delete facts[path]
   }
+  // each file as it is unpacked, where the session can (its text is not kept), else all of them after
+  const { files, skipped } = await github.tarball(repo, sha, { want: (path) => wantedInfra(path, config), each: take })
+  for (const [path, text] of files) take(path, text)
   return { sha, configKey, facts, mode: 'full', changed: [], skipped: (skipped || []).map((s) => s.path).slice(0, 50) }
 }

@@ -30,13 +30,29 @@ export function applyAll(deps, target, plans, userMessage) {
   let slate = target
   const applied = []
   for (const plan of plans) {
-    let result
-    try {
-      result = deps.applySlateOperationPlanToJSON(slate, plan, { userMessage, requireMatches: true })
-    } catch (error) {
-      if (error?.code && error?.status) throw problem(error.status, error.code, error.message, { details: error.details })
-      throw problem(400, 'invalid_operation_plan', error.message)
-    }
+    const result = applyOne(deps, slate, plan, userMessage)
+    slate = result.slate
+    applied.push(result)
+  }
+  return { slate, applied }
+}
+
+function applyOne(deps, slate, plan, userMessage) {
+  try {
+    return deps.applySlateOperationPlanToJSON(slate, plan, { userMessage, requireMatches: true })
+  } catch (error) {
+    if (error?.code && error?.status) throw problem(error.status, error.code, error.message, { details: error.details })
+    throw problem(400, 'invalid_operation_plan', error.message)
+  }
+}
+
+/** The same, letting the server answer others between one plan and the next: a large drawing is many. */
+export async function applyAllInTurns(deps, target, plans, userMessage) {
+  let slate = target
+  const applied = []
+  for (const plan of plans) {
+    if (applied.length) await new Promise((resolve) => { setImmediate(resolve) })
+    const result = applyOne(deps, slate, plan, userMessage)
     slate = result.slate
     applied.push(result)
   }
@@ -80,8 +96,8 @@ export async function saveIntoSlate(principal, slate, plans, { deps, now, idempo
       // Adding notes never conflicts; the revision read is named as every edit names it.
       expectedRevision: slate.revision ?? 0,
       conditions: { userId: slate.userId, orgId: slate.orgId ?? null, ...sharedSaveConditions(slate, principal.userId) },
-      build(current) {
-        result = applyAll(deps, current, plans, userMessage)
+      async build(current) {
+        result = await applyAllInTurns(deps, current, plans, userMessage)
         return { set: { nodes: result.slate.nodes } }
       },
     })

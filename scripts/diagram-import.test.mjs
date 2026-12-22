@@ -13,6 +13,9 @@ import { createRequire } from 'node:module'
 import { LEFT_OUT, leftOutNotice } from '../web/app/imports/api/common/left-out.mjs'
 import { importOutcome } from '../web/app/imports/api/common/chat-intents/import-flow.mjs'
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
+import { createDiagramReader } from '../web/app/server/apart/diagrams.mjs'
+import { ReadingError } from '../web/app/server/apart/readings.mjs'
+import { MermaidError } from '../web/app/imports/api/common/mermaid/errors.mjs'
 import { DiagramImportError, formatOf, IMPORT_EXTENSIONS, importFile, importPlans, readDiagram } from '../web/app/server/diagram-import/index.mjs'
 import { color, plainText, safeLink } from '../web/app/server/diagram-import/common.mjs'
 import { readMiroBoard, miroBoardId } from '../web/app/server/diagram-import/readers/miro.mjs'
@@ -356,12 +359,12 @@ function world({ refused } = {}) {
     appOrigin: () => 'https://app.example',
     saveCore: {
       create: async ({ row, source }) => { made.push({ row, source }); return { revision: 1, ...(refused && { refused }) } },
-      save: async ({ build, source }) => { const { set } = build(structuredClone(slate)); saves.push({ set, source }); return { revision: slate.revision + 1, ...(refused && { refused }) } },
+      save: async ({ build, source }) => { const { set } = await build(structuredClone(slate)); saves.push({ set, source }); return { revision: slate.revision + 1, ...(refused && { refused }) } },
     },
     resolveSlateForUser: async (shareId, userId) => (shareId === 'board' ? { slate, canEdit: userId === 'ana' } : null),
     operationRuns: { insertAsync: async (doc) => runs.push(doc) },
   }
-  return { registry: createAppRegistry({ deps }), made, saves, runs, slate }
+  return { deps, registry: createAppRegistry({ deps }), made, saves, runs, slate }
 }
 const ana = { kind: 'person', userId: 'ana', scopes: ['slates:write'] }
 
@@ -410,6 +413,29 @@ test('slates.importDiagram with shareId: drawn beside what the slate holds, ids 
   assert.equal(w.made.length, 0)
   await assert.rejects(w.registry.run({ kind: 'person', userId: 'bo', scopes: ['slates:write'] }, 'slates.importDiagram', { shareId: 'board', fileName: 'x.dot', text: 'digraph { a }' }), { status: 404 })
   await assert.rejects(w.registry.run(ana, 'slates.importDiagram', { shareId: 'board', projectId: 'p1', fileName: 'x.dot', text: 'digraph { a }' }), { status: 400 })
+})
+
+test('slates.importDiagram: a large diagram is laid out beside the app, a small one in it, and both are drawn the same', async () => {
+  const lines = Array.from({ length: 90 }, (_, i) => [`n${i % 60}`, `n${(i * 7 + 1) % 60}`])
+  const bundle = readFileSync(new URL('../web/app/private/apart/diagrams.cjs', import.meta.url), 'utf8')
+  const lay = createDiagramReader({ program: async () => bundle })
+  for (const [fileName, text] of [['a.mmd', `flowchart LR\n${lines.map(([a, b]) => `${a} -->|to| ${b}`).join('\n')}`], ['a.dot', `digraph {\n${lines.map(([a, b]) => `${a} -> ${b};`).join('\n')}\n}`]]) {
+    const w = world()
+    const draw = (input) => w.registry.run(ana, 'slates.importDiagram', input)
+    const here = await draw({ fileName, text })
+    const jobs = []
+    w.deps.layOutDiagram = (job, { person }) => { jobs.push(person); return lay(job, { person }) }
+    const there = await draw({ fileName, text })
+    assert.deepEqual(jobs, ['ana'])
+    assert.deepEqual(there.body, here.body)
+    assert.deepEqual(w.made[1].row.nodes, w.made[0].row.nodes)
+    await draw({ fileName, text: text.split('\n').slice(0, 4).join('\n') + (fileName === 'a.dot' ? '}' : '') })
+    assert.equal(jobs.length, 1)
+    w.deps.layOutDiagram = async () => { throw new MermaidError('mermaid_too_large', 'This diagram takes too long to lay out. Split it into smaller diagrams.') }
+    await assert.rejects(draw({ fileName, text }), { status: 413, code: 'diagram_too_large', message: /Split it/ })
+    w.deps.layOutDiagram = async () => { throw new ReadingError('reading_busy', 503, 'This diagram could not be laid out right now. Try again in a few minutes.') }
+    await assert.rejects(draw({ fileName, text }), { status: 503, code: 'reading_busy' })
+  }
 })
 
 test('slates.importDiagram is one route, one tool and one Meteor method for people and agents', () => {

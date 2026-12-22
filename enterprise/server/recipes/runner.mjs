@@ -93,7 +93,8 @@ const validDesired = (desired) => desired && Array.isArray(desired.slates)
  *         complete (the model call), prompts (the registry's instructions: has(id), text(id, values)), withAI, audit, notify,
  *         onPaused(instance, reason, { integration }) (the owner's email when it pauses itself, pause-mail.mjs), firstName, quarantine, origin,
  *         onRunDone(instance) (after a run is recorded: service.refreshCompanions),
- *         budgetOverrides, limits }
+ *         reader (reading/host.mjs: runs the recipes that read a repository's files in a process of their own; without
+ *         one every recipe runs here), budgetOverrides, limits }
  */
 // Log lines whose words the run's person should see where the run is shown (the wizard, the recipe's card and
 // status), with the action that helps: out of agent credits (Add your own key / Top up) and a repository the
@@ -110,7 +111,7 @@ export function runNote(log) {
 }
 
 export function createRunner(deps) {
-  const { store, queue, clock = Date.now, recipeFor, projects, switches, vendors = new Map(), slates, presence = null, permissions, outbound, intercepts = null, complete, prompts = null, withAI = (_i, fn) => fn(), audit = async () => {}, notify = async () => {}, onPaused = async () => {}, firstName = async () => null, quarantine = (v) => v, origin = () => '', budgetOverrides = () => null, limits = RECIPE_LIMITS, claimUse = async () => true } = deps
+  const { store, queue, clock = Date.now, recipeFor, projects, switches, vendors = new Map(), slates, presence = null, permissions, outbound, intercepts = null, complete, prompts = null, withAI = (_i, fn) => fn(), audit = async () => {}, notify = async () => {}, onPaused = async () => {}, firstName = async () => null, quarantine = (v) => v, origin = () => '', budgetOverrides = () => null, limits = RECIPE_LIMITS, claimUse = async () => true, reader = null } = deps
 
   const emitSafe = (event) => outbound?.emit(event).catch(() => [])
 
@@ -756,7 +757,7 @@ export function createRunner(deps) {
     })
     let answer
     try {
-      answer = await abortable(Promise.resolve().then(() => recipe.run(ctx)), signal)
+      answer = await abortable(Promise.resolve().then(() => (reader ? reader.run(recipe, ctx, { person: instance.ownerId }) : recipe.run(ctx))), signal)
     } catch (error) {
       if (!(error instanceof BudgetExceeded)) throw error
       throw Object.assign(new Error('The recipe used its budget before it had anything to show.'), { name: 'BudgetExceeded', code: 'budget' })
@@ -825,14 +826,21 @@ export function createRunner(deps) {
 
     if (run.mode === 'preview') {
       const preview = []
+      // (one plan at a time: others are answered between them)
+      const applied = async (slate, plans) => {
+        for (const plan of plans || []) {
+          await new Promise((resolve) => { setImmediate(resolve) })
+          slate = slates.applyPreview(slate, plan)
+        }
+        return slate
+      }
       for (const entryDesired of desired.slates) {
         const target = await slateFor(instance, entryDesired, { create: false })
         if (!target) continue
-        let slate = target.slate
-        for (const plan of target.mapped ? entryDesired.plans || [] : []) slate = slates.applyPreview(slate, plan)
+        let slate = target.mapped ? await applied(target.slate, entryDesired.plans) : target.slate
         const owned = target.slateId ? await ownedNotes(instance._id, target.slateId) : new Map()
         const result = reconcileSlate({ desired: entryDesired, current: slate, owned, prefix: manifest.idPrefix, instanceId: instance._id, slateId: target.slateId || 'preview', now: new Date(clock()) })
-        for (const plan of result.plans) slate = slates.applyPreview(slate, plan)
+        slate = await applied(slate, result.plans)
         // counts: what the slate will hold (notes, connectors, cards: the wizard's captions) and what this
         // run changes on it (added, updated, removed). The run's change counts alone read "Empty for now"
         // under every card (PROD 2026-12-06, Living architecture's 24 slates).

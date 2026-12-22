@@ -1,5 +1,5 @@
 // Reading a repository's files beside the app (web/app/server/apart): one process each with its limits, a fair queue,
-// and the words when a reading does not finish.
+// the pipe between the two, and the words when a reading does not finish.
 // Run: node --import ./scripts/one-engine.mjs --test scripts/apart-readings.test.mjs
 import assert from 'node:assert/strict'
 import test from 'node:test'
@@ -8,15 +8,20 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { ApartError, runApart } from '../web/app/server/apart/child.mjs'
 import { createComponentReader } from '../web/app/server/apart/components.mjs'
+import { createDiagramReader, isLarge } from '../web/app/server/apart/diagrams.mjs'
 import { READING, ReadingError, freeMb, readApart, readingError } from '../web/app/server/apart/readings.mjs'
 import { createRoom, readersRoom } from '../web/app/server/apart/room.mjs'
+import { bytesFrame, frame, frameReader } from '../web/app/server/apart/talk.mjs'
 import { createTurns } from '../web/app/server/apart/turns.mjs'
 import { turns as turnsOfPictures } from '../web/app/server/common/picture-turns.mjs'
 import { componentFiles, componentView, componentViewFromFiles } from '../web/app/imports/api/common/security/views.mjs'
 import { FILES, REPO } from '../web/app/imports/api/common/architecture/fixtures/acme-monorepo.mjs'
 import { extract as extractPage } from '../web/app/imports/api/common/architecture/extract/pages.mjs'
 import { securityDraw } from '../web/app/server/actions/slate-security.mjs'
-import { components } from './repo-reading-program.mjs'
+import { canonicalFromModel, diagramPlans, parseMermaid } from '../web/app/imports/api/common/mermaid/index.mjs'
+import { parseOutline } from '../web/app/imports/api/common/mermaid/outline.mjs'
+import { components, diagrams } from './repo-reading-program.mjs'
+import { applyPlanToJSON, DEFAULT_FONTS } from 'slateboxjs/operations'
 
 const says = (body) => `const answer = (x) => process.stdout.write(JSON.stringify(x), () => process.exit(0)); ${body}`
 const soon = (ms = 5) => new Promise((resolve) => { setTimeout(resolve, ms) })
@@ -199,6 +204,23 @@ test('a wait for a turn ends after its time, or with its run', async () => {
   assert.equal(readingError(Object.assign(new Error('busy'), { code: 'busy' })).status, 503)
 })
 
+test('frames come whole from any pieces, and too much of them ends it', () => {
+  const sent = Buffer.concat([...frame({ a: 'é'.repeat(300) }), ...bytesFrame(7, Buffer.from('xyz')), ...bytesFrame(7, Buffer.alloc(0)), ...frame({ b: 1 })])
+  for (const size of [1, 3, 64, sent.length]) {
+    const got = []
+    const feed = frameReader({ onMessage: (m) => got.push(m), onBytes: (id, b) => got.push([id, String(b)]) })
+    for (let i = 0; i < sent.length; i += size) feed(sent.subarray(i, i + size))
+    assert.deepEqual(got, [{ a: 'é'.repeat(300) }, [7, 'xyz'], [7, ''], { b: 1 }])
+  }
+  for (const limit of [{ most: 100 }, { total: 100 }]) {
+    let over = 0
+    const feed = frameReader({ onMessage: () => {}, onTooMuch: () => { over += 1 }, ...limit })
+    feed(sent)
+    feed(sent)
+    assert.equal(over, 1)
+  }
+})
+
 test('its clock stands still while it waits for the app, and starts again for each thing', async () => {
   const talk = (each) => (pipe, { pause, resume, at }) => {
     pipe.on('data', () => {
@@ -284,4 +306,67 @@ test('files that take too long are said so in words for the one who sent them, a
   const busy = createComponentReader({ program, turns: turnsOf(1, 1), spare: () => 9999, limits: { ...READING, hardMs: 400, queue: { most: 1, perPerson: 1 } } })
   const asked = await Promise.allSettled([1, 2, 3].map(() => busy([['a.js', '']], { person: 'ana' })))
   assert.deepEqual(asked.map((one) => one.reason.code), ['reading_too_slow', 'reading_too_slow', 'reading_busy'])
+})
+
+const committed = (name) => async () => readFileSync(fileURLToPath(new URL(`../web/app/private/apart/${name}`, import.meta.url)), 'utf8')
+const plain = (value) => JSON.parse(JSON.stringify(value))
+const flow = (notes, lines, step = 7) => 'flowchart LR\n' + Array.from({ length: lines }, (_, i) => `n${i % notes}[Note ${i % notes}] -->|to| n${(i * step + 1) % notes}`).join('\n')
+
+test('private/apart/diagrams.cjs is made from the source as it is now (node scripts/repo-reading-program.mjs --write)', () => {
+  assert.equal(diagrams.recorded(), diagrams.stamp())
+  assert.ok(!diagrams.sources().some((f) => f.includes('/enterprise/')))
+})
+
+test('a diagram laid out apart is the diagram laid out here: new, on a slate, an outline, and synced', async () => {
+  const lay = createDiagramReader({ program: committed('diagrams.cjs'), turns: turnsOf() })
+  const text = flow(60, 90)
+  const er = 'erDiagram\n' + Array.from({ length: 80 }, (_, i) => `E${i % 50} ||--o{ E${(i * 3 + 1) % 50} : has`).join('\n')
+  const onSlate = { existingIds: ['n1', 'E2'], existingConnectorIds: [], origin: { x: 900, y: 40 }, noteStyle: { fontFamily: `${DEFAULT_FONTS[2]}, serif`, backgroundColor: '#ff0000' } }
+  for (const [mermaid, options] of [[text, { origin: { x: 0, y: 0 } }], [text, onSlate], [er, onSlate]]) {
+    assert.ok(isLarge(parseMermaid(mermaid)))
+    assert.deepEqual(plain(await lay({ source: { mermaid }, options }, { person: 'ana' })), plain(diagramPlans(parseMermaid(mermaid), options)))
+  }
+  const outline = 'one\n  two\n  three'
+  assert.deepEqual(plain(await lay({ source: { outline, title: 'Plan' }, options: {} }, { person: 'ana' })), plain(diagramPlans(parseOutline(outline, { title: 'Plan' }), {})))
+  const slate = diagramPlans(parseMermaid(text)).plans.reduce((now, plan) => applyPlanToJSON(now, plan, { userMessage: 'x', requireMatches: true }).slate, { options: {}, nodes: [] })
+  const next = flow(66, 100)
+  const touched = { n1: ['text'], n2: ['deleted'] }
+  const there = await lay({ source: { mermaid: next }, sync: { current: slate, base: text, touched } }, { person: 'ana' })
+  assert.ok(there.created.length && there.plans.length)
+  assert.deepEqual(plain(there), plain(diagramPlans(parseMermaid(next), { sync: { current: slate, base: canonicalFromModel(parseMermaid(text)), touched } })))
+})
+
+test('a small diagram, a mind map and a plan are laid out where they are asked for', () => {
+  for (const text of [flow(40, 60), 'mindmap\n  root\n' + '    idea\n'.repeat(300), 'gantt\n' + 'task :2026-01-01, 3d\n'.repeat(300)]) assert.equal(isLarge(parseMermaid(text)), false)
+  assert.equal(isLarge(parseMermaid(flow(80, 90))), true)
+})
+
+test('a diagram that cannot be laid out says why, in the diagram\'s own words', async () => {
+  const lay = (program, options) => createDiagramReader({ program: async () => program, turns: turnsOf(), spare: () => 9999, ...options, limits: { ...READING, ...options?.limits } })({ source: { mermaid: 'flowchart LR\na-->b' } }, { person: 'ana' }).then(() => null, (e) => [e.name, e.code, e.status, e.message])
+  const nested = 'flowchart LR\n' + Array.from({ length: 49 }, (_, i) => `subgraph s${i}\nx${i}`).join('\n') + '\nend'.repeat(49)
+  const here = (() => { try { return diagramPlans(parseMermaid(nested)) } catch (e) { return [e.code, e.status, e.message] } })()
+  const there = await createDiagramReader({ program: committed('diagrams.cjs'), turns: turnsOf() })({ source: { mermaid: nested }, options: {} }, { person: 'ana' }).then(() => null, (e) => [e.code, e.status, e.message])
+  assert.deepEqual(there, here)
+  assert.deepEqual(await lay('for(;;){}', { limits: { hardMs: 300 } }), ['MermaidError', 'mermaid_too_large', 422, 'This diagram takes too long to lay out. Split it into smaller diagrams.'])
+  assert.deepEqual(await lay('', { spare: () => 1, limits: { roomMs: 0 } }), ['ReadingError', 'reading_no_room', 503, 'This diagram could not be laid out right now. Try again in a few minutes.'])
+  assert.match(readFileSync(new URL('../web/app/server/actions/mount.js', import.meta.url), 'utf8'), /deps\.layOutDiagram = createDiagramReader\(/)
+})
+
+test('everyone else is answered while a reading works', async () => {
+  let last = performance.now()
+  let longest = 0
+  const reading = read('for(;;){}', { limits: { hardMs: 1200 } }).catch(() => {})
+  await soon(100)
+  last = performance.now()
+  const probe = setInterval(() => {
+    longest = Math.max(longest, performance.now() - last)
+    last = performance.now()
+  }, 5)
+  await reading
+  clearInterval(probe)
+  assert.ok(longest < 500, `${longest} ms`)
+})
+
+test('the runner of a reader needs nothing of who starts it', async () => {
+  await assert.rejects(runApart('process.exit(3)', { limits: READING }), { code: 'failed' })
 })

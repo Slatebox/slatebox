@@ -16,12 +16,15 @@ import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { ownRightRequired } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
-import { applyAll, createImportedSlate, editableSlate, placementOn, refuseOwnDrawing, saveIntoSlate } from './slate-import-core.mjs'
-import { DiagramImportError, FORMAT_IDS, IMPORT_FORMATS, IMPORT_LIMITS, IMPORT_ORIGIN, formatOf, importPlans, readDiagram, UNSUPPORTED } from '../diagram-import/index.mjs'
+import { applyAllInTurns, createImportedSlate, editableSlate, placementOn, refuseOwnDrawing, saveIntoSlate } from './slate-import-core.mjs'
+import { DiagramImportError, FORMAT_IDS, IMPORT_FORMATS, IMPORT_LIMITS, IMPORT_ORIGIN, formatOf, importPlansBy, readDiagram, UNSUPPORTED } from '../diagram-import/index.mjs'
 import { hasPictures, settlePictures } from '../diagram-import/pictures.mjs'
 import { PICTURE_SOURCES } from '../diagram-import/sticky.mjs'
 import { AGENT_FORMATS, VISION_LIMITS, agentFormatOf, draftOf, modelOf, planOf, readAnswer, readRequest, sourceOf } from '../diagram-import/vision.mjs'
 import { suggestToCanvas } from './slate-operations.mjs'
+import { isLarge } from '../apart/diagrams.mjs'
+import { ReadingError } from '../apart/readings.mjs'
+import { diagramPlans } from '../../imports/api/common/mermaid/plan.mjs'
 
 const USER_MESSAGE = 'Import a diagram'
 // Where an imported slate's original lives (a connection's own source, never a file): https only.
@@ -38,9 +41,20 @@ const plural = (n, one, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n =
 
 /** A reader's refusal as the API's answer: 413 too large, 415 another kind of file, 422 not a diagram. */
 export function importProblem(error) {
+  if (error instanceof ReadingError) return problem(error.status, error.code, error.message)
   if (!(error instanceof DiagramImportError)) return error
   const status = error.code === 'diagram_too_large' ? 413 : error.code === 'diagram_unsupported' ? 415 : 422
   return problem(status, error.code, error.message)
+}
+
+// A large diagram is laid out in a process of its own (apart/diagrams.mjs), a small one here: the same plans either way.
+const layIn = (deps, principal) => async (model, options) => {
+  try {
+    if (!deps.layOutDiagram || !isLarge(model)) return diagramPlans(model, options)
+    return await deps.layOutDiagram({ source: { model }, options }, { person: principal.userId })
+  } catch (error) {
+    throw error?.code === 'mermaid_too_large' ? new DiagramImportError('diagram_too_large', error.message) : error
+  }
 }
 
 const summary = (label, drawn) => ({
@@ -80,9 +94,9 @@ async function storePictures(principal, model, { deps, mode }, fetchVia = {}) {
  */
 export async function drawImport(principal, input, model, source, ctx, checked = {}, { fetchVia = {} } = {}) {
   const { deps, mode, now, idempotencyKey } = ctx
-  const plansFor = (options, settled) => {
+  const plansFor = async (options, settled) => {
     try {
-      return importPlans(settled, { ...options, label: source.format === 'outline' ? 'outline' : source.label })
+      return await importPlansBy(layIn(deps, principal), settled, { ...options, label: source.format === 'outline' ? 'outline' : source.label })
     } catch (error) {
       throw importProblem(error)
     }
@@ -115,22 +129,22 @@ async function drawOnto(principal, input, model, source, { deps, mode, now, idem
   let preset
   try { preset = (await deps.teamNoteLook?.(slate ? slate.orgId : user?.orgId)) ?? undefined } catch { preset = undefined }
   if (slate) {
-    const drawn = plansFor(placementOn(slate, { preset }))
+    const drawn = await plansFor(placementOn(slate, { preset }))
     const url = new URL('/canvas/' + slate.shareId, deps.appOrigin()).href
     if (mode === 'preview') {
-      applyAll(deps, slate, drawn.plans, USER_MESSAGE)
+      await applyAllInTurns(deps, slate, drawn.plans, USER_MESSAGE)
       return { status: 200, body: { ...told(drawn), mode, shareId: slate.shareId, url, revision: slate.revision ?? 0 } }
     }
     const saved = await saveIntoSlate(principal, slate, drawn.plans, { deps, now, idempotencyKey, source: 'import-diagram', userMessage: USER_MESSAGE, warnings: drawn.warnings })
     return { status: 201, body: { ...told(drawn), mode, shareId: slate.shareId, url, revision: saved.revision } }
   }
-  const drawn = plansFor({ origin: IMPORT_ORIGIN, preset })
+  const drawn = await plansFor({ origin: IMPORT_ORIGIN, preset })
   const stem = String(source.fileName || '').replace(/(\.drawio)?\.[A-Za-z0-9]{1,10}$/, '').trim()
   const name = (input.name ?? drawn.title ?? (stem || null) ?? 'Imported diagram').toString().trim().slice(0, 200) || 'Imported diagram'
   const start = { options: { name, description: '', ...(drawn.mindMap && { mindMapMode: true }) }, nodes: [] }
   let content
   try {
-    content = applyAll(deps, start, drawn.plans, USER_MESSAGE).slate
+    content = (await applyAllInTurns(deps, start, drawn.plans, USER_MESSAGE)).slate
   } catch (error) {
     throw problem(422, 'diagram_invalid', `The diagram could not be drawn: ${error.message}`)
   }
@@ -182,7 +196,7 @@ async function suggestOnto(principal, input, slate, model, source, ctx, said = n
   if (mode === 'preview' || !deps.suggestions || !deps.presence?.identify) return null
   let drawn
   try {
-    drawn = importPlans(model, { ...placementOn(slate), label: source.label })
+    drawn = await importPlansBy(layIn(deps, principal), model, { ...placementOn(slate), label: source.label })
   } catch (error) {
     throw importProblem(error)
   }

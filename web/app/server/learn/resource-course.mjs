@@ -111,7 +111,7 @@ export function providedSources(resources, { now = new Date(), hostedUrl = () =>
     const url = r.kind === 'url' && /^https:\/\//i.test(String(r.canonicalUrl || '')) ? r.canonicalUrl : hostedUrl(r._id)
     const by = creditFor(r, credit, 200)
     const share = shares[i] || 0
-    const text = r.text.length > share ? `${r.text.slice(0, share).replace(/\s+\S*$/, '')}...` : r.text
+    const text = r.text.length > share ? `${r.text.slice(0, share).replace(/(?<!\s)\s+\S*$/, '')}...` : r.text
     return {
       id: `a${i + 1}`,
       type: ARTIFACT_TYPES.includes(TYPE_OF[r.kind]) ? TYPE_OF[r.kind] : 'page',
@@ -140,7 +140,7 @@ export function resourceMaterial(sources, { maxChars = null } = {}) {
   const mine = list(sources?.artifacts).filter((a) => a?.provided)
   if (!mine.length) return ''
   const each = Number.isFinite(maxChars) && maxChars > 0 ? Math.floor(maxChars / mine.length) : null
-  const cut = (text) => (each && text.length > each ? `${text.slice(0, each).replace(/\s+\S*$/, '')}...` : text)
+  const cut = (text) => (each && text.length > each ? `${text.slice(0, each).replace(/(?<!\s)\s+\S*$/, '')}...` : text)
   return JSON.stringify(mine.map((a) => ({ id: a.id, role: a.role || 'support', title: a.title, by: a.authors || a.org || '', text: cut(String(a.excerpt || '')) })))
 }
 

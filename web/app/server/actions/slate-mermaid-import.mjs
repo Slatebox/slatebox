@@ -2,22 +2,40 @@ import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { mermaidProblem } from './slate-mermaid-export.mjs'
-import { applyAll as applyPlans, createImportedSlate, editableSlate, placementOn, refuseOwnDrawing, saveIntoSlate } from './slate-import-core.mjs'
+import { applyAllInTurns, createImportedSlate, editableSlate, placementOn, refuseOwnDrawing, saveIntoSlate } from './slate-import-core.mjs'
 import { canonicalFromModel, diagramPlans, importOrigin, parseMermaid, KIND_NAME, MERMAID_MAX_LENGTH } from '../../imports/api/common/mermaid/index.mjs'
 import { parseOutline } from '../../imports/api/common/mermaid/outline.mjs'
 import { boardSlateContent, checkedBoard, saveBoardInto } from './mermaid-board.mjs'
+import { isLarge } from '../apart/diagrams.mjs'
+import { ReadingError } from '../apart/readings.mjs'
 
 const USER_MESSAGE = 'Import Mermaid'
 // touched (sync only): note ids, as many as a slate holds
 const TOUCHED_ID = /^[A-Za-z0-9_-]{1,64}$/
 const TOUCHED_MAX = 1000
 
-const applyAll = (deps, target, plans) => applyPlans(deps, target, plans, USER_MESSAGE)
+const applyAll = (deps, target, plans) => applyAllInTurns(deps, target, plans, USER_MESSAGE)
+
+// What the caller gave, as the layout beside the app reads it again (apart/diagram-reader.mjs).
+const sourceOf = (input) => (input.outline !== undefined ? { outline: input.outline, title: input.name } : { mermaid: input.mermaid })
+
+/**
+ * A large diagram is laid out in a process of its own (apart/diagrams.mjs), a small one here: the same plans either way.
+ * job: { options } to draw it, or { sync } to read it back onto its slate (base as its text); here() → those plans, made here.
+ */
+async function laidOut(deps, principal, input, model, job, here) {
+  if (!deps.layOutDiagram || !isLarge(model)) return here()
+  try {
+    return await deps.layOutDiagram({ source: sourceOf(input), ...job }, { person: principal.userId })
+  } catch (error) {
+    throw error instanceof ReadingError ? problem(error.status, error.code, error.message) : error
+  }
+}
 
 // Drawn as planned; a diagram the planner can't place is the caller's 4xx, never a retry.
-function planned(model, options) {
+async function planned(deps, principal, input, model, options) {
   try {
-    return diagramPlans(model, options)
+    return await laidOut(deps, principal, input, model, { options }, () => diagramPlans(model, options))
   } catch (error) {
     throw mermaidProblem(error)
   }
@@ -71,7 +89,7 @@ const syncSummary = (drawn) => ({
 // Notes named in base (the diagram as last synced) that the diagram drops are deleted; nothing is moved.
 // touched (a coding agent's round trip, slatebox-mcp connect): notes the person changed since base keep
 // their text or shape, and one the person deleted is not drawn again.
-function syncDrawn(slate, model, input) {
+async function syncDrawn(deps, principal, slate, model, input) {
   if (!['flowchart', 'mindmap', 'gantt'].includes(model.type)) throw problem(422, 'mermaid_unsupported', `sync reads a flowchart back onto its slate; this is a ${KIND_NAME[model.type] ?? 'diagram of another kind'}. Leave out sync to draw it beside.`)
   let base = null
   if (input.base !== undefined) {
@@ -82,7 +100,8 @@ function syncDrawn(slate, model, input) {
     }
   }
   try {
-    return diagramPlans(model, { sync: { current: slate, base, touched: input.touched ?? null } })
+    const touched = input.touched ?? null
+    return await laidOut(deps, principal, input, model, { sync: { current: slate, base: input.base ?? null, touched } }, () => diagramPlans(model, { sync: { current: slate, base, touched } }))
   } catch (error) {
     if (error?.code === 'mermaid_unsupported') throw problem(422, 'mermaid_unsupported', error.message)
     throw mermaidProblem(error)
@@ -92,7 +111,7 @@ function syncDrawn(slate, model, input) {
 async function importInto(principal, input, model, { deps, mode, now, idempotencyKey, inPage }) {
   const slate = await editableSlate(principal, input.shareId, deps, { inPage })
   refuseOwnDrawing(slate, 'Mermaid')
-  const drawn = input.sync ? syncDrawn(slate, model, input) : planned(model, placementOn(slate, { preset: await teamLook(deps, slate.orgId) }))
+  const drawn = input.sync ? await syncDrawn(deps, principal, slate, model, input) : await planned(deps, principal, input, model, placementOn(slate, { preset: await teamLook(deps, slate.orgId) }))
   const url = new URL('/canvas/' + slate.shareId, deps.appOrigin()).href
   if (drawn.board) {
     const workshop = checkedBoard(drawn.board)
@@ -103,7 +122,7 @@ async function importInto(principal, input, model, { deps, mode, now, idempotenc
   }
   const told = input.sync ? syncSummary : (made) => summary(made, { outline: input.outline !== undefined })
   if (mode === 'preview' || (input.sync && !drawn.plans.length)) {
-    applyAll(deps, slate, drawn.plans)
+    await applyAll(deps, slate, drawn.plans)
     return { status: 200, body: { ...told(drawn), shareId: slate.shareId, url, revision: slate.revision ?? 0 } }
   }
   const saved = await saveIntoSlate(principal, slate, drawn.plans, { deps, now, idempotencyKey, source: 'mermaid', userMessage: USER_MESSAGE, warnings: drawn.warnings })
@@ -113,7 +132,7 @@ async function importInto(principal, input, model, { deps, mode, now, idempotenc
 async function importNew(principal, input, model, { deps, mode, now }) {
   const user = await deps.loadUser(principal.userId)
   if (!user || user.isAnonymous) throw problem(403, 'registration_required', 'Create an account to do this.')
-  const drawn = planned(model, { origin: importOrigin([]), preset: await teamLook(deps, user.orgId) })
+  const drawn = await planned(deps, principal, input, model, { origin: importOrigin([]), preset: await teamLook(deps, user.orgId) })
   const name = (input.name ?? drawn.title ?? 'Imported diagram').toString().trim().slice(0, 200) || 'Imported diagram'
   if (drawn.board) {
     const workshop = checkedBoard(drawn.board)
@@ -124,7 +143,7 @@ async function importNew(principal, input, model, { deps, mode, now }) {
     return { status: 201, body: { ...body, board: { ...body.board, boardId: 'main' }, ...made } }
   }
   const start = { options: { name, description: '', ...(drawn.mindMap && { mindMapMode: true }) }, nodes: [] }
-  const { slate: content } = applyAll(deps, start, drawn.plans)
+  const { slate: content } = await applyAll(deps, start, drawn.plans)
   const outline = { outline: input.outline !== undefined }
   if (mode === 'preview') return { status: 200, body: { ...summary(drawn, outline), shareId: null, url: null, revision: 0 } }
   const made = await createImportedSlate(principal, user, content, { deps, now, projectId: input.projectId, source: 'mermaid', warnings: drawn.warnings })

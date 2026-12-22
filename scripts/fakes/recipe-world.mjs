@@ -23,7 +23,8 @@ import { createFakeSlates } from './recipe-slates.mjs'
 // answer: (request, world) → the agent's answer ({ json, tokensIn, tokensOut }), for a test whose agent answers by
 // what it is asked (or takes time: world.advance); else the ai list, in order.
 // repoCheck: Sync to GitHub's check of a repository (vendors/github repoCheck), for a test that sets GitHub's answers.
-export function createRecipeWorld({ recipes = [], now = Date.UTC(2026, 10, 27, 12), via = 'cloud', vendors = {}, realVendors = {}, ai = [], saveLimits, withAI, answer = null, repoCheck = null } = {}) {
+// reader: runs the recipes that read a repository's files in a process of their own (server/recipes/reading/host.mjs).
+export function createRecipeWorld({ recipes = [], now = Date.UTC(2026, 10, 27, 12), via = 'cloud', vendors = {}, realVendors = {}, ai = [], saveLimits, withAI, answer = null, repoCheck = null, reader = null } = {}) {
   const db = createMemoryDb()
   const store = createRecipeStore((name) => db[name])
   let at = now
@@ -99,7 +100,7 @@ export function createRecipeWorld({ recipes = [], now = Date.UTC(2026, 10, 27, 1
     let service = null
     const permissions = createPermissions({ store, clock, audit, randomId, manifestFor: (instance) => recipeFor(instance)?.manifest, vendorOf: (kind) => vendorPlugins.get(kind.split('.')[0]), emit: (e) => outbound.emit(e), onRevoked: async (instance, grant) => { if (grant?.grantedFor && service && (await service.onKeeperGrantRevoked(instance, grant))) return; return runner.stopInstance(instance, 'paused', 'grant_revoked') } })
     runner = createRunner({
-      store, queue, clock, recipeFor, projects: projects.api, switches, vendors: vendorPlugins, slates: slates.adapter, permissions, outbound, intercepts, complete,
+      store, queue, clock, recipeFor, projects: projects.api, switches, vendors: vendorPlugins, slates: slates.adapter, permissions, outbound, intercepts, complete, reader,
       ...(withAI && { withAI }),
       audit, notify: async (u, m) => { notices.push({ to: u, ...m }) }, onPaused, firstName: async (id) => (id === 'ana' ? 'Ana' : null), origin: () => 'https://app.test',
       onRunDone: (instance) => (instance?.recipeId === 'github-architecture' ? service?.refreshCompanions(instance._id) : instance?.repoSync?.on ? service?.refreshKeepers(instance._id) : null),

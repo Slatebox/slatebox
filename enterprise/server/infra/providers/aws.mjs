@@ -28,7 +28,7 @@
 // environment variables, user data, tags beyond Name, or anything inside a bucket or queue.
 import { randomBytes as cryptoRandomBytes } from 'node:crypto'
 import { amzDateOf, signRequest } from '../sigv4.mjs'
-import { at, many, parseXml } from '../xml.mjs'
+import { at, many, parseXmlInTurns } from '../xml.mjs'
 
 export const id = 'aws'
 export const name = 'AWS'
@@ -171,7 +171,7 @@ export function quickCreateLink({ templateUrl, principalArn, externalId, roleNam
   } catch {
     throw new Error('The role template address is not set (settings.infra.aws.templateUrl).')
   }
-  if (template.protocol !== 'https:' || !/(^|\.)s3([.-][a-z0-9-]+)*\.amazonaws\.com$/.test(template.hostname)) throw new Error('The role template must be an https S3 address.')
+  if (template.protocol !== 'https:' || !/(^|\.)s3([.-][a-z0-9-]+(\.[a-z0-9-]+)*)?\.amazonaws\.com$/.test(template.hostname)) throw new Error('The role template must be an https S3 address.')
   if (!PRINCIPAL_RE.test(principalArn || '')) throw new Error('Slatebox’s AWS principal is not set (settings.infra.aws.principalArn).')
   if (!EXTERNAL_ID_RE.test(externalId || '') || !ROLE_NAME_RE.test(roleName || '')) throw new Error('Not a Slatebox AWS connection.')
   if (!REGION_RE.test(region)) throw new Error('Not an AWS region.')
@@ -222,13 +222,13 @@ function createCaller({ fetch, credentials, now, counter }) {
     /** AWS Query protocol (EC2, ELBv2, RDS, ElastiCache, STS): GET with Action and Version. */
     async query(service, region, action, version, params = {}) {
       const host = service === 'sts' ? `sts.${region}.amazonaws.com` : `${service}.${region}.amazonaws.com`
-      return parseXml(await send({ service, region, host, action, method: 'GET', query: { Action: action, Version: version, ...params } }))
+      return parseXmlInTurns(await send({ service, region, host, action, method: 'GET', query: { Action: action, Version: version, ...params } }))
     },
     /** REST (EKS, Lambda JSON; S3, Route 53, CloudFront XML): GET a path. */
     async rest(service, region, action, path, params = {}, { global = false, xml = false } = {}) {
       const host = global ? `${service}.amazonaws.com` : `${service}.${region}.amazonaws.com`
       const text = await send({ service, region: global ? 'us-east-1' : region, host, action, method: 'GET', path, query: params })
-      return xml ? parseXml(text) : JSON.parse(text || '{}')
+      return xml ? parseXmlInTurns(text) : JSON.parse(text || '{}')
     },
     /** AWS JSON protocol (ECS, SQS): POST with X-Amz-Target. */
     async json(service, region, action, body = {}) {
@@ -574,7 +574,7 @@ export async function inventory(ctx, { regions } = {}) {
   const byDomain = (host) => {
     const h = String(host).toLowerCase()
     if (domains.has(h)) return domains.get(h)
-    const bucket = /^([a-z0-9.-]+)\.s3(?:[.-][a-z0-9-]+)*\.amazonaws\.com$/.exec(h)
+    const bucket = /^([a-z0-9.-]+)\.s3(?:[.-][a-z0-9-]+(?:\.[a-z0-9-]+)*)?\.amazonaws\.com$/.exec(h)
     return bucket ? `arn:aws:s3:::${bucket[1]}` : null
   }
   for (const fn of laters) fn({ byDomain })

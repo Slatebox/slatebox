@@ -401,6 +401,30 @@ function vendorWorld({ master = loadMasterKey({ SLATEBOX_KEY_ENCRYPTION_KEY: ran
   return { vendor, github, collections }
 }
 
+test('the client: an archive taken piece by piece counts only the time it waits for GitHub', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
+  const client = createGithubClient({
+    installationId: '1', token: async () => 't',
+    fetch: async (_url, { signal }) => ({
+      ok: true, status: 200, headers: new Headers(),
+      body: (async function* () {
+        yield new Uint8Array([1])
+        yield new Uint8Array([2])
+        await new Promise((resolve, reject) => { signal.addEventListener('abort', () => reject(signal.reason)) })
+      })(),
+    }),
+  })
+  const pieces = (await client.archive('acme/api', 'main'))[Symbol.asyncIterator]()
+  for (const n of [1, 2]) {
+    assert.equal((await pieces.next()).value[0], n)
+    t.mock.timers.tick(GITHUB_LIMITS.tarballTimeoutMs * 2) // the piece is being used
+  }
+  const last = pieces.next()
+  await new Promise((resolve) => { setImmediate(resolve) })
+  t.mock.timers.tick(GITHUB_LIMITS.tarballTimeoutMs)
+  await assert.rejects(last, { code: 'timeout', status: 503, retryable: true })
+})
+
 test('a recipe\'s session reads only, on an installation its owner was shown to see, with every repository still in it', async () => {
   const { vendor, github } = vendorWorld()
   const instance = { ownerId: 'ana', match: { github: { installationId: '42', repos: ['acme/api'] } } }

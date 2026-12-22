@@ -6,11 +6,14 @@
 // each at most maxFileBytes (larger ones are listed in skipped); the top folder GitHub adds
 // (<owner>-<repo>-<sha>/) is taken off every path. Bodies are text, never logged.
 
+// The most one repository may unpack to.
+export const TAR_LIMITS = Object.freeze({ unpackedBytes: 400 * 1024 * 1024, fileBytes: 1024 * 1024, files: 20000 })
+
 /** Gunzip (when gzipped) through the platform's own zlib: node:zlib on the server. */
 async function gunzip(bytes) {
   if (bytes[0] !== 0x1f || bytes[1] !== 0x8b) return bytes
   const { gunzipSync } = await import('node:zlib')
-  return gunzipSync(bytes, { maxOutputLength: 400 * 1024 * 1024 })
+  return gunzipSync(bytes, { maxOutputLength: TAR_LIMITS.unpackedBytes })
 }
 
 const text = (buf, start, length) => {
@@ -37,54 +40,120 @@ function paxPath(body) {
 }
 
 /**
- * The tarball's matching files. → { files: Map<path, text>, skipped: [{ path, size }], entries }
- * options: want(path) → boolean; maxFileBytes (1 MB); maxFiles (20,000 kept).
+ * Reads unpacked tar bytes as they come: push(bytes), then end() → { files, skipped, entries }. Only a wanted file's
+ * bytes are held, one file at a time. each(path, text): called for every wanted file instead of keeping it in files.
  */
-export async function readTarball(input, { want = () => true, maxFileBytes = 1024 * 1024, maxFiles = 20000 } = {}) {
-  const buf = await gunzip(input instanceof Uint8Array ? input : new Uint8Array(input))
+export function createTarReader({ want = () => true, each = null, maxFileBytes = TAR_LIMITS.fileBytes, maxFiles = TAR_LIMITS.files } = {}) {
   const files = new Map()
+  const taken = each ? new Set() : files
   const skipped = []
   let entries = 0
-  let at = 0
   let longName = null
   let paxName = null
-  while (at + 512 <= buf.length) {
-    const header = buf.subarray(at, at + 512)
-    if (header.every((b) => b === 0)) break
-    const size = octal(buf, at + 124, 12)
-    const type = String.fromCharCode(header[156] || 48)
-    const prefix = text(buf, at + 345, 155)
-    let name = longName || paxName || (prefix ? `${prefix}/${text(buf, at, 100)}` : text(buf, at, 100))
-    const bodyStart = at + 512
-    const body = buf.subarray(bodyStart, bodyStart + size)
-    at = bodyStart + Math.ceil(size / 512) * 512
-    if (type === 'L') {
-      longName = text(body, 0, body.length)
-      continue
+  let parts = [] // what is held of the header or the body being read
+  let held = 0
+  let need = 512 // bytes still to come of it
+  let entry = null // the body being read: { type, name, size } (null: a header is next)
+  let pad = 0 // bytes to pass over before the next header (a body left out, and the padding after one)
+  let over = false
+
+  function header(buf) {
+    if (buf.every((b) => b === 0)) {
+      over = true
+      return
     }
-    if (type === 'x') {
-      paxName = paxPath(body)
-      continue
+    const size = Math.max(0, octal(buf, 124, 12))
+    const type = String.fromCharCode(buf[156] || 48)
+    const padding = Math.ceil(size / 512) * 512 - size
+    if (type === 'L' || type === 'x') {
+      entry = { type, padding }
+      need = size
+      return
     }
-    if (type === 'g') continue
+    pad = size + padding
+    if (type === 'g') return
+    const prefix = text(buf, 345, 155)
+    let name = longName || paxName || (prefix ? `${prefix}/${text(buf, 0, 100)}` : text(buf, 0, 100))
     longName = null
     paxName = null
-    if (type !== '0' && type !== '\0' && type !== '7') continue
+    if (type !== '0' && type !== '\0' && type !== '7') return
     entries += 1
     // GitHub's top folder: <owner>-<repo>-<sha>/
     name = name.replace(/^[^/]+\//, '')
-    if (!name || !want(name)) continue
-    if (size > maxFileBytes) {
+    if (!name || !want(name)) return
+    if (size > maxFileBytes || taken.size >= maxFiles) {
       skipped.push({ path: name, size })
-      continue
+      return
     }
-    if (files.size >= maxFiles) {
-      skipped.push({ path: name, size })
-      continue
-    }
-    files.set(name, new TextDecoder().decode(body))
+    entry = { type: 'file', name, padding }
+    need = size
+    pad = 0
   }
-  return { files, skipped, entries }
+  function body(buf) {
+    const { type, name, padding } = entry
+    entry = null
+    need = 512
+    pad = padding
+    if (type === 'L') longName = text(buf, 0, buf.length)
+    else if (type === 'x') paxName = paxPath(buf)
+    else {
+      const content = new TextDecoder().decode(buf)
+      if (each) {
+        taken.add(name)
+        each(name, content)
+      } else files.set(name, content)
+    }
+  }
+  const whole = () => {
+    const all = parts.length === 1 ? parts[0] : new Uint8Array(held)
+    if (parts.length !== 1) {
+      let at = 0
+      for (const part of parts) {
+        all.set(part, at)
+        at += part.length
+      }
+    }
+    parts = []
+    held = 0
+    return all
+  }
+  function push(bytes) {
+    let at = 0
+    while (!over) {
+      if (pad) {
+        const pass = Math.min(pad, bytes.length - at)
+        pad -= pass
+        at += pass
+        if (pad) return
+      }
+      const more = Math.min(need - held, bytes.length - at)
+      if (more > 0) {
+        parts.push(bytes.subarray(at, at + more))
+        held += more
+        at += more
+      }
+      if (held < need) return
+      if (entry) body(whole())
+      else header(whole())
+    }
+  }
+  /** What was read. A body cut short by the end counts as far as it goes. */
+  function end() {
+    if (entry && !over) body(whole())
+    over = true
+    return { files, skipped, entries }
+  }
+  return { push, end }
+}
+
+/**
+ * The tarball's matching files. → { files: Map<path, text>, skipped: [{ path, size }], entries }
+ * options: want(path) → boolean; each(path, text) instead of files; maxFileBytes (1 MB); maxFiles (20,000 kept).
+ */
+export async function readTarball(input, options = {}) {
+  const reader = createTarReader(options)
+  reader.push(await gunzip(input instanceof Uint8Array ? input : new Uint8Array(input)))
+  return reader.end()
 }
 
 /** A tarball of files (for tests and fixtures): ustar records, no compression. */

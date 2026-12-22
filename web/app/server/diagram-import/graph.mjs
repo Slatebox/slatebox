@@ -280,7 +280,19 @@ export function graphAsFlowchart(graph) {
  * for a slate with no note to take after), label (the tool's name) }
  * → { kind, plans, mindMap, title, notes, frames, lines, created, warnings }
  */
-export function importPlans(model, { origin = IMPORT_ORIGIN, existingIds = [], existingConnectorIds = [], noteStyle, preset, label = 'diagram' } = {}) {
+export function importPlans(model, options) {
+  const { done, model: flow, look, told } = toLayOut(model, options)
+  return done ?? told(diagramPlans(flow, look))
+}
+
+/** The same, laid out by lay(model, options) → what diagramPlans returns, or a promise of it. */
+export async function importPlansBy(lay, model, options) {
+  const { done, model: flow, look, told } = toLayOut(model, options)
+  return done ?? told(await lay(flow, look))
+}
+
+// done: the plans of a graph that has its places already. Else the model and options of diagramPlans, and told: its plans as this import says them.
+function toLayOut(model, { origin = IMPORT_ORIGIN, existingIds = [], existingConnectorIds = [], noteStyle, preset, label = 'diagram' } = {}) {
   if (!model || typeof model !== 'object') refuse('The file holds no diagram.', 'diagram_empty')
   // A graph from an older caller may come without its type.
   if (!model.type && Array.isArray(model.notes)) model = { ...model, type: 'graph' }
@@ -288,16 +300,18 @@ export function importPlans(model, { origin = IMPORT_ORIGIN, existingIds = [], e
     const notes = (model.notes || []).length
     if (!notes) refuse('The diagram holds no shapes to draw.', 'diagram_empty')
     checkCounts(notes + (model.groups || []).length, (model.lines || []).length)
-    if (model.positioned) return positionedPlans(model, { origin, existingIds, existingConnectorIds, label })
+    if (model.positioned) return { done: positionedPlans(model, { origin, existingIds, existingConnectorIds, label }) }
     model = graphAsFlowchart(model)
   }
   let photos = 0
   if (model.type === 'mindmap') ({ model, photos } = mindMapPictures(model))
-  const drawn = diagramPlans(model, { origin, existingIds, existingConnectorIds, noteStyle, preset })
-  // Mermaid's own plans say what kind of Mermaid diagram they draw; another tool's say its name.
-  const notes = drawn.notes - photos
-  if (label !== 'Mermaid') for (const [k, plan] of drawn.plans.entries()) plan.message = message(label, notes, k === 0, model.type === 'mindmap' ? 'mind map' : 'diagram')
-  return { ...drawn, notes, photos, title: drawn.title ?? model.title ?? null }
+  const told = (drawn) => {
+    // Mermaid's own plans say what kind of Mermaid diagram they draw; another tool's say its name.
+    const notes = drawn.notes - photos
+    if (label !== 'Mermaid') for (const [k, plan] of drawn.plans.entries()) plan.message = message(label, notes, k === 0, model.type === 'mindmap' ? 'mind map' : 'diagram')
+    return { ...drawn, notes, photos, title: drawn.title ?? model.title ?? null }
+  }
+  return { model, look: { origin, existingIds, existingConnectorIds, noteStyle, preset }, told }
 }
 
 /**

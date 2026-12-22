@@ -17,28 +17,17 @@ import { slateToMermaid } from '/imports/api/common/mermaid/index.mjs'
 import { guardedMermaid } from '/imports/api/common/diagram-export/mermaid-size.mjs'
 import { boardToMarkdown, lineText } from '/imports/api/common/markdown/board-md.mjs'
 import { outlineOfSlate, outlineToMarkdown } from '/imports/api/common/markdown/outline-md.mjs'
-import { secretIn } from '/imports/api/common/recipe-spec.mjs'
 import { sha1Hex } from '/imports/api/common/mermaid/canonical.mjs'
 import { DIAGRAM_LINE, LIST_LINE, relativeLink, renderPage } from './pages.mjs'
 import { manifestFileText } from './manifest-file.mjs'
+import { secretLike } from './file.mjs'
+
+export { secretLike } from './file.mjs'
 
 export const OURS = 'Kept by Slatebox'
 const ONE_WAY = new Set(['mindmap', 'gantt', 'board', 'document', 'status'])
 const textHash = (text) => `sha1:${sha1Hex(String(text))}`
 const header = (name) => `<!-- ${OURS} from the slate "${`${name}`.replace(/--+/g, '-').replace(/[<>]/g, '').slice(0, 100)}". Edit the slate, not this file: the next sync replaces it. -->`
-
-// A link's address reads as "a long random code" to the word check (a slate's id, a Linear issue's
-// path): links are checked by what they carry after ? or #, the rest of the text word by word.
-const URL_IN_TEXT = /https?:\/\/[^\s)<>\]"'`]+/g
-export function secretLike(text) {
-  const value = String(text ?? '')
-  for (const url of value.match(URL_IN_TEXT) || []) {
-    const carried = url.split(/[?#]/).slice(1).join(' ').replace(/[=&]/g, ' ')
-    const why = carried ? secretIn(carried) : null
-    if (why) return why
-  }
-  return secretIn(value.replace(URL_IN_TEXT, ' '))
-}
 
 /** The sources a keeper's config lists (none for a keeper of Living architecture's or hand-mapped slates only). */
 export const sourcesOf = (config) => (Array.isArray(config?.sources) ? config.sources.filter((s) => s && typeof s.instanceId === 'string') : [])
@@ -68,7 +57,7 @@ export function sourceReadme({ source, files, origin = '', siblings = [] }) {
 export function siblingSection(text, siblings, readmePath) {
   if (!siblings.length) return text
   const add = siblings.map((s) => `\n## ${lineText(s.title, 120)}\n\n- [${lineText(s.name, 120).replace(/[[\]]/g, '\\$&')}](${relativeLink(readmePath, `${s.folder}README.md`)})\n`).join('')
-  return `${String(text).replace(/\s+$/, '')}\n${add}`
+  return `${String(text).replace(/(?<!\s)\s+$/, '')}\n${add}`
 }
 
 /** The sources whose folder sits inside another source's (or the keeper's own) folder: shown on that README. */

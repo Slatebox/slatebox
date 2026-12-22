@@ -111,6 +111,7 @@ import { slateTrail } from '../methods/slate-trail'
 import { rooms, roomFeeds, roomAsks } from '../rooms/meteor'
 import { walkthroughs } from '../walkthroughs/meteor'
 import { createComponentReader } from '../apart/components.mjs'
+import { createDiagramReader } from '../apart/diagrams.mjs'
 import { createInfographicsService } from '../infographics/meteor'
 import { meteorEmailInvites } from '../sharing/email-invites-meteor'
 import { meteorHuddleLinks } from '../huddle/link-meteor'
@@ -464,6 +465,8 @@ deps.projectOrganizer = projectOrganizer
 deps.pictureReader = pictureReader
 // security.draw on a repository's files (server/apart): they are read in a process of their own
 deps.readComponents = createComponentReader({ program: () => Assets.getTextAsync('apart/components.cjs'), log: (error) => console.warn('[security.draw] reading', error.code, error.cause?.message || '') }) // eslint-disable-line no-console
+// slates.importMermaid, slates.importDiagram: a large diagram is laid out in a process of its own too
+deps.layOutDiagram = createDiagramReader({ program: () => Assets.getTextAsync('apart/diagrams.cjs'), log: (error) => console.warn('[diagrams] layout', error.code, error.cause?.message || '') }) // eslint-disable-line no-console
 deps.placeSlate = (user, projectId, options) => checkPlacement({ access: projectAccess }, user, projectId, options)
 // slates.attest, slates.attestations, attestations.* (server/attestations): signed-off versions
 deps.attestations = attestations

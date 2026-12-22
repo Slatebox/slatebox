@@ -7,7 +7,7 @@
 // to 8,000 characters and goes to the model as outside data (<data name="site">), never as
 // instructions, and never to the drawing model. Reads are cached per host and capped per person and
 // per address a day (settings.start.siteReader), so a guest cannot turn Slatebox into a crawler.
-// What is fetched is read by page-text.mjs, through page-pool.mjs.
+// What is fetched is read by the page worker (page-pool.mjs), apart from the app's own thread.
 // No Meteor and no new dependency: the tests run it against TLS servers on 127.0.0.1.
 import { FetchRefused, safeFetch } from './safe-fetch.mjs'
 import { GUESS_LIMITS, guessHosts, nameLabel } from './site-guess.mjs'

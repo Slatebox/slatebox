@@ -393,7 +393,7 @@ function world(answer) {
     appOrigin: () => 'https://app.example',
     saveCore: {
       create: async ({ row, source }) => { made.push({ row, source }); return { revision: 1 } },
-      save: async ({ build }) => { saved.push(build(structuredClone(slate))); return { revision: slate.revision + 1 } },
+      save: async ({ build }) => { saved.push(await build(structuredClone(slate))); return { revision: slate.revision + 1 } },
     },
     resolveSlateForUser: async (shareId, userId) => (shareId === 'board' ? { slate, canEdit: userId === 'ana' } : null),
     operationRuns: { insertAsync: async () => {} },

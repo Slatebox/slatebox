@@ -131,7 +131,7 @@ function world({ fetchPicture, failCreate = false, clean } = {}) {
         return { revision: 1 }
       },
       save: async ({ build }) => {
-        const { set } = build(structuredClone(slate))
+        const { set } = await build(structuredClone(slate))
         saves.push(set)
         return { revision: slate.revision + 1 }
       },

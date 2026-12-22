@@ -1,5 +1,5 @@
-// What is read from a fetched page, robots.txt or an attached file, by name: bytes in, words out. page-pool.mjs calls
-// these for the site reader and the course reader.
+// What the page worker does (page-worker.mjs), by name: bytes that were fetched or attached in, words out. The same
+// functions read in this thread where a server cannot start a worker (page-pool.mjs).
 import { ROBOTS_LIMITS, decodePage, extractText, navLinks, pickLinks, robotsAllow } from './page-text.mjs'
 import { probeSummary } from './site-guess.mjs'
 import { fileResource, pageResource } from '../learn/resource-text.mjs'

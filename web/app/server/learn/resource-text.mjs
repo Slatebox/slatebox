@@ -1,6 +1,6 @@
 // Courses from the person's own resources: a page, a file or pasted text as the resource a course is drafted from
 // (resource-reader.mjs fetches the page). Everything here only reads the text it is given: no Meteor, no network and
-// no slate engine.
+// no slate engine, so the page worker (server/common/page-worker.mjs) runs it apart from the app's own thread.
 import { createHash } from 'node:crypto'
 import { elementsOf, lowerOf, matchInTag, nextMatch, nextOf, replaceTags, tagHolds, tagsOf, withoutBetween, withoutComments, withoutElements, withoutLastWord, withoutLinks } from '../../imports/api/common/mermaid/text-scan.mjs'
 import { attr, decodePage, squash } from '../common/page-text.mjs'

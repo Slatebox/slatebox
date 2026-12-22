@@ -3,6 +3,7 @@
 // the caller may edit or on a new private slate, and a public slate has a stable plain-text
 // address, /slates/<id>.mmd. The registry runs here on in-memory stores.
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import express from 'express'
 import { beforeEach, test } from 'node:test'
@@ -19,6 +20,8 @@ import { API_TOKEN_SCOPES } from '../web/app/server/api-token-core.mjs'
 import { memoryDriverCollection, memoryMeteorCollection, serve } from './action-test-stores.mjs'
 import { mermaidAccepts, mermaidStructure } from './mermaid-oracle.mjs'
 import { KIND_CASES } from './mermaid-kind-cases.mjs'
+import { createDiagramReader } from '../web/app/server/apart/diagrams.mjs'
+import { ReadingError } from '../web/app/server/apart/readings.mjs'
 import { NOTE_STYLE } from '../web/app/imports/api/common/mermaid/plan.mjs'
 
 const { applyPlanToJSON } = createRequire(new URL('../web/app/package.json', import.meta.url))('slateboxjs/operations')
@@ -129,7 +132,7 @@ function makeWorld() {
   const build = () => createAppRegistry({ deps, now: () => 3000, idempotency: createIdempotencyStore({ collection: idempotencyRows, now: () => 3000 }) })
   const authenticate = async (req) => principalFromToken(await service.authenticateApiRequest(req))
   const mint = (scopes = ['slates:read', 'slates:write'], userId = 'owner') => service.createApiToken({ userId, name: 'Agent', scopes })
-  return { slates, demo, open, runs, events, build, authenticate, mint, byShareId, users }
+  return { deps, slates, demo, open, runs, events, build, authenticate, mint, byShareId, users }
 }
 
 beforeEach(() => {
@@ -403,6 +406,32 @@ test('a large import is saved once and replayed on open canvases in plans of at 
   let replay = { options: {}, nodes: makeWorld().demo.nodes }
   for (const run of world.runs) replay = applyPlanToJSON(replay, run.plan, { replay: true }).slate
   assert.deepEqual(replay.nodes.map((n) => n.options.id), world.demo.nodes.map((n) => n.options.id))
+})
+
+test('a large diagram is laid out beside the app, a small one in it: the same notes and lines are saved', async () => {
+  const text = 'flowchart LR\n' + Array.from({ length: 90 }, (_, i) => `n${i % 60}[Note ${i % 60}] --> n${(i * 7 + 1) % 60}`).join('\n')
+  const drawn = async (mermaid, shareId) => {
+    const registry = world.build()
+    const { body } = await registry.run(person('owner'), 'slates.importMermaid', { mermaid, ...(shareId && { shareId }) })
+    return body
+  }
+  const jobs = []
+  const bundle = readFileSync(new URL('../web/app/private/apart/diagrams.cjs', import.meta.url), 'utf8')
+  const lay = createDiagramReader({ program: async () => bundle })
+  const nodesOf = (body) => structuredClone(world.byShareId(body.shareId).nodes)
+  const here = nodesOf(await drawn(text))
+  world.deps.layOutDiagram = async (job, options) => {
+    jobs.push([job.source.mermaid.length, options.person])
+    return lay(job, options)
+  }
+  assert.deepEqual(nodesOf(await drawn(text)), here)
+  assert.deepEqual(jobs, [[text.length, 'owner']])
+  await drawn('flowchart LR\na-->b', 'demo')
+  assert.equal(jobs.length, 1)
+  await drawn(text, 'demo')
+  assert.equal(jobs.length, 2)
+  world.deps.layOutDiagram = async () => { throw new ReadingError('reading_busy', 503, 'This diagram could not be laid out right now. Try again in a few minutes.') }
+  await assert.rejects(drawn(text), { status: 503, code: 'reading_busy', message: /^This diagram could not/ })
 })
 
 test('import with no slate makes a new private slate of the caller\'s; a mind map is a mind-map slate', async (t) => {

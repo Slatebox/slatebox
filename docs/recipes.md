@@ -13,6 +13,7 @@ install). Projects, which recipes run in, are MIT core: see [projects.md](projec
 | `enterprise/common/recipes/` | The manifest rules (`defineRecipe`), cron, events, UI words, the catalog |
 | `enterprise/server/recipes/` | The runtime: store, scheduler, queue, runner, reconcile, ownership, permissions, budgets, webhooks, actions |
 | `enterprise/server/recipes/vendors/<name>/` | GitHub, Slack, Google and Linear: sessions, routes, writes outside Slatebox |
+| `enterprise/server/recipes/reading/` | The process that reads a repository's files: its program, and the app's side of it (`web/app/server/apart/` is the shared part) |
 | `enterprise/recipes/<id>/` | One folder per built-in recipe: `manifest.mjs`, `run.mjs`, `render.mjs`, fixtures |
 | `enterprise/recipes/custom/` | The one engine that runs a recipe built from words: `compile.mjs`, `reads.mjs`, `run.mjs` |
 | `web/app/imports/api/common/recipe-spec.mjs` | The `slatebox.recipe/1` spec: check, card lines, strip (MIT) |
@@ -562,6 +563,10 @@ slow down ends the run early with what it has, to carry on at the next look.
 4. **The recipe runs** under a 10-minute limit and a budget (vendor calls, model tokens,
    operations). It answers a *desired set*: the slates, notes, connectors and boards it wants, by
    key. It never touches Mongo, fetch or the registry itself (`scripts/recipe-imports.test.mjs`).
+   Recipes that read a repository's files run in a process of their own, two at a time on a server
+   and one at a time per person. Diagrams as code reads its files, merges their edits and lays them
+   out there. When a repository takes too long to read, the run ends as failed, its slates stay as
+   they were, and its note says what to leave out.
 5. **Intercepts** may narrow what it does (see [webhooks.md](webhooks.md)).
 6. **Reconcile** turns the desired set into operation plans on each slate, then saves them through
    the app's own `slates.applyOperations`, under the recipe's agent identity ("GitHub architect ·
@@ -759,10 +764,14 @@ Add it to `RECIPE_MODULES` in `enterprise/server/recipes/index.mjs` and to `CATA
 ```sh
 npm run test:recipes                # the runtime: queue, scheduler, reconcile, webhooks, actions, recipes built from words, banking them, the Sync to GitHub screens
 npm run test:recipes-github         # GitHub vendor, G1–G3, Mermaid, and G1 end to end through the runtime
+npm run test:recipe-reading         # the process that reads a repository's files, and the GitHub recipes' suites run through it
 npm run test:recipes:slack-google   # Slack, Google and webhook recipes, end to end through the runtime
 npm run test:recipes-linear         # Linear connect, vendor (signed events, GraphQL, writes) and the three Linear recipes, end to end
 npm run test:projects               # projects: roles, doors, actions
 ```
+
+After changing a recipe that reads a repository, or anything it imports, run
+`node scripts/repo-reading-program.mjs --write` and commit the bundles it makes (`test:recipe-reading` checks them).
 
 `scripts/recipe-github-runtime.test.mjs` is the whole story in one test: a shared project, a
 recipe added and kept, a signed push turned into one debounced run that updates in place while a

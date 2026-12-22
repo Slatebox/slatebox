@@ -163,6 +163,7 @@ test('the scan reads only what it needs; context patches without a full scan; te
   for (const p of ['packages/api/src/index.test.ts', 'node_modules/x/index.js', 'dist/a.js', 'gen/api.pb.go', 'README.md', 'logo.png']) assert.ok(!wantedPath(p), p)
   assert.ok(!wantedPath('src/legacy/a.ts', { exclude: ['src/legacy/**'] }))
   assert.equal(wantedPath('node_modules/' + 'a/'.repeat(600) + 'x.js'), false)
+  assert.ok(wantedPath('tools/package.json', { exclude: ['src/**'] }) && !wantedPath('tools/package.json', { exclude: ['tools/**'] }), 'a path left out is left out whatever it is')
   const ctx = readContext(new Map(Object.entries(FILES).filter(([p]) => /package\.json|pnpm|CODEOWNERS|tsconfig/.test(p))))
   assert.deepEqual(ctx.packages.map((p) => p.name), ['@acme/api', '@acme/ledger', '@acme/worker'])
   const next = patchContext(ctx, [{ path: 'packages/refunds/package.json', text: '{"name":"@acme/refunds"}' }, { path: 'packages/worker/package.json', text: null }])

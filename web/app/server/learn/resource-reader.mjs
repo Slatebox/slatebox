@@ -9,7 +9,8 @@
 // one blog to another on the same platform), and only when each host's robots.txt lets Slatebox read that path. A page behind a paywall or a login is never read: the person pastes or
 // attaches the text instead (and says it is theirs to use). Nothing here calls a model.
 //
-// A page and an attached file are read by resource-text.mjs, through common/page-pool.mjs. Pure apart from the injected fetch; tested against local TLS servers (scripts/learn-course-resources.test.mjs).
+// A page and an attached file are read by the page worker (common/page-pool.mjs, resource-text.mjs), apart from the
+// app's own thread. Pure apart from the injected fetch; tested against local TLS servers (scripts/learn-course-resources.test.mjs).
 //   createResourceReader({ fetch, ca? }) → { readUrl(url), fromText({ text, title }), fromUpload({ name, contentType, base64 }), fromSlate({ title, nodes }) }
 //   (readUrl and fromUpload answer with a promise)
 //   each → { ok: true, resource } | { ok: false, reason, message }

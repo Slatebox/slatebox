@@ -1,4 +1,4 @@
-// Pages as the web writes them, for the readers' tests (scripts/page-texts.test.mjs). read.json holds what each reads as.
+// Pages as the web writes them, for the readers' tests (scripts/page-readers.test.mjs). read.json holds what each reads as.
 const SAY = 'The release train leaves every Tuesday, and each team decides on Monday which changes are ready to board it. '
 const LONG = Array.from({ length: 24 }, (_, i) => `${SAY}Part ${i + 1} explains one more step of the plan.`)
 const paragraphs = (n, tag = 'p') => LONG.slice(0, n).map((words) => `<${tag}>${words}</${tag}>`).join('\n')

@@ -5,7 +5,7 @@
 //
 // Pure: bytes in, a model out (graph.mjs importPlans draws it). MIT, free for everyone.
 import { DiagramImportError, IMPORT_LIMITS, refuse } from './common.mjs'
-import { importPlans as drawPlans, IMPORT_ORIGIN } from './graph.mjs'
+import { importPlans as drawPlans, importPlansBy as drawPlansBy, IMPORT_ORIGIN } from './graph.mjs'
 import { withBudget } from './budget.mjs'
 import { drawioFromPng, drawioFromSvg, isPng, parseDrawio, sniffDrawio, sniffDrawioSvg } from './readers/drawio.mjs'
 import { isOle, LEGACY_VISIO, parseVsdx, sniffVdx } from './readers/visio.mjs'
@@ -43,6 +43,15 @@ export function importPlans(model, options) {
     return withBudget(() => drawPlans(model, options))
   } catch (error) {
     throw asRefusal(error, 'drawing')
+  }
+}
+
+/** The same, laid out by lay (graph.mjs importPlansBy): a server lays a large one out apart (../apart/diagrams.mjs). */
+export async function importPlansBy(lay, model, options) {
+  try {
+    return await drawPlansBy(lay, model, options)
+  } catch (error) {
+    throw error?.forPeople ? error : asRefusal(error, 'drawing')
   }
 }
 

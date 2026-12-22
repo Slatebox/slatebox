@@ -1,6 +1,6 @@
 // A web page as text: what the site reader (site-reader.mjs), the course reader (learn/resource-text.mjs) and the
 // infographic's pages read from HTML and robots.txt. Each is read in one pass (imports/api/common/mermaid/text-scan.mjs).
-// Pure: no Meteor, no network.
+// Pure: no Meteor, no network. The page worker (page-worker.mjs) runs it apart from the app's own thread.
 import { elementsOf, matchInTag, tagsOf, withoutComments, withoutElements, withoutTags } from '../../imports/api/common/mermaid/text-scan.mjs'
 
 // --- robots.txt --------------------------------------------------------------------------------

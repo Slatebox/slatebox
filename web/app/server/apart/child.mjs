@@ -6,9 +6,9 @@
 // It gets: its program on its input, a heap limit, nothing of the server's environment, no files, no other process
 // (Node's permission model), no network unless net says so, a lower priority than the app, the kernel's first pick when
 // memory runs out, a limit on all its memory together, and a hard end. It gives back one JSON answer, capped. With talk,
-// it also has one pipe to the app, for what the app reads for it: its files, its rows, its log lines.
+// it also has one pipe to the app (talk.mjs), for what the app reads for it: its files, its rows, its log lines.
 //
-// Used by readings.mjs.
+// Used by /map (../repo-map/scan.mjs) and by everything that reads a repository's files (readings.mjs).
 import { spawn } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 

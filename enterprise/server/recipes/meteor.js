@@ -46,6 +46,7 @@ import CONSTANTS from '/imports/api/common/constants'
 import { createMcpFetch, checkMcpUrl } from '../mcp-fetch.mjs'
 import { connectorSettings } from '../connector-settings.mjs'
 import { quarantine } from '../results.mjs'
+import { createRepoReader } from './reading/host.mjs'
 import { addCredentialUser } from '../credential-users.mjs'
 import { COLLECTIONS, createRecipeStore, forgetBackupsOf, forgetRunsOf } from './store.mjs'
 import { createRecipeQueue, createScheduler, nextDueFor, RECIPE_LIMITS } from './queue.mjs'
@@ -381,7 +382,10 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     recipePath: (instance) => (instance.projectId ? `/projects/${encodeURIComponent(instance.projectId)}?tab=recipes&recipe=${encodeURIComponent(instance._id)}` : null),
     log,
   })
+  // the recipes that read a repository's files run in a process of their own (reading/host.mjs); its program is loaded at the first
+  const reader = createRepoReader({ program: async () => (await import('./reading/generated/program.mjs')).default, log: (error) => console.warn('[recipes] reading', error.code, error.cause?.message || '') })
   runner = createRunner({
+    reader,
     store, queue, clock, recipeFor, projects, switches, vendors, slates: slatesAdapter(), presence, permissions, outbound, intercepts,
     complete: completeWith(), prompts: RECIPE_PROMPTS, claimUse: () => countAgentRequest(), withAI: withRecipeAI(runAIAction, (instance) => recipeFor(instance)?.manifest || null), audit, notify, onPaused: tellOwner, firstName, quarantine: wordsOnly, origin: appOrigin,
     budgetOverrides: () => Meteor.settings.selfHosted?.recipes?.budgets || null,
