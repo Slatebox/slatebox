@@ -214,10 +214,16 @@ export function libraryError(status, code, message, details) {
 export function plainText(value, { lines = false } = {}) {
   if (typeof value !== 'string') return ''
   // eslint-disable-next-line no-control-regex
-  const cleaned = value.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').replace(/<[^>]*>/g, '').replace(/[<>]/g, '')
+  const cleaned = value.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').replace(/<[^<>]*>/g, '').replace(/[<>]/g, '')
   return lines
     ? cleaned.replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim()
     : cleaned.replace(/\s+/g, ' ').trim()
+}
+
+/** Plain text of at most `n` characters, with … where it was cut (never through the middle of a character). */
+export function clippedText(value, n) {
+  const s = plainText(String(value ?? '').slice(0, Math.max(4000, n * 4)))
+  return s.length > n ? s.slice(0, n - 1).replace(/[\uD800-\uDBFF]$/, '').trimEnd() + '…' : s
 }
 
 /** The slug an item is found by: its title in lowercase words, then the first 6 characters of its id. */

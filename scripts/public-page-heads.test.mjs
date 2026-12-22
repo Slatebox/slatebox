@@ -18,7 +18,8 @@ import * as share from '../web/app/server/common/share-image.mjs'
 import { presentationMeta } from '../web/app/server/common/presentationMeta.mjs'
 import { createCourseShellReader } from '../web/app/server/first-load/course-shell-read.mjs'
 import { pageRobots } from '../web/app/server/seo/noindex-routes.mjs'
-import { APP_TITLE, leaveServerTitle } from '../web/app/imports/api/client/page-drawn.mjs'
+import { clippedText } from '../web/app/imports/api/common/library-model.mjs'
+import { APP_DESCRIPTION, APP_TITLE, leaveServerHead, leaveServerTitle } from '../web/app/imports/api/client/page-drawn.mjs'
 import { LIBRARY_DOC_TITLE, itemDocTitle } from '../web/app/imports/ui/components/library/gallery/galleryCopy.mjs'
 import { moreLikeThis, moreQueryFor, offersMore } from '../web/app/imports/ui/components/library/nextSteps.mjs'
 
@@ -341,6 +342,17 @@ test('a deck\'s step with no words for the audience gives none: never its speake
   assert.doesNotMatch(heads.deckWordsHtml(SLATES.pub.slate, deck(), steps), /<li><\/li>|private aside/)
 })
 
+test('a deck\'s words: a step that cannot be read gives none, captions kept off the screen stay off, and long words are cut whole', () => {
+  assert.deepEqual(crawl.deckStepTitles({ viewpoints: [{ nodeIds: 3 }, null, { headline: { a: 1 } }] }), ['', '', ''])
+  assert.deepEqual(crawl.deckStepTitles({ viewpoints: [{ narrative: 'Only spoken. More.' }] }, [], { narrative: false }), [''])
+  assert.match(startup, /deckStepTitles\(presentation, \[\], \{ narrative: presentation\.showNarrative !== false \}\)/)
+  assert.equal(crawl.deckStepTitles({ viewpoints: Array.from({ length: 500 }, () => ({ headline: 'Step' })) }).length, crawl.OUTLINE_LIMITS.entries)
+  const title = heads.deckPageTitle(SLATES.pub.slate, { ...deck(), name: `${'a'.repeat(118)}\u{1F680}\u{1F680}` })
+  assert.ok(title.isWellFormed(), title)
+  assert.equal(clippedText('a < b and <b>bold</b> words', 80), 'a b and bold words')
+  assert.equal(clippedText('<'.repeat(100000), 80), '')
+})
+
 // ---- the wiring and the app's side -----------------------------------------------------------------------------------
 
 test('the server applies the same rules: noindex-meteor reads the deck its link plays, and one description is sent', () => {
@@ -370,6 +382,15 @@ test('the tab: the app keeps the server\'s title on an item, and gives it back w
   leaveServerTitle('New slate, no account needed | Slatebox', doc)
   assert.equal(doc.title, 'Courses · Slatebox', 'a page that named itself keeps its name')
   assert.match(read('client/main.jsx'), /if \(pathname !== first\.current\) leaveServerTitle\(title\.current\)/)
+  // and its canonical address and description, so a phone shares the page that is open
+  assert.ok(read('client/main.html').includes(`content="${APP_DESCRIPTION}"`))
+  const links = [{ remove() { this.gone = true } }]
+  const meta2 = { setAttribute(name, value) { this[name] = value } }
+  leaveServerHead({ querySelectorAll: (q) => (q === 'link[rel="canonical"]' ? links : []), querySelector: (q) => (q === 'meta[name="description"]' ? meta2 : null) })
+  assert.equal(links[0].gone, true)
+  assert.equal(meta2.content, APP_DESCRIPTION)
+  assert.doesNotThrow(() => leaveServerHead(undefined))
+  assert.match(read('client/main.jsx'), /if \(pathname !== first\.current\) leaveServerHead\(\)/)
 })
 
 test('a component or a slate offers others of its kind and category; an infographic, a deck and a course have their own', () => {

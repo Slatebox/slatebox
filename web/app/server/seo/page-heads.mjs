@@ -17,17 +17,14 @@
 import { presentationMeta } from '../common/presentationMeta.mjs'
 import { publicSlate, slateShareText } from '../common/share-image.mjs'
 import { CANVAS_SHELL_WORDS, plainShellTitle } from '../first-load/canvas-shell.mjs'
-import { plainText } from '../../imports/api/common/library-model.mjs'
+import { clippedText } from '../../imports/api/common/library-model.mjs'
 import { allowlistFor } from '../../imports/api/common/education.mjs'
 import { jsonLdText } from '../../imports/api/common/learn/public-catalog.mjs'
 import { LIBRARY_DOC_TITLE } from '../../imports/ui/components/library/gallery/galleryCopy.mjs'
 
 const clean = (origin) => String(origin || '').trim().replace(/\/+$/, '')
 const esc = (value) => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
-const clip = (value, n) => {
-  const s = plainText(String(value ?? '')).replace(/\s+/g, ' ').trim()
-  return s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s
-}
+const clip = clippedText
 const iso = (value) => {
   if (!value) return null
   const d = new Date(value)

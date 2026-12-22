@@ -20,7 +20,7 @@
 // a link-only one, one in review, or one hidden while reports are checked.
 //
 // MIT, runs without Meteor (scripts/crawlable-library.test.mjs); server/seo/meteor.js wires the collections.
-import { LISTED_KINDS, isIndexedItem, plainText, servedVersion } from '../../imports/api/common/library-model.mjs'
+import { LISTED_KINDS, clippedText, isIndexedItem, servedVersion } from '../../imports/api/common/library-model.mjs'
 import { courseAuthor, isIndexable, isOpenCourse } from '../../imports/api/common/learn/public-catalog.mjs'
 import { PAGE_LINE as COURSES_LINE, PAGE_TITLE as COURSES_TITLE } from '../../imports/ui/components/learn/catalog/catalogCopy.mjs'
 import { QUICK_WORDS, offersQuick, quickRunPath } from '../../imports/api/common/learn/course-quick.mjs'
@@ -34,10 +34,7 @@ export const OUTLINE_LIMITS = Object.freeze({ entries: 80, text: 200, groups: 24
 
 const clean = (origin) => String(origin || '').trim().replace(/\/+$/, '')
 const esc = (value) => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
-const clip = (value, n) => {
-  const s = plainText(String(value ?? ''))
-  return s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s
-}
+const clip = clippedText
 const iso = (value) => {
   if (!value) return null
   const d = new Date(value)
@@ -179,24 +176,27 @@ function deckSteps(deck) {
   return []
 }
 
-function stepTitle(step, nodesById) {
+function stepTitle(step, nodesById, { narrative = true } = {}) {
   for (const field of ['headline', 'title', 'kicker', 'caption']) {
-    const text = clip(step?.[field] ?? '', OUTLINE_LIMITS.text)
+    const text = typeof step?.[field] === 'string' ? clip(step[field], OUTLINE_LIMITS.text) : ''
     if (text) return text
   }
-  const told = firstSentence(step?.narrative ?? '')
+  const told = narrative ? firstSentence(step?.narrative ?? '') : ''
   if (told) return clip(told, OUTLINE_LIMITS.text)
-  for (const id of step?.nodeIds || []) {
+  for (const id of Array.isArray(step?.nodeIds) ? step.nodeIds.slice(0, OUTLINE_LIMITS.entries) : []) {
     const text = nodeText(nodesById.get(String(id)))
     if (text) return text
   }
   return ''
 }
 
-/** A deck's step titles, as its outline lists them (never its speaker notes). `nodes`: its slate's notes. */
-export const deckStepTitles = (deck, nodes = []) => {
+/**
+ * A deck's step titles, as its outline lists them (never its speaker notes). `nodes`: its slate's notes. `narrative`:
+ * whether a step's first sentence may name it (false: its audience is not shown it).
+ */
+export const deckStepTitles = (deck, nodes = [], { narrative = true } = {}) => {
   const byId = new Map(nodes.map((node) => [String(node?.options?.id ?? node?.id ?? ''), node]))
-  return deckSteps(deck).map((step) => stepTitle(step, byId))
+  return deckSteps(deck).slice(0, OUTLINE_LIMITS.entries).map((step) => stepTitle(step, byId, { narrative }))
 }
 
 function limitGroups(groups) {

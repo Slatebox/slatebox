@@ -14,6 +14,16 @@
 export const DRAWN_CLASS = 'sb-drawn'
 /** The app's own document title, as client/main.html has it (scripts/public-page-heads.test.mjs keeps them equal). */
 export const APP_TITLE = 'Slatebox | The free, open-source team canvas with agents'
+/** Its own description, the same way. */
+export const APP_DESCRIPTION = 'Slatebox is a free, open-source team canvas. Map, plan and present together, and bring any agent in over MCP.'
+/**
+ * The person went elsewhere in the app: the first page's canonical address and description go with it, so a phone's
+ * Share menu or a bookmark takes the page that is open.
+ */
+export function leaveServerHead(doc = globalThis.document) {
+  for (const link of doc?.querySelectorAll?.('link[rel="canonical"]') ?? []) link.remove()
+  doc?.querySelector?.('meta[name="description"]')?.setAttribute('content', APP_DESCRIPTION)
+}
 /**
  * The person went elsewhere in the app from a page the server titled (/new, /schools, a public slate): the tab gets
  * the app's title, unless the page they went to has named itself.
