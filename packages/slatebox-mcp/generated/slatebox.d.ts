@@ -740,7 +740,7 @@ declare namespace slatebox.attestations {
     revision: number;
     /** The save log names the person who signed off among those who changed the slate since its last sign-off. false does not prove they made no change: read ownChange. */
     selfReview: boolean;
-    /** Whether the person who signed off also changed the slate since its last sign-off. no: certain. unconfirmed: the save log cannot tell, never read it as no. Absent on a record that does not say. */
+    /** Whether the person who signed off also changed what is on the slate since its last sign-off (not who may open or copy it). no: certain. unconfirmed: the save log cannot tell, never read it as no. Absent on a record that does not say. */
     ownChange?: "yes" | "no" | "unconfirmed";
     /** The reviewer's own statement that they made no changes. Theirs, not checked by Slatebox; it never makes ownChange no. */
     statement?: string;
@@ -805,7 +805,7 @@ declare namespace slatebox.attestations {
       revision: number;
       contentHash: string;
       reviewed: boolean;
-      /** What a sign-off by this person now would say about their own changes. */
+      /** What a sign-off by this person now would say about their own changes to what is on the slate. */
       ownChange?: "yes" | "no" | "unconfirmed";
       /** The statement they may add when it is unconfirmed. */
       statement?: string;
@@ -835,7 +835,7 @@ declare namespace slatebox.attestations {
       revision: number;
       /** The save log names the person who signed off among those who changed the slate since its last sign-off. false does not prove they made no change: read ownChange. */
       selfReview: boolean;
-      /** Whether the person who signed off also changed the slate since its last sign-off. no: certain. unconfirmed: the save log cannot tell, never read it as no. Absent on a record that does not say. */
+      /** Whether the person who signed off also changed what is on the slate since its last sign-off (not who may open or copy it). no: certain. unconfirmed: the save log cannot tell, never read it as no. Absent on a record that does not say. */
       ownChange?: "yes" | "no" | "unconfirmed";
       /** The reviewer's own statement that they made no changes. Theirs, not checked by Slatebox; it never makes ownChange no. */
       statement?: string;

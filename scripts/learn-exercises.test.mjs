@@ -100,6 +100,8 @@ test('a tabletop: injects stay on the server until the facilitator reveals each;
   const benSees = (await t.run(t.person('ben'), 'learn.exercise.get', at)).session
   assert.deepEqual(benSees.injects.map((i) => i.text), [INJECTS[0], null])
   assert.ok((await slateOf()).nodes.some((n) => n.options.text === `Inject 1: ${INJECTS[0]}`))
+  const lastSave = async () => { const { _id, revision } = await slateOf(); return t.events.findOne({ slateId: _id, revision }) }
+  assert.equal((await lastSave()).source, 'exercise', 'the course\'s words: a sign-off never takes this save for its maker\'s own work')
   assert.ok(!JSON.stringify(await slateOf()).includes(INJECTS[1]))
   // ben adds an idea; cy does nothing; dee moves a card on the board
   const idea = await t.run(t.person('ben'), 'learn.exercise.idea', { ...at, text: 'Call the CEO back on a known number.' })

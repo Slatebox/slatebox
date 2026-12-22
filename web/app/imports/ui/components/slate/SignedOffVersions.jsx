@@ -12,7 +12,7 @@ import ContentCopy from '@mui/icons-material/ContentCopy'
 import EnterpriseSlot from '../../common/EnterpriseSlot'
 import ImportedFrom from './ImportedFrom'
 import ReasonHint from '../selfhost/ReasonHint'
-import { OWN_CHANGE_NO_CHIP, OWN_CHANGE_UNCONFIRMED_CHIP, OWN_CHANGE_WORDS, STATEMENT_NOTE, saversWords, selfReviewTooltip } from '/imports/api/common/sign-off-words.mjs'
+import { OWN_CHANGE_NO_CHIP, OWN_CHANGE_UNCONFIRMED_CHIP, STATEMENT_NOTE, ownChangeWords, saversWords, selfReviewTooltip } from '/imports/api/common/sign-off-words.mjs'
 
 const when = (iso) => new Date(iso).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })
 
@@ -104,7 +104,7 @@ export default function SignedOffVersions({ shareId, open, canRestore, onRestore
                 </Tooltip>
               )}
               {(item.ownChange === 'unconfirmed' || item.ownChange === 'no') && (
-                <Tooltip title={OWN_CHANGE_WORDS[item.ownChange]}>
+                <Tooltip title={ownChangeWords(item)}>
                   <Chip size="small" variant="outlined" label={item.ownChange === 'no' ? OWN_CHANGE_NO_CHIP : OWN_CHANGE_UNCONFIRMED_CHIP} />
                 </Tooltip>
               )}

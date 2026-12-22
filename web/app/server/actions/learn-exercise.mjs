@@ -140,6 +140,8 @@ async function tallyVotes(session, slate, deps) {
   return round
 }
 
+// The words are the course's or the people's, not the caller's: the save names itself, so a sign-off never takes it for
+// the caller's own work (server/attestations/core.mjs ownWorkOnly).
 async function note(principal, slate, ctx, text, message) {
   const fresh = (await ctx.deps.learn.courses.slateById(slate._id)) || slate
   const placed = (fresh.nodes || []).map((n) => n?.options).filter((o) => o && Number.isFinite(o.xPos) && Number.isFinite(o.yPos))
@@ -149,7 +151,7 @@ async function note(principal, slate, ctx, text, message) {
     plan: { message, operations: [{ kind: 'add_nodes', count: 1, shape: 'stickynote', text, x: Math.round(x), y: Math.round(y), width: 280, height: 160 }] },
     userMessage: message,
     expectedRevision: fresh.revision ?? 0,
-  }, { ...ctx, mode: 'save', idempotencyKey: null, resource: fresh })
+  }, { ...ctx, mode: 'save', idempotencyKey: null, resource: fresh, source: 'exercise' })
 }
 
 async function closeRun(session, found, ctx, { by, principal = null, debrief = false }) {

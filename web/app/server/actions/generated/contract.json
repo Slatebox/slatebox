@@ -43392,7 +43392,7 @@
                   "no",
                   "unconfirmed"
                 ],
-                "description": "What a sign-off by this person now would say about their own changes."
+                "description": "What a sign-off by this person now would say about their own changes to what is on the slate."
               },
               "statement": {
                 "type": "string",
@@ -43489,7 +43489,7 @@
                     "no",
                     "unconfirmed"
                   ],
-                  "description": "Whether the person who signed off also changed the slate since its last sign-off. no: certain. unconfirmed: the save log cannot tell, never read it as no. Absent on a record that does not say."
+                  "description": "Whether the person who signed off also changed what is on the slate since its last sign-off (not who may open or copy it). no: certain. unconfirmed: the save log cannot tell, never read it as no. Absent on a record that does not say."
                 },
                 "statement": {
                   "type": "string",
@@ -43765,7 +43765,7 @@
               "no",
               "unconfirmed"
             ],
-            "description": "Whether the person who signed off also changed the slate since its last sign-off. no: certain. unconfirmed: the save log cannot tell, never read it as no. Absent on a record that does not say."
+            "description": "Whether the person who signed off also changed what is on the slate since its last sign-off (not who may open or copy it). no: certain. unconfirmed: the save log cannot tell, never read it as no. Absent on a record that does not say."
           },
           "statement": {
             "type": "string",

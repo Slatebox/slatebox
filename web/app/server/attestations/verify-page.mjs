@@ -4,7 +4,7 @@
 // canonical JSON, and compared with the record. Pure HTML; the page's one script runs under a
 // nonce and reaches no address. data-cfasync="false": Cloudflare's Rocket Loader would otherwise
 // swap it for its own loader, which the page's policy refuses, and the check would never run.
-import { OWN_CHANGE_WORDS, STATEMENT_NOTE } from '../../imports/api/common/sign-off-words.mjs'
+import { ownChangeWords, STATEMENT_NOTE } from '../../imports/api/common/sign-off-words.mjs'
 import { MADE_WITH_REF, madeWithLinkHtml } from '../../imports/api/common/made-with.mjs'
 import { SHARE_CARD_SIZE, linkedInFields, linkedInShareUrl, readmeMarkdown, shareCardUrl, suggestedPost } from '../../imports/api/common/learn/badge-share.mjs'
 
@@ -96,7 +96,7 @@ export function verifyPage(record, { nonce, appName = 'Slatebox', badge = '', sh
     ['Date', esc(day(record.reviewedAt))],
     full && ['Review note', esc(record.note).replace(/\n/g, '<br>')],
     record.selfReview && ['Own change', '<span class="badge warn">The person who signed off also made changes in this version</span>'],
-    !record.selfReview && record.ownChange && ['Own change', esc(OWN_CHANGE_WORDS[record.ownChange])],
+    !record.selfReview && record.ownChange && ['Own change', esc(ownChangeWords(record))],
     record.statement && ['Statement', `“${esc(record.statement)}”<br><span class="small">${esc(STATEMENT_NOTE)}</span>`],
     full && record.sources?.length && ['Sources', record.sources.map((s) => `<a href="${esc(s.url)}" rel="noopener noreferrer nofollow">${esc(s.label ? `${s.label}: ${s.url}` : s.url)}</a>`).join('<br>')],
     full && record.imported && ['Imported from', `${record.imported.sourceUrl ? `${esc(record.imported.format)} · <a href="${esc(record.imported.sourceUrl)}" rel="noopener noreferrer nofollow">Open original</a> (${esc(record.imported.fileName)})` : `${esc(record.imported.format)} file ${esc(record.imported.fileName)}`}<br><code>${esc(record.imported.fileSha256)}</code>`],

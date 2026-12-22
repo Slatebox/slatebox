@@ -8,7 +8,7 @@ import { notePos } from 'slateboxjs/operations'
 import getBounds from 'svg-path-bounds'
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
 import { slatePreview } from '../../imports/api/common/slate-preview.mjs'
-import { OWN_CHANGE_WORDS, STATEMENT_NOTE, saversWords } from '../../imports/api/common/sign-off-words.mjs'
+import { ownChangeWords, STATEMENT_NOTE, saversWords } from '../../imports/api/common/sign-off-words.mjs'
 import { slateLineLayout } from 'slateboxjs/lines'
 import { wrapWords } from '../common/slate-export-svg.mjs'
 
@@ -305,7 +305,7 @@ export async function attestationPdf(record, { png, width, height, photosLeftOut
   field('Date (UTC)', at.toISOString().replace('T', ' ').replace(/\.\d+Z$/, ' UTC'))
   field('Review note', record.note)
   if (record.selfReview) field('Own change', 'The person who signed off also made changes in this version.')
-  else if (record.ownChange) field('Own change', OWN_CHANGE_WORDS[record.ownChange])
+  else if (record.ownChange) field('Own change', ownChangeWords(record))
   if (record.statement) field('Statement by the person who signed off', `"${record.statement}" ${STATEMENT_NOTE}`)
   const savers = saversWords(record)
   if (savers) field(savers.label, savers.text)

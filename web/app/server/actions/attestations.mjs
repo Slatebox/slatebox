@@ -24,7 +24,7 @@ const record = {
     seq: { type: 'integer', minimum: 1, description: 'Which sign-off of the slate this is.' },
     revision: { type: 'integer', minimum: 0, description: 'The slate\'s revision that was signed off.' },
     selfReview: { type: 'boolean', description: 'The save log names the person who signed off among those who changed the slate since its last sign-off. false does not prove they made no change: read ownChange.' },
-    ownChange: { type: 'string', enum: ['yes', 'no', 'unconfirmed'], description: 'Whether the person who signed off also changed the slate since its last sign-off. no: certain. unconfirmed: the save log cannot tell, never read it as no. Absent on a record that does not say.' },
+    ownChange: { type: 'string', enum: ['yes', 'no', 'unconfirmed'], description: 'Whether the person who signed off also changed what is on the slate since its last sign-off (not who may open or copy it). no: certain. unconfirmed: the save log cannot tell, never read it as no. Absent on a record that does not say.' },
     statement: { type: 'string', description: 'The reviewer\'s own statement that they made no changes. Theirs, not checked by Slatebox; it never makes ownChange no.' },
     entryHash: hash,
     chain: hash,
@@ -108,7 +108,7 @@ export const attestationsList = defineAction({
     type: 'object',
     properties: {
       shareId: { type: 'string' },
-      current: { type: 'object', properties: { revision: { type: 'integer' }, contentHash: hash, reviewed: { type: 'boolean' }, ownChange: { type: 'string', enum: ['yes', 'no', 'unconfirmed'], description: 'What a sign-off by this person now would say about their own changes.' }, statement: { type: 'string', description: 'The statement they may add when it is unconfirmed.' } }, required: ['revision', 'contentHash', 'reviewed'] },
+      current: { type: 'object', properties: { revision: { type: 'integer' }, contentHash: hash, reviewed: { type: 'boolean' }, ownChange: { type: 'string', enum: ['yes', 'no', 'unconfirmed'], description: 'What a sign-off by this person now would say about their own changes to what is on the slate.' }, statement: { type: 'string', description: 'The statement they may add when it is unconfirmed.' } }, required: ['revision', 'contentHash', 'reviewed'] },
       chain: { type: 'object', properties: { ok: { type: 'boolean' }, checked: { type: 'integer' }, problem: { type: ['object', 'null'] } }, required: ['ok'] },
       keptDays: { type: ['integer', 'null'] },
       attestations: { type: 'array', items: record },

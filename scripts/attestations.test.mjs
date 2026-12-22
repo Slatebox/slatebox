@@ -28,7 +28,7 @@ import { evidenceBundleFor } from '../web/app/server/evidence/bundles.mjs'
 import { pdfWords } from './pdf-words.mjs'
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 import { reviewRetention, SETTINGS } from '../self-host/rootfs/opt/slatebox/lib/settings.mjs'
-import { NO_CHANGES_FIRST, NO_CHANGES_SINCE_LAST, OWN_CHANGE_WORDS, STATEMENT_NOTE, saversWords, unconfirmedNotice, selfReviewWarning, selfReviewTooltip, SELF_REVIEW_FIRST, SELF_REVIEW_SINCE_LAST, SELF_REVIEW_TOOLTIP_FIRST, SELF_REVIEW_TOOLTIP_SINCE_LAST } from '../web/app/imports/api/common/sign-off-words.mjs'
+import { NO_CHANGES_FIRST, NO_CHANGES_SINCE_LAST, STATEMENT_NOTE, ownChangeWords, saversWords, unconfirmedNotice, selfReviewWarning, selfReviewTooltip, SELF_REVIEW_FIRST, SELF_REVIEW_SINCE_LAST, SELF_REVIEW_TOOLTIP_FIRST, SELF_REVIEW_TOOLTIP_SINCE_LAST } from '../web/app/imports/api/common/sign-off-words.mjs'
 
 const sha = (text) => createHash('sha256').update(text).digest('hex')
 const note = (id, text, extra = {}) => ({ options: { id, text, xPos: 5000, yPos: 5000, width: 160, height: 80, ...extra }, relationships: { associations: [] } })
@@ -499,7 +499,7 @@ for (const [title, saves, ownChange, revision] of [
   ['someone else\'s agent, through their own chat and conversation', [{ ...ANAS_AGENT, tokenId: 'chat:c1' }, { ...ANAS_AGENT, tokenId: 'session:c1' }, { ...ANAS_AGENT, source: 'settings' }], 'no'],
   ...['cards:linear', 'agent:live:s1', 'agent:slatebox:t1', 'recipe:r1', 'connector:slack:ana', 'something-new:1', undefined]
     .map((tokenId) => [`an agent that may pass on other people's work saved (${tokenId})`, [{ ...ANAS_AGENT, tokenId }], 'unconfirmed']),
-  ...['copy', 'import', 'library', 'mermaid', 'workshop', 'restore', 'something-new', undefined]
+  ...['copy', 'import', 'library', 'mermaid', 'workshop', 'restore', 'reveal', 'exercise', 'something-new', undefined]
     .map((source) => [`an agent brought something in (${source})`, [{ kind: 'agent', userId: 'ana', tokenId: 't1', source: source ?? 'none' }], 'unconfirmed']),
   ['an agent of nobody known saved', [{ kind: 'agent', userId: null, tokenId: 't1' }], 'unconfirmed'],
   ['the server saved something that is not its own upkeep', [{ ...SERVER, source: 'learn-publish' }], 'unconfirmed'],
@@ -588,7 +588,8 @@ test('the PDF, the check page, the bundle and the public page all give the same 
   for (const [saves, input, ownChange] of [[[ANA], { noChanges: true }, 'unconfirmed'], [[ANAS_AGENT], {}, 'no']]) {
     const { w, attest } = await nextSignOff(saves, { input })
     const { attestation } = await attest()
-    const words = OWN_CHANGE_WORDS[ownChange]
+    const words = ownChangeWords(attestation)
+    assert.match(words, ownChange === 'no' ? /^No\. The person who signed off did not change what is on the slate since its last sign-off\.$/ : /^Could not be confirmed\. .* what is on the slate since its last sign-off\.$/)
     const pdf = (await pdfWords(await attestationPdf(attestation, { png, width: 1, height: 1 }))).join(' ')
     const publicPart = await w.core.get({ kind: 'guest' }, { attestationId: attestation.attestationId })
     assert.equal(publicPart.access, 'public')
@@ -606,12 +607,18 @@ test('the PDF, the check page, the bundle and the public page all give the same 
   }
 })
 
+test('own change in words: on a first sign-off about the whole slate, later since the last one, and nothing on a record that does not say', () => {
+  assert.equal(ownChangeWords({ ownChange: 'no', seq: 1 }), 'No. The person who signed off did not change what is on the slate.')
+  assert.equal(ownChangeWords({ ownChange: 'no', seq: 2 }), 'No. The person who signed off did not change what is on the slate since its last sign-off.')
+  assert.equal(ownChangeWords({ seq: 2 }), null)
+})
+
 test('who saved: others may be missing wherever a person saved; an earlier record reads as it did', async () => {
   const { attestation } = await (await nextSignOff([ANA, { kind: 'guest', userId: null }])).attest()
   assert.deepEqual(saversWords(attestation), { label: 'Saved since the last sign-off by', text: 'A guest, Ana Lima. Others may have made changes too.' })
   assert.deepEqual(saversWords((await (await nextSignOff([ANAS_AGENT])).attest()).attestation), { label: 'Changed since the last sign-off by', text: "Ana Lima's agent" })
   assert.deepEqual(saversWords((await (await nextSignOff([ANAS_AGENT, null, ANAS_AGENT])).attest()).attestation), { label: 'Saved since the last sign-off by', text: "Ana Lima's agent. Others may have made changes too." }, 'a lost row, only agents named')
-  assert.match(unconfirmedNotice(attestation), /could not be confirmed whether you changed this slate\.$/)
+  assert.match(unconfirmedNotice(attestation), /could not be confirmed whether you changed what is on this slate\.$/)
   // A record from before: nothing new is said about it, and its hash still checks out.
   const w = makeWorld()
   await w.core.attest(person('ben'), { shareId: 'plan', note: 'Before.' })
