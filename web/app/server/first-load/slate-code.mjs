@@ -87,7 +87,11 @@ const squeeze = {
   br: (body) => best(body, { params: { [zlib.BROTLI_PARAM_QUALITY]: 9, [zlib.BROTLI_PARAM_MODE]: zlib.BROTLI_MODE_TEXT, [zlib.BROTLI_PARAM_LGWIN]: 22, [zlib.BROTLI_PARAM_SIZE_HINT]: body.length } }),
   gzip: promisify(gzip),
 }
-const takes = (header, name) => `${header ?? ''}`.split(',').some((part) => { const [what, q] = part.trim().toLowerCase().split(/\s*;\s*q=/); return what === name && q !== '0' && Number(q ?? 1) > 0 })
+/** Whether an Accept-Encoding header takes this packing ('br', 'gzip'): named, and not with q=0. */
+export const takes = (header, name) => `${header ?? ''}`.split(',').some((part) => {
+  const [what, ...more] = part.toLowerCase().split(';').map((text) => text.trim())
+  return what === name && Number(more.find((text) => text.startsWith('q='))?.slice(2) ?? 1) > 0
+})
 
 /**
  * (req, res, next) for SLATE_CODE_PATH. builds(): the running builds, [{ key, dir, manifest }]. Made at the first request

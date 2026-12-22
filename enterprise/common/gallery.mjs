@@ -30,6 +30,8 @@
 // destructive) over its annotations. Administrators edit the recipe in
 // /admin/ai › Gallery (aiAgents); this list is the built-in copy and the fallback.
 
+import { withoutTrailingSlashes } from './trailing-slashes.mjs'
+
 // Links in a card's Connect steps (rendered by web/app/imports/ui/components/VendorLinks.jsx, each in a
 // new tab with rel="noopener noreferrer"; https only, checked by scripts/connect-links.test.mjs):
 // keyLinks, beside "paste a key instead", go to the vendor's page where that key is made and its docs;
@@ -1317,7 +1319,7 @@ export function canonicalAddress(raw) {
   }
   url.hash = ''
   url.search = ''
-  const path = url.pathname.replace(/\/+$/, '')
+  const path = withoutTrailingSlashes(url.pathname)
   return `${url.protocol}//${url.host.toLowerCase()}${path}`
 }
 
@@ -1350,7 +1352,7 @@ const SF_ASK = 'Enter your My Domain as Setup › My Domain shows it, like acme,
 export function salesforceAddress(input) {
   const text = String(input || '').trim().toLowerCase()
   if (!text || text.length > 300) return { problem: SF_ASK }
-  if (SF_ADDRESS.test(text.replace(/\/+$/, ''))) return { address: text.replace(/\/+$/, '') }
+  if (SF_ADDRESS.test(withoutTrailingSlashes(text))) return { address: withoutTrailingSlashes(text) }
   let host = text
   if (/[./:]/.test(text)) {
     try {

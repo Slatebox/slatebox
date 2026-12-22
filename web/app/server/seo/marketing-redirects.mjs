@@ -14,6 +14,8 @@
 //
 // MIT, runs without Meteor (scripts/marketing-redirects.test.mjs); server/apiHooks.js mounts it.
 
+import { withoutTrailingSlashes } from '../../imports/api/common/trailing-slashes.mjs'
+
 /** App path (no trailing slash) -> address on the marketing site, relative to its origin, or absolute. */
 export const MARKETING_REDIRECTS = Object.freeze({
   '/pricing': '/plans/',
@@ -60,7 +62,7 @@ export function marketingOrigin(settings) {
 export function marketingRedirect(path, search, settings) {
   const origin = marketingOrigin(settings)
   if (!origin || typeof path !== 'string') return null
-  const key = path.length > 1 ? path.replace(/\/+$/, '') : path
+  const key = path.length > 1 ? withoutTrailingSlashes(path) : path
   const target = Object.hasOwn(MARKETING_REDIRECTS, key) ? MARKETING_REDIRECTS[key] : null
   if (!target) return null
   const url = new URL(target, origin + '/')
@@ -72,7 +74,7 @@ export function marketingRedirect(path, search, settings) {
 export function marketingCanonical(path, settings) {
   const origin = marketingOrigin(settings)
   if (!origin || typeof path !== 'string') return null
-  const key = path.length > 1 ? path.replace(/\/+$/, '') : path
+  const key = path.length > 1 ? withoutTrailingSlashes(path) : path
   return Object.hasOwn(NOINDEX_CANONICAL, key) ? new URL(NOINDEX_CANONICAL[key], origin + '/').href : null
 }
 

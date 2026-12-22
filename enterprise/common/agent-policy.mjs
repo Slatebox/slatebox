@@ -17,6 +17,8 @@
 // A team with no policy has every default: nothing is refused. Recipes and Slatebox Live keep their own
 // team switches beside it (Team settings › Agents & AI).
 
+import { withoutTrailingSlashes } from './trailing-slashes.mjs'
+
 export const POLICY_SWITCHES = Object.freeze(['agent', 'presentations', 'voice', 'outsideAgents'])
 export const CLIENT_MODES = Object.freeze(['write', 'read'])
 export const POLICY_LIMITS = Object.freeze({ servers: 50, serverChars: 300, phrases: 50, phraseMin: 2, phraseChars: 80, providers: 30 })
@@ -66,7 +68,7 @@ export function serverEntry(raw) {
     try {
       const url = new URL(text)
       if (url.username || url.password) return null
-      return `https://${url.host.toLowerCase()}${url.pathname.replace(/\/+$/, '')}`
+      return `https://${url.host.toLowerCase()}${withoutTrailingSlashes(url.pathname)}`
     } catch {
       return null
     }
@@ -150,7 +152,7 @@ function serverAllowed(policy, address) {
   }
   if (url.protocol !== 'https:' && url.protocol !== 'http:') return policy.servers.allowed.includes(url.protocol.slice(0, -1))
   const host = url.host.toLowerCase()
-  const full = `${url.protocol}//${host}${url.pathname.replace(/\/+$/, '')}`
+  const full = `${url.protocol}//${host}${withoutTrailingSlashes(url.pathname)}`
   return policy.servers.allowed.some((entry) => (entry.startsWith('https://') ? full === entry || full.startsWith(`${entry}/`) : host === entry))
 }
 

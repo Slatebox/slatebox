@@ -22,6 +22,8 @@
 //
 // MIT, runs without Meteor (scripts/noindex-routes.test.mjs); server/seo/noindex-meteor.js applies it to the app's page.
 
+import { withoutTrailingSlashes } from '../../imports/api/common/trailing-slashes.mjs'
+
 /** The client router's paths, from client/main.jsx and imports/ui/SBRoutes.jsx (catch-alls left out). */
 export const KNOWN_ROUTES = Object.freeze([
   '/account-review',
@@ -67,7 +69,7 @@ const PATTERNS = [...KNOWN_ROUTES, ...SERVED_PAGES].map(patternOf)
 /** The path without its query, hash or trailing slashes ('/' stays '/'). */
 export function normalPath(path) {
   const bare = String(path ?? '').split(/[?#]/)[0]
-  const trimmed = bare.replace(/\/+$/, '')
+  const trimmed = withoutTrailingSlashes(bare)
   return trimmed || '/'
 }
 

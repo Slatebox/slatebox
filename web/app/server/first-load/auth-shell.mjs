@@ -24,6 +24,7 @@ import { PASSKEY_WORDS } from '../../imports/ui/passkeys/passkey-copy.mjs'
 import { signupNote } from '../../imports/ui/pages/signup-return.mjs'
 import { HEADING_FONT } from './sign-in-head.mjs'
 import { NEW_SHELL_FONT, NEW_SHELL_PHONE_TAP } from './new-shell.mjs'
+import { withoutTrailingSlashes } from '../../imports/api/common/trailing-slashes.mjs'
 
 /**
  * The page a path is served with ('login' | 'signup'), or null. Under "SSO only" there is no sign-up form, nor on a server
@@ -41,7 +42,7 @@ export function authShellPage(pathname, { ssoOnly = false, inviteOnly = false } 
  */
 export function authFormHandler() {
   return (req, res, next) => {
-    const path = String(req.originalUrl || req.url || '').split('?')[0].replace(/\/+$/, '')
+    const path = withoutTrailingSlashes(String(req.originalUrl || req.url || '').split('?')[0])
     if (req.method !== 'POST' || (path !== '/login' && path !== '/signup')) return next()
     res.statusCode = 303
     res.setHeader('Location', path)

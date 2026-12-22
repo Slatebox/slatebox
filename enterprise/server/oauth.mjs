@@ -23,6 +23,7 @@
 // All network goes through the guarded fetch handed in (mcp-fetch.mjs, GET allowed, no redirects).
 import { createHash, randomBytes } from 'node:crypto'
 import { checkMcpUrl, McpFetchRefused } from './mcp-fetch.mjs'
+import { withoutTrailingSlashes } from '/imports/api/common/trailing-slashes.mjs'
 
 // Said when a vendor granted more than Slatebox asked for: the grant is handed back, which clears it.
 export const SCOPE_WRONG = (vendor) => `${vendor} granted more access than Slatebox asks for, so Slatebox handed it back. Connect again: it works on the next try.`
@@ -234,7 +235,7 @@ export function parseChallenge(header) {
   return params
 }
 
-const trimSlash = (path) => path.replace(/\/+$/, '')
+const trimSlash = (path) => withoutTrailingSlashes(path)
 
 /** The addresses tried for protected resource metadata, after the challenge's own (RFC 9728 §3.1). */
 export function resourceMetadataUrls(address) {
@@ -399,7 +400,7 @@ const leastFor = (known, resource) => {
   let exact = null
   try {
     const url = new URL(resource)
-    exact = url.origin + url.pathname.replace(/\/+$/, '')
+    exact = url.origin + withoutTrailingSlashes(url.pathname)
   } catch {
     return null
   }
@@ -484,7 +485,7 @@ export function chooseScopes({ app, scopes, server, resource = undefined }) {
 
 /** Slatebox's Client ID Metadata Document, served at <origin>/oauth/mcp-client.json. */
 export function clientDocument(origin) {
-  const base = String(origin).replace(/\/+$/, '')
+  const base = withoutTrailingSlashes(String(origin))
   return {
     client_id: base + CLIENT_DOCUMENT_PATH,
     client_name: 'Slatebox',
@@ -497,7 +498,7 @@ export function clientDocument(origin) {
   }
 }
 
-export const redirectUriFor = (origin) => String(origin).replace(/\/+$/, '') + CALLBACK_PATH
+export const redirectUriFor = (origin) => withoutTrailingSlashes(String(origin)) + CALLBACK_PATH
 export const cimdUsable = (origin) => /^https:\/\//.test(String(origin))
 
 /**

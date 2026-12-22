@@ -18,6 +18,7 @@ import * as share from '../web/app/server/common/share-image.mjs'
 import { presentationMeta } from '../web/app/server/common/presentationMeta.mjs'
 import { createCourseShellReader } from '../web/app/server/first-load/course-shell-read.mjs'
 import { pageRobots } from '../web/app/server/seo/noindex-routes.mjs'
+import { withoutTrailingSlashes } from '../web/app/imports/api/common/trailing-slashes.mjs'
 import { clippedText } from '../web/app/imports/api/common/library-model.mjs'
 import { APP_DESCRIPTION, APP_TITLE, leaveServerHead, leaveServerTitle } from '../web/app/imports/api/client/page-drawn.mjs'
 import { LIBRARY_DOC_TITLE, itemDocTitle } from '../web/app/imports/ui/components/library/gallery/galleryCopy.mjs'
@@ -91,7 +92,7 @@ function world({ selfHost = false, broken = false } = {}) {
   const entries = crawl.crawlEntries(ITEMS, { appOrigin: APP, siteOrigin: selfHost ? null : SITE, siteSlugs: SITE_SLUGS })
   const titles = new Map()
   const leads = new Map()
-  const real = { ...catalogCopy, ...courses, ...canvasShell, ...courseShell, ...shell, ...share, ...crawl, ...meta, ...heads, presentationMeta }
+  const real = { ...catalogCopy, ...courses, ...canvasShell, ...courseShell, ...shell, ...share, ...crawl, ...meta, ...heads, presentationMeta, withoutTrailingSlashes }
   const down = async () => { throw new Error('db down') }
   const scope = {
     ...real,

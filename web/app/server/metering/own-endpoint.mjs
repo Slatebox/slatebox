@@ -6,6 +6,7 @@
 import https from 'node:https'
 import dns from 'node:dns'
 import { checkUrl, publicLookup } from '../common/safe-fetch.mjs'
+import { withoutTrailingSlashes } from '../../imports/api/common/trailing-slashes.mjs'
 
 export const ENDPOINT_MESSAGE = 'Enter the public address of your model, starting with https://'
 
@@ -22,7 +23,7 @@ export function checkOwnEndpoint(baseUrl) {
   // single-label names (redis, mongo) and cluster suffixes only resolve inside a network
   if (!host.includes('.') || /\.(svc|cluster\.local|lan|home|corp|intranet)$/i.test(host)) throw invalid()
   if (url.search || url.hash) throw invalid()
-  return url.href.replace(/\/+$/, '')
+  return withoutTrailingSlashes(url.href)
 }
 
 export async function assertPublicHost(baseUrl, resolve = dns.lookup) {

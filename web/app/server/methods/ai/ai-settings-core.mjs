@@ -24,6 +24,7 @@ import { USE_SURFACES } from '../../ai-control/catalogue.mjs'
 import { BUILTIN_PROVIDERS, isListenProtocol } from '../../ai-control/providers.mjs'
 import { keyFingerprint } from '../../ai-control/keys.mjs'
 import { PROVIDER_PRESETS } from '../../ai-control/provider-presets.mjs'
+import { withoutTrailingSlashes } from '../../../imports/api/common/trailing-slashes.mjs'
 
 export { keyFingerprint }
 
@@ -68,7 +69,7 @@ export function createAISettings({
   let keySource = null
   const contextFor = (ruleLevel) => ({ hosted, level: ruleLevel, privateEndpoints: file().privateEndpoints })
   const rulesFor = (ruleLevel) => endpointRules(contextFor(ruleLevel))
-  const sameAddress = (a, b) => typeof a === 'string' && typeof b === 'string' && a.replace(/\/+$/, '') === b.replace(/\/+$/, '')
+  const sameAddress = (a, b) => typeof a === 'string' && typeof b === 'string' && withoutTrailingSlashes(a) === withoutTrailingSlashes(b)
 
   // Test connection calls and saved connections per person, in memory: enough to set up a few
   // connections, not a scanner or a key-stuffing loop.

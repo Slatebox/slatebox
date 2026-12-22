@@ -10,6 +10,7 @@
 import { createHmac, randomBytes } from 'node:crypto'
 import { RosterError, ROSTER_LIMITS } from './model.mjs'
 import { canonicalFromOneRoster } from './oneroster.mjs'
+import { withoutTrailingSlashes } from '../../imports/api/common/trailing-slashes.mjs'
 
 export const PATHS = Object.freeze({ '1.2': '/ims/oneroster/rostering/v1p2', '1.1': '/ims/oneroster/v1p1' })
 // The only scopes ever asked for: the roster core, read-only.
@@ -58,7 +59,7 @@ export function splitBase(raw) {
   if (url.protocol !== 'https:') throw fail('roster_address', 'The OneRoster address must start with https://.', 400)
   url.hash = ''
   url.search = ''
-  const path = url.pathname.replace(/\/+$/, '')
+  const path = withoutTrailingSlashes(url.pathname)
   for (const [version, suffix] of Object.entries(PATHS)) {
     const at = path.indexOf(suffix)
     if (at >= 0) return { origin: url.origin, prefix: path.slice(0, at), version }

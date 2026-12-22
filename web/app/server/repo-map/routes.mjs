@@ -11,6 +11,7 @@
 // Nothing here stores anything for a visit. No Meteor: what it needs is passed in, so the tests run it on plain objects.
 import { mapPath, parseRepo, repoKey, repoOf } from '../../imports/api/common/repo-map/address.mjs'
 import { BADGE, EXAMPLES, embedPage, indexPage, isWhole, mapPage, pageHeaders, problemPage, workingPage } from './page.mjs'
+import { withoutTrailingSlashes } from '../../imports/api/common/trailing-slashes.mjs'
 
 const THEMES = new Set(['light', 'dark'])
 const PARTS = new Set(['', 'embed', 'badge.svg', 'og.png', 'state', 'copy'])
@@ -58,7 +59,7 @@ export function createMapRoutes({ maps, on = () => true, origin, contact, pictur
 
   async function handle(req, res, next) {
     const url = new URL(req.originalUrl || req.url, 'http://map.invalid')
-    const parts = url.pathname.replace(/\/+$/, '').split('/').slice(1)
+    const parts = withoutTrailingSlashes(url.pathname).split('/').slice(1)
     if (parts[0] !== 'map') return next()
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(req, res, 405, { Allow: 'GET, HEAD', 'Content-Type': 'text/plain; charset=utf-8' }, 'Only GET.')
     const part = parts[3] || ''

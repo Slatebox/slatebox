@@ -6,6 +6,8 @@
 //   - the asks that are comparisons ("compare ...", "X vs Y", "X versus Y"), which take a comparison section;
 //   - counts the person asked for ("the 5 stages", "top 7 tips"), which the page keeps.
 
+import { withoutTrailingSlashes } from '../../imports/api/common/trailing-slashes.mjs'
+
 /** slatebox.com's compare pages, each with the names a brief may call the product by. */
 export const COMPARE_PRODUCTS = Object.freeze([
   { label: 'Excalidraw', slug: 'excalidraw', names: ['excalidraw', 'excalidraw+'] },
@@ -43,8 +45,8 @@ export function namedProducts(words) {
  */
 export function compareUrlsFor(words, given = []) {
   const named = namedProducts(words).filter((p) => p.slug)
-  const have = new Set((given || []).map((u) => String(u).replace(/\/+$/, '').toLowerCase()))
-  return named.map((p) => `${COMPARE_BASE}${p.slug}/`).filter((u) => !have.has(u.replace(/\/+$/, '').toLowerCase())).slice(0, COMPARE_PAGES_READ)
+  const have = new Set((given || []).map((u) => withoutTrailingSlashes(String(u)).toLowerCase()))
+  return named.map((p) => `${COMPARE_BASE}${p.slug}/`).filter((u) => !have.has(withoutTrailingSlashes(u).toLowerCase())).slice(0, COMPARE_PAGES_READ)
 }
 
 /** An ask to compare things: "compare ...", "a comparison of ...", "X vs Y", "X versus Y", or two or more products named. */

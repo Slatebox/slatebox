@@ -7,6 +7,7 @@ import { MongoInternals } from 'meteor/mongo'
 import { onPageLoad } from 'meteor/server-render'
 import { ServiceConfiguration } from 'meteor/service-configuration'
 import app from './expressApp'
+import { withoutTrailingSlashes } from '../imports/api/common/trailing-slashes.mjs'
 import { presentationMeta } from './common/presentationMeta.mjs'
 import { slateShareImage, slateShareText } from './common/share-image.mjs'
 import { DOC_TITLE as COURSES_DOC_TITLE } from '../imports/ui/components/learn/catalog/catalogCopy.mjs'
@@ -310,7 +311,7 @@ onPageLoad(async (sink) => {
     sink.request.path ||
     (typeof url === 'string' ? url : url?.path || url?.pathname || '')
 
-  const pathname = urlPath.split('?')[0].replace(/\/+$/, '')
+  const pathname = withoutTrailingSlashes(urlPath.split('?')[0])
 
   // The course builder (/courses/new): a person's work in progress, never a page for search engines.
   if (pathname === '/courses/new') {

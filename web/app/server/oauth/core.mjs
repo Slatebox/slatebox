@@ -30,6 +30,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { API_TOKEN_SCOPES, hashApiToken } from '../api-token-core.mjs'
 import { ClientHousekeepingError, UNUSED_CLIENT_DAYS, createClientHousekeeping } from './client-housekeeping.mjs'
+import { withoutTrailingSlashes } from '../../imports/api/common/trailing-slashes.mjs'
 
 export const ACCESS_TOKEN_SECONDS = 60 * 60
 export const REFRESH_TOKEN_SECONDS = 30 * 24 * 60 * 60
@@ -148,7 +149,7 @@ const withoutListing = (value) => `${value}`.replace(LISTING, '')
 // client that found the metadata through WWW-Authenticate checks that its resource is identical to that address),
 // while a token for /mcp, or for any of these, opens all of them (sameResource).
 export const listingQuery = (search) => (typeof search === 'string' && new RegExp(`^${LISTING.source}`, 'i').test(search) ? search : '')
-const sameResource = (a, b) => withoutListing(a).replace(/\/+$/, '') === withoutListing(b).replace(/\/+$/, '')
+const sameResource = (a, b) => withoutTrailingSlashes(withoutListing(a)) === withoutTrailingSlashes(withoutListing(b))
 
 // An error the consent page shows (code, message).
 const consentError = (code, message) => Object.assign(new Error(message), { code })

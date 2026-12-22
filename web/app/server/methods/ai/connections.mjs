@@ -10,6 +10,7 @@ import { chatConnectionTypes, isListenProtocol, isRealtimeProtocol } from '../..
 import {
   BUILTIN_ONLY_FEATURES, SURFACES, USE_SURFACES, followChain, isVoiceSurface, rootSurface, surface as surfaceById, surfaceForRequest,
 } from '../../ai-control/catalogue.mjs'
+import { withoutTrailingSlashes } from '../../../imports/api/common/trailing-slashes.mjs'
 
 // What the person chooses per feature, and what each needs from a model: the catalogue's rows
 // that follow the default directly (ai-control/catalogue.mjs). Their parts (workshop follows
@@ -121,7 +122,7 @@ export function normalizeConnection(input, { hosted, level, privateEndpoints = t
   if (!fixed && preset.baseUrl && (input.baseUrl === undefined || input.baseUrl === null || input.baseUrl === '')) {
     baseUrl = preset.baseUrl
   } else if (fixed) {
-    if (input.baseUrl !== undefined && input.baseUrl !== null && input.baseUrl.replace?.(/\/+$/, '') !== preset.baseUrl) {
+    if (input.baseUrl !== undefined && input.baseUrl !== null && (typeof input.baseUrl !== 'string' || withoutTrailingSlashes(input.baseUrl) !== preset.baseUrl)) {
       throw new ConnectionError(`${preset.label} has its own address. For another host, use the type openai-compatible.`)
     }
     baseUrl = preset.baseUrl

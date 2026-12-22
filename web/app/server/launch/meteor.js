@@ -8,6 +8,7 @@ import { Meteor } from 'meteor/meteor'
 import { WebApp } from 'meteor/webapp'
 import { createDynamicImportCache } from './dynamic-import-cache.mjs'
 import { staticCacheHandler } from './static-cache.mjs'
+import { longPathHandler } from './long-path.mjs'
 import { busyHandler, createBusyGate } from './busy.mjs'
 import { ARCH_HEADER } from '../../imports/api/common/client-arch.mjs'
 
@@ -15,6 +16,9 @@ const envNumber = (name, fallback) => {
   const value = Number.parseInt(process.env[name] ?? '', 10)
   return Number.isFinite(value) ? value : fallback
 }
+
+// First: a path longer than any of ours is answered before anything reads it.
+WebApp.rawHandlers.use(longPathHandler)
 
 // The busy page: the slowest 1% of event-loop waits over each 2 s window; lagMs 0 turns it off.
 const lagMs = envNumber('SLATEBOX_BUSY_LAG_MS', 1000)

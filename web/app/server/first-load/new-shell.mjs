@@ -39,6 +39,7 @@ import { FIRST_TEXT_LIMIT, JOBS, STORAGE_KEY, cardAnswer } from '../../imports/a
 import { LAUNCH_WELCOMES, START_SAVE_KEY, WELCOMED_KEY } from '../../imports/api/common/first-slate-route.mjs'
 import { ARRIVAL_TAGS, SIGNED_OUT_KEY } from '../../imports/api/common/sign-out.mjs'
 import { HOME_START_ATTR } from '../../imports/api/common/home-start.mjs'
+import { withoutTrailingSlashes } from '../../imports/api/common/trailing-slashes.mjs'
 
 export const NEW_SHELL_PATHS = Object.freeze(['/new', '/start'])
 /** The app's home (My slates), which a first visit only passes through on its way to /new. */
@@ -183,7 +184,7 @@ export function homeRedirectHandler() {
     const url = String(req.originalUrl || req.url || '')
     const at = url.indexOf('?')
     const to = homeRedirect({
-      method: req.method, pathname: String(req.path ?? url.split('?')[0]).replace(/\/+$/, ''), search: at < 0 ? '' : url.slice(at),
+      method: req.method, pathname: withoutTrailingSlashes(String(req.path ?? url.split('?')[0])), search: at < 0 ? '' : url.slice(at),
       cookie: req.headers?.cookie || '', referer: req.headers?.referer || req.headers?.referrer || '',
       fetchMode: req.headers?.['sec-fetch-mode'] || '', fetchDest: req.headers?.['sec-fetch-dest'] || '',
     })
@@ -207,7 +208,7 @@ export function homeRedirectHandler() {
  */
 export function bareCanvasRedirect({ method = 'GET', pathname = '', search = '' } = {}) {
   if (method !== 'GET' && method !== 'HEAD') return null
-  if (String(pathname).replace(/\/+$/, '') !== '/canvas') return null
+  if (withoutTrailingSlashes(String(pathname)) !== '/canvas') return null
   const query = String(search || '').replace(/^\?/, '')
   return '/new' + (query ? '?' + query : '')
 }

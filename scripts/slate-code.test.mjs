@@ -9,7 +9,7 @@ import vm from 'node:vm'
 import { brotliDecompressSync, gunzipSync } from 'node:zlib'
 import { DRAW_CHUNKS, DRAW_PAGE_CHUNK, SLATE_CHUNKS } from '../web/app/imports/api/common/slate-chunks.mjs'
 import { DRAW_FILES } from '../web/app/server/first-load/draw-files.mjs'
-import { SLATE_CODE_PATH, modulesFor, slateCodeHandler, slateCodeOf } from '../web/app/server/first-load/slate-code.mjs'
+import { SLATE_CODE_PATH, modulesFor, slateCodeHandler, slateCodeOf, takes } from '../web/app/server/first-load/slate-code.mjs'
 
 const read = (path) => readFileSync(fileURLToPath(new URL(`../web/app/${path}`, import.meta.url)), 'utf8')
 
@@ -157,4 +157,12 @@ test('the app\'s once-a-browser emptying of its modules is done before any comes
   const purge = page.indexOf('await purgeModuleCacheOnce(')
   assert.ok(purge > 0 && purge < page.indexOf('new Worker(page.dataset.code)'))
   assert.match(page, /import \{ purgeModuleCacheOnce \} from '..\/..\/common\/client-arch.mjs'/, 'the app\'s own, so the app then finds it done')
+})
+
+test('Accept-Encoding is read by its commas and semicolons: ordinary headers, and thousands of spaces in no time', () => {
+  for (const header of ['br', 'gzip, deflate, br', 'gzip, br;q=1.0', 'BR ; Q=0.5', ' br ;q=0.1, gzip']) assert.equal(takes(header, 'br'), true, header)
+  for (const header of ['', undefined, 'gzip', 'br;q=0', 'br ; q=0.0', 'brotli', 'x-br', 'gzip;q=1, br;q=0']) assert.equal(takes(header, 'br'), false, String(header))
+  const from = performance.now()
+  for (const header of [`br${' '.repeat(300_000)}x`, `br;${' '.repeat(300_000)}x`, `br${'; '.repeat(150_000)}`]) takes(header, 'br')
+  assert.ok(performance.now() - from < 500, `${Math.round(performance.now() - from)} ms`)
 })

@@ -14,6 +14,7 @@ import { presentationMeta } from '../common/presentationMeta.mjs'
 import { courseAuthor, courseCanonical, isIndexable, isOpenCourse, jsonLdText } from '../../imports/api/common/learn/public-catalog.mjs'
 import { canonicalUrl, isCrawlable, itemJsonLd } from '../seo/library-crawl.mjs'
 import { itemDocTitle } from '../../imports/ui/components/library/gallery/galleryCopy.mjs'
+import { withoutTrailingSlashes } from '../../imports/api/common/trailing-slashes.mjs'
 
 // A person's item (origin user) has no page on the marketing site (the site keeps pages for Slatebox's own items only),
 // so its canonical is the app's own /library/<slug>; Slatebox's own items keep the site's page (owner 2026-12-06).
@@ -27,7 +28,7 @@ export const LIBRARY_PATH = /^\/library\/([^/]+)$/
 
 /** The slug a request path names, or null (/library, /library/mine and anything deeper are not an item page). */
 export function librarySlugOf(pathname) {
-  const match = LIBRARY_PATH.exec(String(pathname ?? '').split('?')[0].replace(/\/+$/, ''))
+  const match = LIBRARY_PATH.exec(withoutTrailingSlashes(String(pathname ?? '').split('?')[0]))
   if (!match) return null
   let slug
   try { slug = decodeURIComponent(match[1]) } catch { return null }
@@ -214,6 +215,6 @@ export function courseHead(item, { appOrigin, siteOrigin, coursePage = null }) {
 
 /** The app's own catalog pages (/courses, /courses/new and anything under them) are never indexed: the site's are. */
 export function coursesAppHead(pathname) {
-  const path = String(pathname ?? '').split('?')[0].replace(/\/+$/, '')
+  const path = withoutTrailingSlashes(String(pathname ?? '').split('?')[0])
   return path === '/courses' || path.startsWith('/courses/') ? NOINDEX : ''
 }

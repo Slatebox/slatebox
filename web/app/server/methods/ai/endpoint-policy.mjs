@@ -16,6 +16,7 @@ import net from 'node:net'
 import { isPublicAddress } from '../../common/safe-fetch.mjs'
 import { checkOwnEndpoint, ownEndpointAgent } from '../../metering/own-endpoint.mjs'
 import nodeFetch from 'node-fetch'
+import { withoutTrailingSlashes } from '../../../imports/api/common/trailing-slashes.mjs'
 
 export class EndpointRefused extends Error {
   constructor(message) {
@@ -137,7 +138,7 @@ export function checkEndpointUrl(raw, rules) {
   if (METADATA_NAMES.test(host)) throw new EndpointRefused(REFUSED.metadata)
   if (net.isIP(host)) refuseKind(addressKind(host), rules)
   else if (/^localhost$|\.localhost$/i.test(host)) refuseKind('loopback', rules)
-  return url.href.replace(/\/+$/, '')
+  return withoutTrailingSlashes(url.href)
 }
 
 // The lookup every connection to an AI endpoint uses: each address the name resolves to must be
