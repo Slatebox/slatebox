@@ -436,8 +436,8 @@ test('M2: SSO only refuses guests, password reset, and the public pages the serv
   const { readdirSync } = await import('node:fs')
   const defined = [read('imports/api/common/constants.js'), ...readdirSync(app + 'server/methods').filter(file => /\.m?js$/.test(file)).map(file => read(`server/methods/${file}`))].join('\n')
   for (const name of policy.METHODS_CLOSED_UNDER_SSO_ONLY) {
-    // forgotPassword is accounts-password's own method.
-    assert.ok(name === 'forgotPassword' || defined.includes(`'${name}'`), `${name} is a method the app defines`)
+    // forgotPassword and verifyEmail are accounts-password's own methods.
+    assert.ok(['forgotPassword', 'verifyEmail'].includes(name) || defined.includes(`'${name}'`), `${name} is a method the app defines`)
   }
   // Restated: prod has no /api/public-presentations any more (no featured feed); the embed page is the one left.
   for (const path of ['/embed/abc', '/embed/abc?x=1']) {

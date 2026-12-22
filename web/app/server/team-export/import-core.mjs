@@ -425,6 +425,8 @@ export function createTeamImporter({
             // not JSON: kept as text, its links rewritten
           }
         }
+        // its keys are checked as they were read
+        if (typeof content !== 'string' && unsafeKeyPath(content)) return skip('versions', d._id, 'unsafe_keys')
         content = rewrite(content ?? null)
         if (isPlain(content)) {
           if (unsafeKeyPath(content)) return skip('versions', d._id, 'unsafe_keys')

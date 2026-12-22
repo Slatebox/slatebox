@@ -328,7 +328,7 @@ function unguarded(name, source) {
   // (the player's two pages; Canvas's three conversations, through readyPart in Ask Slatebox's own guard, below)
   const WHOLE = { 'pages/LibraryPlay.jsx': ['CoursePlayer', 'Present'], 'pages/Canvas.jsx': ['nativeTalk', 'workshopTalk', 'startTalk'] }
   // A page's own code: without it there is no page, and the page says so itself (client/main.html).
-  const ROUTES = { 'client/main.jsx': /^\.\.\/imports\/ui\/(pages|lti)\//, 'SBRoutes.jsx': /^\.\/(pages\/|components\/(ai\/Unicorn|SimulateUrlAction)$)/ }
+  const ROUTES = { 'client/main.jsx': /^\.\.\/imports\/ui\/(pages|lti)\//, 'SBRoutes.jsx': /^\.\/(pages\/|components\/ai\/Unicorn$)/ }
   return laterParts(source).flatMap(({ by, of, name: part, own, path, says }) => {
     if (by === 'react') return PAYMENT[name]?.includes(part) || (path && ROUTES[name]?.test(path)) || WHOLE[name]?.includes(part) ? [] : [`${name}: ${part ?? 'a part'} is React's lazy: take it from common/guarded`]
     if (!own) return [`${name}: a guarded part needs a constant of its own`]

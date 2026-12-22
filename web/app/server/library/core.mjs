@@ -46,6 +46,7 @@ import { checkProposal, localRefinement } from './refine.mjs'
 import { personalDataChecks } from './refine-ai.mjs'
 import { checkAllowance, countUse, spendAllowance } from './uses.mjs'
 import { createLibraryPackages } from './package-import.mjs'
+import { unsafeKeyPath } from '../common/document-keys.mjs'
 import { copyDocument } from '../actions/slate-copy.mjs'
 import { privateSlateDocument } from '../private-slate-document.mjs'
 import { componentPlacing, componentSet } from '../../imports/api/common/component-add.mjs'
@@ -285,6 +286,12 @@ export function createLibraryCore(deps) {
   // the same version is what Open a copy, Add to project and a branch take: the page and the copy never differ.
   const pinnedOf = (item, input) => (input?.version === undefined && item.status === 'published' && Number.isInteger(item.pinnedVersion) && item.pinnedVersion !== item.publishedVersion ? item.pinnedVersion : undefined)
   async function visibleVersion(item, privileged, n, teamMember = false) {
+    const found = await chosenVersion(item, privileged, n, teamMember)
+    // an imported item is shown and copied when every field has a name this server stores
+    if (item.origin === 'imported' && unsafeKeyPath(found?.content)) throw fail(409, 'invalid_package', 'This item has a field with a name this server does not store.')
+    return found
+  }
+  async function chosenVersion(item, privileged, n, teamMember) {
     const teamVersion = teamMember ? item.team?.version : undefined
     if (n !== undefined && n !== null) {
       if (!privileged && n !== item.publishedVersion && n !== item.pinnedVersion && (teamVersion === undefined || n !== teamVersion)) throw notFound()

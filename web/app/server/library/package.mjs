@@ -17,6 +17,7 @@
 // Pure: no Meteor, no database. Tested in scripts/library-package.test.mjs.
 import { createHash, createPublicKey, verify as edVerify } from 'node:crypto'
 import { canonicalJson, mapStrings, scrubSecrets } from '../team-export/format.mjs'
+import { unsafeKeyPath } from '../common/document-keys.mjs'
 import { BUILTIN_AUTHOR, LIBRARY_FORMATS, LIBRARY_LICENSE, LIBRARY_LICENSES, isLibraryLicense, libraryError } from '../../imports/api/common/library-model.mjs'
 import { publicKeyBytes } from '../credentials/keys.mjs'
 import { nativeLibraryContent } from '../migrations/infographic-native.mjs'
@@ -226,7 +227,10 @@ export async function verifyPackage(input, { didDocumentFor = async () => null, 
     if (checked === false) throw fail(422, 'tampered', `This package's signature does not check against ${pkg.proof.did}.`)
     signature = checked ? 'verified' : 'unknown_signer'
   }
-  return { pkg: legacyInfographic ? nativePackage(pkg) : pkg, signature }
+  // every field of it, whatever its kind: each may be stored or looked up by (an old infographic also as the slate it becomes)
+  const checked = legacyInfographic ? nativePackage(pkg) : pkg
+  if (unsafeKeyPath(pkg) || unsafeKeyPath(checked)) throw bad('This package has a field with a name this server does not store.')
+  return { pkg: checked, signature }
 }
 
 /** What a catalog lists of a package without fetching it: never its content, course or keys. */

@@ -16,6 +16,7 @@ import { LIBRARY_LIMITS } from '../web/app/imports/api/common/library-model.mjs'
 import { libraryCollection, makeLibrary } from './library-test-stores.mjs'
 import { learnWorld } from './learn-build-world.mjs'
 import { OVER, UNDER } from "./drawing-samples.mjs";
+import { samplePipeline } from 'slateboxjs/workshops/rules'
 
 const SECURITY = 'security-awareness'
 const boardOf = (slate) => slate.creative?.model?.workshop
@@ -342,3 +343,69 @@ test("bringing a package in says, once, when pictures or drawings in it could no
   const { draft } = await here.lib.items.findOne({ _id: made.itemId });
   assert.deepEqual(draft.workshop.cards.map((card) => [card.label, card.asNote?.text, card.asNote?.image]), [["One", "One", undefined]], "the card stays");
 });
+
+// ---- the names of a package's fields ----
+
+// A package as its file reads, with one more field put somewhere in it.
+const withField = (pkg, at, name) => {
+  const out = JSON.parse(JSON.stringify(pkg))
+  Object.defineProperty(at(out), name, { value: { x: 1 }, enumerable: true, configurable: true, writable: true })
+  out.digest = canonicalDigest(out)
+  return out
+}
+const NAMES = ['$x', 'a.b', 'a\0b', '__proto__']
+
+const madeAs = (kind, content) => buildPackage({ item: { _id: 'one-' + kind, kind, slug: 'one-' + kind, title: 'One', summary: 'One', authorName: 'Ben', license: 'CC-BY-4.0' }, version: { n: 1, content: { kind, ...content } }, origin: 'https://app.slatebox.test' })
+const oneSlate = { options: { name: 'One' }, nodes: [{ options: { id: 'n1', text: 'Goals', width: 90 } }] }
+const courseNamed = async (slug) => (await cloudWithCourses()).lib.library.package({ kind: 'visitor' }, { itemId: COURSE_PACK_PREFIX + slug })
+const KINDS = {
+  slate: [async () => madeAs('slate', { slate: oneSlate }), [(p) => p.content.slate, (p) => p.content.slate.options, (p) => p.content.slate.nodes[0].options]],
+  presentation: [async () => madeAs('presentation', { slate: oneSlate, deck: { name: 'One', viewpoints: [{ name: 'a', nodeIds: ['n1'] }] } }), [(p) => p.content.deck.viewpoints[0], (p) => p.content.slate]],
+  'smart component': [async () => madeAs('component', { workshop: samplePipeline() }), [(p) => p.content.workshop, (p) => p.content.workshop.cards[0]]],
+  course: [() => courseNamed(SECURITY), [(p) => p.course.entry.course, (p) => p.course.entry.steps[0]]],
+}
+for (const [kind, [make, places]] of Object.entries(KINDS)) {
+  test(`a ${kind} package with a field name this server does not store is refused and leaves nothing behind; as it was made it comes in`, async () => {
+    const here = await server({ users: { ana: { name: 'Ana' } } })
+    const ana = here.t.person('ana')
+    const before = here.lib.items.docs.length
+    const pkg = await make()
+    const looked = JSON.parse(JSON.stringify(pkg))
+    looked.item.version = { $x: 0 }
+    looked.digest = canonicalDigest(looked)
+    for (const [said, one] of [...places.flatMap((at) => NAMES.map((name) => [`${at} ${JSON.stringify(name)}`, withField(pkg, at, name)])), ['item.version', looked]]) {
+      const answer = await here.lib.library.importPackage(ana, { package: one }).catch((error) => error)
+      assert.deepEqual([answer.status, answer.code], [400, 'invalid_package'], said)
+      assert.match(answer.message, /does not store/, said)
+    }
+    assert.deepEqual([here.lib.items.docs.length, here.lib.versions.docs.length, here.secrets.docs.length], [before, 0, 0])
+    assert.equal(here.lib.counters.docs.filter((row) => row.action === 'importPackage').length, 0)
+    assert.equal((await here.lib.library.importPackage(ana, { package: pkg })).status, 'draft')
+  })
+}
+
+test('a course whose ids can\'t name a field is refused before anything of it is kept', async () => {
+  const pkg = await courseNamed('accessibility-for-product-teams')
+  for (const id of ['$laws', 'laws.x', '__proto__']) {
+    const here = await server({ users: { ana: { name: 'Ana' } } })
+    const other = JSON.parse(JSON.stringify(pkg), (key, value) => (value === 'laws' ? id : value))
+    other.digest = canonicalDigest(other)
+    assert.notEqual(other.digest, pkg.digest)
+    await assert.rejects(here.lib.library.importPackage(here.t.person('ana'), { package: other }), { status: 400, code: 'invalid_package' }, id)
+    assert.deepEqual([here.lib.versions.docs, here.secrets.docs, here.lib.items.docs.filter((row) => row.origin === 'imported')], [[], [], []], id)
+  }
+  const here = await server({ users: { ana: { name: 'Ana' } } })
+  assert.equal((await here.lib.library.importPackage(here.t.person('ana'), { package: pkg })).status, 'draft')
+})
+
+test('an imported item is shown, copied and published only with field names this server stores', async () => {
+  const here = await server({ users: { admin: { name: 'Root' } } })
+  const admin = { kind: 'person', userId: 'admin', scopes: ['slates:read', 'slates:write'] }
+  const pkg = buildPackage({ item: { _id: 'old1', kind: 'slate', slug: 'old-old1', title: 'Old', summary: 'Old', authorName: 'Ben', license: 'CC-BY-4.0' }, version: { n: 1, content: { kind: 'slate', slate: { options: { name: 'Old' }, nodes: [{ options: { id: 'n1', text: 'Goals' } }] } } }, origin: 'https://app.slatebox.test' })
+  const { itemId } = await here.lib.library.importPackage(admin, { package: pkg })
+  assert.ok((await here.lib.library.get(admin, { itemId })).version.content.slate)
+  here.lib.items.docs.find((row) => row._id === itemId).draft.slate.nodes[0].options['a.b'] = 1
+  for (const run of [() => here.lib.library.get(admin, { itemId }), () => here.lib.library.fork(admin, { itemId }), () => here.lib.library.importPackage(admin, { package: pkg, copy: true }), () => here.lib.library.importPackage(admin, { package: pkg, publish: true })])
+    await assert.rejects(run, { code: 'invalid_package' }, String(run))
+  assert.equal(here.lib.versions.docs.length, 0)
+})

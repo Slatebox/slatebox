@@ -29,6 +29,12 @@ const DECK = { viewpoints: [{ nodeIds: ['a'], narrative: 'First' }] }
 const deck = (_id, userId, more = {}) => ({ _id, slateShareId: 'planShare', userId, orgId: 'A', author: userId, version: 1, updated: 10, timestamp: 10, ...DECK, ...more })
 const grant = (role) => ({ _id: 'g1', slateId: 'plan', type: 'private', userId: 'lee', slateAccessPermissionId: role, accessKey: 'k1' })
 
+test('slates.remove: slates are named by their ids, a list of strings', async () => {
+  for (const opts of [undefined, null, {}, { slateIds: 'plan' }, { slateIds: { 0: 'plan' } }, { slateIds: [['plan']] }, { slateIds: ['plan', null] }, { slateIds: ['plan', { _id: 'plan' }] }])
+    await assert.rejects(call('own', 'slates.remove', opts), (error) => error.error === 'invalid-argument')
+  assert.ok(await db.slates.findOne({ _id: 'plan' }))
+})
+
 beforeEach(async () => {
   meteor.resetDb()
   await db.users.insertMany([

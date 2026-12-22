@@ -53,6 +53,11 @@ test('slateAccess.get: the owner reads the grants; anyone else gets none', async
   assert.deepEqual(await meteor.call('slateAccess.get', {}, { id: 's1' }), [])
 })
 
+test('slateAccess.get: a slate is named by its id, a string', async () => {
+  for (const opts of [undefined, null, {}, { id: null }, { id: 1 }, { id: ['s1'] }, { id: { _id: 's1' } }, 's1'])
+    await assert.rejects(meteor.call('slateAccess.get', { userId: 'owner' }, opts), (error) => error.error === 'invalid-argument')
+})
+
 test('slateAccess.get: a project manager reads a project slate\'s grants; a project editor does not', async () => {
   await db.slateAccess.insertOne({ _id: 's2', slateId: 's2', userId: null, type: 'unlisted', slateAccessPermissionId: 'READ', accessKey: 'k-s2' })
   assert.equal((await meteor.call('slateAccess.get', { userId: 'manager' }, { id: 's2' })).length, 1)

@@ -132,6 +132,7 @@ function currentUserId() {
 // The Slates page's Delete and the menus' Delete: the slates.delete action once per slate (slates-remove.mjs),
 // so the web deletes by the rule every other surface deletes by. Nothing deleted is a 403, never a success.
 method[CONSTANTS.methods.slates.remove] = async function removeSlatesMethod(opts) {
+  if (!Array.isArray(opts?.slateIds) || !opts.slateIds.every((id) => typeof id === 'string')) throw new Meteor.Error('invalid-argument', 'Slates are named by their ids.')
   const user = this.userId ? await Meteor.users.findOneAsync(this.userId, { fields: { _id: 1, isAnonymous: 1 } }) : null
   // the registry is built from this file's own exports (actions/mount.js), so it is read when called
   const { registry } = await import('../actions/mount')

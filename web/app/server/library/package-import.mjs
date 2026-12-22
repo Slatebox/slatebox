@@ -24,6 +24,7 @@ import { libraryContentForReader } from '../../imports/api/common/makers-words.m
 import { checkAllowance, spendAllowance } from './uses.mjs'
 import { validateWorkshop } from 'slateboxjs/workshops/model'
 import { searchPattern } from '../../imports/api/common/library-search-words.mjs'
+import { unsafeKeyPath } from '../common/document-keys.mjs'
 
 const fail = libraryError
 const CATALOG_PAGE = 50
@@ -335,6 +336,7 @@ export function createLibraryPackages(deps) {
       unset.pendingVersion = ''
     } else {
       if (!item.draft) throw fail(409, 'not_published', 'This item has no draft to publish. Bring it in again with publish.')
+      if (unsafeKeyPath(item.draft)) throw fail(400, 'invalid_package', 'This item has a field with a name this server does not store.')
       const n = (item.versionCount || 0) + 1
       const size = checkSize(item.draft)
       await versions.insertOne({ _id: `${item._id}:${n}`, itemId: item._id, n, source: 'import', createdAt: at(), createdBy: principal.userId, meta: { title: item.title, summary: item.summary, synonyms: item.synonyms || [] }, content: item.draft, contentHash: contentHash(item.draft), sizeBytes: size })

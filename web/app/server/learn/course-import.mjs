@@ -14,6 +14,7 @@ import { COMPILE_VERSION } from '../../imports/api/common/learn/course-compile.m
 import { LIBRARY_COURSES, WALKED_LIBRARY_VERSIONS } from '../../imports/api/common/learn/library-courses/index.mjs'
 import { checkSize, contentHash } from '../library/snapshot.mjs'
 import { canonicalJson } from '../team-export/format.mjs'
+import { unsafeKeyPath } from '../common/document-keys.mjs'
 import { compiledCourse, compiledRecord, coursePackContent } from './course-pack.mjs'
 import { answerableRecord } from './component-answers.mjs'
 
@@ -90,6 +91,8 @@ export function createCourseImporter({ versions, secrets, publisher, now = Date.
     }
     const answerable = answerableRecord(compiled)
     const content = { ...pack.content, compiled: answerable.content }
+    // a course's ids name fields of what is stored: one that can't be a field's name is no id
+    if (unsafeKeyPath([content, pack.secrets, compiled, answerable.secrets, clean])) throw fail(400, 'invalid_package', 'This course has an id this server does not store.')
     const sizeBytes = checkSize(content)
     const n = 1
     const hash = createHash('sha256').update(contentHash(pack.content)).update(JSON.stringify(compiled)).digest('hex')

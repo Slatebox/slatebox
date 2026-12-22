@@ -15,7 +15,8 @@ const app = join(root, 'web/app')
 // [test file, server file under web/app, the guard, what it becomes]
 const MUTATIONS = [
   // slateAccess.js
-  ['meteor-slate-access', 'server/methods/slateAccess.js', 'if (user && await linkOwnerFor(opts?.id, user._id)) {', 'if (user) {'],
+  ['meteor-slate-access', 'server/methods/slateAccess.js', 'if (user && await linkOwnerFor(opts.id, user._id)) {', 'if (user) {'],
+  ['meteor-slate-access', 'server/methods/slateAccess.js', "if (typeof opts?.id !== 'string')", 'if (false)'],
   ['meteor-slate-access', 'server/sharing/link-owner.js', "return projectCan(await slateProjectRoleOf(board, user), 'share') ? board.userId : null", 'return board.userId'],
   ['meteor-slate-access', 'server/methods/slateAccess.js', "if (!initialize && type !== 'private') await refuseSharing(", 'if (false) await refuseSharing('],
   ['meteor-slate-access', 'server/methods/slateAccess.js', "if (initialize && type !== 'private' && await sharingRefusalFor(", 'if (false && await sharingRefusalFor('],

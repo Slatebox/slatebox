@@ -41,7 +41,7 @@ export const KNOWN_ROUTES = Object.freeze([
   '/library/:slug/results', '/library/:slug/slate', '/library/mine', '/library/more', '/link/:key',
   '/login-link/:token', '/map/:owner/:repo/copy', '/p/:accessKey', '/pro', '/profile', '/projects', '/projects/:projectId/:folderId?',
   '/recipes/install/:key', '/recipes/new', '/recover/:email?', '/reset-password/:token', '/schools', '/signup',
-  '/simulate/:type/:identifier', '/teach', '/team', '/team/audit',
+  '/teach', '/team', '/team/audit',
   '/team/branding', // the old /team/branding redirects to Team settings > Branding (SBRoutes BrandingRedirect)
   '/team/settings', '/team/slates',
   '/trash', '/verify-email/:token', '/zoom/panel',
@@ -83,7 +83,7 @@ export const isKnownAppPath = (path) => {
 export const NOINDEX_PREFIXES = Object.freeze([
   '/recipes/install', '/recipes/new', '/profile', '/settings', '/teach', '/courses/new', '/courses/mine', '/library/mine',
   '/admin', '/team', '/trash', '/projects', '/credits', '/link', '/login-link', '/reset-password', '/verify-email', '/account-review',
-  '/tips', '/enroll-account', '/simulate', '/canvas/new',
+  '/tips', '/enroll-account', '/canvas/new',
   // a diagram carried in its link: the page has no content of its own
   '/draw',
   // sign-in and consent steps, invite and access-key links (a class code, a project's key), a person's own pages and

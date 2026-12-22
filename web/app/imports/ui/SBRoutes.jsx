@@ -77,7 +77,6 @@ const TeamSettings = lazy(() => import('./pages/TeamSettings'))
 // The activity log: a team's (its owner and admins) and the server administrator's view of all of them
 const TeamAudit = lazy(() => import('./pages/TeamAudit'))
 const AdminAudit = lazy(() => import('./pages/admin/AdminAudit'))
-const SimulateUrlAction = lazy(() => import('./components/SimulateUrlAction'))
 // The shared library: the public gallery and an item's page (signed out too), your own items, and the review queue.
 const Library = lazy(() => slicedImport(module, './pages/Library', () => import('./pages/Library')))
 const Integrations = lazy(() => import('./pages/Integrations'))
@@ -409,12 +408,6 @@ export default function SBRoutes() {
       <Route path="/recover/:email?" element={<RecoverPassword />} />
       <Route path="/reset-password/:token" element={<ResetPassword />} />
       <Route path="/signup" element={<SignUp />} />
-      {['dev', 'test'].includes(Meteor.settings.public.env) && (
-        <Route
-          path="/simulate/:type/:identifier"
-          element={<SimulateUrlAction />}
-        />
-      )}
       <Route path="*" element={<NotFound />} />
     </Routes>
     <AccountHold />

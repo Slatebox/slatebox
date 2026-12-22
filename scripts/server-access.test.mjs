@@ -4,6 +4,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -18,7 +20,8 @@ const client = [...walk('imports'), ...walk('client')]
 
 test('dead methods, routes and their files stay removed (nothing called them)', () => {
   for (const file of ['server/methods/svgImports.js', 'server/methods/tts.js', 'server/methods/youtube.js', 'server/methods/tags.js',
-    'server/methods/humanticApi.js', 'imports/ui/components/profile/AiContext.jsx']) {
+    'server/methods/humanticApi.js', 'imports/ui/components/profile/AiContext.jsx',
+    'imports/ui/components/SimulateUrlAction.jsx']) {
     assert.equal(existsSync(join(app, file)), false, file)
   }
   const constants = read('imports/api/common/constants.js')
@@ -28,7 +31,7 @@ test('dead methods, routes and their files stay removed (nothing called them)', 
     // Retired 2026-11-24: the browser held a Google token in a cookie and sent it back. Google is the
     // enterprise integration now (google.*: the token sealed in the vault, never in a browser).
     'googleDocs.createAuthUrl', 'googleDocs.getToken', 'googleDocs.export',
-    'images.searchGoogleImages', 'users.impersonate', 'users.getUserName', 'humanticApi.fetch', 'tags.remove']) {
+    'images.searchGoogleImages', 'users.impersonate', 'users.getUserName', 'users.getTokenByEmailForTesting', 'humanticApi.fetch', 'tags.remove']) {
     assert.ok(!constants.includes(`'${name}'`), 'constant ' + name)
     for (const file of server) assert.ok(!read(file).includes(`'${name}'`), name + ' in ' + file)
   }
@@ -170,7 +173,7 @@ test('they are found whatever the names beside them are, in a value as it was re
     for (const key of Object.keys(value)) out[key] = copied(value[key])
     return out
   }
-  for (const name of ['constructor', '__proto__', 'toString', 'hasOwnProperty', 'valueOf'])
+  for (const name of ['constructor', 'toString', 'hasOwnProperty', 'valueOf'])
     for (const as of [(value) => value, copied]) {
       const sent = (rest) => as(JSON.parse(`{"${name}":{"x":1}${rest}}`))
       assert.equal(unsafeKeyPath({ shareId: sent(',"$ne":null') }), 'shareId.$ne', name)
@@ -193,6 +196,81 @@ test('every method and publication handler refuses such arguments before it runs
   const once = handlers['slates.get']
   guardHandlers(handlers, { skip: skipsArgumentGuard, refuse: () => new Error('x') })
   assert.equal(handlers['slates.get'], once, 'a handler is wrapped once')
+})
+
+test('names are checked at every level, whatever an object is made of', () => {
+  assert.equal(unsafeKeyPath(JSON.parse('{"a":[{"__proto__":{"x":1}}]}')), 'a[0].__proto__')
+  assert.equal(unsafeModifierPath(JSON.parse('{"$set":{"a":{"__proto__":{"x":1}}}}')), '$set.a.__proto__')
+  assert.equal(unsafeModifierPath({ $set: { 'a.__proto__.b': 1 } }), '$set.a.__proto__.b')
+  // objects made in other ways
+  const made = (from, own = {}) => Object.assign(Object.create(from), own)
+  assert.equal(unsafeKeyPath({ shareId: made({}, { $ne: null }) }), 'shareId.$ne')
+  assert.equal(unsafeKeyPath({ shareId: made({ $ne: null }) }), 'shareId.$ne')
+  assert.equal(unsafeKeyPath([made([], { 'a.b': 1 })]), '[0].a.b')
+  assert.equal(unsafeKeyPath({ shareId: made(new Date(), { $ne: null }) }), 'shareId.$ne')
+  assert.equal(unsafeKeyPath({ shareId: made(new Uint8Array(2), { $ne: null }) }), 'shareId.$ne')
+  assert.equal(unsafeModifierPath({ $set: { a: made({ $ne: null }) } }), '$set.a.$ne')
+  // names people may type
+  for (const name of ['constructor', 'prototype', 'toString', 'hasOwnProperty', 'valueOf']) {
+    assert.equal(unsafeKeyPath({ a: [{ [name]: { x: 1 } }] }), null, name)
+    assert.equal(unsafeKeyPath({ a: [{ [name]: { x: 1 }, $ne: null }] }), 'a[0].$ne', name)
+    assert.equal(unsafeKeyPath({ a: { [name]: { $ne: null } } }), `a.${name}.$ne`, name)
+    assert.equal(unsafeModifierPath({ $set: { [`options.${name}`]: { [name]: 1 } } }), null, name)
+  }
+})
+
+// Meteor's own copy of a call's arguments and its own ids and decimals: the packages the app is built with, by their
+// pinned versions.
+const meteorPackages = join(homedir(), '.meteor/packages')
+const noMeteor = !existsSync(join(meteorPackages, 'ejson')) && 'Meteor is not installed here'
+function meteorTypes() {
+  const versions = readFileSync(new URL('../web/app/.meteor/versions', import.meta.url), 'utf8')
+  const dir = (name) => join(meteorPackages, name, new RegExp(`^${name}@(.+)$`, 'm').exec(versions)[1])
+  const run = (files, given, gives) => {
+    const source = files.map((file) => readFileSync(file, 'utf8').replace(/^import [^;]*;$/gm, '').replace(/^export (default \w+|\{[^}]*\});$/gm, '').replace(/^export /gm, '')).join('\n')
+    return new Function(...Object.keys(given), `${source}\nreturn ${gives}`)(...Object.values(given))
+  }
+  const Base64 = { newBinary: (size) => new Uint8Array(size), encode: (bytes) => Buffer.from(bytes).toString('base64'), decode: (text) => new Uint8Array(Buffer.from(text, 'base64')) }
+  const EJSON = run(['utils.js', 'stringify.js', 'ejson.js'].map((file) => join(dir('ejson'), 'os', file)), { Base64, Meteor: { _noYieldsAllowed: (f) => f() } }, 'EJSON')
+  const { ObjectID } = run([join(dir('mongo-id'), 'os/id.js')], { EJSON, Random: {} }, 'MongoID')
+  const npm = (name, of) => createRequire(join(dir(name), 'npm/node_modules/'))(of)
+  const Decimal = run([join(dir('mongo-decimal'), 'os/decimal.js')], { EJSON, Decimal: npm('mongo-decimal', 'decimal.js').Decimal }, 'Decimal')
+  return { EJSON, ObjectID, Decimal, mongodb: npm('npm-mongo', 'mongodb') }
+}
+
+test('arguments are checked as Meteor reads and copies them', { skip: noMeteor }, () => {
+  const { EJSON } = meteorTypes()
+  let got
+  const handlers = { call(...args) { got = args } }
+  guardHandlers(handlers, { refuse: () => new Error('refused') })
+  const arrives = (read, text) => {
+    got = null
+    try { handlers.call(...read(text)) } catch {}
+    return got !== null
+  }
+  // as a method reads them, and as a subscription or a server's own call copies them
+  for (const read of [EJSON.parse, (text) => EJSON.clone(EJSON.parse(text)), (text) => EJSON.clone(EJSON.clone(EJSON.parse(text)))]) {
+    for (const name of ['__proto__', 'constructor', 'prototype', 'toString', 'hasOwnProperty', 'valueOf', 'length', 'toJSONValue', 'typeName'])
+      for (const value of ['{}', '[]', '{"x":1}', '{"$date":1}', '{"$binary":"AAAA"}'])
+        for (const text of [`[{"a":{"${name}":${value},"$ne":null}}]`, `[[{"${name}":${value},"b":{"$ne":null}}]]`, `[{"${name}":{"b":${value},"$ne":null}}]`, `[{"$escape":{"${name}":${value},"$ne":null}}]`])
+          assert.equal(arrives(read, text), false, text)
+    assert.throws(() => handlers.call(...read('[{"a":{"$ne":null}}]')), /refused/)
+    // ordinary arguments arrive whole
+    const id = 'a'.repeat(24)
+    handlers.call(...read(`[{"when":{"$date":5},"id":{"$type":"oid","$value":"${id}"},"cost":{"$type":"Decimal","$value":"1.5"},"bytes":{"$binary":"AQID"},"list":[{"constructor":"a","prototype":1}],"none":null}]`))
+    const [{ when, id: oid, cost, bytes, list, none }] = got
+    assert.deepEqual([when.getTime(), oid.valueOf(), cost.toString(), [...bytes], list, none], [5, id, '1.5', [1, 2, 3], [{ constructor: 'a', prototype: 1 }], null])
+  }
+})
+
+test('dates, bytes, ids and decimals pass, as the types they are', { skip: noMeteor }, () => {
+  const { ObjectID, Decimal, mongodb } = meteorTypes()
+  const values = {
+    when: new Date(), bytes: new Uint8Array([1, 2]), buffer: Buffer.from('a.$b'), id: new ObjectID('b'.repeat(24)), cost: Decimal('1.5'),
+    row: new mongodb.ObjectId(), price: mongodb.Decimal128.fromString('1.5'), long: mongodb.Long.fromNumber(3), file: new mongodb.Binary(Buffer.from('a.$b')),
+  }
+  assert.equal(unsafeKeyPath([values]), null)
+  assert.equal(unsafeModifierPath({ $set: { 'a.b': values }, $push: { list: values } }), null)
 })
 
 test('a refused argument is logged by method name and kind of key, never by the key a person typed', () => {

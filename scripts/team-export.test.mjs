@@ -494,6 +494,22 @@ test('an imported version names the new slate and its share link, never the sour
   assert.equal(world.db.snapshots.docs().find((row) => row.teamImportId === second.importId).snapshot, 'plain words')
 })
 
+test('an old version\'s content is checked at every level, whatever its keys are named', async () => {
+  const world = seed()
+  const texts = ['{"a":{"$gt":1}}', '{"a":{"b.c":1}}', '{"a":{"__proto__":{},"$gt":1}}', '{"a":{"__proto__":{"x":1}}}', '{"__proto__":{},"$gt":1}', '{"__proto__":{"$gt":1}}', '{"nodes":[{"__proto__":{"$gt":1}}]}',
+    '{"a":{"constructor":{"x":1},"$gt":1}}']
+  const kept = '{"nodes":[{"constructor":"a","prototype":{"x":1},"toString":2}]}'
+  const bytes = await craft([
+    { t: 'doc', s: 'team', d: { _id: 't1', name: 'Versions' } },
+    { t: 'doc', s: 'index', d: { slates: [{ id: 's1', shareId: 'share00001' }] } },
+    { t: 'doc', s: 'slates', d: { _id: 's1', shareId: 'share00001', options: { name: 'One' }, nodes: [] } },
+    ...[...texts, kept].map((snapshot, i) => ({ t: 'doc', s: 'versions', d: { _id: `v${i}`, slateId: 's1', snapshot } })),
+  ])
+  const { importId, report } = await importerFor(world).importArchive(readArchive(from(bytes)), { actorUserId: world.root })
+  assert.deepEqual(report.skipped.filter((row) => row.section === 'versions').map((row) => [row.id, row.reason]), texts.map((_, i) => [`v${i}`, 'unsafe_keys']))
+  assert.deepEqual(world.db.snapshots.docs().filter((row) => row.teamImportId === importId).map((row) => row.snapshot), [kept])
+})
+
 test('inviting imported people: any letter case of an existing address needs consent, and unverified addresses wait for the administrator', async () => {
   const world = seed()
   // Alice's account here is stored with capitals; the archive lowercases every address.

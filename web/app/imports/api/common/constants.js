@@ -457,7 +457,6 @@ const CONSTANTS = {
       changeEmail: 'users.changeEmail',
       delete: 'users.delete',
       getSlateAccessUrl: 'users.getSlateAccessUrl',
-      getTokenByEmailForTesting: 'users.getTokenByEmailForTesting',
       allowedInPrivateBeta: 'users.allowedInPrivateBeta',
       isMasterUser: 'users.isMasterUser',
       generateSpecialUseLoginToken: 'users.generateSpecialUseLoginToken',

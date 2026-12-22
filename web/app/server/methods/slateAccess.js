@@ -19,8 +19,9 @@ import { createProjectReach } from '../sharing/project-reach.mjs'
 const method = {}
 
 method[CONSTANTS.methods.slateAccess.get] = async (opts) => {
+  if (typeof opts?.id !== 'string') throw new Meteor.Error('invalid-argument', 'A slate is named by its id.')
   const user = await Meteor.userAsync()
-  if (user && await linkOwnerFor(opts?.id, user._id)) {
+  if (user && await linkOwnerFor(opts.id, user._id)) {
     const access = await SlateAccess.find({ slateId: opts.id, endedAt: null }).fetchAsync()
     return access
   }

@@ -65,3 +65,11 @@ test('rejects invalid paths, mixed editions, swapped packages and broken camera 
   await assert.rejects(e.sync, /Invalid camera stops/)
   assert.equal(e.stores.items.docs.length, 0)
 })
+
+test('an edition with a field name this server does not store is left out', async () => {
+  const e = edition()
+  e.pkg.content.slate.nodes[0].options['a.b'] = 1
+  e.signoff()
+  await assert.rejects(e.sync, /does not store/)
+  assert.equal(e.stores.versions.docs.length, 0)
+})

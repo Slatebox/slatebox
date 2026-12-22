@@ -186,3 +186,22 @@ test("round trip: a built-in smart component, a slate and a presentation land in
     await assert.rejects(target.library.library.get({ kind: "person", userId: "other" }, { itemId: made.itemId }), { status: 404 });
   }
 });
+
+test("a field name this server does not store is refused in every part of a package, and an infographic made before they were slates too", async () => {
+  const pkg = buildPackage({ item: ITEM, version: VERSION, origin: "https://a.test" });
+  const parts = [(p) => p, (p) => p.item, (p) => p.source, (p) => p.license, (p) => p.attribution, (p) => p.content, (p) => p.content.slate.nodes[0].options];
+  for (const part of parts) for (const name of ["$x", "a.b", "__proto__"]) {
+    const out = JSON.parse(JSON.stringify(pkg));
+    Object.defineProperty(part(out), name, { value: 1, enumerable: true, configurable: true, writable: true });
+    out.digest = canonicalDigest(out);
+    await assert.rejects(verifyPackage(out), { status: 400, code: "invalid_package" }, `${part} ${name}`);
+  }
+  // words with the same signs in a value are only words
+  const words = JSON.parse(JSON.stringify(pkg));
+  words.content.slate.nodes[0].options.text = "$5.00 a.b __proto__";
+  words.digest = canonicalDigest(words);
+  assert.equal((await verifyPackage(words)).signature, "unsigned");
+  const old = { ...JSON.parse(JSON.stringify(pkg)), item: { ...pkg.item, kind: "infographic" }, content: { kind: "infographic", slate: { nodes: [], options: { $x: 1 } } } };
+  old.digest = canonicalDigest(old);
+  await assert.rejects(verifyPackage(old), { status: 400, code: "invalid_package" });
+});

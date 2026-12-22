@@ -11,10 +11,10 @@ const MAX_DEPTH = 64
 // Every object is looked into, by every name it answers to. (Bytes have none.)
 const hasKeys = (value) => value !== null && typeof value === 'object' && !Array.isArray(value) && !ArrayBuffer.isView(value)
 
-export const isUnsafeKey = (key) => key.startsWith('$') || key.includes('.') || key.includes('\0')
+export const isUnsafeKey = (key) => key === '__proto__' || key.startsWith('$') || key.includes('.') || key.includes('\0')
 
 // What is wrong with an unsafe key, in words that carry nothing of the key itself.
-const kindOfKey = (key) => (key.startsWith('$') ? 'a key starting with "$"' : key.includes('\0') ? 'a key with a NUL' : 'a key with a "."')
+const kindOfKey = (key) => (key === '__proto__' ? 'a key named "__proto__"' : key.startsWith('$') ? 'a key starting with "$"' : key.includes('\0') ? 'a key with a NUL' : 'a key with a "."')
 
 // The first unsafe key in a value: its path and its kind, or null when there is none. Too deep a
 // value is refused as well.
@@ -48,7 +48,7 @@ export function unsafeModifierPath(modifier) {
     if (!operator.startsWith('$')) return unsafeKeyPath(modifier)
     if (!hasKeys(fields)) continue
     for (const [field, value] of Object.entries(fields)) {
-      if (field.includes('\0') || field.split('.').some((part) => part.startsWith('$') && part !== '$' && part !== '$[]')) return `${operator}.${field}`
+      if (field.includes('\0') || field.split('.').some((part) => part === '__proto__' || part.startsWith('$') && part !== '$' && part !== '$[]')) return `${operator}.${field}`
       const found = firstUnsafeKey(value, `${operator}.${field}`)
       if (found) return found.path
     }

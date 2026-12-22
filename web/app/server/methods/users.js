@@ -342,24 +342,6 @@ method[CONSTANTS.methods.users.get] = async function getUsers(opts) {
   return [{ user: { ...member, ...(member.profile && { profile: shownProfile(member.profile) }) }, slateCount: await Slates.find({ userId: member._id, orgId: actor.orgId }).countAsync() }]
 }
 
-method[CONSTANTS.methods.users.getTokenByEmailForTesting] = async (opts) => {
-  if (['dev', 'test'].includes(Meteor.settings.public.env)) {
-    const user = await Meteor.users.findOneAsync({
-      'emails.0.address': opts.email,
-    })
-    switch (opts.type) {
-      case 'verifyEmail': {
-        return user.services.email.verificationTokens[0].token
-      }
-      default: {
-        return 'Unknown'
-      }
-    }
-  } else {
-    return null
-  }
-}
-
 // An emailed one-time login link is the only thing a browser may ask for, and only for an
 // address: the link goes to that mailbox, never back to the caller.
 method[CONSTANTS.methods.users.generateSpecialUseLoginToken] = async function (opts = {}) {

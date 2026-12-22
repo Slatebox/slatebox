@@ -152,7 +152,7 @@ export async function saveNativeSlate({ slates, saveCore, replaced = null, acces
         throw denied()
       }
     }
-    // A first save makes a private slate at its own address. Sharing it and the like have actions of their own
+    // A first save makes a private slate at its own address, in no course. Sharing it and the like have actions of their own
     // (protectedOptions, sharing/sharing-refusal.mjs).
     const own = {
       ...Object.fromEntries(Object.entries(options).filter(([key]) => !protectedOptions.has(key))),

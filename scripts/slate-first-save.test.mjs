@@ -72,14 +72,16 @@ test('a new slate gets an id of its own', async () => {
   assert.equal((await w.get(id)).options.name, 'Eras')
 })
 
-test('a new slate has no custom address and no course, whatever the page sent; everything else is stored as sent', async () => {
+test('a new slate is private, with no custom address and no course, whatever the page sent; what is drawn is stored as sent', async () => {
   const w = world()
   await shared(w)
   const sent = { url_name: 'Lk7pQ2xz', learn: { compiled: true, itemId: 'a-course' }, theme: 'light', viewPort: { showGrid: true }, isPrivate: false, isPublic: true, allowCollaboration: true }
   await w.save('bob', page('mine', 'f0f0f0f0f0', sent))
   const { options } = await w.get('mine')
   assert.deepEqual(['url_name' in options, 'learn' in options], [false, false])
-  for (const key of ['theme', 'viewPort', 'isPrivate', 'isPublic', 'allowCollaboration']) assert.deepEqual(options[key], sent[key], key)
+  for (const key of ['theme', 'viewPort']) assert.deepEqual(options[key], sent[key], key)
+  // (its owner shares it with the actions that do)
+  assert.deepEqual([options.isPrivate, options.isUnlisted, options.isPublic, 'allowCollaboration' in options], [true, false, false, false])
   assert.equal((await w.open('Lk7pQ2xz')).slate._id, 'plan')
   // nor from a save after it
   await w.save('bob', page('mine', 'f0f0f0f0f0', sent))
