@@ -15,7 +15,7 @@ import { EXPLAINERS } from '../../imports/api/common/infographics/kit/explainers
 import { SCENES, findScenes, paintTokens } from '../../imports/api/common/infographics/kit/index.mjs'
 import { sceneTokens } from '../../imports/api/common/learn/course-script.mjs'
 import { publicSources } from '../../imports/api/common/infographics/public-sources.mjs'
-import { OG_SIZE, firstLetters, loadFaces, measure, textPath, wrapTitle } from '../learn/course-og.mjs'
+import { OG_SIZE, firstLetters, loadFaces, measure, pictureKeeper, textPath, wrapTitle } from '../learn/course-og.mjs'
 
 export const INFOGRAPHIC_OG = Object.freeze({ width: OG_SIZE.width, height: OG_SIZE.height, left: 72 })
 
@@ -135,10 +135,9 @@ export function infographicOgSvg(card, { faces = {} } = {}) {
  * infographics here. faces: course-og.mjs loadFaces() (loaded on the first picture when not given). keep: pictures kept.
  * → { picture(slug) → { png, etag } | null }
  */
-export function createInfographicOg({ items, versions, render, on = () => true, faces = null, keep = 120 }) {
+export function createInfographicOg({ items, versions, render, on = () => true, faces = null, keep = 120, now = Date.now }) {
   let loaded = faces
-  const kept = new Map()
-  const drawing = new Map()
+  const kept = pictureKeeper({ keep, now })
   return {
     async picture(slug) {
       if (!on()) return null
@@ -147,9 +146,7 @@ export function createInfographicOg({ items, versions, render, on = () => true, 
       const n = item?.pinnedVersion || item?.publishedVersion
       if (!n) return null
       const key = `${item._id}:${n}:${item.title}`
-      if (kept.has(key)) return kept.get(key)
-      if (drawing.has(key)) return drawing.get(key)
-      const job = (async () => {
+      return kept(key, async () => {
         // Only built-in posters draw the positioned text and artwork of the pinned slate.
         const projection = { 'content.slate.options.infographic': 1 }
         if (item.origin === 'builtin') projection['content.slate.nodes.options'] = 1
@@ -158,12 +155,8 @@ export function createInfographicOg({ items, versions, render, on = () => true, 
         if (!card) return null
         const svg = infographicOgSvg(card, { faces: (loaded ||= loadFaces()) })
         const out = { png: await render(svg), etag: `"ig-${createHash('sha256').update(svg).digest('hex').slice(0, 24)}"` }
-        kept.set(key, out)
-        if (kept.size > keep) kept.delete(kept.keys().next().value)
         return out
-      })().finally(() => drawing.delete(key))
-      drawing.set(key, job)
-      return job
+      })
     },
   }
 }

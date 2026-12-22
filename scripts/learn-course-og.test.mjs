@@ -5,9 +5,13 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { existsSync } from 'node:fs'
 import { SCENES } from '../web/app/imports/api/common/infographics/kit/index.mjs'
-import { cachedPublished, courseOgSvg, createCourseOg, factsLine, loadFaces, measure, mountCourseRoutes, OG_SIZE, svgTag, wrapTitle } from '../web/app/server/learn/course-og.mjs'
+import { cachedPublished, courseOgSvg, createCourseOg, factsLine, loadFaces, measure, mountCourseRoutes, OG_SIZE, pictureKeeper, svgTag, wrapTitle } from '../web/app/server/learn/course-og.mjs'
 import { renderSvgToPng } from '../web/app/server/common/render-svg.mjs'
 import { classLink, newClassCode } from '../web/app/server/roster/class-codes.mjs'
+import { createInfographicOg } from '../web/app/server/library/infographic-og.mjs'
+import { REMOTE_WORK } from './infographic-compile-fixtures.mjs'
+import { provenanceRecord } from '../web/app/imports/api/common/infographics/model.mjs'
+import { createPresentationOg } from '../web/app/server/library/presentation-og.mjs'
 
 const faces = loadFaces()
 const card = (over = {}) => ({
@@ -81,6 +85,51 @@ test('kept per course version: drawn once, asked twice at once draws once, a new
   await og.picture('black-holes')
   assert.equal(draws, 2, 'a new version draws again')
   assert.equal(await og.picture('nothing'), null)
+})
+
+test('a picture that cannot be made is not tried again on each request, only after a while', async () => {
+  let at = 0
+  let tries = 0
+  let error = new Error('cannot be drawn')
+  const kept = pictureKeeper({ now: () => at })
+  const draw = async () => { tries += 1; await null; if (error) throw error; return 'picture' }
+  await Promise.all([assert.rejects(kept('a', draw), /cannot be drawn/), assert.rejects(kept('a', draw), /cannot be drawn/)])
+  await assert.rejects(kept('a', draw), /cannot be drawn/)
+  assert.equal(tries, 1)
+  at = 61_000
+  error = Object.assign(new Error('no room'), { code: 'busy' })
+  await assert.rejects(kept('a', draw), /no room/)
+  at += 9_000
+  await assert.rejects(kept('a', draw), /no room/)
+  assert.equal(tries, 2)
+  at += 2_000
+  error = null
+  assert.equal(await kept('a', draw), 'picture')
+  assert.equal(await kept('a', draw), 'picture')
+  assert.equal(tries, 3)
+})
+
+test('the pictures of a course, an infographic and a presentation all remember one that failed', async () => {
+  const row = (kind, format) => ({ _id: kind, slug: 'one', kind, format, status: 'published', origin: 'user', title: 'One', publishedVersion: 1 })
+  const versions = { findOne: async () => ({ content: { slate: { nodes: [], options: { infographic: provenanceRecord({ content: structuredClone(REMOTE_WORK), look: { styleId: 'editorial', layout: 'stack', frame: 'portrait' } }) } } } }) }
+  let tries = 0
+  const render = async () => { tries += 1; throw new Error('cannot be drawn') }
+  const all = {
+    course: createCourseOg({ catalog: { forPicture: async () => ({ card: card(), versionKey: 'one' }) }, faces, render }),
+    infographic: createInfographicOg({ items: { findOne: async () => row('slate', 'infographic') }, versions, faces, render }),
+    presentation: createPresentationOg({ items: { findOne: async () => row('presentation') }, versions, faces, render }),
+  }
+  for (const [name, og] of Object.entries(all)) {
+    tries = 0
+    for (let i = 0; i < 3; i++) await assert.rejects(og.picture('one'), /cannot be drawn/)
+    assert.equal(tries, 1, name)
+  }
+})
+
+test('a title of any length is laid out from its first letters', () => {
+  const wide = wrapTitle(faces.display, 'W'.repeat(100_000))
+  assert.deepEqual(wide, wrapTitle(faces.display, 'W'.repeat(200)))
+  assert.ok(measure(faces.display, wide.lines[0], wide.size) <= 610 + 0.5)
 })
 
 function fakeApp() {

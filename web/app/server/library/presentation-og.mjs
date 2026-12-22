@@ -11,7 +11,7 @@
 // (course-og.mjs textPath), so the PNG renderer needs no font. Kept once per published version.
 import { notePos } from 'slateboxjs/operations'
 import { createHash } from 'node:crypto'
-import { OG_SIZE, firstLetters, loadFaces, measure, textPath, wrapTitle } from '../learn/course-og.mjs'
+import { OG_SIZE, firstLetters, loadFaces, measure, pictureKeeper, textPath, wrapTitle } from '../learn/course-og.mjs'
 
 export const PRESENTATION_OG = Object.freeze({ width: OG_SIZE.width, height: OG_SIZE.height, left: 64, band: 214 })
 
@@ -19,6 +19,8 @@ const HEX = /^#[0-9a-f]{6}$/i
 const hex = (value, fallback) => (typeof value === 'string' && HEX.test(value.trim()) ? value.trim() : fallback)
 /** What Slatebox's own decks say under their title (the word mark beside it already names the author). */
 export const BUILTIN_LINE = 'Free presentation · play it, or copy it and make it yours'
+// An outline longer than this is drawn as its box (a detailed drawing has a few thousand letters).
+const LONGEST_OUTLINE = 200_000
 const PLAIN_SHAPES = new Set(['rectangle', 'roundedrectangle', 'ellipse', 'circle', ''])
 
 /** How bright a color is (0 black, 1 white): to keep the drawn cover's words readable. */
@@ -144,7 +146,7 @@ export function presentationCard(item, content) {
     const fill = hex(o.backgroundColor, null)
     const opacity = Number.isFinite(Number(o.opacity)) ? Math.max(0, Math.min(1, Number(o.opacity))) : 1
     if (!fill || opacity < 0.05 || fill.toLowerCase() === background.toLowerCase()) continue
-    const path = typeof o.vectorPath === 'string' && !PLAIN_SHAPES.has(o.vectorPath.toLowerCase()) ? o.vectorPath : null
+    const path = typeof o.vectorPath === 'string' && o.vectorPath.length <= LONGEST_OUTLINE && !PLAIN_SHAPES.has(o.vectorPath.toLowerCase()) ? o.vectorPath : null
     shapes.push({ d: path && pathBox(path) ? path : null, round: /rounded/i.test(String(o.shapeHint || o.shape || '')), ellipse: /ellipse|circle/i.test(String(o.shapeHint || o.shape || '')), box, fill, opacity })
     if (shapes.length >= 24) break
   }
@@ -242,19 +244,16 @@ export function presentationOgSvg(card, { faces = {} } = {}) {
  * loadFaces() (loaded on the first picture when not given). keep: pictures kept.
  * → { picture(slug) → { png, etag } | null }
  */
-export function createPresentationOg({ items, versions, render, still = async () => null, faces = null, keep = 120 }) {
+export function createPresentationOg({ items, versions, render, still = async () => null, faces = null, keep = 120, now = Date.now }) {
   let loaded = faces
-  const kept = new Map()
-  const drawing = new Map()
+  const kept = pictureKeeper({ keep, now })
   return {
     async picture(slug) {
       const item = await items.findOne({ slug, kind: 'presentation', status: 'published' }, { projection: { _id: 1, slug: 1, publishedVersion: 1, pinnedVersion: 1, title: 1, authorName: 1, origin: 1, preview: 1 } })
       const n = item?.pinnedVersion || item?.publishedVersion
       if (!n) return null
       const key = `${item._id}:${n}:${item.title}`
-      if (kept.has(key)) return kept.get(key)
-      if (drawing.has(key)) return drawing.get(key)
-      const job = (async () => {
+      return kept(key, async () => {
         const captured = item.origin === 'builtin' ? await still(item) : null
         let out
         if (captured) {
@@ -266,12 +265,8 @@ export function createPresentationOg({ items, versions, render, still = async ()
           const svg = presentationOgSvg(presentationCard(item, content), { faces: (loaded ||= loadFaces()) })
           out = { png: await render(svg), etag: `"po-${createHash('sha256').update(svg).digest('hex').slice(0, 24)}"` }
         }
-        kept.set(key, out)
-        if (kept.size > keep) kept.delete(kept.keys().next().value)
         return out
-      })().finally(() => drawing.delete(key))
-      drawing.set(key, job)
-      return job
+      })
     },
   }
 }

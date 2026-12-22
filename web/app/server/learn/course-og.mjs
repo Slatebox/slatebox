@@ -114,7 +114,8 @@ export function textPath(fonts, { text, x, y, size, fill, tracking = 0, family =
 
 /** The title on at most `most` lines of `width`, the biggest of `sizes` it fits at (else the smallest, cut with …). */
 export function wrapTitle(fonts, title, { sizes = [68, 60, 52], width = TEXT_WIDTH, most = 3 } = {}) {
-  const words = String(title || '').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean)
+  // (of its first 200 letters: a published title has 80 at most)
+  const words = firstLetters(title, 200).replace(/\s+/g, ' ').trim().split(' ').filter(Boolean)
   const lay = (size) => {
     const lines = []
     let line = ''
@@ -190,6 +191,44 @@ export function courseOgSvg(card, { faces = {} } = {}) {
     + '</svg>'
 }
 
+// How long a picture that could not be made is remembered, ms: until then each request for it gets the same answer. Short,
+// as the cause may be a passing one (the database), and shorter where the renderer only had no room.
+const TRY_AGAIN_MS = 60_000
+const BUSY_MS = 10_000
+
+/**
+ * Pictures made once: kept(key, draw) → what draw made, from memory when it was made already (the newest `keep`). One
+ * asked for while it is being drawn waits for that drawing; one that failed is not drawn again for TRY_AGAIN_MS.
+ */
+export function pictureKeeper({ keep = 120, now = Date.now } = {}) {
+  const made = new Map()
+  const failed = new Map() // key → { error, until }
+  const drawing = new Map()
+  const put = (map, key, value) => {
+    map.delete(key)
+    map.set(key, value)
+    if (map.size > keep) map.delete(map.keys().next().value)
+  }
+  return (key, draw) => {
+    if (made.has(key)) return made.get(key)
+    if (drawing.has(key)) return drawing.get(key)
+    if (failed.get(key)?.until > now()) return Promise.reject(failed.get(key).error)
+    const job = (async () => {
+      try {
+        const out = await draw()
+        if (out) put(made, key, out)
+        failed.delete(key)
+        return out
+      } catch (error) {
+        put(failed, key, { error, until: now() + (error?.code === 'busy' ? BUSY_MS : TRY_AGAIN_MS) })
+        throw error
+      }
+    })().finally(() => drawing.delete(key))
+    drawing.set(key, job)
+    return job
+  }
+}
+
 /** A short hash of a picture's SVG (for its ETag). */
 export const svgTag = (svg) => createHash('sha256').update(svg).digest('base64url').slice(0, 22)
 
@@ -197,28 +236,18 @@ export const svgTag = (svg) => createHash('sha256').update(svg).digest('base64ur
  * The share pictures: drawn once per course version, kept in memory (the newest `keep`), a picture asked for while it
  * is being drawn waits for that drawing. catalog: public-catalog.mjs (forPicture); render(svg) → PNG bytes.
  */
-export function createCourseOg({ catalog, render, faces = null, keep = 120 }) {
+export function createCourseOg({ catalog, render, faces = null, keep = 120, now = Date.now }) {
   let loaded = faces
-  const kept = new Map() // versionKey → { png, etag }
-  const drawing = new Map()
-  const facesNow = () => (loaded ||= loadFaces())
+  const kept = pictureKeeper({ keep, now })
   return {
     /** → { png, etag } for an open course, or null (no such public course). */
     async picture(slug) {
       const found = await catalog.forPicture(slug)
       if (!found) return null
-      const key = found.versionKey
-      if (kept.has(key)) return kept.get(key)
-      if (drawing.has(key)) return drawing.get(key)
-      const job = (async () => {
-        const svg = courseOgSvg(found.card, { faces: facesNow() })
-        const out = { png: await render(svg), etag: `"${svgTag(svg)}"` }
-        kept.set(key, out)
-        if (kept.size > keep) kept.delete(kept.keys().next().value)
-        return out
-      })().finally(() => drawing.delete(key))
-      drawing.set(key, job)
-      return job
+      return kept(found.versionKey, async () => {
+        const svg = courseOgSvg(found.card, { faces: (loaded ||= loadFaces()) })
+        return { png: await render(svg), etag: `"${svgTag(svg)}"` }
+      })
     },
   }
 }

@@ -210,7 +210,7 @@ const pictures = (env) => {
 }
 const slugOf = (env, sent) => env.world.library.items.docs.find((item) => item._id === sent.itemId).slug
 
-test('the share picture of a published presentation whose first step has a very long outline is drawn, once', async (t) => {
+test('the share picture of a published presentation whose first step has an endless outline shows its box, and is drawn once', async (t) => {
   const env = await setup(t)
   const node = env.world.slates.find((slate) => slate.shareId === 'demo').nodes.find((n) => n.options.id === 'welcome')
   Object.assign(node.options, { vectorPath: `M0 0${'h1'.repeat(130_000)}v9z`, backgroundColor: '#ff0000', xPos: 0, yPos: 0, width: 200, height: 100 })
@@ -219,7 +219,8 @@ test('the share picture of a published presentation whose first step has a very 
   const og = pictures(env)
   const slug = slugOf(env, sent)
   assert.equal(String((await og.presentation.picture(slug)).png), 'png')
-  assert.match(og.drawn[0], /viewBox="0 0 130000 9"/, 'the outline fitted to its own place')
+  assert.match(og.drawn[0], /<rect [^>]*fill="#ff0000"/, 'the note as its box')
+  assert.ok(og.drawn[0].length < 400_000)
   await og.presentation.picture(slug)
   assert.equal(og.drawn.length, 1)
 })
@@ -229,6 +230,7 @@ test('the box of an outline: every command, absolute and relative, and null for 
   assert.deepEqual(box('M10 10 h20 v30 l-40 0 z m5 5 l1 1'), [-10, 10, 40, 30])
   assert.deepEqual(box('M0 0 C0 -10 50 -20 40 0 S70 90 60 5 Q1 2 3 4 T100 7'), [0, -20, 100, 110])
   assert.deepEqual(box('M0 0 A10 10 0 0 1 20 0').map(Math.round), [0, -10, 20, 10])
+  assert.deepEqual(box(`M0 0${'h1'.repeat(400_000)}v9`), [0, 0, 400_000, 9], 'however many points')
   for (const bad of ['', 'M', 'M0 0 X1', 'M0 0 L1', 'M0 0 h1e999', '5 5']) assert.equal(pathBox(bad), null, bad)
 })
 
