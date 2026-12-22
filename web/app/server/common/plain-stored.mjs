@@ -19,7 +19,8 @@ import { finish } from '../../imports/api/common/steps.mjs'
 import { sheetLimits } from '../../imports/api/common/svg-sheet.mjs'
 import { SvgSanitizeError } from '../../imports/api/common/export-svg-sanitize.mjs'
 import { readDrawing } from '../../imports/api/common/svg-repair.mjs'
-import { readableColor, readAs } from '../../imports/api/common/readable-color.mjs'
+import { colorInstead, readableColor, readAs } from '../../imports/api/common/readable-color.mjs'
+import { readableNote } from '../../imports/api/common/readable-slate.mjs'
 import { loadsNothing, plainFont, plainGradient } from '../../imports/api/common/svg-values.mjs'
 import { inTurns, oneAtATime, turns } from './turns.mjs'
 
@@ -27,8 +28,7 @@ import { inTurns, oneAtATime, turns } from './turns.mjs'
 // A board's own content (creative.model) is not looked into: its reader takes hex colors only (slateboxjs workshops/model).
 const FONT = /font$|family$/i
 const DRAWING = /^(?:svgContent|svg)$/
-const GROUND = /background|fill/i
-const COLOR = /colou?rs?$|stroke/i
+const COLOR = /colou?rs?$|stroke|^fill$/i
 const MAX_STYLE = 4000
 const MAX_DEPTH = 12
 
@@ -54,14 +54,12 @@ function bare(value) {
 
 const plainStyle = (key, given) => {
   const value = given.length <= MAX_STYLE ? bare(given) : given
-  if (isPlain(value)) {
-    const color = readableColor(value)
-    if (color !== null) return color
-    if (!COLOR.test(key) && !/^fill$/i.test(key)) return value // (a shadow's line of CSS may start with its color)
-  }
+  const color = value.length <= MAX_STYLE ? readableColor(value) : null
+  if (color !== null && color !== value) return color // (written here, of its own numbers)
+  // a shadow's line of CSS may start with its color, which only a color is asked to be
+  if (isPlain(value) && (color !== null || !COLOR.test(key))) return value
   if (FONT.test(key)) return plainFont(value, '') || undefined
-  if (GROUND.test(key)) return '#ffffff'
-  return COLOR.test(key) ? '#333333' : undefined
+  return colorInstead(key)
 }
 
 // What the styles of one save's drawings may add to them, all together (a slate is stored in 16 MB at most).
@@ -203,7 +201,9 @@ export function plainStoredSet(set, stored = NOTHING, read = newReading()) {
       const kept = []
       const notes = value.map((note) => {
         const id = note?.options?.id ?? ''
-        const plain = plainStored(note, key, '', 1, read, stored.was(path, note), id)
+        const drawn = readableNote(note)
+        if (drawn === null) return null
+        const plain = plainStored(drawn, key, '', 1, read, stored.was(path, note), id)
         if (plain === note) return note
         if (!stored.holds(path, note)) return plain
         read.left.delete(id)
@@ -213,7 +213,7 @@ export function plainStoredSet(set, stored = NOTHING, read = newReading()) {
       // (a kept note keeps its sheet; the same drawing on a new or changed note does not, and that is said)
       const changed = new Set(notes.flatMap((note, i) => (note === value[i] ? [] : [...drawingsIn(value[i])])))
       for (const note of kept) for (const svg of drawingsIn(note)) if (!changed.has(svg)) read.unstyled.delete(svg)
-      next = notes.some((note, i) => note !== value[i]) ? notes : value
+      next = notes.some((note, i) => note !== value[i] || note === null) ? notes.filter((note) => note !== null) : value
     } else {
       next = plainStored(value, key, readAs(key), 0, read, stored.was(path, value), path)
       if (next !== value && stored.holds(path, value)) {

@@ -29,11 +29,13 @@ const WRITTEN = [
   ['rgb(10 20 30)-#ffffff', '#0a141e-#ffffff'],
   ['90-rgb(1, 2, 3)-rgb(10%, 20%, 30%)', '90-rgb(1, 2, 3)-#1a334d'],
   ['#fff-rgb(1, 2, 3, .5)', '#fff-rgba(1,2,3,0.5)'],
+  ['rgb(1,2,3', '#010203'],
+  ['rgb(1 2 3 / 50%', 'rgba(1,2,3,0.5)'],
 ]
 const KEPT = ['#fff', '#0a141e', '#0a141e80', 'red', 'transparent', 'none', 'currentColor', 'rgb(10,20,30)', 'rgb(10, 20, 30)', 'rgb( 10 , 20 , 30 )', 'rgb(300, 2, 3)',
   'rgba(10, 20, 30, 0.5)', 'rgba(10 20 30 / 50%)', 'RGB(10 20 30)', 'hsl(120deg 50% 50% / 30%)', 'oklch(60% .1 20)', 'rgb(1,2,3)-rgb(200,100,50)', '90-#fff-#000', 'rgba(1,2,3,.5)-#000',
   'linear-gradient(90deg, rgb(10 20 30), rgb(10% 20% 30%))', 'drop-shadow(1px 2px 3px rgb(0 0 0 / 30%))', '0 0 4px rgb(0 0 0 / 30%)', 'var(--x)', '']
-const NONE = ['rgb(banana)', 'rgb(10,20)', 'rgb(10 20)', 'rgb(1,2,3,4,5)', 'rgb(1 2 3 / 4 / 5)', 'rgb(10%, 20, 30)', 'rgb()', 'rgb(10 20 30) 4px', 'rgb(1,,3)']
+const NONE = ['rgb(banana)', 'rgb(10,20)', 'rgb(10 20)', 'rgb(1,2,3,4,5)', 'rgb(1 2 3 / 4 / 5)', 'rgb(10%, 20, 30)', 'rgb()', 'rgb(10 20 30) 4px', 'rgb(1,,3)', '90-#ffffff-rgb(banana)', '#fff-rgb(1,2,3']
 
 // What a canvas takes: rgb() of three whole numbers with commas, or a value it hands to the browser.
 const reads = (color) => !color.startsWith('rgb(') || /^rgb\(\d+,\d+,\d+\)$/.test(color.replace(/\s/g, ''))
@@ -51,7 +53,7 @@ test('a color is written the way every canvas reads it, and one that is read alr
 })
 
 test('a long value is read in one pass', () => {
-  for (const value of [`rgb(${' '.repeat(1e6)}`, `rgb(${'1'.repeat(1e6)})`, 'rgb('.repeat(3e5), `rgb(${'1 '.repeat(1900)})`, `rgb(1,2,${'9'.repeat(3900)}.`]) {
+  for (const value of [`rgb(${' '.repeat(1e6)}`, `rgb(1-${'rgb('.repeat(900)}`, `rgb(${'1'.repeat(1e6)})`, 'rgb('.repeat(3e5), `rgb(${'1 '.repeat(1900)})`, `rgb(1,2,${'9'.repeat(3900)}.`]) {
     const from = performance.now()
     assert.equal(readableColor(value), null)
     assert.ok(performance.now() - from < 200, `${value.slice(0, 8)} ${value.length}`)

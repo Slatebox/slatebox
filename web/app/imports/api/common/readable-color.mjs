@@ -23,6 +23,9 @@ export function readAs(name, within = '') {
   return within || (COLORS.test(name) ? 'colors' : '')
 }
 
+/** What stands in for a color that is none: white for a ground, dark gray for a line or words. */
+export const colorInstead = (key) => (/background|fill/i.test(key) ? '#ffffff' : /colou?rs?$|stroke/i.test(key) ? '#333333' : undefined)
+
 /** Whether the canvas stops at this color: it takes a value that starts so for its own form, and it is not. */
 const stops = (color) => color.startsWith('rgb(') && !/rgb\(\d+,\d+,\d+\)/.test(color.replace(/\s/g, ''))
 
@@ -38,9 +41,12 @@ function amount(text, most) {
   return found ? between(found[2] ? (Number(found[1]) * most) / 100 : Number(found[1]), most) : null
 }
 
-/** An rgb() color the canvas stops at, as one it draws; null when it is no color. Read as a browser reads it. */
+/**
+ * An rgb() color the canvas stops at, as one it draws; null when it is no color. Read as a browser reads it (which closes
+ * a last bracket left open).
+ */
 function rewritten(color) {
-  const inside = /^rgb\(([^()]*)\)$/.exec(color.trimEnd())?.[1]
+  const inside = /^rgb\(([^()]*)\)?$/.exec(color.trimEnd())?.[1]
   if (inside === undefined) return null
   let values
   if (inside.includes(',')) {
@@ -68,8 +74,10 @@ function rewritten(color) {
  */
 export function readableColor(value) {
   if (!value.includes('rgb(')) return value
-  if (value.length > MAX_LENGTH) return value.startsWith('rgb(') ? null : value
-  if (!plainGradient(value)) return stops(value) ? rewritten(value) : value
+  // (a canvas takes a fill apart at every dash)
+  if (!value.split('-', MAX_LENGTH).some(stops)) return value
+  if (value.length > MAX_LENGTH) return null
+  if (!plainGradient(value)) return rewritten(value)
   const parts = gradientParts(value).map((part) => (stops(part) ? rewritten(part) : part))
   return parts.includes(null) ? null : parts.join('-')
 }
@@ -77,15 +85,14 @@ export function readableColor(value) {
 const MAX_DEPTH = 16
 
 /**
- * The value itself, or a copy with the colors in it readable (a plan, a slate). unread: told of one that is no color, and
- * where it is; it stays as it is.
+ * The value itself, or a copy with the colors in it readable (a plan, a slate). unread(color, name): asked for what stands
+ * in for one that is no color; it stays as it is when there is nothing.
  */
 export function withReadableColors(value, unread = () => {}, name = '', read = '', depth = 0) {
   if (typeof value === 'string') {
     if (!read) return value
     const next = readableColor(value)
-    if (next === null) unread(value, name)
-    return next ?? value
+    return next ?? unread(value, name) ?? value
   }
   if (!value || typeof value !== 'object' || depth > MAX_DEPTH || ArrayBuffer.isView(value)) return value
   let copy = null

@@ -1,0 +1,83 @@
+// A slate as every canvas draws it (imports/api/common/readable-slate.mjs), and what a save stores of one.
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { readableNote, readableSlate, undrawable } from '../web/app/imports/api/common/readable-slate.mjs'
+import { plainStoredSet } from '../web/app/server/common/plain-stored.mjs'
+import { createSlateSaveCore } from '../web/app/server/slate-save-core.mjs'
+import { memoryMongo } from './memory-mongo.mjs'
+
+const note = (options = {}, lines = []) => ({ options: { id: 'a', text: 'Words', xPos: 1, yPos: 2, backgroundColor: '#ffeeaa', ...options }, relationships: { associations: lines } })
+const line = (more = {}) => ({ id: 'l', parentId: 'a', childId: 'b', lineColor: '#112233', ...more })
+const stops = [{ offset: 0, color: '#112233' }, { offset: 1, color: '#ffffff' }]
+const without = (key, given) => { const made = note(given); delete made.options[key]; return made }
+
+// [a note as given, what is named, the note as every canvas draws it]
+const GIVEN = [
+  [note({ backgroundColor: null }), ['backgroundColor'], note({ backgroundColor: '#ffffff' })],
+  [note({ backgroundColor: 'rgb(1,2,3', fontColor: 'rgb(1 2 3)', borderColor: 'rgb(x)' }), ['backgroundColor', 'fontColor', 'borderColor'], note({ backgroundColor: '#010203', fontColor: '#010203', borderColor: '#333333' })],
+  [note({ foregroundColor: 'rgb(1, 2, 3, .5)' }), ['foregroundColor'], note({ foregroundColor: 'rgba(1,2,3,0.5)' })],
+  ...[{ type: 'linear', angle: 90 }, { stops: null }, { stops: 'red' }, { stops: { 0: stops[0] } }, { stops: [null, stops[1]] }, 'linear-gradient(90deg, red, blue)', true, 7, []]
+    .map((fillGradient) => [note({ fillGradient }), ['fillGradient'], note()]),
+  ...[7, true, {}, ['M0 0']].flatMap((outline) => [
+    [note({ shape: 'custom', vectorPath: outline }), ['vectorPath'], note({ shape: 'custom' })],
+    [note({ shape: outline }), ['shape'], note()],
+  ]),
+  [note({}, [null, line()]), ['line'], note({}, [line()])],
+  [note({ lineColor: '#445566' }, [line({ lineColor: 'rgb(1 2 3)' })]), ['lineColor'], note({ lineColor: '#445566' }, [line({ lineColor: '#010203' })])],
+  ...[null, 'a', 7, [], {}, { options: null }, { options: 'a', relationships: { associations: [] } }].map((nothing) => [nothing, ['note'], null]),
+]
+const KEPT = [
+  note(), note({ backgroundColor: '' }), without('backgroundColor'), note({ backgroundColor: 'none', fontColor: null, borderColor: null, fillGradient: null, vectorPath: null, shape: '' }),
+  note({ fillGradient: { type: 'linear', angle: 90, stops } }), note({ fillGradient: { type: 'radial', stops: [] } }), note({ shape: 'custom', vectorPath: 'M0 0h9v9z' }), note({ backgroundColor: '#fff-rgb(1,2,3)' }),
+  note({ backgroundColor: null, svgContent: '<path d="M0 0h9"/>' }), note({}, [line(), line({ lineColor: null })]), { options: { id: 'a' } },
+]
+
+test('what a canvas can\'t draw of a note is named, and made one it draws', () => {
+  for (const [given, named, drawn] of GIVEN) {
+    const what = JSON.stringify(given)
+    const before = structuredClone(given)
+    assert.deepEqual(undrawable({ nodes: [given] }), named.map((value) => ({ id: given?.options?.id ?? null, value })), what)
+    assert.deepEqual(readableNote(given), drawn, what)
+    assert.deepEqual(undrawable({ nodes: [drawn].filter(Boolean) }), [], what)
+    assert.deepEqual(given, before, 'the note it was given is left as it was')
+  }
+  for (const given of KEPT) {
+    assert.deepEqual(undrawable({ nodes: [given] }), [])
+    assert.equal(readableNote(given), given)
+  }
+  const flat = { id: 'a', text: 'Words' } // (it is named, and its words are kept as they are)
+  assert.deepEqual([undrawable({ nodes: [flat] }), readableNote(flat)], [[{ id: null, value: 'note' }], flat])
+  for (const nothing of [null, undefined, {}, { nodes: null }, { nodes: 'x' }]) assert.deepEqual(undrawable(nothing), [])
+})
+
+test('a slate every canvas draws is the same object, and any other a copy with only that changed', () => {
+  const whole = { _id: 's', name: 'Plan', nodes: KEPT, options: { containerStyle: { backgroundColor: 'rgb(1,2,3)' } } }
+  assert.equal(readableSlate(whole), whole)
+  const given = { ...whole, nodes: [...KEPT, ...GIVEN.map(([one]) => one)], options: { containerStyle: { backgroundColor: 'rgb(1 2 3)' }, defaultLineColor: 'rgb(x)', name: 'rgb(1 2 3)' } }
+  const drawn = readableSlate(given)
+  assert.deepEqual(drawn.nodes, [...KEPT, ...GIVEN.map(([, , one]) => one).filter(Boolean)])
+  assert.deepEqual(drawn.options, { containerStyle: { backgroundColor: '#010203' }, defaultLineColor: '#333333', name: 'rgb(1 2 3)' })
+  assert.equal(drawn.nodes[0], KEPT[0])
+  assert.equal(readableSlate(drawn), drawn)
+  assert.deepEqual(readableSlate({ nodes: [null, KEPT[0]] }).nodes, [KEPT[0]])
+  for (const nothing of [null, undefined, 'x']) assert.equal(readableSlate(nothing), nothing)
+})
+
+test('a save and a new slate store the same, whatever they are given, and never refuse it', async () => {
+  const person = { kind: 'person', userId: 'owner' }
+  for (const [given, , drawn] of [...GIVEN, ...KEPT.map((one) => [one, [], one])]) {
+    const slates = memoryMongo()
+    let at = 1
+    const core = createSlateSaveCore({ slates, events: memoryMongo(), now: () => at++ })
+    const first = { options: { id: 'first', text: 'First' }, relationships: { associations: [] } }
+    const want = [first, drawn].filter(Boolean)
+    const made = await core.create({ row: { _id: 's1', shareId: 's1', userId: 'owner', nodes: [first, given], options: {} }, actor: person, source: 'create' })
+    assert.deepEqual((await slates.findOne({ _id: 's1' })).nodes, want, JSON.stringify(given))
+    await core.create({ row: { _id: 's2', shareId: 's2', userId: 'owner', nodes: [first], options: {} }, actor: person, source: 'create' })
+    const saved = await core.save({ slateId: 's2', actor: person, source: 'save', build: () => ({ set: { nodes: [first, given] } }) })
+    assert.deepEqual((await slates.findOne({ _id: 's2' })).nodes, want, JSON.stringify(given))
+    assert.deepEqual([made.refused, saved.refused].map(Boolean), [false, false], 'nothing is said to be left out')
+    const { nodes } = readableSlate({ nodes: [first, given] })
+    assert.deepEqual(plainStoredSet({ nodes }).nodes, plainStoredSet({ nodes: [first, given] }).nodes, 'read first or not, the same is stored')
+  }
+})
