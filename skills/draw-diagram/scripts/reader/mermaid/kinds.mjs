@@ -626,12 +626,14 @@ function parseArchitecture(lines, head) {
 function kanbanItem(content, at) {
   let text = content
   const meta = {}
-  const at2 = text.match(/@\{([^}]*)\}\s*$/)
-  if (at2) {
-    text = text.slice(0, at2.index).trim()
-    for (const part of at2[1].split(',')) {
-      const kv = part.match(/^\s*([\w-]+)\s*:\s*(.*?)\s*$/)
-      if (kv && kv[2]) meta[kv[1]] = unquote(kv[2])
+  const whole = text.trimEnd()
+  const from = whole.endsWith('}') ? whole.indexOf('@{', whole.lastIndexOf('}', whole.length - 2) + 1) : -1
+  if (from >= 0) {
+    text = whole.slice(0, from).trim()
+    for (const part of whole.slice(from + 2, -1).split(',')) {
+      const kv = part.match(/^\s*([\w-]+)\s*:([\s\S]*)$/)
+      const value = kv?.[2].trim()
+      if (value && !/[\n\r\u2028\u2029]/.test(value)) meta[kv[1]] = unquote(value)
     }
   }
   const m = text.match(/^([^[\s]*)\s*\[([\s\S]*)\]$/)

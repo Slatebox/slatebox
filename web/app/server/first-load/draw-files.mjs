@@ -1,7 +1,7 @@
 // Made by scripts/draw-page.mjs (that script says what these are). Do not edit by hand: node scripts/draw-page.mjs --write
 export const DRAW_FILES = Object.freeze({
   'page': '/draw-link/page.4c46b416d7.js',
-  'layout': '/draw-link/layout.23488ffa6a.js',
+  'layout': '/draw-link/layout.7416cb070c.js',
   'code': '/draw-link/code.a8802747fb.js',
 })
 /** Each source and a hash of it: the check (scripts/draw-page.mjs) compares them. */
@@ -37,7 +37,7 @@ export const DRAW_SOURCES = Object.freeze({
   'imports/api/common/mermaid/errors.mjs': 'e02157e0b25d',
   'imports/api/common/mermaid/export-kinds.mjs': '2eb5afa25735',
   'imports/api/common/mermaid/export.mjs': '724c98e00822',
-  'imports/api/common/mermaid/kinds.mjs': '7e3d528e7e3b',
+  'imports/api/common/mermaid/kinds.mjs': 'a263ffa45dcf',
   'imports/api/common/mermaid/layout.mjs': '0552771d0b75',
   'imports/api/common/mermaid/parse.mjs': 'cae2ab1ef5d5',
   'imports/api/common/mermaid/plan.mjs': '9bad3622e057',

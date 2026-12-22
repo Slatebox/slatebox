@@ -288,3 +288,12 @@ test('a subgraph is named by its id, its title in brackets, or its quoted title,
   // a bracket that never closes is part of the words
   assert.match(titled(`one [${wide}two[`)[1], /^one \[\s*two\[$/)
 })
+
+test('a kanban card keeps its words and its details, however they are spaced', () => {
+  const card = (text) => parseMermaid(`kanban\n  todo[To do]\n    ${text}\n`).columns[0].cards[0]
+  const wide = '\t'.repeat(12000)
+  assert.deepEqual(card(`docs[Write the docs]@{ assigned:${wide}'kim'${wide}, priority: 'High' }`).meta, { assigned: 'kim', priority: 'High' })
+  assert.deepEqual(card(`docs[Write the docs]@{ assigned: a${wide}b }`).meta, { assigned: `a${' '.repeat(48000)}b` })
+  assert.equal(card('docs[Write {a} and @{b} here]').text, 'Write {a} and @{b} here')
+  assert.deepEqual(card('docs[Write]@{ }').meta, {})
+})
