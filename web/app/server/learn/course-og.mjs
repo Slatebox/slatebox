@@ -17,6 +17,7 @@ import { SCENES, paintTokens, sceneById } from '../../imports/api/common/infogra
 import { readableOn } from '../../imports/api/common/infographics/compile.mjs'
 import { sceneTokens } from '../../imports/api/common/learn/course-script.mjs'
 import { cardPalette } from '../../imports/api/common/learn/public-catalog.mjs'
+import { SvgRenderError } from '../common/svg-pictures.mjs'
 import { plainColor } from '../../imports/api/common/svg-values.mjs'
 
 export const OG_SIZE = Object.freeze({ width: 1200, height: 630 })
@@ -195,10 +196,13 @@ export function courseOgSvg(card, { faces = {} } = {}) {
 // as the cause may be a passing one (the database), and shorter where the renderer only had no room.
 const TRY_AGAIN_MS = 60_000
 const BUSY_MS = 10_000
+const CANNOT_BE_DRAWN_MS = 10 * 60_000
+/** How long a failure is remembered: a drawing that cannot be made stays so; anything else may be passing. */
+const rememberedMs = (error) => (error?.code === 'busy' ? BUSY_MS : error instanceof SvgRenderError && !error.crowded ? CANNOT_BE_DRAWN_MS : TRY_AGAIN_MS)
 
 /**
  * Pictures made once: kept(key, draw) → what draw made, from memory when it was made already (the newest `keep`). One
- * asked for while it is being drawn waits for that drawing; one that failed is not drawn again for TRY_AGAIN_MS.
+ * asked for while it is being drawn waits for that drawing; one that failed is not drawn again for a while (rememberedMs).
  */
 export function pictureKeeper({ keep = 120, now = Date.now } = {}) {
   const made = new Map()
@@ -220,12 +224,32 @@ export function pictureKeeper({ keep = 120, now = Date.now } = {}) {
         failed.delete(key)
         return out
       } catch (error) {
-        put(failed, key, { error, until: now() + (error?.code === 'busy' ? BUSY_MS : TRY_AGAIN_MS) })
+        put(failed, key, { error, until: now() + rememberedMs(error) })
         throw error
       }
     })().finally(() => drawing.delete(key))
     drawing.set(key, job)
     return job
+  }
+}
+
+/**
+ * A picture with a person's own drawing in it: draw(key, svg, plain) → { svg, png }. One the renderer cannot draw is made
+ * from plain() (the picture without that drawing; null when it holds none), and from then on at once.
+ */
+export function pictureDrawer({ render, keep = 120 }) {
+  const plainOnly = new Set()
+  const made = async (svg) => ({ svg, png: await render(svg) })
+  return async (key, svg, plain) => {
+    if (plain && plainOnly.has(key)) return made(plain())
+    try {
+      return await made(svg())
+    } catch (error) {
+      if (!plain || error?.code === 'busy') throw error
+      if (plainOnly.size >= keep) plainOnly.delete(plainOnly.values().next().value)
+      plainOnly.add(key)
+      return made(plain())
+    }
   }
 }
 

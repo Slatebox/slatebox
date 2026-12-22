@@ -11,7 +11,7 @@
 // (course-og.mjs textPath), so the PNG renderer needs no font. Kept once per published version.
 import { notePos } from 'slateboxjs/operations'
 import { createHash } from 'node:crypto'
-import { OG_SIZE, firstLetters, loadFaces, measure, pictureKeeper, textPath, wrapTitle } from '../learn/course-og.mjs'
+import { OG_SIZE, firstLetters, loadFaces, measure, pictureDrawer, pictureKeeper, textPath, wrapTitle } from '../learn/course-og.mjs'
 
 export const PRESENTATION_OG = Object.freeze({ width: OG_SIZE.width, height: OG_SIZE.height, left: 64, band: 214 })
 
@@ -247,6 +247,7 @@ export function presentationOgSvg(card, { faces = {} } = {}) {
 export function createPresentationOg({ items, versions, render, still = async () => null, faces = null, keep = 120, now = Date.now }) {
   let loaded = faces
   const kept = pictureKeeper({ keep, now })
+  const draw = pictureDrawer({ render, keep })
   return {
     async picture(slug) {
       const item = await items.findOne({ slug, kind: 'presentation', status: 'published' }, { projection: { _id: 1, slug: 1, publishedVersion: 1, pinnedVersion: 1, title: 1, authorName: 1, origin: 1, preview: 1 } })
@@ -262,8 +263,11 @@ export function createPresentationOg({ items, versions, render, still = async ()
           const version = await versions.findOne({ itemId: item._id, n }, { projection: { 'content.kind': 1, 'content.slate': 1, 'content.deck.deck.steps': 1, 'content.deck.viewpoints': 1 } })
           const content = version?.content
           if (!content?.slate) return null
-          const svg = presentationOgSvg(presentationCard(item, content), { faces: (loaded ||= loadFaces()) })
-          out = { png: await render(svg), etag: `"po-${createHash('sha256').update(svg).digest('hex').slice(0, 24)}"` }
+          const card = presentationCard(item, content)
+          const svgOf = (shapes) => presentationOgSvg({ ...card, shapes }, { faces: (loaded ||= loadFaces()) })
+          const boxes = card.shapes.some((shape) => shape.d) && (() => svgOf(card.shapes.map((shape) => ({ ...shape, d: null }))))
+          const { svg, png } = await draw(key, () => svgOf(card.shapes), boxes)
+          out = { png, etag: `"po-${createHash('sha256').update(svg).digest('hex').slice(0, 24)}"` }
         }
         return out
       })

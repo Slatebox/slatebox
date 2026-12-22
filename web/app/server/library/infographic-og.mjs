@@ -15,7 +15,7 @@ import { EXPLAINERS } from '../../imports/api/common/infographics/kit/explainers
 import { SCENES, findScenes, paintTokens } from '../../imports/api/common/infographics/kit/index.mjs'
 import { sceneTokens } from '../../imports/api/common/learn/course-script.mjs'
 import { publicSources } from '../../imports/api/common/infographics/public-sources.mjs'
-import { OG_SIZE, firstLetters, loadFaces, measure, pictureKeeper, textPath, wrapTitle } from '../learn/course-og.mjs'
+import { OG_SIZE, firstLetters, loadFaces, measure, pictureDrawer, pictureKeeper, textPath, wrapTitle } from '../learn/course-og.mjs'
 
 export const INFOGRAPHIC_OG = Object.freeze({ width: OG_SIZE.width, height: OG_SIZE.height, left: 72 })
 
@@ -138,6 +138,7 @@ export function infographicOgSvg(card, { faces = {} } = {}) {
 export function createInfographicOg({ items, versions, render, on = () => true, faces = null, keep = 120, now = Date.now }) {
   let loaded = faces
   const kept = pictureKeeper({ keep, now })
+  const draw = pictureDrawer({ render, keep })
   return {
     async picture(slug) {
       if (!on()) return null
@@ -153,8 +154,10 @@ export function createInfographicOg({ items, versions, render, on = () => true, 
         const version = await versions.findOne({ itemId: item._id, n }, { projection })
         const card = ogCard(item, version?.content?.slate)
         if (!card) return null
-        const svg = infographicOgSvg(card, { faces: (loaded ||= loadFaces()) })
-        const out = { png: await render(svg), etag: `"ig-${createHash('sha256').update(svg).digest('hex').slice(0, 24)}"` }
+        const { custom, ...ours } = card // (custom: the person's own drawing, else our scene)
+        const svgOf = (one) => infographicOgSvg(one, { faces: (loaded ||= loadFaces()) })
+        const { svg, png } = await draw(key, () => svgOf(card), custom && (() => svgOf(ours)))
+        const out = { png, etag: `"ig-${createHash('sha256').update(svg).digest('hex').slice(0, 24)}"` }
         return out
       })
     },

@@ -93,6 +93,12 @@ function renderInChild(svg, opts, timeoutMs, most) {
   })
 }
 
+/**
+ * How a public share picture is drawn: anyone may ask for one and its shapes are a person's own, so it has a short time (a
+ * usual one takes a fraction of a second), and all of them together take turns as one person.
+ */
+export const SHARE_PICTURE = Object.freeze({ density: 72, timeoutMs: 3000, limitInputPixels: 4e6, waitMs: 8000, who: 'share pictures' })
+
 const inHand = [] // who each drawing being made or waiting is for
 const busy = () => new SvgRenderError('busy', 'Too many images are being drawn right now. Try again shortly.')
 

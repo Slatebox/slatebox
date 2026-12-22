@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import { existsSync } from 'node:fs'
 import { SCENES } from '../web/app/imports/api/common/infographics/kit/index.mjs'
 import { cachedPublished, courseOgSvg, createCourseOg, factsLine, loadFaces, measure, mountCourseRoutes, OG_SIZE, pictureKeeper, svgTag, wrapTitle } from '../web/app/server/learn/course-og.mjs'
-import { renderSvgToPng } from '../web/app/server/common/render-svg.mjs'
+import { renderSvgToPng, SvgRenderError } from '../web/app/server/common/render-svg.mjs'
 import { classLink, newClassCode } from '../web/app/server/roster/class-codes.mjs'
 import { createInfographicOg } from '../web/app/server/library/infographic-og.mjs'
 import { REMOTE_WORK } from './infographic-compile-fixtures.mjs'
@@ -107,6 +107,24 @@ test('a picture that cannot be made is not tried again on each request, only aft
   assert.equal(await kept('a', draw), 'picture')
   assert.equal(await kept('a', draw), 'picture')
   assert.equal(tries, 3)
+})
+
+test('one that cannot be drawn is left for ten minutes; one the server had no memory for only for one', async () => {
+  let at = 0
+  let tries = 0
+  const kept = pictureKeeper({ now: () => at })
+  const cannot = async () => { tries += 1; throw new SvgRenderError('timeout', 'too long') }
+  const crowded = async () => { tries += 1; throw Object.assign(new SvgRenderError('failed', 'ended'), { crowded: true }) }
+  await assert.rejects(kept('slow', cannot))
+  await assert.rejects(kept('crowded', crowded))
+  at = 61_000
+  await assert.rejects(kept('slow', cannot))
+  assert.equal(tries, 2)
+  await assert.rejects(kept('crowded', crowded))
+  assert.equal(tries, 3)
+  at = 601_000
+  await assert.rejects(kept('slow', cannot))
+  assert.equal(tries, 4)
 })
 
 test('the pictures of a course, an infographic and a presentation all remember one that failed', async () => {

@@ -11,7 +11,7 @@ import { SCENES } from '../../imports/api/common/infographics/kit/index.mjs'
 import { LearnCertificates, LearnEnrollments, LearnProgress, learn, linkedInOrganizationId } from './meteor'
 import { createPublicCatalog } from './public-catalog.mjs'
 import { cachedPublished, createCourseOg, mountCourseRoutes } from './course-og.mjs'
-import { renderSvgToPng } from '../common/render-svg.mjs'
+import { renderSvgToPng, SHARE_PICTURE } from '../common/render-svg.mjs'
 import { createBudget } from '../attestations/routes.mjs'
 import { requestBucket } from '../metering/client-address.mjs'
 import { createInfographicOg } from '../library/infographic-og.mjs'
@@ -44,14 +44,14 @@ export const publicCatalog = createPublicCatalog({
 
 const courseOg = createCourseOg({
   catalog: publicCatalog,
-  render: async (svg) => (await renderSvgToPng(svg, { density: 72, timeoutMs: 15000, maxInputBytes: 2 * 1024 * 1024, limitInputPixels: 4e6, waitMs: 8000 })).png,
+  render: async (svg) => (await renderSvgToPng(svg, { ...SHARE_PICTURE, maxInputBytes: 2 * 1024 * 1024 })).png,
 })
 
 // A published infographic's share picture (library/infographic-og.mjs): the route answers a course's first, then this.
 const infographicOg = createInfographicOg({
   items: LibraryItems.rawCollection(),
   versions: LibraryVersions.rawCollection(),
-  render: async (svg) => (await renderSvgToPng(svg, { density: 72, timeoutMs: 15000, maxInputBytes: 4 * 1024 * 1024, limitInputPixels: 4e6, waitMs: 8000 })).png,
+  render: async (svg) => (await renderSvgToPng(svg, { ...SHARE_PICTURE, maxInputBytes: 4 * 1024 * 1024 })).png,
   on: libraryInfographicsHere,
 })
 // A published presentation's share picture (library/presentation-og.mjs): Slatebox's own decks use the captured still
@@ -59,7 +59,7 @@ const infographicOg = createInfographicOg({
 const presentationOg = createPresentationOg({
   items: LibraryItems.rawCollection(),
   versions: LibraryVersions.rawCollection(),
-  render: async (svg) => (await renderSvgToPng(svg, { density: 72, timeoutMs: 15000, maxInputBytes: 4 * 1024 * 1024, limitInputPixels: 4e6, waitMs: 8000 })).png,
+  render: async (svg) => (await renderSvgToPng(svg, { ...SHARE_PICTURE, maxInputBytes: 4 * 1024 * 1024 })).png,
   still: createStills({ readFile: async (path) => { try { return Buffer.from(await Assets.getBinaryAsync(path)) } catch { return null } } }), // eslint-disable-line no-undef
 })
 const libraryOg = { picture: async (slug) => (await courseOg.picture(slug)) || (await infographicOg.picture(slug)) || presentationOg.picture(slug) }

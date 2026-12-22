@@ -225,6 +225,44 @@ test('the share picture of a published presentation whose first step has an endl
   assert.equal(og.drawn.length, 1)
 })
 
+test('a share picture whose own drawing cannot be drawn is made without it, once; a busy server is asked again', async () => {
+  const mark = '#ab12cd'
+  const kinds = [
+    [createPresentationOg, { nodes: [{ options: { id: 'n', xPos: 0, yPos: 0, width: 200, height: 100, backgroundColor: '#ff0000', vectorPath: 'M0 0 L9 9 L0 9 Z' } }] }, 'M0 0 L9 9 L0 9 Z'],
+    [createInfographicOg, { options: { infographic: { v: 1, styleId: 'editorial', content: { sections: [{ kind: 'hero', data: { svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><path d="M0 0L9 9" stroke="${mark}"/></svg>` } }] } } }, nodes: [] }, mark],
+  ]
+  for (const [create, slate, own] of kinds) {
+    const made = (answers) => {
+      let at = 0
+      const drawn = []
+      const render = async (svg) => {
+        drawn.push(svg.includes(own) ? 'own' : 'plain')
+        const code = answers(drawn.at(-1) === 'own', drawn.length)
+        if (code) throw Object.assign(new Error(code), { code })
+        return Buffer.from('png')
+      }
+      const og = create({ faces: {}, now: () => at, render, items: { findOne: async () => ({ _id: 'i', publishedVersion: 1, title: 'T' }) }, versions: { findOne: async () => ({ content: { slate } }) } })
+      return { drawn, ask: () => og.picture('t').then(({ png }) => String(png), (error) => error.code), wait: (ms) => { at += ms } }
+    }
+    const slow = made((one) => one && 'timeout')
+    assert.deepEqual([await slow.ask(), await slow.ask()], ['png', 'png'], create.name)
+    assert.deepEqual(slow.drawn, ['own', 'plain'])
+
+    const busy = made((_, n) => n === 1 && 'busy')
+    assert.equal(await busy.ask(), 'busy')
+    busy.wait(11_000)
+    assert.equal(await busy.ask(), 'png')
+    assert.deepEqual(busy.drawn, ['own', 'own'], 'busy says nothing of the drawing')
+
+    // the drawing fails, then the server is busy for the plain picture: the drawing is never tried again
+    const both = made((one, n) => (one ? 'timeout' : n === 2 && 'busy'))
+    assert.equal(await both.ask(), 'busy')
+    both.wait(11_000)
+    assert.equal(await both.ask(), 'png')
+    assert.deepEqual(both.drawn, ['own', 'plain', 'plain'])
+  }
+})
+
 test('the box of an outline: every command, absolute and relative, and null for one that cannot be read', () => {
   const box = (d) => { const b = pathBox(d); return b && [b.x, b.y, b.width, b.height] }
   assert.deepEqual(box('M10 10 h20 v30 l-40 0 z m5 5 l1 1'), [-10, 10, 40, 30])
