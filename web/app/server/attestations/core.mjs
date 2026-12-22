@@ -344,32 +344,32 @@ export function createAttestations(deps) {
   // and how many saves they made: every save counts, however many.
   //
   // ownChange, about the person who signs off:
-  //   'yes'          the log names them (or their agent);
-  //   'no'           certain: nothing changed, or every save is one that holds only its own maker's
-  //                  changes (ownWorkOnly), and on a first sign-off the log goes back to the slate's
-  //                  creation, from nothing;
-  //   'unconfirmed'  anything else: the log cannot say, or a save may have lost its row.
+  //   'yes'          the log names them (or their agent), whatever the kind of save;
+  //   'unconfirmed'  the answer unless 'no' is earned;
+  //   'no'           earned: every revision since the last sign-off has its row, and every one of those
+  //                  rows is of a listed kind (ownWorkOnly); or nothing changed. On a first sign-off,
+  //                  revision 1 is also the slate's creation from nothing.
   async function changersSince(slate, previous, userId, contentHash) {
     const after = previous?.revision ?? 0
     const upto = slate.revision ?? Number.MAX_SAFE_INTEGER
     const people = new Map()
     let guests = false
-    let counted = 0
-    let certain = true
+    let earned = 0 // revisions with a row of a listed kind
     let created = false
     for (const { _id, saves, first } of await deps.slateChangers(slate._id, { after, upto })) {
       const { userId: id, kind, source } = _id ?? {}
-      counted += saves ?? NaN // a count nobody gave is never a whole log
-      if (!ownWorkOnly(_id ?? {})) certain = false
+      if (ownWorkOnly(_id ?? {})) earned += saves ?? 0
       if (source === 'create' && first === 1) created = true
       if (typeof id === 'string' && id) {
         const how = people.get(id) ?? { agent: false, person: false }
         people.set(id, { agent: how.agent || kind === 'agent', person: how.person || kind !== 'agent' })
       } else if (kind === 'guest') guests = true
     }
-    // One row per revision; with none since, the content is still what was signed off.
-    const whole = counted === upto - after && (upto > after || (previous?.canonicalVersion === CANONICAL_VERSION && previous.contentHash === contentHash))
-    let ownChange = certain && whole && (previous || created) ? 'no' : 'unconfirmed'
+    // The log holds one row per revision, so a lost row leaves one unearned.
+    const unchanged = upto === after && previous?.canonicalVersion === CANONICAL_VERSION && previous.contentHash === contentHash
+    const allEarned = upto > after && earned === upto - after && Boolean(previous || created)
+    let ownChange = 'unconfirmed'
+    if (unchanged || allEarned) ownChange = 'no'
     if (people.has(userId)) ownChange = 'yes'
     return { people, guests, ownChange }
   }

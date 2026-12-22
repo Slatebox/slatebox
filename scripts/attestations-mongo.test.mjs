@@ -58,11 +58,12 @@ test("a copy, an import or a library item an agent made of the reviewer's work",
 })
 
 test('an agent that passes on what others did or said, or that nobody is known for', { skip }, async () => {
-  for (const actor of [agent('cards:linear'), agent('agent:live:s1'), agent('recipe:r1'), agent('connector:slack:ana'), agent(null), { kind: 'agent', userId: null, tokenId: 't1' }]) {
+  for (const actor of [agent('cards:linear'), agent('agent:live:s1'), agent('recipe:r1'), agent('connector:slack:ana'), agent(null), { kind: 'agent', userId: null, tokenId: 't1' }, { ...agent(), kind: 'something-new' }, { ...agent(), source: 'something-new' }]) {
     const w = world()
     await w.core.create({ row: row('s'), actor: ANA, source: 'create' })
     await w.answer()
-    await w.add('a', actor, 'operations')
+    const { source = 'operations', ...who } = actor
+    await w.add('a', who, source)
     assert.equal(await w.answer(), 'unconfirmed', JSON.stringify(actor))
   }
 })
