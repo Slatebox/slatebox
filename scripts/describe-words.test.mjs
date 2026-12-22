@@ -5,26 +5,29 @@
 //
 //   1. each plain request (describe-words.cases.mjs LIVE) finds its method, on the Cloud and the open source registry
 //   2. so do the phrases docs/conversation.md promises, and the requests of the pick-rate eval (agent-pick-eval.mjs)
-//   3. a WAITING request is tested from the day the first of its methods is in the registry
-//   4. the package's copy of the search is the app's; the words name real methods and reach no tool list
+//   3. a question about who can open a slate never finds security.*, and is told whose step the rest is (ACCESS)
+//   4. a WAITING request is tested from the day the first of its methods is in the registry
+//   5. the package's copy of the search is the app's; the words name real methods and reach no tool list
 // Run: node --import ./scripts/one-engine.mjs --import ./scripts/enterprise-resolve.mjs --test scripts/describe-words.test.mjs
 import './enterprise-resolve.mjs'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { coreRegistry, fullRegistry } from './advertised-surface.mjs'
-import { LIVE, WAITING } from './describe-words.cases.mjs'
+import { ACCESS, LIVE, NOT_ACCESS, WAITING } from './describe-words.cases.mjs'
 import { PROMPTS } from './agent-pick-eval.mjs'
+import { NOT_BY_AGENTS, OUTSIDE_THE_REGISTRY } from './agent-coverage.table.mjs'
 
 const { buildClientManifest, describeClient, renderExecTool } = await import('../web/app/server/actions/client-render.mjs')
 const { FIND_WORDS } = await import('../web/app/server/actions/find-words.mjs')
-const { askedWords, findMethods } = await import('../web/app/server/actions/describe-find.mjs')
-const { defineAction } = await import('../web/app/server/actions/registry.mjs')
+const { ACCESS_NEXT, askedWords, findMethods } = await import('../web/app/server/actions/describe-find.mjs')
 const local = await import('../packages/slatebox-mcp/src/describe.js')
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
 const cloud = buildClientManifest(fullRegistry('cloud'))
 const core = buildClientManifest(coreRegistry())
+// bound, and refused to every agent all the same (scripts/agent-coverage.table.mjs has each one's reason)
+const refused = new Set(NOT_BY_AGENTS.flatMap(({ actions }) => actions.split(/\s+/).filter(Boolean)))
 const names = (manifest) => new Set(manifest.methods.map((method) => method.name))
 // what an agent reads: the methods shown whole, not the names in `more`
 const found = (manifest, q) => describeClient(manifest, { q }).methods.map((method) => method.name)
@@ -43,12 +46,30 @@ test('plain requests find their method, on Cloud and on the open source app', (t
   assert.equal(new Set(LIVE.map(([q]) => q)).size, LIVE.length, 'no request twice')
   const unknown = LIVE.flatMap(([q, wanted]) => wanted.filter((name) => !names(cloud).has(name)).map((name) => `${q}: ${name}`))
   assert.deepEqual(unknown, [], 'every wanted method is one an agent can call')
+  assert.deepEqual([...LIVE, ...NOT_ACCESS].filter(([, wanted]) => wanted.some((name) => refused.has(name))), [], 'and one that does not refuse it')
   assert.deepEqual(missed(cloud, LIVE), [])
   assert.deepEqual(missed(core, LIVE), [])
   // and it is near the top, where an agent looks first: all but a few in the first five
   const low = missed(cloud, LIVE, 5)
   for (const line of low) t.diagnostic(`not in the first five: ${line}`)
   assert.ok(low.length <= 3, low.join('\n'))
+})
+
+test('who can open a slate: the methods of its link, never a threat model\'s, and whose step the rest is', () => {
+  for (const [edition, manifest] of [['cloud', cloud], ['open source', core]]) for (const q of ACCESS) {
+    const answer = describeClient(manifest, { q })
+    const all = [...answer.methods.map(({ name }) => name), ...(answer.more ?? [])]
+    assert.deepEqual(all.filter((name) => name.startsWith('security.')), [], `${edition}: ${q}`)
+    assert.ok(['slates.issueInvite', 'slates.revokeInvite', 'invites.email', 'invites.protect'].includes(all[0]), `${edition}: ${q}: ${all[0]}`)
+    assert.ok(answer.next.endsWith(ACCESS_NEXT), `${edition}: ${q}: ${answer.next}`)
+    assert.deepEqual(local.describeClient(manifest, { q }), answer, q)
+  }
+  assert.match(ACCESS_NEXT, /No method makes a slate public or lists who has access.*Share dialog/)
+  // the sentence is true while this gap is open: whoever closes it takes the sentence away, and gives the new method its words
+  assert.ok(OUTSIDE_THE_REGISTRY.some(({ kind, methods }) => kind === 'gap' && /\bslateAccess\.configureLink\b/.test(methods) && /\bslateAccess\.get\b/.test(methods)), 'an agent can do it now: drop ACCESS_NEXT')
+  // the same words about something else are left alone, and so is a threat model
+  assert.deepEqual(missed(cloud, NOT_ACCESS, 5), [])
+  for (const [q] of [...NOT_ACCESS, ...LIVE]) assert.equal((describeClient(cloud, { q }).next ?? '').includes(ACCESS_NEXT), false, q)
 })
 
 // The phrases of the docs' "What to say" table, each with the tools its row names: the docs and describe can't disagree.
@@ -85,17 +106,14 @@ test('words for what is being built wait, and are tested once its first method i
   const built = WAITING.filter(([, wanted]) => wanted.some((name) => here.has(name)))
   t.diagnostic(`${WAITING.length - built.length} requests wait for a method (3D, designs, pictures, get it made)`)
   assert.deepEqual(missed(cloud, built), [], 'the action that landed needs `words` (defineAction)')
-  // the wait ends by itself: a registry with a poster method but no words for it fails, and passes with them
-  const action = (words) => defineAction({
-    id: 'designs.start', title: 'Start a design', description: 'Start a design on a slate.', toolset: 'exports', heldTool: true, kind: 'read', scope: 'slates:read', principals: ['person', 'agent'],
-    mounts: { ddp: false, http: { method: 'GET', path: '/designs/start' } }, ...(words && { words }),
-    input: { type: 'object', properties: {}, additionalProperties: false }, output: { type: 'object', properties: {} }, handler: async () => ({}),
-  })
-  const withAction = (words) => ({ ...core, methods: [...core.methods, { ...core.methods[0], name: 'designs.start', title: action(words).title, summary: action(words).description, words: action(words).words, tool: {} }] })
-  const poster = WAITING.filter(([q]) => q === 'poster')
-  assert.equal(poster.length, 1)
-  assert.equal(missed(withAction(null), poster).length, 1)
-  assert.deepEqual(missed(withAction('poster flyer social post'), poster), [])
+  // the wait ends by itself: a registry with the method but no words for it fails, and passes with them (an id and a
+  // word nobody will build, so landing designs.start leaves this as it is)
+  const id = 'designs.zzfixture'
+  const withAction = (words) => ({ ...core, methods: [...core.methods, { ...core.methods[0], name: id, title: 'Start one', summary: 'Starts one on a slate.', words, tool: {} }] })
+  const asked = [['zzposter', [id]]]
+  assert.equal(missed(core, asked).length, 0, 'it waits')
+  assert.equal(missed(withAction(null), asked).length, 1)
+  assert.deepEqual(missed(withAction('zzposter flyer social post'), asked), [])
 })
 
 test('the search: whole words, best first, half-typed words, and never silence', () => {
@@ -132,7 +150,13 @@ test('the words name real methods, and no tool list or instruction carries them'
     assert.ok(names(cloud).has(id), `${id} is not a method an agent can call: drop its words`)
     assert.ok(typeof words === 'string' && words.length <= 400, id)
   }
-  assert.equal(Object.keys(FIND_WORDS).length, cloud.methods.filter((method) => method.words).length)
+  // an action's own words (defineAction) or its line in FIND_WORDS, never both: one would be silently ignored
+  for (const action of fullRegistry('cloud').list()) {
+    assert.ok(!(action.words && Object.hasOwn(FIND_WORDS, action.id)), `${action.id} has words in both places: keep the action's own`)
+    const method = cloud.methods.find(({ name }) => name === action.id)
+    if (method) assert.equal(method.words ?? null, action.words ?? FIND_WORDS[action.id] ?? null, action.id)
+  }
+  assert.deepEqual(Object.keys(FIND_WORDS).filter((name) => refused.has(name)), [], 'words lead an agent to what it may do')
   const without = { ...cloud, methods: cloud.methods.map(({ words, ...method }) => method) }
   assert.equal(JSON.stringify(renderExecTool(cloud)), JSON.stringify(renderExecTool(without)))
   assert.equal(Object.hasOwn(describeClient(cloud, { methods: ['slates.create'] }).methods[0], 'words'), false)

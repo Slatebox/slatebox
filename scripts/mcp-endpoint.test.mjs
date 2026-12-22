@@ -19,6 +19,10 @@ import { SERVER_CARD_PATH, buildServerCard, mountMcp } from "../web/app/server/m
 import { wantsBrowserPage } from "../web/app/server/mcp/browser-page.mjs";
 import { EXEC_LIMITS } from "../web/app/server/exec/limits.mjs";
 import { makeExecWorld } from "./exec-test-world.mjs";
+import { isHeld } from "./held-tools.mjs";
+
+// Restated (2026-12-21): every method but the admin toolset's and the tools that wait by name (scripts/held-tools.mjs).
+const inFullList = (method) => method.toolset !== "admin" && !isHeld(method.tool.name);
 
 const sdk = {
   Server, StreamableHTTPServerTransport, ListToolsRequestSchema, CallToolRequestSchema, ListPromptsRequestSchema,
@@ -93,7 +97,7 @@ test("/mcp?tools=all lists every typed tool; ?tools=off exec and describe; an un
   assert.equal(all.getInstructions(), generated.instructions);
   // Restated (AI control S2): one typed tool per method but the admin toolset's (spec 4: hidden
   // from everyone's tool list; an administrator reaches them through exec).
-  assert.deepEqual(listed.slice(2).map((tool) => tool.name), world.exec.manifest.methods.filter((m) => m.toolset !== "admin").map((m) => m.tool.name));
+  assert.deepEqual(listed.slice(2).map((tool) => tool.name), world.exec.manifest.methods.filter(inFullList).map((m) => m.tool.name));
   assert.ok(world.exec.manifest.methods.some((m) => m.toolset === "admin"));
   assert.equal(JSON.stringify(listed), JSON.stringify(listedTools(renderExecTool(world.exec.manifest), { typed: "all" })));
   const off = await at("?tools=off");
@@ -113,8 +117,8 @@ test("/mcp?tools=all lists every typed tool; ?tools=off exec and describe; an un
 test("the server's setting picks the default list: all, core or off (on and off as before); ?tools= still chooses", async (t) => {
   const generated = JSON.parse(await readFile(new URL("../web/app/server/actions/generated/exec-tool.json", import.meta.url), "utf8"));
   for (const [setting, names, instructions] of [
-    ["all", (m) => m.filter((x) => x.toolset !== "admin"), generated.instructions],
-    ["on", (m) => m.filter((x) => x.toolset !== "admin"), generated.instructions],
+    ["all", (m) => m.filter(inFullList), generated.instructions],
+    ["on", (m) => m.filter(inFullList), generated.instructions],
     ["core", (m) => m.filter((x) => x.tool.core), generated.instructionsCore],
     [undefined, (m) => m.filter((x) => x.tool.core), generated.instructionsCore],
     ["typo", (m) => m.filter((x) => x.tool.core), generated.instructionsCore],
@@ -132,7 +136,7 @@ test("the server's setting picks the default list: all, core or off (on and off 
       const opted = new Client({ name: "test", version: "1.0" });
       await opted.connect(new StreamableHTTPClientTransport(new URL(url + "?tools=all"), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }));
       t.after(() => opted.close());
-      assert.equal((await opted.listTools()).tools.length, 2 + world.exec.manifest.methods.filter((m) => m.toolset !== "admin").length);
+      assert.equal((await opted.listTools()).tools.length, 2 + world.exec.manifest.methods.filter(inFullList).length);
     }
   }
 });
@@ -200,7 +204,7 @@ test("the server card follows typedTools: exec and describe only when typed tool
 test("the server card says which list it is and how to get every tool", async (t) => {
   const { world, url } = await setup(t);
   const card = await (await fetch(new URL(SERVER_CARD_PATH, url))).json();
-  const typed = world.exec.manifest.methods.filter((m) => m.toolset !== "admin");
+  const typed = world.exec.manifest.methods.filter(inFullList);
   assert.equal(card.toolList.listed, "core");
   assert.equal(card.toolList.typedListed, typed.filter((m) => m.tool.core).length);
   assert.equal(card.toolList.typedInAll, typed.length);

@@ -11,13 +11,14 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
 import { enterpriseActions, fullRegistry } from './advertised-surface.mjs'
-import { HELD_TOOLS } from './held-tools.mjs'
+import { HELD_SENTENCES, HELD_TOOLS } from './held-tools.mjs'
 import { makeExecWorld } from './exec-test-world.mjs'
 
 const { createAppRegistry } = await import('../web/app/server/actions/index.mjs')
 const { defineAction } = await import('../web/app/server/actions/registry.mjs')
 const { buildOpenApi } = await import('../web/app/server/actions/openapi.mjs')
 const { buildClientManifest, describeClient, instructionsFor, listedTools, renderDeclarations, renderExecTool } = await import('../web/app/server/actions/client-render.mjs')
+const { HELD_WORDS } = await import('../web/app/server/actions/agent-surface.mjs')
 const { directoryTools } = await import('../web/app/server/mcp/directory.mjs')
 const { mountMcp } = await import('../web/app/server/mcp/endpoint.mjs')
 const { listedTyped } = await import('../packages/slatebox-mcp/src/server.js')
@@ -33,7 +34,13 @@ const action = (id, kind, extra = {}) => defineAction({
   handler: async (_principal, input) => ({ made: input.size ?? 'none' }),
   ...extra,
 })
-const held = () => [action('heldtry.look', 'read', { heldTool: true }), action('heldtry.make', 'write', { heldTool: true })]
+// in each way exec's description names a method (its toolset's line: slates and comments; its area always: exports), and
+// in an area it does not name
+const HELD = ['slates.heldtry', 'heldtry.look', 'heldtry.make', 'comments.heldtry', 'exports.heldtry']
+const held = () => [
+  action('slates.heldtry', 'read', { heldTool: true, toolset: 'slates' }), action('comments.heldtry', 'read', { heldTool: true, toolset: 'comments' }),
+  action('exports.heldtry', 'read', { heldTool: true }), action('heldtry.look', 'read', { heldTool: true }), action('heldtry.make', 'write', { heldTool: true }),
+]
 const EDITIONS = { 'open source': () => [], Cloud: () => enterpriseActions('cloud') }
 const surfaces = (extraActions) => {
   const registry = createAppRegistry({ extraActions })
@@ -50,26 +57,41 @@ test('the tools that wait are the written ones, by name', () => {
   assert.deepEqual(waiting.sort(), [...HELD_TOOLS].sort(), 'scripts/held-tools.mjs names every action with heldTool: true, and only those')
 })
 
+test('a listed tool that keeps an old sentence is written by name, and every other surface has the new one', () => {
+  assert.deepEqual(Object.keys(HELD_WORDS).sort(), [...HELD_SENTENCES].sort())
+  const { manifest, tools } = surfaces(enterpriseActions('cloud'))
+  for (const [id, [now, listed]] of Object.entries(HELD_WORDS)) {
+    const method = manifest.methods.find(({ name }) => name === id)
+    assert.ok(method.summary.includes(now) && !method.summary.includes(listed), `${id}: describe and REST say it right`)
+    assert.ok(tools.typed.find((tool) => tool.method === id).description.includes(listed), `${id}: the list has not moved`)
+  }
+})
+
 for (const [edition, extra] of Object.entries(EDITIONS))
   test(`a held method is on every surface and moves no list: ${edition}`, () => {
     const before = surfaces(extra())
     const after = surfaces([...extra(), ...held()])
     assert.equal(lists(after), lists(before), '/mcp, ?tools=all, ?tools=off and /mcp/apps are byte for byte the same')
-    for (const id of ['heldtry.look', 'heldtry.make']) {
+    assert.equal(after.tools.exec.description.includes('heldtry'), false, 'and exec\'s own words name none')
+    for (const id of HELD) {
       assert.ok(after.manifest.methods.some((method) => method.name === id), 'exec and the served client')
       assert.equal(describeClient(after.manifest, { methods: [id] }).methods.length, 1)
-      assert.match(renderDeclarations(after.manifest), /namespace slatebox\.heldtry|heldtry/)
+      assert.ok(renderDeclarations(after.manifest).includes(after.manifest.methods.find((method) => method.name === id).dts), 'the typed client')
       const tool = after.tools.typed.find((one) => one.method === id)
       assert.equal(tool.held, true, 'its typed tool is built')
       assert.equal(listedTools(after.tools, { typed: 'all', held: true }).some((one) => one.name === tool.name), true, 'and listed once the wait is over')
       assert.ok(listedTools(after.tools, { typed: 'all', held: true }).every((one) => !Object.hasOwn(one, 'held')), 'the flag itself is never sent')
     }
-    assert.equal(describeClient(after.manifest, { q: 'zeppelin' }).methods.length, 2, 'found by its own words')
+    assert.equal(describeClient(after.manifest, { q: 'zeppelin' }).methods.length, HELD.length, 'found by its own words')
     assert.ok(buildOpenApi(after.registry).paths['/heldtry/look'] ?? buildOpenApi(after.registry).paths['/api/v1/heldtry/look'], 'OpenAPI')
     // the npm package lists what the hosted server lists
     assert.deepEqual(listedTyped({ tools: after.tools }, 'all').map((tool) => tool.name), listedTools(after.tools, { typed: 'all' }).slice(2).map((tool) => tool.name))
-    // without the flag, the same method moves ?tools=all: this test can fail
-    assert.notEqual(lists(surfaces([...extra(), action('heldtry.look', 'read')])), lists(before))
+    // without the flag, each of them moves a list, and slates.* and the toolsets move exec's words: this test can fail
+    for (const one of [action('heldtry.look', 'read'), action('slates.heldtry', 'read', { toolset: 'slates' }), action('comments.heldtry', 'read', { toolset: 'comments' }), action('exports.heldtry', 'read')]) {
+      const shown = surfaces([...extra(), one])
+      assert.notEqual(lists(shown), lists(before), one.id)
+      if (one.id !== 'heldtry.look') assert.notEqual(shown.tools.exec.description, before.tools.exec.description, one.id)
+    }
   })
 
 test('over /mcp a held method runs in exec, is in describe and answers by name; /mcp/apps does not know it', async (t) => {
@@ -94,7 +116,7 @@ test('over /mcp a held method runs in exec, is in describe and answers by name; 
   const all = await at('/mcp?tools=all')
   assert.equal((await all.listTools()).tools.some((tool) => tool.name.startsWith('heldtry')), false)
   const seen = (await all.callTool({ name: 'describe', arguments: { q: 'zeppelin' } })).structuredContent
-  assert.deepEqual(seen.methods.map((method) => method.name), ['heldtry.look', 'heldtry.make'])
+  assert.deepEqual(seen.methods.map((method) => method.name), [...HELD].sort())
   const script = await all.callTool({ name: 'exec', arguments: { intent: 'Try', code: 'return await slatebox.heldtry.look({ size: "a3" })' } })
   assert.deepEqual(script.structuredContent.result, { made: 'a3' }, script.content[0].text)
   const byName = await all.callTool({ name: 'heldtry_look', arguments: { size: 'a4' } })

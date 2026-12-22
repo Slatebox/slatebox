@@ -129,7 +129,12 @@ test("describe gives an index of areas with rules and recipes, and slices declar
   // Restated (sharing safety): a password or an end date on the invitation link (invites.protect) is found too.
   // Restated (conversational parity U4, 2026-12-04): invite by email sends the invitation link, so it is found too.
   // Restated (team from a shared slate, 2026-12-10): team.fromSlate sends each person live on a slate an invitation, so it is found too.
-  assert.deepEqual(found.methods.map((m) => m.name).sort(), ["invites.email", "invites.protect", "projects.access", "slates.issueInvite", "slates.revokeInvite", "team.fromSlate"]);
+  // Restated (2026-12-21): each of these, and nothing that does not say it, in its text or in the words people ask for it by
+  // (an invitation is also a thing to design), so a new method that makes one is not an edit here.
+  const names = found.methods.map((m) => m.name);
+  for (const name of ["invites.email", "invites.protect", "projects.access", "slates.issueInvite", "slates.revokeInvite", "team.fromSlate"]) assert.ok(names.includes(name), name);
+  const said = (name) => { const m = generated.methods.get(name); return [m.name, m.title, m.summary, m.words].join(" "); };
+  assert.deepEqual(names.filter((name) => !/invit/i.test(said(name))), []);
   const tokens = (await client.callTool({ name: "describe", arguments: { methods: ["apiTokens.create"] } })).structuredContent;
   assert.deepEqual(tokens.methods, [], "token management is not part of the client");
   const bad = await client.callTool({ name: "describe", arguments: { methods: "slates.get" } });

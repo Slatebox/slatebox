@@ -14,6 +14,7 @@ import * as local from "../src/typed-tools.js";
 
 const hosted = await import(new URL("../../../web/app/server/actions/agent-surface.mjs", import.meta.url));
 const { listedTools } = await import(new URL("../../../web/app/server/actions/client-render.mjs", import.meta.url));
+const { isHeld } = await import(new URL("../../../scripts/held-tools.mjs", import.meta.url));
 const generatedDir = new URL("../generated/", import.meta.url);
 const generated = loadGenerated(generatedDir);
 const file = JSON.parse(await readFile(new URL("exec-tool.json", generatedDir), "utf8"));
@@ -63,7 +64,8 @@ test("typedTools all lists one typed tool per method, as the hosted /mcp?tools=a
   const { client } = await connected(t, ok, { typedTools: "all" });
   const { tools } = await client.listTools();
   // Restated (AI control S2): every method but the admin toolset's (hidden from the tool list, spec 4).
-  assert.equal(tools.length, 2 + generated.manifest.methods.filter((method) => method.toolset !== "admin").length);
+  // Restated (2026-12-21): every method but the admin toolset's and the tools that wait by name (scripts/held-tools.mjs).
+  assert.deepEqual(tools.slice(2).map((tool) => tool.name), generated.manifest.methods.filter((method) => method.toolset !== "admin" && !isHeld(method.tool.name)).map((method) => method.tool.name));
   assert.ok(generated.manifest.methods.some((method) => method.toolset === "admin"));
   assert.deepEqual(tools, JSON.parse(JSON.stringify(listedTools(file, { typed: "all" }))));
   assert.deepEqual(toolDefinitions(generated, { typed: "all" }), listedTools(file, { typed: "all" }));

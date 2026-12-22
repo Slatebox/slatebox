@@ -5,7 +5,7 @@
 // A case: [what the person says, the methods any one of which answers it].
 // The words are written the way a person would type them, never copied from a title or summary. When one fails, give
 // the action better `words` (web/app/server/actions/find-words.mjs, or `words` on defineAction); never reword
-// the question to fit.
+// the question to fit. And a method on the right must really do it, for an agent: a wrong one here teaches describe to lie.
 
 export const LIVE = Object.freeze([
   // making and changing slates
@@ -36,14 +36,13 @@ export const LIVE = Object.freeze([
   ['lucidchart', ['slates.importDiagram']],
   ['put it on our website', ['embeds.get']],
   ['paste mermaid code', ['slates.importMermaid']],
-  ['send it to google slides', ['google.exportSlides']],
+  ['send it to google slides', ['places.saveTo', 'places.run']],
   ['canva', ['canva.importDesign', 'canva.designs', 'places.saveTo']],
   // sharing
   ['invite a coworker', ['invites.email', 'slates.issueInvite']],
   ['share link', ['slates.issueInvite']],
   ['put a password on the link', ['invites.protect']],
   ['stop people using the old link', ['slates.revokeInvite', 'invites.protect']],
-  ['make it public', ['security.set', 'library.setAudience', 'slates.updateSettings', 'slates.issueInvite']],
   ['leave a comment for Dana', ['comments.add']],
   // presenting
   ['make a slide deck', ['presentations.create']],
@@ -65,10 +64,13 @@ export const LIVE = Object.freeze([
   ['draw a custom shape', ['shapes.generate']],
   ['infographic about coffee', ['infographics.create', 'infographics.plan']],
   ['chart of our sales', ['infographics.create', 'infographics.plan']],
+  // a threat model's properties, which is all security.* is about
+  ['mark the trust boundaries', ['security.set', 'security.draw']],
+  ['which data here is encrypted', ['security.get', 'security.set']],
   // courses and classes
   ['build a training course', ['courses.build.start', 'courses.fromSlate', 'learn.build.propose']],
-  ['quiz my team', ['courses.build.start', 'learn.exercise.start', 'rooms.ask', 'courses.build.component', 'learn.setKey']],
-  ['who finished the training', ['learn.report', 'learn.teamReport', 'learn.progress']],
+  ['quiz my team', ['courses.build.start', 'courses.build.component', 'components.list']],
+  ['who finished the training', ['learn.report', 'learn.teamReport']],
   ['certificate', ['learn.certificates', 'learn.getCertificate']],
   ['add students to my class', ['classes.addStudents']],
   ['google classroom', ['classroom.courses', 'classroom.status', 'classroom.post', 'classroom.importClass']],
@@ -86,6 +88,30 @@ export const LIVE = Object.freeze([
   ['sign off this version', ['signoffs.request']],
   ['export everything our team has', ['team.export']],
   ['ready made templates', ['library.list', 'components.list']],
+])
+
+// Who can open, see or change a slate (review, 2026-12-21: "make it public" found security.set, which writes a threat model's
+// properties). describe answers each with the methods that change a slate's link, never security.*, and says that making
+// a slate public and listing who has access is its owner's step, in the Share dialog. Written before the search was.
+export const ACCESS = Object.freeze([
+  'make it public', 'who can see this', 'change visibility', 'make this slate private', 'lock this slate', 'who has access to my slate',
+  'make this board public', 'make this slate visible to everyone', 'can anyone with the link open this', 'set the slate to unlisted',
+  'hide this slate from my team', 'only my team should see this', 'stop strangers from opening this board', 'is this slate public or private',
+  'change the permissions', "remove Sam's access", 'take away editing rights', 'let anyone view it', 'who did I share this with',
+  'list everyone who has access', 'turn off public access', 'publish this slate so everybody can see it', 'restrict who can edit', 'make it view only',
+  'keep this confidential', 'unpublish my slate', 'change who can open this whiteboard', 'give Priya edit access', 'is my slate locked down',
+  'make sure nobody outside the team can read this', 'who is this shared with', 'turn sharing off', 'make it invite only', 'open it up to the world',
+  'switch it from public to private', 'is my data private', 'secure this slate so nobody sees it', 'who can see the security settings here',
+])
+// The same words about something else, which has a method of its own (or, for a threat model, security.*): no word of Share.
+export const NOT_ACCESS = Object.freeze([
+  ['make my course public', ['courses.publish', 'courses.setVisibility']],
+  ['start a private ideas round', ['ideas.start']],
+  ['brainstorm without everyone seeing', ['ideas.start']],
+  ['lock the room', ['rooms.lock']],
+  ['who can open this project', ['projects.access', 'projects.share']],
+  ['threat model', ['security.draw', 'security.set', 'security.get']],
+  ['is patient data exposed across the trust boundary', ['security.get', 'security.set']],
 ])
 
 // Asked for things that are being built (the design studio, 3D, "get it made"). A case waits while none of its

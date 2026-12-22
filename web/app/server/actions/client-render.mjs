@@ -9,7 +9,7 @@ import { MAKES, listedMakes } from '../../imports/api/common/start-goals.mjs'
 import { httpLayout, modeDescription } from './openapi.mjs'
 import { inlineRefs, resolveRef } from './schema.mjs'
 import { checkBinding } from './exec-binding.mjs'
-import { findMethods } from './describe-find.mjs'
+import { findMethods, nextFor } from './describe-find.mjs'
 import { FIND_WORDS } from './find-words.mjs'
 import { describeInput, describeOutput, execOutput, execToolInput } from './exec-schemas.mjs'
 import { EXEC_LIMITS, publicLimits } from '../exec/limits.mjs'
@@ -748,7 +748,7 @@ function describeDetail(manifest, chosen, extra = {}) {
     const more = entries.slice(count).map((entry) => entry.name)
     if (more.length) {
       out.more = more
-      out.next = `${more.length} more did not fit: describe({ methods: [...] }) with up to 12 of the names in more.`
+      out.next = `${more.length} more did not fit: describe({ methods: [...] }) with up to 12 of the names in more.${extra.next ? ` ${extra.next}` : ''}`
     }
     const over = JSON.stringify(out).length - DESCRIBE_BUDGET
     if (over > 0) {
@@ -766,7 +766,10 @@ function describeDetail(manifest, chosen, extra = {}) {
 
 // Nothing found is said, with what to do next: an empty list alone reads as "Slatebox can't".
 const FOUND_NOTHING = 'No method has those words. Try other words, or describe({}) for every area and its methods.'
-const foundOr = (chosen) => (chosen.length ? {} : { next: FOUND_NOTHING })
+const foundOr = (chosen, q) => {
+  const next = nextFor(q) ?? (chosen.length ? null : FOUND_NOTHING)
+  return next ? { next } : {}
+}
 
 /**
  * describe, the same on every surface (the local package carries a copy, test/describe-parity.test.js).
@@ -790,11 +793,11 @@ export function describeClient(manifest, input = {}, { instance } = {}) {
     const prefix = area.trim()
     const inArea = manifest.methods.filter((method) => method.name === prefix || method.name.startsWith(prefix + '.'))
     const chosen = asked ? findMethods(inArea, q) : inArea
-    const known = inArea.length ? foundOr(chosen) : { next: `There is no area ${prefix.slice(0, 40)}. Areas: ${Object.keys(manifest.areas ?? {}).join(', ')}.` }
+    const known = inArea.length ? foundOr(chosen, q) : { next: `There is no area ${prefix.slice(0, 40)}. Areas: ${Object.keys(manifest.areas ?? {}).join(', ')}.` }
     out = describeDetail(manifest, chosen, { ...known, ...withInstance })
   } else if (asked) {
     const chosen = findMethods(manifest.methods, q).slice(0, 12)
-    out = describeDetail(manifest, chosen, { ...foundOr(chosen), ...withInstance })
+    out = describeDetail(manifest, chosen, { ...foundOr(chosen, q), ...withInstance })
   } else {
     out = { ...describeIndex(manifest), ...withInstance }
   }

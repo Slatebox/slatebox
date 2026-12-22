@@ -222,6 +222,16 @@ function toolInputSchema(method, input, describePointer) {
 export const derivedToolName = (id) =>
   id.replace(/\./g, '_').replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase().slice(0, 64)
 
+// A sentence corrected while the directories review the lists (scripts/held-tools.mjs, the same wait as heldTool): describe,
+// REST and the docs say it right, and the listed typed tool keeps its old words until the review closes. Method → [what the
+// action says now, what the listed tool still says]. scripts/held-tools.test.mjs names each; it goes when the wait does.
+export const HELD_WORDS = Object.freeze({
+  'slates.updateSettings': [
+    'slates.issueInvite turns on its link, slates.revokeInvite turns it off, and its owner makes it public in its Share dialog.',
+    'change it through sharing (security.set, slates.issueInvite).',
+  ],
+})
+
 /**
  * The tool a manifest method is served as. method.tool is what its action declares:
  * {name, title?, description}. An action that declares none still gets a tool (its id as the
@@ -236,7 +246,8 @@ export function typedToolFor(method, input) {
   const describePointer = `in describe, methods ["${method.name}"]`
   // the reference paragraph is the method's summary alone: its catalog title ("Present", "List slates") is the tool's
   // title already, and as a lead-in it read as a stray label ("Present. Create a presentation ...")
-  const full = `${tool.description}\n\n${method.summary}`
+  const [now, listed] = HELD_WORDS[method.name] ?? ['', '']
+  const full = `${tool.description}\n\n${method.summary.replace(now, listed)}`
   const description =
     full.length <= TYPED_DESCRIPTION_BUDGET ? full : `${tool.description} The full reference is ${describePointer}.`
   const title = tool.title || method.title

@@ -12,6 +12,7 @@ import { createSlateboxMcpServer } from "../src/server.js";
 import { DATA_NOTE } from "../src/typed-tools.js";
 
 const { listedTools } = await import(new URL("../../../web/app/server/actions/client-render.mjs", import.meta.url));
+const { isHeld } = await import(new URL("../../../scripts/held-tools.mjs", import.meta.url));
 const generated = loadGenerated(new URL("../generated/", import.meta.url));
 
 async function listedByLocalServer({ typedTools = true } = {}) {
@@ -38,7 +39,8 @@ function assertTitled(tools, where) {
 
 test("every tool the local server lists has annotations.title and the four hints", async () => {
   const tools = await listedByLocalServer();
-  assert.equal(tools.length, 2 + generated.tools.typed.length);
+  // Restated (2026-12-21): every typed tool but the ones that wait by name (scripts/held-tools.mjs).
+  assert.deepEqual(tools.slice(2).map((tool) => tool.name), generated.tools.typed.filter((tool) => !isHeld(tool.name)).map((tool) => tool.name));
   assertTitled(tools, "local");
   assertTitled(await listedByLocalServer({ typedTools: false }), "local, typed tools off");
 });

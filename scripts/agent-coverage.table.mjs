@@ -18,14 +18,18 @@
 //   - `words` on the action: what people call it (scripts/describe-words.test.mjs has the requests that wait for it)
 //   - its Ask Slatebox intent or card, and its row in scripts/conversational-parity.table.mjs
 //   - the guide page, naming the method; then node scripts/generate-agent-tools-doc.mjs
+//   - two lists every method joins, and their tests say so: the ones with ddp (scripts/action-registry.test.mjs), and one
+//     call of each (packages/slatebox-mcp/test/tools-against-app.integration.test.js)
 // An entry in NOT_BY_AGENTS is refused for these areas (ALWAYS_FOR_AGENTS): they have no reason an agent can't.
+// No test needs an edit for a new capability, only these lists. A method that is bound and still refuses every agent
+// (personOnly, or words that say a token is refused) is not one agents have: it needs its entry in NOT_BY_AGENTS too.
 //
 // KINDS of reason:
 //   gap       nothing stops it but that nobody built it. `since` is the day it was written here; `closes` says how.
 //   consent   connecting, signing in or allowing: the person's press. `handOver` is the method that brings them to it.
 //   outside   sends something outside Slatebox, or pays: the person's press. `handOver` prepares it.
-//   decision  the person's own answer about what an agent did or may do
-//   secret    holds a key, a password or a token
+//   decision  the person's own answer about what an agent did or may do, or a loss nothing brings back
+//   secret    holds a key, a password or a token, or signs somebody in
 //   settings  a settings or admin page of a server, a team or a school, off the slate
 //   page      a page of its own, off the slate (the course player, the library, the start page)
 //   step      a step of something chat starts, done on the card, board or page it opens. `of` is what chat starts.
@@ -171,6 +175,11 @@ export const NOT_BY_AGENTS = Object.freeze([
   gap('live.undo live.undoAll live.instruct live.catchUp live.zoom.slates live.zoom.state', 'Steering the agent that listens to a call, while it listens.', 'HTTP routes for a person\'s own session'),
   gap('evidence.targets evidence.sent vanta.sent', 'What a connected compliance tool offers and what was sent to it. evidence.destinations lists the tools.', 'HTTP routes: they are reads'),
   gap('rosters.students', 'A roster\'s students by name, for whoever oversees it.', 'a decision first: students\' names would reach an agent'),
+  // bound, so exec and describe know them, and refused to every agent with a sentence that says whose step it is
+  { kind: 'secret', actions: 'classes.rotateCode classes.cards', why: 'A class\'s code and its students\' sign-in cards let a child in. The teacher presses for them (personOnly).' },
+  { kind: 'decision', handOver: 'trash.list', actions: 'trash.purge trash.purgeAll', why: 'Deleting for good. An agent moves a slate to the trash and brings it back; the person empties it (personOnly).' },
+  { kind: 'decision', handOver: 'rosters.status', actions: 'rosters.deleteStudent', why: 'Deleting a student\'s records for good is the school\'s press (personOnly).' },
+  { kind: 'outside', handOver: 'places.saveTo', actions: 'google.saveToDrive google.exportDoc google.exportSlides', why: 'Writes into the person\'s Google Drive. The agent leaves the card with places.saveTo; the person presses Save.' },
   // the person's press
   { kind: 'consent', handOver: 'integrations.connectLink', actions: 'classroom.connect canva.connect connectors.signIn connectors.signInStatus integrations.connect integrations.useKey integrations.allowChanges google.connect slack.connect linear.connect miro.connect microsoft.connect vanta.connect evidence.connect places.resumeStart places.resumeTake', why: 'Signing in to another service, and saying what it may do, is the person\'s.' },
   { kind: 'consent', actions: 'canva.disconnect integrations.disconnect linear.disconnect miro.disconnect microsoft.disconnect vanta.disconnect evidence.disconnect', why: 'Ending a connection the person made. An agent can take an integration off a slate (connectors.disconnect).' },
@@ -205,7 +214,7 @@ export const NOT_IN_CHAT = Object.freeze([
   gap('shapes.generate shapes.list shapes.searchIcons shapes.apply', 'The Custom shape row waits for its intent (conversational-parity.table.mjs).', 'unit u5-facilitation'),
   gap('presentations.setStyle presentations.notes.set', 'Speaker notes and a deck\'s look are changed in presenter view and the Present menu.', 'intents on the present card'),
   gap('infographics.export', 'Export says PDF, PNG, PowerPoint of the slate; not an infographic\'s editable file.', 'the download card\'s format list'),
-  gap('security.draw', 'The threat model and CRA templates are drawn from the Security panel.', 'an intent'),
+  gap('security.get security.set security.draw', 'What a threat model says of a note or a line, and the threat model and CRA templates, are in the Security panel.', 'an intent'),
   gap('trail.get trail.setParent', 'Where a slate sits under another.', 'an intent'),
   gap('architecture.drill', 'Opening a part of the architecture one level deeper is a press on the part.', 'an intent that names the part'),
   gap('account.get', '"How many agent requests do I have left?" gets no card.', 'an intent'),
@@ -221,7 +230,6 @@ export const NOT_IN_CHAT = Object.freeze([
   { kind: 'step', of: 'presentations.create', actions: 'presentations.get presentations.createForSlate presentations.live.get', why: 'Read by the present card and the player.' },
   { kind: 'step', of: 'versions.list', actions: 'versions.get attestations.get attestations.content attestations.restoreSecurity', why: 'In the versions picker, on the version chosen.' },
   { kind: 'step', of: 'trash.restore', actions: 'trash.purge trash.purgeAll', why: 'Deleting for good is a press on the Trash page (person only).' },
-  { kind: 'step', of: 'security.set', actions: 'security.get', why: 'Read by the share card and the Security panel.' },
   { kind: 'step', of: 'brand.apply', actions: 'brand.get', why: 'Read before the kit is put on.' },
   { kind: 'step', of: 'library.fork', actions: 'library.list library.get components.list components.get', why: 'The catalog chat answers "add a retro" from.' },
   { kind: 'step', of: 'smartComponents.draft', actions: 'smartComponents.refine', why: 'The next message to the same builder.' },
@@ -263,7 +271,8 @@ export const OUTSIDE_THE_REGISTRY = Object.freeze([
   // gaps: a person can, no agent can
   oldGap('images.search images.searchReady', 'Finding a picture on the web.', 'pictures.search and slates.addPicture'),
   oldGap('stabilityai.generate', 'Drawing a picture from words, for a note or a background.', 'an action, metered as the page is'),
-  oldGap('slateAccess.configureMember slateAccess.setCopy', 'Changing what one person may do on a slate, and whether readers may copy it. slates.issueInvite and invites.email only add people.', 'two held actions under slates:share'),
+  oldGap('slateAccess.configureLink slateAccess.get slateAccess.recipients', 'Making a slate private, unlisted or public, and seeing who has access. slates.issueInvite turns on an unlisted link and slates.revokeInvite turns it off; nothing makes a slate public or lists its people, so an agent gives its person the slate\'s link for the Share dialog (describe says so: ACCESS_NEXT in describe-find.mjs, which goes when this closes).', 'a held slates.sharing (read) and slates.setVisibility under slates:share; public asks its person first'),
+  oldGap('slateAccess.configureMember slateAccess.setCopy workshops.setMember', 'Changing what one person may do on a slate, and whether readers may copy it. slates.issueInvite and invites.email only add people.', 'two held actions under slates:share'),
   oldGap('presentations.publish presentations.unpublish presentations.update presentations.analyze', 'Publishing a presentation at its own address from the Present page. An agent makes decks and shares the slate.', 'a held presentations.publish'),
   oldGap('organizationSettings.save organizationSettings.deletePreset', 'Changing the team\'s brand kit. An agent reads it and puts it on a slate.', 'brand.set, for a team\'s admins'),
   oldGap('users.invite users.resendEnrollment users.changeRoles organizations.removeMember organizations.removalPreview organizations.isMember joinRequests.list joinRequests.decide joinRequests.setOpen', 'Who is in the team. An agent invites to a slate, not to a team.', 'a decision first: a team\'s members are its admins\''),
@@ -283,13 +292,12 @@ export const OUTSIDE_THE_REGISTRY = Object.freeze([
   { kind: 'settings', methods: 'teamAddresses.admin.list teamAddresses.admin.why teamAddresses.admin.suspend teamAddresses.admin.unsuspend teamAddresses.admin.release teamAddresses.admin.pause teamAddresses.admin.blocklist teamAddresses.admin.blockAdd teamAddresses.admin.blockRemove teamAddresses.admin.audit connectHub.servers connectHub.suspend connectHub.resume connectHub.remove connectHub.setLimits connectHub.setTeamCeiling', why: 'Slatebox Cloud\'s own administration.' },
   // the browser's way to what a method does
   { kind: 'covered', by: 'slates.get', methods: 'slates.open slates.canKeepNativeEdit collaborators.init collaborators.refresh', why: 'Opening a slate.' },
-  { kind: 'covered', by: 'slates.applyOperations', methods: 'slates.update creativeSlates.save creativeSlates.reshape creativeSlates.play nativeCanvas.preview nativeCanvas.keep canvasConversation.preview canvasConversation.keep chatActions.run openai.welcome openai.operationCompleted openai.routeSlateMessage openai.chat openai.deleteAIContent openai.fetchOriginalPrompt workshops.account workshops.mapChat workshops.laneChat workshops.draft workshops.saveCanvas workshops.recent workshops.restore workshops.openRoom workshops.move workshops.undoReleaseMove workshops.setMember', why: 'Saving an edit, a board move or what the chat drew.' },
+  { kind: 'covered', by: 'slates.applyOperations', methods: 'slates.update creativeSlates.save creativeSlates.reshape creativeSlates.play nativeCanvas.preview nativeCanvas.keep canvasConversation.preview canvasConversation.keep chatActions.run openai.welcome openai.operationCompleted openai.routeSlateMessage openai.chat openai.deleteAIContent openai.fetchOriginalPrompt workshops.account workshops.mapChat workshops.laneChat workshops.draft workshops.saveCanvas workshops.recent workshops.restore workshops.openRoom workshops.move workshops.undoReleaseMove', why: 'Saving an edit, a board move or what the chat drew.' },
   { kind: 'covered', by: 'slates.create', methods: 'slates.generateShareId creativeSlates.create creativeSlates.createGuest firstSlate.create firstSlate.open educatorStart.create drawLink.keep start.interview.turn start.talk.build', why: 'Starting a slate.' },
   { kind: 'covered', by: 'slates.delete', methods: 'slates.remove', why: 'Moving a slate to the trash.' },
-  { kind: 'covered', by: 'slates.issueInvite', methods: 'slateAccess.get slateAccess.recipients slateAccess.configureLink', why: 'The share link and who has it.' },
   { kind: 'covered', by: 'slates.importDiagram', methods: 'excalidraw.fetchShare', why: 'Reading an Excalidraw link; an agent sends the file.' },
   { kind: 'covered', by: 'embeds.get', methods: 'slates.getEmbedCode', why: 'The embed code.' },
-  { kind: 'covered', by: 'versions.list', methods: 'slates.createSnapshot slates.getSnapshots', why: 'Versions.' },
+  { kind: 'covered', by: 'versions.list', methods: 'slates.getSnapshots', why: 'The versions a slate has.' },
   { kind: 'covered', by: 'presentations.live.start', methods: 'creativeSlates.startPresentation creativeSlates.movePresentation creativeSlates.endPresentation', why: 'Presenting live.' },
   { kind: 'covered', by: 'presentations.get', methods: 'presentations.forPlayer presentations.load presentations.stepSlate', why: 'Reading a deck to play it.' },
   { kind: 'covered', by: 'shapes.searchIcons', methods: 'nounProject.get iconCredits.get', why: 'Finding an icon, and its credit.' },
@@ -298,10 +306,16 @@ export const OUTSIDE_THE_REGISTRY = Object.freeze([
   { kind: 'covered', by: 'projects.get', methods: 'projects.openLink', why: 'Opening a project by its link.' },
   { kind: 'covered', by: 'trail.get', methods: 'trail.visitor', why: 'The trail, for a visitor.' },
   { kind: 'covered', by: 'account.get', methods: 'meter.summary meter.agentAllowance', why: 'What is used and what is left.' },
-  { kind: 'covered', by: 'education.get', methods: 'education.status education.start education.confirm education.signIn education.classroomHint', why: 'A teacher\'s own proof; the confirming press is in their school mail.' },
+  { kind: 'covered', by: 'education.verify', methods: 'education.status education.start education.confirm education.signIn education.classroomHint', why: 'A teacher\'s own proof; the confirming press is in their school mail.' },
   { kind: 'covered', by: 'feedback.send', methods: 'feedback.options', why: 'What the form offers.' },
   { kind: 'covered', by: 'profile.facts.add', methods: 'interview.start interview.turn interview.keep profile.import.list profile.import.read profile.import.keep profile.sources.list profile.sources.read profile.sources.keep', why: 'Ways the page fills in About you.' },
   // the page itself
-  { kind: 'screen', methods: 'slates.scale slates.translate images.getColors images.removeImage colors.buildColorPalette comments.removeForDeletedNote messages.recreateMessagesForComment utils.getCloudLink utils.base64StringFromRemoteUrl utils.optimizeSVG utils.urlExists users.get users.getSlateAccessUrl videoHelpGuides.get videoHelpGuideLikes.post videoHelpGuideLikes.get classes.closeMoved', why: 'Drawing, tidying up after an edit, and help.' },
+  { kind: 'screen', methods: 'slates.createSnapshot slates.scale slates.translate images.getColors images.removeImage colors.buildColorPalette comments.removeForDeletedNote messages.recreateMessagesForComment utils.getCloudLink utils.base64StringFromRemoteUrl utils.optimizeSVG utils.urlExists users.get users.getSlateAccessUrl videoHelpGuides.get videoHelpGuideLikes.post videoHelpGuideLikes.get classes.closeMoved', why: 'Drawing, keeping a version as the person works, tidying up after an edit, and help.' },
   { kind: 'counts', methods: 'growth.visit growth.starter growth.live growth.teammate growth.saveCard growth.library growth.drawLink growth.viewer growth.joiner growth.pay growth.foundUs growth.forget library.demand architecturePublic.view architecturePublic.event connection.report firstSlate.shareSeen organizations.trackGuest shapes.used chatWoot.identifyUser', why: 'What happened, for the counts.' },
 ])
+
+// ─── How many gaps there are ──────────────────────────────────────────────────────────────────────────────────────────
+// A gap may only go. A new one is a decision someone reads in review: lower these when a gap closes, and raise one only
+// with the owner's word. (On 2026-12-21, in review: 32 to 36 outside the registry, since who can open a slate and a
+// workshop's members had been written as covered; 52 to 54 in chat, since security.set had been taken for the Share dialog.)
+export const MOST_GAPS = Object.freeze({ NOT_BY_AGENTS: 25, NOT_IN_CHAT: 54, OUTSIDE_THE_REGISTRY: 36, NO_GUIDE: 17 })

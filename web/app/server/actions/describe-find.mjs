@@ -50,6 +50,34 @@ export function askedWords(q) {
   return [...new Set((said.length ? said : all).map(stem))]
 }
 
+// Who can open a slate, change it or find it. A slate is made public, and the people with access are listed, in the Share
+// dialog alone: no method does either (scripts/agent-coverage.table.mjs names the gap). And security.* is what a threat
+// model says of notes and lines, never who gets in. So a request about access is answered with the methods that change a
+// slate's link, never security.*, and with a sentence that says whose the rest is.
+const ABOUT_ACCESS = [
+  /\b(?:public|publicly|private|unlisted|confidential|visib\w*|(?:view|read)[- ]only|access|permissions?|rights|sharing|unshare|invite[- ]only|unpublish|restrict|strangers?)\b/,
+  /\bwho(?:'s|m)?\b.*\b(?:see|sees|view|views|open|opens|edit|shared?|find|read|look)\b/,
+  /\bwho (?:can|could|may|should)\b.*\bchange\b/,
+  /\b(?:any|every|no) ?(?:one|body)\b.*\b(?:sees?|seeing|views?|opens?|finds?|edits?|reads?|looks?)\b/,
+  /\bonly\b.*\b(?:see|view|open|edit)\b/,
+  /\b(?:un)?lock(?:ed)?\b|\bhide\b|\bto the (?:world|public|web)\b/,
+  /\b(?:can'?t|cannot|don'?t want|not) .*\b(?:see|find|open|view|edit|seeing|looking|touch)\b/,
+  /\b(?:stop|keep|prevent|block)\b.*\b(?:seeing|opening|viewing|editing|looking|out)\b/,
+]
+// ... unless it is about the access, or the public or private side, of something else, which has methods of its own.
+const OF_SOMETHING_ELSE = /\b(?:courses?|class(?:es)?|rooms?|rounds?|ideas?|brainstorm\w*|projects?|folders?|drive|domains?|components?|recipes?|templates?|library|photos?|pictures?|images?|icons?|polls?|votes?|repos?|repositor\w+|github|training|lessons?|badges?|certificates?|notes?|shapes?|box(?:es)?|answers?|results?|tokens?|accounts?|slides?|decks?|presentations?|comments?|profile|cards?|calls?|meetings?|transcripts?|agents?|integrations?|tools?)\b/
+const OF_A_THREAT_MODEL = /\b(?:threats?|trust|boundar\w+|stride|databases?|encrypt\w*|security (?:properties|slate|checks?)|(?:personal|patient|customer|health|payment|sensitive) data)\b/
+const LINK_METHODS = ['slates.issueInvite', 'slates.revokeInvite', 'invites.email', 'invites.protect']
+export const ACCESS_NEXT = 'Who can open a slate: slates.issueInvite turns on its link (anyone holding it gets the role you give) and slates.revokeInvite turns that link off. No method makes a slate public or lists who has access: its owner does both in the slate\'s Share dialog, so give them the slate\'s link and say so.'
+// 'slate': who can open a slate. 'other': who can open something else. null: not about access.
+function accessTo(q) {
+  const said = String(q ?? '').toLowerCase().replace(/\u2019/g, "'")
+  if (!ABOUT_ACCESS.some((ask) => ask.test(said)) || OF_A_THREAT_MODEL.test(said)) return null
+  return OF_SOMETHING_ELSE.test(said) ? 'other' : 'slate'
+}
+/** What to say beside the methods found: whose step it is when a request is about who can open a slate. */
+export const nextFor = (q) => (accessTo(q) === 'slate' ? ACCESS_NEXT : null)
+
 /** The methods of a list (every one, or an area's) that a request finds, best first, then by name. */
 export function findMethods(methods, q) {
   const rows = readAll(methods)
@@ -84,8 +112,15 @@ export function findMethods(methods, q) {
     return title.filter((word) => words.includes(word)).length / (title.length || 1)
   }
   for (const { method } of rows) if (titled(method) && !score.has(method)) score.set(method, 0)
-  return [...score.entries()]
+  const found = [...score.entries()]
     .map(([method, points]) => ({ method, points, titled: titled(method), near: near(method) }))
     .sort((a, b) => b.titled - a.titled || b.points - a.points || b.near - a.near || a.method.name.localeCompare(b.method.name))
     .map(({ method }) => method)
+  const access = accessTo(q)
+  if (!access) return found
+  const gates = found.filter((method) => !method.name.startsWith('security.'))
+  if (access === 'other') return gates
+  const ofLinks = gates.filter((method) => LINK_METHODS.includes(method.name))
+  const rest = LINK_METHODS.flatMap((name) => methods.filter((method) => method.name === name && !ofLinks.includes(method)))
+  return [...ofLinks, ...rest, ...gates.filter((method) => !LINK_METHODS.includes(method.name))]
 }

@@ -89,7 +89,8 @@ const PRESENT_MENU = [
 const TOOLBAR = [
   { uiAction: 'Invite people', where: 'Toolbar > Invite people', actionId: 'slates.issueInvite', askIntent: 'share.invite', card: 'share', mcpTool: 'create_slate_invite' },
   { uiAction: 'Protect the invite link (password, end date)', where: 'Share > Link protection', actionId: 'invites.protect', askIntent: 'share.protect', card: 'share', mcpTool: 'protect_slate_invite' },
-  { uiAction: 'Make private or public', where: 'Share dialog', actionId: 'security.set', askIntent: 'share.public', card: 'share', mcpTool: 'set_slate_security' },
+  { uiAction: 'Make private', where: 'Share dialog', actionId: 'slates.revokeInvite', askIntent: 'share.private', card: 'share', mcpTool: 'revoke_slate_invite' },
+  { uiAction: 'Make public', where: 'Share dialog', actionId: null, askIntent: 'share.public', card: 'share', mcpTool: 'get_slate', personOnlyReason: 'A public slate is open to anyone on the web. Only its owner makes one, with a click in Share or on this card (slateAccess.configureLink); an agent gives them the slate\'s link.', handoff: 'card:share' },
   { uiAction: 'Add notes, text, lines and shapes', where: '+ Add', actionId: 'slates.applyOperations', askIntent: 'route:draw', card: 'preview-keep-discard', mcpTool: 'edit_slate' },
   { uiAction: 'Custom shape', where: '+ Add > Custom shape', actionId: 'shapes.generate', askIntent: 'shape.generate', card: 'preview-keep-discard', mcpTool: 'generate_shape', pending: u5 },
   { uiAction: 'Comment', where: '+ Add > Comment', actionId: 'comments.add', askIntent: 'comments.add', card: 'comment', mcpTool: 'add_comment' },

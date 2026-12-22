@@ -7,7 +7,7 @@
 // names and titles, the rules, limits and recipes); with area, q (or query) or methods, those methods whole, within
 // DESCRIBE_BUDGET. include ["instance"] (or area "instance") adds the instance descriptor, which is large.
 
-import { findMethods } from "./describe-find.js";
+import { findMethods, nextFor } from "./describe-find.js";
 
 // The most a detailed answer is, in characters (about 10,000 tokens), and the most the index is (about 6,000).
 export const DESCRIBE_BUDGET = 40000;
@@ -96,7 +96,7 @@ function describeDetail(manifest, chosen, extra = {}) {
     const more = entries.slice(count).map((entry) => entry.name);
     if (more.length) {
       out.more = more;
-      out.next = `${more.length} more did not fit: describe({ methods: [...] }) with up to 12 of the names in more.`;
+      out.next = `${more.length} more did not fit: describe({ methods: [...] }) with up to 12 of the names in more.${extra.next ? ` ${extra.next}` : ""}`;
     }
     const over = JSON.stringify(out).length - DESCRIBE_BUDGET;
     if (over > 0) {
@@ -112,7 +112,10 @@ function describeDetail(manifest, chosen, extra = {}) {
 }
 
 const FOUND_NOTHING = "No method has those words. Try other words, or describe({}) for every area and its methods.";
-const foundOr = (chosen) => (chosen.length ? {} : { next: FOUND_NOTHING });
+const foundOr = (chosen, q) => {
+  const next = nextFor(q) ?? (chosen.length ? null : FOUND_NOTHING);
+  return next ? { next } : {};
+};
 
 export function describeClient(manifest, input = {}, { instance } = {}) {
   const { methods: names, area } = input || {};
@@ -127,12 +130,12 @@ export function describeClient(manifest, input = {}, { instance } = {}) {
     const prefix = area.trim();
     const inArea = manifest.methods.filter((method) => method.name === prefix || method.name.startsWith(prefix + "."));
     const chosen = asked ? findMethods(inArea, q) : inArea;
-    const known = inArea.length ? foundOr(chosen) : { next: `There is no area ${prefix.slice(0, 40)}. Areas: ${Object.keys(manifest.areas ?? {}).join(", ")}.` };
+    const known = inArea.length ? foundOr(chosen, q) : { next: `There is no area ${prefix.slice(0, 40)}. Areas: ${Object.keys(manifest.areas ?? {}).join(", ")}.` };
     return describeDetail(manifest, chosen, { ...known, ...withInstance });
   }
   if (asked) {
     const chosen = findMethods(manifest.methods, q).slice(0, 12);
-    return describeDetail(manifest, chosen, { ...foundOr(chosen), ...withInstance });
+    return describeDetail(manifest, chosen, { ...foundOr(chosen, q), ...withInstance });
   }
   return { ...describeIndex(manifest), ...withInstance };
 }

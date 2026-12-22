@@ -13,7 +13,9 @@
 //   - it reads folders (it or a helper of it under scripts/ lists a folder, or asks git for the files) and a changed file of
 //     any kind lies in one its text names ('server', '../web/app/imports/', 'enterprise/**/*.mjs'). Where no folder can be
 //     found in its text it is always chosen: a rule kept over every file must see a new one (2026-12-24: a new server
-//     timer without its reason reached no gate, for server-timers.test.mjs names no file).
+//     timer without its reason reached no gate, for server-timers.test.mjs names no file), or
+//   - a changed file has the text the test says it looks for in every file, on a line of its own:
+//     // reads every file with: Meteor.methods(
 // Each chosen test runs with its suite's own flags (--import ..., --test-concurrency=1). Suites that need a live
 // service or a container (*:live, test:self-host-image) and package-local suites (cd packages/... && ...) are left to
 // the full post-ship run. Suites run side by side (JOBS at once, a quarter of the machine's cores and at most six): one
@@ -243,6 +245,9 @@ export function foldersRead(file, { root = ROOT, closure = importGraph(root) } =
   return new Set([...named, ...listing.filter((one) => one.lists.own).map((one) => posix(dirname(one.path)))])
 }
 
+/** What a test looks for in every file of the repo, by its own line ("// reads every file with: ..."). */
+const scansFor = (text) => [...text.matchAll(/^\/\/ reads every file with: (.+)$/gm)].map((m) => m[1].trim())
+
 /**
  * The suite tests a change reaches.
  * @param {{ root?: string, changed: string[] }} options changed: repo-relative paths (deleted ones too)
@@ -254,6 +259,7 @@ export function selectTests({ root = ROOT, changed }) {
   const wanted = new Set(all.filter((file) => CODE.test(file) || /\.(html|css|json)$/.test(file)))
   const closure = importGraph(root)
   const chosen = new Map()
+  const now = (path) => { try { return readFileSync(join(root, path), 'utf8') } catch { return '' } }
   for (const suite of nodeSuites(root)) {
     for (const file of suite.files) {
       if (chosen.has(file)) continue
@@ -269,6 +275,8 @@ export function selectTests({ root = ROOT, changed }) {
         try { text = readFileSync(join(root, file), 'utf8') } catch { /* listed, missing: check-suites says so */ }
         const hit = [...wanted].find((path) => namedIn(text, path))
         if (hit) why = `names ${hit}`
+        const scan = why ? null : scansFor(text).map((phrase) => [phrase, [...wanted].find((path) => now(path).includes(phrase))]).find(([, path]) => path)
+        if (scan) why = `reads every file with ${scan[0]} (${scan[1]})`
       }
       if (!why) {
         const folders = foldersRead(file, { root, closure })

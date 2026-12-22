@@ -2,10 +2,11 @@
 # Every method an agent can call
 
 One list for every way in: a script in `exec` (`await slatebox.<method>({ ... })`), the MCP tool of the same row, the REST
-route, the typed client and the `slatebox` CLI (`slatebox exec`, `slatebox describe`). `describe({ q: "poster" })` finds a
+route, the typed client and the `slatebox` CLI (`slatebox exec`, `slatebox describe`). `describe({ q: "flowchart" })` finds a
 method from plain words, and `describe({ methods: ["<name>"] })` gives its inputs and answer in full. These come with the
 open-source app; [integrations, recipes and Live](agent-tools-cloud.md) run beside them on Slatebox Cloud and on installs with the
 enterprise module. Some need a feature the server turned on, an administrator, or a permission your token may not have.
+A row that says "a person's press" is refused to every agent, with whose step it is.
 
 310 methods.
 
@@ -81,14 +82,14 @@ A teacher's classes and students.
 | Method | What it does | MCP tool | REST |
 |---|---|---|---|
 | `classes.addStudents` | Add students | `add_class_students` | `POST /api/v1/classes/{classId}/students` |
-| `classes.cards` | Sign-in cards | `print_sign_in_cards` | `POST /api/v1/classes/{classId}/cards` |
+| `classes.cards` | Sign-in cards (a person's press) | `print_sign_in_cards` | `POST /api/v1/classes/{classId}/cards` |
 | `classes.copyForward` | Copy a class forward | `copy_class_forward` | `POST /api/v1/classes/{toClassId}/copy-forward` |
 | `classes.create` | Add a class | `add_class` | `POST /api/v1/classes` |
 | `classes.get` | Get class | `get_class` | `GET /api/v1/classes/{classId}` |
 | `classes.list` | List classes | `list_classes` | `GET /api/v1/classes` |
 | `classes.readPhoto` | Read a roster photo | `read_roster_photo` | `POST /api/v1/classes/read-photo` |
 | `classes.removeStudent` | Remove a student | `remove_class_student` | `DELETE /api/v1/classes/{classId}/students/{studentId}` |
-| `classes.rotateCode` | New class code | `new_class_code` | `POST /api/v1/classes/{classId}/code` |
+| `classes.rotateCode` | New class code (a person's press) | `new_class_code` | `POST /api/v1/classes/{classId}/code` |
 | `classes.setGroupWork` | Group work | `set_group_work` | `POST /api/v1/classes/{classId}/group-work` |
 
 ## classroom
@@ -485,7 +486,7 @@ School rosters (district admins).
 
 | Method | What it does | MCP tool | REST |
 |---|---|---|---|
-| `rosters.deleteStudent` | Delete student | `delete_roster_student` | `DELETE /api/v1/rosters/{connectionId}/students/{studentId}` |
+| `rosters.deleteStudent` | Delete student (a person's press) | `delete_roster_student` | `DELETE /api/v1/rosters/{connectionId}/students/{studentId}` |
 | `rosters.disconnect` | Disconnect a roster | `disconnect_roster` | `POST /api/v1/rosters/{connectionId}/disconnect` |
 | `rosters.export` | Export a roster | `export_roster` | `GET /api/v1/rosters/{connectionId}/export` |
 | `rosters.importCsv` | Upload a roster file | `upload_roster_file` | `POST /api/v1/rosters/csv` |
@@ -611,8 +612,8 @@ Deleted slates.
 | Method | What it does | MCP tool | REST |
 |---|---|---|---|
 | `trash.list` | Trash | `list_trash` | `GET /api/v1/trash` |
-| `trash.purge` | Delete for good | `delete_slate_for_good` | `DELETE /api/v1/trash/{shareId}` |
-| `trash.purgeAll` | Empty the trash | `empty_trash` | `DELETE /api/v1/trash` |
+| `trash.purge` | Delete for good (a person's press) | `delete_slate_for_good` | `DELETE /api/v1/trash/{shareId}` |
+| `trash.purgeAll` | Empty the trash (a person's press) | `empty_trash` | `DELETE /api/v1/trash` |
 | `trash.restore` | Restore | `restore_slate` | `POST /api/v1/trash/{shareId}/restore` |
 
 ## versions

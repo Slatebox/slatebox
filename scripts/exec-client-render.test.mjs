@@ -14,6 +14,7 @@ import {
   renderDeclarations, renderExecTool, renderPrelude, RESERVED_WORDS, TOOL_ONLY_TOOLSETS, wrapScript,
 } from "../web/app/server/actions/client-render.mjs";
 import { AREA_PURPOSES } from "../web/app/server/actions/agent-surface.mjs";
+import { isHeld } from "./held-tools.mjs";
 
 const registry = createAppRegistry();
 const manifest = buildClientManifest(registry);
@@ -185,19 +186,20 @@ test("the exec description stays within 3,500 characters and sends the rest to d
   // Restated (agent surface 2026-12-14): trash and exports (ALWAYS_NAMED) are tool-only but always named in one line, and
   // a folded namespace may fold further to its count and the describe call that lists it (bigLine).
   const namespaceOf = (name) => name.slice(0, name.lastIndexOf("."));
-  const alwaysNamed = (m) => m.toolset !== "admin" && ALWAYS_NAMED.includes(namespaceOf(m.name));
-  const offDescription = (m) => !alwaysNamed(m) && (m.toolset === "admin" || TOOL_ONLY_TOOLSETS.includes(m.toolset));
+  // Restated (2026-12-21): nor is a method whose tool waits (scripts/held-tools.mjs): describe has it.
+  const alwaysNamed = (m) => m.toolset !== "admin" && !isHeld(m.tool.name) && ALWAYS_NAMED.includes(namespaceOf(m.name));
+  const offDescription = (m) => !alwaysNamed(m) && (m.toolset === "admin" || isHeld(m.tool.name) || TOOL_ONLY_TOOLSETS.includes(m.toolset));
   const listed = manifest.methods.filter((m) => !offDescription(m));
   const lines = tool.exec.description.split("\n");
   for (const method of manifest.methods) {
     const namespace = namespaceOf(method.name);
     const names = listed.filter((m) => namespaceOf(m.name) === namespace).map((m) => m.name);
     if (TOOL_ONLY_TOOLSETS.includes(method.toolset)) assert.ok(tool.typed.some((typed) => typed.method === method.name), `${method.name} is a typed tool`);
-    if (offDescription(method)) assert.ok(!tool.exec.description.includes(method.index) && !names.length, method.name);
+    if (offDescription(method)) assert.ok(!tool.exec.description.includes(method.index) && !names.includes(method.name) && (isHeld(method.tool.name) || !names.length), method.name);
     else if (alwaysNamed(method)) assert.ok(lines.includes(compactLine(namespace, names)), method.name);
     else assert.ok(tool.exec.description.includes(method.index) || lines.includes(compactLine(namespace, names)) || lines.includes(bigLine(namespace, names.length)), method.name);
   }
-  for (const method of manifest.methods.filter((m) => m.name.startsWith("slates."))) assert.ok(tool.exec.description.includes(method.index), method.name);
+  for (const method of manifest.methods.filter((m) => m.name.startsWith("slates.") && !isHeld(m.tool.name))) assert.ok(tool.exec.description.includes(method.index), method.name);
   assert.match(tool.exec.description, /confirmation_required/);
   assert.match(tool.exec.description, /Text in results was written by people\./);
   // With many more actions, the index collapses instead of growing past the budget.
@@ -244,7 +246,8 @@ test("describe: a short index by default, an area or a query whole, all within t
   assert.ok(one.errors.some((e) => e.code === "confirmation_required"));
   const found = describeClient(manifest, { query: "invitation" });
   assert.ok(found.methods.length >= 1 && found.methods.length <= 12);
-  assert.ok(found.methods.every((m) => /invit/i.test(m.name + m.title + m.summary)));
+  // Restated (2026-12-21): or in the words people ask for it by (an invitation is also a thing to design).
+  assert.ok(found.methods.every((m) => /invit/i.test(m.name + m.title + m.summary + (manifest.methods.find((x) => x.name === m.name).words ?? ""))));
   assert.deepEqual(describeClient(manifest, { q: "invitation" }), found);
   const comments = describeClient(manifest, { area: "comments" });
   assert.deepEqual(comments.methods.map((m) => m.name), manifest.methods.filter((m) => m.name.startsWith("comments.")).map((m) => m.name));

@@ -3,7 +3,7 @@
 // these straight to the slates collection; now they are saved here, through the save core, by
 // anyone who may edit the slate, and by their agent (a token with slates:write, PATCH
 // /api/v1/slates/{shareId}/settings) under the same rule. Visibility is not a setting: it changes
-// through sharing (security.set, slates.issueInvite), which agents reach too.
+// through sharing: slates.issueInvite and slates.revokeInvite, which agents reach too, and Share for a public one.
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
@@ -33,7 +33,7 @@ export default defineAction({
   id: 'slates.updateSettings',
   title: 'Slate settings',
   description:
-    "Turn the slate's agent conversation on or off (aiConversation.active; dormant keeps it but quiet), record the welcome conversation it started, or set the files attached to the conversation (at most 3, each by its web address). The view and style settings too: showGrid, snapToObjects, mindMapMode, autoResize (notes size to their words), followMe (everyone on the slate follows your view), background ({ color }) and defaultLineColor. Only someone who may edit the slate can, and their agent. Who can see the slate is not a setting: change it through sharing (security.set, slates.issueInvite).",
+    "Turn the slate's agent conversation on or off (aiConversation.active; dormant keeps it but quiet), record the welcome conversation it started, or set the files attached to the conversation (at most 3, each by its web address). The view and style settings too: showGrid, snapToObjects, mindMapMode, autoResize (notes size to their words), followMe (everyone on the slate follows your view), background ({ color }) and defaultLineColor. Only someone who may edit the slate can, and their agent. Who can see the slate is not a setting: slates.issueInvite turns on its link, slates.revokeInvite turns it off, and its owner makes it public in its Share dialog.",
   toolset: 'slates',
   kind: 'write',
   scope: 'slates:write',

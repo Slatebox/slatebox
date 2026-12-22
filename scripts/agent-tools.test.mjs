@@ -11,6 +11,7 @@ import { boundActions } from "../web/app/server/actions/exec-binding.mjs";
 import { buildContract } from "../web/app/server/actions/contract.mjs";
 import { defineAction } from "../web/app/server/actions/registry.mjs";
 import { buildClientManifest, listedTools, renderExecTool } from "../web/app/server/actions/client-render.mjs";
+import { isHeld } from "./held-tools.mjs";
 import {
   CLIENT_DOCS_URL, INSTALLER_PUBLISHED, INSTALL_PROMPT, PROMOTIONAL_WORDS, PROMPTS, RESOURCES, RESOURCE_TEMPLATES, TYPED_INPUT_BUDGET,
   clientGuide, matchSlateResource, promotionalWords, promptMessages, resourceExecArgs, typedExecArgs,
@@ -185,9 +186,10 @@ test("the instructions state facts and name only tools that exist", () => {
   const mentioned = (text) => [...text.matchAll(/\b([a-z]+_[a-z_]+)\b/g)].map((m) => m[1]).filter((w) => !["confirmation_required", "slate_changed"].includes(w));
   for (const name of mentioned(tools.instructions)) assert.ok(names.has(name), `instructions name ${name}`);
   for (const p of PROMPTS) for (const name of mentioned(p.template)) assert.ok(names.has(name), `${p.name} names ${name}`);
-  // The words each action gives its tool may point to another tool; that tool must exist.
+  // The words each action gives its tool may point to another tool; that tool must exist, in the full list. One that waits
+  // (scripts/held-tools.mjs) may name another that waits; a listed one never does.
   for (const t of tools.typed) for (const name of mentioned(registry.get(t.method).tool.description))
-    assert.ok(names.has(name), `${t.name} names ${name}`);
+    assert.ok(names.has(name) || (isHeld(t.name) && isHeld(name)), `${t.name} names ${name}`);
   assert.match(tools.instructions, /mind maps, flowcharts/);
   assert.ok(tools.instructions.includes(CLIENT_DOCS_URL));
   assert.doesNotMatch(tools.instructionsExecOnly, /create_slate|get_slate|edit_slate/);
@@ -253,7 +255,8 @@ test("the one option: SLATEBOX_MCP_TYPED_TOOLS is core (the default), all or off
   assert.throws(() => listedTools(tools, { typed: "some" }), /core, all or off/);
   assert.deepEqual(listedTools(tools, { typed: false }).map((t) => t.name), ["exec", "describe"]);
   assert.deepEqual(listedTools(tools, { typed: "off" }).map((t) => t.name), ["exec", "describe"]);
-  assert.equal(listedTools(tools, { typed: "all" }).length, 2 + manifest.methods.filter((method) => !ADMIN(method)).length);
+  // Restated (2026-12-21): every method but the admin toolset's and the tools that wait by name (scripts/held-tools.mjs).
+  assert.deepEqual(listedTools(tools, { typed: "all" }).slice(2).map((t) => t.name), manifest.methods.filter((method) => !ADMIN(method) && !isHeld(method.tool.name)).map((method) => method.tool.name));
   assert.deepEqual(listedTools(tools, { typed: true }), listedTools(tools, { typed: "all" }));
   // core: the tools whose action says core: true, about ten, every one of them also in the full list
   const core = listedTools(tools).slice(2);

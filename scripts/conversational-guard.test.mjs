@@ -91,6 +91,7 @@ const KNOWN_GAPS = Object.freeze({
   'infographics.export': 'Export an infographic as a file',
   'media.lookup': 'Add a media note from a link',
   'presentations.notes.set': 'Speaker notes on a presentation step',
+  'security.set': 'The security properties of a note or a line (the Security panel). Not who can open the slate: that is Share',
 })
 
 // The registry writes the slate page's own code calls: file → ids.

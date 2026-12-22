@@ -150,6 +150,19 @@ test('a folder outside the repo is not one a test reads, and any doubt is a yes'
   } finally { rmSync(root, { recursive: true, force: true }) }
 })
 
+test('a test that reads every file of a kind says so, and a change to one of them reaches it', () => {
+  const root = repo()
+  try {
+    writeFileSync(join(root, 'scripts/sub/d.test.mjs'), '// reads every file with: Meteor.methods(\n')
+    writeFileSync(join(root, 'web/app/server/methods/users.js'), 'Meteor.methods({})\n')
+    const by = (file) => selectTests({ root, changed: [file] }).find((test) => test.file === 'scripts/sub/d.test.mjs')?.why
+    assert.equal(by('web/app/server/methods/users.js'), 'reads every file with Meteor.methods( (web/app/server/methods/users.js)')
+    assert.equal(by('web/app/server/meteor.js'), undefined)
+  } finally { rmSync(root, { recursive: true, force: true }) }
+  // on this repo: a new Meteor method in an old file runs the coverage gate before the ship, not after it
+  assert.ok(selectTests({ changed: ['web/app/server/methods/colors.js'] }).some((test) => test.file === 'scripts/agent-coverage.test.mjs'))
+})
+
 test('the run: one node --test per suite with its flags; a red test is a failed run', async () => {
   const root = fixture({
     'package.json': { scripts: {} },

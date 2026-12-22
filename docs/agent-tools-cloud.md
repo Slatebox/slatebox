@@ -61,11 +61,11 @@ Edition: `cloud|enterprise`. 105 tools.
 | Tool | Method | What it does | Kind |
 |---|---|---|---|
 | `google_attach_files` | `google.attachFiles` | Pick Drive files for a slate | write |
-| `google_export_doc` | `google.exportDoc` | Export a slate to Google Docs | write |
-| `google_export_slides` | `google.exportSlides` | Export presentation frames to Google Slides | write |
+| `google_export_doc` | `google.exportDoc` | Export a slate to Google Docs (a person's press) | write |
+| `google_export_slides` | `google.exportSlides` | Export presentation frames to Google Slides (a person's press) | write |
 | `import_google_file` | `google.importFile` | Bring a Google file onto a slate | write |
 | `google_last_doc` | `google.lastDoc` | The last Google Doc made from a slate | read |
-| `google_save_to_drive` | `google.saveToDrive` | Save a slate to Google Drive | write |
+| `google_save_to_drive` | `google.saveToDrive` | Save a slate to Google Drive (a person's press) | write |
 | `google_slate_files` | `google.slateFiles` | Drive files picked for a slate | read |
 | `google_status` | `google.status` | Google connection | read |
 

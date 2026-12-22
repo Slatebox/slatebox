@@ -5,18 +5,20 @@
 // Every action of the registry, on the Cloud and the self-hosted editions, must have:
 //   exec, describe, the typed client, REST, OpenAPI, the npm package and the CLI, and a row in the reference docs
 //     (they come together from one bound action: all of them, or an entry in NOT_BY_AGENTS)
+//   an agent that calls it is not refused outright (refusesAgents)
 //   describe finds it by its own title, and its typed tool is listed or written in scripts/held-tools.mjs
 //   Ask Slatebox: an intent, a menu row or a card (or an entry in NOT_IN_CHAT)
 // Its area has a guide page that names one of its methods (or the area is in NO_GUIDE), and every Meteor method outside
 // the registry has an entry too. Entries that stopped being true fail, so the lists only shrink; the gaps are printed.
+// reads every file with: Meteor.methods(
 // Run: node --import ./scripts/one-engine.mjs --import ./scripts/enterprise-resolve.mjs --test scripts/agent-coverage.test.mjs
 import './enterprise-resolve.mjs'
 import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { coreMethodNames, enterpriseActions, fullRegistry, renderCoreToolsDoc, servedClient } from './advertised-surface.mjs'
-import { ALWAYS_FOR_AGENTS, CAPABILITIES, KINDS, NO_GUIDE, NOT_BY_AGENTS, NOT_IN_CHAT, OUTSIDE_THE_REGISTRY } from './agent-coverage.table.mjs'
+import { coreMethodNames, coreRegistry, enterpriseActions, fullRegistry, renderCoreToolsDoc, servedClient } from './advertised-surface.mjs'
+import { ALWAYS_FOR_AGENTS, CAPABILITIES, KINDS, MOST_GAPS, NO_GUIDE, NOT_BY_AGENTS, NOT_IN_CHAT, OUTSIDE_THE_REGISTRY } from './agent-coverage.table.mjs'
 import { BUILT_ROUTES, ROWS } from './conversational-parity.table.mjs'
 import { HELD_TOOLS } from './held-tools.mjs'
 import { meteorMethods } from './meteor-methods.mjs'
@@ -34,7 +36,11 @@ const { describeClient: describeLocal } = await import('../packages/slatebox-mcp
 const root = fileURLToPath(new URL('..', import.meta.url))
 const read = (path) => readFileSync(root + path, 'utf8')
 const words = (text) => text.split(/\s+/).filter(Boolean)
-const areaOf = (id) => id.split('.')[0]
+
+// Bound, so exec, describe and REST know it, and refused to every agent all the same: personOnly in the registry (the
+// refusal says whose step it is), or a handler that says so in the words agents read.
+const refusesAgents = (action) => Boolean(action.personOnly) || /from an API token, exec or MCP it is refused/.test(action.description)
+const agentsCan = (registry) => new Set(boundActions(registry).filter((action) => !refusesAgents(action)).map((action) => action.id))
 
 // ─── What there is ────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -93,8 +99,10 @@ const enterpriseMethods = () => {
 
 // ─── The check, pure ──────────────────────────────────────────────────────────────────────────────────────────────────
 
+const NEEDS = 'bind it (an HTTP route, principals with agent, not NEVER_BOUND, not personOnly)'
+
 /**
- * What is wrong: a list of sentences. ids: the registry's actions; bound: those agents can call; surfaces: { name: Set };
+ * What is wrong: a list of sentences. ids: the registry's actions; bound: those an agent can call and is not refused; surfaces: { name: Set };
  * chat: the ids Ask Slatebox reaches; outside: Meteor methods that are no action; table: the five lists.
  */
 export function checkCoverage({ ids, bound, surfaces, chat, outside, table }) {
@@ -124,7 +132,7 @@ export function checkCoverage({ ids, bound, surfaces, chat, outside, table }) {
   const excused = entries(table.notByAgents, 'actions')
   for (const id of ids) {
     if (bound.has(id)) for (const [surface, has] of Object.entries(surfaces)) if (!has.has(id)) problems.push(`${id} misses ${surface}`)
-    if (!bound.has(id) && table.always.test(id)) problems.push(`${id} is for agents from the first day: bind it (an HTTP route, principals with agent, not NEVER_BOUND)`)
+    if (!bound.has(id) && table.always.test(id)) problems.push(`${id} is for agents from the first day: ${NEEDS}`)
     else if (!bound.has(id) && !excused.has(id)) problems.push(`no agent can call ${id}: bind it, or say why in NOT_BY_AGENTS`)
   }
   for (const id of excused.keys()) {
@@ -152,7 +160,7 @@ async function world(registry = fullRegistry('cloud')) {
   const { methods, unread } = meteorMethods(root)
   return {
     ids, unread, table: TABLE,
-    bound: new Set(boundActions(registry).map((action) => action.id)),
+    bound: agentsCan(registry),
     surfaces: await agentSurfaces(registry),
     chat: chatReach(),
     outside: new Set([...methods.map(({ name }) => name), ...(await enterpriseMethods())].filter((name) => !ids.has(name))),
@@ -163,8 +171,8 @@ const shared = world()
 test('every capability is on every surface, or the table says why not', async (t) => {
   const w = await shared
   assert.ok(w.ids.size > 500 && w.bound.size > 400 && w.outside.size > 300 && w.chat.size > 100, `${w.ids.size} actions, ${w.bound.size} for agents, ${w.outside.size} outside the registry, ${w.chat.size} in chat`)
-  // Meteor.methods(enterpriseHost.methods): the enterprise module's own, read from the host above
-  assert.deepEqual(w.unread.map((at) => at.split(':')[0]), ['web/app/server/enterprise.js'], 'scripts/meteor-methods.mjs reads every method name')
+  // the registry's own mount, whose names are the registry's; and the enterprise module's, read from its host above
+  assert.deepEqual(w.unread.map((at) => at.split(':')[0]).sort(), ['web/app/server/actions/mount.js', 'web/app/server/enterprise.js'], `scripts/meteor-methods.mjs cannot read the method names at ${w.unread.join(', ')}: write them in the file that calls Meteor.methods, or make them actions`)
   assert.deepEqual(checkCoverage(w), [])
   t.diagnostic(`${w.ids.size} actions: ${w.bound.size} on every agent surface, ${w.ids.size - w.bound.size} not; ${[...w.ids].filter((id) => w.chat.has(id)).length} in Ask Slatebox; ${w.outside.size} Meteor methods outside the registry`)
   for (const [where, list, key] of [['agents', NOT_BY_AGENTS, 'actions'], ['Ask Slatebox', NOT_IN_CHAT, 'actions'], ['agents (no action)', OUTSIDE_THE_REGISTRY, 'methods']])
@@ -178,6 +186,9 @@ test('a self-hosted server has the same methods as Cloud', () => {
 
 test('the reference pages list every method an agent can call', () => {
   assert.equal(read('docs/agent-tools.md'), renderCoreToolsDoc(), 'run node scripts/generate-agent-tools-doc.mjs')
+  // and the example at its head works: describe finds a method by it on the open source app, of the words' own meaning
+  const [, asked] = /`describe\(\{ q: "([^"]+)" \}\)` finds a/.exec(renderCoreToolsDoc()) ?? []
+  assert.ok(describeClient(buildClientManifest(coreRegistry()), { q: asked }).methods.slice(0, 3).some((method) => /^(?:slates|exports)\./.test(method.name)), asked)
   const cloud = read('docs/agent-tools-cloud.md')
   const core = coreMethodNames()
   // an administrator's enterprise methods have no typed tool, which is what that page lists
@@ -210,10 +221,7 @@ test('every area an agent works in has a guide page that names its methods', asy
   t.diagnostic(`gap for docs since ${NO_GUIDE.since}: no guide page for ${words(NO_GUIDE.areas).join(', ')}`)
 })
 
-// A gap may only go. A new one is a decision someone reads in review: these numbers move down by themselves (lower them
-// when they do), and up only with the owner's word.
-const MOST_GAPS = { NOT_BY_AGENTS: 25, NOT_IN_CHAT: 52, OUTSIDE_THE_REGISTRY: 32, NO_GUIDE: 17 }
-test('the gaps only shrink', () => {
+test('the gaps only shrink (MOST_GAPS, at the end of the table)', () => {
   const count = (list, key) => list.filter(({ kind }) => kind === 'gap').flatMap((entry) => words(entry[key])).length
   const now = { NOT_BY_AGENTS: count(NOT_BY_AGENTS, 'actions'), NOT_IN_CHAT: count(NOT_IN_CHAT, 'actions'), OUTSIDE_THE_REGISTRY: count(OUTSIDE_THE_REGISTRY, 'methods'), NO_GUIDE: words(NO_GUIDE.areas).length }
   assert.deepEqual(now, MOST_GAPS)
@@ -229,32 +237,40 @@ const tryAction = (id, extra = {}) => defineAction({
 })
 const withActions = async (...actions) => {
   const registry = createAppRegistry({ extraActions: [...enterpriseActions('cloud'), ...actions] })
-  return { ...(await shared), ids: new Set(registry.list().map((action) => action.id)), bound: new Set(boundActions(registry).map((action) => action.id)), surfaces: await agentSurfaces(registry) }
+  return { ...(await shared), ids: new Set(registry.list().map((action) => action.id)), bound: agentsCan(registry), surfaces: await agentSurfaces(registry) }
 }
 
+// The fixtures use ids nobody will build. A builder who lands designs.check, or makes slates.saveToCanva one an agent can
+// call, changes the table and nothing here. added: what a fixture does wrong, beside what the tree itself does, which is the first
+// test's to say.
+const said = shared.then((w) => new Set(checkCoverage(w)))
+const added = async (w) => { const before = await said; return checkCoverage(w).filter((line) => !before.has(line)) }
+const TRY = 'designs.zzfixture'
+const withRow = (area, name) => ({ ...CAPABILITIES, [area]: { guide: 'conversation.md', ...CAPABILITIES[area], actions: `${CAPABILITIES[area]?.actions ?? ''} ${name}` } })
+
 test('fixture: a new action with no row fails, and says each thing it still needs', async () => {
-  const w = await withActions(tryAction('designs.check'))
-  assert.deepEqual(checkCoverage(w), [
-    'designs.check has no line in CAPABILITIES (scripts/agent-coverage.table.mjs)',
-    'designs.check misses a typed tool, listed or held',
-    'Ask Slatebox has no way to designs.check: add its intent or card, or say why in NOT_IN_CHAT',
+  const w = await withActions(tryAction(TRY))
+  assert.deepEqual(await added(w), [
+    `${TRY} has no line in CAPABILITIES (scripts/agent-coverage.table.mjs)`,
+    `${TRY} misses a typed tool, listed or held`,
+    `Ask Slatebox has no way to ${TRY}: add its intent or card, or say why in NOT_IN_CHAT`,
   ])
   // with its row and its words in chat, only the held tool's name is left to write
-  const table = { ...TABLE, capabilities: { ...CAPABILITIES, designs: { guide: 'designs.md', actions: 'check' } } }
-  assert.deepEqual(checkCoverage({ ...w, table, chat: new Set([...w.chat, 'designs.check']) }), ['designs.check misses a typed tool, listed or held'])
+  const landed = { ...w, table: { ...TABLE, capabilities: withRow('designs', 'zzfixture') }, chat: new Set([...w.chat, TRY]) }
+  assert.deepEqual(await added(landed), [`${TRY} misses a typed tool, listed or held`])
 })
 
 test('fixture: an action only a person can call fails, and the new areas take no excuse', async () => {
-  const personOnly = { principals: ['person'], mounts: { ddp: true }, tool: undefined, heldTool: false }
-  const w = await withActions(tryAction('slates.paint', personOnly), tryAction('designs.check', personOnly))
-  const problems = checkCoverage(w)
-  assert.ok(problems.includes('no agent can call slates.paint: bind it, or say why in NOT_BY_AGENTS'), problems.join('\n'))
-  const designs = 'designs.check is for agents from the first day: bind it (an HTTP route, principals with agent, not NEVER_BOUND)'
-  assert.ok(problems.includes(designs))
-  const excused = { ...TABLE, notByAgents: [...NOT_BY_AGENTS, { kind: 'screen', actions: 'designs.check slates.paint', why: 'It draws.' }] }
-  const after = checkCoverage({ ...w, table: excused })
-  assert.ok(after.includes(designs), 'an entry does not excuse it')
-  assert.equal(after.some((line) => line.startsWith('no agent can call slates.paint')), false)
+  const unbound = { principals: ['person'], mounts: { ddp: true }, tool: undefined, heldTool: false }
+  const w = await withActions(tryAction('slates.zzfixture', unbound), tryAction(TRY, unbound))
+  const problems = await added(w)
+  assert.ok(problems.includes('no agent can call slates.zzfixture: bind it, or say why in NOT_BY_AGENTS'), problems.join('\n'))
+  const always = `${TRY} is for agents from the first day: ${NEEDS}`
+  assert.ok(problems.includes(always))
+  const excused = { ...TABLE, notByAgents: [...NOT_BY_AGENTS, { kind: 'screen', actions: `${TRY} slates.zzfixture`, why: 'It draws.' }] }
+  const after = await added({ ...w, table: excused })
+  assert.ok(after.includes(always), 'an entry does not excuse it')
+  assert.equal(after.some((line) => line.startsWith('no agent can call slates.zzfixture')), false)
   // the areas' own ids, and that no rule of NEVER_BOUND touches them
   for (const id of ['solids.export', 'designs.start', 'pictures.search', 'make.file', 'slates.addPicture']) {
     assert.ok(ALWAYS_FOR_AGENTS.test(id), id)
@@ -262,14 +278,58 @@ test('fixture: an action only a person can call fails, and the new areas take no
   }
 })
 
+test('fixture: an action that is bound and refuses every agent is not one agents have', async () => {
+  const landed = (w, name) => added({ ...w, surfaces: {}, chat: new Set([...w.chat, `designs.${name}`, `slates.${name}`]), table: { ...TABLE, capabilities: { ...withRow('designs', name), slates: withRow('slates', name).slates } } })
+  for (const [name, refuses] of [['zzperson', { personOnly: 'Only a person does this.' }], ['zzclick', { description: 'Your own click in the app only: from an API token, exec or MCP it is refused (needs_card).' }]]) {
+    // everything else about it is right: its row, its words, its place in chat
+    const w = await withActions(tryAction(`designs.${name}`, refuses), tryAction(`slates.${name}`, refuses))
+    assert.deepEqual((await landed(w, name)).sort(), [`designs.${name} is for agents from the first day: ${NEEDS}`, `no agent can call slates.${name}: bind it, or say why in NOT_BY_AGENTS`])
+  }
+  assert.deepEqual(await landed(await withActions(tryAction('designs.zzopen'), tryAction('slates.zzopen')), 'zzopen'), [])
+  // each such action on main has its reason: none is counted as an agent's
+  const refusing = boundActions(fullRegistry('cloud')).filter(refusesAgents).map((action) => action.id)
+  const { bound } = await shared
+  assert.ok(refusing.length > 0 && refusing.every((id) => !bound.has(id)), refusing.join(', '))
+})
+
 test('fixture: a surface that drops a method, a new Meteor method and entries that are no longer true all fail', async () => {
   const w = await shared
-  const surfaces = { ...w.surfaces, OpenAPI: new Set([...w.surfaces.OpenAPI].filter((id) => id !== 'slates.copy')) }
-  assert.deepEqual(checkCoverage({ ...w, surfaces }), ['slates.copy misses OpenAPI'])
-  assert.deepEqual(checkCoverage({ ...w, outside: new Set([...w.outside, 'posters.print']) }), ['posters.print is a Meteor method and no action, so no agent has it: make it an action, or say why in OUTSIDE_THE_REGISTRY'])
-  assert.deepEqual(checkCoverage({ ...w, chat: new Set([...w.chat, 'slates.list']) }), ['Ask Slatebox reaches slates.list now: take it off NOT_IN_CHAT'])
-  const stale = { ...TABLE, notByAgents: [...NOT_BY_AGENTS, { kind: 'gap', actions: 'slates.copy', why: 'No reason.' }] }
-  assert.deepEqual(checkCoverage({ ...w, table: stale }), ['gap (No reason.): a gap has the day it was written (since) and what closes it (closes)', 'agents can call slates.copy now: take it off NOT_BY_AGENTS'])
-  const empty = { ...TABLE, outside: [...OUTSIDE_THE_REGISTRY, { kind: 'covered', by: 'slates.saveToCanva', methods: 'x.y', why: 'x' }] }
-  assert.deepEqual(checkCoverage({ ...w, table: empty }), ['covered (x): covered by slates.saveToCanva, which no agent can call', 'OUTSIDE_THE_REGISTRY names x.y, which is gone or an action now'])
+  const agents = [...w.bound].find((id) => id.startsWith('slates.'))
+  const surfaces = { ...w.surfaces, OpenAPI: new Set([...w.surfaces.OpenAPI].filter((id) => id !== agents)) }
+  assert.deepEqual(await added({ ...w, surfaces }), [`${agents} misses OpenAPI`])
+  assert.deepEqual(await added({ ...w, outside: new Set([...w.outside, 'zzfixture.print']) }), ['zzfixture.print is a Meteor method and no action, so no agent has it: make it an action, or say why in OUTSIDE_THE_REGISTRY'])
+  const quiet = words(NOT_IN_CHAT[0].actions)[0]
+  assert.ok((await added({ ...w, chat: new Set([...w.chat, quiet]) })).includes(`Ask Slatebox reaches ${quiet} now: take it off NOT_IN_CHAT`))
+  const stale = { ...TABLE, notByAgents: [...NOT_BY_AGENTS, { kind: 'gap', actions: agents, why: 'No reason.' }] }
+  assert.deepEqual(await added({ ...w, table: stale }), ['gap (No reason.): a gap has the day it was written (since) and what closes it (closes)', `agents can call ${agents} now: take it off NOT_BY_AGENTS`])
+  const persons = [...w.ids].find((id) => !w.bound.has(id))
+  const empty = { ...TABLE, outside: [...OUTSIDE_THE_REGISTRY, { kind: 'covered', by: persons, methods: 'x.y', why: 'x' }] }
+  assert.deepEqual(await added({ ...w, table: empty }), [`covered (x): covered by ${persons}, which no agent can call`, 'OUTSIDE_THE_REGISTRY names x.y, which is gone or an action now'])
+})
+
+test('fixture: Meteor.methods written any way is read, or named as unreadable; never passed over', () => {
+  const file = 'web/app/server/methods/zzfixture.js'
+  const reads = (source) => { const { methods, unread } = meteorMethods(root, { [file]: source }); return { names: methods.map(({ name }) => name), unread } }
+  for (const source of [
+    "Meteor.methods({ 'zz.one'() {} })",
+    "const bag = {}; bag['zz.one'] = async () => 1; Meteor.methods(bag)",
+    "const bag = {}; Object.assign(bag, { 'zz.one'() {} }); Meteor.methods(bag)",
+    "Meteor['methods']({ 'zz.one'() {} })",
+    "import { Meteor as M } from 'meteor/meteor'; M.methods({ 'zz.one'() {} })",
+  ]) assert.deepEqual(reads(source), { names: ['zz.one'], unread: [] }, source)
+  for (const source of [
+    "import { bag } from './more.mjs'; Meteor.methods(bag)",
+    'const bag = makeMethods(); Meteor.methods(bag)',
+    'const bag = {}; Object.assign(bag, more()); Meteor.methods(bag)',
+    "const bag = { 'zz.one'() {}, ...more }; Meteor.methods(bag)",
+    "const bag = { 'zz.one'() {} }; fill(bag); Meteor.methods(bag)",
+    "const bag = { 'zz.one'() {} }; const same = bag; same['zz.two'] = 1; Meteor.methods(bag)",
+    "export const bag = { 'zz.one'() {} }; Meteor.methods(bag)",
+    'const bag = {}; for (const name of names) bag[name] = 1; Meteor.methods(bag)',
+    'const bag = {}; Meteor.methods(bag)',
+    'Meteor.methods(makeMethods())',
+    "const { methods } = Meteor; methods({ 'zz.one'() {} })",
+    "const define = Meteor.methods; define({ 'zz.one'() {} })",
+    "Meteor.methods.call(Meteor, { 'zz.one'() {} })",
+  ]) assert.deepEqual(reads(source).unread, [`${file}:1`], source)
 })

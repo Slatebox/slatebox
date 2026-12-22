@@ -17,6 +17,7 @@ import { ALWAYS_NAMED, bigLine, buildClientManifest, compactLine, execDescriptio
 import { buildOpenApi } from "../web/app/server/actions/openapi.mjs";
 import { slateListSelector, slateListEntry } from "../web/app/server/actions/slate-list.mjs";
 import { createGate } from "../web/app/server/exec/gate.mjs";
+import { isHeld } from "./held-tools.mjs";
 
 const note = (id, text) => ({ options: { id, text, xPos: 0, yPos: 0, width: 100, height: 60 }, relationships: { associations: [] } });
 
@@ -113,8 +114,9 @@ test("every action a token may call is on every surface: an HTTP route in OpenAP
   // a folded namespace may fold further to its count and the describe call that lists it (bigLine), still named.
   const description = tools.exec.description;
   const namespaceOf = (name) => name.slice(0, name.lastIndexOf("."));
-  const alwaysNamed = (method) => method.toolset !== "admin" && ALWAYS_NAMED.includes(namespaceOf(method.name));
-  const offDescription = (method) => !alwaysNamed(method) && (method.toolset === "admin" || TOOL_ONLY_TOOLSETS.includes(method.toolset));
+  // Restated (2026-12-21): nor is a method whose tool waits (scripts/held-tools.mjs): describe has it.
+  const alwaysNamed = (method) => method.toolset !== "admin" && !isHeld(method.tool.name) && ALWAYS_NAMED.includes(namespaceOf(method.name));
+  const offDescription = (method) => !alwaysNamed(method) && (method.toolset === "admin" || isHeld(method.tool.name) || TOOL_ONLY_TOOLSETS.includes(method.toolset));
   const listed = manifest.methods.filter((method) => !offDescription(method));
   const lines = description.split("\n");
   const compacted = new Set(listed.map((m) => namespaceOf(m.name)).filter((namespace) => {
@@ -126,7 +128,7 @@ test("every action a token may call is on every surface: an HTTP route in OpenAP
     assert.ok(own.length && lines.includes(compactLine(namespace, own)), namespace + " is named in one line");
   }
   for (const method of manifest.methods) {
-    if (offDescription(method)) assert.ok(!description.includes(method.index) && !description.includes(method.name + ")") && !compacted.has(namespaceOf(method.name)), method.name);
+    if (offDescription(method)) assert.ok(!description.includes(method.index) && !description.includes(method.name + ")") && (isHeld(method.tool.name) || !compacted.has(namespaceOf(method.name))), method.name);
     else assert.ok(description.includes(method.index) || compacted.has(namespaceOf(method.name)), method.name);
   }
   assert.ok(manifest.methods.some((method) => method.toolset === "admin"));
@@ -150,7 +152,7 @@ test("with the enterprise actions, the exec description keeps slates, shapes and
     assert.ok(description.includes(marker), marker);
   for (const namespace of KEEP_WHOLE) assert.ok(!description.includes(namespace + ".{"), namespace + " is not folded");
   const namespaceOf = (name) => name.slice(0, name.lastIndexOf("."));
-  const listed = manifest.methods.filter((m) => m.toolset !== "admin" && !TOOL_ONLY_TOOLSETS.includes(m.toolset));
+  const listed = manifest.methods.filter((m) => m.toolset !== "admin" && !isHeld(m.tool.name) && !TOOL_ONLY_TOOLSETS.includes(m.toolset));
   // every KEEP_WHOLE method has its whole line: none of them is left to "more in describe"
   for (const method of listed.filter((m) => KEEP_WHOLE.includes(namespaceOf(m.name)))) assert.ok(description.includes(method.index), method.name);
   // the KEEP_WHOLE areas come first, then trash and exports, so a cut reaches only the alphabetical rest

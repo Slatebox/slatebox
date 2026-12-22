@@ -43,7 +43,7 @@ enterprise module; the full list is in [Agent tools on Slatebox Cloud and enterp
 | "Send this to Drata" | A send card with the signed-off version (you send it) | `evidence_destinations` *Cloud* |
 | "Pause my recipes", "Run the release recipe now" | A recipe status card | `recipes_pause`, `recipes_run`, `recipes_list` *Cloud* |
 | "Show older versions", "Restore Tuesday's version" | A versions picker, then a confirm card | `list_slate_versions`, `restore_slate_version` |
-| "Share with ana@example.com as an editor", "Make it private" | A share card (making it public asks first) | `create_slate_invite`, `set_slate_security` |
+| "Share with ana@example.com as an editor", "Make it private" | A share card (making it public asks first, and is your click) | `create_slate_invite`, `revoke_slate_invite` |
 
 ## Outside agents
 
