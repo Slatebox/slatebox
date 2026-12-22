@@ -109,7 +109,6 @@
     "typescript": "5.9.3"
   },
   "dependencies": {
-    "react-dropzone": "^20.2.1",
     "react-transition-group": "^4.4.5"
   }
 }
