@@ -5,7 +5,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createRequire, registerHooks } from 'node:module'
 import { pathToFileURL } from 'node:url'
-import { meteor } from './meteor-stubs.mjs'
+import { readdirSync, readFileSync } from 'node:fs'
+import { meteor, packages } from './meteor-stubs.mjs'
 
 // colors.js gets tinycolor2's CommonJS copy, as Meteor's server gives app code (its resolver reads "main"), while
 // tinygradient here loads whichever copy its own loader picks (the ES module copy for tinygradient 2). tinycolor()
@@ -18,6 +19,8 @@ registerHooks({
     return next(specifier, context)
   },
 })
+const rules = []
+packages['ddp-rate-limiter'].DDPRateLimiter.addRule = (...rule) => { rules.push(rule); return 'rule' }
 await import('../web/app/server/methods/colors.js')
 
 const HEX = /^#[0-9a-f]{6}$/
@@ -66,4 +69,38 @@ test('a guest, no options or an unknown type get nothing', async () => {
   assert.equal(await palette(null), null)
   assert.equal(await palette({ type: 'viaImage' }), null)
   assert.equal(await palette({ type: 'other' }), null)
+})
+
+test('a base is a text of at most 64 letters: anything else is no color, and is never read', async () => {
+  const none = await palette({ type: 'shades', base: 'no color' })
+  assert.equal(none[0], '#000000')
+  const spaces = (n) => `#ff${' '.repeat(n)}6f61`
+  let read = 0
+  const watched = { toString() { read += 1; return '#ff6f61' }, get r() { read += 1; return 1 }, get h() { read += 1; return 1 } }
+  const before = performance.now()
+  for (const base of [spaces(59), spaces(80_000), spaces(1_000_000), 'rgb(' + '1'.repeat(1_000_000), ['#ff6f61'], 7, true, watched]) {
+    for (const type of ['shades', 'palette']) assert.deepEqual(await palette({ type, base }), none, String(type))
+  }
+  assert.ok(performance.now() - before < 1000, `${Math.round(performance.now() - before)} ms`)
+  assert.equal(read, 0, 'an object is not asked for its color')
+  // the longest a color gets, and one of exactly 64 letters
+  assert.equal((await palette({ type: 'shades', base: 'hsla(210.55, 100%, 47.25%, 0.875)' }))[0], '#0076f1')
+  assert.equal((await palette({ type: 'shades', base: `${' '.repeat(57)}#ff6f61` }))[0], '#ff6f61')
+  assert.deepEqual(await palette({ type: 'shades', base: `${' '.repeat(58)}#ff6f61` }), none)
+})
+
+test('a person asks for at most 60 palettes a minute', () => {
+  assert.equal(rules.length, 1)
+  const [rule, count, ms] = rules[0]
+  assert.deepEqual([rule.type, rule.name, count, ms], ['method', 'colors.buildColorPalette', 60, 60000])
+  assert.equal(rule.userId('ana'), true)
+})
+
+test('colors.js is the one place on the server that reads colors with tinycolor2, each through colorText or its own', () => {
+  const app = new URL('../', import.meta.url)
+  const users = ['web/app/server', 'web/app/imports', 'enterprise'].flatMap((dir) => readdirSync(new URL(dir, app), { recursive: true }).map((file) => `${dir}/${file}`))
+    .filter((file) => /\.(js|jsx|mjs)$/.test(file) && !file.includes('node_modules') && /['"](tinycolor2|tinygradient)['"]/.test(readFileSync(new URL(file, app), 'utf8')))
+  assert.deepEqual(users, ['web/app/server/methods/colors.js'])
+  const calls = [...readFileSync(new URL('../web/app/server/methods/colors.js', import.meta.url), 'utf8').matchAll(/^(?!\s*\/\/).*?\btinycolor\(([^\n]*)/gm)].map((m) => m[1])
+  assert.deepEqual(calls, ['colorText(from))', 'baseColors[Math.floor(Math.random() * baseColors.length)])', 'p)'])
 })
