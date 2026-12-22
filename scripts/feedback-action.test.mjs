@@ -268,7 +268,7 @@ test('every path that removes an account removes its feedback: users.delete, a t
   const { readFileSync } = await import('node:fs')
   const read = (path) => readFileSync(new URL('../web/app/' + path, import.meta.url), 'utf8')
   assert.match(read('server/feedback/meteor.js'), /addRemovalHooks\(\{ accountRemoved: removeFeedbackOf \}\)/)
-  assert.match(read('server/methods/account-rows.js'), /await removalHooks\.accountRemoved\(userId\)/, 'a team deleted, a member removed')
+  assert.match(read('server/methods/account-rows.js'), /await removalHooks\.accountRemoved\(userId, how\)/, 'a team deleted, a member removed')
   assert.match(read('server/methods/users.js'), /await removalHooks\.accountRemoved\(user\._id\)/, 'users.delete')
 })
 
