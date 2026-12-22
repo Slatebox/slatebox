@@ -36,7 +36,7 @@ async function setup(t) {
   const world = makeExecWorld({ limits: { ...EXEC_LIMITS, cpuMs: 1500, wallMs: 8000 } })
   t.after(() => world.close())
   let now = Date.UTC(2026, 11, 21)
-  const slates = memoryCollection([{ _id: 's1', shareId: 'plan1', userId: 'owner', options: { name: 'Plan' }, nodes: [{ text: 'keep me' }] }])
+  const slates = memoryCollection([{ _id: 's1', shareId: 'plan1', userId: 'owner', options: { name: 'Plan' }, nodes: [{ options: { id: 'n1', text: 'keep me' } }] }])
   const rows = memoryCollection()
   const trash = createTrash({ slates, trash: rows, withTransaction: runOnce, now: () => now })
   world.deps.trash = trash
@@ -113,7 +113,7 @@ test('no token deletes for good or empties the trash, on any surface, with every
   }
   // the restore the person would make still brings it back whole
   await w.world.registry.run(w.person, 'trash.restore', { shareId: 'plan1' })
-  assert.equal((await w.slates.findOne({ shareId: 'plan1' })).nodes[0].text, 'keep me')
+  assert.equal((await w.slates.findOne({ shareId: 'plan1' })).nodes[0].options.text, 'keep me')
 })
 
 test('/mcp/apps: neither tool is served there, by name or in the list', async (t) => {
