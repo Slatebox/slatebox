@@ -117,7 +117,8 @@ export function drawnParts(root         , missing              , work = { left: 
     if (endless) return [Infinity, 1, 1];
     known.set(part, [Infinity, 1, 1]);
     const { name: tag, attrs } = part;
-    const sums = [1 + long(part), /^text/.test(tag) ? 1 + (part.textContent?.length ?? 0) : 1, 1];
+    // (holds: what the pictures in its addresses come to, worked out before; hosted-drawing.mjs)
+    const sums = [1 + long(part) + (part.holds ?? 0), /^text/.test(tag) ? 1 + (part.textContent?.length ?? 0) : 1, 1];
     const add = (more          , ...times          ) => times.forEach((n, i) => (sums[i] += n * more[i]));
     for (const child of inside(part)) add(count(child), 1, 1, 1);
     // (what is handed down to it: the markers in the one step, the paints in the other)

@@ -60,11 +60,13 @@ function wordsOf(part) {
 // the mark of a slate's note.)
 const COUNTED = /^(?:id|d|points|data-node-id)$/
 const counted = ([name, value]) => COUNTED.test(name) || (/href$/.test(name) ? value.includes('#') : /url\(|context-|inherit/i.test(value))
+// The addresses of the SVG pictures a value holds (as the export's reader writes them: by themselves, or in a style's url()).
+const heldIn = ([name, value]) => (/data:image\/svg/i.test(value) ? (/href$/.test(name) ? [value] : value.match(/data:image\/svg[^"')]*/gi)) : [])
 
 /**
  * The written drawing as a tree, or null when it is not one, or holds more than most parts (each element, attribute,
  * declaration and piece of words is one). light: only what a count reads is kept, and is what most is for: a whole slate's
- * picture takes a small part of the memory, and is counted with less work.
+ * picture takes a small part of the memory, and is counted with less work. (A part's pictures: the SVG pictures it holds.)
  */
 export function* drawingTree(svg, most = MOST_PARTS, light = false) {
   const stack = []
@@ -86,16 +88,21 @@ export function* drawingTree(svg, most = MOST_PARTS, light = false) {
       if (ended?.name !== name) return null
       ended.end = token.lastIndex
     } else if (name) {
-      const attrs = []
+      const attrs = [], pictures = []
       for (const [, key, value] of attributes.matchAll(ATTRIBUTE)) {
         const plain = decoded(value)
         const before = attrs.length
         attrs.push([key, plain])
         if (key === 'style') attrs.push(...declarations(plain))
-        if (light) attrs.push(...attrs.splice(before).filter(counted))
+        if (light) {
+          const its = attrs.splice(before)
+          // (a style is read by its declarations)
+          for (const one of its) if (one[0] !== 'style') pictures.push(...heldIn(one))
+          attrs.push(...its.filter(counted))
+        }
         if ((parts += attrs.length - before) > most) return null
       }
-      const part = { name, attrs, children: [], at: m.index, end: token.lastIndex }
+      const part = { name, attrs, children: [], at: m.index, end: token.lastIndex, ...(pictures.length && { pictures }) }
       if (parent) parent.children.push(part)
       else if (root) return null
       else root = part

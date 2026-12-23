@@ -11,7 +11,8 @@
  */
 import { drawnParts, drawsTooMuch, idsIn as idsOf } from "./svg-parts.mjs";
 
-// (the engine's own file, slateboxjs src/operations/svg-pictures.ts, but for these two lines: what an id costs to read)
+// (the engine's own file, slateboxjs src/operations/svg-pictures.ts, but for these two lines, what an id costs to read, and
+// treeInSteps, which the hosted link reads pictures with)
 const idsIn = (value, spend) => idsOf(value, false, (id) => spend(12 + id.length / 2));
 
 /** More than any browser draws. */
@@ -131,7 +132,7 @@ const finish =    (steps          )    => {
 
 /** A drawing's markup as a tree of parts, with the pictures it holds; null when it holds no element. */
 export const svgTree = (markup        ) => finish(treeInSteps(markup, budget()));
-function* treeInSteps(markup        , budget        )                        {
+export function* treeInSteps(markup        , budget        )                        {
   // Each held picture by its address: a part of its own, used where the address stands. (No markup holds \x01.)
   const held = new Map                ();
   const toRead                                    = [];

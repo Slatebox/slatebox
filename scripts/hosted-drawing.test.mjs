@@ -64,6 +64,38 @@ test('ordinary notes are never left out because the count of the whole ran out',
   await assert.rejects(hostedDrawing(notes(1200)), PictureTooMuch)
 })
 
+const held = (svg) => `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`
+const often = (n) => `<svg xmlns="http://www.w3.org/2000/svg"><g id="a">${'<rect width="9" height="9"/>'.repeat(n)}</g>${'<use href="#a"/>'.repeat(n)}</svg>`
+
+test('a note is counted with the SVG pictures it holds, wherever they are shown', async () => {
+  const image = (svg, id = 'i') => `<image id="${id}" width="9" height="9" href="${held(svg)}"/>`
+  const styled = (svg) => `<rect width="9" height="9" style="fill:red;mask-image:url('${held(svg)}')"/>`
+  for (const shown of [image, styled]) {
+    // (its own words and lines too)
+    for (const [few, many] of [[often(150), often(300)], [UNDER, OVER]]) {
+      const { svg, left } = await hostedDrawing(slate(note('a', shown(few)) + note('b', shown(many)) + note('c', '<rect/>')))
+      assert.match(left, /^1 drawing can't be read, so it is left out; everything else is kept\./)
+      assert.deepEqual([...svg.matchAll(/data-node-id="(.)"/g)].map(([, id]) => id), ['a', 'c'])
+      assert.ok(svg.includes(held(few)) && !svg.includes(held(many)))
+    }
+  }
+  // as often as a note, or another one, shows it
+  const shows = (n) => '<use href="#i"/>'.repeat(n)
+  assert.match((await hostedDrawing(slate(note('a', image(often(60)) + shows(60))))).left, /^1 drawing/)
+  await assert.rejects(hostedDrawing(slate(note('a', image(often(60))) + note('b', shows(60)))), PictureTooMuch)
+  assert.equal((await hostedDrawing(slate(note('a', image(often(60))) + note('b', shows(5))))).left, undefined)
+  // (one that stands in no note)
+  await assert.rejects(hostedDrawing(slate(image(often(300)) + note('a', '<rect/>'))), PictureTooMuch)
+})
+
+test('a slate of many pictures is hosted whole', async () => {
+  const logo = (i) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><style>.a{fill:#${String(100000 + i)}}</style><defs><clipPath id="c"><rect width="9" height="9"/></clipPath></defs><g clip-path="url(#c)">${'<path class="a" d="M0 0h9v9z"/>'.repeat(30)}</g></svg>`
+  const whole = slate(Array.from({ length: 3000 }, (_, i) => note(`n${i}`, `<image width="9" height="9" href="${held(logo(i % 1000))}"/>`)).join(''))
+  const { svg, left } = await hostedDrawing(whole)
+  assert.equal(left, undefined)
+  assert.ok(svg === sanitizeExportSvg(whole).svg)
+})
+
 test('a picture kept only as what a count reads counts the same', () => {
   for (const [way, made] of Object.entries(WAYS)) {
     const svg = sanitizeExportSvg(slate(note('a', made(0.1)).replace('<rect', '<rect style="fill:red;mask:url(#m);opacity:.5" transform="scale(2)"'))).svg
