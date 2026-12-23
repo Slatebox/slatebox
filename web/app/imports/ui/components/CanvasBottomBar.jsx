@@ -28,12 +28,14 @@ export default function CanvasBottomBar({ conversation, huddle, add = null, mode
       bgcolor: 'shell.surface', color: 'shell.ink', borderTop: 1, borderColor: 'shell.border', zIndex: 1200,
       '& [data-conversation-toggle]': { whiteSpace: 'nowrap' },
       // With "+ Add" first, a narrow phone has no room for three labelled controls: Ask Slatebox
-      // keeps its words on one line without its sparkle, and the Huddle pill shows its icon and
-      // switch (the switch is still named "Huddle").
+      // keeps its words on one line without its sparkle, and while the huddle is on (its pill has more
+      // beside it then) the pill shows its icon and switch (the switch is still named "Huddle"). Its settings
+      // are behind More in the call's own corner (huddle/CallControls.jsx).
       ...((add || mode) && { '@media (max-width:420px)': {
         '& [data-conversation-toggle] .MuiButton-startIcon, & [data-view-comment] .MuiButton-startIcon': { display: 'none' },
         '& [data-conversation-toggle]': { whiteSpace: 'nowrap', fontSize: 15, px: 1 },
-        '& .sb-huddle-bar label > span:not([class])': { position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' },
+        '& .sb-huddle-bar[data-huddle-on] [aria-label="Huddle settings"]': { display: 'none' },
+        '& .sb-huddle-bar[data-huddle-on] .sb-huddle-label': { position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' },
       },
       // The smallest phones: Ask Slatebox gives up its arrow (it is still a pressed button while open) and every
       // button some of its padding, so none lies over another.

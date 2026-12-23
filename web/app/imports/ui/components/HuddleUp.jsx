@@ -53,7 +53,7 @@ export default function HuddleUp({ variant = 'header' }) {
   }
 
   return (
-    <Box className={`sb-huddle sb-huddle-${variant}`} sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.25, flex: 'none' }}>
+    <Box className={`sb-huddle sb-huddle-${variant}`} data-huddle-on={on ? '' : undefined} sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.25, flex: 'none' }}>
       <Box component="label" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, height: 36, pl: 1.25, pr: 0.25,
         border: 1, borderRadius: 18, cursor: 'pointer', whiteSpace: 'nowrap',
         fontWeight: 600, fontSize: 14, '& .MuiSvgIcon-root': { fontSize: 18 }, borderColor: 'shell.border' }}>
