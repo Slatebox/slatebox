@@ -13,7 +13,7 @@ import { Random } from 'meteor/random'
 import { AIAudit, SlateAccess, Slates } from '../../imports/api/common/models'
 import { draftingRefusal, drawnAsTyped, drawsRequestAsNote, nativeRequestKind, needsDrafting, unrecordedWorkshopOrigin } from '../../imports/api/common/native-canvas-conversation.mjs'
 import { noteRequest, noteRequestProblem } from '../../imports/api/common/note-requests.mjs'
-import { lineRequest } from '../../imports/api/common/line-requests.mjs'
+import { plainRequest } from '../../imports/api/common/plain-requests.mjs'
 import { renderExecTool } from '../actions/client-render.mjs'
 import { createAppRegistry } from '../actions/index.mjs'
 import { deps, exec as apiExec, idempotency, limiter } from '../actions/mount'
@@ -357,7 +357,7 @@ Meteor.methods({
     if (design && !canGenerate) throw new Meteor.Error(...refusalErrorArgs(await noAgentHere()))
     // A plain request about the slate's lines (“connect sing to asfd”, “unpin the line ends”,
     // “detach this line from asfd”) is read as it stands, with no model, as notes asked for are.
-    const lines = design || does ? null : lineRequest(board, message, selection)
+    const lines = design || does ? null : plainRequest(board, message, selection)
     if (lines?.problem) throw new Meteor.Error('invalid-turn', lines.problem)
     // the start's design is drawn as it was planned, never read as a picture or a request about drawings
     // a few words about what is there ("make it pop"), with a page of a design in view: the agent's, however short, and never a note of them

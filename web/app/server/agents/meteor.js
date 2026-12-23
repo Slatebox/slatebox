@@ -9,7 +9,7 @@ import { AgentTasks, Comments, Messages, SlateApiTokens } from '../../imports/ap
 import CONSTANTS from '../../imports/api/common/constants'
 import { agentLabel, firstNameOf } from '../../imports/api/common/agent-label.mjs'
 import { noteRequest } from '../../imports/api/common/note-requests.mjs'
-import { lineRequest } from '../../imports/api/common/line-requests.mjs'
+import { plainRequest } from '../../imports/api/common/plain-requests.mjs'
 import { deps, exec as apiExec, idempotency, limiter } from '../actions/mount'
 import { createAppRegistry } from '../actions/index.mjs'
 import { renderExecTool } from '../actions/client-render.mjs'
@@ -81,7 +81,7 @@ export const teammate = createTeammate({
   async draft({ userId, text, board: given }, fn) {
     const user = await Meteor.users.findOneAsync(userId)
     const board = given || { nodes: [] }
-    const prose = !noteRequest(text) && !lineRequest(board, text, null) && aiQualifies({ canGenerate: await canStartAI(user), message: text })
+    const prose = !noteRequest(text) && !plainRequest(board, text, null) && aiQualifies({ canGenerate: await canStartAI(user), message: text })
     if (!prose) return fn({ useAI: false, model: null })
     return runAIAction({ feature: 'workshop', userId }, () => fn({ useAI: true, model: modelFor(null, 'agent') }))
   },

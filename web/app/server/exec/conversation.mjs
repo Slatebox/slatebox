@@ -13,9 +13,10 @@
 import { createHash } from 'node:crypto'
 import { nativeCanvasDraft } from '../../imports/api/common/native-canvas-conversation.mjs'
 import { draftToPlan } from '../../imports/api/common/canvas-draft-plan.mjs'
-import { lineRequest } from '../../imports/api/common/line-requests.mjs'
+import { plainRequest } from '../../imports/api/common/plain-requests.mjs'
 import { besideExisting, previewCanvasOf } from '../../imports/api/common/conversation-preview.mjs'
 import { applyNewPlan } from '../common/apply-plan.mjs'
+import { stickyApply } from '../../imports/api/common/sticky-plan.mjs'
 import { drawingPlan, redrawPlan } from 'slateboxjs/draw'
 import { placeArt } from '../../imports/api/common/design-art/plan.mjs'
 import { wordsLost } from './words-lost.mjs'
@@ -150,7 +151,7 @@ export function canvasOfWrites(board, writes, shareId, { art = false } = {}) {
     for (const { method, input, body } of writes) {
       // an infographic made or changed on this slate (infographics.create, update) previews its operations the same way
       if (!PREVIEWED.includes(method) || input?.shareId !== shareId || !Array.isArray(body?.operations)) return null
-      slate = applyNewPlan(slate, { message: body.message || 'Preview', operations: body.operations }, { requireMatches: false }).slate
+      slate = stickyApply(applyNewPlan)(slate, { message: body.message || 'Preview', operations: body.operations }, { requireMatches: false }).slate
     }
     const nodes = slate.nodes.filter((node) => !before.has(node.options?.id))
     const links = []
@@ -353,7 +354,7 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
       if (frame) canvas = { ...canvas, design: frame }
     } else {
       // A plain request about lines is its own plan; anything else is drawn from the words.
-      const lines = lineRequest(board, message, selection)
+      const lines = plainRequest(board, message, selection)
       if (lines?.problem) throw new TurnRefused('invalid-turn', lines.problem)
       let draft = null
       if (!lines) {
