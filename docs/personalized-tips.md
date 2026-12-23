@@ -14,7 +14,9 @@ The eight offline previews use illustrated examples with fictional data. Each ha
 
 Search across the product inventory, integrations, evidence destinations, agent actions, and email demonstrations. These categories overlap. The Cloud server caches one catalog snapshot in tipFeatureCatalog and refreshes it on access after a day or on request. The feature families are curated. Action and integration lists come from the running registry. Refresh after a rollout or a change in vendor setup.
 
-Select a row to read the headline and copy, see the animation and check eligible topics. Related rows can share a single demonstration. Rows missing creative are research leads. Held concepts have no published GIF or send path. Priority changes apply to the shared demonstration across topics and begin a new comparison revision. Agent handoffs have fixed precedence.
+Select any column heading to sort the entire filtered table. Priority ranges from 1 to 100, with higher scores favored before activity adjustments. Rows without campaign scores stay last when sorting by priority. Sorting does not save or change scores.
+
+Choose Unique demos to remove repeated examples. Select a feature to read the copy and play its animation. The linked name opens the shared demo. A check marks a campaign-ready demo. Related entries illustrate a workflow using a shared example, without implying the exact operation or vendor appears in the GIF. Preview demos have their own illustrations and copy but no sending rules. Setup means the service is unavailable. Future entries without a mapping show as Unlinked until reviewed. Held concepts have no published GIF or send path. Priority changes apply to the shared demonstration across topics and begin a new comparison revision. Agent handoffs have fixed precedence.
 
 ## Audience and timing
 

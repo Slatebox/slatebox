@@ -1,3 +1,4 @@
+import { WORKFLOWS, relatedDemo } from './workflows.mjs'
 import { FEATURES, SETS } from './features.mjs'
 
 // A searchable map of tasks in the UI. Server actions and connectors are read from their
@@ -23,10 +24,13 @@ const associated = {
 export function catalog({ methods, cards, destinations }) {
   const list = []
   function add(kind, id, group, name, detail, gate, demo) {
-    list.push({ kind, id, group, name, detail, gate, demo: demo || null })
+    list.push({ kind, id, group, name, detail, gate, demo: demo || null, related: demo ? null : relatedDemo(kind,id) || null })
   }
   for (const [id, c] of Object.entries(FEATURES)) {
     add('Email demos',id, SETS[id] ? 'Lead' : 'Companion',c.label,c.line,c.weight ? 'Campaign' : 'On hold',id)
+  }
+  for (const [id,c] of Object.entries(WORKFLOWS)) {
+    list.push({kind:'Workflow demos', id, group:'Example', name:c.label, detail:c.line, gate:'Preview only', related:id, demo:null})
   }
   for (const [group,src,value,names] of families) for (const name of names.split('|')) {
     const gate = /Native Zoom|Past Zoom/.test(name) ? 'Zoom rollout' : name.includes('Cloud Connect') ? 'Pilot' :
@@ -45,9 +49,14 @@ export function catalog({ methods, cards, destinations }) {
 export function decorate(items, config, available) {
   return items.map(row => {
     const f = row.demo && FEATURES[row.demo]
-    if (!f) return row
+    if (!f) {
+      const sample = row.related && (WORKFLOWS[row.related] || FEATURES[row.related])
+      if (!sample?.asset) return row
+      return { ...row, demoName:sample.label, copy:sample.line, headline:sample.title, alt:sample.alt,
+        asset:sample.asset, active:false, editable:false }
+    }
     const active = !!f.weight && available(row.demo)
-    return { ...row, copy: f.line, headline: f.title, alt: f.alt, asset: f.weight ? f.asset : null,
+    return { ...row, demoName:f.label, copy: f.line, headline: f.title, alt: f.alt, asset: f.weight ? f.asset : null,
       active, priority: config.weights?.[row.demo] ?? f.weight, editable: active && row.demo !== 'edit',
       topics: Object.keys(SETS).filter(key => SETS[key].includes(row.demo)).map(key => FEATURES[key].label) }
   })

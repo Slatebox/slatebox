@@ -265,3 +265,44 @@ test('catalog links approved creative and keeps private data outside the library
   assert(items.find(i=>i.id==='huddle').copy.includes('audio'))
   assert(!items.find(i=>i.id==='studio').asset)
 })
+
+test('the feature library covers all UI features and core actions without making reference demos sendable', async()=>{
+  const {catalog,decorate}=await import('../web/app/server/tips/catalog.mjs')
+  const {WORKFLOWS}=await import('../web/app/server/tips/workflows.mjs')
+  const {readFileSync}=await import('node:fs')
+  const {methods}=JSON.parse(readFileSync(new URL('../web/app/server/actions/generated/client.json',import.meta.url)))
+  const rows=decorate(catalog({methods,cards:[{id:'canva',name:'Canva'},{id:'zoom',name:'Zoom'}],destinations:[{id:'drata',name:'Drata'}]}),{},()=>true)
+  for(const row of rows){
+    assert(row.headline && row.copy && row.alt,row.id)
+    if(row.related){
+      assert(row.asset && !row.editable && !row.active && !row.priority,row.id)
+    }
+  }
+  assert.equal(rows.find(r=>r.id==='canva').related,'design')
+  assert.equal(rows.find(r=>r.id==='drata').related,'evidence')
+  assert.equal(rows.find(r=>r.id==='Live recap').related,'listen')
+  for(const demo of Object.values(WORKFLOWS)){
+    const gif=readFileSync(new URL('../web/app/public/tips/'+demo.asset,import.meta.url))
+    assert.equal(gif.subarray(0,6).toString(),'GIF89a')
+    assert(gif.length<600000 && gif.includes('NETSCAPE2.0'))
+  }
+})
+
+test('library sorts the full filtered list both ways, unscored entries last, and separates shared demos',async()=>{
+  const {libraryRows,isDemo,status,priority}=await import('../web/app/imports/ui/pages/admin/emailLibraryRows.mjs')
+  const {catalog,decorate}=await import('../web/app/server/tips/catalog.mjs')
+  const items=decorate(catalog({methods:[],cards:[],destinations:[]}),{weights:{github:2}},()=>true)
+  const sorted=(opts={})=>libraryRows(items,{query:'',column:'priority',desc:true,...opts})
+  assert.equal(priority(sorted()[0]),99)
+  assert.equal(priority(sorted({desc:false})[0]),2)
+  assert.equal(priority(sorted({desc:false}).at(-1)),null)
+  assert.equal(status(sorted({kind:'demos',use:'Held'})[0]),'Held')
+  assert(sorted({kind:'demos'}).every(isDemo))
+  assert.equal(sorted({kind:'demos',use:'Ready'}).length,19)
+  assert(sorted({kind:'Features',query:'recap',use:'Related'}).some(r=>r.name==='Live recap'))
+  for(const column of ['name','demo','status']){
+    const desc=sorted({column}),asc=sorted({column,desc:false})
+    assert.notEqual(asc[0].id,desc[0].id)
+    assert.equal(asc.length,items.length)
+  }
+})
