@@ -26,6 +26,15 @@ shipped early. The next release is 2.0.0, which is above both lines.
   chat and join the call. With a link for editing, they also change the slate, lead a talk and make a copy. Once opened, the
   slates stay open at their own addresses, for up to 30 days or until the link is switched off.
 - **The "@" list marks people who can't see a slate's comments.** If you mention them anyway, you read that they weren't told.
+- **Deleting an account also deletes what only that person had outside their slates:** library drafts, printable pages
+  saved as drafts, private shapes and icon packs, scripts their agents ran, notifications and connected clusters, with
+  their files, and the same for what they made as a guest before they signed in. Work published in the library and work
+  shared with a team stays.
+- **When an account goes, more goes with it.** On Slatebox Cloud, the copies of emails sent to the account's addresses are
+  deleted too, also those from before the account existed, such as an invitation. What we kept about how its owner found
+  Slatebox, and their tips, now goes as well when a team's admin removes the account or when it goes with its team.
+- **The unsubscribe link in a tip stops every tip to that address.** It also works after the account the tip was for is
+  gone, and stops the tips of a newer account with the same address.
 
 ### Fixed
 
@@ -34,6 +43,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
   width. Back closes the open list first.
 - **Renaming a folder starts in its name.** Choosing Rename puts the cursor in the name field, so you can type at once.
 - **A slate's menu shows Delete only to people who can delete it:** the slate's owner and, on a project's page, the project's owner.
+- **What you type on the start page while it loads arrives whole,** in order, with the cursor where it was. If the page stalls, Try again brings your words back.
 
 ### Security
 
@@ -197,10 +207,6 @@ shipped early. The next release is 2.0.0, which is above both lines.
 #### Changed
 
 - Teams with student accounts, or accounts made by a school's roster, can't be exported or moved yet. Their slates stay where they are. Other class teams move as before.
-- **Deleting an account also deletes what only that person had outside their slates:** library drafts, printable pages
-  saved as drafts, private shapes and icon packs, scripts their agents ran, notifications and connected clusters, with
-  their files, and the same for what they made as a guest before they signed in. Work published in the library and work
-  shared with a team stays.
 
 #### Security
 
