@@ -111,6 +111,7 @@ function matchValue(actual, expected) {
         case '$type':
           if (arg === 'array') return Array.isArray(actual)
           if (arg === 'string') return values.some((v) => typeof v === 'string')
+          if (arg === 'number') return values.some((v) => typeof v === 'number')
           throw new Error(`mongo-memory: $type ${arg} is not supported`)
         case '$size': return Array.isArray(actual) && actual.length === arg
         case '$all': return Array.isArray(actual) && arg.every((item) => actual.some((x) => equal(x, item)))
