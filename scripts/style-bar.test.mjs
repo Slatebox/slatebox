@@ -160,10 +160,9 @@ test('several notes never send text, shape or size; alignment and lock are safe'
   assert.equal(several.sizes, true)
   assert.deepEqual(alignPackage({ x: 'left' }), { type: 'onNodeTextChanged', data: { textXAlign: 'left' } })
   assert.deepEqual(alignPackage({ y: 'bottom' }), { type: 'onNodeTextChanged', data: { textYAlign: 'bottom' } })
-  // A shape change carries the new path and size; the line shape also gets a visible border.
-  assert.deepEqual(shapePackage({ path: 'M0 0', hint: 'line', width: 175, height: 100 }), [
-    { type: 'onNodeShapeChanged', data: { shape: 'M0 0', hint: 'line', width: 175, height: 100 } },
-    { type: 'onNodeBorderPropertiesChanged', data: { prop: 'borderWidth', val: 3 } },
+  // A shape change carries the new path and size (the line shape: line-shape.test.mjs).
+  assert.deepEqual(shapePackage({ path: 'M0 0', hint: 'rect', width: 175, height: 100 }), [
+    { type: 'onNodeShapeChanged', data: { shape: 'M0 0', hint: 'rect', width: 175, height: 100 } },
   ])
   assert.deepEqual(lockPackage(true), { type: 'onNodeLocked', data: {} })
   assert.deepEqual(orderPackage('back'), { type: 'onNodeToBack', data: {} })

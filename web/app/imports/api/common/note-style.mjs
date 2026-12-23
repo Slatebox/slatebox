@@ -328,12 +328,41 @@ export function animationPackage(target, id) {
 }
 
 // ── Shape, picture, link, lock, order ────────────────────────────────────────────────────────
-/** A shape change: the path and its size; the line shape also gets a border that shows. */
+/**
+ * The Line shape. A straight line has no height of its own, and a box with no height is not drawn at all, nor is a
+ * filter on one: so the line is an outline across the middle of a box LINE_HEIGHT high (the engine draws an outline
+ * with no height in a 100 by 60 frame, whose middle is 30), as thick as its border at any size, with no note effect.
+ * It has no paper to fill, and its color reads on the light canvas and on the dark one.
+ */
+export const LINE_PATH = 'M0,30 L100,30'
+export const LINE_HEIGHT = 24
+export const LINE_COLOR = '#6b7773'
+const LINE_OUTLINE = Object.freeze({ shape: 'custom', vectorPath: LINE_PATH, fillRule: 'nonzero' })
+
+/** A new line's own options. `last`: the slate's last line, whose color, thickness and dashes the next one takes. */
+export function lineLook(last = {}) {
+  return {
+    ...LINE_OUTLINE, height: LINE_HEIGHT, backgroundColor: 'transparent', opacity: 1,
+    borderWidth: Number(last.borderWidth) > 0 ? last.borderWidth : 3,
+    borderColor: last.borderColor || LINE_COLOR,
+    borderOpacity: Number(last.borderOpacity) > 0 ? last.borderOpacity : 1,
+    ...(last.borderStyle && { borderStyle: last.borderStyle }),
+  }
+}
+
+/** A shape change: the path and its size; the line shape also gets a border that shows, and loses the note's effect. */
 export function shapePackage({ path, hint, width, height }, options = {}) {
   const out = []
   if (options.opacity === 0) out.push({ type: 'onNodeColorChanged', data: { opacity: 1, color: options.backgroundColor } })
+  if (hint === 'line') {
+    out.push({ type: 'onNodeShapeChanged', data: { ...LINE_OUTLINE, hint, width, height: LINE_HEIGHT } })
+    out.push({ type: 'onNodeBorderPropertiesChanged', data: { prop: 'borderWidth', val: 3 } })
+    out.push({ type: 'onNodeBorderPropertiesChanged', data: { prop: 'borderColor', val: LINE_COLOR } })
+    out.push({ type: 'onNodeBorderPropertiesChanged', data: { prop: 'borderOpacity', val: 1 } })
+    if (options.filters?.vect) out.push(effectPackage('vect', 'none'))
+    return out
+  }
   out.push({ type: 'onNodeShapeChanged', data: { shape: path, hint, width, height } })
-  if (hint === 'line') out.push(...(isBorderless(options) ? borderChange(options, { width: 3 }) : borderPackages({ width: 3 })))
   return out
 }
 

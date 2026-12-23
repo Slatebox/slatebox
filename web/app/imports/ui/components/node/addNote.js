@@ -4,6 +4,7 @@ import cloneDeep from 'lodash.clonedeep'
 import { Slatebox } from 'slateboxjs'
 import defaultShapes from './defaultShapes'
 import { dockNoteStyle, stickyNoteLook } from '../../common/noteStyle.mjs'
+import { isLineShape, lineLook } from '../../../api/common/note-style.mjs'
 import pathAtOrigin from './pathAtOrigin'
 import { BUBBLE_SIZE, bubbleOptions } from '../../../api/common/comment-bubble.mjs'
 import { withoutSolid } from '../../../api/common/solids/note-options.mjs'
@@ -12,13 +13,14 @@ import { STICKY_OUTLINE, isStickyShape, stickySize } from '../../../api/common/s
 
 /**
  * The style a new note starts from: the slate's last note of its own or, on a slate without one,
- * its new-note look (the organisation's default preset, or the default note: common/noteStyle.mjs).
- * Never what that note is in 3D: the note added after a hole is not a hole. A copy of one is.
+ * its new-note look (the organisation's default preset, or the default note: common/noteStyle.mjs). Never
+ * from a line: it has no paper, and a border where a note has none. Never what that note is in 3D: the note added after a
+ * hole is not a hole. A copy of one is.
  */
 export function noteBase(notes, noteStyle) {
   // nor does it take after a page of a design or what lies on one: a note added after a poster is a note, not a poster
   const ownNotes = notes.filter(({ options }) => !options?.page && !options?.design)
-  return withoutSolid(cloneDeep(ownNotes[ownNotes.length - 1]?.options)) || dockNoteStyle(noteStyle)
+  return withoutSolid(cloneDeep([...ownNotes].reverse().find((n) => !isLineShape(n.options))?.options)) || dockNoteStyle(noteStyle)
 }
 
 /**
@@ -191,14 +193,14 @@ export default function addNote(slate, shape) {
     // A plain note that is a sticky here (plainNoteIsSticky): the last note's own look, at a new note's size.
     nodeOpts = setDimens(`T${xPos},${yPos}s6,6`)
     Object.assign(nodeOpts, STICKY_OUTLINE, stickySize(nodeOpts.fontSize))
+  } else if (shape.key === 'line') {
+    // Drawn by its border alone, in a box that has a height, without the last note's effect (note-style.mjs lineLook).
+    nodeOpts = setDimens(`T${xPos},${yPos}s6,6`)
+    delete nodeOpts.filters
+    delete nodeOpts.borderStyle
+    Object.assign(nodeOpts, lineLook([...ownNotes].reverse().find((n) => isLineShape(n.options))?.options))
   } else {
     nodeOpts = setDimens(`T${xPos},${yPos}s6,6`)
-    // A line is drawn by its border alone: after a note with none (a sticky) it still gets one that shows.
-    if (shape.key === 'line') {
-      nodeOpts.borderWidth = 3
-      nodeOpts.borderColor = nodeOpts.borderColor || '#333333'
-      nodeOpts.borderOpacity = Number(nodeOpts.borderOpacity ?? 1) || 1
-    }
   }
 
   // Centred in the view, or beside a note already there (freeSpot.mjs), in the options collaborators receive

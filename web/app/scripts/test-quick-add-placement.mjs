@@ -57,6 +57,7 @@ const addTransformed = addSrc
     /from '\.\.\/\.\.\/common\/noteStyle\.mjs'/,
     `from '${pathToFileURL(path.join(appRoot, 'imports/ui/common/noteStyle.mjs')).href}'`
   )
+  .replace("from '../../../api/common/note-style.mjs'", `from '${pathToFileURL(path.join(appRoot, 'imports/api/common/note-style.mjs')).href}'`)
   .replace("import pathAtOrigin from './pathAtOrigin'", `import pathAtOrigin from '${pathToFileURL(pathOut).href}'`)
   // where a new note goes (fix/visitor-drag-1216): the middle of the view, or beside a note already there; pure, real
   .replace("from './freeSpot.mjs'", `from '${pathToFileURL(path.join(nodeDir, 'freeSpot.mjs')).href}'`)
