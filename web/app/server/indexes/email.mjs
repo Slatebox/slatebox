@@ -14,4 +14,5 @@ export default [
   ['personalizedTips', { start: 1 }],
   ['personalizedTips', { 'history.metric': 1 }, { sparse:true }],
   ['personalizedTips', { due: 1 }, { sparse: true }],
+  ['personalizedTips', { identity: 1 }, { sparse: true }],
 ]

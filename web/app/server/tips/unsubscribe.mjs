@@ -1,10 +1,13 @@
 import { randomBytes } from 'node:crypto'
+import { CODE } from './unsubscribe-code.mjs'
+
+const PATH = new RegExp(`^/(${CODE})/?(?:\\?.*)?$`)
 
 // An activated navigation is the click. Older clients lacking Fetch Metadata finish in
 // a visible tab by POST. Plain link checks, prefetches and prerenders do not opt out.
 export function unsubscribeHandler(unsubscribe) {
   return async (req, res) => {
-    const code = /^\/([a-f0-9]{48})\/?(?:\?.*)?$/.exec(req.url)?.[1]
+    const code = PATH.exec(req.url)?.[1]
     res.setHeader('Cache-Control', 'no-store')
     res.setHeader('Referrer-Policy', 'no-referrer')
     res.setHeader('X-Robots-Tag', 'noindex, nofollow')
@@ -23,9 +26,15 @@ export function unsubscribeHandler(unsubscribe) {
       </main></body></html>`)
     const form = '<form method="post"><button style="font:inherit;padding:12px 20px;background:#174d40;color:white;border:0;border-radius:28px">Unsubscribe from tips</button></form>'
     if (req.method === 'POST' || clicked) {
-      try { await unsubscribe(code) } catch {
+      let ours
+      try { ours = await unsubscribe(code) } catch {
         res.statusCode = 503
         return page('We couldn’t unsubscribe you.', '<p>Please try again.</p>' + form)
+      }
+      // a link changed on its way: said the same whoever it was for
+      if (ours === false) {
+        res.statusCode = 404
+        return page('This link doesn’t work.', '<p>Please use the unsubscribe link in the email again, or turn tips off on your profile page in Slatebox.</p>')
       }
       return page('You’re unsubscribed.', '<p>You won’t receive more Slatebox tips. Account and security emails stay on.</p>')
     }

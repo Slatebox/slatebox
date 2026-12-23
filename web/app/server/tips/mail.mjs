@@ -1,5 +1,6 @@
 import { CARDS } from './series.mjs'
 import { trio } from './features.mjs'
+import { CODE } from './unsubscribe-code.mjs'
 
 const escape = s => String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 export const sender = 'Tim at Slatebox <tips@slatebox.com>'
@@ -11,7 +12,7 @@ export const targetOf = (b, fallback) => b.path ? (b.path.startsWith('/') ? orig
 
 export function renderTip({ key, ids, link, metric, remove, address, assets = origin, preview = false }) {
   const c = CARDS[key]
-  if (!c || (!preview && (c.preview || !address?.trim() || !/^[a-f0-9]{48}$/.test(link) || !/^[a-f0-9]{48}$/.test(remove)))) throw new Error('Incomplete tip')
+  if (!c || (!preview && (c.preview || !address?.trim() || !/^[a-f0-9]{48}$/.test(link) || !new RegExp(`^${CODE}$`).test(remove)))) throw new Error('Incomplete tip')
   const track = !preview && /^[a-f0-9]{48}$/.test(metric) ? origin+'/tip-events/'+metric+'/' : ''
   const url = preview ? '#preview' : track ? track+'main' : origin + '/tips/' + link
   const browse = preview ? '#preview' : track ? track+'browse' : origin+'/integrations?tab=browse'

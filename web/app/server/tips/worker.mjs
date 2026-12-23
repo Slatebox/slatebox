@@ -2,6 +2,7 @@ import { randomBytes, randomInt } from 'node:crypto'
 import { CARDS, OUTCOMES, DAY, HOUR, LIMIT, RUN, WINDOW, destination, pick, report } from './series.mjs'
 import { mixFor, reviewTrials, combinations } from './mix.mjs'
 import { renderTip } from './mail.mjs'
+import { createUnsubscribeCodes } from './unsubscribe-code.mjs'
 
 const token = () => randomBytes(24).toString('hex')
 const valid = s => typeof s === 'string' && /^[a-f0-9]{48}$/.test(s)
@@ -11,9 +12,20 @@ const permitted = { ...active, basis:'explicit', consent:'personalized-tips-v1',
 
 // One bounded document per enrollment. The same atomic claim protects every replica and the
 // control arm. Never retry an ambiguous send (worker lost after SMTP accepted the message).
-export function makeTips({ rows, account, state, owned, send, address, live, collect = live, refresh = async () => {}, available = () => true, clock = Date.now, policy = () => ({}), draw = () => randomInt(10000)/10000, review, arm = () => randomInt(5) ? 'mail' : 'control' }) {
+export function makeTips({ rows, account, state, owned, send, address, live, collect = live, refresh = async () => {}, available = () => true, clock = Date.now, policy = () => ({}), draw = () => randomInt(10000)/10000, review, arm = () => randomInt(5) ? 'mail' : 'control', codes = createUnsubscribeCodes() }) {
+  const stopping = reason => ({ $set: { stopped: clock(), reason }, $unset: { due: '', identity: '' } })
   async function stop(filter, reason) {
-    await rows.updateOne({ ...filter, ...active }, { $set: { stopped: clock(), reason }, $unset: { due: '', identity: '' } })
+    await rows.updateOne({ ...filter, ...active }, stopping(reason))
+  }
+
+  // An unsubscribe link: its own enrollment ends, and every one that sends to the same address now, whichever account
+  // it belongs to. It only ever ends what there is: a yes given later counts. → false for a code that is not ours.
+  async function unsubscribe(code) {
+    const link = codes.read(code)
+    if (!link) return false
+    await stop({ remove: link.token }, 'unsubscribe')
+    if (link.address) await rows.updateMany({ identity: link.address, ...active }, stopping('unsubscribe'))
+    return true
   }
 
   async function preference(id, value, source = 'profile', defaultIdentity = null) {
@@ -75,7 +87,7 @@ export function makeTips({ rows, account, state, owned, send, address, live, col
     }
     let status = 'accepted'
     try {
-      await send(current.to, renderTip({ key: h.key, ids: mix.ids, link: h.link, metric: h.metric, remove: row.remove, address: typeof address === 'function' ? address() : address }))
+      await send(current.to, renderTip({ key: h.key, ids: mix.ids, link: h.link, metric: h.metric, remove: codes.make(row.remove, row.identity), address: typeof address === 'function' ? address() : address }))
     } catch {
       status = 'failed'
     }
@@ -133,9 +145,8 @@ export function makeTips({ rows, account, state, owned, send, address, live, col
   }
 
   return {
-    preference, tick, follow, action,
+    preference, tick, follow, action, unsubscribe,
     forget: id => rows.deleteOne({ _id: id }),
-    unsubscribe: code => valid(code) && stop({ remove: code }, 'unsubscribe'),
     async summary(weeks) {
       const now = clock()
       const entries = await records(weeks)

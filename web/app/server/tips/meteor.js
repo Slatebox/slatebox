@@ -17,6 +17,8 @@ import { libraryPage } from '../../imports/api/common/emailLibraryRows.mjs'
 import { onDeckSaved } from './deck.mjs'
 import { makeTips } from './worker.mjs'
 import { unsubscribeHandler } from './unsubscribe.mjs'
+import { createUnsubscribeCodes } from './unsubscribe-code.mjs'
+import { loadMasterKey } from '../metering/vault.mjs'
 import { renderTip, sender } from './mail.mjs'
 import { mailReady, requireMailAdmin } from '../email/outbox-meteor'
 import { snapshot } from '../email/outbox.mjs'
@@ -106,6 +108,7 @@ export function installTips({ on, people, signups, agentSlateRows, signupKeysOf,
   }
   const tips = makeTips({
     available, account,
+    codes: createUnsubscribeCodes(loadMasterKey()?.key),
     rows, live, collect: on, refresh, review, policy: () => config, address: () => config.postalAddress,
     async state(userId) {
       const [state, boards, deck, educator] = await Promise.all([
