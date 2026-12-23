@@ -229,6 +229,17 @@ test('a slate that moves is followed to its project, and the one it left says no
   assert.deepEqual(w.listening(), [])
 })
 
+test('a slate in no project: a claim or a team its reader loses is asked about too', async () => {
+  const w = world()
+  w.slates.get('S').projectId = null
+  const ana = await w.open('ana')
+  assert.deepEqual(w.listening(), ['named:S', 'person:ana', 'slate:S'])
+  w.may.delete('ana')
+  w.tell('person:ana', { when: 'now' })
+  await w.pass(0)
+  assert.equal(ana.ended, 1)
+})
+
 test('the owner reads their own slate: only whose it is is watched, and once it is someone else\'s they are asked', async () => {
   const w = world()
   const own = await w.open('own')
