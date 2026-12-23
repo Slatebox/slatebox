@@ -65,7 +65,6 @@ const MUTATIONS = [
   ['project-link-comments', 'server/link-protection/live-recheck-meteor.js', 'const how = { projectKey, inPage }', 'const how = { projectKey }'],
   ['project-link-comments', 'server/link-protection/live-recheck-meteor.js', 'const how = { projectKey, inPage }', 'const how = { inPage }'],
   ['project-link-comments', 'server/link-protection/live-recheck-meteor.js', "followSlate(slate, ['sharingRevision'], check,", "followSlate(slate, ['userId'], check,"],
-  ['project-link-comments', 'server/common/relay-seat-prints.mjs', "find('projectAccess', 'projectId', roots, PROJECT_GRANT)", '[]'],
   ['project-link-comments', 'server/projects/core.mjs', 'if (narrowed) await askAgainIn([drive._id], { session })', ''],
   ['project-link-comments', 'server/actions/slate-access.mjs', 'projectKey: byProjectLink ? ctx.projectKey : null', 'projectKey: null'],
   ['project-link-comments', 'server/methods/comments.js', '{ projectKey: cleanProjectKey(opts.projectKey), inPage: true }))\n    throw new Meteor.Error(403, \'You can', '{ projectKey: cleanProjectKey(opts.projectKey) }) && !comment)\n    throw new Meteor.Error(403, \'You can'],

@@ -12,7 +12,7 @@ meteor.mock('server/exec/meteor', { createMeteorExec: () => ({}), ensureExecColl
 
 await import('../web/app/server/publications.js')
 const { projectsCore } = await import('../web/app/server/projects/meteor.js')
-const { ProjectAccess, Slates } = await import('../web/app/imports/api/common/models.js')
+const { Slates } = await import('../web/app/imports/api/common/models.js')
 const { db } = meteor
 
 const note = (id) => ({ options: { id, text: id, xPos: 0, yPos: 0, width: 100, height: 60 }, relationships: { associations: [] } })
@@ -86,24 +86,21 @@ test('a link lowered, renewed or switched off counts at the next asking', async 
   assert.deepEqual(await read('eve', fresh), [])
 })
 
-// What the open page's subscription watches (the stand-in's observers never fire by themselves).
+// The open page's subscription; changed() is the notice that its slate was marked (the stand-in's observers never fire by themselves).
 async function opened(userId, key) {
-  const watched = []
-  const saved = [ProjectAccess.find, Slates.find]
-  for (const collection of [ProjectAccess, Slates]) {
-    const find = collection.find.bind(collection)
-    collection.find = (...args) => {
-      const cursor = find(...args)
-      cursor.observeChangesAsync = async (callbacks) => { watched.push({ of: collection, callbacks }); return { stop() {} } }
-      return cursor
-    }
+  const told = []
+  const find = Slates.find
+  Slates.find = function watched(...args) {
+    const cursor = find.apply(this, args)
+    cursor.observeChangesAsync = async (callbacks) => { told.push(callbacks.changed); return { stop() {} } }
+    return cursor
   }
   const state = { stopped: false }
   try {
     await meteor.publications.get('slateOperationRuns').call({ ...as(userId), ready() {}, onStop() {}, added() {}, changed() {}, removed() {}, stop() { state.stopped = true } }, 'share-s1', { revision: 1 }, ...(key ? [{ projectKey: key }] : []))
-  } finally { [ProjectAccess.find, Slates.find] = saved }
-  state.changed = async (which) => {
-    for (const { of, callbacks } of watched) if (of === which) (callbacks.changed ?? callbacks.removed)('id', {})
+  } finally { Slates.find = find }
+  state.changed = async () => {
+    for (const changed of told) changed('s1', {})
     for (let i = 0; i < 25 && !state.stopped; i += 1) await new Promise((r) => { setTimeout(r, 2) })
     return state.stopped
   }
@@ -114,21 +111,21 @@ test('an open page: it ends when the link gives less, and goes on while it gives
   const key = await link('viewer')
   const viewing = await opened('eve', key)
   await link('commenter')
-  assert.equal(await viewing.changed(ProjectAccess), false)
+  assert.equal(await viewing.changed(), false)
   await link('none')
-  assert.equal(await viewing.changed(ProjectAccess), true, 'switched off')
+  assert.equal(await viewing.changed(), true, 'switched off')
   const editing = await opened('eve', await link('editor'))
-  assert.equal(await editing.changed(ProjectAccess), false)
+  assert.equal(await editing.changed(), false)
   await link('viewer')
-  assert.equal(await editing.changed(ProjectAccess), true, 'no longer an editor: asked again, it is a reader\'s')
+  assert.equal(await editing.changed(), true, 'no longer an editor: asked again, it is a reader\'s')
 })
 
 test('an editor by name who may only view from now on: the same', async () => {
   await projectsCore.share(owner, 'drive', { userId: 'mate', role: 'editor' })
   const state = await opened('mate', null)
-  assert.equal(await state.changed(Slates), false)
+  assert.equal(await state.changed(), false)
   await projectsCore.share(owner, 'drive', { userId: 'mate', role: 'viewer' })
-  assert.equal(await state.changed(Slates), true)
+  assert.equal(await state.changed(), true)
   const [row] = await read('mate', null)
   assert.deepEqual([row._id, row.userMessage], ['run-s1', undefined])
 })

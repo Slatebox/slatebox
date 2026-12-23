@@ -3,7 +3,7 @@
 // Before the link is opened, after it is switched off, and for work without the page, the project's slate answers nothing.
 // Run: node --import ./scripts/one-engine.mjs --import ./scripts/enterprise-resolve.mjs --test scripts/project-link-same-as-slate.test.mjs
 import assert from 'node:assert/strict'
-import { beforeEach, test } from 'node:test'
+import { after, beforeEach, test } from 'node:test'
 import { meteor } from './meteor-stubs.mjs'
 
 meteor.mock('server/exec/meteor', { createMeteorExec: () => ({}), ensureExecCollections() {}, execLimits: () => ({}), readSlateByShareId: async () => null, audienceOf: async () => null })
@@ -24,7 +24,8 @@ await import('../web/app/server/methods/messages.js')
 const { Comments } = await import('../web/app/imports/api/common/models.js')
 const { requireEditableSlate } = await import('../web/app/server/common/slate-access.js')
 const { relayAccess } = await import('../web/app/server/common/relay-access.mjs')
-const { relayStores } = await import('../web/app/server/common/relay-seats-meteor.js')
+const { relaySeats, relayStores } = await import('../web/app/server/common/relay-seats-meteor.js')
+after(() => relaySeats.stop()) // started with the server above: its timer would keep this process open
 await import('../web/app/server/methods/presentations.js')
 const { suggestions: suggestionStore } = await import('../web/app/server/agents/suggestions-meteor.js')
 const { registry, deps } = await import('../web/app/server/actions/mount.js')

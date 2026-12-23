@@ -223,7 +223,8 @@ for (const way of ['heard', 'pass']) {
     const come = async () => { await meteor.call('slates.open', as('eve'), { shareId: 'share-s1', projectKey: await link('commenter') }) }
     await come()
     const lowered = await opened('eve', null)
-    assert.equal(await lowered[way](), false)
+    await db.slates.updateOne({ _id: 's1' }, { $inc: { sharingRevision: 1 } })
+    assert.equal(await lowered[way](), false, 'the slate was marked for something else: they stay')
     await link('viewer')
     assert.equal(await lowered[way](), true, 'lowered to viewing')
     await come()
