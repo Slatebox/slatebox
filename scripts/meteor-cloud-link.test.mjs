@@ -12,7 +12,7 @@ meteor.mock('server/common/s3Utils', { putS3Object: async (file) => { files.push
 meteor.Meteor.settings.aws = { imageBucket: 'pictures', cloudUrl: 'https://files.example' }
 await import('../web/app/server/methods/cloudLinks.js')
 const { storeExport } = await import('../web/app/server/common/fileStore.js')
-const { MOST_WAIT, hostedTurns } = await import('../web/app/server/common/hosted-turns.mjs')
+const { MOST_HELD, MOST_WAIT, hostedTurns, inHostedTurn } = await import('../web/app/server/common/hosted-turns.mjs')
 const { newReading, plainSetInTurns } = await import('../web/app/server/common/plain-stored.mjs')
 const { sanitizeExportSvg } = await import('../web/app/imports/api/common/export-svg-sanitize.mjs')
 const { default: CONSTANTS } = await import('../web/app/imports/api/common/constants.js')
@@ -60,22 +60,31 @@ test('a picture that is too much as a whole is not stored: the one from before s
   assert.equal((await db.apiLinks.findOne({ _id: 'l1' })).imageUrl, 'https://files.example/before.svg')
 })
 
+const large = (id) => slate(note(id, '<rect/>') + '<rect width="9" height="9"/>'.repeat(40_000))
+const first = () => files.map((file) => names(file.body)[0])
+const theirs = (svg, connection) => meteor.call(CONSTANTS.methods.utils.getCloudLink, { userId: 'stranger', ...(connection && { connection }) }, 's2', svg, true)
+const another = () => db.slates.insertOne({ _id: 's2', shareId: 'share2', userId: 'stranger', options: { id: 's2', name: 'Other' }, nodes: [] })
+const waiting = (n) => until(() => hostedTurns.large.state().waiting === n)
 const until = async (is) => { for (let i = 0; i < 500 && !is(); i += 1) await new Promise((done) => { setTimeout(done, 2) }) }
 
+const BUSY = 'No link was made: other links are still being made. Nothing was changed. Try again in a minute.'
+
 test('one person\'s links are made one at a time, in order; another person\'s does not wait for them', async () => {
-  await db.slates.insertOne({ _id: 's2', shareId: 'share2', userId: 'stranger', options: { id: 's2', name: 'Other' }, nodes: [] })
+  await another()
   const ends = []
   stored = () => new Promise((done) => { ends.push(done) })
-  const mine = ['a', 'b', 'c'].map((id) => link(slate(note(id, '<rect/>'))))
+  const mine = ['a', 'b'].map((id) => link(slate(note(id, '<rect/>'))))
   await until(() => files.length)
-  const other = meteor.call(CONSTANTS.methods.utils.getCloudLink, { userId: 'stranger' }, 's2', slate(note('z', '<rect/>')), true)
+  // (one waits; the next is told at once)
+  await assert.rejects(link(slate(note('c', '<rect/>'))), { error: 'busy', reason: BUSY })
+  const other = theirs(slate(note('z', '<rect/>')))
   await until(() => files.length > 1)
   await new Promise((done) => { setTimeout(done, 30) })
-  assert.deepEqual(files.map((file) => names(file.body)), [['a'], ['z']])
-  for (let i = 0; i < 4; i += 1) { await until(() => ends.length > i); ends[i]() }
+  assert.deepEqual(first(), ['a', 'z'])
+  for (let i = 0; i < 3; i += 1) { await until(() => ends.length > i); ends[i]() }
   const made = await Promise.all([...mine, other])
-  assert.deepEqual(files.map((file) => names(file.body)), [['a'], ['z'], ['b'], ['c']])
-  assert.equal(await pictureOf(), made[2].slateImageUrl)
+  assert.deepEqual(first(), ['a', 'z', 'b'])
+  assert.equal(await pictureOf(), made[1].slateImageUrl)
 })
 
 test('one that fails does not keep the next from being made', async () => {
@@ -95,12 +104,6 @@ test('a large picture is stored as the reader writes it, and other requests are 
   assert.ok(files[0].body.equals(Buffer.from(sanitizeExportSvg(large).svg)))
   assert.ok(answered >= 3, `${answered}`)
 })
-
-const large = (id) => slate(note(id, '<rect/>') + '<rect width="9" height="9"/>'.repeat(40_000))
-const first = () => files.map((file) => names(file.body)[0])
-const theirs = (svg, connection) => meteor.call(CONSTANTS.methods.utils.getCloudLink, { userId: 'stranger', ...(connection && { connection }) }, 's2', svg, true)
-const another = () => db.slates.insertOne({ _id: 's2', shareId: 'share2', userId: 'stranger', options: { id: 's2', name: 'Other' }, nodes: [] })
-const waiting = (n) => until(() => hostedTurns.large.state().waiting === n)
 
 test('large pictures are read one at a time on this server, whoever sent them, each while the one before is written; a small one goes ahead', async (t) => {
   await another()
@@ -132,10 +135,53 @@ test('a link that waits too long for its turn ends in words, and leaves the slat
   for (let i = 0; i < 1000 && !hostedTurns.large.state().waiting; i += 1) await new Promise((done) => { setImmediate(done) })
   t.mock.timers.tick(MOST_WAIT)
   const { error, reason } = await said
-  assert.deepEqual([error, reason], ['busy', 'No link was made: other links are still being made. Nothing was changed. Try again in a minute.'])
+  assert.deepEqual([error, reason], ['busy', BUSY])
   assert.deepEqual([hostedTurns.large.state().waiting, hostedTurns.people.state().taken, files.length], [0, 0, 0])
   assert.equal(await pictureOf(), 'https://files.example/before.svg')
   go()
+})
+
+test('the large pictures here come to so many characters together, waiting or being made; one alone is taken whatever its size', async (t) => {
+  const M = 1e6
+  const go = await hostedTurns.large.take('someone')
+  t.after(go)
+  const made = []
+  const ask = (who, size, make = async (read) => { read?.(); made.push(who) }) => inHostedTurn({ who, size }, make)
+  const taken = [ask('a', 40 * M), ask('b', 20 * M)]
+  await waiting(2)
+  await assert.rejects(ask('c', 10 * M), { code: 'busy', message: BUSY })
+  // (a small one is not counted)
+  await ask('d', 1000)
+  taken.push(ask('e', 4 * M))
+  await waiting(3)
+  go()
+  await Promise.all(taken)
+  assert.deepEqual(made, ['d', 'a', 'b', 'e'])
+  await ask('f', MOST_HELD * 2)
+  // what is refused or fails gives its room back
+  await assert.rejects(ask('g', MOST_HELD, async () => { throw new Error('no') }), /no/)
+  await ask('h', MOST_HELD)
+  assert.deepEqual(made.slice(4), ['f', 'h'])
+})
+
+test('a writing that never ends keeps its room and its person\'s turn for two minutes, not for good', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const soon = () => new Promise((done) => { setImmediate(done) })
+  const ask = (who, size, make = async (read) => { read(); return who }) => inHostedTurn({ who, size }, make)
+  const never = (read) => { read(); return new Promise(() => {}) }
+  ask('stuck', MOST_HELD, never)
+  ask('small', 10, never)
+  await soon()
+  await assert.rejects(ask('a', MOST_HELD), { code: 'busy' })
+  const waits = [ask('stuck', 10), ask('small', 10)]
+  let made = 0
+  for (const one of waits) one.then(() => { made += 1 }, () => {})
+  await soon()
+  assert.equal(made, 0)
+  t.mock.timers.tick(MOST_WAIT)
+  await soon()
+  assert.equal(await ask('a', MOST_HELD), 'a')
+  assert.deepEqual([await ask('stuck', 10), await ask('small', 10)], ['stuck', 'small'])
 })
 
 test('whoever closes the page leaves the line', async (t) => {
