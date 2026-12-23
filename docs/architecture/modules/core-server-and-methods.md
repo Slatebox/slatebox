@@ -13,18 +13,18 @@ Meteor server boot routines, core business logic methods, and primary server act
 ```mermaid
 flowchart LR
   subgraph ga_wbw7k6mtdy5v["Core server and methods"]
-    ga_2fj2smmqri6b["Tips<br>Personalized tips and campaigns"]
-    ga_65yqnd6r36cv["Server<br>Top level server routines"]
+    ga_2fj2smmqri6b["Personalized tips<br>Catalog, mail, and personalized tip…"]
+    ga_65yqnd6r36cv["Core server routines<br>Billing, auth, hooks, and server routes"]
     ga_djsavcbrnuw3["+42 more folders"]
-    ga_ejcrmyjhmb4x["Dynamic import<br>Dynamic module import handling"]
-    ga_ftfk23lupnrw("First load<br>Initial page shell loading")
-    ga_hd7f5svoyckn["Growth<br>Growth analytics and signup tracking"]
-    ga_mukiwp2qtj4t["Shared code<br>Shared server utilities and helpers"]
-    ga_ohcxs42cvpdi("Indexes<br>Database index definitions")
-    ga_rtczbdlyzdxx["Repo map<br>GitHub repository map generation"]
-    ga_yciwpmsgod5l[/"Methods<br>Core business logic methods"/]
-    ga_yqi4c4ad6gj3["Sharing<br>Slate sharing and invitations"]
-    ga_yzzmkkfehe3i["Actions<br>Primary server actions and routes"]
+    ga_ejcrmyjhmb4x["Dynamic import<br>Versioned lazy loading for client"]
+    ga_ftfk23lupnrw("First load shells<br>Initial page shells and paint bundle")
+    ga_hd7f5svoyckn["Growth analytics and signups<br>Tracks adoption, funnels, and signups"]
+    ga_mukiwp2qtj4t["Shared code<br>Shared helpers, prompts, and utilities"]
+    ga_ohcxs42cvpdi("Database indexes<br>Ensures account, email, and message indexes")
+    ga_rtczbdlyzdxx["Repo map<br>GitHub-backed codebase structure mapping"]
+    ga_yciwpmsgod5l[/"Core business methods<br>Business, canvas, and collaboration methods"/]
+    ga_yqi4c4ad6gj3["Slate sharing and access<br>Email invites, links, and access publication"]
+    ga_yzzmkkfehe3i["Primary server actions<br>Account, agent, and agent actions"]
   end
   ga_65yqnd6r36cv -->|"uses"| ga_ftfk23lupnrw
   ga_65yqnd6r36cv -->|"uses"| ga_mukiwp2qtj4t
