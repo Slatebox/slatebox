@@ -17,7 +17,7 @@
 //   arrivals          who came by a project's link (arrivals.mjs); optional
 //
 // The answer feeds resolveSlateRole's projectRole (methods/slate-role.mjs) at every door.
-import { resolveProjectRole } from './project-role.mjs'
+import { PROJECT_ROLE_RANK, resolveProjectRole } from './project-role.mjs'
 import { membershipRoleIn } from '../../imports/api/common/classroom.mjs'
 
 const isId = (value) => typeof value === 'string' && value.length > 0 && value.length <= 128
@@ -90,6 +90,24 @@ export function createProjectAccess({ projects, projectAccess, users, isTeamAdmi
     return (await arrivals.keyOf(user._id, drive._id, link)) ?? linkKey
   }
 
+  /**
+   * A person opened a page of the project (a drive or a folder of it) with a link's key in the address: remembered while that
+   * link stands (arrivals.mjs), when the key is the project's link's and gives more than they have there without it. Nothing is
+   * answered: a page opens, or not, by its own rule. A row that could not be written never keeps a page from opening.
+   */
+  async function arrive(user, projectId, linkKey) {
+    if (!arrivals || !user?._id || typeof linkKey !== 'string' || !linkKey) return
+    try {
+      const drive = await driveOf(projectId)
+      const link = drive && await projectAccess.findOne({ projectId: drive._id, kind: 'link', accessKey: linkKey }, { projection: { _id: 1 } })
+      if (!link) return
+      const [own, byLink] = [await roleIn(drive, user), await roleIn(drive, user, { linkKey })]
+      if ((PROJECT_ROLE_RANK[byLink] || 0) > (PROJECT_ROLE_RANK[own] || 0)) await arrivals.arrived(user._id, drive._id, linkKey)
+    } catch (error) {
+      console.error('[projects] a visit by a link was not remembered:', error?.name || 'error')
+    }
+  }
+
   // The project and, nested, every folder under it: the projects a list of its slates covers.
   async function folderIds(projectId, { nested = true } = {}) {
     if (!isId(projectId)) return []
@@ -105,6 +123,12 @@ export function createProjectAccess({ projects, projectAccess, users, isTeamAdmi
   return {
     driveOf,
     folderIds,
+    arrive,
+    // Whether this person is in the project's pages by its link as it is now, having opened it before (arrivals.mjs).
+    async cameByLink(user, projectId) {
+      const drive = arrivals && user?._id ? await driveOf(projectId) : null
+      return Boolean(drive && await keyFor(drive, user, null))
+    },
     async roleFor(user, projectId, options = {}) {
       return roleIn(await driveOf(projectId), user, options)
     },
@@ -145,11 +169,14 @@ export function createProjectAccess({ projects, projectAccess, users, isTeamAdmi
       if (drive && !token && viaLink && (await publicView(board, drive))) return 'viewer'
       return null
     },
-    // The role a drive link gives by itself, from the stored link, when its key is given for a slate of that drive; else null.
-    // The person's own role never counts here: a slate's comments ask it (common/slate-access.js canReadComments).
-    async slateLinkRole(board, linkKey) {
-      if (!board?.projectId || typeof linkKey !== 'string' || !linkKey) return null
+    // The role a drive link gives by itself, from the stored link, when its key is given for a slate of that drive, or the
+    // person in a page (inPage) came by it before; else null. The person's own role never counts here: a slate's comments,
+    // calls and voice ask it (common/slate-access.js canReadComments).
+    async slateLinkRole(board, user, { linkKey: given = null, inPage = false } = {}) {
+      if (!board?.projectId) return null
       const drive = await driveOf(board.projectId)
+      const linkKey = inPage ? await keyFor(drive, user, given) : given
+      if (typeof linkKey !== 'string' || !linkKey) return null
       const link = drive && await projectAccess.findOne({ projectId: drive._id, kind: 'link', accessKey: linkKey }, { projection: { role: 1 } })
       return link ? resolveProjectRole({ _id: drive._id }, null, [{ projectId: drive._id, kind: 'link', accessKey: linkKey, role: link.role }], { linkKey }) : null
     },

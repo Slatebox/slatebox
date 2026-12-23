@@ -36,8 +36,9 @@ export const projectAccess = createProjectAccess({
 export const slateProjectRoleOf = (board, user, { projectKey = null, token = false, inPage = false, publicView = true } = {}) =>
   projectAccess.slateProjectRole(board, user, { linkKey: typeof projectKey === 'string' ? projectKey : null, token, inPage, publicView })
 
-// The role a project's link gives by itself on this slate, as a slate's role (READ, COMMENT, EDIT), or null.
-export const slateLinkRoleOf = async (board, projectKey) => projectRoleToSlateRole(await projectAccess.slateLinkRole(board, projectKey))
+// The role a project's link gives by itself on this slate, as a slate's role (READ, COMMENT, EDIT), or null. user: { _id } or null.
+export const slateLinkRoleOf = async (board, user, { projectKey = null, inPage = false } = {}) =>
+  projectRoleToSlateRole(await projectAccess.slateLinkRole(board, user, { linkKey: typeof projectKey === 'string' ? projectKey : null, inPage }))
 
 // Whether anyone besides the slate's owner may edit it through its team (a team admin) or its
 // project (the project's people, its team's grants, its links): api-token-core.mjs othersCanEdit.

@@ -167,9 +167,16 @@ method[CONSTANTS.methods.slates.update] = async function updateSlate(sent) {
   }, await Meteor.userAsync(), request)
 }
 
-method[CONSTANTS.methods.slates.open] = async opts => getSlatesForUser(opts, await Meteor.userAsync())
+method[CONSTANTS.methods.slates.open] = async opts => {
+  const user = await Meteor.userAsync()
+  const answer = await getSlatesForUser(opts, user, { inPage: true })
+  // opened with its project's link: remembered, so the page's other doors know how this person came (projects/arrivals.mjs)
+  if (answer?.accessLevel && opts.projectKey) await projectAccess.arrive(user, answer.slateBase?.projectId, opts.projectKey)
+  return answer
+}
 
-export async function getSlatesForUser(opts, user) {
+// inPage: a person asks from a page, so the project link they came by before counts too (projects/arrivals.mjs).
+export async function getSlatesForUser(opts, user, { inPage = false } = {}) {
   // A share id, a url name or an access key is a string; anything else would make the lookups
   // below a search ({ $regex }, { $ne: null }).
   if (!opts || (opts.shareId !== undefined && opts.shareId !== null && typeof opts.shareId !== 'string')) {
@@ -184,7 +191,7 @@ export async function getSlatesForUser(opts, user) {
   if (opts.shareId) {
     // Who may open it, and as what: the same rule the collaboration relay's room token follows
     // (slate-open-role.mjs, collaborators.init).
-    const opened = await openSlateRole(slateOpenStores, opts.shareId, user, { projectKey: opts.projectKey || null })
+    const opened = await openSlateRole(slateOpenStores, opts.shareId, user, { projectKey: opts.projectKey || null, inPage })
     if (!opened) return null
     const { slate, accessLevel } = opened
     if (slate?.creative) slate.creative = readCreativeState(slate.creative)
@@ -201,9 +208,9 @@ export async function getSlatesForUser(opts, user) {
       // Someone with no session holds a project's link for commenting or editing as a viewer (project-access.mjs
       // slateProjectRole): the page then says that an account is all they need to comment.
       const accountMayComment = !user && accessLevel === 'READ' && Boolean(opts.projectKey) &&
-        ['COMMENT', 'EDIT'].includes(await slateLinkRoleOf(slate, opts.projectKey)) && !(await slateInArchive(slate))
+        ['COMMENT', 'EDIT'].includes(await slateLinkRoleOf(slate, null, { projectKey: opts.projectKey })) && !(await slateInArchive(slate))
       // A project's link for viewing shows no comments; the page says so instead of an empty list.
-      const commentsHidden = Boolean(opts.projectKey) && accessLevel === 'READ' && !(await canReadComments(user?._id ?? null, slate, { projectKey: opts.projectKey }))
+      const commentsHidden = Boolean(opts.projectKey || inPage) && accessLevel === 'READ' && !(await canReadComments(user?._id ?? null, slate, { projectKey: opts.projectKey, inPage }))
       return { isMU: user?.isMasterUser, accessLevel, slateBase: slate, ...(accountMayComment && { accountMayComment }), ...(commentsHidden && { commentsHidden }) }
     } else if (user && !/^[a-zA-Z0-9]{8}$/.test(opts.shareId)) {
       // A slate in the trash keeps its address: never a new slate there. Whoever may restore it

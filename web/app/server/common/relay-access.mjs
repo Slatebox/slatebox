@@ -32,13 +32,14 @@ const isKey = (value) => typeof value === 'string' && value.length > 0 && value.
  * canvas was opened at (an invitation's key, the url name or the share id); it decides an
  * invitation's role, as it does for the save. visitor: the canvas's visitor id (a guest's
  * admission). readOnly: the caller asks for read only (a slate's picture never edits).
- * projectKey: a drive link's key the canvas was opened with (?p=<key>).
+ * projectKey: a drive link's key the canvas was opened with (?p=<key>). inPage: a person's own page asks, so the project link
+ * they came by before counts too (projects/arrivals.mjs); a token's seat (relay-live.mjs) never says so.
  * Returns { code, role?, room?, slateId?, until? } (until: when a protected link ends, ms).
  */
-export async function relayAccess(stores, { user, shareId, routeKey, visitor, readOnly = false, projectKey = null } = {}) {
+export async function relayAccess(stores, { user, shareId, routeKey, visitor, readOnly = false, projectKey = null, inPage = false } = {}) {
   const key = isKey(routeKey) ? routeKey : isKey(shareId) ? shareId : null
   if (!key) return { code: RELAY_CODES.invalidSlate }
-  const opened = await openSlateRole(stores, key, user || null, { projectKey })
+  const opened = await openSlateRole(stores, key, user || null, { projectKey, inPage })
   if (opened && opened.found === false) return { code: RELAY_CODES.notFound }
   if (!opened?.slate) return { code: RELAY_CODES.noAccess }
   const { slate } = opened
@@ -51,7 +52,7 @@ export async function relayAccess(stores, { user, shareId, routeKey, visitor, re
   if (!readOnly && opened.accessLevel === 'EDIT') {
     // The address as the canvas's save sends it (routeKey; the share id when none is named).
     const editable = await canEditNativeSlate(stores, user || null, slate, typeof visitor === 'string' ? visitor : undefined,
-      isKey(routeKey) ? routeKey : slate.shareId, { projectKey })
+      isKey(routeKey) ? routeKey : slate.shareId, { projectKey, inPage })
     if (editable && !(hasWorkshop(slate) && !user?._id)) role = 'write'
   }
   // A protected link's end date: the room token ends no later (relayParams).

@@ -77,7 +77,7 @@ export function sharedSaveConditions(board, userId) {
 //
 // inArchive(board) -> whether the slate sits in a read-only archive (last term's class: projects/project-access.mjs
 // slateInArchive): nobody edits it then, its owner included.
-export async function canEditNativeSlate({ access, guestViews, slateAdmin = async () => false, projectRoleOf = null, isLinkUnlocked = null, inArchive = null, roleOf = resolveSlateRole, grantFields = GRANT_FIELDS, now = Date.now() }, user, board, guestCollaboratorId, routeKey, { projectKey = null } = {}) {
+export async function canEditNativeSlate({ access, guestViews, slateAdmin = async () => false, projectRoleOf = null, isLinkUnlocked = null, inArchive = null, roleOf = resolveSlateRole, grantFields = GRANT_FIELDS, now = Date.now() }, user, board, guestCollaboratorId, routeKey, { projectKey = null, inPage = false } = {}) {
   if (inArchive && board.projectId && await inArchive(board)) return false
   if (user?._id && board.userId === user._id) return true
   const visibility = slateVisibility(board)
@@ -98,7 +98,7 @@ export async function canEditNativeSlate({ access, guestViews, slateAdmin = asyn
     const general = grants.filter(g => !g.userId)
     return general.length === 1 && general[0].slateAccessPermissionId === 'EDIT'
   }
-  const projectRole = projectRoleOf && board.projectId ? await projectRoleOf(board, user, { projectKey }) : null
+  const projectRole = projectRoleOf && board.projectId ? await projectRoleOf(board, user, { projectKey, inPage }) : null
   return roleOf(board, user, admin, grants, invitation, projectRole) === 'EDIT'
 }
 
@@ -176,7 +176,8 @@ export async function saveNativeSlate({ slates, saveCore, access, guestViews, sl
   }
 
   if (!await canEditNativeSlate({ access, guestViews, slateAdmin, projectRoleOf, isLinkUnlocked, inArchive, now }, user, board, request.guestCollaboratorId, request.routeKey,
-    { projectKey: typeof request.projectKey === 'string' ? request.projectKey : null })) throw denied()
+    // a save comes from an open page, so the project link they came by counts (projects/arrivals.mjs)
+    { projectKey: typeof request.projectKey === 'string' ? request.projectKey : null, inPage: true })) throw denied()
 
   // A workshop slate is edited by people who have joined it. A visitor who has not joined reads it,
   // the ordinary notes beside the workshop included.

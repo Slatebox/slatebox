@@ -3,7 +3,7 @@
 // the subscription collaborators.seat (methods/collaborators.js).
 import { Meteor } from 'meteor/meteor'
 import { MongoInternals } from 'meteor/mongo'
-import { GuestViews, Permissions, ProjectAccess, Projects, SlateAccess, SlateApiTokens, Slates } from '../../imports/api/common/models'
+import { GuestViews, Permissions, ProjectAccess, ProjectArrivals, Projects, SlateAccess, SlateApiTokens, Slates } from '../../imports/api/common/models'
 import { slateOpenStores } from '../methods/slates'
 import { slateProjectRoleOf } from '../projects/access-meteor.js'
 import { relayAccess, RELAY_CODES } from './relay-access.mjs'
@@ -34,12 +34,13 @@ export const seatPrints = createSeatPrints({
   users: Meteor.users.rawCollection(),
   permissions: Permissions.rawCollection(),
   apiTokens: SlateApiTokens.rawCollection(),
+  arrivals: ProjectArrivals.rawCollection(),
   get identities() { return rawCollection('rosterIdentities') },
   get classes() { return rawCollection('rosterClasses') },
 })
 const ACCOUNT = { _id: 1, orgId: 1, teams: 1, isMasterUser: 1, isAnonymous: 1, isDisabled: 1 }
 
-// ask: { userId, login, tokenId, visitor, shareId, routeKey, projectKey, readOnly }. login: the session's hashed login
+// ask: { userId, login, tokenId, visitor, shareId, routeKey, projectKey, readOnly, inPage }. login: the session's hashed login
 // token, tokenId: the API token, that the seat was asked with: signed out, or revoked, and the seat is over.
 async function check({ userId = null, login = null, tokenId = null, ...ask }) {
   let user = null

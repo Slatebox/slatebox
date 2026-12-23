@@ -375,13 +375,19 @@ test('an open subscription stops when the sharing changes so this person may not
   assert.equal(far[0], RECHECK_MAX_DELAY_MS)
   // the slate's subscriptions ask again: comments, chat, agent runs, transcripts, the names beside comments, live edits
   const pubs = await readFile(new URL('../web/app/server/publications.js', import.meta.url), 'utf8')
-  assert.equal(pubs.match(/await keepSlateReadable\(this, slate(, \{ (architectureLink: true|architectureLink: true, \.\.\.byLink, \.\.\.\(canEdit && \{ may: canEditSlate \}\)|may: canReadTalk|\.\.\.byLink, may: canReadComments) \})?\)/g).length, 6)
-  // chat and transcripts ask for the right to comment, before and while they are open
-  assert.equal(pubs.match(/canReadTalk\(this\.userId, slate\)\) \{[^}]*?(return this\.ready\(\)\s+\}\s+)?await keepSlateReadable\(this, slate, \{ may: canReadTalk \}\)/g).length, 2)
-  // agent runs and live edits ask with the Living architecture link the publication let in; the team's own parts never do
-  assert.equal(pubs.match(/await keepSlateReadable\(this, slate, \{ architectureLink: true \}\)/g).length, 1)
-  // agent runs with a project link's key too, and as an editor for whoever got the words behind them
-  assert.equal(pubs.match(/await keepSlateReadable\(this, slate, \{ architectureLink: true, \.\.\.byLink, \.\.\.\(canEdit && \{ may: canEditSlate \}\) \}\)/g).length, 1)
+  const kept = [...pubs.matchAll(/await keepSlateReadable\(this, slate(?:, (\{.*\}))?\)/g)].map((found) => found[1] ?? '').sort()
+  assert.deepEqual(kept, [
+    '', // the names beside comments: by no project's link
+    '{ ...byLink, may: canReadComments }',
+    // agent runs, as an editor for whoever got the words behind them; live edits. The Living architecture link counts in these two
+    '{ architectureLink: true, ...byLink, ...(canEdit && { may: canEditSlate }) }',
+    '{ architectureLink: true, inPage: true }',
+    // chat and transcripts ask for the right to comment, before and while they are open
+    '{ inPage: true, may: canReadTalk }',
+    '{ inPage: true, may: canReadTalk }',
+  ].sort())
+  assert.equal(pubs.match(/canReadTalk\(this\.userId, slate, \{ inPage: true \}\)\) \{[^}]*?(return this\.ready\(\)\s+\}\s+)?await keepSlateReadable\(this, slate, \{ inPage: true, may: canReadTalk \}\)/g).length, 2)
+  assert.equal(pubs.match(/const byLink = \{ projectKey: cleanProjectKey\((opts\?|filter)\.projectKey\), inPage: true \}/g).length, 2)
   const wiring = await readFile(new URL('../web/app/server/link-protection/live-recheck-meteor.js', import.meta.url), 'utf8')
   assert.match(wiring, /observe: \(check\) => followSlate\(slate, \['sharingRevision'\], check, /) // slate-marks.test.mjs
   // the decision is the pure slateStillReadable (live-recheck.mjs); the wiring reads the slate now, canReadSlate, and the

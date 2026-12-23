@@ -8,10 +8,11 @@
 //   listGrants(query) -> grants (slateId, type, userId, accessKey, slateAccessPermissionId),
 //   slateAdmin(user, slate) -> the team admin's right on this slate, as resolveSlateRole takes it (roster/staff-reach.mjs:
 //   a school student's slate only for present staff on their roster),
-//   projectRoleOf(slate, user, { projectKey }) -> the person's role in the slate's project (drive),
+//   projectRoleOf(slate, user, { projectKey, inPage }) -> the person's role in the slate's project (drive),
 //   or null (server/projects/access-meteor.js); optional.
 // options.projectKey: a drive link's key the address carried (/canvas/<id>?p=<key>): it opens every
-// slate of that drive at the link's role.
+// slate of that drive at the link's role. options.inPage: a person asks from a page, so the link they came by before counts
+// too (projects/arrivals.mjs); a door that does not say so gets the answer without it.
 //   inArchive(slate) -> whether the slate sits in a read-only archive (last term's class); optional: it opens READ then
 //   isLinkUnlocked(grant, user) -> whether this person entered a protected link's password
 //   (server/link-protection/core.mjs); optional: without it a password link lets nobody in.
@@ -25,7 +26,7 @@ import { ownName, ownNameQuery, resolveSlateRole, slateVisibility } from '../met
 import { openGuardedRows } from '../link-protection/guard.mjs'
 import { nextLinkEnd } from '../link-protection/live-recheck.mjs'
 
-export async function openSlateRole({ findSlate, findGrant, listGrants, slateAdmin = async () => false, projectRoleOf = null, isLinkUnlocked = null, inArchive = null, now = Date.now }, key, user, { projectKey = null } = {}) {
+export async function openSlateRole({ findSlate, findGrant, listGrants, slateAdmin = async () => false, projectRoleOf = null, isLinkUnlocked = null, inArchive = null, now = Date.now }, key, user, { projectKey = null, inPage = false } = {}) {
   if (typeof key !== 'string' || !key.length) return null
   let invitation
   let slate = await findSlate({ $or: [{ shareId: key }, { 'options.url_name': key }] })
@@ -41,7 +42,7 @@ export async function openSlateRole({ findSlate, findGrant, listGrants, slateAdm
     invitation = key
   }
   const projectRole = projectRoleOf && slate.projectId
-    ? await projectRoleOf(slate, user || null, { projectKey: typeof projectKey === 'string' ? projectKey : null }) : null
+    ? await projectRoleOf(slate, user || null, { projectKey: typeof projectKey === 'string' ? projectKey : null, inPage }) : null
   if (!user && !slate.options?.isPublic && !slate.options?.isUnlisted && !projectRole) return null
   const isAdmin = user?._id ? await slateAdmin(user, slate) : false
   const listed = user?._id && slate.userId === user._id ? [] : await listGrants({ slateId: slate._id, type: slateVisibility(slate) })

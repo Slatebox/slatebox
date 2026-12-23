@@ -123,9 +123,9 @@ Meteor.publish(
     // pass them on through the room). Only an editor is sent the words the person gave the agent.
     // opts.projectKey: a project link's key the page was opened with, at the role the link gives now.
     const slate = await findSlate({ shareId })
-    const byLink = { projectKey: cleanProjectKey(opts?.projectKey) }
+    const byLink = { projectKey: cleanProjectKey(opts?.projectKey), inPage: true }
     const canEdit = await canEditSlate(this.userId, slate, byLink)
-    if (!canEdit && !await canReadSlate(this.userId, slate, { architectureLink: true }) && !(byLink.projectKey && await canReadSlate(this.userId, slate, byLink))) {
+    if (!canEdit && !await canReadSlate(this.userId, slate, { architectureLink: true, ...byLink })) {
       this.ready()
       return null
     }
@@ -219,10 +219,10 @@ Meteor.publish(CONSTANTS.publications.messages, async function (opts) {
   } else if (opts.types.includes(CONSTANTS.messageTypes.chat)) {
     // Chat is scoped to one canvas; without a slate nothing is published.
     const slate = opts.slateShareId ? await findSlate({ shareId: opts.slateShareId }) : null
-    if (!slate || !await canReadTalk(this.userId, slate)) {
+    if (!slate || !await canReadTalk(this.userId, slate, { inPage: true })) {
       return this.ready()
     }
-    await keepSlateReadable(this, slate, { may: canReadTalk })
+    await keepSlateReadable(this, slate, { inPage: true, may: canReadTalk })
     msearch.slateShareId = opts.slateShareId
     kind = 'messages.chat'
     follow = (again) => followReader(this, slate, chatReader, again)
@@ -239,7 +239,7 @@ Meteor.publish(CONSTANTS.publications.messages, async function (opts) {
 Meteor.publish(CONSTANTS.publications.comments, async function (filter) {
   if (!Match.test(filter, Match.ObjectIncluding({ slateId: String, nodeId: Match.Maybe(String), limit: Match.Maybe(Match.Integer), projectKey: Match.Maybe(String) }))) return this.ready()
   const slate = await findSlate({ slateId: filter.slateId })
-  const byLink = { projectKey: cleanProjectKey(filter.projectKey) }
+  const byLink = { projectKey: cleanProjectKey(filter.projectKey), inPage: true }
   if (!await canReadComments(this.userId, slate, byLink)) return this.ready()
   await keepSlateReadable(this, slate, { ...byLink, may: canReadComments })
   const query = { slateId: filter.slateId }
@@ -256,9 +256,9 @@ Meteor.publish(
     for (const shareId of _slateIds) {
       // the drawing's live edits: a Living architecture slate anyone with the link opens too
       const slate = await findSlate({ shareId })
-      if (!await canReadSlate(this.userId, slate, { architectureLink: true })) continue
+      if (!await canReadSlate(this.userId, slate, { architectureLink: true, inPage: true })) continue
       readable.push(shareId)
-      await keepSlateReadable(this, slate, { architectureLink: true })
+      await keepSlateReadable(this, slate, { architectureLink: true, inPage: true })
     }
     // the date in the table is GREATER THAN or equal to the last saved date
     return Collaboration.find({ // bounded: at most 20 readable slates, only the edits after the canvas's last save
@@ -402,8 +402,8 @@ Meteor.publish(CONSTANTS.publications.transcripts, async function (opts) {
   const slateShareId = opts?.slateShareId
   const asked = Number.isInteger(opts?.limit) ? opts.limit : undefined
   const slate = this.userId && typeof slateShareId === 'string' ? await findSlate({ shareId: slateShareId }) : null
-  if (slate && await canReadTalk(this.userId, slate)) {
-    await keepSlateReadable(this, slate, { may: canReadTalk })
+  if (slate && await canReadTalk(this.userId, slate, { inPage: true })) {
+    await keepSlateReadable(this, slate, { inPage: true, may: canReadTalk })
     return Transcripts.find({ slateShareId }, { sort: { timestamp: -1 }, limit: publicationLimit('transcripts', asked) })
   }
   this.ready()

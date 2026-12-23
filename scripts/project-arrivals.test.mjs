@@ -164,3 +164,35 @@ test('the rows go with the project, and with the account', async () => {
   await w.core.remove(w.ana, w.drive)
   assert.equal(await w.arrivalRows.countDocuments({}), 0)
 })
+
+test('a page of the project opened with its key is remembered; a wrong key, a view of your own and a token are not', async () => {
+  const w = await world({ link: 'commenter' })
+  const rows = async () => (await w.arrivalRows.find({}).toArray()).map((row) => row.userId).sort()
+  await w.core.get(w.person('eve'), w.drive, { linkKey: w.key })
+  assert.deepEqual(await rows(), ['eve'])
+  const refused = async (id, linkKey) => { try { await w.core.get(w.person('fay'), id, { linkKey }) } catch (error) { return [error.status, error.message] } return null }
+  assert.deepEqual(await refused(w.drive, 'a-key-that-never-was-here'), await refused('no-such-project', w.key), 'a failed try and a missing project answer alike')
+  await assert.rejects(w.core.get(w.token('fay'), w.drive, { linkKey: w.key }))
+  await w.core.get(w.ana, w.drive, { linkKey: w.key })
+  await w.core.share(w.ana, w.drive, { userId: 'cy', role: 'commenter' })
+  await w.core.get(w.person('cy'), w.drive, { linkKey: w.key })
+  assert.deepEqual(await rows(), ['eve'], 'somebody whose own role is as much needs none')
+  await w.core.share(w.ana, w.drive, { userId: 'ben', role: 'viewer' })
+  await w.core.get(w.person('ben'), w.drive, { linkKey: w.key })
+  assert.deepEqual(await rows(), ['ben', 'eve'], 'the link gives more than viewing')
+})
+
+test('by a folder it is its project; and a row that cannot be written keeps nobody out', async (t) => {
+  const w = await world()
+  const folder = await w.core.create(w.ana, { name: 'Inside', parentId: w.drive })
+  await w.access.arrive({ _id: 'eve' }, folder.projectId, w.key)
+  assert.equal(await w.role('eve'), 'editor')
+  await w.access.arrive(null, w.drive, w.key)
+  await w.access.arrive({ _id: 'gus' }, w.drive, null)
+  assert.equal((await w.arrivalRows.find({}).toArray()).length, 1)
+  const said = t.mock.method(console, 'error', () => {})
+  w.arrivalRows.updateOne = async () => { throw new Error(`refused ${w.key}`) }
+  assert.ok(await w.core.get(w.person('gus'), w.drive, { linkKey: w.key }))
+  assert.equal(said.mock.callCount(), 1)
+  assert.ok(!said.mock.calls[0].arguments.join(' ').includes(w.key), 'the log never holds a key')
+})

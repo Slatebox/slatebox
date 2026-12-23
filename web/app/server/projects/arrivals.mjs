@@ -19,6 +19,12 @@ const isKey = (value) => typeof value === 'string' && value.length > 0 && value.
 export const arrivalId = (userId, projectId) => `${userId}_${projectId}`
 const digestOf = (projectId, key) => createHash('sha256').update(`${projectId}\n${key}`).digest('base64url')
 
+// Whether a row still counts by its date; the link it was made with is asked for apart from this.
+const current = (row, now) => Boolean(row) && now - row.at < ARRIVAL_DAYS * DAY
+
+/** What a person's access rests on in their row, to compare (common/relay-seat-prints.mjs): it changes when the row ends. */
+export const arrivalPrint = (row, now) => (current(row, now) ? row.digest : null)
+
 export function createArrivals({ arrivals, now = () => new Date(), most = MOST_ARRIVALS }) {
   return {
     /** The person opened a page of the project (a drive) with its link's key; who calls has checked that key. */
@@ -38,7 +44,7 @@ export function createArrivals({ arrivals, now = () => new Date(), most = MOST_A
     async keyOf(userId, projectId, link) {
       if (!isId(userId) || !isId(projectId)) return null
       const row = await arrivals.findOne({ _id: arrivalId(userId, projectId) }, { projection: { digest: 1, at: 1 } })
-      if (!row || !(now() - row.at < ARRIVAL_DAYS * DAY)) return null
+      if (!current(row, now())) return null
       const key = await link()
       return isKey(key) && digestOf(projectId, key) === row.digest ? key : null
     },

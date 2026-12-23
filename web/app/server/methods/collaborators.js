@@ -35,9 +35,11 @@ const askOf = (connection, { id, guestSecret, shareId, routeKey, readOnly, proje
   readOnly: readOnly === true,
   // a drive link's key the canvas was opened with (?p=<key>; server/projects)
   projectKey: text(projectKey) || null,
+  // a page's own connection: the project link they came by counts too, now and whenever the seat is asked again
+  inPage: true,
 })
-const accessFor = (user, { shareId, routeKey, visitor, readOnly, projectKey }) =>
-  relayAccess(relayStores, { user: user || null, shareId, routeKey, visitor, readOnly, projectKey })
+const accessFor = (user, { shareId, routeKey, visitor, readOnly, projectKey, inPage }) =>
+  relayAccess(relayStores, { user: user || null, shareId, routeKey, visitor, readOnly, projectKey, inPage })
 // The canvas renews its token every minute (relay-token.mjs). A slate's picture, of which a page shows many and none
 // writes, keeps its token to the end; its seat is watched as any other (relay-seats.mjs).
 const shortFor = (ask) => (ask.readOnly ? null : RELAY_TOKEN_SHORT_SECONDS)

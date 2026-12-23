@@ -354,6 +354,8 @@ export function createProjectsCore({
   async function get(principal, projectId, { linkKey = null } = {}) {
     const who = await caller(principal)
     const { project, drive, role } = await withRole(who, projectId, 'open', linkKey)
+    // the project's page, opened with its link's key (arrivals.mjs)
+    if (linkKey && !who.token) await access.arrive(who.user, drive._id, linkKey)
     const tree = await driveTree(drive._id)
     const counts = await countsOf(tree)
     const byId = new Map(tree.map((row) => [row._id, row]))

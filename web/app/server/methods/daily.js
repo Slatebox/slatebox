@@ -7,7 +7,7 @@ import { huddleGrant } from './huddle-provider.mjs'
 import { CALL_COPY, CALL_LIMITS, admit, callRoomName, endCharge, roomRequest, seatOf, startCall, tokenRequest, transcriptionAllowed } from '../metering/calls.mjs'
 import { callClient, credentialsFor, meterOn, recordCallMinutes, refusalError, routeFor, usageFor, meterSettings, settingsForUser, userFields } from '../metering/meteor'
 import { videoRefusal } from '../metering/refusal-pay.mjs'
-import { canReadSlate, findSlate } from '../common/slate-access'
+import { canReadComments, findSlate } from '../common/slate-access'
 import { keepSlateReadable } from '../link-protection/live-recheck-meteor'
 import { aiSettings } from './ai/ai-settings'
 import { shownName } from '../../imports/api/common/person-name.mjs'
@@ -25,8 +25,9 @@ async function authorize(shareId) {
   const grant = huddleGrant(record, user, Boolean(Meteor.settings.deepgram?.secret) || await aiSettings.hasAuxKey('deepgram').catch(() => false))
   if (!grant) throw new Meteor.Error('huddle-forbidden', 'You cannot join a call on this slate.')
   // A Living architecture slate anyone with the link views (a public repository's) never lets them into
-  // its team's calls: only people the slate is shared with (canReadSlate leaves that link out here).
-  if (!await canReadSlate(user?._id || null, await findSlate({ shareId: grant.shareId }))) {
+  // its team's calls: only people the slate is shared with (that link is left out here).
+  // By a project's link it takes one for commenting or editing, as for the rest of the team's talk (canReadComments).
+  if (!await canReadComments(user?._id || null, await findSlate({ shareId: grant.shareId }), { inPage: true })) {
     throw new Meteor.Error('huddle-forbidden', 'You cannot join a call on this slate.')
   }
   if (!Meteor.settings.daily?.apiKey) {
@@ -210,8 +211,8 @@ Meteor.methods({
 Meteor.publish('meter.calls', async function (shareId) {
   check(shareId, String)
   const slate = await findSlate({ shareId })
-  if (!await canReadSlate(this.userId, slate)) return this.ready()
-  await keepSlateReadable(this, slate)
+  if (!await canReadComments(this.userId, slate, { inPage: true })) return this.ready()
+  await keepSlateReadable(this, slate, { inPage: true, may: canReadComments })
   return HuddleCalls.find({ shareId, state: 'open' }, { fields: {
     shareId: 1, mode: 1, state: 1, roomName: 1, starterName: 1, starterId: 1, roomExpAt: 1, warning: 1, videoFallbackAt: 1, videoSwitches: 1,
   } })

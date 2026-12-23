@@ -244,7 +244,7 @@ test('the canvas read and the relay share one open rule', async () => {
   }
   // slates.get answers through openSlateRole (with a drive link's key the address carried, server/projects).
   const source = app('server/methods/slates.js')
-  assert.match(source, /const opened = await openSlateRole\(slateOpenStores, opts\.shareId, user, \{ projectKey: opts\.projectKey \|\| null \}\)/)
+  assert.match(source, /const opened = await openSlateRole\(slateOpenStores, opts\.shareId, user, \{ projectKey: opts\.projectKey \|\| null, inPage \}\)/)
   const method = app('server/methods/collaborators.js')
   assert.match(method, /relayAccess\(relayStores/)
   assert.match(app('server/common/relay-seats-meteor.js'), /relayStores = \{\n\s+\.\.\.slateOpenStores/)
