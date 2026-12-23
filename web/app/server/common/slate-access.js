@@ -37,7 +37,7 @@ async function withProjectId(slate) {
 // publicView: whether a slate its recipe opens to anyone with the link counts (canReadSlate's architectureLink).
 // projectKey: a project link's key the page was opened with (?p=<key>): the link's role, in that link's own project only,
 // read from the stored link at every call, so a link switched off or lowered counts at once. Only the doors of a slate's
-// comments hand it on here.
+// comments and of the changes an agent saves hand it on here.
 const projectRoleFor = async (slate, user, { publicView = false, projectKey = null } = {}) => slateProjectRoleOf(await withProjectId(slate), user, { publicView, projectKey })
 
 async function viewer(userId) {

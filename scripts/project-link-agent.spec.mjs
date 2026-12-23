@@ -61,6 +61,19 @@ for (const role of ['editor', 'viewer']) {
       expect(new Set(sent), 'the words behind a run go to an editor only').toEqual(new Set([role === 'editor']))
       expect(await page.evaluate(() => window.sameLoad)).toBe(true)
     }
+    // an editor's link lowered while the page is open: the changes go on, the words behind them no longer come
+    if (role === 'editor') {
+      await share(owner, { projectId, link: 'viewer' })
+      for (const page of pages) await expect.poll(() => page.evaluate(() => window.slate.v2.isReadOnly()), { timeout: 15000 }).toBe(true)
+      await call(owner, 'slates.importMermaid', { shareId, mermaid: 'flowchart LR\n  g[Seven] --> h[Eight]' })
+      for (const page of pages) {
+        await expect.poll(() => says(page), { timeout: 15000 }).toEqual(expect.arrayContaining(['Seven', 'Eight']))
+        const all = await says(page)
+        expect(all.filter((text) => text === 'Three'), 'nothing is drawn twice').toHaveLength(1)
+        expect(new Set(await runs(page)), 'no words behind a run any more').toEqual(new Set([false]))
+        expect(await page.evaluate(() => window.sameLoad)).toBe(true)
+      }
+    }
     // off: whatever these pages do next, they are sent no more
     const before = await Promise.all(pages.map((page) => runs(page).then((all) => all.length).catch(() => 0)))
     await share(owner, { projectId, link: 'none' })
