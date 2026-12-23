@@ -68,6 +68,29 @@ test('every file a test:* suite names exists', () => {
   assert.deepEqual(missing, [], 'a suite names a file that is not there (renamed or deleted?)')
 })
 
+// A bad package.json merge can drop `--test` into the middle of the file list or name a file twice;
+// Node then runs only the first file and treats the rest as arguments, so the suite passes without
+// running (2026-12-23: a union merge doubled test:pages/offline/sign-out and misplaced --test).
+test('every test:* suite puts --test before its test files and names none twice', () => {
+  const broken = []
+  for (const suite of suites)
+    for (const step of suite.steps) {
+      if (!/^node\s/.test(step.text) || !/\s--test(\s|$)/.test(step.text)) continue
+      const files = namedFiles(step.text)
+      const counts = {}
+      for (const f of files) counts[f] = (counts[f] || 0) + 1
+      const twice = Object.entries(counts).filter(([, n]) => n > 1).map(([f]) => f)
+      if (twice.length) broken.push(`${suite.name}: names twice: ${twice.join(', ')}`)
+      const tests = files.filter(f => /\.test\.mjs$/.test(f))
+      if (tests.length) {
+        const testAt = step.text.indexOf('--test')
+        const firstTestAt = step.text.indexOf(tests[0])
+        if (testAt < 0 || testAt > firstTestAt) broken.push(`${suite.name}: --test must come before the test files`)
+      }
+    }
+  assert.deepEqual(broken, [], 'a test:* script dropped --test into its file list or named a file twice (a bad merge)')
+})
+
 test('every root node --test run loads one engine', () => {
   const lacking = []
   for (const suite of suites.filter(s => !s.name.startsWith('web/app ')))
