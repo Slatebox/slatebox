@@ -110,6 +110,16 @@ test('in auto mode a run saves in place, keeps people\'s edits and positions, an
     assert.deepEqual([row.ownerName, row.runsFor], [given, runsFor])
   }
   delete w.projects.namesFor
+  // and in the project's list and on the recipe itself: outside the project's team
+  const asked = []
+  w.projects.firstNamesIn = (projectId, readerId) => { asked.push(readerId); return async () => null }
+  const { recipe } = await w.service.get(ana, id)
+  assert.equal(recipe.runsFor, 'Test cartographer')
+  const { recipes: listed } = await w.service.list(ana, recipe.projectId)
+  assert.equal(listed.find((row) => row.instanceId === id).runsFor, 'Test cartographer')
+  assert.deepEqual([...new Set(asked)], ['ana'])
+  delete w.projects.firstNamesIn
+  assert.equal((await w.service.get(ana, id)).recipe.runsFor, 'Test cartographer · runs for Ana')
   assert.ok(kept.recipes[0].noteIds.includes(apiId))
   assert.ok(!kept.recipes[0].noteIds.includes(dbId))
   await w.service.makeMine(ana, shareId, apiId)

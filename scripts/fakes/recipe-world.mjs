@@ -118,7 +118,7 @@ export function createRecipeWorld({ recipes = [], now = Date.UTC(2026, 10, 27, 1
       },
       undo: async (principal, slateId, operationRunId) => ({ undone: operationRunId }),
       slates: slates.adapter,
-      connected: async () => true, firstName: async (id) => (id === 'ana' ? 'Ana' : null), isServerAdmin: async (id) => id === 'admin', audit,
+      connected: async () => true, firstName: async (id) => (id === 'ana' ? 'Ana' : null), namesFor: async (...asked) => (projects.firstNamesIn ? projects.firstNamesIn(...asked) : async (id) => (id === 'ana' ? 'Ana' : null)), isServerAdmin: async (id) => id === 'admin', audit,
       resolveMatch: async (manifest, match, ownerId) => (vendorPlugins.get(manifest.integration)?.resolveMatch ? vendorPlugins.get(manifest.integration).resolveMatch(match, ownerId) : match),
       notify: async (u, m) => { notices.push({ to: u, ...m }) },
       ...(repoCheck && { repoCheck }),

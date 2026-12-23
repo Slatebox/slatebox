@@ -152,6 +152,7 @@ export function watchSlatesFor(manifest, config) {
  *   slateIdFor(principal, shareId) → { slateId, canRead } | null, undo(principal, slateId, operationRunId),
  *   connected(userId, integration) → bool, connectUrl(userId, integration) → where Connect goes (or null),
  *   firstName(userId), orgOf(projectId) → orgId | null,
+ *   namesFor(projectId, readerId) → nameOf(userId): firstName as that reader may have it (outside the project's team),
  *   isServerAdmin(userId), audit(entry), notify(userId, message), via ('cloud'|'self-host'),
  *   resolveMatch(manifest, match, ownerId) → match (a vendor fills in what config does not say, such
  *     as the GitHub installation holding the picked repositories; refuses when there is none)
@@ -159,7 +160,7 @@ export function watchSlatesFor(manifest, config) {
  * }
  */
 export function createRecipeService(deps) {
-  const { store, queue, runner, clock = Date.now, recipeFor, catalog, projects, switches, permissions, outbound, sealer, checkHookUrl = () => {}, slateIdFor, undo, connected = async () => false, connectUrl = async () => null, firstName = async () => null, isServerAdmin = async () => false, audit = async () => {}, notify = async () => {}, origin = () => '' } = deps
+  const { store, queue, runner, clock = Date.now, recipeFor, catalog, projects, switches, permissions, outbound, sealer, checkHookUrl = () => {}, slateIdFor, undo, connected = async () => false, connectUrl = async () => null, firstName = async () => null, namesFor = async () => firstName, isServerAdmin = async () => false, audit = async () => {}, notify = async () => {}, origin = () => '' } = deps
   const newId = deps.randomId || (() => Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10))
   const { instances, runs, hooks, deliveries, notes, grants, cards } = store
   const resolveMatch = deps.resolveMatch || (async (_manifest, match) => match)
@@ -230,7 +231,8 @@ export function createRecipeService(deps) {
 
   async function publicInstance(instance, viewerId) {
     const manifest = manifestFor(instance)
-    const first = await firstName(instance.ownerId).catch(() => null)
+    const nameOf = await namesFor(instance.projectId, viewerId)
+    const first = await nameOf(instance.ownerId).catch(() => null)
     const parent = isKeeper(instance) ? await parentOf(instance) : null
     return {
       instanceId: instance._id, recipeId: instance.recipeId, projectId: instance.projectId, name: instance.name,

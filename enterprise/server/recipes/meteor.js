@@ -40,7 +40,7 @@ import { Messages, Organizations, Projects, SlateAccess, Slates } from '/imports
 import { recipeLinkSharing } from '/server/methods/general-slate-link.mjs'
 import { SlateLinkSecrets } from '/server/link-protection/meteor'
 import { firstNameOf as emailFirstName } from '/server/email/templates.mjs'
-import { firstNamesReader } from '/server/common/outside-names-meteor'
+import { firstNamesReader, projectFirstNames } from '/server/common/outside-names-meteor'
 import AuthManager from '/imports/api/common/AuthManager'
 import CONSTANTS from '/imports/api/common/constants'
 import { createMcpFetch, checkMcpUrl } from '../mcp-fetch.mjs'
@@ -264,6 +264,9 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
   }
   const firstName = async (userId) => firstNameOf(await Meteor.users.findOneAsync(userId, { fields: { profile: 1, emails: 1 } }))
 
+  // Whom a project's recipes run for, as one reader may be told (common/outside-names-meteor.js).
+  const namesFor = async (projectId, readerId) => projectFirstNames(await projects.get(projectId), readerId, firstName)
+
   // Webhook secrets, sealed per hook; null when this server has no master key (no hooks then).
   const sealer = {
     seal(hookId, plain) {
@@ -453,6 +456,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     // (a server with no GitHub App set up says so: Sync to GitHub sends the person's admin to set it up; other callers catch it)
     connectUrl: async (userId, integration, target = null) => (integration === 'github' && vendors.get('github') ? vendors.get('github').installUrl(userId, target).catch((error) => { if (error?.code === 'github_app_missing') throw error; return null }) : null),
     firstName,
+    namesFor,
     // a config picker's choices: the repositories the Slatebox GitHub App shows the person
     pickerOptions: (userId, _manifest, picker) => pickerOptionsFor(userId, picker),
     // Sync to GitHub's check of one repository (the Slatebox GitHub App's installations the person sees)
@@ -638,9 +642,10 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     // Each card says who its recipe runs for ("GitHub architect · runs for Ana"): the owner's first
     // name rides along as ownerName, read once per owner (a take-over changes ownerId and is read then).
     const cursor = collections.recipeInstances.find({ projectId }, { fields: { recipeId: 1, projectId: 1, name: 1, state: 1, pausedReason: 1, applyMode: 1, firstRunKept: 1, nextDueAt: 1, lastRun: 1, colorIndex: 1, ownerId: 1, slateMap: 1, created: 1, triggers: 1, spec: 1, specHash: 1, libraryItemId: 1, libraryVersion: 1, companionOf: 1, sourceIds: 1, lock: 1, 'repoSync.on': 1, 'repoSync.repo': 1, 'repoSync.folder': 1, 'repoSync.branch': 1, 'repoSync.mode': 1, pullRequest: 1, syncPullRequest: 1 } })
+    const nameOf = await namesFor(projectId, this.userId)
     const names = new Map()
     for (const { ownerId } of await collections.recipeInstances.find({ projectId }, { fields: { ownerId: 1 } }).fetchAsync()) {
-      if (ownerId && !names.has(ownerId)) names.set(ownerId, await firstName(ownerId).catch(() => null))
+      if (ownerId && !names.has(ownerId)) names.set(ownerId, await nameOf(ownerId).catch(() => null))
     }
     const named = (id, given) => {
       // A run under way holds the instance's lock: the card says so (running), never the lock itself.
@@ -648,7 +653,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
       const fields = 'lock' in given ? { ...rest, running: Boolean(lock?.runId) } : rest
       if (!fields.ownerId) return fields
       if (names.has(fields.ownerId)) return { ...fields, ownerName: names.get(fields.ownerId) }
-      firstName(fields.ownerId).catch(() => null).then((name) => {
+      nameOf(fields.ownerId).catch(() => null).then((name) => {
         names.set(fields.ownerId, name)
         try { this.changed('recipeInstances', id, { ownerName: name }) } catch { /* gone or stopped */ }
       })

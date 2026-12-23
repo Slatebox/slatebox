@@ -37,7 +37,7 @@ import { TEAM_PEOPLE } from '../imports/api/common/team-people.mjs'
 import { publicationLimit } from './publication-limits.mjs'
 import { publishPeople } from './common/publish-people.mjs'
 import { publishShownComments, SAVED_EDIT } from './common/outside-names.mjs'
-import { commentsReader, readsAsTeam } from './common/outside-names-meteor'
+import { chatReader, commentsReader, readsAsTeam } from './common/outside-names-meteor'
 import { publishPeopleByRight, publishSlatePeople, SHOWN_FIELDS, VIEWER_FIELDS } from './common/slate-people.mjs'
 
 // Every .find( here has a limit, finds by _id, or says on its line why it is bounded ("// bounded: <why>"), and
@@ -205,6 +205,7 @@ Meteor.publish(CONSTANTS.publications.messages, async function (opts) {
   if (!this.userId || !Match.test(opts, Match.ObjectIncluding({ types: [String], slateShareId: Match.Maybe(String), limit: Match.Maybe(Match.Integer) }))) return this.ready()
   const msearch = { type: { $in: opts.types } }
   let kind = 'messages.own'
+  let shown = null
   if (
     opts.types.includes(CONSTANTS.messageTypes.system) ||
     opts.types.includes(CONSTANTS.messageTypes.ai)
@@ -219,10 +220,12 @@ Meteor.publish(CONSTANTS.publications.messages, async function (opts) {
     await keepSlateReadable(this, slate)
     msearch.slateShareId = opts.slateShareId
     kind = 'messages.chat'
+    shown = await chatReader(slate, this.userId)
   } else {
     msearch.userId = this.userId
   }
-  return Messages.find(msearch, { sort: { timestamp: -1 }, limit: publicationLimit(kind, opts.limit) })
+  const cursor = Messages.find(msearch, { sort: { timestamp: -1 }, limit: publicationLimit(kind, opts.limit) })
+  return shown ? publishShownComments(this, { name: 'messages', cursor, shown }) : cursor
 })
 
 // Comments of one slate (optionally one note), for anyone who can read that slate: the newest first, up to

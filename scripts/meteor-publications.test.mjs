@@ -391,6 +391,39 @@ test('suggestions: outside the team an agent goes by the name its person gave, a
   for (const who of ['olu', 'wes', 'two', 'hush']) assert.equal(await suggestionsReader(TEAM_SLATES[0], who), null, who)
 })
 
+test('chat: outside the team a line goes by the name its person has now; their own lines, the agent\'s and the team\'s stay as they are', async () => {
+  await wrote()
+  const { shareId } = TEAM_SLATES[0]
+  const line = (who, author, timestamp) => ({ _id: `chat-${who}`, type: 'chat', slateShareId: shareId, userId: who, author, text: `by ${who}`, timestamp })
+  const stored = { hush: 'hush.hush', sam: 'Sam Silent', wes: 'Not Wes', gone: 'old.start', nameless: 'secret.name', ai: 'Slatebox AI', slatebox: 'Slatebox' }
+  await db.messages.insertMany(Object.entries(stored).map(([who, author], at) => line(who, author, at)))
+  const read = async (who) => Object.fromEntries((await sub('messages', who, { types: ['chat'], slateShareId: shareId })).docs.map((row) => [row.userId, row.author]))
+  const outside = { hush: 'Teammate', sam: 'Sam S.', wes: 'Wes Wrote', gone: 'Someone', nameless: 'Someone', ai: 'Slatebox AI', slatebox: 'Slatebox' }
+  for (const who of ['anon', 'out', 'left']) assert.deepEqual(await read(who), outside, who)
+  assert.deepEqual(await read('sam'), { ...outside, sam: 'Sam Silent' })
+  assert.deepEqual(await read('nameless'), { ...outside, nameless: 'secret.name' })
+  for (const who of ['olu', 'two']) assert.deepEqual(await read(who), stored, who)
+  assert.equal((await db.messages.findOne({ _id: 'chat-hush' })).author, 'hush.hush', 'nothing stored changes')
+})
+
+test('whom a project\'s recipes run for: outside its team only a first name they gave themselves', async () => {
+  const { projectFirstNames } = await import('../web/app/server/common/outside-names-meteor.js')
+  await wrote()
+  const project = { _id: 'p', orgId: 'team9', ownerId: 'olu' }
+  const told = async (reader, where = project) => { const nameOf = await projectFirstNames(where, reader, async (id) => `${id}.address`); return Promise.all(['wes', 'hush', 'sam', 'nameless'].map(nameOf)) }
+  for (const reader of ['out', 'anon', 'left']) assert.deepEqual(await told(reader), ['Wes', null, 'Sam', null], reader)
+  assert.deepEqual(await told('nameless'), ['Wes', null, 'Sam', 'nameless.address'], 'their own')
+  for (const reader of ['olu', 'two']) assert.deepEqual(await told(reader), ['wes.address', 'hush.address', 'sam.address', 'nameless.address'], reader)
+  // a project of no team is its owner's; one that is gone is nobody's
+  assert.deepEqual((await told('out', { ownerId: 'out' }))[1], 'hush.address')
+  assert.deepEqual((await told('wes', { ownerId: 'out' }))[1], null)
+  assert.deepEqual((await told('wes', null))[1], null)
+  // the live list of the Recipes tab names them by it
+  const recipes = (await import('node:fs')).readFileSync(new URL('../enterprise/server/recipes/meteor.js', import.meta.url), 'utf8')
+  const list = recipes.slice(recipes.indexOf("Meteor.publish('recipes.forProject'"), recipes.indexOf('// The live dot beside each project'))
+  assert.ok(list.includes('const nameOf = await namesFor(projectId, this.userId)') && !/\bfirstName\(/.test(list))
+})
+
 test('slateOperationRuns: outside the team an edit is drawn without its line, which may name whose agent it came from', async () => {
   await wrote()
   const plan = { message: "Kept 1 new note from Hush's agent", operations: [{ kind: 'add_nodes', count: 1, text: 'One' }] }
