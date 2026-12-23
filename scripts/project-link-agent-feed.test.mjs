@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import { meteor } from './meteor-stubs.mjs'
+import { SAVED_EDIT } from '../web/app/server/common/outside-names.mjs'
 import { askWhileOpen } from '../web/app/imports/api/common/slate-operation-runs.mjs'
 
 meteor.Meteor.settings.public = { ...meteor.Meteor.settings.public }
@@ -39,11 +40,12 @@ beforeEach(async () => {
     { _id: 'other', rootId: 'other', parentId: null, ownerId: 'owner', orgId: 'A', name: 'Elsewhere' },
   ])
   await db.slates.insertMany([slate('s1', 'folder'), slate('s2', 'other'), slate('s3', null)])
-  await db.slateOperationRuns.insertMany(['s1', 's2', 's3'].map((id) => ({ _id: `run-${id}`, slateShareId: `share-${id}`, revision: 3, createdAt: 10, plan: { operations: [] }, userMessage: 'words for the agent', tokenId: 'token' })))
+  await db.slateOperationRuns.insertMany(['s1', 's2', 's3'].map((id) => ({ _id: `run-${id}`, slateShareId: `share-${id}`, revision: 3, createdAt: 10, plan: { operations: [], message: 'Mia asked her agent' }, userMessage: 'words for the agent', tokenId: 'token' })))
 })
 
 const as = (userId) => ({ userId, connection: { id: `conn-${userId}`, clientAddress: '127.0.0.1' } })
 const read = async (userId, key, id = 's1') => (await meteor.subscribe('slateOperationRuns', userId ? as(userId) : {}, `share-${id}`, { revision: 1 }, ...(key ? [{ projectKey: key }] : []))).docs
+  .map(({ _collection, ...row }) => row) // (the stand-in's own mark on rows sent one by one)
 const ids = (rows) => rows.map((row) => row._id)
 
 test('a link sends what an agent saves, to a guest and a visitor too; the words given to the agent only to who may edit', async () => {
@@ -54,6 +56,7 @@ test('a link sends what an agent saves, to a guest and a visitor too; the words 
       assert.deepEqual(ids(rows), ['run-s1'], `${role} ${who}`)
       const edits = role === 'editor' && who !== null
       assert.deepEqual(Object.keys(rows[0]).sort(), ['_id', 'createdAt', 'plan', 'revision', 'slateShareId', ...(edits ? ['userMessage'] : [])].sort(), `${role} ${who}`)
+      assert.equal(rows[0].plan.message, SAVED_EDIT, 'the edit\'s own line stays in the team')
       assert.deepEqual(await read(who, null), [], `${role} ${who} without the key`)
       assert.deepEqual(await read(who, 'x'.repeat(24)), [], 'another key')
       assert.deepEqual([await read(who, key, 's2'), await read(who, key, 's3')], [[], []], 'another project, and none')
@@ -97,7 +100,7 @@ async function opened(userId, key) {
   }
   const state = { stopped: false }
   try {
-    await meteor.publications.get('slateOperationRuns').call({ ...as(userId), ready() {}, onStop() {}, stop() { state.stopped = true } }, 'share-s1', { revision: 1 }, ...(key ? [{ projectKey: key }] : []))
+    await meteor.publications.get('slateOperationRuns').call({ ...as(userId), ready() {}, onStop() {}, added() {}, changed() {}, removed() {}, stop() { state.stopped = true } }, 'share-s1', { revision: 1 }, ...(key ? [{ projectKey: key }] : []))
   } finally { [ProjectAccess.find, Slates.find] = saved }
   state.changed = async (which) => {
     for (const { of, callbacks } of watched) if (of === which) (callbacks.changed ?? callbacks.removed)('id', {})
