@@ -14,9 +14,10 @@ import { applyPlanToJSON } from 'slateboxjs/operations'
 import { STICKY_CURL, STICKY_OUTLINE, STICKY_SHAPE, isStickyShape, stickyOutlineOf, stickyPath, stickySize, stickySizeFor } from '../web/app/imports/api/common/sticky-shape.mjs'
 import { stickyApply, stickyCanvas, stickyPackages, stickyPlan } from '../web/app/imports/api/common/sticky-plan.mjs'
 import { lookRequest } from '../web/app/imports/api/common/look-requests.mjs'
+import { isLineShape } from '../web/app/imports/api/common/drawn-line.mjs'
 import { plainRequest } from '../web/app/imports/api/common/plain-requests.mjs'
 import { growForWords, settleWords } from '../web/app/imports/api/client/stickyTyping.mjs'
-import { alignPackage, BORDER_WIDTHS, NOTE_SHADOWS, borderChange, isBorderless, moreRows, selectionStyle, stickyShapePackages } from '../web/app/imports/api/common/note-style.mjs'
+import { alignPackage, BORDER_WIDTHS, NOTE_SHADOWS, borderChange, borderWidthsFor, isBorderless, moreRows, selectionStyle, stickyShapePackages } from '../web/app/imports/api/common/note-style.mjs'
 import { noteAt, presetNoteStyle } from '../web/app/imports/ui/common/noteStyle.mjs'
 import { wearNoteStyle } from '../web/app/imports/ui/common/newNote.mjs'
 import { nativeBriefPlans, nativeBriefGraph, nativeSlateFromBrief } from '../web/app/imports/api/common/native-diagram-brief.mjs'
@@ -305,9 +306,66 @@ test('in the chat: no border, no shadow, for the selected notes, the only note o
   assert.equal(slate.nodes[0].options.borderWidth, 0)
 })
 
+test('in the chat: a question, "borderless", "border none" and a border named by its look are read too', () => {
+  const one = boardOf('a')
+  for (const words of ['can you remove the border?', 'Could you please take the border off ?', 'can we have no border?', 'make it borderless', 'Can you make this note borderless?', 'borderless', 'i want it borderless',
+    'border none', 'Border: none', 'border off', 'the border to none', 'remove the black border', 'take the thick dashed border off', 'remove the dark gray outline please'])
+    assert.deepEqual(changesOf(lookRequest(one, words) ?? assert.fail(words)), [[['a'], { borderWidth: 0 }]], words)
+  assert.deepEqual(changesOf(lookRequest(one, 'shadow: none')), [[['a'], { effect: null }]])
+  const two = boardOf('a', 'b')
+  assert.deepEqual(changesOf(lookRequest(two, 'make all the notes borderless')), [[['a', 'b'], { borderWidth: 0 }]])
+  assert.match(lookRequest(two, 'make it borderless').problem, /Select the note first/)
+  // "The black borders" where the borders differ means some of the notes: left to the agent, never every border.
+  assert.ok(lookRequest(two, 'remove the black borders').plan, 'all alike')
+  two.nodes[1].options.borderColor = '#cc0000'
+  assert.equal(lookRequest(two, 'remove the black borders'), null)
+  assert.ok(lookRequest(two, 'remove the borders').plan)
+  assert.equal(lookRequest(one, 'no thick border'), null, 'another border, not none')
+})
+
+// ── Line shapes ──────────────────────────────────────────────────────────────────────────────
+
+const LINES = ['M2,12 L22,12', 'M0,30 L100,30', 'M 0 0 L 120 0', 'm0 0l120 0', 'M0 0H120', 'M0 0V80Z', 'M0,0L120,0L240,0', 'M1.5e1 3 L40 28']
+const lineNote = (id, vectorPath = 'M 0 0 L 120 0') => ({ options: { id, vectorPath, shapeHint: 'line', borderWidth: 3, borderColor: '#333333' }, relationships: { associations: [] } })
+
+test('a line shape is told by its outline, not by a name it once had', () => {
+  for (const path of LINES) assert.equal(isLineShape({ vectorPath: path }), true, path)
+  assert.equal(isLineShape({ shape: 'M2,12 L22,12', hint: 'line' }), true, 'a note given the shape')
+  for (const path of ['M3 3h18v18H3z', 'M0 0L10 0L10 10', stickyPath(160, 150), 'M0 0C10 10 20 10 30 0', 'M0 0', 'M', 'rectangle', '', null]) assert.equal(isLineShape({ vectorPath: path }), false, String(path))
+  assert.equal(isLineShape({ vectorPath: 'M3 3h18v18H3z', shapeHint: 'line' }), false, 'a line made a rectangle')
+  assert.equal(isLineShape({ vectorPath: 'rectangle', shape: 'M0 0L9 0' }), false, 'the canvas draws the vectorPath')
+  assert.equal(isLineShape(), false)
+})
+
+test('taking borders off leaves line shapes alone, in the chat and in the panel, which offers a line no None', () => {
+  const board = boardOf('a', 'b')
+  board.nodes.push(lineNote('l'))
+  assert.deepEqual(changesOf(lookRequest(board, 'remove the borders')), [[['a', 'b'], { borderWidth: 0 }]])
+  assert.deepEqual(changesOf(lookRequest(board, 'take the border off all the notes')), [[['a', 'b'], { borderWidth: 0 }]])
+  assert.deepEqual(changesOf(lookRequest(board, 'no border', { kind: 'notes', ids: ['b', 'l'] })), [[['b'], { borderWidth: 0 }]])
+  assert.match(lookRequest(board, 'no border', { kind: 'notes', ids: ['l'] }).problem, /A line is drawn by its border/)
+  assert.deepEqual(changesOf(lookRequest(board, 'remove the borders and shadows')), [[['a', 'b'], { borderWidth: 0 }], [['a', 'b', 'l'], { effect: null }]])
+  const { slate } = applyPlanToJSON(board, lookRequest(board, 'remove the borders and shadows').plan, { requireMatches: true })
+  assert.deepEqual(slate.nodes.map((n) => n.options.borderWidth), [0, 0, 3])
+  const alone = boardOf('a')
+  alone.nodes.push(lineNote('l'))
+  assert.deepEqual(changesOf(lookRequest(alone, 'remove the border')), [[['a'], { borderWidth: 0 }]], 'the only note with a border to take off')
+
+  const line = lineNote('l').options
+  assert.deepEqual(borderChange(line, { width: 'none' }), [])
+  assert.equal(borderChange(line, { width: 'thick' })[0].data.val, 6)
+  const names = (...notes) => borderWidthsFor(notes).map((w) => w.name)
+  assert.deepEqual(names(line), ['Thin', 'Medium', 'Thick'])
+  assert.deepEqual(names(line, { borderWidth: 1 }), ['None', 'Thin', 'Medium', 'Thick'], 'a note among them can lose its own')
+  assert.deepEqual(names({ borderWidth: 1 }), ['None', 'Thin', 'Medium', 'Thick'])
+  const bar = readFileSync(join(root, 'imports/ui/components/stylebar/NoteBar.jsx'), 'utf8')
+  assert.equal(bar.match(/<ColourPanel/g).length, bar.match(/widths=\{borderWidthsFor\(options\)\}/g).length, 'the bar and the phone\'s sheet both ask')
+})
+
 test('in the chat: words about something else are not taken for it, and a line request is still read first', () => {
   const two = boardOf('a', 'b')
-  for (const words of ['draw a map with no border', 'Remove the border crossing step', 'add a note about shadow IT', 'why is there no border?', 'open borders', 'No border disputes in 2027', 'edge cases'])
+  for (const words of ['draw a map with no border', 'Remove the border crossing step', 'add a note about shadow IT', 'why is there no border?', 'open borders', 'No border disputes in 2027', 'edge cases', 'is there no border?',
+    'remove the edges', 'remove the frames', 'no edges', 'take the frame off', 'hide the edges?', 'borderless travel in Europe'])
     assert.equal(lookRequest(two, words), null, words)
   assert.equal(plainRequest(two, 'hello there'), null)
   assert.ok(plainRequest(two, 'connect a to b').plan.operations.some((op) => op.kind !== 'update_nodes'))
@@ -347,7 +405,9 @@ test('a line ends on the sticky note\'s own edge in the server\'s pictures', () 
 test('words sent to the lower left stand clear of the curl, and go back when sent elsewhere', () => {
   const note = { ...noteOptions(), textXAlign: 'center', textYAlign: 'bottom' }
   const corner = alignPackage({ x: 'left' }, note).data
-  assert.deepEqual(corner, { textXAlign: 'left', textOffset: { x: 7, y: -7 } })
+  assert.deepEqual(corner, { textXAlign: 'left', textOffset: { x: 2, y: -9 } })
+  // The engine starts left words 5 in and shrinks a long one to the note's width less 12: with 5 kept at the right too.
+  assert.ok(5 + corner.textOffset.x + (note.width - 12) <= note.width - 5, 'a long word ends inside the right edge')
   assert.deepEqual(alignPackage({ y: 'middle' }, { ...note, ...corner }).data, { textYAlign: 'middle', textOffset: { x: 0, y: 0 } })
   assert.equal(alignPackage({ x: 'left' }, { ...note, textOffset: { x: 0, y: 30 } }).data.textOffset, undefined, 'words someone placed stay where they are')
   assert.equal(alignPackage({ x: 'left' }, { textYAlign: 'bottom', shape: 'rounded' }).data.textOffset, undefined, 'only a sticky note has a curl')

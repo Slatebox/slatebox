@@ -5,6 +5,7 @@
 // SLATEBOX_SHOTS=<dir> saves pictures. SLATEBOX_BEFORE=1 only takes them (an older build, for comparing).
 import { expect, test } from '@playwright/test'
 import { alignPackage } from '../web/app/imports/api/common/note-style.mjs'
+import { askBox } from './ask-box.mjs'
 import { deleteDisposableAccounts } from './spec-cleanup.mjs'
 
 deleteDisposableAccounts(test)
@@ -253,6 +254,76 @@ for (const viewport of SIZES) for (const scheme of ['light', 'dark']) {
     await context.close()
   })
 }
+
+test('a long word at the lower left ends inside the note, and a border taken off leaves a line shape its own', async ({ browser }) => {
+  test.skip(BEFORE, 'the new note only')
+  const { context, page, errors } = await freshSlate(browser, SIZES[0], 'light')
+  const first = await firstNote(page, 'Internationalization now')
+  await pressEmpty(page)
+  await slateRun(page, (slate, given) => {
+    const o = slate.nodes.one(given.id).options
+    const at = { x: o.x ?? o.xPos, y: o.y ?? o.yPos }
+    slate.addNode({ id: 'plain', text: 'Plain', x: at.x - 260, y: at.y, width: 160, height: 80, shape: 'rectangle', vectorPath: 'rectangle', backgroundColor: '#ffffff', borderWidth: 3, borderColor: '#000000' })
+    slate.addNode({ id: 'line', text: '', x: at.x - 260, y: at.y + 200, width: 160, height: 1, vectorPath: 'M 0 0 L 160 0', shapeHint: 'line', backgroundColor: '#ffffff', borderWidth: 3, borderColor: '#333333' })
+  }, { id: first.id })
+  // Left, then bottom, from the bar's own buttons.
+  await select(page, [first.id])
+  await page.locator('.sb-style-bar').getByRole('button', { name: 'Alignment' }).click()
+  await page.getByRole('radiogroup', { name: 'Across' }).getByRole('radio', { name: 'Left' }).click()
+  await page.getByRole('radiogroup', { name: 'Up and down' }).getByRole('radio', { name: 'Bottom' }).click()
+  await page.waitForTimeout(500)
+  await pressEmpty(page)
+  await shot(page, 'long-word-lower-left')
+  const word = await slateRun(page, (slate, id) => {
+    const { svgGroup, options } = slate.nodes.one(id)
+    const box = (el) => el.getBoundingClientRect()
+    const [outline, text] = [box(svgGroup.node.querySelector('path')), box(svgGroup.node.querySelector('text'))]
+    const scale = outline.width / options.width
+    return { x: options.textXAlign, y: options.textYAlign, left: (text.left - outline.left) / scale, right: (outline.right - text.right) / scale, foot: (outline.bottom - text.bottom) / scale }
+  }, first.id)
+  expect([word.x, word.y]).toEqual(['left', 'bottom'])
+  expect(word.right, JSON.stringify(word)).toBeGreaterThan(3)
+  expect(word.left, JSON.stringify(word)).toBeGreaterThan(3)
+  expect(word.foot, JSON.stringify(word)).toBeGreaterThan(3)
+
+  const widths = () => slateRun(page, (slate) => Object.fromEntries(['plain', 'line'].map((id) => [id, Number(slate.nodes.one(id).options.borderWidth)])))
+  const thickness = page.getByRole('radiogroup', { name: 'Border thickness' })
+  const openBorder = async () => {
+    await page.locator('.sb-style-bar').getByRole('button', { name: /^Border/ }).click()
+    await expect(thickness).toBeVisible()
+  }
+  await select(page, ['line'])
+  await openBorder()
+  await expect(thickness.getByRole('radio')).toHaveText(['Thin', 'Medium', 'Thick'])
+  await shot(page, 'line-shape-thickness')
+  await page.keyboard.press('Escape')
+  await pressEmpty(page)
+  await select(page, ['plain', 'line'])
+  await openBorder()
+  await thickness.getByRole('radio', { name: 'None' }).click()
+  await expect.poll(widths).toEqual({ plain: 0, line: 3 })
+  await thickness.getByRole('radio', { name: 'Medium' }).click()
+  await expect.poll(widths).toEqual({ plain: 3, line: 3 })
+  await page.keyboard.press('Escape')
+  await pressEmpty(page)
+  await page.waitForTimeout(2500) // saved: the chat reads the slate as it is stored
+
+  // Asked as a question, by a guest, with the one note selected.
+  await select(page, ['plain'])
+  const panel = page.locator('aside[aria-label="Ask Slatebox"]')
+  if (!(await panel.isVisible().catch(() => false))) await page.locator('[data-conversation-toggle]').first().click()
+  const said = askBox(panel)
+  await said.fill('can you remove the border?')
+  await said.press('Enter')
+  const keep = panel.getByRole('button', { name: 'Keep changes' })
+  await expect(keep).toBeVisible({ timeout: 30000 })
+  await shot(page, 'chat-border-preview')
+  await keep.click()
+  await expect.poll(widths, { timeout: 15000 }).toEqual({ plain: 0, line: 3 })
+  await shot(page, 'chat-border-off')
+  expect(errors).toEqual([])
+  await context.close()
+})
 
 test('a line dropped on empty canvas, a copy, a duplicate and a reload all give the same sticky note', async ({ browser }) => {
   test.skip(BEFORE, 'the new note only')
