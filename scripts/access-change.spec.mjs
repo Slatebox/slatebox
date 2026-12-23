@@ -4,6 +4,7 @@
 // nothing; access given back brings editing back with no reload.
 // Disposable accounts on .invalid addresses, removed at the end; a local app or TEST only.
 //   cd scripts && SLATEBOX_ORIGIN=http://localhost:3796 npx playwright test access-change.spec.mjs
+// The team tests need SLATEBOX_MULTI_TEAM=1 (or settings.teams.multi) on the app: they stop at once when it is off.
 // The tests that lose a message or restart the relay need scripts/relay-test-control.mjs: RELAY_CONTROL=http://127.0.0.1:3799
 // Heavy (browsers): through scripts/heavy-lock.sh where agents share.
 import { randomBytes, randomUUID } from 'node:crypto'
@@ -550,6 +551,7 @@ async function thread(browser, way) {
     const inTeam = /team/.test(way)
     let orgId = null
     if (inTeam) {
+      if (!(await ana.page.evaluate(() => window.Meteor.settings?.public?.teams?.multi === true))) throw new Error(`Multiple teams are off on ${ORIGIN}: set SLATEBOX_MULTI_TEAM=1 on the app first.`)
       orgId = await call(ana.page, 'organizations.create', { name: 'Access change team' })
       await ana.page.waitForFunction((id) => window.Meteor.user()?.orgId === id, orgId, { timeout: 30000 })
       await call(ana.page, 'users.invite', { orgId, invites: [{ email: ben.email, firstName: 'Ben', lastName: 'L' }] })

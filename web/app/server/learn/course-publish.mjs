@@ -294,7 +294,8 @@ export function createCoursePublisher({ saveCore, slates, access, presentations,
     }
     const out = await slates.updateMany(
       selector,
-      { $set: { 'options.isUnlisted': readable, 'options.isPrivate': !readable, 'options.isPublic': false } },
+      // made private: whoever has one open is asked again (link-protection/live-recheck.mjs)
+      { $set: { 'options.isUnlisted': readable, 'options.isPrivate': !readable, 'options.isPublic': false }, ...(!readable && { $inc: { sharingRevision: 1 } }) },
     )
     return out?.modifiedCount ?? 0
   }

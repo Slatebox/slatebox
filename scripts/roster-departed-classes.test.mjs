@@ -953,6 +953,30 @@ it('someone who is no longer an admin of the team: its slates and its projects\'
   ].sort())
 })
 
+test('each place where someone stops being an admin of a team takes the role through endRoles', () => {
+  const calls = (file) => [...readFileSync(new URL(`../web/app/server/${file}`, import.meta.url), 'utf8').replace(/^\s*\/\/.*$/gm, '').matchAll(/await endTeamRoles\((\{.*\})\)|=> endTeamRoles\((\{.*\})\)|await (endRoles)\(/g)].map((found) => found[1] ?? found[2] ?? found[3])
+  assert.deepEqual({
+    'the review of an account': calls('account-review/meteor.js'),
+    'the directory: no longer an admin; signed out of the team': calls('scim/meteor.js'),
+    'roles changed on the People page': calls('methods/users.js'),
+    'the team deleted, for each person in it': calls('methods/organizations.js'),
+    'removed from the team: the account kept; the account deleted': calls('methods/team-member-slates.js'),
+    'left the team': calls('teams/teams-core.mjs'),
+  }, {
+    'the review of an account': ['{ orgId, userId: person, claimId: ADMIN }'],
+    'the directory: no longer an admin; signed out of the team': ['{ orgId, userId, claimId: ADMIN }', '{ orgId, userId }'],
+    'roles changed on the People page': ['{ ...team, claimId: { $in: claims.map((c) => c._id) } }'],
+    'the team deleted, for each person in it': ['{ userId: user._id, orgId }'],
+    'removed from the team: the account kept; the account deleted': ['{ userId: memberId, orgId }', '{ userId: memberId, orgId }'],
+    'left the team': ['endRoles'],
+  })
+  // each is handed the projects core's own asking
+  const server = (file) => readFileSync(new URL(`../web/app/server/${file}`, import.meta.url), 'utf8')
+  assert.match(server('teams/store.js'), /^\s*adminAskedAgain: projectsCore\.adminAskedAgain,/m)
+  assert.match(server('teams/end-roles-meteor.js'), /askAgain: projectsCore\.adminAskedAgain \}/)
+  assert.match(server('roster/meteor.js'), /^\s*adminAskedAgain: \(orgId\) => projectsCore\.adminAskedAgain\(orgId\),/m)
+})
+
 it('a class whose roster names no teacher waits: nothing of it closes, nobody\'s account closes, and it closes only when the roster drops the class', async (t) => {
   const w = await world(t)
   const S = w.stores

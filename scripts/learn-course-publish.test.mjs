@@ -220,7 +220,12 @@ test('only the course owner edits a course slate; anyone it is shared with reads
 test('an unpublished course\'s slates go private (only the owner); published again, read by address again', async () => {
   const w = publishWorld()
   const out = await w.publisher.publish({ compiled: compiledAI('era'), itemId: ITEM, version: 1 })
+  const asked = () => Object.values(out.slates).map(({ slateId }) => docOf(w, slateId).sharingRevision ?? 0)
+  const before = asked()
   assert.equal(await w.publisher.setReadable(ITEM, false), Object.keys(out.slates).length)
+  assert.deepEqual(asked(), before.map((n) => n + 1), 'whoever has one open is asked again')
+  assert.equal(await w.publisher.setReadable(ITEM, false), 0)
+  assert.deepEqual(asked(), before.map((n) => n + 1), 'once')
   for (const { slateId } of Object.values(out.slates)) {
     const doc = docOf(w, slateId)
     assert.deepEqual([doc.options.isUnlisted, doc.options.isPrivate], [false, true])

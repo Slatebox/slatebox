@@ -567,7 +567,11 @@ export default function CanvasToolbar({ slate, title: appTitle, privacy: appPriv
       action={projectLinkOffer && told === COPY_LINK_WORDS.projectCopied && <Button color="inherit" size="small" data-copy-project-link="" onClick={copyProjectLink}>{COPY_LINK_WORDS.projectChoice}</Button>}
       anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
       // on a phone, below the notice about view mode (PhoneAppBanner lies above this bar, and would take the press)
-      sx={{ top: { xs: 'calc(72px + var(--sb-phone-banner, -64px))', sm: 'calc(80px + var(--sb-phone-banner, -56px))' } }}
+      // (which also keeps clear of a phone's own bar at the top)
+      sx={{ top: {
+        xs: 'calc(72px + env(safe-area-inset-top, 0px) + var(--sb-phone-banner, calc(-64px - env(safe-area-inset-top, 0px))))',
+        sm: 'calc(80px + env(safe-area-inset-top, 0px) + var(--sb-phone-banner, calc(-56px - env(safe-area-inset-top, 0px))))',
+      } }}
       ContentProps={{ role: 'status', sx: { '& .MuiSnackbarContent-message': { overflowWrap: 'anywhere' } } }} />
     {projection && <Dialog fullScreen open onClose={() => setProjection(null)} slotProps={{ paper: { 'aria-label': 'Slate presentation' } }}>
       <Box sx={{ display: 'flex', justifyContent: 'flex-end', p: 1 }}><Button onClick={() => setProjection(null)}>Exit presentation</Button></Box>
