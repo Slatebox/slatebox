@@ -249,14 +249,32 @@ test('two people say yes to a camera at once: one room is made, and both are ans
   const wait = async () => { waited.push(1); if (waited.length === 2) call = { mode: 'video' } }
   assert.deepEqual(await videoRoom({ create: async () => 'https://x.daily.co/r', current: async () => call, wait }), { roomUrl: 'https://x.daily.co/r' })
   const taken = async () => { throw new Error('Huddle room unavailable') }
+  const log = () => {}
   assert.deepEqual(await videoRoom({ create: taken, current: async () => call, wait }), { already: true }, 'the other one made it a moment later')
-  assert.deepEqual(await videoRoom({ create: taken, current: async () => ({ mode: 'voice' }), wait: async () => {} }), { refused: true })
-  assert.deepEqual(await videoRoom({ create: taken, current: async () => null, wait: async () => {} }), { refused: true }, 'the call ended')
+  assert.deepEqual(await videoRoom({ create: taken, current: async () => ({ mode: 'voice' }), wait: async () => {}, log }), { refused: true })
+  assert.deepEqual(await videoRoom({ create: taken, current: async () => null, wait: async () => {}, log }), { refused: true }, 'the call ended')
   assert.match(CALL_COPY.noCamera, /^Your camera could not be turned on\. The call carries on as voice\./)
   const { readFileSync } = await import('node:fs')
   const method = readFileSync(new URL('../web/app/server/methods/daily.js', import.meta.url), 'utf8')
   assert.match(method, /if \(noRoom\) throw new Meteor\.Error\('huddle-unavailable', CALL_COPY\.noCamera\)/)
   assert.doesNotMatch(method, /const roomUrl = await client\.createRoom/)
+})
+
+test('a camera nobody gets is in the server\'s log once: the call and what the provider said, nobody\'s name', async () => {
+  const lines = []
+  const log = (...line) => lines.push(line)
+  const wait = async () => {}
+  const failing = dailyClient(async () => ({ ok: false, status: 503 }), 'key')
+  const create = () => failing.createRoom(roomRequest({ name: 'share1-abcdefgh-video1', now: T0 }))
+  const call = open()
+  assert.deepEqual(await videoRoom({ callId: call._id, create, current: async () => call, wait, log }), { refused: true })
+  assert.deepEqual(lines, [['call could not turn to video', call._id, 'Huddle room unavailable (503)']])
+  // the other one's yes made the room: nothing failed for anybody
+  await videoRoom({ callId: call._id, create, current: async () => ({ ...call, mode: 'video' }), wait, log })
+  await videoRoom({ callId: call._id, create: async () => 'https://x.daily.co/r', current: async () => call, wait, log })
+  assert.equal(lines.length, 1)
+  const { readFileSync } = await import('node:fs')
+  assert.match(readFileSync(new URL('../web/app/server/methods/daily.js', import.meta.url), 'utf8'), /await videoRoom\(\{\n\s+callId: call\._id,/)
 })
 
 // One call at a provider and in the database, as daily.js holds them: three people, their rooms, and the time.

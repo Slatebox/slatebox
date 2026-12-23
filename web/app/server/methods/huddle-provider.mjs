@@ -45,7 +45,7 @@ export function dailyClient(fetch, apiKey, transcriptionKey, apiBase = 'https://
     const properties = { ...roomRequest.properties }
     if (transcriptionKey && !properties.enable_transcription) properties.enable_transcription = 'deepgram:' + transcriptionKey
     const result = await request('POST', '/rooms', { ...roomRequest, properties })
-    if (!result.ok) throw new Error('Huddle room unavailable')
+    if (!result.ok) throw new Error(`Huddle room unavailable (${result.status})`)
     const data = await result.json()
     if (data.name !== roomRequest.name || data.privacy !== 'private') throw new Error('Unexpected huddle room')
     const url = new URL(data.url)

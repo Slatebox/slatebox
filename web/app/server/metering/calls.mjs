@@ -45,18 +45,20 @@ export async function someoneLeft({ call, again = false, now = Date.now(), count
 /**
  * The video room a voice call moves to, once. create: makes the room → its URL. current: the call as it is now, or null.
  * Two people who say yes in the same moment ask for the same room, and Daily makes it for one of them: the other one's yes
- * is answered too, as soon as the call has moved. → { roomUrl } | { already: true } | { refused: true }
+ * is answered too, as soon as the call has moved. A camera nobody gets is in the server's log once, with the call's id
+ * (callId) and what the provider said. → { roomUrl } | { already: true } | { refused: true }
  */
-export async function videoRoom({ create, current, wait = ms => new Promise(done => { setTimeout(done, ms) }), tries = 6 }) {
+export async function videoRoom({ callId, create, current, wait = ms => new Promise(done => { setTimeout(done, ms) }), tries = 6, log = console.error }) {
   try {
     return { roomUrl: await create() }
-  } catch {
+  } catch (error) {
     for (let i = 0; i < tries; i += 1) {
       const call = await current()
       if (!call) break
       if (call.mode === 'video') return { already: true }
       await wait(150)
     }
+    log('call could not turn to video', callId, error?.message)
     return { refused: true }
   }
 }

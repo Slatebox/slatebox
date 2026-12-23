@@ -178,6 +178,7 @@ async function useVideo({ callId } = {}) {
   const ownKey = call.provider === 'own-key' ? (await credentialsFor(call.keyOwner, 'daily')).apiKey : null
   const client = await callClient(call, ownKey)
   const { roomUrl, already, refused: noRoom } = await videoRoom({
+    callId: call._id,
     create: () => client.createRoom(call.provider === 'slatebox' ? roomRequest({ name: roomName, now }) : unmeteredRoom(roomName, now)),
     current: () => HuddleCalls.findOneAsync({ _id: callId, state: 'open' }),
   })
