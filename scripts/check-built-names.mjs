@@ -7,6 +7,7 @@
 // compiler (the babel-compiler version in web/app/.meteor/versions, with the plugins web/app/package.json adds) over every
 // script of web/app and enterprise/, for the server, today's browsers and older ones, and refuses:
 //   - a name that had a declaration as written and has none once built;
+//   - a name that means another one of the same name once built, declared further out: a wrong value, and nothing fails;
 //   - an arrow function that reads `arguments` once built: those belong to the function around it, so it works on wrong
 //     values and nothing fails.
 // It looks for the damage, not for one shape of code (scripts/parameters-survive-the-build.test.mjs refuses the known shape
@@ -15,7 +16,7 @@
 // Exit 0: all of it was compiled and nothing is lost. 1: something is lost, or a file does not compile. 2: this could not be
 // checked, and why; never a pass. Three processes at most, at a low priority.
 import { fork } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { createRequire, Module } from 'node:module'
 import { homedir, setPriority } from 'node:os'
 import { join, relative, resolve } from 'node:path'
@@ -41,51 +42,63 @@ export function lostNames({ parse, traverse }) {
     const name = node.id ?? node.key ?? (parent.type === 'VariableDeclarator' ? parent.id : parent.type === 'AssignmentExpression' ? parent.left : /Property$/.test(parent.type) ? parent.key : null)
     return name?.name ?? name?.id?.name ?? name?.property?.name ?? name?.value ?? null
   }
+  // Declared at the top of the file itself, in no block or function. On the server Meteor puts the file in one of each:
+  // module.wrapAsync(async function (module, …) { try { …the file… } … }).
+  const isAtTheTop = ({ path }) => {
+    if (path.isProgram()) return true
+    const around = path.parentPath.isTryStatement() ? path.parentPath.parentPath.parentPath : path
+    return Boolean(around?.isFunction() && around.parentPath.isCallExpression() && around.parentPath.get('callee').matchesPattern('module.wrapAsync'))
+  }
+  const isUse = (path) => path.isReferencedIdentifier() || (path.parentPath.isAssignmentExpression() && path.key === 'left')
   return (code, built) => {
-    const written = { free: null, declared: new Set() }
-    const source = parse(code, { sourceType: 'module', errorRecovery: true, allowReturnOutsideFunction: true, plugins: ['jsx'] })
-    traverse(source, {
-      Program(path) { written.free = new Set(Object.keys(path.scope.globals)) },
-      Scopable(path) { for (const name of Object.keys(path.scope.bindings)) written.declared.add(name) },
+    // As written: each use of a name by its place, with where it is declared and how far that declaration reaches.
+    const uses = new Map()
+    const free = new Set()
+    const declared = new Set()
+    let atTheTop
+    const functions = []
+    traverse(parse(code, { sourceType: 'module', errorRecovery: true, allowReturnOutsideFunction: true, plugins: ['jsx'] }), {
+      Program(path) { atTheTop = new Set(Object.keys(path.scope.bindings)) },
+      Function(path) { functions.push({ start: path.node.start, end: path.node.end, inside: named(path) }) },
+      Scopable(path) { for (const name of Object.keys(path.scope.bindings)) declared.add(name) },
+      'Identifier|JSXIdentifier'(path) {
+        if (!isUse(path)) return
+        const { name, start } = path.node
+        const its = path.scope.getBinding(name)
+        if (its) uses.set(`${start} ${name}`, { at: its.identifier.start, whole: its.scope.path.isProgram(), from: its.scope.block.start, to: its.scope.block.end })
+        else free.add(name)
+      },
     })
-    let suspects
+    // Once built: the same use at the same place must have a declaration, and one no further out.
     const found = []
     traverse(built, {
-      Program(path) {
-        path.scope.crawl()
-        suspects = new Set(Object.keys(path.scope.globals).filter((name) => !GIVEN.has(name) && (written.declared.has(name) || !(written.free.has(name) || name in globalThis))))
-      },
-      Identifier(path) {
-        const { name } = path.node
+      Program(path) { path.scope.crawl() },
+      'Identifier|JSXIdentifier'(path) {
+        const { name, start } = path.node
         if (name === 'arguments') {
-          if (!path.isReferencedIdentifier() || code.startsWith('arguments', path.node.start)) return
+          if (!path.isReferencedIdentifier() || code.startsWith('arguments', start)) return
           const around = path.getFunctionParent()
           if (!around || around.isArrowFunctionExpression()) found.push({ name, kind: 'arguments', at: placeOf(path) })
-        } else if (suspects.has(name) && (path.isReferencedIdentifier() || path.parentPath.isAssignmentExpression({ left: path.node })) && !path.scope.hasBinding(name, true)) {
-          found.push({ name, kind: 'lost', at: placeOf(path), sure: !written.free.has(name) })
+          return
         }
-      },
-    })
-    if (!found.length) return []
-
-    // Where that was in the file as written: the innermost function around its declaration, and whether the name had a declaration there
-    // (one like `name` or `event` may be the browser's in one function and a parameter in another).
-    const places = []
-    traverse(source, {
-      Function(path) { places.push({ start: path.node.start, end: path.node.end, inside: named(path) }) },
-      ReferencedIdentifier(path) {
-        for (const one of found) if (path.node.start === one.at && path.node.name === one.name && path.scope.hasBinding(one.name, true)) {
-          one.sure = true
-          one.at = path.scope.getBinding(one.name).identifier.start // where it was declared: that function lost it
+        if (GIVEN.has(name) || !isUse(path)) return
+        const its = path.scope.getBinding(name)
+        const was = uses.get(`${start} ${name}`)
+        if (!its) {
+          if (was || (!free.has(name) && (declared.has(name) || !(name in globalThis)))) found.push({ name, kind: 'lost', at: was?.at ?? placeOf(path) })
+        } else if (was && !was.whole) {
+          // By where its declaration stands in the file; one that Meteor wrote (an import's) has no place of its own.
+          const at = its.identifier.start
+          const further = Number.isInteger(at) && code.startsWith(name, at) ? at < was.from || at >= was.to : atTheTop.has(name) && isAtTheTop(its.scope)
+          if (further) found.push({ name, kind: 'other', at: was.at })
         }
       },
     })
     const lost = new Map()
-    for (const { name, kind, at, sure } of found) {
-      if (kind === 'lost' && !sure) continue
-      const around = places.filter((one) => one.start <= at && at < one.end)
+    for (const { name, kind, at } of found) {
+      const around = functions.filter((one) => one.start <= at && at < one.end)
       const place = around.findLast((one) => one.inside) ?? around.at(-1)
-      const line = code.slice(0, place?.start ?? at ?? 0).split('\n').length
+      const line = code.slice(0, place?.start ?? at).split('\n').length
       lost.set([line, place?.inside, name].join(), { line, inside: place?.inside ?? null, name, kind })
     }
     return [...lost.values()]
@@ -100,7 +113,7 @@ function placeOf(path) {
 
 export const wordsFor = ({ file, line, inside, name, kind, targets }) =>
   `${file}:${line}  ${inside ? `${inside}()` : 'a function without a name'}: ` +
-  (kind === 'arguments' ? 'this arrow function reads the arguments of the function around it' : `"${name}" has no declaration`) + ` once built (${targets.join(', ')})`
+  ({ arguments: 'this arrow function reads the arguments of the function around it', other: `"${name}" is another "${name}", declared further out,` }[kind] ?? `"${name}" has no declaration`) + ` once built (${targets.join(', ')})`
 
 // ─── The app's own compiler ────────────────────────────────────────────────────────────────────────
 
@@ -209,12 +222,16 @@ async function run(root) {
   process.exitCode = 1
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === self) {
+// (the real path: called through a linked folder this would otherwise do nothing, and look like a pass)
+if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(self)) {
   const at = process.argv.indexOf('--root')
-  const root = at > 0 ? resolve(process.argv[at + 1]) : resolve(self, '../..')
+  const root = at < 0 ? resolve(self, '../..') : resolve(process.argv[at + 1] ?? '')
   if (process.argv.includes('--part')) process.once('disconnect', () => process.exit(1)).once('message', (files) => process.send(part(root, files), () => process.exit(0)))
   else {
-    try { await run(root) } catch (error) {
+    try {
+      if (at > 0 && !process.argv[at + 1]) throw new CannotCheck('--root needs a folder after it.')
+      await run(root)
+    } catch (error) {
       console.error(`Built names: NOT CHECKED. ${error instanceof CannotCheck ? error.message : error.stack}`)
       process.exitCode = 2
     }
