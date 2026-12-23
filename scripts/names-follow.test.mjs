@@ -52,6 +52,8 @@ const LISTS = {
   'agent tasks': ['agentTasks.forSlate', 'share-t'],
   suggestions: ['agentSuggestions.forSlate', 'share-t'],
 }
+// the rows are shared between open pages (nonMutatingCallbacks): a reading that changed one would fail here
+const freeze = (value) => { if (value && typeof value === 'object' && !(value instanceof Date)) { Object.freeze(value); Object.values(value).forEach(freeze) } return value }
 const open = async (list) => { const opened = await meteor.subscribe(LISTS[list][0], { userId: 'two' }, LISTS[list][1]); await meteor.notice(); return opened }
 const move = async (set) => { await db.users.updateOne({ _id: 'two' }, { $set: set }); await meteor.notice() }
 const others = (page) => JSON.stringify([...page.values()].filter((row) => row._id !== 'c3'))
@@ -103,6 +105,22 @@ test('a page left open follows its slate to another team', async () => {
   await meteor.notice()
   assert.doesNotMatch(others(page), /hush\.hush/)
   stop()
+})
+
+test('the rows an observer gives are shared, so nothing here changes one', async () => {
+  const { publishShownComments } = await import('../web/app/server/common/outside-names.mjs')
+  const { chatReader, commentsReader, tasksReader } = await import('../web/app/server/common/outside-names-meteor.js')
+  const { publicTask } = await import('../web/app/server/agents/agentTasks.mjs')
+  for (const [name, reader, fieldsOf] of [['comments', commentsReader], ['messages', chatReader], ['agentTasks', tasksReader, async (doc, asRead) => publicTask(asRead ? (await asRead([doc]))[0] : doc)]]) {
+    const rows = await db[name].find({}).toArray(), sent = []
+    let options, tell
+    await publishShownComments({ userId: 'two', added: (_c, id) => sent.push(id), changed: (_c, id) => sent.push(`~${id}`), removed() {}, ready() {}, onStop() {} }, {
+      name, fieldsOf, shown: reader.outside(SLATE, 'two'),
+      cursor: { fetchAsync: async () => rows.map((row) => freeze(structuredClone(row))), observeChangesAsync: async (callbacks, given) => { options = given; tell = callbacks; for (const { _id, ...fields } of rows) callbacks.added(_id, freeze(structuredClone(fields))); return { stop() {} } } },
+    })
+    await tell.changed(rows[0]._id, freeze({ text: 'again' }))
+    assert.deepEqual([options, sent], [{ nonMutatingCallbacks: true }, [...rows.map((row) => row._id), `~${rows[0]._id}`]], name)
+  }
 })
 
 test('nothing is followed after the end, and nobody without an account is followed', async () => {

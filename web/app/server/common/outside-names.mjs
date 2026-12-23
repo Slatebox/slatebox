@@ -221,7 +221,7 @@ export async function publishShownComments(sub, { name, cursor, shown = null, fo
       return tell(id, (now) => sub.changed(name, id, Object.fromEntries(Object.keys(fields).map((key) => [key, now[key]]))))
     }),
     removed: (id) => inOrder(() => { rows.delete(id); sub.removed(name, id) }),
-  })
+  }, { nonMutatingCallbacks: true }) // every open page holds the same rows, none a copy of its own: nothing here changes one
   if (stopped) { handle.stop(); return }
   await last
   if (!stopped) sub.ready()

@@ -444,14 +444,14 @@ export const meteor = {
     const self = { ...store, isSimulation: false, unblock() {}, setUserId(id) { store.userId = id } }
     return invocation.run(store, () => handler.apply(self, args))
   },
-  /** Runs a publication as a person. Answers { docs, ready, handled, stop }: docs from the cursor(s) it returned and from
-   * this.added, which follow this.changed; stop() ends it as leaving the page does. */
   /** Tells every observer still going what changed in the database, and lets them finish. */
   async notice() {
     for (const look of [...observers]) await look() // eslint-disable-line no-await-in-loop
     for (let i = 0; i < 5; i += 1) await new Promise((resolve) => { setImmediate(resolve) }) // eslint-disable-line no-await-in-loop
   },
   observing: () => observers.size,
+  /** Runs a publication as a person. Answers { docs, page, ready, handled, stop }: docs from the cursor(s) it returned and from
+   * this.added, which follow this.changed; page: _id → what the page has now; stop() ends it as leaving the page does. */
   async subscribe(name, ctx = {}, ...args) {
     const handler = publications.get(name)
     if (!handler) throw new Error(`meteor-stubs: no publication named ${name}`)
