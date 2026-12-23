@@ -172,6 +172,48 @@ test('Visio: master parts read once, stencil groups drawn as one shape with thei
   assert.equal(ordered.byText('on second').xPos, ordered.byText('Second').xPos)
 })
 
+test('Visio: shapes inherit only the cells read from a master, and a page is counted before it is read', () => {
+  // 900 shapes on one master holding 150,000 cells.
+  const masterCells = Array.from({ length: 150_000 }, (_, k) => cell(`U${k}`, k)).join('')
+  const masters = { list: '<Masters><Master ID="1" NameU="Process"><Rel r:id="rId1"/></Master></Masters>', rels: '<Relationships><Relationship Id="rId1" Target="master1.xml"/></Relationships>' }
+  const masterPart = ['master1.xml', `<MasterContents><Shapes><Shape ID="1">${masterCells}${cell('Width', 2)}${cell('Height', 1)}${cell('LineColor', '#ff0000')}</Shape></Shapes></MasterContents>`]
+  const shapes = Array.from({ length: 900 }, (_, k) => `<Shape ID="${k + 1}" Master="1">${cell('PinX', (k % 30) * 3)}${cell('PinY', Math.floor(k / 30) * 2)}<Text>S${k}</Text></Shape>`).join('')
+  let drawn
+  const { ms, error } = timed(() => { drawn = imported('a.vsdx', vsdx({ pages: [['page1.xml', `<PageContents><Shapes>${shapes}</Shapes></PageContents>`]], masters, masterParts: [masterPart] })) })
+  assert.equal(error, null, error?.message)
+  assert.ok(ms < 1500, String(ms))
+  assert.equal(drawn.texts.length, 900)
+  assert.equal(drawn.byText('S5').width, 192, 'the master\'s width')
+  assert.equal(drawn.byText('S5').borderColor, '#ff0000', 'the master\'s line color')
+  // more shapes than a slate holds notes: refused before the page is worked through
+  const many = Array.from({ length: 6000 }, (_, k) => `<Shape ID="${k + 1}" Master="1">${cell('PinX', k)}${cell('PinY', 1)}</Shape>`).join('')
+  const refused = timed(() => importFile({ fileName: 'a.vsdx', bytes: vsdx({ pages: [['page1.xml', `<PageContents><Shapes>${many}</Shapes></PageContents>`]], masters, masterParts: [masterPart] }) }))
+  assert.equal(refused.error?.code, 'diagram_too_large')
+  assert.match(refused.error.message, /6,000 shapes; a slate holds up to 1,000 notes/)
+  assert.ok(refused.ms < 1500, String(refused.ms))
+})
+
+test('PowerPoint: a slide\'s placeholders find their place in the layout by index and type at once', () => {
+  const rels = (target, type) => `<Relationships><Relationship Id="r1" Type="http://x/${type}" Target="${target}"/></Relationships>`
+  const sld = (x) => `<p:sld><p:cSld><p:spTree>${x}</p:spTree></p:cSld></p:sld>`
+  const xfrm = (x) => `<a:xfrm><a:off x="${x}" y="100"/><a:ext cx="900000" cy="400000"/></a:xfrm>`
+  // most of the slide's placeholders name an index and a type the layout does not have
+  const ph = (idx, words) => `<p:sp><p:nvSpPr><p:cNvPr id="${idx}" name="p${idx}"/><p:nvPr><p:ph type="${words ? 'body' : 'pic'}" idx="${words ? idx : `z${idx}`}"/></p:nvPr></p:nvSpPr><p:spPr/>${words ? `<p:txBody><a:p><a:r><a:t>${words}</a:t></a:r></a:p></p:txBody>` : ''}</p:sp>`
+  const layout = Array.from({ length: 12_000 }, (_, k) => `<p:sp><p:nvSpPr><p:cNvPr id="${k}" name="l${k}"/><p:nvPr><p:ph type="body" idx="${k}"/></p:nvPr></p:nvSpPr><p:spPr>${xfrm(k * 700)}</p:spPr></p:sp>`).join('')
+  const slide = Array.from({ length: 12_000 }, (_, k) => ph(k, k === 11_999 ? 'Last' : k === 3 ? 'Fourth' : '')).join('')
+  const file = writeZip([
+    { name: 'ppt/presentation.xml', data: '<p:presentation><p:sldSz cx="9144000" cy="6858000"/></p:presentation>' },
+    { name: 'ppt/slides/slide1.xml', data: sld(slide) },
+    { name: 'ppt/slides/_rels/slide1.xml.rels', data: rels('../slideLayouts/l.xml', 'slideLayout') },
+    { name: 'ppt/slideLayouts/l.xml', data: sld(layout) },
+  ])
+  let drawn
+  const { ms, error } = timed(() => { drawn = imported('a.pptx', file) })
+  assert.equal(error, null, error?.message)
+  assert.ok(ms < 1500, String(ms))
+  assert.ok(drawn.byText('Fourth').xPos + 400 < drawn.byText('Last').xPos, 'each placeholder at its own index\'s place')
+})
+
 test('many small pieces of text join in linear time, capped at a note\'s 10,000 characters', () => {
   const described = '@startuml\n[A] as A\n' + 'A : more words\n'.repeat(50000) + '@enduml'
   const { ms, error } = timed(() => importFile({ fileName: 'a.puml', bytes: Buffer.from(described) }))

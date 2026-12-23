@@ -127,13 +127,19 @@ function textColor(txBody, style, scheme) {
   return colorOf(first(style, 'fontRef'), scheme) || undefined
 }
 
-// Placeholders by type and index, from a layout or master: their place (a slide's placeholder may name none).
+// Placeholders by type and index, from a layout or master: their place (a slide's placeholder may name none). Each
+// index, each type and the first title is the first placeholder in the part that has it.
+const NO_PLACEHOLDERS = Object.freeze({ byIdx: new Map(), byType: new Map(), title: null })
 function placeholdersOf(xml) {
-  const out = []
+  const out = { byIdx: new Map(), byType: new Map(), title: null }
   for (const sp of descendants(parseXml(xml), 'sp')) {
     const ph = descendants(first(sp, 'nvSpPr'), 'ph')[0]
     const xfrm = first(first(sp, 'spPr'), 'xfrm')
-    if (ph && xfrm) out.push({ type: ph.attrs.type || 'body', idx: ph.attrs.idx, xfrm })
+    if (!ph || !xfrm) continue
+    const p = { type: ph.attrs.type || 'body', idx: ph.attrs.idx, xfrm }
+    if (p.idx !== undefined && !out.byIdx.has(p.idx)) out.byIdx.set(p.idx, p)
+    if (!out.byType.has(p.type)) out.byType.set(p.type, p)
+    if (!out.title && TITLES.has(p.type)) out.title = p
   }
   return out
 }
@@ -141,8 +147,8 @@ const TITLES = new Set(['title', 'ctrTitle'])
 function placeholderXfrm(ph, lists) {
   const type = ph.attrs.type || 'body'
   for (const list of lists) {
-    const found = (ph.attrs.idx !== undefined && list.find((p) => p.idx === ph.attrs.idx))
-      || list.find((p) => p.type === type || (TITLES.has(type) && TITLES.has(p.type)))
+    const found = (ph.attrs.idx !== undefined && list.byIdx.get(ph.attrs.idx))
+      || (TITLES.has(type) ? list.title : list.byType.get(type))
     if (found) return found.xfrm
   }
   return null
@@ -365,7 +371,7 @@ export function parsePptx(buffer) {
   const counts = { charts: 0, media: 0, other: 0, lines: 0 }
   const placeholderCache = new Map()
   const placeholders = (part) => {
-    if (!part) return []
+    if (!part) return NO_PLACEHOLDERS
     if (!placeholderCache.has(part)) placeholderCache.set(part, placeholdersOf(read(part)))
     return placeholderCache.get(part)
   }

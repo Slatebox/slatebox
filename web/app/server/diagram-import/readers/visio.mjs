@@ -19,11 +19,14 @@ export const LEGACY_VISIO = 'This is an older Visio file (.vsd or .vdx). Open it
 
 
 const INCH = 96
+// The cells this reader uses; a shape's or a master's others are never kept.
+const USED = new Set(['BeginX', 'EndX', 'LinePattern', 'EndArrow', 'BeginArrow', 'Width', 'Height', 'PinX', 'PinY', 'LocPinX', 'LocPinY', 'LineColor', 'FillPattern', 'FillForegnd'])
 const cellsOf = (shape) => {
-  const cells = {}
-  for (const cell of elements(shape, 'Cell')) cells[cell.attrs.N] = cell.attrs.V
+  const cells = new Map()
+  for (const cell of elements(shape, 'Cell')) if (USED.has(cell.attrs.N)) cells.set(cell.attrs.N, cell.attrs.V)
   return cells
 }
+const NO_CELLS = new Map()
 
 function visioShape(nameU = '') {
   const name = String(nameU).toLowerCase()
@@ -63,14 +66,14 @@ function readMasters(parts, read) {
     checkTime()
     const relId = first(master, 'Rel')?.attrs['r:id']
     const target = rels.get(relId)
-    let read1 = { cells: {}, text: '' }
+    let read1 = { cells: NO_CELLS, text: '' }
     if (target && parts.has(`visio/masters/${target}`)) {
       if (!byTarget.has(target)) {
         const shapes = descendants(parseXml(read(`visio/masters/${target}`)), 'Shape')
         const top = shapes[0]
         // A stencil shape's words may sit on its top shape or on one of its sub-shapes.
         const text = shapes.map((shape) => textOfShape(shape)).find(Boolean) || ''
-        byTarget.set(target, { cells: top ? cellsOf(top) : {}, text })
+        byTarget.set(target, { cells: top ? cellsOf(top) : NO_CELLS, text })
       }
       read1 = byTarget.get(target)
     }
@@ -82,8 +85,13 @@ function readMasters(parts, read) {
 // A shape's words: XML text, already plain ("<" as written).
 const textOfShape = (shape) => cleanText(textOf(first(shape, 'Text') || { children: [] }))
 
-function visioPage(xml, page, masters, warnings, pictures, media) {
+function visioPage(xml, page, masters, warnings, pictures, media, before = { notes: 0, lines: 0 }) {
   const contents = parseXml(xml)
+  // Counted before anything is worked out: the connectors glued on the page, and its other shapes (each is at most
+  // one note, a group's own shapes aside).
+  const connected = new Set(descendants(contents, 'Connect').map((connect) => connect.attrs.FromSheet))
+  const top = elements(first(contents, 'Shapes'), 'Shape').length
+  checkCounts(before.notes + Math.max(0, top - connected.size), before.lines + connected.size)
   const notes = []
   const lines = []
   const connectors = new Map()
@@ -92,11 +100,14 @@ function visioPage(xml, page, masters, warnings, pictures, media) {
   // Words anywhere in a group (a stencil's label often sits on a sub-shape).
   const wordsIn = (shape) => textOfShape(shape) || descendants(shape, 'Shape').map(textOfShape).find(Boolean) || ''
   const walk = (shape, origin) => {
-    const master = masters.get(shape.attrs.Master) || { nameU: '', cells: {}, text: '' }
-    const cells = { ...master.cells, ...cellsOf(shape) }
-    const num = (key, fallback = 0) => (Number.isFinite(Number(cells[key])) ? Number(cells[key]) : fallback)
+    checkTime()
+    const master = masters.get(shape.attrs.Master) || { nameU: '', cells: NO_CELLS, text: '' }
+    // a cell is the shape's own, else its master's
+    const own = cellsOf(shape)
+    const cell = (key) => (own.has(key) ? own.get(key) : master.cells.get(key))
+    const num = (key, fallback = 0) => (Number.isFinite(Number(cell(key))) ? Number(cell(key)) : fallback)
     const id = `${page}:${shape.attrs.ID}`
-    if (cells.BeginX !== undefined && cells.EndX !== undefined && shape.attrs.Type !== 'Group') {
+    if (cell('BeginX') !== undefined && cell('EndX') !== undefined && shape.attrs.Type !== 'Group') {
       connectors.set(shape.attrs.ID, { id, label: textOfShape(shape), dashed: num('LinePattern', 1) > 1, endArrow: num('EndArrow') > 0, startArrow: num('BeginArrow') > 0 })
       return
     }
@@ -122,7 +133,7 @@ function visioPage(xml, page, masters, warnings, pictures, media) {
     // to is one shape: one note its size, with its words or its master's.
     if (group && (shape.attrs.Master !== undefined || glued.has(shape.attrs.ID))) {
       if (width <= 0 || height <= 0) return
-      notes.push({ key: id, text: wordsIn(shape) || master.text, shape: visioShape(shape.attrs.NameU || master.nameU), ...box, fill: '#ffffff', stroke: visioColor(cells.LineColor) })
+      notes.push({ key: id, text: wordsIn(shape) || master.text, shape: visioShape(shape.attrs.NameU || master.nameU), ...box, fill: '#ffffff', stroke: visioColor(cell('LineColor')) })
       return
     }
     if (group && children) {
@@ -138,8 +149,8 @@ function visioPage(xml, page, masters, warnings, pictures, media) {
       shape: visioShape(shape.attrs.NameU || master.nameU),
       ...box,
       // Visio's default fill is white; a theme color (Themed, or a formula) is computed by Visio, so white here too.
-      fill: num('FillPattern', 1) === 0 ? '#ffffff' : visioColor(cells.FillForegnd) ?? '#ffffff',
-      stroke: visioColor(cells.LineColor),
+      fill: num('FillPattern', 1) === 0 ? '#ffffff' : visioColor(cell('FillForegnd')) ?? '#ffffff',
+      stroke: visioColor(cell('LineColor')),
     })
   }
   const shapes = first(contents, 'Shapes')
@@ -244,7 +255,7 @@ export function parseVsdx(buffer) {
   let lines = 0
   pages.forEach(({ file, title }, k) => {
     checkTime()
-    const page = visioPage(read(file), k, masters, warnings, pictures, mediaOf(parts, read, file))
+    const page = visioPage(read(file), k, masters, warnings, pictures, mediaOf(parts, read, file), { notes, lines })
     notes += page.notes.length
     lines += page.lines.length
     checkCounts(notes, lines)
