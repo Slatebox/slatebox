@@ -152,7 +152,7 @@ export function watchSlatesFor(manifest, config) {
  *   slateIdFor(principal, shareId) → { slateId, canRead } | null, undo(principal, slateId, operationRunId),
  *   connected(userId, integration) → bool, connectUrl(userId, integration) → where Connect goes (or null),
  *   firstName(userId), orgOf(projectId) → orgId | null,
- *   namesFor(projectId, readerId) → nameOf(userId): firstName as that reader may have it (outside the project's team),
+ *   namesFor(projectId, readerId) → nameOf(userId): firstName for a reader in the project's team and of oneself, null for anyone else,
  *   isServerAdmin(userId), audit(entry), notify(userId, message), via ('cloud'|'self-host'),
  *   resolveMatch(manifest, match, ownerId) → match (a vendor fills in what config does not say, such
  *     as the GitHub installation holding the picked repositories; refuses when there is none)

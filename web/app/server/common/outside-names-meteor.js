@@ -37,12 +37,12 @@ export const firstNamesReader = async (slate, readerId) =>
   (await readsAsTeam(slate, readerId) ? null : async (userId) => givenFirstName(typeof userId === 'string' ? (await findUsers([userId]))[0] : null))
 
 /**
- * → nameOf(userId): how this reader is told whom a project's recipes run for. In the project's team, and of oneself, as
- * firstName(userId) says; for anyone else the first name that account gave itself, or null.
+ * → nameOf(userId): how this reader is told whom the recipes of a project (or of a slate) run for. In its team, and of
+ * oneself, as firstName(userId) says; anyone else is told no name (null). place: { orgId, ownerId }
  */
-export async function projectFirstNames(project, readerId, firstName) {
-  const outside = await firstNamesReader({ orgId: project?.orgId ?? null, userId: project?.ownerId }, readerId)
-  return async (userId) => (outside && userId !== readerId ? outside : firstName)(userId)
+export async function recipeOwnerNames(place, readerId, firstName) {
+  const team = await readsAsTeam({ orgId: place?.orgId ?? null, userId: place?.ownerId }, readerId)
+  return async (userId) => (team || (userId && userId === readerId) ? firstName(userId) : null)
 }
 
 /** A presentation with its author as this reader may know them: no reader (a public page) is someone outside. */

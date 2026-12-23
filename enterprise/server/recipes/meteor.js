@@ -40,7 +40,7 @@ import { Messages, Organizations, Projects, SlateAccess, Slates } from '/imports
 import { recipeLinkSharing } from '/server/methods/general-slate-link.mjs'
 import { SlateLinkSecrets } from '/server/link-protection/meteor'
 import { firstNameOf as emailFirstName } from '/server/email/templates.mjs'
-import { firstNamesReader, projectFirstNames } from '/server/common/outside-names-meteor'
+import { recipeOwnerNames } from '/server/common/outside-names-meteor'
 import AuthManager from '/imports/api/common/AuthManager'
 import CONSTANTS from '/imports/api/common/constants'
 import { createMcpFetch, checkMcpUrl } from '../mcp-fetch.mjs'
@@ -265,7 +265,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
   const firstName = async (userId) => firstNameOf(await Meteor.users.findOneAsync(userId, { fields: { profile: 1, emails: 1 } }))
 
   // Whom a project's recipes run for, as one reader may be told (common/outside-names-meteor.js).
-  const namesFor = async (projectId, readerId) => projectFirstNames(await projects.get(projectId), readerId, firstName)
+  const namesFor = async (projectId, readerId) => recipeOwnerNames(await projects.get(projectId), readerId, firstName)
 
   // Webhook secrets, sealed per hook; null when this server has no master key (no hooks then).
   const sealer = {
@@ -440,8 +440,8 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
       if (!opened?.slateBase) return null
       return {
         slateId: opened.slateBase._id, canRead: Boolean(opened.accessLevel), canEdit: Boolean(principal.userId && opened.canEdit),
-        // how someone outside the slate's team is told a recipe's owner (common/outside-names-meteor.js); null in it
-        names: () => firstNamesReader(opened.slateBase, principal.userId),
+        // whom this person is told a recipe here runs for: a name only in the slate's team (common/outside-names-meteor.js)
+        names: () => recipeOwnerNames({ orgId: opened.slateBase.orgId, ownerId: opened.slateBase.userId }, principal.userId, firstName),
       }
     },
     // a Diagrams as code going away takes its own "Synced with" notes off its slates (service.mjs clearSyncNotes)

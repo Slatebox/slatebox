@@ -490,13 +490,14 @@ test('chat: a line a browser posts is stored under its account\'s name, whatever
   assert.match(read('methods/openai.js'), /author: shortName\(user\)/)
 })
 
-test('whom a project\'s recipes run for: outside its team only a first name they gave themselves', async () => {
-  const { projectFirstNames } = await import('../web/app/server/common/outside-names-meteor.js')
+test('whom a project\'s recipes run for: a name for its team and of oneself, none for anyone else', async () => {
+  const { recipeOwnerNames } = await import('../web/app/server/common/outside-names-meteor.js')
   await wrote()
   const project = { _id: 'p', orgId: 'team9', ownerId: 'olu' }
-  const told = async (reader, where = project) => { const nameOf = await projectFirstNames(where, reader, async (id) => `${id}.address`); return Promise.all(['wes', 'hush', 'sam', 'nameless'].map(nameOf)) }
-  for (const reader of ['out', 'anon', 'left']) assert.deepEqual(await told(reader), ['Wes', null, 'Sam', null], reader)
-  assert.deepEqual(await told('nameless'), ['Wes', null, 'Sam', 'nameless.address'], 'their own')
+  const told = async (reader, where = project) => { const nameOf = await recipeOwnerNames(where, reader, async (id) => `${id}.address`); return Promise.all(['wes', 'hush', 'sam', 'nameless'].map(nameOf)) }
+  for (const reader of ['out', 'anon', 'left']) assert.deepEqual(await told(reader), [null, null, null, null], reader)
+  assert.deepEqual(await told('nameless'), [null, null, null, 'nameless.address'], 'their own')
+  assert.deepEqual(await told(null), [null, null, null, null], 'no account')
   for (const reader of ['olu', 'two']) assert.deepEqual(await told(reader), ['wes.address', 'hush.address', 'sam.address', 'nameless.address'], reader)
   // a project of no team is its owner's; one that is gone is nobody's
   assert.deepEqual((await told('out', { ownerId: 'out' }))[1], 'hush.address')
@@ -506,6 +507,8 @@ test('whom a project\'s recipes run for: outside its team only a first name they
   const recipes = (await import('node:fs')).readFileSync(new URL('../enterprise/server/recipes/meteor.js', import.meta.url), 'utf8')
   const list = recipes.slice(recipes.indexOf("Meteor.publish('recipes.forProject'"), recipes.indexOf('// The live dot beside each project'))
   assert.ok(list.includes('const nameOf = await namesFor(projectId, this.userId)') && !/\bfirstName\(/.test(list))
+  // and the slate's agent panel, by the slate's team
+  assert.ok(recipes.includes('names: () => recipeOwnerNames({ orgId: opened.slateBase.orgId, ownerId: opened.slateBase.userId }, principal.userId, firstName)'))
 })
 
 test('slateOperationRuns: outside the team an edit is drawn without its line, which may name whose agent it came from', async () => {
