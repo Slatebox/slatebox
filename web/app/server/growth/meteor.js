@@ -10,6 +10,7 @@ import { check, Match } from 'meteor/check'
 import CONSTANTS from '../../imports/api/common/constants'
 import { ownsTeam } from '../common/team-person'
 import { Organizations, ProviderKeys, SlateAccess, SlatePresentations, Slates, WalletLedger } from '../../imports/api/common/models'
+import { firstGraphic } from '../tips/series.mjs'
 import { installTips } from '../tips/meteor'
 import { activatingSave, activatedRead, createActivation, createAgentSlates, ensureAgentSlateIndexes } from './adoption-core.mjs'
 import { AGENT_MADE_FIELD } from '../../imports/api/common/agent-made.mjs'
@@ -141,6 +142,7 @@ export function growthStep(userId, step, kind = null) {
  * (funnel-core made: the writer and the template it started from, never its content). Never throws, never waits.
  */
 export function growthMade(userId, row, source = null) {
+  if (source === 'infographic' && row?.options?.infographic?.v === 2) tips.action(userId, 'Infographic').catch(() => {})
   growth.made({ userId, row, source }).catch(() => {})
 }
 
@@ -156,6 +158,7 @@ export function growthHandOver(guestId, memberId) {
  */
 const activation = createActivation({ on, record: (userId) => growth.step({ userId, step: 'activated' }) })
 export function growthSaved(change) {
+  if (tips.live() && firstGraphic(change)) tips.action(change.slate.userId, 'Infographic').catch(() => {})
   activation.saved(change)
   if (tips.live() && activatingSave(change)) tips.action(change.actor.userId, 'Edit', change.slate._id).catch(() => {})
 }
@@ -175,6 +178,7 @@ const together = createTogether({
 const GrowthAgentSlates = new Mongo.Collection('growthAgentSlates')
 const agentSlateRows = GrowthAgentSlates.rawCollection()
 const tips = installTips({ on, people, agentSlateRows, signupKeysOf, io })
+export const courseDraftReady = userId => tips.action(userId, 'Course draft').catch(() => {})
 const agentSlates = createAgentSlates({
   rows: agentSlateRows,
   on,

@@ -147,16 +147,17 @@ function TipSeries({ report, weeks }) {
   return <Section title={report.live ? 'Personalized email tips' : 'Personalized email tips · Paused'}
     detail={`Last ${Math.min(weeks * 7, 90)} days of opt-ins · ${num(report.enrolled)} enrolled · ${num(report.accepted)} accepted by mail server · ${num(report.pending)} unconfirmed · ${num(report.failed)} send errors · ${num(report.stopped)} unsubscribed`}>
     <Box component="table" sx={tableSx} aria-label="Seven day email experiment">
-      <thead><tr><th>First eligible tip</th><th>Accounts</th><th>Full 7 days</th><th>Edited</th><th>Shared</th></tr></thead>
+      <thead><tr><th>First eligible tip</th><th>Accounts</th><th>Full 7 days</th><th>Edited</th><th>Shared</th><th>Course drafts</th><th>Infographics</th></tr></thead>
       <tbody>
         {[['Email', groups.mail], ['No email (20% target)', groups.control]].map(([label, g]) =>
           <tr key={label}><th scope="row">{label}</th><td>{num(g.assigned)}</td><td>{num(g.mature)}</td>
-            <td>{num(g.edits)} · {percent(g.edits, g.mature)}</td><td>{num(g.shares)} · {percent(g.shares, g.mature)}</td></tr>)}
-        <tr><th scope="row">Difference</th><td /><td /><td>{compare('edits')}</td><td>{compare('shares')}</td></tr>
+            {['edits', 'shares', 'courses', 'graphics'].map(key =>
+              <td key={key}>{num(g[key])} · {percent(g[key], g.mature)}</td>)}</tr>)}
+        <tr><th scope="row">Difference</th><td /><td /><td>{compare('edits')}</td><td>{compare('shares')}</td><td>{compare('courses')}</td><td>{compare('graphics')}</td></tr>
       </tbody>
     </Box>
     <Typography variant="body2" color="text.secondary" sx={{ my: 1.5 }}>
-      Accounts with a full week since eligibility, including failed sends. Edits are meaningful changes by the owner.
+      Accounts with a full week since eligibility, including failed sends. Edits are meaningful changes by the owner. Course drafts must be playable and infographics must be saved.
       {Math.min(groups.mail.mature, groups.control.mature) < 30 && ' Small sample. Wait for more accounts before drawing conclusions.'}
     </Typography>
     <Box component="table" sx={tableSx} aria-label="Email outcomes by tip">

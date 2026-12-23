@@ -82,3 +82,59 @@ test('a paused campaign does not scan the queue or enroll anyone', async () => {
   assert.equal(await worker.follow('member', 'bad'), null)
   assert.equal(await worker.unsubscribe('bad'), false)
 })
+
+test('course and infographic interest selects relevant tips, within the existing cap', async () => {
+  const { featureInterest } = await import('../web/app/server/tips/series.mjs')
+  const row = { start: 0, history: [] }
+  const course = { ...featureInterest({ 'course-start:one': 'day' }), slate: 's', courseSlate: 's' }
+  assert.deepEqual(pick(row, course, HOUR), { key: 'course', slate: 's' })
+  assert.equal(pick(row, { ...course, courseSlate: null }, HOUR), null)
+  assert.equal(pick(row, { ...course, unopened: 'u' }, HOUR).key, 'edit')
+  assert.equal(pick(row, { ...course, courseInterest: false, shared: true }, 3 * DAY).key, 'course')
+  assert.equal(pick(row, { ...course, courseInterest: false }, 3 * DAY), null)
+  const graphic = { ...featureInterest({ 'library-open:phone-infographic': 'day' }), canMakeGraphic: true }
+  assert.equal(pick(row, graphic, HOUR).key, 'infographic')
+  assert.equal(pick(row, { ...graphic, slate: 's', canMakeGraphic: false }, HOUR), null)
+  assert.equal(pick(row, { slate: 's', edited: true, shared: true, canMakeGraphic: true }, 5 * DAY).key, 'infographic')
+  assert.equal(pick({ ...row, history: [{ key: 'course', at: HOUR }] }, course, 4 * DAY), null)
+  assert.equal(pick({ ...row, history: [{}, {}, {}] }, graphic, 4 * DAY), null)
+})
+test('course link attaches the owned slate without auto-generation, infographic leaves the topic blank', async () => {
+  const { resourcesFromQuery } = await import('../web/app/imports/api/common/learn/course-builder-ui.mjs')
+  const { linkedWords } = await import('../web/app/imports/api/common/first-slate-route.mjs')
+  const dest = destination('course', 'abc123')
+  assert.equal(dest, '/courses/new?slate=abc123')
+  const parsed = resourcesFromQuery(dest.slice(dest.indexOf('?')))
+  assert.equal(parsed.slate, 'abc123')
+  assert.equal(parsed.go, false)
+  assert.equal(destination('course', null), null)
+  assert.equal(destination('course', 'x&go=1'), null)
+  assert.equal(linkedWords(destination('infographic').slice(4)), 'Make an infographic about ')
+})
+test('course completion signal follows a playable draft and ignores analytics failure', async () => {
+  const { ready, world, guest } = await import('./public-builder-fixture.mjs')
+  const signals = []
+  const w = world({ builderDeps: { onReady(userId) { signals.push(userId); throw Error('offline') } } })
+  const result = await ready(w)
+  assert.equal(result.stage, 'ready')
+  assert.deepEqual(signals, [guest.userId])
+})
+test('a first infographic save counts once, ordinary edits and collaborators do not', async () => {
+  const { firstGraphic } = await import('../web/app/server/tips/series.mjs')
+  const record = { v: 2, provenance: {} }
+  const change = { slate: { userId: 'u' }, actor: { userId: 'u' }, set: { 'options.infographic': record } }
+  assert(firstGraphic(change))
+  assert(!firstGraphic({ ...change, set: {} }))
+  assert(!firstGraphic({ ...change, actor: { userId: 'v' } }))
+  assert(!firstGraphic({ ...change, slate: { userId: 'u', options: { infographic: record } } }))
+})
+test('draft and infographic outcomes in both arms stay distinct from shares', () => {
+  const row = { history: [{ key: 'course', at: DAY, status: 'accepted', goalAt: DAY*2 }], courseAt: DAY*2, graphicAt: DAY*3 }
+  const data = report([{ ...row, arm: 'mail' }, { ...row, arm: 'control' }], DAY*9, true)
+  for (const group of Object.values(data.groups)) {
+    assert.equal(group.courses, 1)
+    assert.equal(group.graphics, 1)
+    assert.equal(group.shares, 0)
+  }
+  assert.equal(data.cards.find(c=>c.key === 'course').goals, 1)
+})

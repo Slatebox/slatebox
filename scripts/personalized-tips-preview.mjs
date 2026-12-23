@@ -36,7 +36,7 @@ article p{margin:5px 0 0;font-size:14px}iframe{display:block;width:100%;height:7
 <main><div><h1>One more thing to try.</h1><p>Pick the next useful step from what someone has already done.</p>
 <h2>Ready for review</h2><nav id="ready"></nav><h2>After release</h2><nav id="later"></nav>
 <aside><b>Opt-in only</b><p>Up to 3 emails in 14 days, at least 48 hours apart. Each tip appears once.</p>
-<b>What counts</b><p>Compare owner edits and sharing during the first 7 days with a random group of 20% who receive no tips.</p>
+<b>What counts</b><p>Compare edits, shares, course drafts and saved infographics over 7 days with the 20% who receive no tips.</p>
 <b>Admin → Growth</b><p>Track accepted mail, errors, unsubscribes, signed-in returns and actions by tip.</p></aside>
 </div><section>
 <footer><b>Inbox preview</b><div><button id="wide" aria-pressed="true">Desktop</button><button id="phone" aria-pressed="false">Phone</button><button id="again">↻ Replay</button></div></footer>
@@ -58,6 +58,6 @@ function resize(){frame.style.height='1px';frame.style.height=frame.contentDocum
 frame.onload=resize;window.onresize=resize
 for(const id of ['wide','phone'])el(id).onclick=()=>{frame.style.maxWidth=id==='phone'?'375px':'100%';el('wide').setAttribute('aria-pressed',id==='wide');el('phone').setAttribute('aria-pressed',id==='phone');resize()}
 el('again').onclick=()=>show(index)
-show(1)
+show(cards.findIndex(c=>c.asset==='course.gif'))
 </script></html>`
 writeFileSync(output,page)

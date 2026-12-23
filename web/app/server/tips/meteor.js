@@ -6,7 +6,9 @@ import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import { Slates, SlatePresentations } from '../../imports/api/common/models'
 import { privacySignalFromHeaders } from '../../imports/api/common/privacy-signal.mjs'
 import { isStaff } from '../metering/staff.mjs'
-import { allowedAccount } from './series.mjs'
+import { infographicsOn } from '../../imports/api/common/infographics/flag.mjs'
+import { SLATE_SOURCE_LIMITS } from '../learn/slate-source.mjs'
+import { allowedAccount, featureInterest } from './series.mjs'
 import { makeTips } from './worker.mjs'
 import { origin } from './mail.mjs'
 
@@ -22,7 +24,9 @@ export function installTips({ on, people, agentSlateRows, signupKeysOf, io }) {
     Meteor.absoluteUrl() === origin + '/' && (process.env.MAIL_URL || Meteor.settings.mailGun?.server))
   if (on()) Meteor.settings.public.personalizedTips = live()
 
+  const available = key => key !== 'infographic' || infographicsOn(process.env, Meteor.settings)
   const tips = makeTips({
+    available,
     rows, live, address: config.postalAddress,
     async account(id) {
       const user = await Meteor.users.rawCollection().findOne({ _id: id }, { projection: {
@@ -47,7 +51,27 @@ export function installTips({ on, people, agentSlateRows, signupKeysOf, io }) {
         { projection: { ownerAt: 1 } }).toArray()
       const unopened = ids.find(id => agents.some(a => a._id === id && !a.ownerAt))
       const opened = ids.find(id => agents.some(a => a._id === id && a.ownerAt))
-      return { unopened, opened, slate: opened || ids[0], edited: state?.activated, shared: state?.share, presented: !!deck }
+      const person = await people.findOne({ _id: userId }, { projection: { steps: 1 } })
+      const interest = featureInterest(person?.steps)
+      const canMakeGraphic = available('infographic') &&
+        !await slates.findOne({ userId, 'options.infographic.v': 2 }, { projection: { _id: 1 } })
+      let courseSlate = null
+      if (ids.length && (interest.courseInterest || state?.share || deck)) {
+        const existing = await Slates.rawDatabase().collection('courseDrafts').findOne(
+          { userId, expiresAt: { $gt: new Date() }, stage: { $ne: 'failed' } }, { projection: { _id: 1 } })
+        if (!existing) {
+          const { publicCourseCaps } = await import('../learn/public-caps-meteor')
+          const today = await publicCourseCaps.today(userId)
+          if (!today.busy && today.buildsLeft !== 0 && (await publicCourseCaps.resourceAccess({ userId })).ok) {
+            const source = await slates.findOne({
+              userId, _id: { $in: ids }, 'nodes.2': { $exists: true }, [`nodes.${SLATE_SOURCE_LIMITS.slateNotes}`]: { $exists: false },
+              'options.learn.compiled': { $ne: true }, shareId: /^[A-Za-z0-9_-]{1,64}$/,
+            }, { projection: { _id: 1 }, sort: { created: -1 } })
+            courseSlate = source?._id
+          }
+        }
+      }
+      return { ...interest, courseSlate, canMakeGraphic, unopened, opened, slate: opened || ids[0], edited: state?.activated, shared: state?.share, presented: !!deck }
     },
     async owned(userId, _id) {
       const slate = await slates.findOne({ _id, userId }, { projection: { shareId: 1 } })

@@ -6,10 +6,10 @@ Members can leave in Profile or from the email. Account, security and invitation
 
 ## Review
 
-Run `node scripts/personalized-tips-preview.mjs /tmp/slatebox-tips.html` to render the four current emails offline.
+Run `node scripts/personalized-tips-preview.mjs /tmp/slatebox-tips.html` to render the six current emails offline.
 An optional second path to a private folder with `studio.gif` and `depth.gif` includes the two concept emails.
 All buttons in the preview are inert. The GIFs use demo boards, never customer screenshots.
-The live editor clips come from Slatebox's checkout edit and collaboration films. The decks are the Launch Week Blueprint and Night Buses examples.
+The live editor clips come from Slatebox's checkout edit and collaboration films. The decks are the Launch Week Blueprint and Night Buses examples. The course preview combines the AI history lesson map with interactive exercises. Infographic examples use Slatebox’s illustrated gallery.
 
 ## Audience and timing
 
@@ -18,15 +18,19 @@ Recheck the current account, verified address and slate ownership before sending
 | Trigger, in priority order | Button | Success within a week |
 | --- | --- | --- |
 | An agent created an unopened slate | Open that slate | Owner edits that slate |
+| Explored courses with an eligible source slate, or shared or presented work after three days | Open the course builder with the owned slate attached | A playable course draft is saved |
+| Browsed infographics, or edited work after five days, without making one | Open a new slate with the infographic prompt ready to finish | First save of an infographic on a slate |
 | No populated slate after one hour | Open the presentation prompt | Owner makes a meaningful edit |
 | Has edited but has yet to share, day two onward | Reopen a slate | Shares a slate |
 | Has shared or opened an agent slate and has no saved presentation, after three days | Open the presenter on a slate | Owner edits that slate |
+
+Agent handoffs come first, then explicit course and infographic interest. Course suggestions require available builder and resource allowances and no current draft. Infographics respect the production switch. Neither link starts an AI request.
 
 An app link expires after 30 days, survives sign-in, and resolves to the current share ID only for the recipient who owns the slate. It grants no permission. No link shares, publishes or purchases anything. Email scanners fetching a URL cannot record a signed-in return or unsubscribe with a GET.
 
 ## Measurement in Admin → Growth
 
-Use the difference in seven-day owner edit rates as the primary measure. Sharing is secondary.
+Use the difference in seven-day owner edit rates as the primary measure. Also compare shares, playable course drafts and saved infographics. Learning a course does not count as creating one.
 Assignment is random per opt-in, with 20% receiving no email. Each arm starts its clock when the first tip becomes eligible.
 Count people with a full seven days in both arms, including failures in the email arm.
 Differences are in percentage points. At low volume, read the counts before the percentages. A difference alone does not establish a reliable effect.

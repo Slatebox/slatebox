@@ -20,6 +20,7 @@ import { callerAddress } from '../metering/meteor'
 import { publicCourseCaps } from './public-caps-meteor'
 import { serverOrigin } from './slate-source.mjs'
 import { createSourceVerifier, safeFetchUrl, videoPublishersFrom } from './source-verify.mjs'
+import { courseDraftReady } from '../growth/meteor'
 import { RESEARCH_MAX_TOKENS, createPublicCourseBuilder, PUBLIC_FEATURE, providerFailureWords, researchUsageOf, searchPlanOf } from './public-builder.mjs'
 import { coursePublisher } from './meteor'
 import { createResourceReader } from './resource-reader.mjs'
@@ -70,6 +71,7 @@ async function search({ system, user, maxUses }, principal) {
 const verifierFor = () => createSourceVerifier({ fetchUrl: safeFetchUrl(), videoPublishers: videoPublishersFrom(Meteor.settings) })
 
 export const publicCourseBuilder = createPublicCourseBuilder({
+  onReady: courseDraftReady,
   drafts: CourseDrafts.rawCollection(),
   async caller(principal) {
     if (!principal?.userId) return null

@@ -2768,6 +2768,7 @@ export function boardFor(component) {
 // ---- the builder -------------------------------------------------------------------------------------------------
 
 export function createPublicCourseBuilder({
+  onReady = null,
   drafts, caller, caps, request, search, verifier, readSource = null, grade = null,
   newId, now = () => new Date(),
   // u11: the preview as real private slates (course-publish.mjs createCoursePublisher: publish, removeSlates)
@@ -3384,6 +3385,7 @@ export function createPublicCourseBuilder({
       working = await reviewing(principal, person, drafted.draft)
       working = await improving(principal, person, working, drafted.input)
       working = await save(working, { stage: 'ready', working: null })
+      if (onReady && working.script && !draft.script) Promise.resolve().then(() => onReady(person.userId)).catch(() => {})
       return view(working)
     } catch (error) {
       // what went wrong is kept with the failure (failureDetails: codes, counts and what the compiler said; never the
