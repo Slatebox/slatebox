@@ -2,6 +2,7 @@
 import React, { useEffect } from 'react'
 import Box from '@mui/material/Box'
 import { Slatebox } from 'slateboxjs'
+import '../../api/client/stickyShape'
 import { drawSlateBoards } from './workshop/boardRender'
 import { cardsPredateLook } from '../../api/common/workshop-look.mjs'
 import useCanvasTheme from '../common/useCanvasTheme'

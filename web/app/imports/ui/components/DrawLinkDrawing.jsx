@@ -6,6 +6,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Box, Typography } from '@mui/material'
 import { Slatebox } from 'slateboxjs'
+import '../../api/client/stickyShape'
 import useCanvasTheme from '../common/useCanvasTheme'
 import { CANVAS } from '../common/canvasTheme.mjs'
 import { followWebLink } from '../../api/common/web-link.mjs'

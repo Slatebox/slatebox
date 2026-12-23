@@ -34,6 +34,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { Slatebox } from 'slateboxjs'
+import '../../../api/client/stickyShape'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import learnApi from '../../../api/client/learn'

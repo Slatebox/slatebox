@@ -8,6 +8,7 @@ import pathAtOrigin from './pathAtOrigin'
 import { BUBBLE_SIZE, bubbleOptions } from '../../../api/common/comment-bubble.mjs'
 import { withoutSolid } from '../../../api/common/solids/note-options.mjs'
 import { freeSpot, noteBoxes } from './freeSpot.mjs'
+import { STICKY_OUTLINE, isStickyShape, stickySize } from '../../../api/common/sticky-shape.mjs'
 
 /**
  * The style a new note starts from: the slate's last note of its own or, on a slate without one,
@@ -18,6 +19,15 @@ export function noteBase(notes, noteStyle) {
   // nor does it take after a page of a design or what lies on one: a note added after a poster is a note, not a poster
   const ownNotes = notes.filter(({ options }) => !options?.page && !options?.design)
   return withoutSolid(cloneDeep(ownNotes[ownNotes.length - 1]?.options)) || dockNoteStyle(noteStyle)
+}
+
+/**
+ * What a plain "Note" is here: a sticky note on a slate with none of its own yet and on one whose last note is a sticky
+ * (it keeps that note's color), else a rounded note. A team whose preset gives notes their own fill gets a rounded one.
+ */
+export function plainNoteIsSticky(ownNotes, noteStyle) {
+  const last = ownNotes[ownNotes.length - 1]?.options
+  return last ? isStickyShape(last) : Boolean(dockNoteStyle(noteStyle).filters)
 }
 
 /**
@@ -173,15 +183,22 @@ export default function addNote(slate, shape) {
     // the one look every comment bubble has, whoever starts it (comment-bubble.mjs)
     nodeOpts = bubbleOptions({ x: xPos, y: yPos })
   } else if (shape.key === 'stickyNote') {
-    // The default note's rounded shape and size, in sticky yellow, no border, the post-it shadow on;
-    // as tall as the default note for the font size it copied from the last note.
+    // The sticky note itself: its outline, sticky yellow, no border, the post-it shadow on; as big as the default
+    // note for the font size it copied from the last note.
     nodeOpts = setDimens(`T${xPos},${yPos}s6,6`)
     Object.assign(nodeOpts, stickyNoteLook(slate?.noteStyle, nodeOpts.fontSize))
+  } else if (shape.key === 'note') {
+    // A plain note that is a sticky here (plainNoteIsSticky): the last note's own look, at a new note's size.
+    nodeOpts = setDimens(`T${xPos},${yPos}s6,6`)
+    Object.assign(nodeOpts, STICKY_OUTLINE, stickySize(nodeOpts.fontSize))
   } else {
+    nodeOpts = setDimens(`T${xPos},${yPos}s6,6`)
+    // A line is drawn by its border alone: after a note with none (a sticky) it still gets one that shows.
     if (shape.key === 'line') {
       nodeOpts.borderWidth = 3
+      nodeOpts.borderColor = nodeOpts.borderColor || '#333333'
+      nodeOpts.borderOpacity = Number(nodeOpts.borderOpacity ?? 1) || 1
     }
-    nodeOpts = setDimens(`T${xPos},${yPos}s6,6`)
   }
 
   // Centred in the view, or beside a note already there (freeSpot.mjs), in the options collaborators receive
@@ -197,7 +214,7 @@ export default function addNote(slate, shape) {
   // ensure shapeHint is set
   if (shape.key === 'searchCustom' || shape.key === 'customShape') {
     nodeOpts.shapeHint = 'custom'
-  } else if (!['comment', 'addText', 'stickyNote'].includes(shape.key)) {
+  } else if (!['comment', 'addText', 'stickyNote', 'note'].includes(shape.key)) {
     nodeOpts.shapeHint = shape.key
   }
 

@@ -4,12 +4,14 @@ import { Slatebox } from 'slateboxjs'
 // (read whole: loadGuard is absent from an engine without the guard, and a named import of it would not be there)
 import * as engineEntry from 'slateboxjs'
 import { noteEngine } from './engineMarks'
+import './stickyShape'
 import saveSlateLite from './saveSlate'
 import { Organizations, OrganizationSettings } from '../common/models'
 import CONSTANTS from '../common/constants'
 import { createAINodes } from '../common/ai'
 import defaultShapes from '../../ui/components/node/defaultShapes'
 import { presetNoteStyle } from '../../ui/common/noteStyle.mjs'
+import { wearNoteStyle } from '../../ui/common/newNote.mjs'
 import { DEFAULT_PRESET_QUERY, defaultPreset as teamStyle } from '../common/brandSettings.mjs'
 import { designHere } from '../common/design/flag.mjs'
 import { loadSlateFaces } from '../../ui/components/presentations/slateFaces.mjs'
@@ -218,6 +220,7 @@ async function createSlate(
   // How a new note looks on this slate (the welcome's note, a double-click, the tool dock): the
   // organisation's default preset, or the default note.
   slate.noteStyle = presetNoteStyle(defaultPreset?.value, fonts)
+  wearNoteStyle(slate)
 
   slate.shareId = newSlate.shareId
 

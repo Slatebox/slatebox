@@ -7,6 +7,7 @@
 // It sits in the page (not over it), so the author keeps the builder beside it. The bar's × leaves the preview.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Slatebox } from 'slateboxjs'
+import '../../../../api/client/stickyShape'
 import Box from '@mui/material/Box'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { isGraded, isRound2, revealChanges } from '../../../../api/common/learn/component-taking.mjs'

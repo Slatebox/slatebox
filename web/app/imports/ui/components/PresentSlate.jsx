@@ -41,6 +41,7 @@ import CodeIcon from '@mui/icons-material/Code'
 import { stepAgain } from '../../api/common/speaker-notes.mjs'
 import CloseIcon from '@mui/icons-material/Close' // Add this import at the top with other imports
 import { Slatebox } from 'slateboxjs'
+import '../../api/client/stickyShape'
 import BasePresent from './presentations/BasePresent'
 import { currentPresentation, slateBackgroundColorAtom } from '../jotai/atoms'
 import CONSTANTS from '../../api/common/constants'

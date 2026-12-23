@@ -27,7 +27,7 @@ const renderer = createStillRenderer({
   grid: apart(() => import('slateboxjs/boards/grid')),
   axis: apart(() => import('slateboxjs/boards/axis')),
   behaviour: apart(() => import('slateboxjs/workshops/behaviour')),
-  Slate: apart(() => import('slateboxjs').then((module) => module.Slate)),
+  Slate: apart(() => Promise.all([import('slateboxjs'), import('../../../api/client/stickyShape')]).then(([module]) => module.Slate)),
 })
 export const { loadBoardKit } = renderer
 

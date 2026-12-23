@@ -9,7 +9,7 @@ import DrawIcon from '@mui/icons-material/Draw'
 import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined'
 import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined'
 import ShapeMaker from '../shapes/ShapeMaker'
-import { noteBase } from '../node/addNote'
+import { noteBase, plainNoteIsSticky } from '../node/addNote'
 import defaultShapes from '../node/defaultShapes'
 import addNote from '../node/addNote'
 import { Sheet } from './parts'
@@ -22,6 +22,11 @@ import { askForPhotos } from '../photos/photoBus'
 // The sheet's Boards and starters row: its own chunk, fetched when the sheet opens.
 const BoardsRow = lazy(() => loadBoardsRows().then((m) => ({ default: m.BoardsRow })))
 BoardsRow.what = 'Boards and starters'
+
+// The sticky note's outline, as the other tools' icons are drawn (a line, the text's own color).
+const StickyIcon = () => (
+  <svg viewBox="0 0 24 24" aria-hidden><path d={defaultShapes.find((s) => s.key === 'stickyNote').path} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /></svg>
+)
 
 /**
  * "+ Add" on a phone: the tool dock folded into the bottom bar. A tap opens a sheet of what
@@ -58,10 +63,12 @@ export default function AddTools({ slate, onAdded, commentOnly = false, canComme
     onAdded?.(addNote(slate, waiting), waiting)
   }, [holding, waiting])
   const shape = (key) => ({ ...defaultShapes.find((s) => s.key === key), key })
+  const ownNotes = (slate?.nodes?.allNodes ?? []).filter((n) => !slate.v2?.governanceOf?.(n.v2))
+  const sticky = plainNoteIsSticky(ownNotes, slate?.noteStyle)
   const tools = commentOnly
     ? [{ key: 'comment', name: 'Comment', icon: <ChatBubbleOutlineIcon />, shape: { key: 'comment' } }]
     : [
-      { key: 'note', name: 'Note', icon: <CropSquareIcon />, shape: shape('roundedRect') },
+      { key: 'note', name: 'Note', icon: sticky ? <StickyIcon /> : <CropSquareIcon />, shape: sticky ? { ...shape('stickyNote'), key: 'note' } : shape('roundedRect') },
       { key: 'text', name: 'Text', icon: <TitleIcon />, shape: { key: 'addText' } },
       // A page of a design, at its own size (common/addPage.mjs, fetched here).
       ...(designHere() ? [{ key: 'page', name: 'Page', icon: <DescriptionOutlinedIcon />, run: () => import('../../common/addPage.mjs').then((m) => m.default(slate)).catch((err) => console.error('That page could not be added', err)) }] : []),
@@ -73,7 +80,7 @@ export default function AddTools({ slate, onAdded, commentOnly = false, canComme
       ...(canComment ? [{ key: 'comment', name: 'Comment', icon: <ChatBubbleOutlineIcon />, shape: { key: 'comment' } }] : []),
       ...(simple ? [] : [{ key: 'custom', name: 'Custom shape', icon: <AutoAwesomeIcon />, maker: true }]),
     ]
-  const base = noteBase((slate?.nodes?.allNodes ?? []).filter((n) => !slate.v2?.governanceOf?.(n.v2)))
+  const base = noteBase(ownNotes)
   return (
     <>
       <ShapeMaker slate={slate} open={maker} onClose={() => setMaker(false)} target={targets.length || 'new'} fill={base.backgroundColor} stroke={base.borderColor || '#333'}

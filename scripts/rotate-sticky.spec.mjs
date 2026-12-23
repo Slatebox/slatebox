@@ -3,7 +3,7 @@
 //   (2) "the post it note svg object should be the shape of the default note that is added - not these square svgs
 //       ... no border, ... a yellow sticky note color, and then also use the sticky note drop shadow effect right away"
 // In the real app, on a fresh guest slate, at 1440, in a 390 window and on a touch tablet:
-//   - the + menu's Sticky Note makes the default rounded note (160 x noteAt height), Lemon #fdeea6, dark text, no
+//   - the + menu's Sticky Note makes the original curled note (160 x 150, owner 2026-12-23), Lemon #fdeea6, dark text, no
 //     border, the "Sticky note" effect (postItNote shadow) on; and it keeps all that through a reload, a copy and
 //     paste, a sibling added from its plug, and the SVG export;
 //   - the dock tile is drawn as that yellow note;
@@ -69,8 +69,9 @@ function notes(page) {
   })
 }
 
-function expectSticky(note, height = 68) {
-  expect(note.shape).toBe('roundedrectangle')
+function expectSticky(note, height = 150) {
+  expect(note.shape).toBe('stickynote')
+  expect(note.vectorPath).toBe('stickynote-curl')
   expect(note.width).toBe(160)
   expect(note.height).toBe(height)
   expect(note.backgroundColor).toBe(LEMON)
@@ -173,11 +174,12 @@ test('desktop 1440: the + menu Sticky Note is the default note in sticky yellow,
   // (the pasted copy sits over the plug, so the click goes to the plug itself)
   await plug.dispatchEvent('click')
   const [sibling] = await newest(page, had)
-  expect(sibling.shape).toBe('roundedrectangle')
+  expect(sibling.shape).toBe('stickynote')
+  expect(sibling.vectorPath).toBe('stickynote-curl')
   expect(sibling.backgroundColor).toBe(LEMON)
   expect(sibling.effect).toBe('postItNote')
 
-  // The SVG export draws it yellow, rounded and with the shadow, and without the editor's knob.
+  // The SVG export draws it yellow and with the shadow, and without the editor's knob.
   const svg = await page.evaluate(() => window.__slateboxInstances.find((s) => s.element.id === 'slateCanvas').svg())
   expect(svg.toLowerCase()).toContain(LEMON)
   expect(svg).toContain('drop-shadow')
@@ -241,7 +243,7 @@ test('desktop 1440: the rotate knob is a visible rotate control; drag turns the 
 
 // A touch phone opens slates in view mode until Edit (phone-view.spec.mjs). The phone-width "+ Add" sheet is checked in a
 // narrow window with a mouse (it still edits); a finger on the knob on a touch tablet (iPad mini, 744 by 1133).
-test('narrow 390: the add sheet Sticky Note is the yellow default note, with a screen-sized knob', async ({ browser }) => {
+test('narrow 390: the add sheet Sticky Note is the yellow note, with a screen-sized knob', async ({ browser }) => {
   const { context, page, errors } = await freshSlate(browser, { viewport: { width: 390, height: 844 } })
   await page.locator('button.sb-add').click()
   const sheet = page.locator('#sb-add-sheet')
@@ -292,7 +294,7 @@ test('tablet 744: a finger on the knob turns a Sticky Note', async ({ browser })
   await context.close()
 })
 
-test('desktop 1440: after a note with big words, the Sticky Note is as tall as the default note for them', async ({ browser }) => {
+test('desktop 1440: after a note with big words, the Sticky Note is still 160 by 150', async ({ browser }) => {
   const { context, page, errors } = await freshSlate(browser, { viewport: { width: 1440, height: 900 } })
   await page.locator('.MuiSpeedDial-fab').hover()
   const tile = page.locator('.MuiSpeedDial-root [aria-label="stickyNote"]')
@@ -309,8 +311,8 @@ test('desktop 1440: after a note with big words, the Sticky Note is as tall as t
   await page.locator('.MuiSpeedDial-fab').hover()
   await tile.click()
   const [second] = await newest(page, before)
-  // The default note at 36px: max(68, 36 * 1.4 + 40) = 90.
-  expectSticky(second, 90)
+  // (it is widened past 36px, so a long word still fits: sticky-shape.mjs stickySize)
+  expectSticky(second)
   expect(errors).toEqual([])
   await context.close()
 })

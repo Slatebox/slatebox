@@ -1,5 +1,6 @@
 import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { Slatebox } from 'slateboxjs'
+import '../../../api/client/stickyShape'
 import { mountPresentation } from './liveDeckStack.mjs'
 import { PRESENTATION_STYLES_MARKER } from './presentationStyles.mjs'
 import { solidsHere } from '../../../api/common/solids/flag.mjs'

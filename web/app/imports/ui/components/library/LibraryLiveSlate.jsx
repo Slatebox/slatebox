@@ -62,7 +62,7 @@ export default function LibraryLiveSlate({ itemId, content, title = '', height =
     host.appendChild(canvas)
     setState('drawing')
     ;(async () => {
-      const [{ Slate }, { drawSlateBoards }] = await Promise.all([import('slateboxjs'), import('../workshop/boardRender')])
+      const [{ Slate }, { drawSlateBoards }] = await Promise.all([import('slateboxjs'), import('../workshop/boardRender'), import('../../../api/client/stickyShape')])
       if (!alive) return
       await loadSlateFaces(json, { doc })
       if (!alive) return

@@ -15,6 +15,24 @@ export function addNoteAt(slate, at) {
   return node
 }
 
+// What the engine asks for when a line is dropped on empty canvas: a place and a size, and no look of its own.
+const PLAIN = ['x', 'y', 'width', 'height', 'text']
+
+/**
+ * A note the engine makes by itself (a line dropped on empty canvas makes one at its end) is the slate's new note too,
+ * centred where the engine put it. Any note that names a look, a shape or an id is left exactly as it is asked for.
+ */
+export function wearNoteStyle(slate) {
+  const v2 = slate?.v2
+  if (typeof v2?.addNode !== 'function') return
+  const add = v2.addNode.bind(v2)
+  v2.addNode = (options = {}) => {
+    const bare = options.text === '' && [options.x, options.y, options.width, options.height].every(Number.isFinite)
+      && Object.keys(options).every((key) => PLAIN.includes(key))
+    return add(bare ? noteAt(slate.noteStyle, { x: options.x + options.width / 2, y: options.y + options.height / 2 }) : options)
+  }
+}
+
 /** A note in the middle of what the canvas shows. */
 export function addNoteInView(slate, canvasId) {
   const v2 = slate?.v2

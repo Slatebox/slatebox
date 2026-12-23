@@ -305,11 +305,12 @@ test('#6 a preset\'s style reaches the welcome\'s note, which opens for typing',
   await new Promise((resolve) => setTimeout(resolve))
   assert.deepEqual(v2.selected, [added[0]])
   assert.equal(added[0].typing, true)
-  // Without a preset it is the default note, a sticky note (restated 2026-11-30), at 18px (the bar's M), 160 by 68.
+  // Without a preset it is the default note, a sticky note (restated 2026-11-30), at 18px (the bar's M), 160 by 150:
+  // the original curled one, with no border (restated 2026-12-23 on the owner's word).
   const plain = fakeSlate(undefined)
   addNoteAt(plain.slate, { x: 100, y: 100 })
-  assert.deepEqual(plain.added[0].opts, { x: 20, y: 66, width: 160, height: 68, text: '', shape: 'roundedrectangle',
-    backgroundColor: STICKY_NOTE.backgroundColor, fontColor: STICKY_NOTE.foregroundColor, fontFamily: 'Manrope', fontSize: 18, borderWidth: 0,
+  assert.deepEqual(plain.added[0].opts, { x: 20, y: 25, width: 160, height: 150, text: '', shape: 'stickynote', vectorPath: 'stickynote-curl', shapeHint: 'stickynote',
+    backgroundColor: STICKY_NOTE.backgroundColor, fontColor: STICKY_NOTE.foregroundColor, fontFamily: 'Manrope', fontSize: 18, borderWidth: 0, borderOpacity: 0,
     filters: { vect: 'postItNote' } })
 })
 

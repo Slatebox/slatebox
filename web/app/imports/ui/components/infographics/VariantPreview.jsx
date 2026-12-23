@@ -6,6 +6,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import Box from '@mui/material/Box'
 import { Slatebox } from 'slateboxjs'
+import '../../../api/client/stickyShape'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { followWebLink } from '../../../api/common/web-link.mjs'
 import { stillPicture } from '../stillPicture.mjs'

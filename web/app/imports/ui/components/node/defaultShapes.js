@@ -1,5 +1,13 @@
 const defaultShapes = [
   {
+    key: 'stickyNote',
+    name: 'Sticky Note',
+    // The note it makes (sticky-shape.mjs stickyPath, 20 x 19 in the 24 box): the lower left corner curling up. First,
+    // since it is what a new slate's notes are.
+    path: 'M 2.09 2.5 L 22 2.69 L 21.82 21.4 C 21.82 21.4 19.92 21.5 17.37 21.5 C 12.09 21.5 4.33 21.05 2.8 18.48 C 2.15 17.16 2 11.86 2 7.37 C 2 4.74 2.09 2.5 2.09 2.5 Z',
+    iconFill: '#fdeea6',
+  },
+  {
     key: 'line',
     name: 'Line',
     path: 'M2,12 L22,12',
@@ -91,14 +99,6 @@ const defaultShapes = [
     key: 'larrow',
     name: 'Left Arrow',
     path: 'M11 4.828V8h9v8h-9v3.172L2.828 12 11 4.828z',
-  },
-  {
-    key: 'stickyNote',
-    name: 'Sticky Note',
-    // The note it makes, filling the tile like the others (20 x 15 in the 24 box): a rounded note in
-    // sticky yellow with a shadow, its top-right corner folded over so it reads as a sticky note.
-    path: 'M5 4.5h12l5 5v7a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3v-9a3 3 0 0 1 3-3z M17 4.5v3a2 2 0 0 0 2 2h3',
-    iconFill: '#fdeea6',
   },
 ]
 

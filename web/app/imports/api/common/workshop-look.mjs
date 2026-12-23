@@ -85,7 +85,8 @@ export function workshopCardLook(nodes, { plainCards = false } = {}) {
     return { backgroundColor: plain.backgroundColor, textColor: plain.fontColor, fontFamily: plain.fontFamily, fontSize: workshopNoteStyle.fontSize,
       borderColor: plain.borderColor, borderWidth: plain.borderWidth, cornerRadius: 0 }
   }
-  const rounded = [note.vectorPath, note.shape, note.shapeHint].some(value => /rounded/i.test(String(value ?? '')))
+  // A sticky note's own outline is a note's, never a card's: a board beside it keeps its rounded cards.
+  const rounded = [note.vectorPath, note.shape, note.shapeHint].some(value => /rounded|^stickynote-curl$/i.test(String(value ?? '')))
   const look = workshopCardLookOf({
     backgroundColor: note.backgroundColor, textColor: note.fontColor ?? note.foregroundColor, fontFamily: note.fontFamily,
     fontSize: pixels(note.fontSize), borderColor: note.borderColor, borderWidth: note.borderWidth,

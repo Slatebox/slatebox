@@ -8,6 +8,7 @@
 // drawn, so the slate updates in place as parts are kept, discarded or revised. Play the course (the page) is learn mode.
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Slatebox } from 'slateboxjs'
+import '../../../../api/client/stickyShape'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import Box from '@mui/material/Box'
 import { previewSlate, previewSlateOf } from '../../../../api/common/learn/course-preview.mjs'

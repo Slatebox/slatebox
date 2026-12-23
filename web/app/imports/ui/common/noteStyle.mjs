@@ -9,6 +9,7 @@
 // draws a preset's size in pixels too.
 import { contrast } from './canvasTheme.mjs'
 import { DEFAULT_SWATCHES, DARK_TEXT } from '../../api/common/note-style.mjs'
+import { STICKY_OUTLINE, stickySize } from '../../api/common/sticky-shape.mjs'
 
 export const NOTE_FONT = 'Manrope'
 // The style bar's M, so a first note's size is one of its chips.
@@ -53,9 +54,22 @@ export function presetLook(preset, fonts = {}) {
   return { backgroundColor: style.backgroundColor, foregroundColor: style.foregroundColor, fontFamily: style.fontFamily }
 }
 
-/** The options for the engine's addNode: a rounded note of the style, centred on a point, empty. */
+/**
+ * The options for the engine's addNode: a note of the style, centred on a point, empty. The default is the sticky note
+ * (the original outline, its lower left corner curling up, 160 by 150); a team's own preset makes a rounded note in its
+ * colors, as it always has.
+ */
 export function noteAt(style, at) {
   const s = style || presetNoteStyle(null)
+  if (s.effect) {
+    const { width, height } = stickySize(s.fontSize)
+    return {
+      x: Math.round(at.x - width / 2), y: Math.round(at.y - height / 2), width, height, text: '',
+      ...STICKY_OUTLINE, backgroundColor: s.backgroundColor, fontColor: s.foregroundColor,
+      fontFamily: s.fontFamily, fontSize: s.fontSize, borderWidth: 0, borderOpacity: 0,
+      filters: { vect: s.effect },
+    }
+  }
   // 160 by 68 at the default size; taller for bigger words, and past 36px wider too, so a long word
   // at a heading size (44px "Internationalization") shrinks less to fit. The engine keeps every word
   // whole and shrinks the text to fit the note (autofit), never cutting a word into letters.
@@ -65,8 +79,6 @@ export function noteAt(style, at) {
     x: Math.round(at.x - width / 2), y: Math.round(at.y - height / 2), width, height, text: '',
     shape: 'roundedrectangle', backgroundColor: s.backgroundColor, fontColor: s.foregroundColor,
     fontFamily: s.fontFamily, fontSize: s.fontSize, borderWidth: 0,
-    // The default note is a sticky note: the post-it shadow on.
-    ...(s.effect && { filters: { vect: s.effect } }),
   }
 }
 
@@ -88,10 +100,9 @@ export function dockNoteStyle(style) {
 }
 
 /**
- * The sticky note the tool dock's "Sticky Note" makes: the default note's shape and size (a rounded
- * 160 wide note, as tall as noteAt makes it for the slate's font size), in sticky yellow (the palette's
- * Lemon) with dark text, no border and the "Sticky note" effect (the post-it shadow) already on. The
- * same colours whatever the slate's last note was.
+ * The sticky note the tool dock's "Sticky Note" makes: the original one (sticky-shape.mjs), as big as the default note
+ * for the slate's font size, in sticky yellow (the palette's Lemon) with dark text, no border and the "Sticky note"
+ * effect (the post-it shadow) already on. The same colours whatever the slate's last note was.
  */
 export const STICKY_NOTE = Object.freeze({
   backgroundColor: DEFAULT_SWATCHES.find((s) => s.name === 'Lemon').colour,
@@ -108,19 +119,17 @@ export const STICKY_EFFECT = 'postItNote'
 export function stickyNoteLook(style, fontSize) {
   const s = style || presetNoteStyle(null)
   const size = Number(fontSize)
-  const { width, height } = noteAt(size > 0 ? { ...s, fontSize: size } : s, { x: 0, y: 0 })
+  const { width, height } = stickySize(size > 0 ? size : s.fontSize)
   return {
     width,
     height,
-    shape: 'roundedrectangle',
-    vectorPath: 'roundedrectangle',
-    shapeHint: 'roundedrectangle',
+    ...STICKY_OUTLINE,
     backgroundColor: STICKY_NOTE.backgroundColor,
     foregroundColor: STICKY_NOTE.foregroundColor,
     // The engine's own name for the text colour (a copied note can carry it, and it wins).
     fontColor: STICKY_NOTE.foregroundColor,
     borderWidth: 0,
     borderOpacity: 0,
-    filters: { vect: 'postItNote' },
+    filters: { vect: STICKY_EFFECT },
   }
 }

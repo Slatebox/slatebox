@@ -8,6 +8,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import Box from '@mui/material/Box'
 import { Slatebox } from 'slateboxjs'
+import '../../api/client/stickyShape'
 import { sampleSlate } from './brand/brandKit.mjs'
 import { fontsReady } from './brand/measure'
 import { stillPicture } from './stillPicture.mjs'

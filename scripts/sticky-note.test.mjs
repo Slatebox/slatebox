@@ -1,40 +1,45 @@
 // The tool dock's Sticky Note (owner, 2026-11-24): "the post it note svg object should be the shape of the default
 // note that is added - not these square svgs ... no border, ... a yellow sticky note color, and then also use the
 // sticky note drop shadow effect right away". The look is one function (noteStyle.mjs stickyNoteLook) used by the
-// dock's addNote; the dock tile is drawn as that note.
+// dock's addNote; the dock tile is drawn as that note. Restated on 2026-12-23 for what the owner asked then: the shape
+// is the original sticky note's (its corner curling up, common/sticky-shape.mjs), "not a rounded rect" and not a note
+// with a folded corner. Its color, no border and its shadow stay as they were.
 //   node --test scripts/sticky-note.test.mjs
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import { STICKY_NOTE, stickyNoteLook, noteAt, presetNoteStyle } from '../web/app/imports/ui/common/noteStyle.mjs'
 import { DEFAULT_SWATCHES, DARK_TEXT } from '../web/app/imports/api/common/note-style.mjs'
+import getBounds from 'svg-path-bounds'
+import { stickyPlan } from '../web/app/imports/api/common/sticky-plan.mjs'
 import { contrast } from '../web/app/imports/ui/common/canvasTheme.mjs'
 
 const app = (path) => readFileSync(new URL('../web/app/' + path, import.meta.url), 'utf8')
 
-test('a sticky note is the default note: rounded, 160 wide, as tall as noteAt makes it', () => {
+test('a sticky note is the default note: the original outline, 160 wide, as tall as noteAt makes it', () => {
   for (const style of [null, presetNoteStyle(null), { ...presetNoteStyle(null), fontSize: 40 }]) {
     const look = stickyNoteLook(style)
     const plain = noteAt(style, { x: 0, y: 0 })
-    assert.equal(look.shape, 'roundedrectangle')
-    assert.equal(look.vectorPath, 'roundedrectangle')
-    assert.equal(look.shapeHint, 'roundedrectangle')
-    assert.equal(plain.shape, look.shape)
+    assert.equal(look.shape, 'stickynote')
+    assert.equal(look.vectorPath, 'stickynote-curl')
+    assert.equal(look.shapeHint, 'stickynote')
+    assert.deepEqual([plain.shape, plain.vectorPath, plain.shapeHint], [look.shape, look.vectorPath, look.shapeHint])
     assert.deepEqual([look.width, look.height], [plain.width, plain.height])
   }
-  assert.deepEqual([stickyNoteLook(null).width, stickyNoteLook(null).height], [160, 68])
+  assert.deepEqual([stickyNoteLook(null).width, stickyNoteLook(null).height], [160, 150])
 })
 
-test('the sticky is as tall as the default note for the font size it is given (the last note\'s)', () => {
-  // The slate's default is 18px (68 tall) but the copied note is 36px: the default note at 36px is 90 tall.
+test('the sticky is as big as the default note for the font size it is given (the last note\'s)', () => {
+  // The slate's default is 18px but the copied note is 60px: the default note at 60px is larger.
   const style = presetNoteStyle(null)
-  assert.equal(noteAt({ ...style, fontSize: 36 }, { x: 0, y: 0 }).height, 90)
-  assert.deepEqual([stickyNoteLook(style, 36).width, stickyNoteLook(style, 36).height], [160, 90])
-  assert.equal(stickyNoteLook(null, 36).height, 90)
-  // A small or missing size never makes it shorter than the default note.
-  assert.equal(stickyNoteLook(style, 12).height, 68)
-  assert.equal(stickyNoteLook(style, undefined).height, 68)
-  assert.equal(stickyNoteLook(style, 'x').height, 68)
+  const big = noteAt({ ...style, fontSize: 60 }, { x: 0, y: 0 })
+  assert.deepEqual([big.width, big.height], [264, 248])
+  assert.deepEqual([stickyNoteLook(style, 60).width, stickyNoteLook(style, 60).height], [264, 248])
+  assert.equal(stickyNoteLook(null, 60).height, 248)
+  // A small or missing size never makes it smaller than the default note.
+  assert.equal(stickyNoteLook(style, 12).height, 150)
+  assert.equal(stickyNoteLook(style, undefined).height, 150)
+  assert.equal(stickyNoteLook(style, 'x').height, 150)
 })
 
 test('sticky yellow (the palette Lemon) with dark text that reads at AA and AAA', () => {
@@ -55,28 +60,30 @@ test('no border, and the "Sticky note" effect (postItNote) already on', () => {
   assert.deepEqual(look.filters, { vect: 'postItNote' })
 })
 
-test('the dock makes the sticky from that look, whatever the last note was, and keeps its rounded shape', () => {
+test('the dock makes the sticky from that look, whatever the last note was, and keeps its own outline', () => {
   const addNote = app('imports/ui/components/node/addNote.js')
   const branch = addNote.slice(addNote.indexOf("shape.key === 'stickyNote'"), addNote.indexOf('} else {', addNote.indexOf("shape.key === 'stickyNote'")))
   // Applied after setDimens (which copies the last note), so the last note's colour, border or square path never win.
   // Its height follows the font size it really has (copied from the last note), not the slate's default.
   assert.match(branch, /setDimens\([^)]*\)\s*\n\s*Object\.assign\(nodeOpts, stickyNoteLook\(slate\?\.noteStyle, nodeOpts\.fontSize\)\)/)
   // The shapeHint step must not turn it back into the old "stickyNote" shape.
-  assert.match(addNote, /\['comment', 'addText', 'stickyNote'\]\.includes\(shape\.key\)/)
+  assert.match(addNote, /\['comment', 'addText', 'stickyNote', 'note'\]\.includes\(shape\.key\)/)
 })
 
-test('the dock tile is drawn as the note it makes: a landscape rounded note, filled sticky yellow, with a shadow', async () => {
+test('the dock tile is drawn as the note it makes: the original sticky note, first in the menu, filled sticky yellow, with a shadow', () => {
   const shapes = app('imports/ui/components/node/defaultShapes.js')
+  assert.equal(shapes.match(/key: '([^']+)'/)[1], 'stickyNote')
   const entry = shapes.slice(shapes.indexOf("key: 'stickyNote'"))
   assert.match(entry, /iconFill: '#fdeea6'/)
-  assert.doesNotMatch(entry, /M1 1l18 0\.1/)
-  // It fills the 24 box like the other tiles (at least 20 wide and 14 tall) and has a folded corner.
-  const path = entry.match(/path: '([^']+)'/)[1]
-  const nums = [...path.matchAll(/[MLHVACSQTZmlhvacsqtz]|-?\d*\.?\d+/g)].map((m) => m[0])
-  const box = pathBox(nums)
-  assert.ok(box.w >= 20 && box.h >= 14, `tile is ${box.w} x ${box.h}`)
-  assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.w <= 24 && box.y + box.h <= 24, 'inside the 24 box')
-  assert.equal((path.match(/M/g) || []).length, 2, 'the note and its folded corner')
+  // It fills the 24 box like the other tiles; one outline, with no folded corner (the owner: "not the right one").
+  const path = entry.match(/path:\s*'([^']+)'/)[1]
+  const [x0, y0, x1, y1] = getBounds(path)
+  assert.ok(x1 - x0 >= 18 && y1 - y0 >= 17, `tile is ${x1 - x0} x ${y1 - y0}`)
+  assert.ok(x0 >= 0 && y0 >= 0 && x1 <= 24 && y1 <= 24, 'inside the 24 box')
+  assert.equal((path.match(/M/g) || []).length, 1, 'one outline')
+  // The lower left corner stands off the bottom, as the note's does.
+  const corner = path.split('C')[2].trim().split(/[\s,Z]+/).map(Number).slice(4, 6)
+  assert.ok(y1 - corner[1] > 0.8 && corner[0] - x0 < 3, `the corner curls up (${corner})`)
   for (const file of ['imports/ui/components/node/QuickNodeActions.jsx', 'imports/ui/components/stylebar/AddTools.jsx']) {
     const src = app(file)
     assert.match(src, /iconFill/, file)
@@ -84,31 +91,7 @@ test('the dock tile is drawn as the note it makes: a landscape rounded note, fil
   }
 })
 
-// The bounding box of an absolute/relative path made of M, h, v, l, a (arc end points only), H, V, z.
-function pathBox(tokens) {
-  let x = 0, y = 0, cmd = ''
-  const xs = [], ys = []
-  const take = () => Number(tokens.shift())
-  while (tokens.length) {
-    if (/[A-Za-z]/.test(tokens[0])) cmd = tokens.shift()
-    if (/[zZ]/.test(cmd)) { cmd = ''; continue }
-    switch (cmd) {
-      case 'M': case 'L': x = take(); y = take(); break
-      case 'm': case 'l': x += take(); y += take(); break
-      case 'H': x = take(); break
-      case 'h': x += take(); break
-      case 'V': y = take(); break
-      case 'v': y += take(); break
-      case 'a': tokens.splice(0, 5); x += take(); y += take(); break
-      case 'A': tokens.splice(0, 5); x = take(); y = take(); break
-      default: throw new Error('unexpected ' + cmd)
-    }
-    xs.push(x); ys.push(y)
-  }
-  return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) }
-}
-
-test('the engine\'s sticky preset (exec/MCP add_nodes preset "sticky") is the same yellow and text colour', (t) => {
+test('the engine\'s sticky preset (exec/MCP add_nodes preset "sticky") is the same yellow and text colour, and is given the outline here', (t) => {
   // The engine has no app palette, so it carries the colours itself; this keeps the two from drifting.
   let src
   try {
@@ -120,7 +103,9 @@ test('the engine\'s sticky preset (exec/MCP add_nodes preset "sticky") is the sa
   const sticky = src.slice(src.indexOf('sticky: Object.freeze('))
   assert.match(sticky, new RegExp(`backgroundColor: "${STICKY_NOTE.backgroundColor}"`, 'i'))
   assert.match(sticky, new RegExp(`foregroundColor: "${STICKY_NOTE.foregroundColor}"`, 'i'))
-  assert.match(sticky, /shape: "roundedrectangle"/)
+  // Its own shape is a rounded note's; the app gives the preset the sticky note's (api/common/sticky-plan.mjs).
+  const [made] = stickyPlan({ operations: [{ kind: 'add_nodes', count: 1, preset: 'sticky' }] }).operations
+  assert.equal(made.shape, 'stickynote')
   assert.match(sticky, /effect: "postItNote"/)
 })
 
