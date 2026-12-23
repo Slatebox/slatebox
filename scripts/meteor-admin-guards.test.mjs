@@ -500,6 +500,7 @@ test('messages.recreateMessagesForComment: a person without a name is "Teammate"
     { _id: 'outsider', orgId: 'team2', profile: { firstName: 'Out' } },
   ])
   await db.slates.insertOne({ _id: 's-team1', shareId: 'sh-team1', userId: 'pal1', orgId: 'team1', options: { name: 'Plan', isPublic: true } })
+  await db.slateAccess.insertOne({ _id: 'link', slateId: 's-team1', type: 'public', userId: null, owningUserId: 'pal1', accessKey: 'k', slateAccessPermissionId: 'COMMENT', endedAt: null })
   const text = 'Look @[Out](outsider) and @[hush.hush](hush)'
   await db.comments.insertMany([
     { _id: 'w1', slateId: 's-team1', createdByUserId: 'outsider', text: 'first' },
