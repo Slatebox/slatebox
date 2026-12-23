@@ -2,10 +2,11 @@
 // transcripts, the names beside comments) stops when the slate's sharing changes so that this
 // person may no longer read it, or when its link's end date passes.
 import { Meteor } from 'meteor/meteor'
-import { SlateAccess, Slates } from '../../imports/api/common/models'
+import { SlateAccess } from '../../imports/api/common/models'
 import { canReadSlate, findSlate } from '../common/slate-access'
 import { nextLinkEnd, watchSlateAccess } from './live-recheck.mjs'
 import { regularPass } from './regular-pass-meteor'
+import { followSlate } from './slate-marks-meteor'
 
 /** Call from a publication that has just let sub read slate (the record findSlate answers). */
 // architectureLink: the publication let a Living architecture slate's link in (canReadSlate's option).
@@ -16,8 +17,7 @@ export async function keepSlateReadable(sub, slate, { architectureLink = false, 
   if (sub.userId && slate.userId === sub.userId) return
   const slateId = slate._id
   const watcher = await watchSlateAccess({
-    observe: (onChange) => Slates.find({ _id: slateId }, { fields: { sharingRevision: 1 } })
-      .observeChangesAsync({ changed: onChange, removed: onChange }),
+    observe: (onChange) => followSlate(slateId, ['sharingRevision'], onChange),
     nextEnd: async () => nextLinkEnd(await SlateAccess.find({ slateId, userId: null }, { fields: { guard: 1, userId: 1 } }).fetchAsync()),
     mayRead: async () => (may ? may(sub.userId, await findSlate({ slateId })) : canReadSlate(sub.userId, await findSlate({ slateId }), { architectureLink })),
     stop: () => sub.stop(),

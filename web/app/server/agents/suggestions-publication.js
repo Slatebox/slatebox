@@ -5,8 +5,9 @@
 // asked, onlyFor, is sent to that person alone); Keep and Discard are shown only to
 // people who may edit, and the server checks that again (suggestions.decide).
 import { Meteor } from 'meteor/meteor'
-import { AgentSuggestions, Slates } from '../../imports/api/common/models'
+import { AgentSuggestions } from '../../imports/api/common/models'
 import { editDirectlyEnabled } from '../../imports/api/common/agent-settings.mjs'
+import { followSlate } from '../link-protection/slate-marks-meteor'
 import { resolvePresentationSlate } from '../methods/creative-slates'
 import { AgentSlateControls, suggestions } from './suggestions-meteor'
 import { publicAction, readerOf, shownTo } from './suggestions.mjs'
@@ -70,14 +71,17 @@ Meteor.publish('agentSuggestions.forSlate', async function (shareId) {
   const cursors = [
     AgentSuggestions.find({ slateId: first.slateId }, { fields: { _id: 1, updatedAt: 1 } }),
     AgentSlateControls.find({ _id: first.slateId }),
-    // its sharing changed, or someone left the team: read again, as whoever they are now
-    Slates.find({ _id: first.slateId }, { fields: { sharingRevision: 1 } }),
   ]
   for (const cursor of cursors) {
     const handle = await cursor.observeChangesAsync({ added: refresh, changed: refresh, removed: refresh })
     if (stopped) { handle.stop(); return undefined }
     handles.push(handle)
   }
+  // its sharing changed, or someone left the team: read again, as whoever they are now
+  const slate = await followSlate(first.slateId, ['sharingRevision'], refresh)
+  if (stopped) { slate.stop(); return undefined }
+  handles.push(slate)
+  refresh() // what changed while this was set up
   this.ready()
   return undefined
 })

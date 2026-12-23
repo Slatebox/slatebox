@@ -381,8 +381,7 @@ test('an open subscription stops when the sharing changes so this person may not
   // agent runs and live edits ask with the Living architecture link the publication let in; the team's own parts never do
   assert.equal(pubs.match(/await keepSlateReadable\(this, slate, \{ architectureLink: true \}\)/g).length, 2)
   const wiring = await readFile(new URL('../web/app/server/link-protection/live-recheck-meteor.js', import.meta.url), 'utf8')
-  assert.match(wiring, /Slates\.find\(\{ _id: slateId \}, \{ fields: \{ sharingRevision: 1 \} \}\)/)
-  assert.match(wiring, /observeChangesAsync\(\{ changed: onChange, removed: onChange \}\)/)
+  assert.match(wiring, /observe: \(onChange\) => followSlate\(slateId, \['sharingRevision'\], onChange\)/) // slate-marks.test.mjs
   assert.match(wiring, /mayRead: async \(\) => \(may \? may\(sub\.userId, await findSlate\(\{ slateId \}\)\) : canReadSlate\(sub\.userId, await findSlate\(\{ slateId \}\), \{ architectureLink \}\)\)/)
   assert.match(wiring, /export async function keepSlateReadable\(sub, slate, \{ architectureLink = false, may = null \} = \{\}\)/)
 })
