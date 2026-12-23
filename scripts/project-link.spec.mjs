@@ -160,15 +160,16 @@ for (const [size, wide] of [[desk, true], [phone, false]]) for (const who of ['a
 async function holdGuest(page) {
   const waiting = []
   let held = true
+  let at = null
   await page.routeWebSocket(/websocket/, (socket) => {
     const server = socket.connectToServer()
     socket.onMessage((message) => {
-      if (held && /createAnonymous|createGuestFromLink/.test(String(message))) waiting.push(() => server.send(message))
+      if (held && /createAnonymous|createGuestFromLink/.test(String(message))) { at ??= Date.now(); waiting.push(() => server.send(message)) }
       else server.send(message)
     })
     server.onMessage((message) => socket.send(message))
   })
-  return { asked: () => waiting.length, release: () => { held = false; for (const send of waiting.splice(0)) send() } }
+  return { asked: () => waiting.length, since: () => Date.now() - at, release: () => { held = false; for (const send of waiting.splice(0)) send() } }
 }
 const drawn = (page) => page.waitForFunction(() => (window.slate?.v2?.nodes?.allNodes?.length ?? 0) >= 2 && document.documentElement.classList.contains('sb-drawn'), null, { timeout: 60000 })
 const mayEdit = (page) => page.evaluate(() => !window.slate.v2.isReadOnly())
@@ -186,9 +187,8 @@ for (const answers of [true, false]) {
     const guest = await holdGuest(page)
     await page.goto(`${ORIGIN}/canvas/${shareId}?p=${key}`)
     await expect.poll(guest.asked, { timeout: 60000 }).toBeGreaterThan(0)
-    const at = Date.now()
     await drawn(page)
-    const waited = Date.now() - at
+    const waited = guest.since()
     console.log(`drawn ${waited} ms after the guest was asked for`)
     expect(waited).toBeGreaterThan(2500)
     expect(waited).toBeLessThan(9000)
@@ -201,11 +201,17 @@ for (const answers of [true, false]) {
       return window.slate.v2.getSelectedNodes().map((one) => one.options.id)
     })
     expect(picked).toHaveLength(1)
-    // where the picked note is on the screen
-    const place = () => page.evaluate((id) => { const { x, y, width } = window.slate.v2.nodes.one(id).svgGroup.node.getBoundingClientRect(); return [x, y, width].map(Math.round) }, picked[0])
-    // (the canvas settles for a moment after it is drawn)
-    let before = await place()
-    await expect.poll(async () => { const was = before; before = await place(); return String(was) === String(before) }, { intervals: [700], timeout: 10000 }).toBe(true)
+    // where the picked note is on the screen, and how tall the canvas is: it grows when the cookie notice has gone, so what
+    // is compared is taken once both have been the same for a while
+    const place = () => page.evaluate((id) => {
+      const { node } = window.slate.v2.nodes.one(id).svgGroup
+      const { x, y, width } = node.querySelector('path, rect').getBoundingClientRect()
+      return [x, y, width, node.ownerSVGElement.getBoundingClientRect().height].map(Math.round).join(' ')
+    }, picked[0])
+    await expect(page.locator('[data-cookie-notice]')).toHaveCount(0)
+    let before = ''
+    let same = 0
+    await expect.poll(async () => { const now = await place(); same = now === before ? same + 1 : 0; before = now; return same }, { intervals: [400], timeout: 20000 }).toBeGreaterThan(3)
     // viewing, as the link lets anyone: nothing says it is not theirs to open
     const refused = page.getByText('not shared with you', { exact: false })
     await expect(refused).toHaveCount(0)
@@ -216,7 +222,8 @@ for (const answers of [true, false]) {
       expect(await page.evaluate(() => [window.sameLoad, window.Meteor.user()?.isAnonymous])).toEqual([true, true])
       expect(await page.evaluate(() => window.slate.v2.getSelectedNodes().map((one) => one.options.id))).toEqual(picked)
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/late-guest-after.png` })
-      expect(await place()).toEqual(before)
+      await page.waitForTimeout(1500)
+      expect(await place()).toBe(before)
       await expect(refused).toHaveCount(0)
       // and it is a real right: the owner gets what they write, live and saved
       await owner.goto(`${ORIGIN}/canvas/${shareId}`)
