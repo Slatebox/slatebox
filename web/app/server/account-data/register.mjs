@@ -164,6 +164,7 @@ export const ACCOUNT_DATA = Object.freeze({
 
   // ---- projects ----
   projects: row('their projects', ['ownerId', 'leftShares.userId'], goes('web/app/server/projects/core.mjs', 'async function personGone(userId)')),
+  projectArrivals: row('which projects they opened by a link', ['userId'], goes('web/app/server/projects/core.mjs', 'arrivals?.deleteMany({ userId })')),
   projectAccess: row('who a project is shared with', ['userId', 'email'], goes('web/app/server/projects/core.mjs', "projectAccess.deleteMany({ kind: 'user', userId })")),
   projectReorgs: row('a project tidied by the agent, to undo', ['createdBy'], expires('7 days, or 90 once applied (purgeAt); its project\'s people can undo it until then')),
 
@@ -323,6 +324,12 @@ export const ACCOUNT_DATA = Object.freeze({
   feedback: row('feedback they sent', ['userId', 'email'], goes('web/app/server/feedback/meteor.js', 'addRemovalHooks({ accountRemoved: removeFeedbackOf })')),
   feedbackShots: row('the picture with it', [], goes('web/app/server/feedback/meteor.js', 'addRemovalHooks({ accountRemoved: removeFeedbackOf })')),
   accountLeftovers: row('that part of a deleted account is still to go: its id and the parts\' names, nothing else', ['_id'], expires('once the parts are gone: the roster\'s daily job finishes them (account-data/leftovers.mjs)')),
+  outboundMail: row('a copy of each email sent to their addresses (one sent to someone else is that person\'s)', ['userId', 'recipientKey'], goes('web/app/server/email/outbox-meteor.js', 'accountRemoved: userId => outbox.forget(userId)')),
+  outboundMailViews: row('which administrator opened a copy of an email', ['adminId'], expires('90 days after it was opened (expires)')),
+  outboundMailEvents: row('that a delivery report came, by its token', [], expires('an hour after it came (expires)')),
+  personalizedTips: row('the tips they chose and what came of them', ['_id', 'identity'], goes('web/app/server/growth/meteor.js', 'await tips.forget(userId)')),
+  tipFeatureCatalog: row('what a tip can be about', [], nobody()),
+  tipCampaignSettings: row('whether tips are sent, and which first', ['changedBy'], stays('the administrator\'s setting')),
   growthPeople: row('where they came from and their first steps', ['_id', 'handedOverTo'], goes('web/app/server/account-data/meteor.js', 'accountRemoved: forgetGrowthOf')),
   growthSignups: row('that a person signed up, by hash', ['keys'], expires('30 days after the account goes (goneAt)')),
   growthEvents: row('steps people took, by day', [], expires('90 days (at)')),

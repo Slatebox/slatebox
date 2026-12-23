@@ -14,10 +14,12 @@ meteor.mock('server/methods/business', { ...business, membersChanged() {}, endBu
 const wallet = await import('../web/app/server/methods/wallet.js')
 meteor.mock('server/methods/wallet', { ...wallet, refundBalance: noop })
 meteor.mock('server/integrations/meteor', { removeIntegrationsOfAccount: noop })
+await import('../web/app/server/account-data/meteor.js')
 await import('../web/app/server/email/outbox-meteor.js')
 await import('../web/app/server/methods/users.js')
 await import('../web/app/server/methods/organizations.js')
 await import('../web/app/server/methods/team-member-slates.js')
+const { removeAccountRows } = await import('../web/app/server/methods/account-rows.js')
 const { createSignupKeys } = await import('../web/app/server/growth/signup-keys.mjs')
 const { db } = meteor
 
@@ -49,6 +51,7 @@ async function world({ more, alone }) {
   ])
   await db.growthPeople.insertMany([{ _id: 'sam' }, { _id: 'other' }, { _id: 'sams-guest', handedOverTo: 'sam' }])
   await db.personalizedTips.insertMany([{ _id: 'sam' }, { _id: 'other' }])
+  await db.projectArrivals.insertMany([{ _id: 'sam_p', userId: 'sam', projectId: 'p' }, { _id: 'other_p', userId: 'other', projectId: 'p' }])
 }
 beforeEach(() => meteor.resetDb())
 
@@ -67,6 +70,27 @@ for (const [name, way] of Object.entries(WAYS)) {
   })
 }
 
+for (const [name, way] of Object.entries(WAYS)) {
+  test(`${name}: which projects they opened by a link goes, nobody else's`, async () => {
+    await world(way)
+    await way.go()
+    assert.equal(await db.users.findOne({ _id: 'sam' }), null)
+    assert.deepEqual(await left('projectArrivals'), ['other_p'])
+  })
+}
+
+// What a removed member wrote in a chat stays (how: { chatStays }); a student, an empty account merged away and the other
+// ways say nothing. None of it is about the emails, how they found us or the tips: those go either way.
+for (const how of [undefined, { chatStays: true }]) {
+  test(`the account's rows removed (${how ? 'a member removed' : 'a student, and every other way'}): emails, how they found us and tips go`, async () => {
+    await world(WAYS['their own delete'])
+    await removeAccountRows('sam', how)
+    assert.ok(await db.users.findOne({ _id: 'sam' }), 'the account itself goes after this step')
+    assert.deepEqual([await left('outboundMail'), await left('growthPeople'), await left('personalizedTips')], [['nobodys', 'others', 'others-then'], ['other'], ['other']])
+    assert.deepEqual(await db.accountLeftovers.find({}).toArray(), [], 'every step finished')
+  })
+}
+
 test('a member who is in another team too keeps their account, and everything kept for it', async () => {
   const way = WAYS['an admin removes them']
   await world({ more: { orgId: 'team1', teams: [team, { orgId: 'team2' }] } })
@@ -81,7 +105,7 @@ test('a student removed by the roster, and an empty account merged away: both st
   const connect = read('social-signin/connect.js')
   const merged = connect.slice(connect.indexOf('async function removeEmptyAccount'), connect.indexOf('export const connectCore'))
   for (const [text, last] of [[read('roster/student-removal.mjs'), 'await removeUser(userId)'], [merged, 'await Meteor.users.removeAsync({ _id: userId })']]) {
-    for (const step of ['await removeAccountRows(userId)', 'await forgetGrowthOf(userId)']) assert.ok(text.indexOf(step) > 0 && text.indexOf(step) < text.indexOf(last), step)
+    for (const step of ['await removeAccountRows(userId)', 'await forgetGrowthOf(userId)', 'personGone(userId)']) assert.ok(text.indexOf(step) > 0 && text.indexOf(step) < text.indexOf(last), step)
   }
-  assert.match(read('methods/account-rows.js'), /await removalHooks\.accountRemoved\(userId\)/)
+  assert.match(read('methods/account-rows.js'), /await removalHooks\.accountRemoved\(userId, how\)/)
 })
