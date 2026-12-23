@@ -172,23 +172,46 @@ for (const [what, [who, happens]] of Object.entries(LEAVES)) {
   })
 }
 
-test('slateAccess: a Share window of a slate that moves between projects its person manages is asked again, and left watches nothing', async () => {
+test('slateAccess: a Share window follows its slate to another project its person manages, and left watches nothing', async () => {
   await managed()
   const open = await sub('slateAccess', 'reader', { slateId: 'slate-d' })
   await db.slates.updateOne({ _id: 'slate-d' }, { $set: { projectId: 'other' } })
   await meteor.observed()
-  assert.equal(open.stopped(), true)
-  const again = await sub('slateAccess', 'reader', { slateId: 'slate-d' })
-  assert.ok(ids(again).includes('slate-d'))
+  assert.equal(open.stopped(), false)
   await db.projectAccess.deleteOne({ _id: 'grant' })
   await meteor.observed()
-  assert.equal(again.stopped(), false, 'the project it left says nothing about it now')
+  assert.equal(open.stopped(), false, 'the project it left says nothing about it now')
+  await db.projectAccess.deleteOne({ _id: 'elsewhere' })
+  await meteor.observed()
+  assert.equal(open.stopped(), true, 'the one it is in does')
+  await db.projectAccess.insertOne({ _id: 'grant', projectId: 'other', kind: 'user', userId: 'reader', role: 'manager', orgId: null })
+  const again = await sub('slateAccess', 'reader', { slateId: 'slate-d' })
+  assert.ok(ids(again).includes('slate-d'))
   assert.ok(meteor.watches() > 0)
   again.stop()
   assert.equal(meteor.watches(), 0)
   // someone who manages nothing has nothing watched, and their subscription stays (one that ended would be asked for again and again)
   const stays = await sub('slateAccess', 'stranger', { slateId: 'slate-d' })
   assert.deepEqual([stays.stopped(), meteor.watches()], [false, 0])
+})
+
+test('a slate\'s comments, chat, live edits, agent runs and transcripts follow its project while they are open', async () => {
+  await managed()
+  await db.slates.updateOne({ _id: 'slate-d' }, { $set: { options: { isPrivate: true } } })
+  await db.projectAccess.updateOne({ _id: 'grant' }, { $set: { role: 'viewer' } })
+  const parts = [['comments', { slateId: 'slate-d' }], ['messages', { types: ['chat'], slateShareId: 'share-d' }], ['collaboration', ['share-d'], ['tab-b'], 0], ['slateOperationRuns', 'share-d', 0], ['transcripts,', { slateShareId: 'share-d' }]]
+  const open = await Promise.all(parts.map(([name, ...args]) => sub(name, 'reader', ...args)))
+  assert.ok(open.every((one) => !one.ready), 'each is open: none was turned away')
+  // a change in the project that leaves them in it: they stay
+  await db.projects.updateOne({ _id: 'drive' }, { $inc: { sharingRevision: 1 } })
+  await meteor.observed()
+  assert.deepEqual(open.map((one) => one.stopped()), parts.map(() => false))
+  // as projects.share changes a grant (projects/core.mjs)
+  await db.projectAccess.deleteOne({ _id: 'grant' })
+  await db.projects.updateOne({ _id: 'drive' }, { $inc: { sharingRevision: 1 } })
+  await meteor.observed()
+  assert.deepEqual(parts.map(([name], i) => `${name} ${open[i].stopped()}`), parts.map(([name]) => `${name} true`))
+  assert.equal(meteor.watches(), 0)
 })
 
 test('shareableSlate: only the subscriber\'s own slate', async () => {

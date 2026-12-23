@@ -161,8 +161,10 @@ const MUTATIONS = [
   // the managed slate's rows only for someone who may manage it (sharing/link-owner.js)
   ['meteor-publications', 'server/publications.js', 'slateId && await keepSlateManaged(this, slateId) ? slateId : null', 'slateId'],
   ['meteor-publications', 'server/link-protection/live-recheck-meteor.js', 'if (!await linkOwnerFor(slateId, userId)) return false', ''],
-  ['meteor-publications', 'server/link-protection/live-recheck-meteor.js', 'Boolean(await linkOwnerFor(slateId, userId)) && ', ''],
-  ['meteor-publications', 'server/link-protection/live-recheck-meteor.js', " && await driveIdOf(await findSlate({ slateId })) === driveId", ''],
+  ['meteor-publications', 'server/link-protection/live-recheck-meteor.js', 'mayRead: async () => Boolean(await linkOwnerFor(slateId, userId))', 'mayRead: async () => true'],
+  // open subscriptions hear of every change their person's right rests on, in the project their slate is in now
+  ['meteor-publications', 'server/link-protection/live-recheck-meteor.js', 'follow().then((moved) => { if (moved) onChange() }, () => {})', ''],
+  ['meteor-publications', 'server/link-protection/live-recheck-meteor.js', 'observe: (onChange) => watchRights({ slateId, userId: sub.userId, slate }, onChange)', 'observe: (onChange) => slateSharing(slateId, onChange)'],
   ['meteor-publications', 'server/link-protection/live-recheck-meteor.js', 'ProjectAccess.find({ projectId: driveId }', "ProjectAccess.find({ projectId: 'none' }"],
   ['meteor-publications', 'server/link-protection/live-recheck-meteor.js', 'Projects.find({ _id: { $in: [...new Set([slate.projectId, driveId])] } }', "Projects.find({ _id: 'none' }"],
   ['meteor-publications', 'server/link-protection/live-recheck-meteor.js', 'Permissions.find({ userId }', "Permissions.find({ userId: 'none' }"],
