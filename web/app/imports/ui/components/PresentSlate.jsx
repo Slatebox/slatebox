@@ -1821,6 +1821,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
       )}
       {publishMessage && (
         <Box
+          role="status"
           sx={{
             position: 'absolute',
             top: '70px',
