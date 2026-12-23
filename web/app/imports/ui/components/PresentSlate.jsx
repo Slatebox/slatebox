@@ -43,6 +43,7 @@ import { Slatebox } from 'slateboxjs'
 import BasePresent from './presentations/BasePresent'
 import { currentPresentation, slateBackgroundColorAtom } from '../jotai/atoms'
 import CONSTANTS from '../../api/common/constants'
+import { replaceInOwnStep } from '../../api/client/replaceSlate.mjs'
 import calculateViewpointMetrics from './presentations/calculateViewpointMetrics'
 import { presentationEmbed } from './presentations/presentationEmbed.mjs'
 import { presentationShareUrl, presentationShareLinks } from './presentations/presentationShare.mjs'
@@ -782,10 +783,8 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     const look = curPresentation.deckLook
     const presentation = look ? { style: look.style ?? null, direction: look.direction ?? null, deck: look.deck ?? null } : null
     const worn = wearStyle(current, styleRef, { direction, name: slate.options.name, presentation })
-    const snapshot = JSON.stringify(worn.slate)
-    await engine.ownStep(() => engine.invoker.onSlateReplaced({ type: 'onSlateReplaced', data: { snapshot } }))
     // The room and the save path take the styled slate (as an undo's replacement is sent).
-    engine.broadcast?.('onSlateReplaced', { action: 'style', snapshot })
+    const snapshot = await replaceInOwnStep(engine, worn.slate, 'style')
     setCurPresentation((prev) => ({ ...prev, slateJSON: snapshot, deckLook: { deck: worn.deck, direction: worn.direction, style: worn.deck.style }, viewpoints: worn.deck.steps }))
     return worn
   }
@@ -798,9 +797,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     if (!current || !engine?.ownStep || !hasStyleOriginal(current)) return
     try {
       const { slate: back, presentation } = revertToOriginal(current)
-      const snapshot = JSON.stringify(back)
-      await engine.ownStep(() => engine.invoker.onSlateReplaced({ type: 'onSlateReplaced', data: { snapshot } }))
-      engine.broadcast?.('onSlateReplaced', { action: 'style-revert', snapshot })
+      const snapshot = await replaceInOwnStep(engine, back, 'style-revert')
       const look = curPresentation.deckLook
       // The deck kept with the original, else the camera over the steps played before the first
       // style, then the saved row's steps, then the styled deck's (its style art is gone now).

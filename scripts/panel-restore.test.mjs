@@ -26,6 +26,18 @@ test("the whole slate is drawn as one own step, and the room is told, with the n
   };
   await replaceInOwnStep(engine, { options: { id: "s1" }, nodes: [note("a", "Then")] }, "restored");
   assert.deepEqual(did, ["step", ["drawn", 1], ["onSlateReplaced", "restored", ["c"]]]);
+  // and those this person took away before the page was drawn (offline), less what the slate has again
+  await replaceInOwnStep(engine, { options: { id: "s1" }, nodes: [note("a", "Then")] }, "offline-changes", ["a", "c", "x"]);
+  assert.deepEqual(did.at(-1), ["onSlateReplaced", "offline-changes", ["c", "x"]]);
+});
+
+test("whoever sends the room a whole slate says what it takes away", () => {
+  const read = (path) => readFileSync(new URL("../web/app/imports/" + path, import.meta.url), "utf8");
+  for (const path of ["ui/components/PresentSlate.jsx", "ui/components/slate/SlateStyle.jsx", "ui/components/slate/SlateSnapshots.jsx", "api/client/offlineCanvas.js"]) {
+    assert.match(read(path), /replaceInOwnStep\(/, path);
+    assert.doesNotMatch(read(path), /broadcast\?\.\('onSlateReplaced'/, path);
+  }
+  assert.equal(read("api/client/offlineCanvas.js").match(/'offline-changes', takenAway\(key\)\)/g).length, 2);
 });
 
 test("a version never says who sees the slate or who may copy it: each page keeps its own of every setting a save leaves alone", () => {

@@ -245,7 +245,8 @@ test('access given back: editing returns with no reload, and the kept words are 
 // opens the room is held here until the note is added, as a slow connection does. The room holds a whole slate each time:
 // from access given back, from an undo, and from an undo followed by another change, whose save no longer names that undo.
 // The last case: that page closes before it had the room at all, so only the store has the note.
-for (const how of ['access given back', 'an undo', 'an undo and another change', 'an undo and another change, and the page closes']) test(`a note added before the page has its live room stays, and the others see it: after ${how}`, async ({ browser }) => {
+for (const how of ['access given back', 'an undo', 'an undo and another change', 'an undo and another change, and the room answers a minute late', 'an undo and another change, and the page closes']) test(`a note added before the page has its live room stays, and the others see it: after ${how}`, async ({ browser }) => {
+  if (how.endsWith('late')) test.slow()
   const both = await pair(browser)
   const { ana, ben, key, set } = both
   const kept = { ana: 'By Ana', both: 'Shared, by Ben' }
@@ -293,6 +294,16 @@ for (const how of ['access given back', 'an undo', 'an undo and another change',
     await expect.poll(() => stored(ana.page, key), { timeout: 20000 }).toEqual(kept)
     await ben.page.close()
   } else {
+    if (how.endsWith('late')) {
+      // a change every two seconds meanwhile, on both sides
+      for (let n = 1; n <= 30; n += 1) {
+        await reword(ben.page, 'ben', `By Ben ${n}`)
+        await reword(ana.page, 'ana', `By Ana ${n}`)
+        await ben.page.waitForTimeout(2000)
+      }
+      expect(await room(ben.page), 'still no room').toMatchObject({ synced: false })
+      Object.assign(kept, { ben: 'By Ben 30', ana: 'By Ana 30' })
+    }
     letIn()
     await expect.poll(() => drawn(ana.page), { message: 'Ana sees it with no reload', timeout: 15000 }).toEqual(kept)
     await ben.page.waitForTimeout(4000)

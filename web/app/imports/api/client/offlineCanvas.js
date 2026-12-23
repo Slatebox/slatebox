@@ -14,12 +14,13 @@ import { Random } from 'meteor/random'
 import { Tracker } from 'meteor/tracker'
 import CONSTANTS from '../common/constants'
 import {
-  baseBefore, changedSince, changesContent, hadWords, keepsOffline, refusalOf, retryWait, stillMine, takenBy, waitingAsText, withWaiting,
+  baseBefore, changedSince, changesContent, goneFrom, hadWords, keepsOffline, refusalOf, retryWait, stillMine, takenBy, waitingAsText, withWaiting,
 } from '../common/offline-slates.mjs'
 import { saveBaseOf } from '../common/slate-save-patch.mjs'
 import { copyOfWords, followEdits, notesWritten, ownOnly, screened } from '../common/own-words.mjs'
 import { settlePaintedName } from '../common/own-slate-names.mjs'
 import { savesWaiting } from './connectionWatch'
+import { replaceInOwnStep } from './replaceSlate.mjs'
 import { deviceSlates, deviceUserId, forgetOwnName, getOpenPage, hasIndexedDB, setOpenPage, signingOut } from './offlineDevice'
 import { drewSaves, exportForSave, nameSave, unansweredFor } from './saveSlateLite'
 
@@ -348,29 +349,11 @@ async function roomJoined(slate) {
   return true
 }
 
-// Whether the room holds the word that a note was deleted.
-function deletedInRoom(slate) {
-  const gone = new Set()
-  liveOf(slate)?.collabMap?.forEach?.((pkg) => { if (pkg?.type === 'onNodeDeleted' && pkg.data?.id) gone.add(pkg.data.id) })
-  return id => gone.has(id)
-}
-
 /**
  * The notes this person took away before the page was drawn: the page never had them, so its undo history can't say so.
  * The engine names them with every whole slate it sends (onTakenAway), or a page that joins would put them back.
  */
 export const takenAway = key => [...placeOf(key).took]
-
-// One step of this person's own: here, in the room and in the next save (the engine's whole-slate replacement, as undo makes it).
-// `removed` says which notes it takes away from the page.
-async function drawAgain(slate, doc) {
-  const engine = slate.v2 ?? slate
-  const snapshot = JSON.stringify(doc)
-  const stays = new Set((doc.nodes ?? []).map(note => note?.options?.id))
-  const removed = (engine.nodes?.allNodes ?? []).map(note => note.options.id).filter(id => !stays.has(id))
-  await engine.ownStep(() => engine.invoker.onSlateReplaced({ type: 'onSlateReplaced', data: { snapshot } }))
-  engine.broadcast?.('onSlateReplaced', { action: 'offline-changes', snapshot, removed })
-}
 
 /**
  * Closes a note open for writing. Its words are put on the note on this page only: not in the room, nor in a save.
@@ -522,7 +505,7 @@ export function saveUnsaved(key, { getSlate, save, look, mayWrite, tell, onLost 
     if (waiting.length) {
       takenBy(waiting).forEach(id => place.took.add(id))
       await roomJoined(slate)
-      await drawAgain(slate, exportForSave(slate))
+      await replaceInOwnStep(slate.v2 ?? slate, exportForSave(slate), 'offline-changes', takenAway(key))
       try { if (changedSince(slate.saveBase, exportForSave(slate))) await save() } catch (error) { place.owes = true; await failed(error); return } // eslint-disable-line no-use-before-define
       const userId = deviceUserId()
       if (userId) for (const entry of (await quietly(deviceSlates.waits(key, userId))) ?? []) if (entry.refused && entry.page === PAGE) await quietly(deviceSlates.taken(entry)) // eslint-disable-line no-await-in-loop
@@ -594,8 +577,8 @@ export function saveUnsaved(key, { getSlate, save, look, mayWrite, tell, onLost 
       const joined = place.settled || await roomJoined(slate)
       if (joined && !place.settled) {
         const entries = [...place.entries.map(entry => ({ ...entry, drawn: place.drawn ?? undefined })), ...(place.now ? [place.now] : [])]
-        const doc = stillMine(exportForSave(slate), entries, { deleted: deletedInRoom(slate) })
-        if (doc) await drawAgain(slate, doc)
+        const doc = stillMine(exportForSave(slate), entries, { deleted: goneFrom([...(liveOf(slate)?.collabMap?.values?.() ?? [])]) })
+        if (doc) await replaceInOwnStep(slate.v2 ?? slate, doc, 'offline-changes', takenAway(key))
         place.settled = true
       }
       const exported = exportForSave(slate)

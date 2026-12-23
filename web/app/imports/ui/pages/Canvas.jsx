@@ -1666,8 +1666,8 @@ export default function Canvas() {
       grantedReadOnly.current = kept.access === 'read'
       setCanManageSlate(false)
       setPlainCards(cardsPredateLook(kept.slateBase))
-      askedAt.current = 0
       storedNotes.current = null
+      askedAt.current = 0
       await loadSlate(kept.slateBase, false, false, true)
       // Its next save sends what changed since the server last held it, not since this copy.
       if (active && slate.current) slate.current.saveBase = kept.saveBase

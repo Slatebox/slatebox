@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  ACCESS, RECENT_LIMIT, UNCLAIMED_MS, accessOf, baseBefore, changedSince, hadWords, handedOver, keepsOffline, memoryBackend, offlineSlates, refusalOf, retryWait, stillMine, takenBy, waitingAsText, withWaiting,
+  ACCESS, RECENT_LIMIT, UNCLAIMED_MS, accessOf, baseBefore, changedSince, goneFrom, hadWords, handedOver, keepsOffline, memoryBackend, offlineSlates, refusalOf, retryWait, stillMine, takenBy, waitingAsText, withWaiting,
 } from '../web/app/imports/api/common/offline-slates.mjs'
 import { applySavePatch, saveBaseOf, savePatch, validSavePatch } from '../web/app/imports/api/common/slate-save-patch.mjs'
 
@@ -53,6 +53,27 @@ test('someone whose changes are not kept here never had words, as far as this de
       assert.equal(hadWords(entries, who.userId, 'a', 'before'), false, who.is)
     }
   }
+})
+
+test('a note the room says was deleted: by the deletion, or in the list of a whole slate that took its place', () => {
+  const gone = goneFrom([
+    { type: 'onNodeAdded', data: { id: 'here' } }, { type: 'onNodeDeleted', data: { id: 'a' } },
+    { type: 'onSlateReplaced', data: { removed: ['b'], removedInFull: true } }, { type: 'onSlateReplaced', data: { removed: 7 } }, { type: 'onSlateReplaced' },
+  ])
+  assert.deepEqual(['a', 'b', 'here', 'c'].filter(gone), ['a', 'b'])
+  // a note this person added offline, saved, which a teammate has deleted since and then undone something else
+  const entry = { saveBase: saveBaseOf(slate([note('a', 'one')])), slate: slate([note('a', 'one'), note('new', 'mine')]), drawn: slate([note('a', 'one'), note('new', 'mine')]) }
+  assert.deepEqual(stillMine(slate([note('a', 'one')]), [entry], { deleted: goneFrom([]) }).nodes.map((n) => n.options.id), ['a', 'new'])
+  assert.equal(stillMine(slate([note('a', 'one')]), [entry], { deleted: goneFrom([{ type: 'onSlateReplaced', data: { removed: ['new'] } }]) }), null)
+})
+
+test('a note a whole slate names as removed, and which came back since: what the person did to it offline stays', () => {
+  const says = goneFrom([{ type: 'onSlateReplaced', data: { removed: ['x', 'new'] } }, { type: 'onNodeAdded', data: { id: 'x' } }, { type: 'onNodeAdded', data: { id: 'new' } }])
+  const before = saveBaseOf(slate([note('x', 'before')]))
+  const mine = slate([note('x', 'offline'), note('new', 'mine')])
+  // the room puts the older words back on the one, and has the other
+  const page = slate([note('x', 'before'), note('new', 'mine')])
+  assert.deepEqual(stillMine(page, [{ saveBase: before, slate: mine, drawn: mine }], { deleted: says }).nodes, mine.nodes)
 })
 
 test('the notes changes made offline took away', () => {

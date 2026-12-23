@@ -455,7 +455,7 @@ test('a note deleted offline, in a page that closed: an undo after the return sa
   await add(page, 'note-3', 'Taken back', 480)
   await page.waitForTimeout(1500)
   await page.evaluate(async () => { window.slate.v2.undo(); await window.slate.v2.undoRedo?.whenRestored?.() })
-  const gone = () => page.evaluate(() => [...window.slate.v2.collab.collabMap.values()].filter((one) => one.type === 'onSlateReplaced').map((one) => [...(one.data.gone ?? ['no list'])].sort()))
+  const gone = () => page.evaluate(() => [...window.slate.v2.collab.collabMap.values()].filter((one) => one.type === 'onSlateReplaced').map((one) => one.data.removedInFull ? [...one.data.removed].sort() : ['not in full']))
   await expect.poll(gone, { timeout: 10000 }).toEqual([['note-2', 'note-3']])
   await page.waitForTimeout(3000)
   expect([await drawn(page), await drawn(other), await stored(page, key)]).toEqual([now, now, now])

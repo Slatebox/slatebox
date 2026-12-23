@@ -138,6 +138,19 @@ export function baseBefore(drawn, server, entries) {
 export const hadWords = (entries, userId, id, words) => Boolean(userId) &&
   entries.some(entry => entry.userId === userId && entry.saveBase?.notes?.get?.(id)?.['options.text'] === JSON.stringify(words))
 
+/**
+ * Whether the room (its packages) says that a note was deleted: by the deletion itself, or, once someone's undo took the
+ * place of all that, in the list the whole slate carries.
+ */
+export const goneFrom = (packages) => {
+  const gone = new Set()
+  for (const { type, data } of packages) {
+    if (type === 'onNodeDeleted') gone.add(data?.id)
+    else if (type === 'onSlateReplaced' && Array.isArray(data?.removed)) data.removed.forEach(id => gone.add(id))
+  }
+  return id => gone.has(id)
+}
+
 /** The notes these changes took away. */
 export const takenBy = entries => entries.flatMap((entry) => {
   const stays = new Set((entry.slate?.nodes ?? []).map(note => note?.options?.id))
