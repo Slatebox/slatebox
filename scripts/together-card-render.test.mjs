@@ -4,7 +4,9 @@
 // listening and shows it once that ends; a guest invited from the slate sees "Join Ana's team to keep working here" with Sign up to join, and
 // once saved, Join the team runs teams.accept with their invitation. Ask Slatebox's card reads team.fromSlate in
 // mode preview first and saves nothing until a button is pressed.
-// Run: node --test scripts/together-card-render.test.mjs
+// Run: node --max-old-space-size=1024 --test scripts/together-card-render.test.mjs
+// Assert on booleans, never on an element: a failing assert.equal(element, …) makes node print the element with React's
+// links to the whole tree, and that never ends (2026-12-23: tens of GB before it was stopped).
 import './pay-sheet-render-hooks.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -130,7 +132,7 @@ test('the guest\'s card: Join Ana\'s team to keep working here; a guest signs up
   const first = await mount(h(TogetherTeamCard, { shareId: 'share1', data: guest }), store)
   assert.match(first.host.textContent, /Join Ana's team to keep working here/)
   assert.match(first.host.textContent, /Sign up, then accept the invitation\. You join only when you say so\./)
-  assert.equal(first.host.querySelector('[data-together-join]'), null, 'a guest cannot join before signing up')
+  assert.equal(Boolean(first.host.querySelector('[data-together-join]')), false, 'a guest cannot join before signing up')
   await click(first.host.querySelector('[data-together-signup]'))
   assert.deepEqual(calls, [], 'signing up opens the Save your work dialog; nothing joins')
   assert.equal(store.get(registrationDetails).registrationOpen, true)
@@ -166,7 +168,7 @@ test('Ask Slatebox\'s "make a project for this" with no one else here: the proje
   const intent = { intent: 'team.project', actionId: 'team.fromSlate', card: 'together-team', args: { focus: 'project' }, confirm: false, personOnly: false, mcpTool: 'team_from_slate' }
   const { host, done } = await mount(h(ChatIntentCard, { intent, shareId: 'share1' }))
   assert.match(host.textContent, /Start a project with this slate/)
-  assert.equal(host.querySelector('[data-together-add]'), null)
+  assert.equal(Boolean(host.querySelector('[data-together-add]')), false)
   assert.ok(host.querySelector('[data-together-project]'))
   await done()
 })
@@ -175,7 +177,7 @@ test('addTeam false (one team per person here, or no invite permission): no Add 
   calls.length = 0
   answers = {}
   const { host, done } = await mount(h(TogetherTeamCard, { shareId: 'share1', data: { ...OWNER, addTeam: false }, onDismiss: () => {} }))
-  assert.equal(host.querySelector('[data-together-add]'), null)
+  assert.equal(Boolean(host.querySelector('[data-together-add]')), false)
   assert.ok(host.querySelector('[data-together-project]'))
   assert.match(host.textContent, /invite them from Team settings/)
   assert.doesNotMatch(host.textContent, /Add them to your team and keep it in a project\./)
