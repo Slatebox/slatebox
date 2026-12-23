@@ -20,15 +20,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-## [2.70.12] - 2026-12-23
+### Changed
 
-### Highlights
-
-#### Changed
-
-- **The start page (/new) answers sooner.** You can click and type while the rest of it is still loading.
-- **A server uses less than half the memory.** It no longer keeps the maps of its own code in memory. A server's log names lines
-  of the built files; [docs/releasing.md](docs/releasing.md) says how to read them.
 - **Sign-offs say whether the reviewer also changed the slate: yes, no, or could not be confirmed.** "No" appears only
   when the save log leaves no doubt. When it can't be confirmed, the reviewer can add their own statement that they made
   no changes, and the record shows it as their statement, not as something Slatebox checked. The PDF, the check page and
@@ -38,19 +31,36 @@ shipped early. The next release is 2.0.0, which is above both lines.
   prove the reviewer made no changes.
 - **Slatebox answers faster when many people have slates open.**
 
-#### Fixed
+### Fixed
 
 - **Undo after keeping an agent's removal saves the notes it brings back.** They were on the slate again, but gone the next time
   it was opened. The same goes for a drawn stroke that an agent tidied into a shape.
+- **Restoring an earlier version from the Versions panel is saved** and shows for everyone who has the slate open.
+- The student privacy page and the draft school agreement now say exactly which data is encrypted and which is not, how
+  long regular backups are kept, and who stores them. They no longer say that access on our side is logged: it is limited,
+  but there is no log of it.
+
+### Security
+
+- Security fixes: update as soon as you can.
+
+## [2.70.12] - 2026-12-23
+
+### Highlights
+
+#### Changed
+
+- **The start page (/new) answers sooner.** You can click and type while the rest of it is still loading.
+- **A server uses less than half the memory.** It no longer keeps the maps of its own code in memory. A server's log names lines
+  of the built files; [docs/releasing.md](docs/releasing.md) says how to read them.
+
+#### Fixed
+
 - **Publishing a presentation again never leaves its link empty.** The new version goes up before the one before comes down, and
   the link plays the version published last.
 - **A publish that is refused always says so,** and the version before stays up.
 - **Leaving a slate also leaves its call** and turns off the microphone and camera.
 - **What teammates write while a slate is still opening isn't lost.** It appears once the slate has loaded.
-- **Restoring an earlier version from the Versions panel is saved** and shows for everyone who has the slate open.
-- The student privacy page and the draft school agreement now say exactly which data is encrypted and which is not, how
-  long regular backups are kept, and who stores them. They no longer say that access on our side is logged: it is limited,
-  but there is no log of it.
 
 #### Security
 
