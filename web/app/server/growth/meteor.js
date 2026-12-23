@@ -158,8 +158,8 @@ export function growthHandOver(guestId, memberId) {
  */
 const activation = createActivation({ on, record: (userId) => growth.step({ userId, step: 'activated' }) })
 export function growthSaved(change) {
-  if (tips.live() && firstGraphic(change)) tips.action(change.slate.userId, 'Infographic').catch(() => {})
   activation.saved(change)
+  if (tips.live() && firstGraphic(change)) tips.action(change.slate.userId, 'Infographic').catch(() => {})
   if (tips.live() && activatingSave(change)) tips.action(change.actor.userId, 'Edit', change.slate._id).catch(() => {})
 }
 
