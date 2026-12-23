@@ -285,7 +285,7 @@ sign-on setup, courses, recipes and integrations you published in the library, a
 older versions of a slate. They stay where they are, so
 keep the old side until you no longer need them. Board rules arrive switched off; the report says how to switch them on.
 
-Quiz answers and people's quiz scores move only when both servers are new enough. Server 2.70.10 and older leave them
+Quiz answers and people's quiz scores move only when both servers are new enough. Server 2.70.11 and older leave them
 behind, and list a slate with a quiz on it as left out. They travel only in an encrypted file. `migrate` always encrypts; `export` does when you give
 `--passphrase`, and says so when it leaves answers out. A server older than quiz answers refuses such a
 file and asks to be updated first. The report counts any quiz that still needs answers.
