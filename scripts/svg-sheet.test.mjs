@@ -117,12 +117,13 @@ async function longestWait(work) {
   return [Math.round(longest), result]
 }
 
-test('drawings of any size are all read as they are saved, in turns that let other requests be answered', async () => {
+// (each just under the most parts a drawing may have, drawing-parts.mjs MOST_PARTS: one with more is refused before it is read)
+test('drawings of any size a slate takes are all read as they are saved, in turns that let other requests be answered', async () => {
   const waits = []
   const last = '<path id="last" fill="url(//example.com/x)"/>'
   const long = {
     ...Object.fromEntries(Object.entries(HEAVY).map(([what, [css, shapes]]) => [what, `<style><![CDATA[${css}]]></style>${shapes}`])),
-    'a long drawing': '<path fill="#333" d="M0 0h9v9z"/>'.repeat(90_000), 'a long text': `<text>${'a &amp; b '.repeat(300_000)}</text>`, 'a long value': `<path d="${'M0\t0h9v9z '.repeat(300_000)}"/>`, 'many attributes': `<path ${Array.from({ length: 100_000 }, (_, i) => `a${i}="&#9;"`).join(' ')}/>`, 'many sheets': '<style>.a{fill:red}</style>'.repeat(60_000), 'many shapes and a sheet': `${'<path class="a"/>'.repeat(60_000)}<style>.a{fill:red}</style>`,
+    'a long drawing': '<path fill="#333" d="M0 0h9v9z"/>'.repeat(80_000), 'a long text': `<text>${'a &amp; b '.repeat(240_000)}</text>`, 'a long value': `<path d="${'M0\t0h9v9z '.repeat(300_000)}"/>`, 'many attributes': `<path ${Array.from({ length: 100_000 }, (_, i) => `a${i}="&#9;"`).join(' ')}/>`, 'many sheets': '<style>.a{fill:red}</style>'.repeat(60_000), 'many shapes and a sheet': `${'<path class="a"/>'.repeat(60_000)}<style>.a{fill:red}</style>`,
   }
   for (const [what, inside] of Object.entries(long)) {
     const svgContent = `<svg>${inside}${last}</svg>`

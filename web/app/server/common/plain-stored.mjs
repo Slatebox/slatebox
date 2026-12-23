@@ -13,7 +13,7 @@
 // A server stores through plainSetInTurns, plainDeckInTurns and plainValueInTurns: every drawing is read, whatever its
 // size, in turns that let other requests be answered (turns.mjs), and only then is the value walked.
 import { createHash } from 'node:crypto'
-import { drawsTooMuchOf } from '../../imports/api/common/drawing-parts.mjs'
+import { MOST_PARTS, drawsTooMuchOf, roughParts } from '../../imports/api/common/drawing-parts.mjs'
 import { finish } from '../../imports/api/common/steps.mjs'
 import { sheetLimits } from '../../imports/api/common/svg-sheet.mjs'
 import { SvgSanitizeError } from '../../imports/api/common/export-svg-sanitize.mjs'
@@ -65,12 +65,14 @@ const plainStyle = (key, given) => {
 const MAX_ADDED = 8e6
 /** How long one save's drawings may take to read, ms. */
 const MAX_READING_MS = 30_000
+// The parts all the drawings of one save may have together (drawing-parts.mjs roughParts): four drawings at the most one may have.
+const MOST_SAVE_PARTS = 4 * MOST_PARTS
 
 /**
  * One save's reading, and what came of it. known: what each drawing read so far is stored as, by its exact text, or null
  * for one that can't be read; why: the reason, by the same text; left: the notes a drawing was not taken for.
  */
-export const newReading = ({ most = MAX_READING_MS } = {}) => ({ most, added: MAX_ADDED, known: new Map(), why: new Map(), unstyled: new Set(), left: new Map() })
+export const newReading = ({ most = MAX_READING_MS } = {}) => ({ most, added: MAX_ADDED, parts: MOST_SAVE_PARTS, known: new Map(), why: new Map(), unstyled: new Set(), left: new Map() })
 
 /** Reading took too long: nothing of the save is stored, and whoever waits for it goes on. */
 export class DrawingsTooSlow extends Error {
@@ -114,6 +116,10 @@ export const TOO_MUCH = 'It is more than a slate can draw at once.'
 function* storedDrawing(svg, read) {
   const whole = /^\s*(?:<\?xml[^>]*\?>\s*)?<svg[\s>]/i.test(svg)
   try {
+    // counted roughly before it is read, so one too large takes no memory to speak of: by itself, and with the save's others
+    const parts = roughParts(svg, Math.min(MOST_PARTS, read.parts))
+    if (parts > MOST_PARTS || parts > read.parts) throw new SvgSanitizeError(TOO_MUCH)
+    read.parts -= parts
     const limits = sheetLimits()
     const most = limits.written = Math.min(limits.written, read.added)
     const { svg: clean, unstyled } = yield* readDrawing(whole ? svg : `<svg xmlns:xlink="http://www.w3.org/1999/xlink">${svg}</svg>`, { pictures: 'linked', limits })

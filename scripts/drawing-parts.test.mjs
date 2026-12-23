@@ -1,7 +1,8 @@
 // How much a drawing comes to when it is drawn, read from what the reader writes (imports/api/common/drawing-parts.mjs).
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { declarations, drawingTree, drawsTooMuchOf } from '../web/app/imports/api/common/drawing-parts.mjs'
+import { MOST_PARTS, declarations, drawingTree, drawsTooMuchOf, roughParts } from '../web/app/imports/api/common/drawing-parts.mjs'
+import { newReading, plainSetInTurns } from '../web/app/server/common/plain-stored.mjs'
 import { finish } from '../web/app/imports/api/common/steps.mjs'
 import { readDrawing } from '../web/app/imports/api/common/svg-repair.mjs'
 import { drawnParts } from '../web/app/imports/api/common/svg-parts.mjs'
@@ -36,4 +37,40 @@ test('a custom property that points at a part of the drawing is not written', ()
   const out = written(SVG(`${tiles(1)}<g style="--p: url(#p); --q: 4px; fill: red"><rect style="fill: var(--p)" width="9" height="9"/></g>`))
   assert.doesNotMatch(out, /--p:/)
   assert.match(out, /--q: 4px; fill: red/)
+})
+
+test('a drawing with more parts than any real one is refused before it is read: counted roughly from its text, and one by one as its tree is made', () => {
+  assert.equal(roughParts('<svg a="1" style="b:c;d:e"><style>x{}</style></svg>'), 8)
+  assert.equal(roughParts('<a/>'.repeat(50), 10), 11, 'stops counting past the most')
+  const dense = `<svg xmlns="http://www.w3.org/2000/svg">${'<rect/>'.repeat(MOST_PARTS)}</svg>`
+  const t = performance.now()
+  assert.equal(finish(drawsTooMuchOf(dense)), true)
+  assert.ok(performance.now() - t < 200, 'refused without reading it')
+  // the tree charges each element, attribute, declaration and piece of words
+  const svg = '<svg><g a="1" style="fill:red;stroke:blue"><text>hi</text></g></svg>'
+  assert.ok(finish(drawingTree(svg, 11)))
+  assert.equal(finish(drawingTree(svg, 10)), null)
+  assert.equal(finish(drawingTree('<svg>' + '<g a="1" b="2" c="3"/>'.repeat(4) + '</svg>', 16)), null, 'attributes count')
+})
+
+test('two drawings read at the same time, in turns, are each read as it is', () => {
+  const one = `<svg>${'<rect width="1"/>'.repeat(3000)}</svg>`
+  const two = `<svg>${'<circle r="1"/>'.repeat(2500)}<g><rect/></g></svg>`
+  const a = drawingTree(one), b = drawingTree(two)
+  let x = { done: false }, y = { done: false }
+  while (!x.done || !y.done) {
+    if (!x.done) x = a.next()
+    if (!y.done) y = b.next()
+  }
+  assert.equal(x.value?.children.length, 3000)
+  assert.equal(y.value?.children.length, 2501)
+})
+
+test("a save's drawings together have a budget of parts too: once it is spent, the next drawing is not taken", async () => {
+  const drawing = (i) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><desc>${i}</desc>${'<rect width="1" height="1"/>'.repeat(10)}</svg>`
+  const read = newReading()
+  read.parts = 100
+  const out = await plainSetInTurns({ nodes: [0, 1, 2].map((i) => ({ options: { id: `n${i}`, svgContent: drawing(i) } })) }, { read })
+  assert.deepEqual(out.nodes.map((n) => Boolean(n.options.svgContent)), [true, true, false])
+  assert.equal(read.why.get(drawing(2)), 'It is more than a slate can draw at once.')
 })

@@ -8,6 +8,20 @@
 // MIT, runs without Meteor, on the server and in the browser (scripts/drawing-parts.test.mjs).
 import { drawnParts, drawsTooMuch } from './svg-parts.mjs'
 
+// The most parts a drawing may have: its tags, attributes, declarations and sheet rules, about ten times the busiest
+// real drawing's (about 25,000). Counted roughly from its text before anything is read, and again, one by one, as its
+// tree is made, so a drawing larger than that is refused before it takes any memory to speak of.
+export const MOST_PARTS = 250_000
+
+/** Its parts counted roughly from its text: each <, =, ; and { (an upper bound on what any reading of it holds); past most, most + 1. */
+export function roughParts(svg, most = MOST_PARTS) {
+  let n = 0
+  for (const sign of ['<', '=', ';', '{']) {
+    for (let at = svg.indexOf(sign); at !== -1; at = svg.indexOf(sign, at + 1)) if ((n += 1) > most) return most + 1
+  }
+  return n
+}
+
 const TOKEN = /<(\/?)([A-Za-z][\w:.-]*)((?:\s+[^\s=/>]+="[^"]*")*)\s*(\/?)>|<\?[^]*?\?>|([^<]+)/y
 const ATTRIBUTE = /([^\s=/>]+)="([^"]*)"/g
 const ENTITY = /&(?:#(\d+)|#x([0-9a-f]+)|(amp|lt|gt|quot|apos));/gi
@@ -53,17 +67,19 @@ function wordsOf(part) {
   return text
 }
 
-/** The written drawing as a tree, or null when it is not one. */
-export function* drawingTree(svg) {
+/** The written drawing as a tree, or null when it is not one, or holds more than most parts (each element, attribute, declaration and piece of words is one). */
+export function* drawingTree(svg, most = MOST_PARTS) {
   const stack = []
-  let root = null, k = 0
-  TOKEN.lastIndex = 0
-  while (TOKEN.lastIndex < svg.length) {
+  let root = null, k = 0, parts = 0
+  // its own (it waits between turns, and another drawing may be read meanwhile)
+  const token = new RegExp(TOKEN.source, TOKEN.flags)
+  while (token.lastIndex < svg.length) {
     if ((k += 1) % 1000 === 0) yield
-    const m = TOKEN.exec(svg)
+    const m = token.exec(svg)
     if (!m) return null
     const [, closing, name, attributes, selfClosing, text] = m
     const parent = stack[stack.length - 1]
+    if ((parts += 1) > most) return null
     if (text !== undefined) {
       if (parent) parent.children.push({ text: decoded(text) })
     } else if (name && closing) {
@@ -72,8 +88,10 @@ export function* drawingTree(svg) {
       const attrs = []
       for (const [, key, value] of attributes.matchAll(ATTRIBUTE)) {
         const plain = decoded(value)
+        const before = attrs.length
         attrs.push([key, plain])
         if (key === 'style') attrs.push(...declarations(plain))
+        if ((parts += attrs.length - before) > most) return null
       }
       const part = { name, attrs, children: [] }
       if (parent) parent.children.push(part)
@@ -89,6 +107,7 @@ export function* drawingTree(svg) {
 
 /** Whether a written drawing comes to more than a browser draws at once (one that is not a tree does too). */
 export function* drawsTooMuchOf(svg) {
+  if (roughParts(svg) > MOST_PARTS) return true
   const root = yield* drawingTree(svg)
   return !root || drawsTooMuch(drawnParts(root))
 }
