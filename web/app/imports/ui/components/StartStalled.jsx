@@ -12,6 +12,14 @@ import { keepShellWords, startWait } from '../../api/client/startWait'
 /** `onRetry`: what Try again does (a step that was refused); without it, the page starts over, as the same guest. */
 export default function StartStalled({ line = SLOW_LINE, onRetry = null, fill = true }) {
   const [trying, setTrying] = useState(false)
+  // The served page's question stays over the app while someone is in it (new-shell.mjs); this offer is drawn in the app, so
+  // the question steps aside while it shows. Its words stay where they are, for Try again (keepShellWords) or for the start
+  // page, should the wait end by itself.
+  useEffect(() => {
+    const shell = document.getElementById('sb-new')
+    shell?.setAttribute('data-sb-stalled', '')
+    return () => shell?.removeAttribute('data-sb-stalled')
+  }, [])
   useEffect(() => {
     if (!trying) return undefined
     const timer = setTimeout(() => setTrying(false), STEP_MS)

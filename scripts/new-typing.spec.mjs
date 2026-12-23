@@ -15,18 +15,23 @@ test.use({
   ...(process.env.SLATEBOX_CHROMIUM && { launchOptions: { executablePath: process.env.SLATEBOX_CHROMIUM } }),
   viewport: { width: 1440, height: 900 },
 })
-test.setTimeout(600000)
+// up to 22 fresh visitors a test, each loading /new at a quarter of the speed: a busy machine may need more (SLATEBOX_TYPING_TEST_MS)
+test.setTimeout(Number(process.env.SLATEBOX_TYPING_TEST_MS || 600000))
+/** One line for each visitor as it ends, so a run cut short still says what each one saw. */
+const said = (what, detail) => console.log(`  ${test.info().title.slice(0, 40)} | ${what} ${JSON.stringify(detail)}`)
 
 const SLOWER = Number(process.env.SLATEBOX_TYPING_CPU || 4)
 const MOMENTS = [0, 200, 400, 700, 1000, 1400, 1900, 2500, 3200, 4000]
 const KEY_DELAY = 55
+// a click or tap on a box that never comes is a failure, never a wait to the end of the test
+const ACT_MS = 20000
 const SENTENCE = 'plan a school fair with my neighbors'
 
 const shellInput = '#sb-new-say'
 const appBox = '[data-first-text]'
 
 /** A fresh visitor on /new with a slower processor, waiting until the served question shows. */
-async function arrive(browser, { phone = false } = {}) {
+async function arrive(browser, { phone = false, before = null } = {}) {
   const context = await browser.newContext({
     ...(phone ? { viewport: typeof phone === 'object' ? phone : { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: 1440, height: 900 } }),
     reducedMotion: 'reduce',
@@ -42,6 +47,7 @@ async function arrive(browser, { phone = false } = {}) {
     if (/firstSlate\.(create|open)/.test(text)) sent.push(text)
   }))
   page.on('framenavigated', (frame) => { if (frame === page.mainFrame()) loads.push(frame.url()) })
+  if (before) await before(page)
   await page.goto(`${ORIGIN}/new?probe=1`, { waitUntil: 'commit' })
   await page.locator(shellInput).waitFor({ state: 'visible', timeout: 60000 })
   return { context, page, cdp, sent, loads }
@@ -61,6 +67,14 @@ const boxNow = (page) => page.evaluate(() => {
 })
 /** The box the person can see: the served one while it shows, else the app's. */
 const visibleBox = (page) => page.locator(`${shellInput}:visible, ${appBox}:visible`).first()
+// A click or tap on whichever box shows. The app can put its box in place of the served one while the press is under way;
+// a person's press then lands in the box that shows, so the press is made again on the box that shows now.
+async function press(page, how = 'click') {
+  const until = Date.now() + ACT_MS
+  for (;;) {
+    try { return await visibleBox(page)[how]({ timeout: 1500 }) } catch (error) { if (Date.now() > until) throw error }
+  }
+}
 
 test('every letter typed at any moment arrives in order, and the cursor stays at the end', async ({ browser }) => {
   let during = 0
@@ -69,13 +83,14 @@ test('every letter typed at any moment arrives in order, and the cursor stays at
     const { context, page } = await arrive(browser)
     await page.waitForTimeout(moment)
     const before = await shellShown(page)
-    await visibleBox(page).click()
+    await press(page)
     await page.keyboard.type(SENTENCE, { delay: KEY_DELAY })
     const after = await shellShown(page)
     if (before && !after) during += 1
     await tookOver(page)
     const box = await boxNow(page)
     if (box.value !== SENTENCE || box.start !== SENTENCE.length || box.end !== SENTENCE.length || !box.focused) wrong.push({ moment, before, after, ...box })
+    said(wrong.length ? 'so far wrong ' + wrong.length : 'ok so far', wrong[wrong.length - 1] ?? {})
     await context.close()
   }
   expect(wrong, 'typed at these moments, the words or the cursor came out wrong').toEqual([])
@@ -87,7 +102,7 @@ test('mid-text: letters typed after moving the cursor back land there, across th
   for (const moment of [0, 400, 1000, 1900, 3200]) {
     const { context, page } = await arrive(browser)
     await page.waitForTimeout(moment)
-    await visibleBox(page).click()
+    await press(page)
     await page.keyboard.type('plan a fair', { delay: KEY_DELAY })
     for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowLeft', { delay: 20 })
     await page.keyboard.type('school ', { delay: KEY_DELAY })
@@ -96,6 +111,7 @@ test('mid-text: letters typed after moving the cursor back land there, across th
     const box = await boxNow(page)
     const want = 'plan a school fun fair'
     if (box.value !== want || box.start !== 'plan a school fun '.length || !box.focused) wrong.push({ moment, ...box })
+    said(wrong.length ? 'so far wrong ' + wrong.length : 'ok so far', wrong[wrong.length - 1] ?? {})
     await context.close()
   }
   expect(wrong).toEqual([])
@@ -108,12 +124,13 @@ test('a fast typist on a phone, from the moment the box shows: every letter, in 
     for (const moment of [0, 60, 130, 220, 320, 450, 600, 800, 1000, 1300, 1700]) {
       const { context, page } = await arrive(browser, { phone: { width: 412, height: 823 } })
       await page.waitForTimeout(moment)
-      await visibleBox(page).tap()
+      await press(page, 'tap')
       await page.keyboard.type(words, { delay: 25 })
       await tookOver(page)
       await page.waitForTimeout(600)
       const box = await boxNow(page)
       if (box.value !== words || box.start !== words.length) wrong.push({ round, moment, ...box })
+      said(wrong.length ? 'so far wrong ' + wrong.length : 'ok so far', wrong[wrong.length - 1] ?? {})
       await context.close()
     }
   }
@@ -125,9 +142,9 @@ test('deleting, and a word put in place of another (as a phone corrects one), ac
   for (const moment of [0, 400, 1000, 1900, 3200]) {
     const { context, page } = await arrive(browser, { phone: true })
     await page.waitForTimeout(moment)
-    await visibleBox(page).tap()
+    await press(page, 'tap')
     await page.keyboard.type('plan a scool', { delay: KEY_DELAY })
-    for (let i = 0; i < 4; i++) await page.keyboard.press('Backspace', { delay: 30 })
+    for (let i = 0; i < 5; i++) await page.keyboard.press('Backspace', { delay: 30 })
     await page.keyboard.type('school fiar', { delay: KEY_DELAY })
     // the last word selected and put in at once, as a phone's correction does
     for (let i = 0; i < 4; i++) await page.keyboard.press('Shift+ArrowLeft')
@@ -137,6 +154,7 @@ test('deleting, and a word put in place of another (as a phone corrects one), ac
     const box = await boxNow(page)
     const want = 'plan a school fair soon'
     if (box.value !== want || box.start !== want.length || !box.focused) wrong.push({ moment, ...box })
+    said(wrong.length ? 'so far wrong ' + wrong.length : 'ok so far', wrong[wrong.length - 1] ?? {})
     await context.close()
   }
   expect(wrong).toEqual([])
@@ -147,7 +165,7 @@ test('a selection made before the switch is the selection after it, and typing r
   for (const moment of [0, 300, 700]) {
     const { context, page } = await arrive(browser)
     await page.waitForTimeout(moment)
-    await visibleBox(page).click()
+    await press(page)
     await page.keyboard.type('plan a school fair', { delay: 30 })
     for (let i = 0; i < 4; i++) await page.keyboard.press('Shift+ArrowLeft')
     const selectedInShell = await shellShown(page)
@@ -157,6 +175,7 @@ test('a selection made before the switch is the selection after it, and typing r
     await page.keyboard.type('party', { delay: 30 })
     const typed = await boxNow(page)
     if (typed.value !== 'plan a school party') wrong.push({ moment, typed })
+    said(wrong.length ? 'so far wrong ' + wrong.length : 'ok so far', wrong[wrong.length - 1] ?? {})
     await context.close()
   }
   expect(wrong).toEqual([])
@@ -167,7 +186,7 @@ test('an Enter pressed while the app is on its way sends the whole text, once, w
   for (const moment of [0, 500, 1200, 2200, 3600]) {
     const { context, page, sent, loads } = await arrive(browser)
     await page.waitForTimeout(moment)
-    await visibleBox(page).click()
+    await press(page)
     await page.keyboard.type(SENTENCE, { delay: 25 })
     await page.keyboard.press('Enter')
     await expect.poll(() => sent.length, { timeout: 120000 }).toBeGreaterThanOrEqual(1)
@@ -175,6 +194,7 @@ test('an Enter pressed while the app is on its way sends the whole text, once, w
     const whole = sent.filter((frame) => frame.includes(SENTENCE)).length
     const again = loads.filter((url) => /[?&]say=/.test(url))
     if (sent.length !== 1 || whole !== 1 || again.length) wrong.push({ moment, sends: sent.length, whole, again })
+    said(wrong.length ? 'so far wrong ' + wrong.length : 'ok so far', wrong[wrong.length - 1] ?? {})
     await context.close()
   }
   expect(wrong).toEqual([])
@@ -185,7 +205,7 @@ test('a paste and a word in an input method arrive whole, across the switch', as
   for (const moment of [0, 700, 1900]) {
     const { context, page, cdp } = await arrive(browser)
     await page.waitForTimeout(moment)
-    await visibleBox(page).click()
+    await press(page)
     await page.evaluate((t) => navigator.clipboard.writeText(t), 'plan a school fair')
     await page.keyboard.press('ControlOrMeta+V')
     await page.keyboard.type(' in ', { delay: KEY_DELAY })
@@ -200,6 +220,7 @@ test('a paste and a word in an input method arrive whole, across the switch', as
     const box = await boxNow(page)
     const want = 'plan a school fair in 東京 soon'
     if (box.value !== want || box.start !== want.length || !box.focused) wrong.push({ moment, ...box })
+    said(wrong.length ? 'so far wrong ' + wrong.length : 'ok so far', wrong[wrong.length - 1] ?? {})
     await context.close()
   }
   expect(wrong).toEqual([])
@@ -210,11 +231,12 @@ test('on a phone: a tap and the keyboard arrive whole, the cursor at the end', a
   for (const moment of [0, 700, 1900, 3200]) {
     const { context, page } = await arrive(browser, { phone: true })
     await page.waitForTimeout(moment)
-    await visibleBox(page).tap()
+    await press(page, 'tap')
     await page.keyboard.type(SENTENCE, { delay: KEY_DELAY })
     await tookOver(page)
     const box = await boxNow(page)
     if (box.value !== SENTENCE || box.start !== SENTENCE.length || !box.focused) wrong.push({ moment, ...box })
+    said(wrong.length ? 'so far wrong ' + wrong.length : 'ok so far', wrong[wrong.length - 1] ?? {})
     await context.close()
   }
   expect(wrong).toEqual([])
@@ -229,7 +251,7 @@ test('nothing on the page moves when the app takes over: the box stays where it 
     })
     const where = (sel) => page.evaluate((s) => { const r = [...document.querySelectorAll(s)].find((el) => el.offsetParent !== null)?.getBoundingClientRect(); return r && [Math.round(r.x), Math.round(r.y), Math.round(r.width)] }, sel)
     const before = await where(shellInput)
-    await visibleBox(page).click()
+    await press(page)
     await page.keyboard.type(SENTENCE, { delay: KEY_DELAY })
     await tookOver(page)
     await page.waitForTimeout(600)
@@ -242,12 +264,38 @@ test('nothing on the page moves when the app takes over: the box stays where it 
   }
 })
 
+test('Try again after the page stalled brings back the words typed before it, with the cursor at their end', async ({ browser }) => {
+  // (the start page's own code is held back on the first visit until the page offers Try again: CODE_MS, 90 s)
+  let holding = true, release
+  const held = new Promise((done) => { release = done })
+  const { context, page, loads } = await arrive(browser, {
+    before: (p) => p.route('**/__meteor__/dynamic-import/**', async (route) => { if (holding) await held; await route.continue().catch(() => {}) }),
+  })
+  await page.locator(shellInput).click({ timeout: ACT_MS })
+  await page.keyboard.type(SENTENCE, { delay: KEY_DELAY })
+  const again = page.getByRole('button', { name: 'Try again' })
+  await again.waitFor({ state: 'visible', timeout: 200000 })
+  await page.screenshot({ path: test.info().outputPath('try-again-offered.png') })
+  // pressed while the first visit's code is still held, as on a page that stalled; the load it starts is let through
+  holding = false
+  await again.click({ timeout: ACT_MS })
+  release()
+  await expect.poll(() => loads.length, { timeout: 60000 }).toBeGreaterThan(1)
+  await tookOver(page)
+  await page.waitForTimeout(600)
+  await page.screenshot({ path: test.info().outputPath('try-again-words-back.png') })
+  const box = await boxNow(page)
+  expect(box.value, 'the words typed before Try again').toBe(SENTENCE)
+  expect([box.start, box.end], 'the cursor at the end of the words').toEqual([SENTENCE.length, SENTENCE.length])
+  await context.close()
+})
+
 test('the app box takes the focus only from someone who was in the served one', async ({ browser }) => {
   // typed, then left (a click on the heading): the words come along, the focus does not
   const left = await arrive(browser)
-  await left.page.locator(shellInput).click()
+  await left.page.locator(shellInput).click({ timeout: ACT_MS })
   await left.page.keyboard.type('plan a fair', { delay: 30 })
-  await left.page.locator('#sb-new-title').click()
+  await left.page.getByRole('heading', { level: 1 }).filter({ visible: true }).first().click({ timeout: ACT_MS })
   await tookOver(left.page)
   const leftBox = await boxNow(left.page)
   expect(leftBox.value).toBe('plan a fair')

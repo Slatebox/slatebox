@@ -176,6 +176,8 @@ test('/new and /start carry the start page\'s question in the HTML: the same wor
     assert.equal(creationRoute({ search: `?job=${job.id}` }), 'first', job.id)
   }
   assert.ok(newShellHtml().includes('#react-target:not(:empty)~#sb-new:not(:focus-within):not([data-sb-sent]){display:none}'), 'hidden the moment the app draws, unless someone is typing in it or sent it (the start page takes it over)')
+  assert.ok(newShellHtml().includes('#sb-new[data-sb-stalled]{display:none}'), 'out of the way of the app\'s Try again, whoever is in it')
+  assert.match(readFileSync(new URL('../web/app/imports/ui/components/StartStalled.jsx', import.meta.url), 'utf8'), /getElementById\('sb-new'\)[\s\S]*setAttribute\('data-sb-stalled', ''\)[\s\S]*removeAttribute\('data-sb-stalled'\)/, 'the Try again marks it while it shows')
   assert.doesNotMatch(newShellScript().replace(/^<script>|<\/script>$/g, ''), /</, 'no angle brackets inside the script')
   // wired: the page's server appends it to /new and /start (after the static body, so the sibling rule applies)
   const startup = read('server/startup.js')

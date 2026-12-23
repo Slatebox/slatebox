@@ -133,6 +133,8 @@ const STYLE = '<style>'
   + `@media (min-width:600px){${at(1)}#sb-new .sb-new-line{font-size:20px}#sb-new h2{font-size:24px}#sb-new ul{gap:12px}#sb-new a{padding:14px 16px}}@media (min-width:900px){${at(2)}}`
   // hidden once the app has drawn, unless someone is in it or sent it: then the start page takes it over (shellHandover.mjs)
   + '#react-target:not(:empty)~#sb-new:not(:focus-within):not([data-sb-sent]){display:none}'
+  // and out of the way while the app shows its Try again (StartStalled), whoever is in it: the words stay for Try again
+  + '#sb-new[data-sb-stalled]{display:none}'
   + '</style>'
 
 /** For the <head> of /new and /start: the question's face, asked for at once (the question waits for it). */
