@@ -398,7 +398,7 @@ export const packages = {
   tracker: { Tracker: { autorun: (fn) => { fn({}); return { stop() {} } }, nonreactive: (fn) => fn(), Dependency: class { depend() {} changed() {} } } },
   fetch: { fetch: (...args) => globalThis.fetch(...args) },
   webapp: { WebApp: { connectHandlers: { use() {} }, rawConnectHandlers: { use() {} }, handlers: { use() {} }, rawHandlers: { use() {} } }, WebAppInternals: {} },
-  email: { Email: { sendAsync: async () => {}, send() {} } },
+  email: { Email: { sendAsync: async () => {}, send() {}, hookSend() { return { stop() {} } } } },
 }
 const mocks = new Map()
 
