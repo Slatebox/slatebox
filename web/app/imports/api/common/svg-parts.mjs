@@ -3,9 +3,9 @@
  * each element painted with it, and of every part for each <use>. A real drawing comes to a few times its own size.
  *
  * Each part is counted once and then known, so it is linear in the drawing's length. What the markup leaves open counts as
- * more, never as less: a definition where it stands, and a group's paint for everything in the group. A part drawn with
- * itself comes to Infinity, for browsers differ in what they do with one; a paint that only the group around it hands to
- * it is not drawn there. A gradient costs nothing. Pure.
+ * more, never as less: a definition where it stands, and a group's paint for everything in the group. A part that names
+ * itself is not drawn there, as in a browser; parts drawn with each other in a circle come to Infinity. A gradient costs
+ * nothing. Pure.
  */
 
 const PAINT = /^(fill|stroke|marker-.*)$/;
@@ -29,65 +29,125 @@ const idOf = (link        ) => {
 export const idsIn = (value        , link          ) =>
   Array.from(value.matchAll(link ? /#([^]+)/g : /url\(\s*(?:"\s*#([^"]+)|'\s*#([^']+)|#([^)]+))/gi), ([, a, b, c]) => [a ?? b ?? c, idOf(a ?? b ?? c)]);
 
-/** [what is drawn, the drawing's own elements]. missing: gets the ids the drawing points at and does not hold. */
-export function drawnParts(root         , missing              )                               {
+/** How much a count may read and visit: characters, parts, attributes and ids. Ten times the busiest real drawing. */
+export const MOST_WORK = 12e6;
+
+/**
+ * [what is drawn, the drawing's own elements]. missing: gets the ids the drawing points at and does not hold. work: what
+ * the count may still do; past it, and past what any drawing hands down, it comes to 1e9.
+ */
+export function drawnParts(root         , missing              , work = { left: MOST_WORK })                               {
   const named = new Map                 ();
-  // What each element is painted with by the groups around it.
-  const around = new Map                 ();
+  // The paints the groups around each element hand down to it: a chain, each paint read once where it is written.
+  const around = new Map();
   // What is drawn in all; the elements (and letters) a paint is handed down to; the points a marker may stand on.
   const known = new Map                   ();
   // Every paint there is, for a marker that takes the paint of what it stands on.
   const any          = { name: "g", attrs: [], children: [] };
-  let taken        ;
-  // The ids in what a group hands down, read once for everything in it.
-  const ids = new Map();
-  const inside = (part         ) => Array.from(part.children).filter((child)                   => "attrs" in child);
+  let taken        , endless = false;
+  const spend = (n        ) => {
+    if ((work.left -= n) < 0) throw work;
+  };
+  const ids = (value        , link          ) => {
+    spend(value.length);
+    const found = idsIn(value, link);
+    spend(found.length * 20);
+    return found;
+  };
+  const inside = (part         ) => {
+    const children = Array.from(part.children).filter((child)                   => "attrs" in child);
+    spend(1 + children.length);
+    return children;
+  };
 
-  const index = (part         , paint        ) => {
-    around.set(part, paint);
+  const index = (part         , chain     ) => {
+    around.set(part, chain);
     for (const [name, value] of part.attrs) {
+      spend(1 + name.length + value.length);
       if (name === "id" && !named.has(value)) named.set(value, part);
       if (PAINT.test(name) && /\(/.test(value)) {
-        paint += value;
+        chain = { up: chain, ids: ids(value), length: value.length + (chain?.length ?? 0) };
         if (!/^m/.test(name)) any.attrs.push([name, value]);
       }
       if (/context-/i.test(value)) taken = "marker";
-      // (or it is longer than any drawing's)
-      if (paint.length > 4e3 || (ANEW.test(name) && /inherit/i.test(value))) known.set(part, [1e9, 1, 1]);
+      // (longer than any drawing's, or drawn anew for each element)
+      if (chain?.length > 4e3 || (ANEW.test(name) && /inherit/i.test(value))) throw work;
     }
-    for (const child of inside(part)) index(child, paint);
+    for (const child of inside(part)) index(child, chain);
+  };
+  // What a chain of paints draws, worked out once for each link and kept while it is a number.
+  const drawnBy = (chain     )           => {
+    const links = [];
+    for (let link = chain; link && !link.sum; link = link.up) links.unshift(link);
+    let sum = links[0]?.up?.sum ?? [0, 0, 0];
+    for (const link of links) {
+      sum = [...sum];
+      for (const [id, read] of link.ids) {
+        spend(1);
+        const target = named.get(read);
+        if (!target) missing?.add(id);
+        else if (USED.test(target.name)) count(target).forEach((n, i) => (sum[i] += n));
+      }
+      if (!Number.isFinite(sum[0] + sum[1] + sum[2])) return sum;
+      link.sum = sum;
+    }
+    return sum;
   };
   const count = (part         )           => {
     const ready = known.get(part);
     if (ready) return ready;
+    if (endless) return [Infinity, 1, 1];
     known.set(part, [Infinity, 1, 1]);
     const { name: tag, attrs } = part;
     const sums = [1, /^text/.test(tag) ? 1 + (part.textContent?.length ?? 0) : 1, 1];
     const add = (more          , ...times          ) => times.forEach((n, i) => (sums[i] += n * more[i]));
     for (const child of inside(part)) add(count(child), 1, 1, 1);
     // (what is handed down to it, on its points as well: a marker may be in it)
-    const handed = USED.test(tag) ? around.get(part)  : "";
-    const own = handed ? [...attrs, ["fill", handed], ["marker-mid", handed]] : attrs;
+    const chain = USED.test(tag) ? around.get(part) : undefined;
+    const hand = (times          ) => {
+      const sum = drawnBy(chain);
+      if (Number.isFinite(sum[0])) return add(sum, ...times);
+      // (something it is in the middle of counting: itself, which a browser leaves out, or a circle)
+      for (let link = chain; link; link = link.up)
+        for (const [, read] of link.ids) {
+          spend(1);
+          const target = named.get(read);
+          if (target && target !== part && USED.test(target.name)) add(count(target), ...times);
+        }
+    };
     // The points and what a link shows first, then the markers on them, and last the paint of all that.
-    for (const step of [/^(d|points|.*href)$/, /^marker/, /^(?!d$|points|marker|style|.*href)/])
-      for (const [name, value] of own)
+    [/^(d|points|.*href)$/, /^marker/, /^(?!d$|points|marker|style|.*href)/].forEach((step, k) => {
+      for (const [name, value] of attrs) {
+        spend(1);
         if (step.test(name)) {
           const link = /href/.test(name);
           const on = sums[name === "marker-mid" ? 2 : 1];
           if (/^(d|points)$/.test(name)) sums[2] += value.length / 2;
-          else for (const [id, read] of value === handed && !link ? (ids.get(handed) ?? ids.set(handed, idsIn(handed)).get(handed)) : idsIn(value, link)) {
-            const target = named.get(read);
-            if (!target) missing?.add(id);
-            else if (target === part && value === handed) continue;
-            else if (tag === "use" || USED.test(target.name)) add(count(target), ...(link ? [1, 1, 1] : /^marker/.test(name) ? [on, on] : [PAINT.test(name) ? on : 1]));
-          }
+          else
+            for (const [id, read] of ids(value, link)) {
+              const target = named.get(read);
+              if (!target) missing?.add(id);
+              // (a part that names itself: a browser leaves that out)
+              else if (target !== part && (tag === "use" || USED.test(target.name)))
+                add(count(target), ...(link ? [1, 1, 1] : /^marker/.test(name) ? [on, on] : [PAINT.test(name) ? on : 1]));
+            }
         }
+      }
+      if (chain && k === 1) hand([sums[2], sums[2]]);
+      if (chain && k === 2) hand([sums[1]]);
+    });
+    if (!Number.isFinite(sums[0])) endless = true;
     if (tag === taken) add(count(any), sums[1]);
     known.set(part, sums);
     return sums;
   };
-  index(root, "");
-  return [count(root)[0], around.size];
+  try {
+    index(root);
+    return [count(root)[0], around.size];
+  } catch (stop) {
+    if (stop !== work) throw stop;
+    return [1e9, around.size];
+  }
 }
 
 /** Whether a drawing comes to more than a browser draws at once: 50,000 parts, and five times its own elements, of which it has 100,000 at most. */

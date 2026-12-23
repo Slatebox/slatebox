@@ -5,7 +5,7 @@ import { MOST_PARTS, declarations, drawingTree, drawsTooMuchOf, roughParts } fro
 import { newReading, plainSetInTurns, plainStored } from '../web/app/server/common/plain-stored.mjs'
 import { finish } from '../web/app/imports/api/common/steps.mjs'
 import { readDrawing } from '../web/app/imports/api/common/svg-repair.mjs'
-import { drawnParts } from '../web/app/imports/api/common/svg-parts.mjs'
+import { MOST_WORK, drawnParts, drawsTooMuch } from '../web/app/imports/api/common/svg-parts.mjs'
 
 const written = (svg) => finish(readDrawing(svg, { pictures: 'linked' })).svg
 const parts = (svg) => drawnParts(finish(drawingTree(written(svg))))
@@ -124,11 +124,55 @@ test('ordinary drawings are kept: a style with a comment, a pattern or a marker 
   assert.deepEqual(declarations("color:/*'*/red;mask:/*;*/inherit;font-family:'a'"), [['color', 'red'], ['mask', 'inherit'], ['font-family', "'a'"]])
 })
 
-test('what a group hands down is read once for all the parts inside it, so a drawing of many such parts is counted quickly', () => {
-  const groups = 400
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><pattern id="a0"/>${Array.from({ length: groups }, (_, i) => `<g fill="url(#a${i})">`).join('')}${'<mask/>'.repeat(40_000)}${'</g>'.repeat(groups)}</svg>`
-  const root = finish(drawingTree(svg))
-  const t = performance.now()
-  drawnParts(root)
-  assert.ok(performance.now() - t < 1500, `counted in ${Math.round(performance.now() - t)} ms`) // (about 150 on a quiet machine)
+// The longest time a save keeps the server to itself, best of three after one to warm up.
+const longestStep = async (svg) => {
+  let best = Infinity
+  for (let i = 0; i < 4; i++) {
+    let longest = 0, last = performance.now(), on = true
+    const beat = () => { const at = performance.now(); longest = Math.max(longest, at - last); last = at; if (on) setImmediate(beat) }
+    beat()
+    await plainSetInTurns({ nodes: [{ options: { id: 'n', svgContent: svg } }] }, newReading())
+    on = false
+    if (i > 0) best = Math.min(best, longest)
+  }
+  return best
+}
+const list = (k, f) => Array.from({ length: k }, (_, i) => f(i)).join('')
+const drawing = (inner) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9">${inner}</svg>`
+// Drawings whose groups hand their paints down to a great many parts, each at twice the size of the one before.
+const handing = {
+  'one chain of groups around many parts': (n) => drawing(`<pattern id="a0"/>${list(400, (i) => `<g fill="url(#a${i})">`)}${'<mask/>'.repeat(n * 120_000)}${'</g>'.repeat(400)}`),
+  'each part in a small group with a paint of its own': (n) => drawing(`${list(120, (i) => `<g fill="url(#${i.toString(36)})" stroke="url(#b${i})" marker-end="url(#c${i})">`)}${list(n * 22_500, (i) => `<g fill="url(#z${i.toString(36)})"><mask/></g>`)}${'</g>'.repeat(120)}`),
+  'the same, with the patterns there': (n) => drawing(`<defs>${list(120, (i) => `<pattern id="${i.toString(36)}"/>`)}</defs>${list(120, (i) => `<g fill="url(#${i.toString(36)})" stroke="url(#b${i})" marker-end="url(#c${i})">`)}${list(n * 22_500, (i) => `<g fill="url(#z${i.toString(36)})"><mask/></g>`)}${'</g>'.repeat(120)}`),
+  'each level of groups with parts of its own': (n) => drawing(`<pattern id="a0"/>${list(n * 150, (i) => `<g fill="url(#a0) ${i}">${'<mask/>'.repeat(250)}`)}${'</g>'.repeat(n * 150)}`),
+}
+
+test('what groups hand down is counted once for everything inside them: a save twice the size keeps the server no more than about twice as long', async () => {
+  for (const [what, made] of Object.entries(handing)) {
+    const [half, whole] = [made(1), made(2)]
+    assert.ok(whole.length > 500_000 && whole.length < 2.2 * half.length, what)
+    const [a, b] = [await longestStep(half), await longestStep(whole)]
+    assert.ok(b < 2.5 * a + 50 && b < 1500, `${what}: ${Math.round(a)} ms, then ${Math.round(b)} ms at twice the size`)
+  }
+})
+
+test('the count does no more work than it may: past that the drawing is too much, and the same drawing always gets the same answer', () => {
+  for (const [what, made] of Object.entries(handing)) {
+    const root = finish(drawingTree(made(2)))
+    const all = { left: MOST_WORK }
+    const answer = drawnParts(root, undefined, all)
+    const needed = MOST_WORK - all.left
+    assert.ok(needed > 0 && needed <= MOST_WORK, what)
+    assert.deepEqual(drawnParts(root, undefined, { left: needed }), answer, what)
+    const short = drawnParts(root, undefined, { left: needed - 1 })
+    assert.equal(short[0], 1e9, what)
+    assert.equal(drawsTooMuch(short), true, what)
+  }
+  // (an ordinary drawing given almost nothing to spend)
+  assert.equal(drawnParts(finish(drawingTree(whole(many(3)))), undefined, { left: 5 })[0], 1e9)
+})
+
+test('a part that names itself in its own paint is drawn without it, as in a browser; two that name each other still come to too much', () => {
+  assert.equal(kept(whole(`<pattern id="p" width="9" height="9" fill="url(#p)"><rect width="9" height="9"/></pattern><rect width="60" height="60" fill="url(#p)"/>`)), true)
+  assert.equal(kept(whole(`<pattern id="p" fill="url(#q)"><rect/></pattern><pattern id="q" fill="url(#p)"><rect/></pattern><rect width="60" height="60" fill="url(#p)"/>`)), false)
 })
