@@ -10,9 +10,11 @@ import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import { STICKY_NOTE, stickyNoteLook, noteAt, presetNoteStyle } from '../web/app/imports/ui/common/noteStyle.mjs'
 import { DEFAULT_SWATCHES, DARK_TEXT } from '../web/app/imports/api/common/note-style.mjs'
-import getBounds from 'svg-path-bounds'
+import { createRequire } from 'node:module'
 import { stickyPlan } from '../web/app/imports/api/common/sticky-plan.mjs'
 import { contrast } from '../web/app/imports/ui/common/canvasTheme.mjs'
+
+const getBounds = createRequire(new URL('../web/app/package.json', import.meta.url))('svg-path-bounds')
 
 const app = (path) => readFileSync(new URL('../web/app/' + path, import.meta.url), 'utf8')
 

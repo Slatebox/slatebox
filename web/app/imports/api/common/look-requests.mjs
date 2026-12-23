@@ -8,14 +8,17 @@ const politely = /^(?:(?:can|could|would|will) you(?: please)?\s+|please\s+|i(?:
 const BORDER = '(?:borders?|outlines?|edges?|frames?)'
 const SHADOW = '(?:(?:drop\\s+|post-?it\\s+|sticky\\s+note\\s+|sticky\\s+)?(?:shadows?|shadow\\s+effects?|effects?))'
 const THING = `(${BORDER}|${SHADOW})(?:\\s+(?:and|or)\\s+(?:the\\s+|its\\s+|their\\s+|any\\s+)?(${BORDER}|${SHADOW}))?`
-const EVERY = '(?:all|every|each|everything)\\b[^,]*'
-const WHOSE = `(?:\\s+(?:from|of|on|off|around|under|for|to)\\s+(${EVERY}|it|them|this|these|that|those|(?:the|this|that|these|those|my|selected)\\s+(?:selected\\s+)?(?:sticky\\s+)?notes?))?`
+const EVERY = '(?:everything|(?:all|every|each)(?:\\s+(?:of\\s+)?(?:them|one|(?:the\\s+|my\\s+|these\\s+|those\\s+)?(?:selected\\s+)?(?:sticky\\s+)?notes?))?)'
+const NOTES = `(${EVERY}|it|them|this|these|that|those|(?:the|this|that|these|those|my|selected)\\s+(?:selected\\s+)?(?:sticky\\s+)?notes?)`
+const WHOSE = `(?:\\s+(?:from|of|on|off|around|under|for|to)\\s+${NOTES})?`
+const OFF = `(?:\\s+(?:from\\s+|of\\s+|on\\s+)?${NOTES})?` // “take the border off this note”
 const ARTICLE = '(?:the\\s+|its\\s+|their\\s+|this\\s+|these\\s+|any\\s+|all\\s+(?:the\\s+|of\\s+the\\s+)?|a\\s+)?'
 const FORMS = [
   new RegExp(`^(?:remove|delete|drop|clear|lose|hide|turn\\s+off|get\\s+rid\\s+of|take\\s+(?:off|away))\\s+(${ARTICLE})${THING}${WHOSE}$`, 'i'),
-  new RegExp(`^take\\s+(${ARTICLE})${THING}\\s+(?:off|away)${WHOSE}$`, 'i'),
-  new RegExp(`^turn\\s+(${ARTICLE})${THING}\\s+off${WHOSE}$`, 'i'),
-  new RegExp(`^(?:(?:make|give|set)\\s+(?:it|them|this|these|the\\s+notes?)\\s+)?(?:(?:have|with)\\s+)?(no\\s+|without\\s+(?:a\\s+|any\\s+)?)${THING}${WHOSE}$`, 'i'),
+  new RegExp(`^take\\s+(${ARTICLE})${THING}\\s+(?:off|away)${OFF}$`, 'i'),
+  new RegExp(`^turn\\s+(${ARTICLE})${THING}\\s+off${OFF}$`, 'i'),
+  new RegExp(`^(?:make|set)\\s+(${ARTICLE})${THING}${WHOSE}\\s+(?:to\\s+)?(?:none|nothing|zero|0)$`, 'i'),
+  new RegExp(`^(?:(?:make|give|set)\\s+(?:it|them|this|these|the\\s+notes?)\\s+)?(?:(?:have|with)\\s+)?(no\\s+|without\\s+(?:a\\s+|any\\s+|the\\s+)?|(?:i\\s+)?(?:don(?:'|’)?t|do\\s+not)\\s+want\\s+(?:a\\s+|any\\s+|the\\s+)?)${THING}${WHOSE}$`, 'i'),
 ]
 const PLURAL = /^(?:borders|outlines|edges|frames)$|shadows$|effects$/i
 

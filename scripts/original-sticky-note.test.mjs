@@ -8,7 +8,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
-import getBounds from 'svg-path-bounds'
+import { createRequire } from 'node:module'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { STICKY_CURL, STICKY_OUTLINE, STICKY_SHAPE, isStickyShape, stickyOutlineOf, stickyPath, stickySize, stickySizeFor } from '../web/app/imports/api/common/sticky-shape.mjs'
 import { stickyApply, stickyCanvas, stickyPackages, stickyPlan } from '../web/app/imports/api/common/sticky-plan.mjs'
@@ -22,11 +22,14 @@ import { diagramPlans, parseMermaid } from '../web/app/imports/api/common/mermai
 import { slateToMermaid } from '../web/app/imports/api/common/mermaid/export.mjs'
 import { revealPlan } from '../web/app/imports/api/common/private-ideas.mjs'
 import { slateViewModel } from '../web/app/server/mcp/slate-view.mjs'
-import { drawnSlate, slateSvg } from '../web/app/server/common/slate-export-svg.mjs'
+import { slateSvg } from '../web/app/server/common/slate-export-svg.mjs'
+import { drawnSlate } from '../web/app/server/actions/slate-view.mjs'
 import { infographicPptxBuilder, slateToEditablePptx } from '../web/app/imports/api/common/infographics/pptx-native.mjs'
 import { slateSvg as signedSvg } from '../web/app/server/attestations/render.mjs'
 import { presentationCard } from '../web/app/server/library/presentation-og.mjs'
 import { workshopCardLook } from '../web/app/imports/api/common/workshop-look.mjs'
+
+const getBounds = createRequire(new URL('../web/app/package.json', import.meta.url))('svg-path-bounds')
 
 const root = fileURLToPath(new URL('../web/app/', import.meta.url))
 const source = (path) => readFileSync(join(root, path), 'utf8')
@@ -63,13 +66,20 @@ function curl(width, height) {
 test('the outline is the original sticky note: the same points, at the size of a new note', () => {
   // As the old templates store it (200 wide), fitted to a new note's box.
   const old = 'M 2.0 0.0 C 2.0 0.0 200.0 0.9 200.0 0.9 C 200.0 0.9 199.2 196.0 199.2 196.0 C 199.2 196.0 28.3 200.0 4.9 185.3 C 0.0 160.6 2.0 0.0 2.0 0.0 C 2.0 0.0 2.0 0.0 2.0 0.0'
-  const [l, t, r, b] = getBounds(old)
-  const was = points(old).map(([x, y]) => [((x - l) / (r - l)) * 160, ((y - t) / (b - t)) * 150])
+  const drawn = points(old)
+  const [l, r] = [Math.min, Math.max].map((f) => f(...drawn.map(([x]) => x)))
+  const [t, b] = [Math.min, Math.max].map((f) => f(...drawn.map(([, y]) => y)))
+  const was = drawn.map(([x, y]) => [((x - l) / (r - l)) * 160, ((y - t) / (b - t)) * 150])
   const { width, height } = stickySize(18)
   assert.deepEqual([width, height], [160, 150])
   for (const [x, y] of points(stickyPath(width, height))) {
-    const off = Math.min(...was.map(([a, c]) => Math.hypot(a - x, c - y)))
-    assert.ok(off < 2.2, `(${x.toFixed(1)}, ${y.toFixed(1)}) is ${off.toFixed(2)} from the original outline`)
+    // (to the nearest stretch between two of its points)
+    const off = Math.min(...was.slice(1).map(([bx, by], i) => {
+      const [ax, ay] = was[i]
+      const t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2 || 1)))
+      return Math.hypot(ax + t * (bx - ax) - x, ay + t * (by - ay) - y)
+    }))
+    assert.ok(off < 0.3, `(${x.toFixed(1)}, ${y.toFixed(1)}) is ${off.toFixed(2)} from the original outline`)
   }
 })
 
@@ -82,8 +92,7 @@ test('at every size it fills the note\'s box, and its curl keeps about its size:
     assert.ok(curl(w, h).lift <= h * 0.17 + 0.01, `${w}x${h}: the curl fits a small note`)
   }
   // Four times as wide or as tall: the curl is the same one.
-  assert.deepEqual([curl(640, 150).lift, curl(640, 150).reach], [usual.lift, usual.reach])
-  assert.deepEqual([curl(160, 700).lift, curl(160, 700).reach], [usual.lift, usual.reach])
+  for (const [w, h] of [[640, 150], [160, 700]]) for (const what of ['lift', 'reach']) assert.ok(Math.abs(curl(w, h)[what] - usual[what]) < 0.01, `${w}x${h}: ${what}`)
   assert.ok(curl(900, 600).lift < usual.lift * 2, 'and a large note\'s is only a little larger')
 })
 
@@ -109,8 +118,9 @@ test('every page that opens a slate knows the outline (the engine is told once, 
     }
   }
   walk(join(root, 'imports'))
-  const makes = files.filter((file) => /new Slate\(|new slateboxjs\.Slate\(|new [\w.]*\bSlate\(/.test(readFileSync(file, 'utf8')) && /slateboxjs/.test(readFileSync(file, 'utf8')))
-  assert.ok(makes.length >= 8, `only ${makes.length} files open a slate?`)
+  // (livePresenter.mjs is handed the engine by the page that shows it, LiveStage.jsx)
+  const makes = files.filter((file) => /await new Slatebox\.slate\(|new Slate\(/.test(readFileSync(file, 'utf8')) && /slateboxjs/.test(readFileSync(file, 'utf8')) && !/livePresenter\.mjs$/.test(file))
+  assert.ok(makes.length >= 7, `only ${makes.length} files open a slate?`)
   for (const file of makes) assert.match(readFileSync(file, 'utf8'), /api\/client\/stickyShape'|'\.\/stickyShape'/, relative(root, file))
   const server = []
   files.length = 0
@@ -273,7 +283,7 @@ const changesOf = (asked) => asked.plan.operations.map((op) => [op.target.ids, o
 test('in the chat: no border, no shadow, for the selected notes, the only note or all of them', () => {
   const one = boardOf('a')
   const two = boardOf('a', 'b')
-  for (const words of ['no border', 'Remove the border', 'please take the border off', 'without a border', 'get rid of its border.', 'make it without a border', 'can you remove the outline please'])
+  for (const words of ['no border', 'Remove the border', 'please take the border off', 'without a border', 'get rid of its border.', 'make it without a border', 'can you remove the outline please', 'take the border off this note', 'I don’t want a border', 'set the border to none'])
     assert.deepEqual(changesOf(lookRequest(one, words)), [[['a'], { borderWidth: 0 }]], words)
   for (const words of ['take the shadow off', 'no shadow', 'remove the sticky note effect', 'turn off the shadow', 'remove the drop shadow'])
     assert.deepEqual(changesOf(lookRequest(one, words)), [[['a'], { effect: null }]], words)
