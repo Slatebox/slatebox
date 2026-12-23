@@ -134,7 +134,8 @@ without a confirmation: over MCP, exec, the API and the command line. An agent c
   something its answer rests on changes and when a link ends, and stops when the answer is no: one watch for each
   person and slate, whatever they have open, and changes close together asked about once. Every half minute
   `regular-pass.mjs` and, for projects, `projects/project-prints.mjs` read together what all of it rests on, and
-  only what changed since the last time is asked again; when that cannot be read, nobody is. The relay's room token
+  only what changed since the last time is asked again. While the database is away nobody is asked; when only that
+  reading fails, twice in a row, everyone it was for is. The relay's room token
   ends no later than a protected link's end date (`linkEnd` in `slate-open-role.mjs`).
 - Activity log: `sharing.linkProtected`, `slate.deleted` (to the trash), `slate.restored`, `slate.purged`.
 - Tests: `scripts/link-protection.test.mjs` and `scripts/slate-trash.test.mjs` (in `npm run test:slate-operations`).

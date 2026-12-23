@@ -640,14 +640,15 @@ test('what is open of a project, and a list of projects, are asked at every regu
 
 /** A world whose pass reads what is open of projects together. rests: person → what theirs rests on. */
 function withPrints() {
-  const p = { rests: new Map(), reads: [], reading: null, pass: null }
+  const p = { rests: new Map(), reads: [], reading: null, there: null, pass: null }
   const w = world({
     regular: { add: async () => () => {}, also: (fn) => { p.pass = fn } },
     async prints(list) {
       p.reads.push(list.map((one) => `${one.userId} ${one.projectIds}`))
-      await p.reading?.()
+      await p.reading?.(list)
       return new Map(list.map((one) => [one, `${p.rests.get(one.userId) ?? ''} ${one.projectIds}`]))
     },
+    answers: async () => p.there?.(),
   })
   const ask = (who) => async () => { w.asked.push(who); return w.may.has(who) }
   return Object.assign(p, {
@@ -746,6 +747,7 @@ test('the database is away for a while: nobody is asked, nothing ends, and what 
       const p = withPrints()
       const all = [await p.list('ana', 'D', 'E'), await p.project('ana', 'F'), await p.list('ben', 'D')]
       p.reading = away
+      p.there = away
       // every question would fail too
       p.w.asking = away
       p.w.asked.length = 0
@@ -755,8 +757,9 @@ test('the database is away for a while: nobody is asked, nothing ends, and what 
       p.w.may.delete('ben')
       p.rests.set('ben', 'taken out')
       p.reading = null
+      p.there = null
       p.w.asking = null
-      await p.w.pass(ANSWER_MS + PASS_AGAIN_MS + SOON_MS)
+      await p.w.pass(2 * ANSWER_MS + PASS_AGAIN_MS + SOON_MS)
       assert.deepEqual(all.map((one) => one.ended), [0, 0, 1], `${how} ${seconds}`)
       assert.deepEqual(p.w.asked, ['ben'])
     }
@@ -783,4 +786,73 @@ test('what it rests on could not be read when it opened: it opens, and the next 
   p.reading = async () => { throw new Error('away') }
   await p.halfMinute()
   assert.equal(p.said, 'away', 'the regular pass is told')
+})
+
+test('the database answers, and what it rests on cannot be read twice in a row: everyone it was for is asked, as after a notice', async () => {
+  for (const [how, broken, takes] of [['fails', async () => { throw new Error('not read') }, 0], ['never answers', () => new Promise(() => {}), ANSWER_MS]]) {
+    const p = withPrints()
+    const [ana, ben] = [await p.list('ana', 'D', 'E'), await p.project('ben', 'F')]
+    p.w.may.delete('ben')
+    p.reading = broken
+    assert.deepEqual(await p.halfMinute(), [], `${how}: not after the first`)
+    await p.w.pass(takes + PASS_AGAIN_MS + takes + SOON_MS)
+    assert.deepEqual(p.w.asked.sort(), ['ana', 'ben'], how)
+    assert.deepEqual([ana.ended, ben.ended], [0, 1], how)
+    // and again as long as it cannot be read, so whoever is taken out later is found as well
+    p.w.may.delete('ana')
+    await p.w.pass(2 * (takes + PASS_AGAIN_MS) + SOON_MS)
+    assert.equal(ana.ended, 1, how)
+  }
+  // a question that gets no answer either is over when any would be
+  const p = withPrints()
+  const ana = await p.list('ana', 'D')
+  const cat = p.w.keep('cat', 'opens', { slateId: null, projectId: 'F', ask: async () => { await p.reading?.(); return true } })
+  await p.w.pass(10)
+  p.reading = async () => { throw new Error('not read') }
+  await p.halfMinute()
+  await p.w.pass(PASS_AGAIN_MS + UNANSWERED_MS - 1000)
+  assert.deepEqual([ana.ended, cat.ended], [0, 0])
+  await p.w.pass(1000 + SOON_MS)
+  assert.deepEqual([ana.ended, cat.ended], [0, 1])
+})
+
+test('one reading that fails asks nobody, however often one fails between two that do not', async () => {
+  const p = withPrints()
+  await p.list('ana', 'D')
+  for (let i = 0; i < 3; i += 1) {
+    p.reading = async () => { throw new Error('not read') }
+    assert.deepEqual(await p.halfMinute(), [])
+    p.reading = null
+    await p.w.pass(PASS_AGAIN_MS + SOON_MS)
+    assert.deepEqual([p.w.asked, p.reads.length], [[], 2])
+  }
+  // away in between: that is not a second time
+  p.reading = async () => { throw new Error('not read') }
+  p.there = p.reading
+  await p.halfMinute()
+  p.there = null
+  await p.w.pass(PASS_AGAIN_MS + SOON_MS)
+  p.reading = null
+  await p.w.pass(PASS_AGAIN_MS + SOON_MS)
+  assert.deepEqual(p.w.asked, [])
+})
+
+test('some of it cannot be read: what was read counts, and only the others are asked', async () => {
+  const people = Array.from({ length: 600 }, (_, i) => `p${i}`) // three readings, p0 in the first and p599 in the last
+  for (const [broken, waits, others] of [[async () => { throw new Error('not read') }, 0, 250], [() => new Promise(() => {}), ANSWER_MS, 600]]) {
+    const p = withPrints()
+    for (const who of people) p.w.may.add(who)
+    const open = people.map((who) => p.w.keep(who, 'list', { slateId: null, projectIds: ['D'], ask: async () => { p.w.asked.push(who); return p.w.may.has(who) } }))
+    await p.w.pass(100)
+    await p.halfMinute()
+    p.reading = (list) => (list.some((one) => one.userId === 'p0') ? broken() : null)
+    p.w.may.delete('p599')
+    p.rests.set('p599', 'taken out')
+    // one that fails is passed over; one that never answers is waited for, and none after it
+    assert.deepEqual(await p.halfMinute(), waits ? [] : ['p599'])
+    p.w.asked.length = 0
+    await p.w.pass(waits + PASS_AGAIN_MS + waits + SOON_MS)
+    assert.equal(p.w.asked.length, others)
+    assert.deepEqual(people.filter((_, i) => open[i].ended), ['p599'])
+  }
 })

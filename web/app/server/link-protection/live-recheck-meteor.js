@@ -5,7 +5,7 @@
 // (slate-marks-meteor.js); a change whose notice was lost is found by the regular pass.
 import { Meteor } from 'meteor/meteor'
 import { MongoInternals } from 'meteor/mongo'
-import { Permissions, ProjectAccess, Projects, SlateAccess } from '../../imports/api/common/models'
+import { Permissions, ProjectAccess, Projects, SlateAccess, Slates } from '../../imports/api/common/models'
 import { canEditSlate, canReadSlate, findSlate } from '../common/slate-access'
 import { onlyKnown } from '../common/known-answer.mjs'
 import { projectAccess } from '../projects/access-meteor'
@@ -104,6 +104,8 @@ const live = createLiveRecheck({
   nextEnd: async (slateId) => nextLinkEnd(await SlateAccess.find({ slateId, userId: null }, { fields: { guard: 1, userId: 1 } }).fetchAsync()),
   regular: regularPass,
   prints,
+  // none of what the prints read
+  answers: () => Slates.rawCollection().findOne({}, { projection: { _id: 1 } }),
   setTimer: (fn, ms) => Meteor.setTimeout(fn, ms),
   clearTimer: (handle) => { if (handle) Meteor.clearTimeout(handle) },
 })

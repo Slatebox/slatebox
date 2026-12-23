@@ -123,10 +123,11 @@ function createShared(open, inTime) {
  * readSlate(slateId), driveIdOf(projectId), teamOf(userId): read now. nextEnd(slateId) → the next link end date (ms) or null.
  * regular: regular-pass.mjs. prints([{ userId, projectIds }]) → a Map of each to what its answers rest on, as text to compare
  * (projects/project-prints.mjs): the pass asks what is open of projects only where that changed; without it, all of them.
+ * answers(): one small read of its own, which says whether the database is there when the prints could not be read.
  * atOnce: how many are asked at the same time.
  * Every one of these may fail or never come back: ANSWER_MS is the limit of each, on its own.
  */
-export function createLiveRecheck({ open, readSlate, driveIdOf = async () => null, teamOf = async () => null, nextEnd = async () => null, regular = null, prints = null, setTimer = setTimeout, clearTimer = clearTimeout, now = Date.now, atOnce = 8 }) {
+export function createLiveRecheck({ open, readSlate, driveIdOf = async () => null, teamOf = async () => null, nextEnd = async () => null, regular = null, prints = null, answers = async () => true, setTimer = setTimeout, clearTimer = clearTimeout, now = Date.now, atOnce = 8 }) {
   // what a read answers, or a failure once it has not in ANSWER_MS
   const inTime = (fn) => new Promise((resolve, reject) => {
     const timer = setTimer(() => reject(new Error('no answer in time')), ANSWER_MS)
@@ -323,7 +324,7 @@ export function createLiveRecheck({ open, readSlate, driveIdOf = async () => nul
   // in the answers, and one after it shows at the next pass.
   const projectsOf = (seat) => [...new Set(seat.projectId ? [seat.projectId] : [...seat.members].flatMap((one) => one.projectIds))]
 
-  /** Reads the prints of these seats. → a Map of each to { print, of: its projects } */
+  /** Reads the prints of these seats. → { found: a Map of each that was read to { print, of: its projects }, error: why the others were not, or null } */
   async function readPrints(list) {
     const parts = []
     let size = Infinity
@@ -334,11 +335,19 @@ export function createLiveRecheck({ open, readSlate, driveIdOf = async () => nul
       size += projectIds.length
     }
     const found = new Map()
+    const began = now()
+    let error = null
     for (const part of parts) {
-      const read = await inTime(() => prints(part)) // eslint-disable-line no-await-in-loop
-      for (const one of part) found.set(one.seat, { print: read.get(one) ?? null, of: new Set(one.projectIds) })
+      try {
+        const read = await inTime(() => prints(part)) // eslint-disable-line no-await-in-loop
+        for (const one of part) found.set(one.seat, { print: read.get(one) ?? null, of: new Set(one.projectIds) })
+      } catch (failure) {
+        error = failure
+        // the others are read all the same, unless each would be waited for as long
+        if (now() - began >= ANSWER_MS) break
+      }
     }
-    return found
+    return { found, error }
   }
 
   // Those that open while others are being read are read together, right after them.
@@ -349,9 +358,9 @@ export function createLiveRecheck({ open, readSlate, driveIdOf = async () => nul
     while (toRead.length) {
       const some = toRead
       toRead = []
-      let found = null
-      try { found = await readPrints([...new Set(some.map(({ seat }) => seat))]) } catch { /* nothing is known of them: the next pass asks */ } // eslint-disable-line no-await-in-loop
-      for (const { seat, done } of some) done(found?.get(seat) ?? null)
+      const { found } = await readPrints([...new Set(some.map(({ seat }) => seat))]) // eslint-disable-line no-await-in-loop
+      // (of one that was not read nothing is known: the next pass asks it)
+      for (const { seat, done } of some) done(found.get(seat) ?? null)
     }
     reading = false
   }
@@ -397,7 +406,7 @@ export function createLiveRecheck({ open, readSlate, driveIdOf = async () => nul
     const key = JSON.stringify([userId, slateId, projectId])
     let seat = seats.get(key)
     if (!seat) {
-      seat = { userId, slateId, projectId, place: slateId ? placeOfSlate : projectId ? placeOfProject : placeOfPerson, members: new Set(), watches: new Map(), turn: null, busy: false, marked: -Infinity, timer: null, over: false, limit: null, own: false, gone: false, unwatch: null, passed: false, heard: 0, settled: false, known: new Map(), unmarked: new Set(), rests: null, reads: null }
+      seat = { userId, slateId, projectId, place: slateId ? placeOfSlate : projectId ? placeOfProject : placeOfPerson, members: new Set(), watches: new Map(), turn: null, busy: false, marked: -Infinity, timer: null, over: false, limit: null, own: false, gone: false, unwatch: null, passed: false, heard: 0, settled: false, known: new Map(), unmarked: new Set(), rests: null, reads: null, unread: 0 }
       seat.close = () => {
         seat.over = true
         seats.delete(key)
@@ -418,29 +427,42 @@ export function createLiveRecheck({ open, readSlate, driveIdOf = async () => nul
   }
 
   // The regular pass for what is open of projects (regular-pass.mjs has the slates'): what they all rest on is read together,
-  // and those are asked for whom it changed. When it cannot be read, nobody is asked, and it is tried again.
+  // and those are asked for whom it changed. What cannot be read is tried again soon. While the database is away nobody is
+  // asked: no question would be answered either. When it is there, and what someone's rest on could not be read twice in a
+  // row, they are asked themselves, as after a notice: who may stay stays, and a question without an answer ends as any does.
   let passing = false
   let passAgain = null
   async function passProjects() {
     const open = [...seats.values()].filter((seat) => !seat.slateId)
     if (passing || !open.length) return
-    let found = null
     clearTimer(passAgain)
     passAgain = null
     passing = true
+    let found = null
+    let error = null
+    let there = true
     try {
-      if (prints) found = await readPrints(open)
-    } catch (error) {
-      passAgain = setTimer(() => { passProjects().catch(() => {}) }, PASS_AGAIN_MS)
-      throw error
+      if (prints) ({ found, error } = await readPrints(open))
+      if (error) there = await inTime(answers).then(() => true, () => false)
     } finally { passing = false }
-    const changed = open.filter((seat) => {
+    if (error) passAgain = setTimer(() => { passProjects().catch(() => {}) }, PASS_AGAIN_MS)
+    const toAsk = open.filter((seat) => {
       if (seat.over) return false
+      if (!found) return true
+      const rests = found.get(seat)
+      if (!rests) {
+        if (there) seat.unread += 1
+        if (seat.unread < 2) return false
+        seat.unread = 0
+        return true
+      }
       const was = seat.rests
-      if (found) seat.rests = found.get(seat)
-      return !found || was?.print !== seat.rests.print || [...seat.members].some(({ name }) => seat.unmarked.has(name))
+      seat.rests = rests
+      seat.unread = 0
+      return was?.print !== rests.print || [...seat.members].some(({ name }) => seat.unmarked.has(name))
     })
-    await Promise.all(changed.map((seat) => again(seat, 'soon')))
+    await Promise.all(toAsk.map((seat) => again(seat, 'soon')))
+    if (error) throw error
   }
   regular?.also?.(passProjects)
 
