@@ -33,8 +33,8 @@ export const idsIn = (value        , link          , each = (id        ) => {}) 
     return [id, idOf(id)];
   });
 
-/** How much a count may read and visit: characters, parts, attributes and ids. Ten times the busiest real drawing. */
-export const MOST_WORK = 12e6;
+/** How much a count may read and visit: characters, parts, attributes and ids. Many times the busiest real drawing. */
+export const MOST_WORK = 6e6;
 
 /**
  * [what is drawn, the drawing's own elements]. missing: gets the ids the drawing points at and does not hold. work: what
