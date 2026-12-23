@@ -20,10 +20,23 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Changed
+
+- **The start page (/new) answers sooner.** You can click and type while the rest of it is still loading.
+- **A server uses less than half the memory.** It no longer keeps the maps of its own code in memory. A server's log names lines
+  of the built files; [docs/releasing.md](docs/releasing.md) says how to read them.
+
 ### Fixed
 
 - **Publishing a presentation again never leaves its link empty.** The new version goes up before the one before comes down, and
   the link plays the version published last.
+- **A publish that is refused always says so,** and the version before stays up.
+- **Leaving a slate also leaves its call** and turns off the microphone and camera.
+- **What teammates write while a slate is still opening isn't lost.** It appears once the slate has loaded.
+
+### Security
+
+- Security fixes: update as soon as you can.
 
 ## [2.70.11] - 2026-12-23
 

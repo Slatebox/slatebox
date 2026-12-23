@@ -311,7 +311,7 @@ test('the report says how to switch board rules on in words the server it moved 
     assert.equal(result.code, 0, result.stderr)
     return result.stdout + result.stderr
   }
-  // 2.70.9 and older: their chat doesn't know the sentence, and their report counts no quizzes.
+  // 2.70.10 and older: their chat doesn't know the sentence, and their report counts no quizzes.
   const old = await said({})
   assert.match(old, /Board rules: +5 switched off until a team admin reviews them/)
   assert.doesNotMatch(old, /Turn the rules back on/)
