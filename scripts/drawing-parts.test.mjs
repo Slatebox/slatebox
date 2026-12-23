@@ -6,7 +6,8 @@ import { drawingsLeft, newReading, plainSetInTurns, plainStored } from '../web/a
 import { finish } from '../web/app/imports/api/common/steps.mjs'
 import { budget, pictureInSteps } from '../web/app/imports/api/common/svg-pictures.mjs'
 import { readDrawing } from '../web/app/imports/api/common/svg-repair.mjs'
-import { MOST_WORK, drawnParts, drawsTooMuch } from '../web/app/imports/api/common/svg-parts.mjs'
+import { LETTERS, MOST_WORK, drawnParts, drawsTooMuch } from '../web/app/imports/api/common/svg-parts.mjs'
+import { MOST_LETTERS, WAYS } from './drawing-samples.mjs'
 
 const written = (svg) => finish(readDrawing(svg, { pictures: 'linked' })).svg
 const parts = (svg) => drawnParts(finish(drawingTree(written(svg))))
@@ -207,6 +208,22 @@ test('what a group hands down counts for every mask in it, not only for the firs
   const mask = (id) => `<mask id="${id}">${'<rect width="9" height="9"/>'.repeat(20)}</mask>`
   assert.equal(kept(of(mask('m'), 'm')), false)
   assert.equal(kept(of(`<mask id="first"/>${mask('m')}`, 'm')), false)
+})
+
+test('how long the words and paths are that a drawing uses again counts too, whichever way it uses them', () => {
+  for (const [way, made] of Object.entries(WAYS)) {
+    assert.equal(kept(made(1.2)), false, way)
+    assert.equal(kept(made(0.8)), true, way)
+  }
+})
+
+test('words and paths drawn once count nothing, however long; drawn again they count by their length', () => {
+  const partsOf = (inner) => drawnParts(finish(drawingTree(drawing(inner))))
+  assert.deepEqual(partsOf(`<text y="9">${'word '.repeat(MOST_LETTERS / 2)}</text>`), [2, 2])
+  assert.deepEqual(partsOf(`<path d="M0 0${'h1v1'.repeat(MOST_LETTERS / 2)}"/>`), [2, 2])
+  assert.deepEqual(partsOf(`<text id="s">${'a'.repeat(LETTERS)}</text><use href="#s"/><use href="#s"/>`), [6 + 2, 4])
+  assert.deepEqual(partsOf(`<path id="s" d="${'z'.repeat(LETTERS * 3)}"/><use href="#s"/>`), [4 + 3, 3])
+  assert.equal(kept(drawing(`<defs><path id="s" d="M0 0${'h1v1'.repeat(MOST_LETTERS / 8)}"/></defs><use href="#s"/>`)), true, 'a long path defined first, and used once')
 })
 
 test('a photo of several million characters written into a drawing is kept', () => {

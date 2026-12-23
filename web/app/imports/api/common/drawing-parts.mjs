@@ -3,7 +3,8 @@
 // app and the engine take the same drawings.
 //
 // The written drawing is read as a tree of { name, attrs, children }, words as { text }. Each declaration of a style is
-// one more attribute, as a browser reads it (marker gives all three markers); text elements carry their words.
+// one more attribute, as a browser reads it (marker gives all three markers); text elements carry their words. at and end
+// say where an element is written.
 //
 // MIT, runs without Meteor, on the server and in the browser (scripts/drawing-parts.test.mjs).
 import { drawnParts, drawsTooMuch } from './svg-parts.mjs'
@@ -71,7 +72,9 @@ export function* drawingTree(svg, most = MOST_PARTS) {
     if (text !== undefined) {
       if (parent) parent.children.push({ text: decoded(text) })
     } else if (name && closing) {
-      if (stack.pop()?.name !== name) return null
+      const ended = stack.pop()
+      if (ended?.name !== name) return null
+      ended.end = token.lastIndex
     } else if (name) {
       const attrs = []
       for (const [, key, value] of attributes.matchAll(ATTRIBUTE)) {
@@ -81,7 +84,7 @@ export function* drawingTree(svg, most = MOST_PARTS) {
         if (key === 'style') attrs.push(...declarations(plain))
         if ((parts += attrs.length - before) > most) return null
       }
-      const part = { name, attrs, children: [] }
+      const part = { name, attrs, children: [], at: m.index, end: token.lastIndex }
       if (parent) parent.children.push(part)
       else if (root) return null
       else root = part

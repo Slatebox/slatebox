@@ -11,6 +11,7 @@ import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 import { memoryCollection, runOnce } from './sharing-test-stores.mjs'
 import { createApiTokenService, API_TOKEN_SCOPES } from '../web/app/server/api-token-core.mjs'
 import { principalFromUser } from '../web/app/server/actions/principal.mjs'
+import { OVER } from './drawing-samples.mjs'
 import { NOT_DELETABLE, removeSlates } from '../web/app/server/methods/slates-remove.mjs'
 
 const DAY = 86400000
@@ -96,6 +97,14 @@ test('a slate comes back with its colors and fonts as plain values, its words as
   const back = await w.slates.findOne({ shareId: 'share9' })
   assert.deepEqual(back.nodes[0].options, { id: 'a', text: 'red;x:y', backgroundColor: '#ffffff', lineColor: '#123456' })
   assert.equal(back.options.name, 'Old; {one}')
+})
+
+test('a slate comes back with the drawing it had, also one that is more than a slate draws at once: nothing stored is taken away', async () => {
+  const w = world()
+  await w.slates.insertOne({ _id: 's9', shareId: 'share9', userId: 'ana', options: { name: 'Old' }, nodes: [{ options: { id: 'a', text: 'kept', svgContent: OVER } }] })
+  await w.del('s9')
+  await w.registry.run(w.agent('ana'), 'trash.restore', { shareId: 'share9' })
+  assert.deepEqual((await w.slates.findOne({ shareId: 'share9' })).nodes[0].options, { id: 'a', text: 'kept', svgContent: OVER })
 })
 
 test('permission denied: someone else, a project editor, a token without slates:delete; the project owner may', async () => {

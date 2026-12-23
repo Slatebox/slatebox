@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { meteor } from './meteor-stubs.mjs'
+import { OVER, UNDER } from './drawing-samples.mjs'
 
 process.chdir(fileURLToPath(new URL('../web/app', import.meta.url)))
 const app = '../web/app/server'
@@ -39,6 +40,13 @@ test('a presentation whose drawing is larger than a slate draws at once is not p
   assert.equal(one.isPublished, true, 'the version published before is still published')
   assert.ok(one.svg.includes('#0ea5e9'))
   assert.notEqual(two.isPublished, true)
+})
+
+test('a drawing that uses its words again more than a slate draws at once is not published, and a deck that holds one plays without it', async () => {
+  await assert.rejects(publish(2, OVER), (error) => /its drawing is too large to show/.test(error.reason ?? error.message))
+  assert.notEqual((await db.slatePresentations.findOne({ _id: 'd2' })).isPublished, true)
+  assert.deepEqual(slateDrawingOf(OVER), { svg: '', left: true })
+  assert.equal(slateDrawingOf(UNDER).left, false)
 })
 
 test('a deck that holds such a drawing plays without it and says so; an ordinary one is drawn, and each is read once', () => {

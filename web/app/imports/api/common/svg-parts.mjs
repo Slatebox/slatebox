@@ -36,6 +36,9 @@ export const idsIn = (value        , link          , each = (id        ) => {}) 
 /** How much a count may read and visit: characters, parts, attributes and ids. Many times the busiest real drawing. */
 export const MOST_WORK = 6e6;
 
+/** So many letters, or characters of a path, drawn again count as one part. Drawn once, they count nothing. */
+export const LETTERS = 128;
+
 /**
  * [what is drawn, the drawing's own elements]. missing: gets the ids the drawing points at and does not hold. work: what
  * the count may still do; past it, and past what any drawing hands down, it comes to 1e9.
@@ -49,7 +52,7 @@ export function drawnParts(root         , missing              , work = { left: 
   // Every paint there is, for a marker that takes the paint of what it stands on.
   const any          = { name: "g", attrs: [], children: [] };
   // cut: something was left out where it is being counted: what is counted from then on holds for its place only.
-  let taken        , endless = false, cut = false;
+  let taken        , endless = false, cut = false, written = 0;
   const spend = (n        ) => {
     if ((work.left -= n) < 0) throw work;
   };
@@ -63,8 +66,12 @@ export function drawnParts(root         , missing              , work = { left: 
     return children;
   };
 
+  // How long its words and its line are, in parts.
+  const long = (part) => part.attrs.reduce((sum, [name, value]) => sum + (/^(d|points)$/.test(name) ? value.length : 0), /^text/.test(part.name) ? part.textContent?.length ?? 0 : 0) / LETTERS;
+
   const index = (part         , chain     ) => {
     around.set(part, chain);
+    written += long(part);
     for (const [name, value] of part.attrs) {
       spend(1 + name.length + value.length / 16);
       if (name === "id" && !named.has(value)) named.set(value, part);
@@ -110,7 +117,7 @@ export function drawnParts(root         , missing              , work = { left: 
     if (endless) return [Infinity, 1, 1];
     known.set(part, [Infinity, 1, 1]);
     const { name: tag, attrs } = part;
-    const sums = [1, /^text/.test(tag) ? 1 + (part.textContent?.length ?? 0) : 1, 1];
+    const sums = [1 + long(part), /^text/.test(tag) ? 1 + (part.textContent?.length ?? 0) : 1, 1];
     const add = (more          , ...times          ) => times.forEach((n, i) => (sums[i] += n * more[i]));
     for (const child of inside(part)) add(count(child), 1, 1, 1);
     // (what is handed down to it: the markers in the one step, the paints in the other)
@@ -162,7 +169,8 @@ export function drawnParts(root         , missing              , work = { left: 
   };
   try {
     index(root);
-    return [count(root)[0], around.size];
+    // (how long it is counts only for what is drawn again)
+    return [count(root)[0] - written, around.size];
   } catch (stop) {
     if (stop !== work) throw stop;
     return [1e9, around.size];

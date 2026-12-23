@@ -235,7 +235,7 @@ export default function SlateExport({ onExport, slate: canvasSlate }) {
             return
           }
           navigator.clipboard.writeText(urlDetails.slateImageUrl)
-          msg(`Copied the hosted link. ${missingPicturesWords(pictures.missing)}`.trim(), urlDetails.slateImageUrl)
+          msg(['Copied the hosted link.', missingPicturesWords(pictures.missing), urlDetails.left].filter(Boolean).join(' '), urlDetails.slateImageUrl)
         })
         break
       }

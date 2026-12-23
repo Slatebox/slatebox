@@ -9,6 +9,7 @@ import { photoKind } from '../common/photo-clean.mjs'
 import CONSTANTS from '../../imports/api/common/constants'
 import { APILinks, Slates } from '../../imports/api/common/models'
 import { storeExport, storeImage } from '../common/fileStore'
+import { hostedDrawing } from '../common/hosted-drawing.mjs'
 import { SvgSanitizeError } from '../../imports/api/common/export-svg-sanitize.mjs'
 import { audit } from '../audit/recorder.mjs'
 
@@ -92,9 +93,12 @@ method[CONSTANTS.methods.utils.getCloudLink] = async (
     await requireEditableSlate(user._id, { slateId }, { inPage: true })
     if (imgData.length > 30 * 1024 * 1024) throw new Meteor.Error('too-large', 'That image is too large.')
     try {
-      let imgBuffer = ''
+      let imgBuffer = '', left
       if (isSvg) {
-        imgBuffer = imgData
+        // (without the drawings that are more than a slate can draw at once: hosted-drawing.mjs)
+        const hosted = await hostedDrawing(imgData)
+        imgBuffer = hosted.svg
+        left = hosted.left
       } else {
         // A PNG by its first bytes, as every client sends (up to 64 megapixels: slatePdf.js MAX_PNG_PIXELS).
         const bytes = Buffer.from(imgData.replace('data:image/png;base64,', '').trim(), 'base64')
@@ -148,7 +152,7 @@ method[CONSTANTS.methods.utils.getCloudLink] = async (
         }
       }
 
-      return { slateImageUrl }
+      return { slateImageUrl, ...(left && { left }) }
     } catch (err) {
       console.log('Err is ', err.message)
       if (err instanceof Meteor.Error) throw err

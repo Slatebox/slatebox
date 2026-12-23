@@ -15,6 +15,7 @@ import { LEFT_OUT } from '../web/app/imports/api/common/left-out.mjs'
 import { LIBRARY_LIMITS } from '../web/app/imports/api/common/library-model.mjs'
 import { libraryCollection, makeLibrary } from './library-test-stores.mjs'
 import { learnWorld } from './learn-build-world.mjs'
+import { OVER, UNDER } from "./drawing-samples.mjs";
 
 const SECURITY = 'security-awareness'
 const boardOf = (slate) => slate.creative?.model?.workshop
@@ -290,6 +291,15 @@ test("an administrator who brought something in as a draft and asks again to pub
   // someone else asking to publish their draft is still refused, and their draft stays theirs
   await here.lib.library.importPackage(here.t.person("ana"), { package: slatePkg });
   await assert.rejects(here.lib.library.importPackage(here.t.person("ana"), { package: slatePkg, publish: true }), { status: 403, code: "reviewer_required" });
+});
+
+test("a package's drawing that is more than a slate draws at once is left out; its note and the rest come in", async () => {
+  const here = await server({ users: { ana: { name: "Ana" } } });
+  const slate = { options: { name: "Map" }, nodes: [{ options: { id: "a", text: "kept", svgContent: OVER } }, { options: { id: "b", text: "too", svgContent: UNDER } }] };
+  const pkg = buildPackage({ item: { _id: "p-map", kind: "slate", slug: "map", title: "Map", summary: "Who does what", authorName: "Ben", license: "CC-BY-4.0" }, version: { n: 1, content: { kind: "slate", slate } }, origin: "https://app.slatebox.test" });
+  const made = await here.lib.library.importPackage(here.t.person("ana"), { package: pkg });
+  const { nodes } = (await here.lib.items.findOne({ _id: made.itemId })).draft.slate;
+  assert.deepEqual(nodes.map(({ options }) => [options.text, options.svgContent]), [["kept", undefined], ["too", UNDER]]);
 });
 
 test("what a package brings is kept as plain values: every slate and deck, not only an infographic", async () => {

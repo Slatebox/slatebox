@@ -22,6 +22,9 @@ import { createPlaceholderInvite } from '../web/app/server/team-export/invite.mj
 import { classifyUpload } from '../web/app/server/common/upload-kinds.mjs'
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 import { LEFT_OUT } from '../web/app/imports/api/common/left-out.mjs'
+import { OVER, UNDER } from './drawing-samples.mjs'
+import { memoryCollection } from './sharing-test-stores.mjs'
+import { createSlateSaveCore } from '../web/app/server/slate-save-core.mjs'
 
 const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
 appRequire('slateboxjs/workshops/behaviour')
@@ -706,6 +709,24 @@ test('the team style, the slates and the presentations of an archive are kept as
   const deck = world.db.presentations.docs().find((row) => row.teamImportId === importId)
   assert.equal(deck.name, odd)
   assert.deepEqual(JSON.parse(deck.slateJSON).nodes[0].options, { id: 'a', text: odd, backgroundColor: '#ffffff' })
+})
+
+test("an archive's drawing that is more than a slate draws at once is left out; its note comes in", async () => {
+  const world = seed()
+  const nodes = [{ options: { id: 'a', text: 'kept', svgContent: OVER } }, { options: { id: 'b', text: 'too', svgContent: UNDER } }]
+  const bytes = await craft([
+    { t: 'doc', s: 'team', d: { _id: 'teamZ', name: 'Zed' } },
+    { t: 'doc', s: 'members', d: { _id: 'z1', email: 'z@zed.test', firstName: 'Zoe', roles: ['admin'], owner: true } },
+    { t: 'doc', s: 'index', d: { slates: [{ id: 'slateZ1', shareId: 'zzzz000001' }] } },
+    { t: 'doc', s: 'slates', d: { _id: 'slateZ1', shareId: 'zzzz000001', userId: 'z1', orgId: 'teamZ', options: { name: 'Z' }, nodes } },
+    { t: 'doc', s: 'versions', d: { _id: 'v1', slateId: 'slateZ1', snapshot: JSON.stringify({ options: { name: 'Z' }, nodes }) } },
+  ])
+  // (stored by the save core, as team-export/meteor.js has it)
+  const core = createSlateSaveCore({ slates: world.db.slates, events: memoryCollection() })
+  const { importId } = await importerFor(world, { createSlate: (row, actor) => core.create({ row, actor, source: 'import' }) }).importArchive(readArchive(from(bytes)), { actorUserId: world.root })
+  const slate = world.db.slates.docs().find((row) => row.teamImportId === importId)
+  const version = world.db.snapshots.docs().find((row) => row.slateId === slate._id)
+  for (const kept of [slate, JSON.parse(version.snapshot)]) assert.deepEqual(kept.nodes.map(({ options }) => [options.text, options.svgContent]), [['kept', undefined], ['too', UNDER]])
 })
 
 test('an archive out of order, without its team or with a damaged file is refused and leaves nothing behind', async () => {

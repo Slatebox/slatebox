@@ -15,6 +15,7 @@ import {
 import { edgeNGrams, FIELD_LIMIT, GRAM_LIMIT, searchText } from "../web/app/server/slate-search-fields.mjs";
 import { drawingsLeft, newReading, plainSetInTurns, plainStored, plainStoredSet } from "../web/app/server/common/plain-stored.mjs";
 import { memoryMongo } from "./memory-mongo.mjs";
+import { OVER, UNDER } from "./drawing-samples.mjs";
 
 const note = (id, text, x = 0) => ({ options: { id, text, xPos: x, yPos: 0 }, relationships: { associations: [] } });
 const person = { kind: "person", userId: "owner" };
@@ -711,6 +712,23 @@ test("a drawing larger than a slate draws at once is left out of a save; the not
   saved = await core.save({ slateId: "s1", actor: person, source: "save", build: setNodes([drawnNote("old", large), note("b", "Beta")]) });
   assert.equal(saved.refused, undefined);
   assert.deepEqual(await stored(), { old: large, b: undefined });
+});
+
+test("a drawing that uses its words again more than a slate draws at once is left out of a save; a stored one stays", async () => {
+  const { slates, core } = setup();
+  const good = '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h9"/></svg>';
+  const stored = async () => Object.fromEntries((await slates.findOne({ _id: "s1" })).nodes.map((one) => [one.options.id, one.options.svgContent]));
+  await seed(core, [drawnNote("a", good)]);
+  let saved = await core.save({ slateId: "s1", actor: person, source: "save", build: setNodes([drawnNote("a", OVER), drawnNote("n", OVER), drawnNote("u", UNDER)]) });
+  assert.deepEqual(saved.refused.notes, ["a", "n"]);
+  assert.match(saved.refused.message, /more than a slate can draw at once/);
+  assert.deepEqual(await stored(), { a: good, n: undefined, u: UNDER });
+  await slates.updateOne({ _id: "s1" }, { $set: { nodes: [drawnNote("old", OVER)] } });
+  saved = await core.save({ slateId: "s1", actor: person, source: "save", build: setNodes([drawnNote("old", OVER), note("b", "Beta")]) });
+  assert.equal(saved.refused, undefined);
+  assert.deepEqual(await stored(), { old: OVER, b: undefined });
+  // a slate made new: a copy, an import, one an agent makes
+  assert.deepEqual((await core.create({ row: { _id: "s2", shareId: "s2", userId: "owner", nodes: [drawnNote("a", OVER)], options: {} }, actor: person, source: "copy" })).refused.notes, ["a"]);
 });
 
 test("a drawing that is not quite XML is repaired as it is saved", async () => {
