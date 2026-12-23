@@ -15,6 +15,7 @@ import { createShapeService } from '../web/app/server/shapes/shape-service.mjs'
 import { brandApply } from '../web/app/server/actions/brand.mjs'
 import { slatesUndo, slatesRedo } from '../web/app/server/actions/slate-undo.mjs'
 import { createAttestations } from '../web/app/server/attestations/core.mjs'
+import { createStudentMarks } from '../web/app/server/roster/student-marks.mjs'
 import { createAttestationStore, slateChangersFrom } from '../web/app/server/attestations/store.mjs'
 
 const skip = replicaSetUnavailable('ATTESTATIONS_MONGO_PORT')
@@ -46,6 +47,26 @@ function world() {
   const answer = async () => (await attestations.attest(BEN, { shareId: 's', note: 'Read it.' })).attestation.ownChange
   return { slates, events, core, add, answer }
 }
+
+// The index by reviewer (server/indexes/slates.mjs) is made after the server is up and may fail: a deletion never waits for it.
+test('deleting a student marks the versions they signed off, with no index on the records', { skip }, async () => {
+  const db = mongo.client.db(`attestations_${(n += 1)}`)
+  const records = db.collection('slateAttestations')
+  await records.insertMany([
+    { _id: 'a', slateId: 'gone', seq: 1, reviewer: { userId: 'stu', name: 'Stella Pupilson' }, slateDeleted: true },
+    { _id: 'b', slateId: 's', seq: 1, reviewer: { userId: 'stu', name: 'Stella Pupilson' }, content: '{}' },
+    { _id: 'c', slateId: 's', seq: 2, reviewer: { userId: 'ben', name: 'Ben Ode' }, changedBy: [{ userId: 'stu', name: 'Stella Pupilson' }] },
+  ])
+  assert.deepEqual((await records.indexes()).map((index) => index.name), ['_id_'])
+  const marks = createStudentMarks({ slates: db.collection('slates'), slateTrash: db.collection('slateTrash'), events: db.collection('slateEvents'), comments: db.collection('comments'), slateAccess: db.collection('slateAccess'), attestations: records })
+  for (let i = 0; i < 2; i += 1) {
+    assert.equal(await marks('stu'), 0)
+    assert.deepEqual((await records.find({ byStudent: true }).sort({ _id: 1 }).toArray()).map((one) => one._id), ['a', 'b'])
+  }
+  // the only change to a record is the mark
+  assert.deepEqual(await records.findOne({ _id: 'c' }), { _id: 'c', slateId: 's', seq: 2, reviewer: { userId: 'ben', name: 'Ben Ode' }, changedBy: [{ userId: 'stu', name: 'Stella Pupilson' }] })
+  assert.deepEqual(Object.keys(await records.findOne({ _id: 'b' })).sort(), ['_id', 'byStudent', 'content', 'reviewer', 'seq', 'slateId'])
+})
 
 test('there before the log, then saved once by an agent or by a migration', { skip }, async () => {
   for (const [actor, source] of [[agent(), 'operations'], [SERVER, 'migration']]) {

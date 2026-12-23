@@ -11,7 +11,7 @@ import { PDFDocument, StandardFonts } from 'pdf-lib'
 import { readFileSync } from 'node:fs'
 import { slateLineLayout } from 'slateboxjs/lines'
 import { canonicalJson, canonicalSlate, checkFile, slateFromCanonical } from '../web/app/server/attestations/canonical.mjs'
-import { createAttestations, retentionDays, verifyRecords, sourcesOf, recordHash, chainOf, GENESIS, MIN_RETENTION_DAYS, DAY, V1_FROM } from '../web/app/server/attestations/core.mjs'
+import { createAttestations, studentReviewer, retentionDays, verifyRecords, sourcesOf, recordHash, chainOf, GENESIS, MIN_RETENTION_DAYS, DAY, V1_FROM } from '../web/app/server/attestations/core.mjs'
 import { createAttestationStore, ensureAttestationIndexes, lastAttestedFrom, slateChangersFrom, slateChangersPipeline } from '../web/app/server/attestations/store.mjs'
 import { createBudget, mountAttestationRoutes } from '../web/app/server/attestations/routes.mjs'
 // The evidence bundle's zip, and the import's readers: one shared code path (server/diagram-import, slates.importDiagram).
@@ -28,6 +28,8 @@ import { evidenceBundleFor } from '../web/app/server/evidence/bundles.mjs'
 import { pdfWords } from './pdf-words.mjs'
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 import { reviewRetention, SETTINGS } from '../self-host/rootfs/opt/slatebox/lib/settings.mjs'
+import { createStudentMarks } from '../web/app/server/roster/student-marks.mjs'
+import { memoryCollection } from './sharing-test-stores.mjs'
 import { NO_CHANGES_FIRST, NO_CHANGES_SINCE_LAST, STATEMENT_NOTE, ownChangeWords, saversWords, unconfirmedNotice, selfReviewWarning, selfReviewTooltip, SELF_REVIEW_FIRST, SELF_REVIEW_SINCE_LAST, SELF_REVIEW_TOOLTIP_FIRST, SELF_REVIEW_TOOLTIP_SINCE_LAST } from '../web/app/imports/api/common/sign-off-words.mjs'
 
 const sha = (text) => createHash('sha256').update(text).digest('hex')
@@ -46,10 +48,11 @@ function fakeCollection() {
   }
   const matches = (value, v) => {
     if (v && typeof v === 'object' && '$in' in v) return v.$in.includes(value)
+    if (v && typeof v === 'object' && '$ne' in v) return value !== v.$ne
     if (v && typeof v === 'object' && '$regex' in v) return typeof value === 'string' && new RegExp(v.$regex).test(value)
     return value === v
   }
-  const select = (q) => rows.filter((r) => Object.entries(q).every(([k, v]) => matches(r[k], v)))
+  const select = (q) => rows.filter((r) => Object.entries(q).every(([k, v]) => matches(k.split('.').reduce((at, key) => at?.[key], r), v)))
   return {
     rows,
     async insertOne(doc) {
@@ -1379,6 +1382,78 @@ test('a student who signed off is never named outside the team, on the public pa
   w.users.delete('stu')
   w.slates.get('pub').studentTouched = true
   for (const seen of await outside()) assert.equal(seen.reviewer.name, 'A student')
+})
+
+// Stella's account is deleted: what every such path does with the versions she signed off (roster/student-marks.mjs), then the account goes.
+async function deleteStella(w, { ownSlate = null } = {}) {
+  await createStudentMarks({ slates: memoryCollection([]), attestations: w.attestationsCol })('stu')
+  if (ownSlate) {
+    await w.store.dropContent([w.slates.get(ownSlate)._id])
+    w.slates.delete(ownSlate)
+  }
+  w.users.delete('stu')
+}
+const STELLA = { _id: 'stu', orgId: 'org', classroom: { student: true }, profile: { firstName: 'Stella', lastName: 'Pupilson' } }
+
+test('a student whose account is deleted stays "A student" outside the team: on their own slate that went with it, and on someone else\'s they only signed off', async () => {
+  for (const [shareId, ownSlate] of [['hers', 'hers'], ['pub', null]]) for (const older of [false, true]) {
+    const w = makeWorld()
+    w.users.set('stu', structuredClone(STELLA))
+    w.slates.set('hers', { _id: 's-hers', shareId: 'hers', userId: 'stu', revision: 1, options: { id: 's-hers', name: 'Essay', isPublic: true }, nodes: [note('e', 'Read')] })
+    w.access.hers = { stu: 'edit', cy: 'read' }
+    w.access.pub.stu = 'edit'
+    const id = (await w.core.attest(person('stu'), { shareId, note: 'I looked at all of it.' })).attestation.attestationId
+    const [stored] = w.attestationsCol.rows
+    assert.equal(stored.byStudent, true, 'the record says so from the start')
+    // a record from before it did
+    if (older) delete stored.byStudent
+    await deleteStella(w, { ownSlate })
+    const what = `${shareId}${older ? ', an older record' : ''}`
+    assert.equal(w.attestationsCol.rows[0].byStudent, true, what)
+    assert.notEqual(w.slates.get(shareId)?.studentTouched, true, 'nothing on the slate says so')
+    const seen = [await w.core.get(null, { attestationId: id }), await w.core.get(person('cy'), { attestationId: id })]
+    if (!ownSlate) seen.push((await w.core.list(person('cy'), { shareId })).attestations[0])
+    for (const one of seen) {
+      assert.equal(one.reviewer.name, 'A student', what)
+      assert.doesNotMatch(JSON.stringify(one), /Stella|Pupilson|byStudent/, what)
+    }
+    assert.doesNotMatch(verifyPage(seen[0], { nonce: 'n' }), /Stella|Pupilson/, what)
+    // the mark is outside the record's hash: the record still checks out, and the team still reads the name
+    assert.equal(seen[0].chainOk, true, what)
+    if (!ownSlate) assert.equal((await w.core.get(person('ben'), { attestationId: id })).reviewer.name, 'Stella Pupilson')
+  }
+})
+
+test('of a student who signed off, someone outside the team is given listed fields only: one added to the record later stays out', async () => {
+  const w = makeWorld()
+  w.users.set('stu', structuredClone(STELLA))
+  w.access.pub.stu = 'edit'
+  const id = (await w.core.attest(person('stu'), { shareId: 'pub', note: 'I looked at all of it.', noChanges: true })).attestation.attestationId
+  Object.assign(w.attestationsCol.rows[0].reviewer, { email: 'stella@school.example', initials: 'S. P.' })
+  const given = []
+  w.deps.pdf = async (record) => { given.push(record); return Buffer.from('%PDF') }
+  const parts = readZip((await w.core.bundleFor(person('cy'), id)).bytes)
+  const texts = [...given.map((record) => JSON.stringify(record)), ...['record.json', 'review-history.json', 'README.txt'].map((name) => parts.get(name)().toString())]
+  for (const seen of [await w.core.get(null, { attestationId: id }), (await w.core.list(person('cy'), { shareId: 'pub' })).attestations[0]]) {
+    assert.deepEqual([seen.reviewer, seen.ownChange, seen.statement], [{ name: 'A student' }, 'unconfirmed', NO_CHANGES_FIRST])
+    texts.push(JSON.stringify(seen))
+  }
+  for (const text of texts) assert.doesNotMatch(text, /Stella|Pupilson|S\. P\.|school\.example|"stu"/)
+  assert.deepEqual(studentReviewer({ userId: 'stu', name: 'Stella Pupilson', ownChange: 'no', statement: 'Mine.', email: 'stella@school.example', anything: 1 }), { name: 'A student', ownChange: 'no', statement: 'Mine.' })
+  assert.deepEqual(studentReviewer({ userId: 'stu', name: 'Stella Pupilson' }), { name: 'A student' })
+  // view() lists its fields too, so nothing above shows whether the row itself was made this way: the core's own line does
+  assert.match(readFileSync(new URL('../web/app/server/attestations/core.mjs', import.meta.url), 'utf8'), /reviewer: student\(row\) \? studentReviewer\(row\.reviewer\) : row\.reviewer \}/)
+})
+
+test('someone who is no student is not marked, and keeps their name on the record', async () => {
+  const w = makeWorld()
+  const id = (await w.core.attest(person('ben'), { shareId: 'pub', note: 'Read it.' })).attestation.attestationId
+  assert.equal('byStudent' in w.attestationsCol.rows[0], false)
+  w.users.set('stu', structuredClone(STELLA))
+  await deleteStella(w)
+  assert.equal('byStudent' in w.attestationsCol.rows[0], false, 'only the student\'s own sign-offs are marked')
+  w.users.delete('ben')
+  assert.equal((await w.core.get(null, { attestationId: id })).reviewer.name, 'Ben Ode')
 })
 
 test('who saved, outside the team: how many people, never who, with the same doubt; and what a student\'s sign-off says of itself stays', async () => {

@@ -84,6 +84,11 @@ export function retentionDays({ cloud, settings }) {
   return Math.max(MIN_RETENTION_DAYS, value)
 }
 
+// A student who signed off, as someone outside the slate's team reads them: only what is listed here, so a field added to
+// the reviewer later stays out until someone decides that it says nothing of who they are.
+const STUDENT_SHOWN = ['ownChange', 'statement']
+export const studentReviewer = (reviewer) => ({ name: 'A student', ...Object.fromEntries(STUDENT_SHOWN.filter((key) => reviewer[key] !== undefined).map((key) => [key, reviewer[key]])) })
+
 // The fields a record's hash covers: what it says, nothing the store adds after.
 export const HASHED_FIELDS = Object.freeze([
   '_id', 'slateId', 'shareId', 'seq', 'revision', 'canonicalVersion', 'contentHash', 'contentBytes',
@@ -261,11 +266,13 @@ export function createAttestations(deps) {
     if (inSlateTeam(reader, found ?? rows[0])) return rows
     const signers = [...new Set(rows.map((row) => row.reviewer?.userId).filter(Boolean))]
     const accounts = new Map((signers.length ? await deps.loadUsers(signers) : []).map((user) => [user._id, user]))
-    // an account that is gone says nothing of itself; its slate says whether a student touched it (roster/student-marks.mjs)
-    const student = (id) => (accounts.has(id) ? isStudentAccount(accounts.get(id)) : found?.studentTouched === true)
+    // The record itself says that a student signed it off (byStudent: kept at the sign-off, and set on every record of theirs
+    // before a student's account is deleted: roster/student-marks.mjs). Without it, an account that is gone says nothing of
+    // itself, and its slate may still say that a student touched it.
+    const student = ({ byStudent, reviewer: { userId: id } }) => byStudent === true || (accounts.has(id) ? isStudentAccount(accounts.get(id)) : found?.studentTouched === true)
     return rows.map(({ changedBy, ...row }) => ({
       ...row,
-      ...(row.reviewer && { reviewer: student(row.reviewer.userId) ? { ...row.reviewer, userId: undefined, name: 'A student' } : row.reviewer }),
+      ...(row.reviewer && { reviewer: student(row) ? studentReviewer(row.reviewer) : row.reviewer }),
       changedByCount: (changedBy || []).length,
     }))
   }
@@ -443,6 +450,8 @@ export function createAttestations(deps) {
         previous: last?.chain ?? GENESIS,
         ...(last && { previousExpiresAt: last.expiresAt ? new Date(last.expiresAt) : null }),
         publicAtSignOff: slate.options?.isPublic === true,
+        // read after the account is gone (shownRows); outside the hash, as roster/student-marks.mjs sets it on older records
+        ...(isStudentAccount(user) && { byStudent: true }),
         name: slate.options?.name || 'Untitled slate',
         content: canonical.text,
         ...(expiresAt && { expiresAt }),

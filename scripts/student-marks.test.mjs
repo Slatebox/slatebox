@@ -6,7 +6,9 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { memoryCollection } from './sharing-test-stores.mjs'
-import { createStudentMarks, STUDENT_TOUCHED } from '../web/app/server/roster/student-marks.mjs'
+import { ALL_INDEXES } from '../web/app/server/indexes/all.mjs'
+import { toSpec } from '../web/app/server/indexes/ensure.mjs'
+import { BY_STUDENT, createStudentMarks, STUDENT_TOUCHED } from '../web/app/server/roster/student-marks.mjs'
 import { createHeldSlates } from '../web/app/server/roster/held-slates.mjs'
 import { slateReadOptions } from '../web/app/imports/api/common/presentation-private.mjs'
 
@@ -38,6 +40,24 @@ test('every slate of someone else\'s the student edited, commented on or was nam
   assert.equal((await w.slates.findOne({ _id: 'noah-own' }))[STUDENT_TOUCHED], undefined, 'their own go with them')
   assert.ok(!JSON.stringify(await w.slates.findOne({ _id: 'named' })).includes('"noah'), 'the mark holds no name or id')
   assert.equal(await createStudentMarks(w)('noah'), 0, 'marked again: nothing more')
+})
+
+test('every version they signed off is marked as a student\'s, whoever\'s slate it was, before anything goes; the others\' are not', async () => {
+  const attestations = memoryCollection([
+    { _id: 'own', slateId: 'noah-own', reviewer: { userId: 'noah', name: 'Noah Pupil' } },
+    // signed without a save, a comment or a name on it: nothing else says that a student was here
+    { _id: 'only-signed', slateId: 'quiet', reviewer: { userId: 'noah', name: 'Noah Pupil' } },
+    { _id: 'jordans', slateId: 'edited', reviewer: { userId: 'jordan', name: 'Jordan Teacher' }, changedBy: [{ userId: 'noah', name: 'Noah Pupil' }] },
+  ])
+  await createStudentMarks({ slates: memoryCollection([]), attestations })(['noah', 'mia'])
+  const marked = (await attestations.find({}).toArray()).filter((one) => one[BY_STUDENT] === true).map((one) => one._id)
+  assert.deepEqual(marked.sort(), ['only-signed', 'own'])
+  // a failure stops the deletion: the caller never gets past it
+  await assert.rejects(createStudentMarks({ slates: memoryCollection([]), attestations: { updateMany: async () => { throw new Error('database away') } } })('noah'), /database away/)
+  // the app hands it the real records, found by an index
+  assert.match(read('roster/student-marks-meteor.js'), /attestations: raw\('slateAttestations'\)/)
+  assert.match(read('attestations/meteor.js'), /new Mongo\.Collection\('slateAttestations'\)/)
+  assert.ok(ALL_INDEXES.map(toSpec).some((spec) => spec.collection === 'slateAttestations' && Object.keys(spec.key)[0] === 'reviewer.userId'))
 })
 
 test('a marked slate is touched; so is one whose editor, commenter or named person has no account any more', async () => {

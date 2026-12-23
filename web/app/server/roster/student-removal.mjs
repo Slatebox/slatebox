@@ -12,7 +12,9 @@
 // there is no balance to refund and no Pro to end; and the roster's own activity log entry says who deleted it.
 // Nor releaseHeldSlates: a student account never holds class slates for someone who left (roster/held-slates.mjs gives
 // them only to the class's teacher, whoever oversees the roster, or the roster's holder account).
-// Certificates they earned stay (learn/meteor.js): a certificate is a record its holder still checks.
+// Certificates they earned stay (learn/meteor.js): a certificate is a record its holder still checks. So do the records of
+// versions they signed off, which markTouchedBy marks as a student's first (student-marks.mjs), and their comments on other
+// people's slates. docs/education/student-privacy.md names what stays: a change here changes that page too.
 import { isStudentAccount } from '../../imports/api/common/classroom.mjs'
 
 /** → deleteAccount(userId): 'deleted', 'kept' (not a student's account) or 'gone' (there is no such account any more). */

@@ -7,7 +7,7 @@
 //   slateAttestations { _id, slateId, shareId, orgId?, seq, revision, canonicalVersion, contentHash,
 //                       contentBytes, reviewer { userId, name, ownChange?, statement? }, reviewedAt, note, sources, selfReview,
 //                       changedBy, imported?, previous, entryHash, chain, name, content, expiresAt?,
-//                       slateDeleted?, recordVersion?, previousExpiresAt?, publicAtSignOff? }
+//                       slateDeleted?, recordVersion?, previousExpiresAt?, publicAtSignOff?, byStudent? }
 //   attestationKeys   { _id: 'downloads', key }   the key download addresses are signed with
 import { randomBytes } from 'node:crypto'
 

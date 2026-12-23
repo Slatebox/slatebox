@@ -2,11 +2,14 @@
 // methods/team-member-slates.js, methods/organizations.js): every slate of someone else's they edited, commented on or were
 // named on is marked "a student touched this" first (studentTouched: true, with no name and no id), in the trash too. When
 // the class such a slate is in is deleted later, the slate goes with the class, though nothing is left of the student
-// (roster/held-slates.mjs madeAlone). It runs before anything of theirs is removed: if it fails, the deletion stops, and
+// (roster/held-slates.mjs madeAlone). Every version they signed off, their own slates' included, says so too (byStudent: true),
+// for the record keeps their name after the account is gone: outside the slate's team it still reads "A student"
+// (attestations/core.mjs shownRows). It runs before anything of theirs is removed: if it fails, the deletion stops, and
 // the next run marks again.
 // The mark is the server's: a save never writes it (slate-save-core.mjs sets only what a change names), and the trash
 // keeps it (its row holds the whole slate, put back as it was).
 export const STUDENT_TOUCHED = 'studentTouched'
+export const BY_STUDENT = 'byStudent'
 
 // Several accounts at once (the roster's daily run: service.mjs sweepRows, every student due that day): one read a
 // collection for them all, not one a student.
@@ -17,7 +20,7 @@ async function* rowsOf(cursor) {
   yield* await cursor.toArray()
 }
 
-export function createStudentMarks({ slates, slateTrash = null, events = null, comments = null, slateAccess = null }) {
+export function createStudentMarks({ slates, slateTrash = null, events = null, comments = null, slateAccess = null, attestations = null }) {
   // slate id → who of these accounts touched it
   async function touchers(ids) {
     const by = new Map()
@@ -54,10 +57,18 @@ export function createStudentMarks({ slates, slateTrash = null, events = null, c
     }
     return marked
   }
+  // the versions they signed off, whoever's slate it was and whether it is still there
+  async function markSignOffs(ids) {
+    if (!attestations) return
+    for (let i = 0; i < ids.length; i += PART) {
+      await attestations.updateMany({ 'reviewer.userId': { $in: ids.slice(i, i + PART) }, [BY_STUDENT]: { $ne: true } }, { $set: { [BY_STUDENT]: true } })
+    }
+  }
   /** markTouchedBy(userId) or markTouchedBy([userId, …]) → how many slates and trash rows were marked. */
   return async function markTouchedBy(who) {
     const ids = [...new Set(Array.isArray(who) ? who : [who])]
     if (!ids.length || ids.some((id) => typeof id !== 'string' || !id)) throw new TypeError('markTouchedBy needs the ids of accounts.')
+    await markSignOffs(ids)
     const by = await touchers(ids)
     if (!by.size) return 0
     let marked = await mark(slates, by, (row) => row.userId, STUDENT_TOUCHED)

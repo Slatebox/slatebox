@@ -26,7 +26,9 @@ either: a sign-off is a person's review.
 
 ## What the record holds
 
-- the reviewer's name (their profile name, never their email address);
+- the reviewer's name (their profile name, never their email address). A student's name is only for the slate's team:
+  anyone else reads "A student", also after the student's account is deleted (for an account deleted before this rule, in
+  December 2026, others may still read the name);
 - the date and time;
 - the review note and the source links;
 - the slate's revision, and the SHA-256 hash of the version's canonical JSON;

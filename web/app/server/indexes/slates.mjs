@@ -23,9 +23,14 @@ export const SLATE_ACCESS_SLATE_INDEX = Object.freeze({ key: Object.freeze({ sla
 // access row. Sparse: rows with no key stay out. Not unique: made once over the data as it is.
 export const SLATE_ACCESS_KEY_INDEX = Object.freeze({ key: Object.freeze({ accessKey: 1 }), name: 'slate_access_key' })
 
+// The versions a student signed off, found by the student before their account is deleted (roster/student-marks.mjs). A
+// record holds up to 8 MB of frozen slate, so reading them all for one name is not an option.
+export const ATTESTATION_REVIEWER_INDEX = Object.freeze({ key: Object.freeze({ 'reviewer.userId': 1 }), name: 'attestations_reviewer' })
+
 export default [
   ['slates', SLATE_URL_NAME_INDEX.key, { name: SLATE_URL_NAME_INDEX.name, sparse: true }],
   ['slates', SLATE_OPTIONS_ID_INDEX.key, { name: SLATE_OPTIONS_ID_INDEX.name }],
   ['slateAccess', SLATE_ACCESS_SLATE_INDEX.key, { name: SLATE_ACCESS_SLATE_INDEX.name }],
   ['slateAccess', SLATE_ACCESS_KEY_INDEX.key, { name: SLATE_ACCESS_KEY_INDEX.name, sparse: true }],
+  ['slateAttestations', ATTESTATION_REVIEWER_INDEX.key, { name: ATTESTATION_REVIEWER_INDEX.name }],
 ]
