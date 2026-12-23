@@ -676,6 +676,14 @@ test('the pass reads what everything open of projects rests on in one go, and as
   assert.deepEqual(await p.halfMinute(), ['ben', 'ben'])
   assert.deepEqual([ana.ended, ben.ended, other.ended], [0, 1, 1])
   ana.leave()
+  // one whose answer rests on something that is not among what is read is asked every time, until it no longer does
+  let elsewhere = true
+  const cat = p.w.keep('ana', 'elsewhere', { slateId: null, projectId: 'G', ask: async (_none, unmarked) => { p.w.asked.push('elsewhere'); unmarked(elsewhere); return true } })
+  await p.w.pass(10)
+  assert.deepEqual(await p.halfMinute(), ['elsewhere'])
+  elsewhere = false
+  assert.deepEqual([await p.halfMinute(), await p.halfMinute()], [['elsewhere'], []])
+  cat.leave()
   await p.halfMinute()
   assert.deepEqual(p.reads, [], 'nobody there: nothing is read')
 })

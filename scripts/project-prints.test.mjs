@@ -179,6 +179,19 @@ test('a student\'s own project, which their teacher sees as the team\'s admin: t
   assert.notEqual(print, reads)
 })
 
+test('a grant of a project that is gone still lists it: when the grant goes, that shows', async () => {
+  const w = school()
+  await w.db.users.insertOne({ _id: 'a', orgId: null, teams: [] })
+  await w.db.projectAccess.insertOne({ _id: 'g', projectId: 'p', kind: 'user', userId: 'a', role: 'editor' })
+  const seat = { userId: 'a', projectIds: ['p'] }
+  const look = async () => [(await w.access.readableDriveIds({ _id: 'a' })).includes('p'), (await w.prints([seat])).get(seat)]
+  const [listed, print] = await look()
+  await w.db.projectAccess.deleteOne({ _id: 'g' })
+  const [now, reads] = await look()
+  assert.deepEqual([listed, now], [true, false])
+  assert.notEqual(print, reads)
+})
+
 test('roles in many projects at once are the roles in each', async () => {
   let given = 0
   for (let seed = 1; seed <= 150; seed += 1) {

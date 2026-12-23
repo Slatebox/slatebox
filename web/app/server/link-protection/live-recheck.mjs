@@ -438,7 +438,7 @@ export function createLiveRecheck({ open, readSlate, driveIdOf = async () => nul
       if (seat.over) return false
       const was = seat.rests
       if (found) seat.rests = found.get(seat)
-      return !found || was?.print !== seat.rests.print || [...seat.members].some((one) => seat.unmarked.has(one.name))
+      return !found || was?.print !== seat.rests.print || [...seat.members].some(({ name }) => seat.unmarked.has(name))
     })
     await Promise.all(changed.map((seat) => again(seat, 'soon')))
   }

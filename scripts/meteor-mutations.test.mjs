@@ -229,6 +229,8 @@ const MUTATIONS = [
   ['live-recheck-pass', 'server/link-protection/live-recheck-meteor.js', 'if (mine === asked) tell(viewer)', 'tell(viewer)'],
   // the regular pass over what is open of projects: read together, asked where it changed, nobody asked when it cannot be read
   ['live-recheck', 'server/link-protection/live-recheck.mjs', 'was?.print !== seat.rests.print || ', ''],
+  ['live-recheck', 'server/link-protection/live-recheck.mjs', 'some(({ name }) => seat.unmarked.has(name))', 'some(() => false)'],
+  ['live-recheck', 'server/link-protection/live-recheck.mjs', 'if (rests) seat.rests = rests', ''],
   ['live-recheck', 'server/link-protection/live-recheck.mjs', 'if (prints) found = await readPrints(open)', 'if (prints) found = await readPrints(open).catch(() => null)'],
   ['live-recheck', 'server/link-protection/live-recheck.mjs', 'passAgain = setTimer(() => { passProjects().catch(() => {}) }, PASS_AGAIN_MS)', 'void 0'],
   ['live-recheck', 'server/link-protection/live-recheck.mjs', 'await inTime(() => prints(part))', 'await prints(part)'],
