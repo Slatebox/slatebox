@@ -106,7 +106,8 @@ test('the page reports: never with Do Not Track or off Cloud, only for an accoun
 test('every way in reports seen and opened, without moving or restyling Listen to a call', () => {
   const button = read('enterprise/client/live/ListenButton.jsx')
   // the dock's own button: seen while on screen (desktop, an editor, not the bar, badge or Carry on), opened on its press
-  assert.match(button, /const pillShown = Boolean\(wide && canEdit && !bar && !viewerBadge\(rows\) && view\.kind !== 'hidden' && !\(session\.carry && view\.kind === 'button'\)\)/)
+  // Restated (owner 2026-12-23, "one balanced corner"): not on screen either while Listen to this huddle shows in the call
+  assert.match(button, /const pillShown = Boolean\(wide && !inHuddle && canEdit && !bar && !viewerBadge\(rows\) && view\.kind !== 'hidden' && !\(session\.carry && view\.kind === 'button'\)\)/)
   assert.match(button, /useEffect\(\(\) => \{ if \(pillShown\) reportLive\('seen', 'dock'\) \}, \[pillShown\]\)/)
   assert.ok(button.indexOf("reportLive('seen', 'dock')") < button.indexOf('if (bar) {'), 'the hook runs before any early return')
   assert.match(button, /onClick=\{\(\) => \{ reportLive\('opened', 'dock'\); return view\.kind === 'gate' \? setGateOpen\(!gateOpen\) : setDialog\(\{ huddle: null \}\) \}\}/)

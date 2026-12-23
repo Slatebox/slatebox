@@ -12,7 +12,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
-import { useSetAtom } from 'jotai'
+import { useAtomValue, useSetAtom } from 'jotai'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import ClickAwayListener from '@mui/material/ClickAwayListener'
@@ -41,7 +41,7 @@ import TryEndOffer from './TryEndOffer'
 import ActionItems, { useCallActions } from './ActionItems'
 import ListenStopped from './ListenStopped'
 import useCanvasReserve from '/imports/ui/common/useCanvasReserve'
-import { registrationDetails } from '/imports/ui/jotai/atoms'
+import { huddleListenShown, registrationDetails } from '/imports/ui/jotai/atoms'
 import Beside from '/imports/ui/common/Beside'
 import { CornerDockItem, DOCK_ORDER } from '/imports/ui/components/CanvasCornerDock'
 
@@ -186,7 +186,9 @@ function BrowserListen({ slate, canEdit, hearing }) {
   // The slate's Listen to a call on screen (the button, or the notice's for a guest or a plan without it; it is hidden
   // below the medium screen size): a way in to Slatebox Live seen (growth funnel live-seen, entry dock)
   const wide = useMediaQuery((theme) => theme.breakpoints.up('md'), { noSsr: true })
-  const pillShown = Boolean(wide && canEdit && !bar && !viewerBadge(rows) && view.kind !== 'hidden' && !(session.carry && view.kind === 'button'))
+  // in this slate's own call, Listen to this huddle stands beside the call's buttons: one listen button at a time
+  const inHuddle = useAtomValue(huddleListenShown)
+  const pillShown = Boolean(wide && !inHuddle && canEdit && !bar && !viewerBadge(rows) && view.kind !== 'hidden' && !(session.carry && view.kind === 'button'))
   useEffect(() => { if (pillShown) reportLive('seen', 'dock') }, [pillShown])
   if (bar) {
     // a free try that ran out during the call: the way on, right on the ended bar (live.status is asked again on the end)
@@ -227,11 +229,13 @@ function BrowserListen({ slate, canEdit, hearing }) {
   return (
     <CornerDockItem order={DOCK_ORDER.live} fallback={PLACE}>
     <Box ref={reserve} sx={{ display: { xs: 'none', md: 'grid' }, gap: 0.5, justifyItems: 'start' }} data-live="">
-      <Button ref={anchor} size="small" variant="outlined" sx={{ bgcolor: 'background.paper' }} data-live-listen=""
-        aria-haspopup="dialog" aria-expanded={view.kind === 'gate' ? gateOpen : Boolean(dialog)}
-        onClick={() => { reportLive('opened', 'dock'); return view.kind === 'gate' ? setGateOpen(!gateOpen) : setDialog({ huddle: null }) }}>
-        {words.listen}
-      </Button>
+      {!inHuddle && (
+        <Button ref={anchor} size="small" variant="outlined" sx={{ bgcolor: 'background.paper' }} data-live-listen=""
+          aria-haspopup="dialog" aria-expanded={view.kind === 'gate' ? gateOpen : Boolean(dialog)}
+          onClick={() => { reportLive('opened', 'dock'); return view.kind === 'gate' ? setGateOpen(!gateOpen) : setDialog({ huddle: null }) }}>
+          {words.listen}
+        </Button>
+      )}
       <ActionItems shareId={shareId} list={callActions} reload={reloadActions} />
       {failed && <Paper elevation={2} sx={{ p: 1, maxWidth: 360 }}><Typography variant="body2" role="alert">{failed}</Typography></Paper>}
       {view.kind === 'gate' && (

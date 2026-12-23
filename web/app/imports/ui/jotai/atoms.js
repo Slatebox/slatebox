@@ -232,6 +232,9 @@ export const collaborationUsers = atom([])
 // Who is speaking in the slate's huddle call now (the huddle sets it): { you } for this person, { name }
 // for someone else, null when nobody is or no call is on. The corner's people group rings them.
 export const huddleSpeaking = atom(null)
+// Listen to this huddle is on screen beside the call's buttons: Listen to a call in the corner's dock then steps aside, so
+// one listen button shows at a time.
+export const huddleListenShown = atom(false)
 
 // The style bar over a selection: colours used lately on each slate (per viewer), the style
 // copied with More → Copy style, and the note(s) "Ask Slatebox" was opened about.
