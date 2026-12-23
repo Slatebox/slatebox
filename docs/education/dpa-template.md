@@ -46,9 +46,9 @@ adding a subprocessor that receives Student Data. [Notice period under review.]
 
 3.5 **Security.** Provider will keep administrative, technical and physical safeguards suited to the
 data: encryption in transit (HTTPS and secure WebSocket), regular backups encrypted by the company that
-stores them, passwords stored only as hashes, encryption of saved keys, access limited to personnel who
-need it, logging of access, and security fixes applied promptly. As of December 2026 the disk that holds
-the Service's live database is not encrypted, and some copies of the database that Provider made by hand
+stores them (Cloudflare), passwords stored only as hashes, encryption of saved keys, access limited to
+personnel who need it, and security fixes applied promptly. As of December 2026 the disk that holds the
+Service's live database is not encrypted, and some copies of the database that Provider made by hand
 are not encrypted either. Provider does not promise under this agreement that they are.
 
 3.6 **Breach notice.** Provider will tell the LEA of an unauthorized disclosure of Student Data without

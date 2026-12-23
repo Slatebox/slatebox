@@ -29,6 +29,13 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **The start page (/new) answers sooner.** You can click and type while the rest of it is still loading.
 - **A server uses less than half the memory.** It no longer keeps the maps of its own code in memory. A server's log names lines
   of the built files; [docs/releasing.md](docs/releasing.md) says how to read them.
+- **Sign-offs say whether the reviewer also changed the slate: yes, no, or could not be confirmed.** "No" appears only
+  when the save log leaves no doubt. When it can't be confirmed, the reviewer can add their own statement that they made
+  no changes, and the record shows it as their statement, not as something Slatebox checked. The PDF, the check page and
+  the evidence bundle say the same.
+- On sign-offs made before this release, "Own change" and "Changed by" come from a save log that could miss a change, or
+  credit it to the wrong person, when people edited together. If a record doesn't show "Reviewed own change", that doesn't
+  prove the reviewer made no changes.
 
 #### Fixed
 
@@ -40,6 +47,12 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Leaving a slate also leaves its call** and turns off the microphone and camera.
 - **What teammates write while a slate is still opening isn't lost.** It appears once the slate has loaded.
 - **Restoring an earlier version from the Versions panel is saved** and shows for everyone who has the slate open.
+- The student privacy page and the draft school agreement said that data on Slatebox Cloud is encrypted at rest. They now
+  say what is true: traffic and saved keys are encrypted, passwords are kept only as hashes, and regular backups are
+  encrypted by Cloudflare, which stores them and is now in the list of companies for that too. The live database's disk
+  is not encrypted, and some copies of the database that we made by hand are not either. Those copies also don't roll off
+  with the regular backups. Both pages also said that access on our side is logged. It is limited, but there is no log
+  of it, so they no longer say so.
 
 #### Security
 
@@ -81,13 +94,6 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 - **Copy link gives the slate's own address.** When that opens only for invited people, one line says so, and on a slate
   opened through a project's link it offers **Copy the project's link** beside it.
-- **Sign-offs say whether the reviewer also changed the slate: yes, no, or could not be confirmed.** "No" appears only
-  when the save log leaves no doubt. When it can't be confirmed, the reviewer can add their own statement that they made
-  no changes, and the record shows it as their statement, not as something Slatebox checked. The PDF, the check page and
-  the evidence bundle say the same.
-- On sign-offs made before this release, "Own change" and "Changed by" come from a save log that could miss a change, or
-  credit it to the wrong person, when people edited together. If a record doesn't show "Reviewed own change", that doesn't
-  prove the reviewer made no changes.
 
 #### Fixed
 
@@ -96,10 +102,6 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A file your agent makes no longer cuts the end off titles that nearly fit.** They are drawn a little smaller instead. When a
   file still leaves something out, such as a drawing, your agent is told and gets the slate's link to pass on.
 - Slates open more reliably.
-- The student privacy page and the draft school agreement said that data on Slatebox Cloud is encrypted at rest. They now
-  say what is true: traffic and saved keys are encrypted, passwords are kept only as hashes, and regular backups are
-  encrypted by the company that stores them. The live database's disk is not encrypted, and some copies of the
-  database that we made by hand are not either. Those copies also don't roll off with the regular backups.
 
 #### Security
 

@@ -269,6 +269,17 @@ test('the school docs are there: student privacy, the DPA draft and the IT guide
     assert.match(words, /made by hand, such as those from (our|its) server move in October 2026, (are not on that schedule|which do not roll off on that schedule)/)
     assert.doesNotMatch(words, /[Bb]ackups are encrypted\.|encrypted backups|(?<![Rr]egular )backups roll off/)
   }
+  // the list of companies (Exhibit A of the agreement is this list): Cloudflare carries the traffic, and also stores a full copy of the database
+  const row = (first) => privacy.split('\n').filter((line) => line.startsWith(`| ${first} |`))
+  assert.deepEqual(row('Cloudflare (R2)'), ['| Cloudflare (R2) | Stores our regular database backups, encrypted | A full copy of the database, kept 30 days | Always |'])
+  assert.deepEqual(row('Cloudflare'), ['| Cloudflare | Network, security and delivery for app.slatebox.com | All traffic, in transit | Always |'])
+  assert.match(dpa, /The current list is in \[Student privacy\]\(student-privacy\.md#subprocessors\)/)
+  for (const page of [privacy, dpa]) {
+    const words = page.replace(/\s+/g, ' ')
+    assert.match(words, /regular backups (are )?encrypted by the company that stores them(, Cloudflare\.| \(Cloudflare\),)/)
+    // nothing logs who looks at the data (2026-12-23), so neither page may say so
+    assert.doesNotMatch(words, /limited and logged|logging of access|access (is|are) logged|access logs?\b/i)
+  }
   const it = read('docs/education/school-it-allowlist.md')
   for (const words of [/app\.slatebox\.com/, /collab\.slatebox\.com/, /files\.slatebox\.com/, /Manage Third-Party App Access/, /Trusted/, /under 18/i, /adminconsent/]) assert.match(it, words)
 })

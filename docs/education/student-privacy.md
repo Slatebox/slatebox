@@ -52,10 +52,10 @@ Details for every kind of data are in the [privacy policy](https://slatebox.com/
 ## Security
 
 Traffic is encrypted in transit (HTTPS and secure WebSocket). Passwords are stored only as hashes and
-saved keys are encrypted. Our regular backups are encrypted by the company that stores them. The disk
-that holds our live database is not encrypted, and some copies of the database that we made by hand are
-not encrypted either. Access on our side is limited and logged. If a breach affects student data, we tell the
-school without undue delay and within the time the law where the school is requires.
+saved keys are encrypted. Our regular backups are encrypted by the company that stores them, Cloudflare.
+The disk that holds our live database is not encrypted, and some copies of the database that we made by
+hand are not encrypted either. Access on our side is limited. If a breach affects student data, we tell
+the school without undue delay and within the time the law where the school is requires.
 
 ## Subprocessors
 
@@ -65,6 +65,7 @@ terms to protect it.
 | Company | What it does | What it receives | When |
 | --- | --- | --- | --- |
 | Cloudflare | Network, security and delivery for app.slatebox.com | All traffic, in transit | Always |
+| Cloudflare (R2) | Stores our regular database backups, encrypted | A full copy of the database, kept 30 days | Always |
 | [Hosting provider: to be named] | Servers and database for Slatebox Cloud | All stored data | Always |
 | [File storage provider: to be named] (files.slatebox.com) | Pictures and files on slates | The files people add | When a file is added |
 | Meta (AI models, through [model host: to be named]) | The Slatebox agent: drawing and editing slates from requests | The request and the parts of the slate it needs | Only when someone uses an agent feature |
