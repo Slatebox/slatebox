@@ -210,3 +210,15 @@ test('on MongoDB: followed fields are heard by name alone, in a transaction too,
     assert.deepEqual(errors, [])
   } finally { await marks.stop(); await db.dropDatabase() }
 })
+
+test('after a lost stream, a few questions that never come back do not wedge everyone(): the rest are still asked', async () => {
+  const { collection, errors, marks } = world({ within: 40 })
+  const asked = []
+  for (let i = 0; i < 8; i += 1) await marks.follow(`h${i}`, ['sharingRevision'], () => new Promise(() => {})) // AT_ONCE questions that hang
+  for (let i = 0; i < 10; i += 1) { const name = `ok${i}`; await marks.follow(`s${i}`, ['sharingRevision'], () => { asked.push(name) }) }
+  collection.opened[0].fail(new Error('gone')) // the stream is lost, so everyone is asked
+  for (let i = 0; asked.length < 10 && i < 100; i += 1) await new Promise((r) => { setTimeout(r, 20) }) // eslint-disable-line no-await-in-loop
+  assert.equal(asked.length, 10, 'the answering pages are all asked, though eight questions never came back')
+  assert.ok(errors.filter((e) => e === 'no answer in time').length >= 8, 'each hanging question timed out instead of holding a worker')
+  await marks.stop()
+})

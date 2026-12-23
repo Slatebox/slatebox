@@ -35,14 +35,21 @@ export function markStages(fields = FOLLOWED) {
   ]
 }
 
-export function createSlateMarks({ collection, clusterTime, observe, wait = (ms) => new Promise((done) => { setTimeout(done, ms) }), onError = () => {} }) {
+export function createSlateMarks({ collection, clusterTime, observe, wait = (ms) => new Promise((done) => { setTimeout(done, ms) }), within = 20_000, onError = () => {} }) {
   const open = new Map() // slate id → the pages that follow it
   let mode = null // 'stream' or 'observe', once known
   let starting = null
   let stream = null
   let stopped = false
 
-  const ask = async (one) => { try { await one.onChange() } catch (error) { onError(error) } }
+  // a page's question that never comes back holds up neither the rest of everyone() nor its worker, so a lost stream (which
+  // asks everyone) cannot be wedged for good by a few questions that hang; the page's own check ends the feed on any doubt
+  async function soon(promise) {
+    let timer
+    const late = new Promise((_, fail) => { timer = setTimeout(() => fail(new Error('no answer in time')), within); timer.unref?.() })
+    try { return await Promise.race([promise, late]) } finally { clearTimeout(timer) }
+  }
+  const ask = async (one) => { try { await soon(one.onChange()) } catch (error) { onError(error) } }
   async function everyone() {
     const queue = [...open.values()].flatMap((pages) => [...pages])
     await Promise.all(Array.from({ length: Math.min(AT_ONCE, queue.length) }, async () => {
