@@ -5,6 +5,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import test from 'node:test'
+import { replaceInOwnStep } from '../web/app/imports/api/client/replaceSlate.mjs'
+import { versionOnto } from '../web/app/imports/api/client/slate-load-slices.mjs'
 import { saveBaseOf, savePatch } from '../web/app/imports/api/common/slate-save-patch.mjs'
 
 const page = globalThis.__listenerTest = { drawn: [], observer: null }
@@ -67,4 +69,25 @@ test('a note the person took away while a run was drawn is still theirs to save'
   run('r3', { kind: 'delete_nodes', target: { ids: ['ship'] } })
   await until(() => !slate.saveBase.notes.has('ship'))
   assert.deepEqual(unsaved(slate).removed, ['mine'])
+})
+
+test('a version restored in the Versions panel brings back a note a run removed, and the save holds it', async () => {
+  const slate = open(note('plan'), note('ship'))
+  const version = JSON.stringify({ options: { id: 's1', name: 'Then' }, nodes: slate.notes })
+  slate.options = { id: 's1', name: 'Now' }
+  run('r4', { kind: 'delete_nodes', target: { ids: ['ship'] } })
+  await until(() => !slate.saveBase.notes.has('ship'))
+  const told = []
+  const engine = {
+    options: slate.options,
+    nodes: { allNodes: slate.notes },
+    ownStep: (step) => step(),
+    invoker: { onSlateReplaced: ({ data }) => { slate.notes = JSON.parse(data.snapshot).nodes } },
+    broadcast: (kind, data) => told.push([kind, data.action, data.removed]),
+  }
+  slate.v2 = engine
+  await replaceInOwnStep(engine, versionOnto(slate, version), 'restored')
+  assert.deepEqual(told, [['onSlateReplaced', 'restored', []]])
+  const patch = unsaved(slate)
+  assert.deepEqual([patch.added.map((one) => one.options.id), patch.removed], [['ship'], []])
 })
