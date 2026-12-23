@@ -37,11 +37,11 @@ const VIEWS = 'slateVoteViews'
 // Who this viewer is on the slate: worked out when the screen subscribes and every minute after
 // (feed.mjs), never on each dot.
 async function accessOf(shareId, userId) {
-  const access = await resolvePresentationSlate(shareId, userId)
+  const access = await resolvePresentationSlate(shareId, userId, true, null, { inPage: true })
   const slate = access?.slateBase
   if (!slate?._id) return null
   const canRun = Boolean(access.canEdit)
-  const canVote = Boolean(userId && (canRun || (await canCommentSlate(userId, slate))))
+  const canVote = Boolean(userId && (canRun || (await canCommentSlate(userId, slate, { inPage: true }))))
   return { slateId: slate._id, canVote, canRun }
 }
 

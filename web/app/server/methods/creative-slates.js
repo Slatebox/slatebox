@@ -61,11 +61,12 @@ const readBoardId = value => value === undefined || value === null ? MAIN_BOARD 
 const edit = CONSTANTS.slateAccessPermissions.edit.id
 
 // projectKey: a drive link's key the canvas was opened with (?p=<key>): a slate of a project shared by its
-// link opens for the link's holder at the link's role (server/common/slate-open-role.mjs).
-export async function resolvePresentationSlate(shareId, userId, includeNative = true, projectKey = null) {
+// link opens for the link's holder at the link's role (server/common/slate-open-role.mjs). inPage: a person's own page
+// asks, so the link they came by before counts too (projects/arrivals.mjs).
+export async function resolvePresentationSlate(shareId, userId, includeNative = true, projectKey = null, { inPage = false } = {}) {
   const user = userId && await Meteor.users.findOneAsync(userId, { fields: { ...PERSON_FIELDS, isMasterUser: 1 } })
   const key = typeof projectKey === 'string' && projectKey.length <= 128 ? projectKey : null
-  const access = await getSlatesForUser({ shareId, ...(key && { projectKey: key }) }, user)
+  const access = await getSlatesForUser({ shareId, ...(key && { projectKey: key }) }, user, { inPage })
   if (!access?.slateBase || (!includeNative && !access.slateBase.creative) || !access.accessLevel) return null
   const canEdit = Boolean(user && access.accessLevel === edit && await canEditNativeSlate({
     access: SlateAccess.rawCollection(),
@@ -74,7 +75,7 @@ export async function resolvePresentationSlate(shareId, userId, includeNative = 
     projectRoleOf: slateProjectRoleOf,
     inArchive: slateInArchive,
     isLinkUnlocked,
-  }, user, access.slateBase, undefined, shareId, { projectKey: key }))
+  }, user, access.slateBase, undefined, shareId, { projectKey: key, inPage }))
   let canJoin = false
   if (!userId && access.accessLevel === edit) {
     const board = access.slateBase

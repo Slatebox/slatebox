@@ -33,16 +33,18 @@ const ideasOf = (deps) => {
 const asProblem = (error) => (error?.name === 'IdeaError' ? problem(error.status, error.code, error.message, error.details && { details: error.details, retryAfter: error.details.retryAfter }) : error)
 
 // Who may do what. need: 'read' (see the round), 'write' (add ideas: edit or comment) or 'run' (edit).
-const loadFor = (need) => async (principal, input, ctx) => {
+const loadFor = (need, { byProjectLink = true } = {}) => async (principal, input, ctx) => {
   let slate
   let canEdit
   let canWrite
   if (principal.kind === 'person' || principal.kind === 'guest') {
-    const found = await ctx.deps.resolveSlateForUser(input.shareId, principal.userId)
+    // a page opened by a project's link: at the link's role, but for what asks the Slatebox agent
+    const how = { inPage: byProjectLink && ctx.inPage === true }
+    const found = await ctx.deps.resolveSlateForUser(input.shareId, principal.userId, how)
     if (!found?.slate || !found.canRead) throw problem(404, 'not_found', 'Slate not found or unavailable.')
     slate = found.slate
     canEdit = Boolean(found.canEdit)
-    canWrite = canEdit || Boolean(ctx.deps.canComment && (await ctx.deps.canComment(slate, principal.userId)))
+    canWrite = canEdit || Boolean(ctx.deps.canComment && (await ctx.deps.canComment(slate, principal.userId, how)))
   } else {
     slate = await loadSlate(false)(principal, input, ctx)
     canEdit = Boolean(ctx.access?.canEdit)
@@ -295,7 +297,7 @@ export const ideasCluster = defineAction({
     },
     required: ['shareId', 'taskId', 'status', 'text', 'asked'],
   },
-  load: loadFor('run'),
+  load: loadFor('run', { byProjectLink: false }), // an agent task: for people with a right of their own
   failure: { code: 'cluster_failed', message: 'The grouping could not be asked for. Retry with the same key.' },
   audit: { off: 'a request to the Slatebox agent on the slate; what the agent changes is recorded as its own' },
   tool: { name: 'cluster_ideas', title: 'Group revealed ideas', description: 'After a private round is revealed, have the Slatebox agent group its notes into themes, as suggestions people keep or discard.' },

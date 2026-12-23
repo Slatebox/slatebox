@@ -31,11 +31,11 @@ addRemovalHooks({
 const VIEWS = 'slateIdeaViews'
 
 async function accessOf(shareId, userId) {
-  const access = await resolvePresentationSlate(shareId, userId)
+  const access = await resolvePresentationSlate(shareId, userId, true, null, { inPage: true })
   const slate = access?.slateBase
   if (!slate?._id) return null
   const canRun = Boolean(access.canEdit)
-  const canWrite = Boolean(userId && (canRun || (await canCommentSlate(userId, slate))))
+  const canWrite = Boolean(userId && (canRun || (await canCommentSlate(userId, slate, { inPage: true }))))
   return { slateId: slate._id, canWrite, canRun }
 }
 

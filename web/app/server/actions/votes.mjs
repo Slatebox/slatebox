@@ -39,16 +39,18 @@ const asProblem = (error) => (error?.name === 'VoteError' ? problem(error.status
 
 // Who may do what here. A signed-in page (or a guest let in to edit) by the session's rule; a token by its
 // account's role on the slate. need: 'read' (see the vote), 'vote' (edit or comment) or 'run' (edit).
-const loadFor = (need) => async (principal, input, ctx) => {
+const loadFor = (need, { byProjectLink = true } = {}) => async (principal, input, ctx) => {
   let slate
   let canEdit
   let canVote
   if (principal.kind === 'person' || principal.kind === 'guest') {
-    const found = await ctx.deps.resolveSlateForUser(input.shareId, principal.userId)
+    // a page opened by a project's link: at the link's role, but for what asks the Slatebox agent
+    const how = { inPage: byProjectLink && ctx.inPage === true }
+    const found = await ctx.deps.resolveSlateForUser(input.shareId, principal.userId, how)
     if (!found?.slate || !found.canRead) throw problem(404, 'not_found', 'Slate not found or unavailable.')
     slate = found.slate
     canEdit = Boolean(found.canEdit)
-    canVote = canEdit || Boolean(ctx.deps.canComment && (await ctx.deps.canComment(slate, principal.userId)))
+    canVote = canEdit || Boolean(ctx.deps.canComment && (await ctx.deps.canComment(slate, principal.userId, how)))
   } else {
     slate = await loadSlate(false)(principal, input, ctx)
     canEdit = Boolean(ctx.access?.canEdit)
@@ -321,7 +323,7 @@ export const votesSummarize = defineAction({
     },
     required: ['shareId', 'taskId', 'status', 'text', 'asked'],
   },
-  load: loadFor('run'),
+  load: loadFor('run', { byProjectLink: false }), // an agent task: for people with a right of their own
   failure: { code: 'summary_failed', message: 'The summary could not be asked for. Retry with the same key.' },
   audit: { off: 'a request to the Slatebox agent on the slate; what the agent changes is recorded as its own' },
   tool: { name: 'summarize_votes', title: 'Summarize a dot vote', description: 'After a dot vote is revealed, have the Slatebox agent add a decision note with the winners and the next step.' },

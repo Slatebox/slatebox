@@ -445,7 +445,7 @@ export function createRegistry({
     return withAuditContext({ principal: caller || null, actionId: id, recorded: [], pending: [] }, (context) => runAction(context, caller, id, rawInput, options))
   }
 
-  async function runAction(context, caller, id, rawInput = {}, { idempotencyKey, projectKey = null } = {}) {
+  async function runAction(context, caller, id, rawInput = {}, { idempotencyKey, projectKey = null, inPage = false } = {}) {
     const action = byId.get(id)
     if (!action) throw problem(404, 'unknown_action', 'There is no such action.')
     const meta = {}
@@ -484,7 +484,7 @@ export function createRegistry({
       if (invalid)
         throw problem(400, 'invalid_request', invalid.message, { details: { field: invalid.path } })
       const key = readKey(action, mode, idempotencyKey)
-      const ctx = { action, deps, mode, now, idempotencyKey: key, projectKey, resource: null }
+      const ctx = { action, deps, mode, now, idempotencyKey: key, projectKey, inPage, resource: null }
       if (action.load) ctx.resource = await action.load(principal, input, ctx)
 
       const subject = principal.tokenId || principal.userId
