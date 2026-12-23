@@ -32,7 +32,7 @@ import { recalledLearning } from '../../api/client/learn'
 // Slates kept on this device: opened with no connection, edits kept until the server has them (docs/offline.md).
 import {
   drawWaiting, editsOf, keepWhileOffline, keptForGone, openKept, placedHereNotice, rememberLoaded, rememberSaved, saveUnsaved, seatSays, sendKept, settleName,
-  takenAway, unsavedDrawn, unsavedFailed, unsavedNotice, waitsHere, wordsSeen,
+  takenAway, tookAway, unsavedDrawn, unsavedFailed, unsavedNotice, waitsHere, wordsSeen,
 } from '../../api/client/offlineCanvas'
 import { handedOver, refusalOf } from '../../api/common/offline-slates.mjs'
 import { carryOn, followSeat } from '../../api/client/liveSeat'
@@ -2939,7 +2939,7 @@ export default function Canvas() {
           {/* The AI listening to a huddle's call is in the huddle (HuddleIsland): Daily loads with the first huddle. */}
         </>
       )}
-      {slate.current && <SlateOperationListener slate={slate.current} revision={loadedRevision.current} projectKey={projectKeyRef.current} />}
+      {slate.current && <SlateOperationListener slate={slate.current} revision={loadedRevision.current} projectKey={projectKeyRef.current} onRemoved={ids => tookAway(id, ids)} />}
       <Guarded what="Agents at work here" again={id}>
       {slate.current && <LaterPart load={loadPresence} part="AgentPresenceListener" slate={slate.current} canEdit={!viewOnly && !commentOnly} />}
       </Guarded>

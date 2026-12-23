@@ -28,8 +28,8 @@ function canvasProgress(slate) {
   return `${notes.length}:${drawn}:${lines}`
 }
 
-// projectKey: a project link's key this slate was opened with (?p=).
-export default function SlateOperationListener({ slate, revision = 0, projectKey = null }) {
+// projectKey: a project link's key this slate was opened with (?p=). onRemoved: told the ids of the notes a run took away.
+export default function SlateOperationListener({ slate, revision = 0, projectKey = null, onRemoved = null }) {
   // The runs saved after the revision this canvas loaded, by the server's numbering: one saved
   // between loading the slate and starting to listen is drawn, one already in what was loaded is
   // not, whatever the browser's clock says.
@@ -90,8 +90,9 @@ export default function SlateOperationListener({ slate, revision = 0, projectKey
           }
           if (before && slate.saveBase) {
             const after = exportForSave(slate).nodes || []
-            foldIntoBase(slate.saveBase, after.filter((note) => before.get(note?.options?.id) !== JSON.stringify(note)),
-              removedByRun(run.plan, [...before.values()].map((note) => JSON.parse(note)), after))
+            const removed = removedByRun(run.plan, [...before.values()].map((note) => JSON.parse(note)), after)
+            foldIntoBase(slate.saveBase, after.filter((note) => before.get(note?.options?.id) !== JSON.stringify(note)), removed)
+            onRemoved?.(removed)
           }
         })
       },

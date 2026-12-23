@@ -37,7 +37,7 @@ const PAGE = Math.random().toString(36).slice(2, 10)
 //   entries  the changes it opened with (offline-slates.mjs waits), until the server has them and the room was settled
 //   drawn    the slate as it was drawn then, with those changes, before the room was joined (stillMine)
 //   owes     something is not on the server yet
-//   took     the notes those changes took away, for as long as the page is open (takenAway)
+//   took     the notes those changes took away, and those a run did (tookAway), for as long as the page is open (takenAway)
 const places = new Map()
 const placeOf = (key) => {
   if (!places.has(key)) places.set(key, { access: null, entries: [], took: new Set(), drawn: null, settled: true, heard: false, owes: false, turn: 0, unkept: false, mayWrite: null, keep: null, failed: null, refused: null, accessEnded: null, accessBack: null, edits: null })
@@ -351,9 +351,11 @@ async function roomJoined(slate) {
 
 /**
  * The notes this person took away before the page was drawn: the page never had them, so its undo history can't say so.
+ * And those a saved run took away here (tookAway): the history lets go of what someone else removed.
  * The engine names them with every whole slate it sends (onTakenAway), or a page that joins would put them back.
  */
 export const takenAway = key => [...placeOf(key).took]
+export const tookAway = (key, ids) => ids.forEach(id => placeOf(key).took.add(id))
 
 /**
  * Closes a note open for writing. Its words are put on the note on this page only: not in the room, nor in a save.

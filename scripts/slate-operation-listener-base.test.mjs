@@ -43,7 +43,8 @@ function open(...notes) {
       if (kind === 'add_nodes') slate.notes = [...slate.notes, ...more]
     }
   }
-  SlateOperationListener({ slate, revision: 1 })
+  slate.removed = []
+  SlateOperationListener({ slate, revision: 1, onRemoved: (ids) => slate.removed.push(...ids) })
   return slate
 }
 const run = (_id, ...operations) => page.observer.added({ _id, slateShareId: 'board', revision: 2, plan: { operations } })
@@ -69,6 +70,8 @@ test('a note the person took away while a run was drawn is still theirs to save'
   run('r3', { kind: 'delete_nodes', target: { ids: ['ship'] } })
   await until(() => !slate.saveBase.notes.has('ship'))
   assert.deepEqual(unsaved(slate).removed, ['mine'])
+  // (the page's whole slates name it as gone: its undo history lets go of what someone else's run removed)
+  assert.deepEqual(slate.removed, ['ship'])
 })
 
 test('a version restored in the Versions panel brings back a note a run removed, and the save holds it', async () => {

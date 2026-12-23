@@ -38,6 +38,9 @@ test("whoever sends the room a whole slate says what it takes away", () => {
     assert.doesNotMatch(read(path), /broadcast\?\.\('onSlateReplaced'/, path);
   }
   assert.equal(read("api/client/offlineCanvas.js").match(/'offline-changes', takenAway\(key\)\)/g).length, 2);
+  // and what a saved run took away here
+  assert.match(read("ui/pages/Canvas.jsx"), /<SlateOperationListener [^\n]*onRemoved=\{ids => tookAway\(id, ids\)\}/);
+  assert.match(read("api/client/offlineCanvas.js"), /export const tookAway = \(key, ids\) => ids\.forEach\(id => placeOf\(key\)\.took\.add\(id\)\)/);
 });
 
 test("a version never says who sees the slate or who may copy it: each page keeps its own of every setting a save leaves alone", () => {
