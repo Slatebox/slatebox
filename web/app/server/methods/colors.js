@@ -1,7 +1,6 @@
 /* eslint-disable no-bitwise */
 // Generated colour palettes for notes, slates and team gradients.
 import { Meteor } from 'meteor/meteor'
-import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import uniq from 'lodash.uniq'
 import tinycolor from 'tinycolor2'
 import tinygradient from 'tinygradient'
@@ -79,6 +78,3 @@ method[CONSTANTS.methods.colors.buildColorPalette] = async (opts) => {
 }
 
 Meteor.methods(method)
-
-// one per background tried in the brand kit, one per slate made from a prompt: far below this
-DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.colors.buildColorPalette, userId: () => true }, 60, 60000)

@@ -89,11 +89,14 @@ test('a base is a text of at most 64 letters: anything else is no color, and is 
   assert.deepEqual(await palette({ type: 'shades', base: `${' '.repeat(58)}#ff6f61` }), none)
 })
 
-test('a person asks for at most 60 palettes a minute', () => {
-  assert.equal(rules.length, 1)
-  const [rule, count, ms] = rules[0]
-  assert.deepEqual([rule.type, rule.name, count, ms], ['method', 'colors.buildColorPalette', 60, 60000])
-  assert.equal(rule.userId('ana'), true)
+test('the color picker asks at every step of a drag: each step gets its shades, however many there are', async () => {
+  assert.equal(rules.length, 0)
+  for (let i = 0; i < 300; i += 1) {
+    const base = `#${(0x102030 + i * 257).toString(16)}`
+    const out = await palette({ type: 'shades', base })
+    assert.equal(out.length, 18)
+    assert.equal(out[0], base)
+  }
 })
 
 test('colors.js is the one place on the server that reads colors with tinycolor2, each through colorText or its own', () => {
