@@ -28,6 +28,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
   there. An existing server gets one with a line from [COMPOSE-KIT.md](self-host/COMPOSE-KIT.md). A server without a key still
   starts, and its log says what doesn't work.
 
+### Security
+
+- Security fixes: update as soon as you can.
+
 ## [2.70.14] - 2026-12-24
 
 ### Highlights

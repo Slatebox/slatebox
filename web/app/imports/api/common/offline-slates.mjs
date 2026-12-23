@@ -24,14 +24,22 @@
 // Changes that wait go only when the server has them. Only a clear no ends the trying (`refusalOf`: no right to edit, the
 // slate is gone), and then they stay here too, marked `refused`, until their person lets them go; any other answer, or none,
 // leaves them waiting.
+import { isStudentAccount } from './classroom.mjs'
 import { applySavePatch, newSaveName, propertiesOf, readPath, saveBaseOf, savePatch, writePath } from './slate-save-patch.mjs'
 
 export const RECENT_LIMIT = 12
 export const ACCESS = Object.freeze(['edit', 'comment', 'read'])
 
+/**
+ * Whether a slate of someone else's, where neither the person nor the slate is in a team, is kept here: not for a student,
+ * nor for someone who may only view or comment (they have no changes to the slate that could wait).
+ */
+export const teamlessGuest = ({ user, slateBase, access }) => Boolean(user && slateBase) && !user.orgId && !slateBase.orgId &&
+  slateBase.userId !== user._id && (isStudentAccount(user) || access !== 'edit') // eslint-disable-line no-underscore-dangle
+
 /** The slates a page keeps for offline use: a person's own or their team's slates, not embeds or workshops. */
-export function keepsOffline({ userId, slateBase, requiresTracking, asEmbed, access }) {
-  if (!userId || asEmbed || requiresTracking) return false
+export function keepsOffline({ userId, slateBase, requiresTracking, asEmbed, access, teamless = false }) {
+  if (!userId || asEmbed || requiresTracking || teamless) return false
   if (!slateBase || typeof slateBase !== 'object' || !slateBase.options) return false
   // A workshop slate's board lives with its server-side conversation; it opens online only.
   if (slateBase.creative || slateBase.options.isEmbedded) return false

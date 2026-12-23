@@ -228,3 +228,62 @@ test('a database the browser closed by itself is opened again, once, and what wa
   await assert.rejects(store.put('slates', { key: 'e' }), { name: 'InvalidStateError' })
   assert.equal(opens, 4, 'tried once more, not for ever')
 })
+
+// No team on either side (offline-slates.mjs teamlessGuest).
+test('no team on either side: a student, a viewer or a commenter keeps no copy, and one kept before goes as the slate opens; changes waiting stay', async () => {
+  const meteor = globalThis.__app.meteor
+  const was = meteor.user
+  const teacher = { options: { id: 'st1', name: 'Class plan' }, userId: 'teacher', nodes: [{ options: { id: 'a', text: 'hello' } }] }
+  try {
+    for (const [who, user, accessLevel, waits] of [['a student', { _id: 'ana', classroom: { student: true } }, { isEditable: true }, true], ['a viewer', { _id: 'ana' }, { isReadOnly: true }, false], ['a commenter', { _id: 'ana' }, { isCommentOnly: true }, false]]) {
+      const key = `teamless-${who}`
+      // kept by an earlier release (the student with a change of theirs still waiting)
+      meteor.user = () => null
+      await deviceSlates.remember({ key, userId: 'ana', slate: teacher, access: 'edit' })
+      const { saveBaseOf } = await import('../web/app/imports/api/common/slate-save-patch.mjs')
+      if (waits) await deviceSlates.keepPending({ key, userId: 'ana', slate: { ...teacher, nodes: [{ options: { id: 'a', text: 'hello, offline' } }] }, saveBase: saveBaseOf(teacher) })
+      assert.ok(await backend.get('slates', key), `${who}: kept before`)
+      meteor.user = () => user
+      assert.equal(await rememberLoaded({ key, slateBase: teacher, accessLevel, requiresTracking: false }), false, who)
+      if (waits) {
+        // nothing unsent is lost: the copy stays beside the change until the server has it (dropCopies), then goes at the next opening
+        assert.ok(await deviceSlates.pending(key, 'ana'), `${who}: what waited stays`)
+        assert.ok(await backend.get('slates', key), `${who}: and the copy beside it`)
+        await deviceSlates.flush(key, 'ana', async () => Date.now())
+        assert.equal(await deviceSlates.pending(key, 'ana'), null, `${who}: sent`)
+        // (what was sent is kept a little while for the room, then let go)
+        await backend.changePending(key, (all) => ({ drop: all.map((entry) => entry.key) }))
+        await rememberLoaded({ key, slateBase: teacher, accessLevel, requiresTracking: false })
+      }
+      assert.equal(await backend.get('slates', key), undefined, `${who}: the copy went`)
+    }
+    // the owner with no team, and an editor with no team: as today
+    for (const [who, user] of [['the owner', { _id: 'ana' }], ['an editor', { _id: 'ana-editor' }]]) {
+      meteor.user = () => user
+      const key = `teamless-own-${who}`
+      assert.equal(await rememberLoaded({ key, slateBase: { ...teacher, userId: who === 'the owner' ? 'ana' : 'teacher' }, accessLevel: { isEditable: true }, requiresTracking: false }), true, who)
+      assert.ok(await backend.get('slates', key), `${who}: kept`)
+    }
+  } finally { meteor.user = was }
+})
+
+// A comment typed and not posted yet is kept apart (comment-drafts.mjs, the tab's session storage): it outlives the copy going.
+test('no team on either side: a commenter\'s comment written offline and not posted yet survives the copy going', async () => {
+  const { draftKey, keepDraft, readDraft } = await import('../web/app/imports/ui/components/comment-drafts.mjs')
+  const session = new Map()
+  const storage = { getItem: (k) => session.get(k) ?? null, setItem: (k, v) => session.set(k, v), removeItem: (k) => session.delete(k), get length() { return session.size }, key: (i) => [...session.keys()][i] }
+  const meteor = globalThis.__app.meteor
+  const was = meteor.user
+  const slateBase = { options: { id: 'cm1', name: 'Plan' }, userId: 'teacher', nodes: [{ options: { id: 'a', text: 'hello' } }] }
+  const draft = draftKey({ userId: 'ana', slateId: 'cm1', nodeId: 'a' })
+  try {
+    meteor.user = () => null
+    await deviceSlates.remember({ key: 'comment-here', userId: 'ana', slate: slateBase, access: 'comment' })
+    keepDraft(draft, 'my comment, offline', storage)
+    meteor.user = () => ({ _id: 'ana' })
+    await rememberLoaded({ key: 'comment-here', slateBase, accessLevel: { isCommentOnly: true }, requiresTracking: false })
+    assert.equal(await backend.get('slates', 'comment-here'), undefined, 'the copy went')
+    assert.equal(readDraft(draft, storage), 'my comment, offline')
+    assert.equal(session.get(draft), 'my comment, offline', 'still in the tab\'s storage, for a reload')
+  } finally { meteor.user = was }
+})

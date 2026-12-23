@@ -140,7 +140,9 @@ keeps its rooms to itself.
 ## What needs a connection
 
 Sharing, slate settings, agents, comments, voting, live presentations and workshop slates. Slates someone shared
-with you from another team, embeds and links opened as a visitor are not kept for offline use.
+with you from another team, embeds and links opened as a visitor are not kept for offline use. Nor, where neither you nor
+the slate is in a team yet, is someone else's slate you may only view or comment on, or any slate of someone else if yours
+is a student account.
 
 ## Privacy
 

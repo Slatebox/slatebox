@@ -14,7 +14,7 @@ import { Random } from 'meteor/random'
 import { Tracker } from 'meteor/tracker'
 import CONSTANTS from '../common/constants'
 import {
-  baseBefore, changedSince, changesContent, goneFrom, hadWords, keepsOffline, putBackOf, refusalOf, retryWait, stillMine, stillOld, takenBy, waitingAsText, withWaiting,
+  baseBefore, changedSince, changesContent, goneFrom, hadWords, keepsOffline, teamlessGuest, putBackOf, refusalOf, retryWait, stillMine, stillOld, takenBy, waitingAsText, withWaiting,
 } from '../common/offline-slates.mjs'
 import { saveBaseOf } from '../common/slate-save-patch.mjs'
 import { copyOfWords, followEdits, notesWritten, ownOnly, screened } from '../common/own-words.mjs'
@@ -96,9 +96,12 @@ export function settleName(key, answer) {
 export function rememberLoaded({ key, slateBase, accessLevel, requiresTracking, asEmbed, isNew = false }) {
   const userId = deviceUserId()
   const access = isNew ? 'edit' : accessFrom(accessLevel)
-  const loaded = { userId, slateBase, requiresTracking, asEmbed, access }
+  const teamless = !isNew && teamlessGuest({ user: Meteor.user(), slateBase, access })
+  const loaded = { userId, slateBase, requiresTracking, asEmbed, access, teamless }
   if (keepsOffline(loaded)) placeOf(key).access = access
   if (isNew) return Promise.resolve(false)
+  // (a copy of such a slate goes as it opens connected; changes waiting stay: forget)
+  if (teamless && userId) return quietly(deviceSlates.forget(key, userId)).then(() => false)
   if (!keepsOffline(loaded)) return Promise.resolve(false)
   return quietly(deviceSlates.remember({ key, userId, slate: slateBase, access, named: Meteor.user()?.isAnonymous === false }))
 }

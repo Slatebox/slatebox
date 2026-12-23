@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  ACCESS, RECENT_LIMIT, UNCLAIMED_MS, accessOf, baseBefore, changedSince, goneFrom, hadWords, handedOver, keepsOffline, memoryBackend, offlineSlates, putBackOf, refusalOf, retryWait, stillMine, stillOld, takenBy, waitingAsText, withWaiting,
+  ACCESS, RECENT_LIMIT, UNCLAIMED_MS, accessOf, baseBefore, changedSince, goneFrom, hadWords, handedOver, keepsOffline, teamlessGuest, memoryBackend, offlineSlates, putBackOf, refusalOf, retryWait, stillMine, stillOld, takenBy, waitingAsText, withWaiting,
 } from '../web/app/imports/api/common/offline-slates.mjs'
 import { applySavePatch, saveBaseOf, savePatch, validSavePatch } from '../web/app/imports/api/common/slate-save-patch.mjs'
 
@@ -11,6 +11,23 @@ const note = (id, text, extra = {}) => ({ options: { id, text, xPos: 10, yPos: 1
 const slate = (nodes, options = {}) => ({ options: { id: 'slate1', name: 'Plan', ...options }, nodes })
 const clock = (start = 1000) => { let t = start; const now = () => t; now.tick = (ms = 1) => { t += ms }; return now }
 const store = (now = clock()) => ({ slates: offlineSlates({ backend: memoryBackend(), now }), now })
+
+test('no team on either side: a student and someone who may only view or comment keep no copy of another person\'s slate; owners and editors as before', () => {
+  const teacher = { ...slate([note('a', 'one')]), userId: 'teacher' }
+  const student = { _id: 'sam', classroom: { student: true } }
+  const adult = { _id: 'cal' }
+  assert.equal(teamlessGuest({ user: student, slateBase: teacher, access: 'edit' }), true, 'a student with no team on a teacher\'s with no team')
+  assert.equal(teamlessGuest({ user: adult, slateBase: teacher, access: 'read' }), true, 'view only')
+  assert.equal(teamlessGuest({ user: adult, slateBase: teacher, access: 'edit' }), false, 'an editor: as today (the outsiders\' switch decides later)')
+  assert.equal(teamlessGuest({ user: adult, slateBase: teacher, access: 'comment' }), true, 'may only comment')
+  assert.equal(teamlessGuest({ user: { _id: 'teacher' }, slateBase: teacher, access: 'read' }), false, 'the owner, on their own slate')
+  assert.equal(teamlessGuest({ user: { ...student, _id: 'teacher' }, slateBase: teacher, access: 'edit' }), false, 'a student\'s own slate')
+  assert.equal(teamlessGuest({ user: { ...adult, orgId: 'o1' }, slateBase: { ...teacher, orgId: 'o1' }, access: 'read' }), false, 'one team: as today')
+  assert.equal(teamlessGuest({ user: student, slateBase: { ...teacher, orgId: 'o2' }, access: 'edit' }), false, 'another team: requiresTracking already says no')
+  assert.equal(teamlessGuest({ user: null, slateBase: teacher, access: 'read' }), false)
+  assert.equal(keepsOffline({ userId: 'sam', slateBase: teacher, requiresTracking: false, asEmbed: false, access: 'edit', teamless: true }), false)
+  assert.equal(keepsOffline({ userId: 'cal', slateBase: teacher, requiresTracking: false, asEmbed: false, access: 'edit', teamless: false }), true)
+})
 
 test('only a person\'s own or team slates are kept: not embeds, visitors, workshops, or with no account', () => {
   const base = slate([note('a', 'one')])
