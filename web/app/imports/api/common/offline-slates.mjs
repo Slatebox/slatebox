@@ -144,7 +144,9 @@ export const hadWords = (entries, userId, id, words) => Boolean(userId) &&
  */
 export const goneFrom = (packages) => {
   const gone = new Set()
-  for (const { type, data } of packages) {
+  for (const pkg of packages) {
+    // (an empty entry is passed over)
+    const { type, data } = pkg ?? {}
     if (type === 'onNodeDeleted') gone.add(data?.id)
     else if (type === 'onSlateReplaced' && Array.isArray(data?.removed)) data.removed.forEach(id => gone.add(id))
   }

@@ -58,7 +58,7 @@ test('someone whose changes are not kept here never had words, as far as this de
 test('a note the room says was deleted: by the deletion, or in the list of a whole slate that took its place', () => {
   const gone = goneFrom([
     { type: 'onNodeAdded', data: { id: 'here' } }, { type: 'onNodeDeleted', data: { id: 'a' } },
-    { type: 'onSlateReplaced', data: { removed: ['b'], removedInFull: true } }, { type: 'onSlateReplaced', data: { removed: 7 } }, { type: 'onSlateReplaced' },
+    { type: 'onSlateReplaced', data: { removed: ['b'], removedInFull: true } }, { type: 'onSlateReplaced', data: { removed: 7 } }, { type: 'onSlateReplaced' }, null, undefined, 7, 'x', { type: 'onNodeDeleted', data: null },
   ])
   assert.deepEqual(['a', 'b', 'here', 'c'].filter(gone), ['a', 'b'])
   // a note this person added offline, saved, which a teammate has deleted since and then undone something else
