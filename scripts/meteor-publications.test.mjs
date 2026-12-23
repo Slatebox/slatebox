@@ -472,6 +472,39 @@ test('a slate\'s talk is for whoever may comment or edit there; a view right nev
   }
 })
 
+test('the owner keeps their feed through the trash; a former owner, given the slate away or deleted for good, ends at the next pass', async () => {
+  const { keepSlateReadable } = await import('../web/app/server/link-protection/live-recheck-meteor.js')
+  const { regularPass } = await import('../web/app/server/link-protection/regular-pass-meteor.js')
+  const { Slates } = await import('../web/app/imports/api/common/models.js')
+  const kinds = ['give', 'del', 'keep']
+  for (const kind of kinds) await db.slates.insertOne({ _id: `tr-${kind}`, shareId: `sh-${kind}`, userId: 'olu', options: { name: kind, isPrivate: true } })
+  const find = Slates.find
+  // the one-stream observer is faked away; the regular pass drives the recheck here
+  Slates.find = function watched(query, options) {
+    return options?.fields?.sharingRevision && Object.keys(options.fields).length === 1 ? { observeChangesAsync: async () => ({ stop() {} }) } : find.call(this, query, options)
+  }
+  const real = Date.now
+  let ahead = 3_600_000 // start well past any clock a sibling test left, so look() is never gated by its own half-minute
+  const pass = async () => { ahead += 120_000; Date.now = () => real() + ahead; await regularPass.look(); await new Promise((resolve) => setTimeout(resolve, 360)) }
+  const ended = []
+  try {
+    for (const kind of kinds) await keepSlateReadable({ userId: 'olu', stop: () => ended.push(kind), onStop() {} }, await db.slates.findOne({ _id: `tr-${kind}` }))
+    await pass()
+    assert.deepEqual(ended.sort(), [], 'the owner keeps every feed while the slate is live')
+    // trash all three: the Slates row goes, a slateTrash row keyed by _id holds the owner (trash.put does exactly this)
+    for (const kind of kinds) { await db.slates.deleteOne({ _id: `tr-${kind}` }); await db.slateTrash.insertOne({ _id: `tr-${kind}`, userId: 'olu', shareId: `sh-${kind}` }) }
+    await pass()
+    assert.deepEqual(ended.sort(), [], 'the owner keeps their own page while the slate sits in the trash')
+    // now, with no change to any slate print: one is given to someone else in the trash, one is deleted for good, one is restored
+    await db.slateTrash.updateOne({ _id: 'tr-give' }, { $set: { userId: 'other' } })
+    await db.slateTrash.deleteOne({ _id: 'tr-del' })
+    await db.slates.insertOne({ _id: 'tr-keep', shareId: 'sh-keep', userId: 'olu', options: { name: 'keep', isPrivate: true } })
+    await db.slateTrash.deleteOne({ _id: 'tr-keep' })
+    await pass()
+    assert.deepEqual(ended.sort(), ['del', 'give'], 'the former owner ends; delete + restore keeps the owner')
+  } finally { Slates.find = find; Date.now = real; regularPass.stop() }
+})
+
 test('chat: outside the team a line goes by the name its person has now; their own lines, the agent\'s and the team\'s stay as they are', async () => {
   await wrote()
   await linkOn('slate-t', 'COMMENT')

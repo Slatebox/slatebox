@@ -22,11 +22,16 @@ const marks = createSlateMarks({
  */
 export async function followSlate(slate, fields, ask, { userId = null, every = () => false } = {}) {
   let due = false
+  let open = 0
   const bound = Meteor.bindEnvironment(ask)
   const asking = async () => {
+    open += 1
     due = true
-    await bound()
-    due = false
+    try {
+      await bound()
+      // one that came back while another is still being read has answered nothing, so it does not clear due
+      if (open === 1) due = false
+    } finally { open -= 1 }
   }
   const followed = await marks.follow(slate._id, fields, asking)
   // not waited for: its first read comes a moment later, for all the feeds that open together

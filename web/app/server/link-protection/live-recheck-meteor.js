@@ -5,7 +5,7 @@
 import { Meteor } from 'meteor/meteor'
 import { SlateAccess } from '../../imports/api/common/models'
 import { canReadSlate, findSlate } from '../common/slate-access'
-import { nextLinkEnd, watchSlateAccess } from './live-recheck.mjs'
+import { nextLinkEnd, slateStillReadable, watchSlateAccess } from './live-recheck.mjs'
 import { followSlate } from './slate-marks-meteor'
 
 /** Call from a publication that has just let sub read slate (the record findSlate answers). */
@@ -13,20 +13,39 @@ import { followSlate } from './slate-marks-meteor'
 // may: the right the publication asked for when it is more than reading: (userId, slate) => whether they still have it.
 export async function keepSlateReadable(sub, slate, { architectureLink = false, may = null } = {}) {
   if (!slate?._id) return
-  // the owner always reads their own slate (until it is deleted: the publication then has nothing)
-  if (sub.userId && slate.userId === sub.userId) return
   const slateId = slate._id
-  const mayRead = async (options) => canReadSlate(sub.userId, await findSlate({ slateId }), options)
-  // let in by a Living architecture slate's link alone: that rests on its recipe's own record, which marks no slate and
-  // shows in no print, so every regular pass asks
+  // In only by a Living architecture slate's link alone rests on its recipe's own record, which marks no slate and shows in
+  // no print, so every regular pass must ask. byRecipe stays current through the questions (slateStillReadable's recipe());
+  // the one-shot seed makes a feed that is link-only from the start asked before its first question, but it writes only
+  // while no question has answered yet, so a slow seed cannot undo what a question already settled.
   let byRecipe = false
+  let answered = false
+  const recipe = (onlyByLink) => { byRecipe = onlyByLink; answered = true }
   if (architectureLink && !may && slate.projectId && !slate.options?.isPublic) {
-    canReadSlate(sub.userId, slate).then((without) => { byRecipe = !without }, () => { byRecipe = true })
+    canReadSlate(sub.userId, slate).then((without) => { if (!answered) byRecipe = !without }, () => { if (!answered) byRecipe = true })
   }
+  // While the slate is in the trash it is missing from findSlate, so its print does not change from pass to pass and the
+  // print alone would never ask again. Ask every pass while it is gone, so an owner who keeps their own page through the
+  // trash is re-confirmed, and a former owner (the slate taken by someone else, or deleted for good) ends at the next pass.
+  let trashed = false
+  const ownerWhileTrashed = async () =>
+    (await SlateAccess.rawDatabase().collection('slateTrash').findOne({ _id: slateId }, { projection: { userId: 1 } }))?.userId ?? null
   await watchSlateAccess({
-    observe: (check) => followSlate(slate, ['sharingRevision'], check, { userId: sub.userId || null, every: () => byRecipe }),
+    observe: (check) => followSlate(slate, ['sharingRevision'], check, { userId: sub.userId || null, every: () => byRecipe || trashed }),
     nextEnd: async () => nextLinkEnd(await SlateAccess.find({ slateId, userId: null }, { fields: { guard: 1, userId: 1 } }).fetchAsync()),
-    mayRead: async () => (may ? may(sub.userId, await findSlate({ slateId })) : mayRead({ architectureLink })),
+    mayRead: async () => {
+      const fresh = await findSlate({ slateId })
+      trashed = !fresh
+      return slateStillReadable({
+        sub,
+        fresh,
+        may,
+        architectureLink,
+        read: (record, options) => canReadSlate(sub.userId, record, options),
+        ownerWhileTrashed,
+        recipe,
+      })
+    },
     stop: () => sub.stop(),
     onStop: (fn) => sub.onStop(fn),
     setTimer: (fn, ms) => Meteor.setTimeout(fn, ms),

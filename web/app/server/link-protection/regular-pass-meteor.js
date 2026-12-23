@@ -14,5 +14,6 @@ export const regularPass = createRegularPass({
 
 // looked at more often than it runs: look() asks only once half a minute has gone by
 Meteor.startup(() => {
+  // per-pod: each server rechecks the feeds open on it (a feed lives on one server) and runs its own sign-in recheck hook
   Meteor.setInterval(() => { regularPass.look().catch(() => {}) }, 10_000)
 })

@@ -148,13 +148,15 @@ Meteor.publish('workshops.room', async function publishRoom(shareId) {
     }
     initialized = true
     await refresh()
-    // on a school's slate, also asked again by this server's regular pass, in case the notice of a change was lost
+    // also asked again by this server's regular pass on every slate, in case the notice of a change was lost
     // (link-protection/regular-pass.mjs)
     const slate = await Slates.findOneAsync(initial.slateId, { fields: { userId: 1, projectId: 1, sharingRevision: 1 } })
     if (slate && !stopped) {
-      const unwatch = await regularPass.add({ slate, userId }, refresh)
-      if (stopped) unwatch()
-      else handles.push({ stop: unwatch })
+      // not awaited: add() waits ~250ms to read together the feeds that open at once, and Meteor holds this browser's next
+      // request until the publication returns (ddp-server); the pass joins out of band, as followSlate already does
+      const pending = regularPass.add({ slate, userId }, refresh)
+      if (stopped) pending.then((stop) => stop()).catch(() => {})
+      else handles.push({ stop: () => pending.then((stop) => stop()).catch(() => {}) })
     }
   } catch { if (!stopped) this.error(unavailable()) }
 })

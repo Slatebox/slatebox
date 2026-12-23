@@ -27,7 +27,7 @@ beforeEach(async () => {
   await db.slateAccess.insertOne({ _id: 'g', slateId: 'slate-s', type: 'private', userId: 'ben', owningUserId: 'owner', slateAccessPermissionId: 'EDIT', accessKey: 'k' })
   await db.agentPresence.insertOne({ _id: 'p1', slateId: 'slate-s', agentKey: 'a', label: 'Agent', status: 'live', targets: [], updatedAt: new Date(Date.now()), expiresAt: new Date(Date.now() + 86_400_000) })
 })
-after(() => setTimeout(() => process.exit(process.exitCode ?? 0), 50).unref()) // the server's own timers stay
+after(() => { regularPass.stop() }) // stop what the test opened; Meteor's stub timers are unref'd, so the process ends on its own
 afterEach(() => { Date.now = now; console.error = said })
 
 async function page(name) {
@@ -99,3 +99,40 @@ for (const [name, own, shown] of [['agentSuggestions.forSlate', 'agentSuggestion
     moved.stop()
   })
 }
+
+test('a feed told twice in a row, the first read still running when the second returns at once, is asked again by the next pass if the first read fails', async () => {
+  const { followSlate } = await import('../web/app/server/link-protection/slate-marks-meteor.js')
+  const { Slates } = await import('../web/app/imports/api/common/models.js')
+  await db.slates.insertMany([{ _id: 'race-1', userId: 'owner', sharingRevision: 1 }, { _id: 'race-2', userId: 'owner', sharingRevision: 1 }])
+  const find = Slates.find.bind(Slates)
+  let told // the slate-marks fallback observer's changed, for the slate followed last
+  Slates.find = (...a) => { const c = find(...a); c.observeChangesAsync = async (cb) => { told = cb.changed; return { stop() {} } }; return c }
+  const feeds = []
+  console.error = () => {}
+  try {
+    // the shape of presence/publication.js and agents/suggestions-publication.js: one read at a time, a lost read thrown to the caller
+    const run = async (slateId, second) => {
+      let reads = 0; let running = false; let unread = null; let fail = null
+      const refresh = async () => { if (running) return; running = true; try { reads += 1; if (fail) await fail(); unread = null } catch (error) { unread = error } finally { running = false } }
+      const refreshed = async () => { await refresh(); if (unread) throw unread }
+      const feed = await followSlate({ _id: slateId, sharingRevision: 1 }, ['sharingRevision'], refreshed, { userId: 'ben' })
+      feeds.push(feed)
+      await opened()
+      let breakIt; fail = () => new Promise((_, no) => { breakIt = no })
+      const before = reads
+      const first = told().catch(() => {}) // the first notice: a read that will fail
+      await wait(5)
+      if (second) await told().catch(() => {}) // a second notice while the first read is still on its way
+      breakIt(new Error('database away')); await first
+      fail = null
+      await halfMinute() // the next pass
+      return reads - before > 1
+    }
+    assert.equal(await run('race-1', false), true, 'one notice whose read fails: asked again at the next pass')
+    assert.equal(await run('race-2', true), true, 'two notices, the first read failing: still asked again at the next pass')
+  } finally {
+    Slates.find = find
+    for (const feed of feeds) feed.stop()
+    await wait(5)
+  }
+})

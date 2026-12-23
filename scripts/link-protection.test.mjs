@@ -16,7 +16,7 @@ import {
 } from '../web/app/server/link-protection/guard.mjs'
 import { createLinkProtection, LINK_TRIES_PER_HOUR, unlockId } from '../web/app/server/link-protection/core.mjs'
 import { WRONG_PASSWORDS } from '../web/app/server/link-protection/wrong-tries.mjs'
-import { ASK_AGAIN_MS, nextLinkEnd, RECHECK_MAX_DELAY_MS, UNANSWERED_MS, watchSlateAccess } from '../web/app/server/link-protection/live-recheck.mjs'
+import { ASK_AGAIN_MS, nextLinkEnd, RECHECK_MAX_DELAY_MS, slateStillReadable, UNANSWERED_MS, watchSlateAccess } from '../web/app/server/link-protection/live-recheck.mjs'
 import { relayAccess } from '../web/app/server/common/relay-access.mjs'
 import { relayParams } from '../web/app/server/common/collaborator-details.mjs'
 import { readRoomToken } from '../web/app/server/common/relay-token.mjs'
@@ -382,11 +382,45 @@ test('an open subscription stops when the sharing changes so this person may not
   assert.equal(pubs.match(/await keepSlateReadable\(this, slate, \{ architectureLink: true \}\)/g).length, 2)
   const wiring = await readFile(new URL('../web/app/server/link-protection/live-recheck-meteor.js', import.meta.url), 'utf8')
   assert.match(wiring, /observe: \(check\) => followSlate\(slate, \['sharingRevision'\], check, /) // slate-marks.test.mjs
-  // in by a recipe's public link alone: asked at every pass, as nothing marks or shows that link's end
-  assert.match(wiring, /canReadSlate\(sub\.userId, slate\)\.then\(\(without\) => \{ byRecipe = !without \}, \(\) => \{ byRecipe = true \}\)/)
-  assert.match(wiring, /every: \(\) => byRecipe \}/)
-  assert.match(wiring, /mayRead: async \(\) => \(may \? may\(sub\.userId, await findSlate\(\{ slateId \}\)\) : mayRead\(\{ architectureLink \}\)\)/)
+  // the decision is the pure slateStillReadable (live-recheck.mjs); the wiring reads the slate now, canReadSlate, and the
+  // owner of a trashed slate, and keeps byRecipe current through its recipe() callback
+  assert.match(wiring, /const fresh = await findSlate\(\{ slateId \}\)/)
+  assert.match(wiring, /return slateStillReadable\(\{/)
+  assert.match(wiring, /read: \(record, options\) => canReadSlate\(sub\.userId, record, options\),/)
+  assert.match(wiring, /ownerWhileTrashed,/)
+  // asked every pass while the slate is in the trash, so a former owner (given away or deleted) ends at the next pass
+  assert.match(wiring, /trashed = !fresh/)
+  assert.match(wiring, /every: \(\) => byRecipe \|\| trashed \}/)
+  // the seed writes only while no question has answered yet, so a slow seed cannot undo what a question settled
+  assert.match(wiring, /\.then\(\(without\) => \{ if \(!answered\) byRecipe = !without \}, \(\) => \{ if \(!answered\) byRecipe = true \}\)/)
+  assert.match(wiring, /collection\('slateTrash'\)\.findOne\(\{ _id: slateId \}, \{ projection: \{ userId: 1 \} \}\)/)
+  // the owner exception at the top of keepSlateReadable is gone: the owner is watched too, so a former owner is caught
+  assert.doesNotMatch(wiring, /if \(sub\.userId && slate\.userId === sub\.userId\) return/)
   assert.match(wiring, /export async function keepSlateReadable\(sub, slate, \{ architectureLink = false, may = null \} = \{\}\)/)
+})
+
+test('slateStillReadable: the owner is asked against who owns the slate now, through the trash, and the link is asked without it first', async () => {
+  const seen = []
+  const recipe = (onlyByLink) => seen.push(onlyByLink)
+  const read = async (slate, options) => { seen.push(['read', slate.id, options?.architectureLink || false]); return slate.readable }
+  const trashedOwner = (userId) => async () => userId
+  // present owner, active slate: canReadSlate says yes (its own owner check), feed stays
+  assert.equal(await slateStillReadable({ sub: { userId: 'ada' }, fresh: { id: 's', readable: true }, read, ownerWhileTrashed: trashedOwner(null), recipe }), true)
+  // former owner, active slate (ownership moved): canReadSlate says no, feed ends
+  assert.equal(await slateStillReadable({ sub: { userId: 'ada' }, fresh: { id: 's', readable: false }, read, ownerWhileTrashed: trashedOwner(null), recipe }), false)
+  // present owner, slate in the trash (findSlate null): stays, so delete + restore needs no reload
+  assert.equal(await slateStillReadable({ sub: { userId: 'ada' }, fresh: null, read, ownerWhileTrashed: trashedOwner('ada'), recipe }), true)
+  // a former owner, or a slate deleted for good: the trash has someone else, or nobody; the feed ends
+  assert.equal(await slateStillReadable({ sub: { userId: 'ada' }, fresh: null, read, ownerWhileTrashed: trashedOwner('bob'), recipe }), false)
+  assert.equal(await slateStillReadable({ sub: { userId: 'ada' }, fresh: null, read, ownerWhileTrashed: trashedOwner(null), recipe }), false)
+  // a guest (no userId) never owns anything in the trash
+  assert.equal(await slateStillReadable({ sub: { userId: null }, fresh: null, read, ownerWhileTrashed: trashedOwner('ada'), recipe }), false)
+  // the may-right (chat, transcripts) is asked as given on an active slate
+  assert.equal(await slateStillReadable({ sub: { userId: 'ada' }, fresh: { id: 's' }, may: (u, s) => Boolean(u && s), read, ownerWhileTrashed: trashedOwner(null), recipe }), true)
+  // the Living architecture link: asked without it first; only when that is no is it asked with the link, and then recipe(true)
+  seen.length = 0
+  assert.equal(await slateStillReadable({ sub: { userId: 'ada' }, fresh: { id: 's', readable: false }, architectureLink: true, read: async (s, o) => { seen.push(o?.architectureLink || false); return Boolean(o?.architectureLink) }, ownerWhileTrashed: trashedOwner(null), recipe: (v) => seen.push(['recipe', v]) }), true)
+  assert.deepEqual(seen, [false, true, ['recipe', true]], 'without the link first (no), then with it (yes), then marked link-only')
 })
 
 test('a question that gets no answer is asked again and ends the feed after half a minute, never at once', async () => {
@@ -439,4 +473,83 @@ test('a visitor on an edit link with an end date keeps their edits and is offere
   const creative = await read('methods/creative-slates.js')
   assert.match(creative, /canJoin = Boolean\(link && guardedRole\(link, \{ now: Date\.now\(\) \}\) === edit\)/)
   assert.match(creative, /SlateAccess\.find\(\{ slateId: id \}, \{ fields: \{ userId: 1, type: 1, accessKey: 1, slateAccessPermissionId: 1, guard: 1, endedAt: 1 \} \}\)/)
+})
+test('steady slow yes answers keep the feed open: the limit is cleared after each answered question and re-armed for the next', async () => {
+  const timers = new Map()
+  let next = 0
+  let ended = 0
+  let changed
+  await watchSlateAccess({
+    observe: async (check) => { changed = check; return { stop() {} } },
+    nextEnd: async () => null,
+    mayRead: async () => true,
+    stop: () => { ended += 1 },
+    onStop() {},
+    setTimer: (fn, ms) => { next += 1; timers.set(next, { fn, ms }); return next },
+    clearTimer: (id) => timers.delete(id),
+  })
+  const flush = () => new Promise((r) => setImmediate(r))
+  const waiting = () => [...timers.values()].map((t) => t.ms)
+  for (let i = 0; i < 4; i += 1) { changed(); await flush() } // four questions, each answered yes, each end-date read done
+  assert.equal(ended, 0, 'steady yes answers never end the feed')
+  assert.ok(!waiting().includes(UNANSWERED_MS), 'the limit is cleared after each answered question, not left armed to fire')
+})
+
+test('the unanswered limit is re-armed before each question: a later question that hangs, or a hanging end-date read, still ends the feed at 30s', async () => {
+  const run = async ({ mayRead, nextEnd = async () => null }) => {
+    const timers = new Map()
+    let next = 0
+    let ended = 0
+    let changed
+    await watchSlateAccess({
+      observe: async (check) => { changed = check; return { stop() {} } },
+      nextEnd,
+      mayRead,
+      stop: () => { ended += 1 },
+      onStop() {},
+      setTimer: (fn, ms) => { next += 1; timers.set(next, { fn, ms }); return next },
+      clearTimer: (id) => timers.delete(id),
+    })
+    const flush = () => new Promise((r) => setImmediate(r))
+    return {
+      ended: () => ended,
+      waiting: () => [...timers.values()].map((t) => t.ms),
+      changed: () => changed(),
+      flush,
+      fire: async (ms) => { for (const [id, t] of [...timers]) if (t.ms === ms) { timers.delete(id); t.fn() } await flush() },
+    }
+  }
+
+  // crash-reviewer, case A: a notice arrives during a yes, and the next question in the same loop never comes back.
+  let a = 0
+  let yesA
+  let freeA
+  const caseA = await run({ mayRead: () => { a += 1; return a === 1 ? new Promise((r) => { yesA = () => r(true) }) : new Promise((r) => { freeA = () => r(true) }) } })
+  caseA.changed() // question 1 pending, the limit is armed
+  await caseA.flush()
+  caseA.changed() // a notice during the yes: the loop will run again
+  yesA() // the first answer is yes
+  await caseA.flush(); await caseA.flush() // the second question starts and has not come back
+  assert.ok(caseA.waiting().includes(UNANSWERED_MS), 'the limit is re-armed for the hanging second question')
+  await caseA.fire(UNANSWERED_MS)
+  assert.equal(caseA.ended(), 1, 'the feed ends at 30s though the first answer was yes')
+  freeA(); await caseA.flush() // let the dangling question settle (the feed has ended, so the check just returns)
+
+  // crash-reviewer, case B: a yes, then reading the link's end date never comes back. nextEnd answers at setup (the first
+  // arm) and hangs on the arm that follows the yes.
+  let yesB
+  let freeB
+  let ends = 0
+  const caseB = await run({
+    mayRead: () => new Promise((r) => { yesB = () => r(true) }),
+    nextEnd: () => { ends += 1; return ends >= 2 ? new Promise((r) => { freeB = () => r(null) }) : Promise.resolve(null) },
+  })
+  caseB.changed()
+  await caseB.flush()
+  yesB() // yes, then arm() hangs reading the end date
+  await caseB.flush(); await caseB.flush()
+  assert.ok(caseB.waiting().includes(UNANSWERED_MS), 'the limit stays armed until the end-date read answers')
+  await caseB.fire(UNANSWERED_MS)
+  assert.equal(caseB.ended(), 1, 'a hanging end-date read ends the feed at 30s')
+  freeB(); await caseB.flush()
 })

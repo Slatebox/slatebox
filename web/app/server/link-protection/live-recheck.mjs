@@ -17,6 +17,28 @@ const endOf = (guard) => {
   return Number.isFinite(at) ? at : null
 }
 
+/**
+ * Whether this feed's person may still read the slate, decided at every question (Meteor-free; the wiring is
+ * live-recheck-meteor.js). fresh: the slate as the slates collection holds it now, or null when it is not there (in the
+ * trash, or deleted for good). read(slate, options?): canReadSlate for this person. may(userId, slate): a stronger right the
+ * publication asked for. ownerWhileTrashed(): who owns the slate now while it waits in the trash, or null. recipe(onlyByLink):
+ * records whether the Living architecture link is the only thing admitting them, so the regular pass asks every time it is.
+ *  - The owner reads their own slate, against who owns it NOW, and keeps their own open page through the trash so delete +
+ *    restore needs no reload; a former owner (ownership moved) ends within one pass, and a slate deleted for good ends.
+ *  - The link may be the only thing letting them in now or since they opened: ask without it first, and only with it if that
+ *    is no, so someone taken off the project while the link is open is caught when the link later closes.
+ */
+export async function slateStillReadable({ sub, fresh, may, architectureLink, read, ownerWhileTrashed, recipe }) {
+  if (!fresh) return Boolean(sub.userId) && (await ownerWhileTrashed()) === sub.userId
+  if (may) return may(sub.userId, fresh)
+  if (!architectureLink) return read(fresh)
+  const without = await read(fresh)
+  if (without) { recipe(false); return true }
+  const withLink = await read(fresh, { architectureLink: true })
+  recipe(withLink)
+  return withLink
+}
+
 /** The first end date still to come among a slate's protected link rows, as ms, or null. */
 export function nextLinkEnd(rows, now = Date.now()) {
   let next = null
@@ -68,13 +90,17 @@ export async function watchSlateAccess({ observe, nextEnd, mayRead, stop, onStop
     try {
       do {
         again = false
+        // re-armed before EACH question (and arm()): a later question or a hanging arm() after a first yes still ends the
+        // feed at UNANSWERED_MS. Cleared only once both the answer and the link's end date have come, so a steady stream of
+        // sharing changes with slow-but-yes answers never ends a feed.
+        deadline ??= setTimer(over, UNANSWERED_MS)
         const allowed = await mayRead()
         if (ended) return
         if (!allowed) { over(); return }
         await arm()
+        clearTimer(deadline)
+        deadline = null
       } while (again && !ended)
-      clearTimer(deadline)
-      deadline = null
     } catch {
       if (!ended) retry = setTimer(() => { check() }, ASK_AGAIN_MS)
     } finally {
