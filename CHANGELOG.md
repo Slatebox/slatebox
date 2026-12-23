@@ -47,12 +47,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Leaving a slate also leaves its call** and turns off the microphone and camera.
 - **What teammates write while a slate is still opening isn't lost.** It appears once the slate has loaded.
 - **Restoring an earlier version from the Versions panel is saved** and shows for everyone who has the slate open.
-- The student privacy page and the draft school agreement said that data on Slatebox Cloud is encrypted at rest. They now
-  say what is true: traffic and saved keys are encrypted, passwords are kept only as hashes, and regular backups are
-  encrypted by Cloudflare, which stores them and is now in the list of companies for that too. The live database's disk
-  is not encrypted, and some copies of the database that we made by hand are not either. Those copies also don't roll off
-  with the regular backups. Both pages also said that access on our side is logged. It is limited, but there is no log
-  of it, so they no longer say so.
+- The student privacy page and the draft school agreement now say exactly which data is encrypted and which is not, how
+  long regular backups are kept, and who stores them. They no longer say that access on our side is logged: it is limited,
+  but there is no log of it.
 
 #### Security
 
