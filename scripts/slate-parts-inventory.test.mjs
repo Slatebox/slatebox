@@ -26,6 +26,9 @@ const HOOKED = {
 
 // Kept when a slate goes, and why.
 const KEPT = {
+  'Cloud campaign configuration, independent of any slate': ['tipCampaignSettings'],
+  'account email and tip history expires after 90 days or on account removal; links check ownership again': ['outboundMail', 'personalizedTips'],
+  'archive access logs expire after 90 days, receipt replay tokens after an hour': ['outboundMailViews', 'outboundMailEvents'],
   'the slate itself, its trash row and the record of its deletion': ['slates', 'slateTrash', 'deletedSlates'],
   'presentations and their planning chat: other people\'s are kept; a person\'s own go with their account (methods/users.js)': ['slatePresentations', 'slatePresentationConversations'],
   'metering and billing records: what was spent stays, the slate id only says where': ['huddleCalls', 'voiceSessions', 'meterEvents', 'meterTotals', 'stripeEvents', 'walletLedger', 'wallets', 'pricingTiers', 'unlinkedSubscriptions'],

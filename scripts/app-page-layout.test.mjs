@@ -34,6 +34,7 @@ const LAYOUT = {
   TeamAudit: ['pages/TeamAudit.jsx', 'components/audit/ActivityLog.jsx'],
   AdminAudit: ['pages/admin/AdminAudit.jsx', 'components/audit/ActivityLog.jsx'],
   AdminFeedback: ['pages/admin/Feedback.jsx'],
+  AdminEmail: ['pages/admin/AdminEmail.jsx'],
   AdminMessages: ['pages/admin/Messages.jsx'],
   AdminEducation: ['pages/admin/AdminEducation.jsx'],
   EducationVerify: ['pages/EducationVerify.jsx'],
