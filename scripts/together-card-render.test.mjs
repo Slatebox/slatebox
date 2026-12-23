@@ -224,19 +224,108 @@ test('togetherHeld: waits during a call, a talk or listening, and only then', ()
   assert.equal(togetherHeld({ listening: true }), true)
 })
 
-test('the canvas dock: the card waits while this person is in a call or at a presentation, and shows once that ends', { timeout: 20000 }, async () => {
+async function mountDock(store) {
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  await act(async () => { root.render(h(Provider, { store }, h(MemoryRouter, { initialEntries: ['/canvas/share1'] }, h(TogetherCardDock)))) })
+  await settle()
+  return async () => {
+    document.querySelectorAll('[data-live-bar]').forEach((el) => el.remove())
+    await act(async () => root.unmount())
+    host.remove()
+  }
+}
+const asks = () => calls.filter((c) => c.name === 'team.togetherCard' && c.args?.step === 'check').length
+
+test('the canvas dock: never asks during a call (the first answer marks the card shown); asks when it ends, also with everyone gone', { timeout: 20000 }, async () => {
   calls.length = 0
   answers = { 'team.togetherCard': { view: 'owner', count: 2, people: [{ kind: 'member', name: 'Bo Lee' }] } }
   const store = createStore()
   store.set(collaborationUsers, [{ id: 'bo' }])
   store.set(huddleEnabled, true)
+  const done = await mountDock(store)
+  try {
+    assert.equal(asks(), 0, 'not asked while in a call')
+    // Bo leaves before the call ends: the page asks anyway (the server counts them live for 20 minutes)
+    await act(async () => { store.set(collaborationUsers, []) })
+    await settle()
+    assert.equal(asks(), 0)
+    await act(async () => { store.set(huddleEnabled, false) })
+    await settle()
+    assert.equal(asks(), 1, 'asked once the call ended, with nobody else left')
+    assert.equal(Boolean(document.querySelector('[data-together-card="owner"]')), true, 'shown once the call ends')
+  } finally {
+    await done()
+  }
+})
+
+test('the canvas dock: Live already listening when someone arrives: no ask, no flash; asked when it stops', { timeout: 20000 }, async () => {
+  calls.length = 0
+  answers = { 'team.togetherCard': { view: 'owner', count: 2, people: [{ kind: 'member', name: 'Bo Lee' }] } }
+  const bar = document.createElement('div')
+  bar.setAttribute('data-live-bar', '')
+  document.body.appendChild(bar)
+  const store = createStore()
+  const done = await mountDock(store)
+  try {
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)) })
+    await act(async () => { store.set(collaborationUsers, [{ id: 'bo' }]) })
+    await settle()
+    assert.equal(asks(), 0, 'not asked while Live listens')
+    assert.equal(Boolean(document.querySelector('[data-together-card]')), false)
+    bar.remove()
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 1100)) })
+    await settle()
+    assert.equal(asks(), 1)
+    assert.equal(Boolean(document.querySelector('[data-together-card="owner"]')), true)
+  } finally {
+    await done()
+  }
+})
+
+test('the canvas dock: after Add to my team, a call and its end bring back what was saved, not the buttons', { timeout: 20000 }, async () => {
+  calls.length = 0
+  answers = {
+    'team.togetherCard': { view: 'owner', count: 2, people: [{ kind: 'member', name: 'Bo Lee' }] },
+    'team.fromSlate': { team: { name: 'Ana\'s team' }, people: [{ kind: 'member', name: 'Bo Lee', state: 'invited' }] },
+  }
+  const store = createStore()
+  store.set(collaborationUsers, [{ id: 'bo' }])
+  const done = await mountDock(store)
+  const addButton = () => [...document.querySelectorAll('[data-together-card] button')].find((b) => b.textContent.includes(TOGETHER_COPY.addTeam))
+  try {
+    assert.equal(Boolean(addButton()), true)
+    await click(addButton())
+    assert.match(document.querySelector('[data-together-card]').textContent, /Invited 1 person/)
+    await act(async () => { store.set(huddleEnabled, true) })
+    await settle()
+    assert.equal(Boolean(document.querySelector('[data-together-card]')), false, 'off screen in the call')
+    await act(async () => { store.set(huddleEnabled, false) })
+    await settle()
+    assert.equal(Boolean(document.querySelector('[data-together-card]')), true, 'back after the call')
+    assert.equal(Boolean(addButton()), false, 'no Add to my team again')
+    assert.match(document.querySelector('[data-together-card]').textContent, /Invited 1 person/)
+    assert.equal(calls.filter((c) => c.name === 'team.fromSlate').length, 1)
+  } finally {
+    await done()
+  }
+})
+
+test('the canvas dock: a card it has waits while this person is in a call or at a presentation, and shows once that ends', { timeout: 20000 }, async () => {
+  calls.length = 0
+  answers = { 'team.togetherCard': { view: 'owner', count: 2, people: [{ kind: 'member', name: 'Bo Lee' }] } }
+  const store = createStore()
+  store.set(collaborationUsers, [{ id: 'bo' }])
   const host = document.createElement('div')
   document.body.appendChild(host)
   const root = createRoot(host)
   await act(async () => { root.render(h(Provider, { store }, h(MemoryRouter, { initialEntries: ['/canvas/share1'] }, h(TogetherCardDock)))) })
   try {
     await settle()
-    assert.deepEqual(calls.map((c) => c.name), ['team.togetherCard'], 'asked as before')
+    assert.equal(Boolean(document.querySelector('[data-together-card="owner"]')), true, 'shown')
+    await act(async () => { store.set(huddleEnabled, true) })
+    await settle()
     assert.equal(Boolean(document.querySelector('[data-together-card]')), false, 'not over the call')
     await act(async () => { store.set(huddleEnabled, false) })
     await settle()

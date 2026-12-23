@@ -50,18 +50,22 @@ export function doneWords(result) {
 // The canvas asks the server (team.togetherCard) only while someone else is on the slate, at most this often, and stops
 // once the card has shown, been dismissed or answered.
 export const ASK_EVERY_MS = 60_000
-/** Whether the canvas asks now. */
-export function shouldAsk({ signedIn = false, othersHere = 0, done = false, lastAskAt = 0, now = Date.now() } = {}) {
-  return Boolean(signedIn) && othersHere > 0 && !done && (!lastAskAt || now - lastAskAt >= ASK_EVERY_MS)
+/**
+ * Whether the canvas asks now. Never while the card is held (a call, a talk, listening): the server's first answer marks
+ * the card shown, and it offers it for only 30 minutes after. afterHold: someone was here during a hold that has just
+ * ended, so it asks even when everyone else has left (the server counts people live for 20 minutes after they go).
+ */
+export function shouldAsk({ signedIn = false, othersHere = 0, done = false, lastAskAt = 0, now = Date.now(), held = false, afterHold = false } = {}) {
+  return Boolean(signedIn) && !held && (othersHere > 0 || Boolean(afterHold)) && !done && (!lastAskAt || now - lastAskAt >= ASK_EVERY_MS)
 }
 /** A guest's Not now on their card: kept per slate on this device. */
 export const guestAwayKey = (shareId) => `sb.together.guest.${shareId}`
 
-// Never over a call, a talk or listening (owner 2026-12-23: it opened mid-call above the faces). The page keeps asking
-// as before; the card waits off screen while one of these is on and shows once it ends.
+// Never over a call, a talk or listening (owner 2026-12-23: it opened mid-call above the faces). The page does not ask
+// while one of these is on (shouldAsk held); it asks when it ends, and a card it already has waits off screen till then.
 /** Whether the card waits now: this person is in a call (huddle on), presenting or watching a talk, or Live is listening. */
 export function togetherHeld({ huddle = false, presenting = false, listening = false } = {}) {
   return Boolean(huddle || presenting || listening)
 }
-// how often the dock looks at Slatebox Live's bar (a part of the page outside the app's atoms) while a card waits or shows
+// how often the dock looks at Slatebox Live's bar (a part of the page outside the app's atoms) on a slate, signed in
 export const LISTEN_LOOK_MS = 1000

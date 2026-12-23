@@ -27,9 +27,12 @@ const errorWords = (error) => (typeof error?.reason === 'string' && error.reason
  *   view 'guest': "Join <owner>'s team to keep working here": a guest signs up first, then accepts the invitation
  *                 (teams.accept). Never an automatic join.
  */
-export default function TogetherTeamCard({ shareId, data, focus = 'team', onDismiss = null, onSettled = null, elevation = 4, framed = true }) {
+export default function TogetherTeamCard({ shareId, data, focus = 'team', onDismiss = null, onSettled = null, elevation = 4, framed = true, kept = null, onResult = null }) {
   const [busy, setBusy] = useState(false)
-  const [result, setResult] = useState(null)
+  // kept/onResult: the canvas dock keeps what was saved, so the card a call took off screen comes back with it, not
+  // with its buttons again
+  const [result, setOwnResult] = useState(kept)
+  const setResult = (value) => { setOwnResult(value); onResult?.(value) }
   const [problem, setProblem] = useState('')
   // the Save your work dialog, as the account menu opens it (AccountMenu.jsx useSaveYourWork), back here after
   const setRegistration = useSetAtom(registrationDetails)

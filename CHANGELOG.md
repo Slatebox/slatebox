@@ -49,6 +49,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **What you change right after a slate opens stays.** On a slow connection, a change made before the page had its live connection
   could miss your teammates, or be gone after someone's Undo. (Ships together with slateboxjs 4.3.1, which has the other half.)
 - **Work done offline is not replaced by older words** when you change the same note again as soon as you are back.
+- The card about the people you worked with no longer opens during a call, a presentation or listening. It shows
+  once that ends, with anything you already did on it.
 
 ### Security
 

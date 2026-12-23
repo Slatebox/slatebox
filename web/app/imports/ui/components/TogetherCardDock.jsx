@@ -20,8 +20,9 @@ const listeningNow = () => { try { return Boolean(document.querySelector('[data-
  * presence: collaborationUsers), the page asks the server (team.togetherCard) at most once a minute. The server decides
  * from its own live presence: the slate's OWNER gets the one-time card; a guest invited from this slate gets "Join
  * <owner>'s team to keep working here". Dismiss on the owner's card is never again for that slate (the server keeps it);
- * a guest's close is kept on this device. While this person is in a call, at a presentation or Live is listening, the
- * card waits off screen and shows once that ends (togetherHeld).
+ * a guest's close is kept on this device. While this person is in a call, at a presentation or Live is listening
+ * (togetherHeld), it does not ask; when that ends it asks once, even if everyone else has left by then, and a card it
+ * already has shows again, with what was saved on it.
  */
 export default function TogetherCardDock() {
   const { pathname, search } = useLocation()
@@ -34,21 +35,37 @@ export default function TogetherCardDock() {
   const huddle = useAtomValue(huddleEnabled)
   const presenters = useAtomValue(presentersOnScreen)
   const [listening, setListening] = useState(false)
+  const [saved, setSaved] = useState(null)
 
-  if (asked.current.shareId !== shareId) asked.current = { shareId, at: 0, done: false }
-  useEffect(() => { setData(null) }, [shareId])
+  if (asked.current.shareId !== shareId) asked.current = { shareId, at: 0, done: false, heldWith: false }
+  useEffect(() => { setData(null); setSaved(null) }, [shareId])
+
+  // Live's bar is outside the atoms: looked at on a slate, signed in, until the card is done or here
+  const looking = Boolean(shareId && signedIn && (data || !asked.current.done))
+  useEffect(() => {
+    if (!looking) return undefined
+    const look = () => setListening(listeningNow())
+    look()
+    const timer = setInterval(look, LISTEN_LOOK_MS)
+    return () => clearInterval(timer)
+  }, [looking])
 
   const othersHere = Array.isArray(others) ? others.length : 0
+  const held = togetherHeld({ huddle, presenting: presentingPage({ presenters, pathname, search }), listening })
+  // someone was here while it was held: ask when the hold ends, even once they have gone
+  if (held && othersHere > 0 && !asked.current.done) asked.current.heldWith = true
   useEffect(() => {
-    if (!shareId || !shouldAsk({ signedIn, othersHere, done: asked.current.done, lastAskAt: asked.current.at, now: Date.now() })) {
-      // someone is here but it is not time yet: look again when it is
-      if (shareId && signedIn && othersHere > 0 && !asked.current.done) {
+    const afterHold = asked.current.heldWith
+    if (!shareId || !shouldAsk({ signedIn, othersHere, done: asked.current.done, lastAskAt: asked.current.at, now: Date.now(), held, afterHold })) {
+      // someone is (or was, during the hold) here but it is not time yet: look again when it is
+      if (shareId && signedIn && !held && (othersHere > 0 || afterHold) && !asked.current.done) {
         const timer = setTimeout(() => tick((n) => n + 1), Math.max(1000, ASK_EVERY_MS - (Date.now() - asked.current.at)))
         return () => clearTimeout(timer)
       }
       return undefined
     }
     asked.current.at = Date.now()
+    asked.current.heldWith = false
     const forSlate = shareId
     Meteor.callAsync(CONSTANTS.methods.team.togetherCard, { shareId, step: 'check' }).then((answer) => {
       if (asked.current.shareId !== forSlate) return
@@ -64,23 +81,13 @@ export default function TogetherCardDock() {
     return undefined
   })
 
-  // Live's bar is outside the atoms: looked at while a card is due
-  useEffect(() => {
-    if (!data) return undefined
-    const look = () => setListening(listeningNow())
-    look()
-    const timer = setInterval(look, LISTEN_LOOK_MS)
-    return () => clearInterval(timer)
-  }, [data])
-
-  if (!shareId || !data) return null
-  if (togetherHeld({ huddle, presenting: presentingPage({ presenters, pathname, search }), listening })) return null
+  if (!shareId || !data || held) return null
   const dismiss = () => {
     if (data.view === 'owner') Meteor.callAsync(CONSTANTS.methods.team.togetherCard, { shareId, step: 'dismiss' }).catch(() => {})
     else write(guestAwayKey(shareId), '1')
     setData(null)
   }
   return <CornerDockItem order={DOCK_ORDER.together} growth="together" fallback={{ position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 72px)', zIndex: 1250 }}>
-    <TogetherTeamCard shareId={shareId} data={data} onDismiss={dismiss} />
+    <TogetherTeamCard shareId={shareId} data={data} onDismiss={dismiss} kept={saved} onResult={setSaved} />
   </CornerDockItem>
 }
