@@ -54,7 +54,7 @@ const toast = (page) => page.locator('#sbGlobalMessage')
 /**
  * The browser's two live connections, in the test's hands. `server.on(method)` says what becomes of a method: an error to
  * answer in the server's place, 'lost' (the server does it, the answer is a fault), { result } to change its answer, or
- * nothing. `relay.down` cuts the slate's live room.
+ * nothing. `relay.down` cuts the slate's live room; while `relay.held` is a list, what the room says waits in it.
  */
 async function wires(context, worker = false) {
   const server = { on: () => null, down: false }
@@ -63,7 +63,10 @@ async function wires(context, worker = false) {
     if (relay.down) { socket.close(); return }
     const there = socket.connectToServer()
     socket.onMessage((message) => { if (!relay.down) there.send(message) })
-    there.onMessage((message) => { if (!relay.down) socket.send(message) })
+    there.onMessage((message) => {
+      if (relay.held) relay.held.push(() => socket.send(message))
+      else if (!relay.down) socket.send(message)
+    })
   })
   // (DDP goes on over plain requests when its socket does not open: those would go past `server`. Not under a service
   // worker: a route there keeps the worker from answering with no network.)
@@ -395,6 +398,43 @@ test('the live room replays what it held before: reworded and deleted notes stay
   await page.waitForTimeout(5000)
   expect(await drawn(page)).toEqual({ 'note-1': 'Offline words', 'note-3': 'Next' })
   expect(await stored(page, key)).toEqual({ 'note-1': 'Offline words', 'note-3': 'Next' })
+  await context.close()
+})
+
+// The server has offline work before the room does. Changed once more after the slate is drawn and before the room answers,
+// the room's old words are not a teammate's newer ones (the engine asks: onWordsSeen).
+for (const again of ['reworded', 'deleted']) test(`a note reworded offline and ${again} again before the room answers: the room's old words are neither drawn nor saved`, async ({ browser }) => {
+  const { context, page, key, server, relay } = await start(browser)
+  await add(page, 'note-2', 'Beside it', 320)
+  await reword(page, 'note-1', 'Online words')
+  await expect.poll(() => stored(page, key), { timeout: 30000 }).toEqual({ 'note-1': 'Online words', 'note-2': 'Beside it' })
+  await page.waitForTimeout(1500)
+  await offline(page, { server, relay }, () => reword(page, 'note-1', 'Offline words'), 'Offline words')
+  relay.held = []
+  await open(page, key)
+  await page.waitForTimeout(1500)
+  expect(await drawn(page)).toEqual({ 'note-1': 'Offline words', 'note-2': 'Beside it' })
+  expect(await page.evaluate(() => Boolean(window.slate.v2.collab.synced)), 'changed before the room answers').toBe(false)
+  const now = { 'note-2': 'Beside it', ...(again === 'reworded' && { 'note-1': 'The newest words' }) }
+  if (again === 'reworded') await reword(page, 'note-1', 'The newest words')
+  else await remove(page, 'note-1')
+  await expect.poll(() => stored(page, key), { timeout: 30000 }).toEqual(now)
+  // every save from here on, as the server has it
+  const seen = new Set()
+  const look = setInterval(() => { stored(page, key).then((notes) => seen.add(notes['note-1'] ?? null), () => {}) }, 250)
+  const held = relay.held
+  relay.held = null
+  held.forEach((say) => say())
+  await page.waitForFunction(() => window.slate.v2.collab.synced, null, { timeout: 30000 })
+  await page.waitForTimeout(6000)
+  clearInterval(look)
+  expect(await drawn(page)).toEqual(now)
+  expect([...seen]).toEqual([now['note-1'] ?? null])
+  await open(page, key)
+  await joined(page)
+  await page.waitForTimeout(5000)
+  expect(await drawn(page)).toEqual(now)
+  expect(await stored(page, key)).toEqual(now)
   await context.close()
 })
 

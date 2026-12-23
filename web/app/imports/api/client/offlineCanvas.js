@@ -14,7 +14,7 @@ import { Random } from 'meteor/random'
 import { Tracker } from 'meteor/tracker'
 import CONSTANTS from '../common/constants'
 import {
-  baseBefore, changedSince, changesContent, keepsOffline, refusalOf, retryWait, stillMine, waitingAsText, withWaiting,
+  baseBefore, changedSince, changesContent, hadWords, keepsOffline, refusalOf, retryWait, stillMine, waitingAsText, withWaiting,
 } from '../common/offline-slates.mjs'
 import { saveBaseOf } from '../common/slate-save-patch.mjs'
 import { copyOfWords, followEdits, notesWritten, ownOnly, screened } from '../common/own-words.mjs'
@@ -258,6 +258,9 @@ function beforeRoom(place, slate, exported) {
   place.base ??= slate.saveBase // eslint-disable-line no-param-reassign
   place.now = { saveBase: place.base, slate: exported, drawn: exported } // eslint-disable-line no-param-reassign
 }
+
+/** Whether this person had these words of a note before the changes this page opened with, for the engine as it joins the room. */
+export const wordsSeen = (key, id, words) => hadWords(placeOf(key).entries, id, words)
 
 /**
  * While the server cannot be reached, keep what the page holds (`getSlate()` is the page's slate).

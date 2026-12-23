@@ -31,6 +31,12 @@ const drawn = async (page) => words(await page.evaluate(() => JSON.parse(window.
 const stored = async (page, key) => words((await call(page, 'slates.open', { shareId: key }))?.slateBase?.nodes)
 const add = (page, id, text, y) => page.evaluate(([name, says, top]) => { window.slate.v2.addNode({ id: name, text: says, x: 160, y: top, width: 260, height: 90 }) }, [id, text, y])
 const reword = (page, id, text) => page.evaluate(([name, says]) => { window.slate.v2.getNode(name).setText(says) }, [id, text])
+/** How far the page is with its live room: told when a test fails, so a lost note can be explained. */
+const room = (page) => page.evaluate(() => {
+  const slate = window.slate?.v2
+  const collab = slate?.collab
+  return { room: Boolean(collab?.collabMap), synced: Boolean(collab?.synced), loading: Boolean(slate?.isLoading?.()), opening: Boolean(slate?.opening), role: collab?.getRole?.(), readOnly: slate?.isReadOnly?.() }
+})
 const toast = (page) => page.locator('#sbGlobalMessage')
 const mayEdit = (page) => page.evaluate(() => !window.slate.v2.isReadOnly())
 const editor = (page) => page.locator('.sb-inline-editor')
@@ -226,8 +232,79 @@ test('access given back: editing returns with no reload, and the kept words are 
   await ben.page.waitForTimeout(4000)
   expect((await stored(ana.page, key)).both).toBe('Ana has the last word')
   expect((await drawn(ben.page)).both).toBe('Ana has the last word')
+  const atAdd = await room(ben.page)
   await add(ben.page, 'ben', 'By Ben', 600)
-  await expect.poll(async () => (await stored(ana.page, key)).ben, { timeout: 20000 }).toBe('By Ben')
+  await expect.poll(async () => (await stored(ana.page, key)).ben, { timeout: 20000 }).toBe('By Ben').catch(async (error) => {
+    error.message += `\nBen's page just before the note: ${JSON.stringify(atAdd)}; now: ${JSON.stringify(await room(ben.page))}; drawn there: ${JSON.stringify(await drawn(ben.page))}`
+    throw error
+  })
+  await both.close()
+})
+
+// A slate can be changed as soon as it is drawn, and its live room is there a moment later. What the page asks before it
+// opens the room is held here until the note is added, as a slow connection does. The room holds a whole slate each time:
+// from access given back, from an undo, and from an undo followed by another change, whose save no longer names that undo.
+// The last case: that page closes before it had the room at all, so only the store has the note.
+for (const how of ['access given back', 'an undo', 'an undo and another change', 'an undo and another change, and the page closes']) test(`a note added before the page has its live room stays, and the others see it: after ${how}`, async ({ browser }) => {
+  const both = await pair(browser)
+  const { ana, ben, key, set } = both
+  const kept = { ana: 'By Ana', both: 'Shared, by Ben' }
+  if (how === 'access given back') {
+    await typing(ben.page, 'both', ' and more')
+    await set('viewer')
+    await expect(toast(ben.page)).toContainText('You can now only view this slate.', { timeout: SOON })
+    await set('editor')
+    await expect(toast(ben.page)).toContainText('You can edit this slate again.', { timeout: 20000 })
+    await expect.poll(async () => (await stored(ana.page, key)).both, { timeout: 20000 }).toBe('Shared, by Ben and more')
+    await reword(ana.page, 'both', 'Ana has the last word')
+    kept.both = 'Ana has the last word'
+  } else {
+    await add(ana.page, 'taken', 'Taken back', 760)
+    await expect.poll(async () => (await stored(ana.page, key)).taken, { timeout: 20000 }).toBe('Taken back')
+    await ana.page.evaluate(async () => { window.slate.v2.undo(); await window.slate.v2.undoRedo?.whenRestored?.() })
+    if (how !== 'an undo') {
+      await expect.poll(() => stored(ana.page, key), { timeout: 20000 }).toEqual(kept)
+      await add(ana.page, 'later', 'Later, by Ana', 760)
+      kept.later = 'Later, by Ana'
+    }
+  }
+  await expect.poll(() => stored(ana.page, key), { timeout: 20000 }).toEqual(kept)
+  await ana.page.waitForTimeout(1500)
+  let open = false
+  let letIn = () => {}
+  const asked = new Promise((ok) => { letIn = () => { open = true; ok() } })
+  // (the page that closes has saved by then: its room is what never answers)
+  if (how.endsWith('closes')) await ben.page.routeWebSocket((url) => !/sockjs|\/websocket/.test(url.href), () => {})
+  else await ben.page.routeWebSocket(/sockjs|\/websocket/, (page) => {
+    const server = page.connectToServer()
+    page.onMessage((message) => {
+      if (!open && /collaborators[./]init/.test(String(message))) asked.then(() => server.send(message))
+      else server.send(message)
+    })
+  })
+  await ben.page.reload()
+  await ready(ben.page)
+  await ben.page.waitForTimeout(1500)
+  expect(await room(ben.page), 'the note is added before the room is there').toMatchObject({ synced: false })
+  await add(ben.page, 'ben', 'By Ben', 600)
+  await ben.page.waitForTimeout(1500)
+  kept.ben = 'By Ben'
+  if (how.endsWith('closes')) {
+    await expect.poll(() => stored(ana.page, key), { timeout: 20000 }).toEqual(kept)
+    await ben.page.close()
+  } else {
+    letIn()
+    await expect.poll(() => drawn(ana.page), { message: 'Ana sees it with no reload', timeout: 15000 }).toEqual(kept)
+    await ben.page.waitForTimeout(4000)
+    expect(await drawn(ben.page), 'it is still on Ben\'s page').toEqual(kept)
+    expect(await stored(ana.page, key), 'and saved').toEqual(kept)
+  }
+  await ana.page.reload()
+  await ready(ana.page)
+  await ana.page.waitForTimeout(4000)
+  expect(await drawn(ana.page), 'and there after a reload').toEqual(kept)
+  await add(ana.page, 'next', 'The next change', 920)
+  await expect.poll(() => stored(ana.page, key), { message: 'and after the next save', timeout: 20000 }).toEqual({ ...kept, next: 'The next change' })
   await both.close()
 })
 

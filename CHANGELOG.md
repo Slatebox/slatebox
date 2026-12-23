@@ -46,6 +46,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A slate's menu shows Delete only to people who can delete it:** the slate's owner and, on a project's page, the project's owner.
 - **What you type on the start page while it loads arrives whole,** in order, with the cursor where it was. If the page stalls, Try again brings your words back.
 - One Undo takes back everything you kept with Keep all, also when an agent added a lot at once.
+- **What you change right after a slate opens stays.** On a slow connection, a change made before the page had its live connection
+  could miss your teammates, or be gone after someone's Undo.
+- **Work done offline is not replaced by older words** when you change the same note again as soon as you are back.
 
 ### Security
 
@@ -101,7 +104,6 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **versions:** a slate opened after an earlier version was put back no longer says so again ([494833e8](https://github.com/Slatebox/slatebox/commit/494833e8369ba85a375c8197c63cd09e57153c14))
 - **mail:** never send to reserved, undeliverable test addresses ([0f92bf45](https://github.com/Slatebox/slatebox/commit/0f92bf45d7257a91037f1236f4ddeaa993f8a099))
 - **mail:** screen reserved test addresses only when the mail service is Mailgun ([3ffe32ad](https://github.com/Slatebox/slatebox/commit/3ffe32ad6bd733f2395520e4882bf4836469628c))
-
 ## [2.70.12] - 2026-12-23
 
 ### Highlights

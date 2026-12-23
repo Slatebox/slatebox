@@ -130,6 +130,13 @@ export function baseBefore(drawn, server, entries) {
 }
 
 /**
+ * Whether the person had these words of this note before changing them in one of `entries`: the server has the change before
+ * the room does, so a page that joins meets the old ones there. What the engine asks (onWordsSeen) about a note changed
+ * again before the page has its room; stillMine goes by the same value for everything else.
+ */
+export const hadWords = (entries, id, words) => entries.some(entry => entry.saveBase?.notes?.get?.(id)?.['options.text'] === JSON.stringify(words))
+
+/**
  * The live room is replayed on a page that joins it, over the slate it drew. The room never heard of changes made
  * offline in a page that has closed, so it puts back what it held before them, and the page's next save would store that.
  * `page` is the slate as the page holds it once the room has been replayed: wherever it again has exactly the value from

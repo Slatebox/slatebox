@@ -32,7 +32,7 @@ import { recalledLearning } from '../../api/client/learn'
 // Slates kept on this device: opened with no connection, edits kept until the server has them (docs/offline.md).
 import {
   drawWaiting, editsOf, keepWhileOffline, keptForGone, openKept, placedHereNotice, rememberLoaded, rememberSaved, saveUnsaved, seatSays, sendKept, settleName,
-  unsavedDrawn, unsavedFailed, unsavedNotice, waitsHere,
+  unsavedDrawn, unsavedFailed, unsavedNotice, waitsHere, wordsSeen,
 } from '../../api/client/offlineCanvas'
 import { refusalOf } from '../../api/common/offline-slates.mjs'
 import { carryOn, followSeat } from '../../api/client/liveSeat'
@@ -1007,6 +1007,7 @@ export default function Canvas() {
           }
         }
       },
+      onWordsSeen: (noteId, words) => wordsSeen(id, noteId, words),
       onInitCollaboration: async (clientID) => {
         // What this page tells the server it is: a guest's id with their browser's secret, kept for a day (guest-secret.mjs),
         // to the server only. The others in the room know the page by its number there (clientID).

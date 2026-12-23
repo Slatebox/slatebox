@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  ACCESS, RECENT_LIMIT, UNCLAIMED_MS, accessOf, baseBefore, changedSince, keepsOffline, memoryBackend, offlineSlates, refusalOf, retryWait, stillMine, waitingAsText, withWaiting,
+  ACCESS, RECENT_LIMIT, UNCLAIMED_MS, accessOf, baseBefore, changedSince, hadWords, keepsOffline, memoryBackend, offlineSlates, refusalOf, retryWait, stillMine, waitingAsText, withWaiting,
 } from '../web/app/imports/api/common/offline-slates.mjs'
 import { applySavePatch, saveBaseOf, savePatch, validSavePatch } from '../web/app/imports/api/common/slate-save-patch.mjs'
 
@@ -25,6 +25,15 @@ test('only a person\'s own or team slates are kept: not embeds, visitors, worksh
   const permissions = { edit: { id: 'E' }, comment: { id: 'C' }, read: { id: 'R' } }
   assert.deepEqual(['E', 'C', 'R', 'X'].map(level => accessOf(level, permissions)), ['edit', 'comment', 'read', null])
   assert.deepEqual(ACCESS, ['edit', 'comment', 'read'])
+})
+
+test('the words a person had before a change made offline are theirs to change again; any others are not', () => {
+  const entry = { saveBase: saveBaseOf(slate([note('a', 'before "it"'), note('b', 'two')])), slate: slate([note('a', 'offline')]) }
+  assert.equal(hadWords([entry], 'a', 'before "it"'), true)
+  assert.equal(hadWords([entry], 'b', 'two'), true, 'a note they deleted offline')
+  assert.equal(hadWords([entry], 'a', 'a teammate\'s'), false)
+  assert.equal(hadWords([entry], 'c', 'two'), false)
+  assert.equal(hadWords([], 'a', 'before "it"'), false)
 })
 
 test('a kept slate opens offline for the person who kept it, and for nobody else', async () => {
