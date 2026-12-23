@@ -23,12 +23,14 @@ import { signOffCount, signOffDialog } from '../../jotai/atoms'
 import { Slatebox } from 'slateboxjs'
 import CONSTANTS from '../../../api/common/constants'
 import { followWebLink } from '../../../api/common/web-link.mjs'
+import { mirrorLoadedOptions, versionOnto } from '../../../api/client/slate-load-slices.mjs'
+import { replaceInOwnStep } from '../../../api/client/replaceSlate.mjs'
 
 export default function SlateSnapshots({
   open,
   slate,
   onDialogClosed,
-  applySnapshot,
+  onRestored,
   manage = false,
   canReview = false,
 }) {
@@ -126,6 +128,13 @@ export default function SlateSnapshots({
     )
   }
 
+  // One step of this person's own, as a style is: here, in the room for everyone who has the slate open, and in the next save.
+  const restore = async (json) => {
+    await replaceInOwnStep(slate.v2, versionOnto(slate, json), 'restored')
+    mirrorLoadedOptions(slate, slate.v2)
+    onRestored()
+  }
+
   const closeSlateSnapshots = () => {
     setLoading(true)
     setSnapshots([])
@@ -195,7 +204,7 @@ export default function SlateSnapshots({
             shareId={slate?.shareId}
             canRestore={manage}
             reloadKey={reloadKey}
-            onRestore={(json) => applySnapshot(json)}
+            onRestore={restore}
             onMarkReviewed={canReview ? () => openSignOff('review') : undefined}
           />
         )}
@@ -230,7 +239,7 @@ export default function SlateSnapshots({
                       <SlateSnap
                         slateSnapshot={ssnap.snapshot}
                         onSlateClicked={() => {
-                          applySnapshot(ssnap.snapshot)
+                          restore(ssnap.snapshot)
                         }}
                       />
                       <ImageListItemBar

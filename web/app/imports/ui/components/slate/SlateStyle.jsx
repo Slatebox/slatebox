@@ -13,6 +13,7 @@ import CONSTANTS from '../../../api/common/constants'
 import { STYLE_CHIPS, STYLES, textOn } from '../presentations/presentationStyles.mjs'
 import { shownBackground } from '../presentations/presentationBackground.mjs'
 import { GradientPicker, PicturePicker } from './StyleBackground'
+import { replaceInOwnStep } from '../../../api/client/replaceSlate.mjs'
 import { hasStyleOriginal, playsWornStyle, revertToOriginal, revertedPresentation, setSlateBackground, takeOffStyle, wearStyle, wornStyle } from '../presentations/presentationBake.mjs'
 import { plainColor } from '../../../api/common/svg-values.mjs'
 
@@ -23,10 +24,7 @@ import { plainColor } from '../../../api/common/svg-values.mjs'
 export async function replaceSlateAsOwnStep(slate, doc, action) {
   const engine = slate?.v2 ?? slate
   if (!engine?.ownStep || !engine?.invoker?.onSlateReplaced) throw new Error('This slate cannot change its style here.')
-  const snapshot = JSON.stringify(doc)
-  await engine.ownStep(() => engine.invoker.onSlateReplaced({ type: 'onSlateReplaced', data: { snapshot } }))
-  engine.broadcast?.('onSlateReplaced', { action, snapshot })
-  return snapshot
+  return replaceInOwnStep(engine, doc, action)
 }
 
 /** Background colors to pick from: each style's own background, and white. */

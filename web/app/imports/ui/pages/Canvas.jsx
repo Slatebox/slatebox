@@ -2840,19 +2840,8 @@ export default function Canvas() {
             onDialogClosed={(e) => {
               setSnapshotOpen(false)
             }}
-            applySnapshot={(json) => {
-              // A version is the whole slate as it was; it never names another slate. The open
-              // slate keeps its own id, share id, team and owner (a version made elsewhere, such
-              // as one brought in by a team import, could name a different slate).
-              const { current } = slate
-              const kept = { id: current.options?.id, shareId: current.shareId, orgId: current.orgId, userId: current.userId }
-              const snapSlate = JSON.parse(json)
-              snapSlate.options = { ...(snapSlate.options || {}), id: kept.id }
-              snapSlate.shareId = kept.shareId
-              current.loadJSON(JSON.stringify(snapSlate))
-              snapSlate.orgId = kept.orgId
-              snapSlate.userId = kept.userId
-              setSlate(snapSlate)
+            onRestored={() => {
+              contextuallySetSlate(slate.current)
               setSnapshotOpen(false)
             }}
           />

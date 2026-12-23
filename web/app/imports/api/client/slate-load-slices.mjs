@@ -166,6 +166,16 @@ export function holdRoom(slate) {
 }
 
 /**
+ * A version is the whole slate as it was; it never names another slate. The open slate keeps its own id and share id (a
+ * version made elsewhere, such as one brought in by a team import, could name a different slate), and its marker.
+ */
+export function versionOnto(slate, json) {
+  const version = JSON.parse(json)
+  const { collabBaseline: _then, ...options } = version.options ?? {}
+  return { ...version, options: { ...options, id: slate.options?.id }, shareId: slate.shareId }
+}
+
+/**
  * Loads `slateJson` onto `slate` in pieces, giving the page the thread back between them (`pause`, e.g. scheduler.yield)
  * once `budget` ms have run. Resolves once the last piece is in and the load is settled.
  * @param {{ loadJSON: Function, v2?: object, settleLoad?: Function, holdUntilLoaded?: Function }} slate the app's canvas:
