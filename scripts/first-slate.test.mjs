@@ -425,7 +425,9 @@ test('a link that says what they want (?say=) opens the first run with their wor
   // someone who was in it (shellHandover.mjs), so the cursor is never put back to the start of what they typed
   assert.match(page, /const \[fromLink\] = useState\(\(\) => Boolean\(linkedWords\(params\.toString\(\)\)\)\)/)
   assert.match(page, /autoFocus=\{fromLink\}/)
-  assert.equal((page.match(/\bsaid\b/g) || []).length, 2, 'said is only read into the field')
+  // (words kept from before a "Try again" reload go into the served page's own field first, so they arrive like typed ones)
+  assert.match(page, /keepWords\(served, said\)/)
+  assert.equal((page.match(/\bsaid\b/g) || []).length, 3, 'said is only read into the field')
 })
 
 test('launch-day welcome: Show HN and Product Hunt arrivals are greeted by name, with the ecosystem slate one click away', async () => {

@@ -44,7 +44,7 @@ import ArrowBack from '@mui/icons-material/ArrowBack'
 import CONSTANTS from '../../api/common/constants'
 import createAnonymousUser from '../../api/client/createAnonymousUser'
 import { forgetShellWords, keptShellWords, startWait } from '../../api/client/startWait'
-import { readShell, shellBox, takeOver } from './shellHandover.mjs'
+import { keepWords, readShell, shellBox, takeOver } from './shellHandover.mjs'
 import { JOBS, STEP_TWO, STORAGE_KEY, asksStepTwo, buildingLine, cardAnswer, firstSlatePlan, jobOf, startRecord, textRoute, validWith } from '../../api/common/first-slate.mjs'
 import { START_EXTRAS, WELCOMED_KEY, launchWelcome, linkedWords, startExtras, startOrder } from '../../api/common/first-slate-route.mjs'
 import { WELCOME_EXAMPLE, welcomeLine } from '../../api/common/welcome-start.mjs'
@@ -308,6 +308,7 @@ export default function FirstSlate() {
   useLayoutEffect(() => {
     const served = !fromLink && shellBox()
     if (!served) return undefined
+    keepWords(served, said)
     const take = (sync) => {
       const read = readShell(served)
       handover.current = { served, read }

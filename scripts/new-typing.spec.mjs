@@ -220,6 +220,28 @@ test('on a phone: a tap and the keyboard arrive whole, the cursor at the end', a
   expect(wrong).toEqual([])
 })
 
+test('nothing on the page moves when the app takes over: the box stays where it was, and nothing shifts', async ({ browser }) => {
+  for (const phone of [false, true]) {
+    const { context, page } = await arrive(browser, { phone })
+    await page.evaluate(() => {
+      window.__shifts = 0
+      new PerformanceObserver((list) => { for (const entry of list.getEntries()) if (!entry.hadRecentInput) window.__shifts += entry.value }).observe({ type: 'layout-shift', buffered: true })
+    })
+    const where = (sel) => page.evaluate((s) => { const r = [...document.querySelectorAll(s)].find((el) => el.offsetParent !== null)?.getBoundingClientRect(); return r && [Math.round(r.x), Math.round(r.y), Math.round(r.width)] }, sel)
+    const before = await where(shellInput)
+    await visibleBox(page).click()
+    await page.keyboard.type(SENTENCE, { delay: KEY_DELAY })
+    await tookOver(page)
+    await page.waitForTimeout(600)
+    const after = await where(appBox)
+    const shifts = await page.evaluate(() => window.__shifts)
+    expect(before, 'the served box was there').toBeTruthy()
+    expect(after.map((n, i) => Math.abs(n - before[i]) <= 2), JSON.stringify({ phone, before, after })).toEqual([true, true, true])
+    expect(shifts, 'layout shift').toBeLessThan(0.01)
+    await context.close()
+  }
+})
+
 test('the app box takes the focus only from someone who was in the served one', async ({ browser }) => {
   // typed, then left (a click on the heading): the words come along, the focus does not
   const left = await arrive(browser)

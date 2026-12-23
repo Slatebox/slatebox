@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import vm from 'node:vm'
 import { SHELL_SEND_WAIT_MS, newShellScript } from '../web/app/server/first-load/new-shell.mjs'
-import { readShell, shellBox, takeOver } from '../web/app/imports/ui/pages/shellHandover.mjs'
+import { keepWords, readShell, shellBox, takeOver } from '../web/app/imports/ui/pages/shellHandover.mjs'
 
 /** An element with attributes and listeners, enough for the shell's script and the takeover. */
 function element(extra = {}) {
@@ -95,4 +95,18 @@ test('the app box takes the cursor only for someone who was in the served one, a
     assert.equal(shell.hidden, true)
     assert.ok(!shell.hasAttribute('data-sb-sent'))
   }
+})
+
+test('words kept from before a reload go into an empty served box and are taken over, while words typed again win', () => {
+  const served = (value) => {
+    const input = element({ value, selectionStart: null, selectionEnd: null })
+    const shell = element({ hidden: false, querySelector: () => input })
+    return shellBox({ getElementById: (id) => (id === 'sb-new' ? shell : null) })
+  }
+  const empty = served('')
+  keepWords(empty, 'plan our launch')
+  assert.deepEqual([readShell(empty, {}).value, readShell(empty, {}).start], ['plan our launch', 'plan our launch'.length])
+  const typed = served('typed again')
+  keepWords(typed, 'plan our launch')
+  assert.equal(readShell(typed, {}).value, 'typed again')
 })

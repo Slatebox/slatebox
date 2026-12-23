@@ -10,6 +10,11 @@ export function shellBox(doc = globalThis.document) {
   return shell && input && !shell.hidden ? { shell, input } : null
 }
 
+/** Words kept from before a reload ("Try again") go into the served box when it is empty, so they are taken over like typed ones. */
+export function keepWords({ input }, words, most = 1200) {
+  if (!input.value && words) input.value = String(words).slice(0, most)
+}
+
 /** What the served box holds, where its cursor is, and whether the person is in it, mid-word in an input method, or sent it. */
 export function readShell({ shell, input }, doc = globalThis.document, most = 1200) {
   const value = String(input.value || '').slice(0, most)
