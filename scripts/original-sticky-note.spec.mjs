@@ -27,12 +27,18 @@ async function freshSlate(browser, viewport, colorScheme) {
   await page.waitForURL(/\/canvas\/[A-Za-z0-9]+$/, { timeout: 90000 })
   await page.getByRole('button', { name: 'Got it' }).click({ timeout: 5000 }).catch(() => {})
   await page.waitForFunction(() => window.__slateboxInstances?.some((s) => s.element.id === 'slateCanvas'), null, { timeout: 60000 })
-  await page.waitForTimeout(1500)
+  // Ask Slatebox opens beside a new slate: closed, so the slate itself is what is looked at.
+  await page.getByRole('button', { name: 'Close conversation' }).click({ timeout: 8000 }).catch(() => {})
+  await page.waitForTimeout(1200)
   return { context, page, errors }
 }
 
 const shot = (page, name, clip) => (SHOTS ? page.screenshot({ path: `${SHOTS}/${name}.png`, ...(clip && { clip }) }) : null)
-const slateRun = (page, fn, arg) => page.evaluate(`(${fn.toString()})(window.__slateboxInstances.find((s) => s.element.id === 'slateCanvas'), ${JSON.stringify(arg ?? null)})`)
+// (a slate being opened may be made twice: the one there is asked, once there is one)
+const slateRun = async (page, fn, arg) => {
+  await page.waitForFunction(() => window.__slateboxInstances?.some((s) => s.element.id === 'slateCanvas'), null, { timeout: 30000 })
+  return page.evaluate(`(${fn.toString()})(window.__slateboxInstances.findLast((s) => s.element.id === 'slateCanvas'), ${JSON.stringify(arg ?? null)})`)
+}
 
 const notes = (page) => slateRun(page, (slate) => slate.nodes.filter(() => true).map(({ id, options: o, svgGroup }) => {
   const outline = svgGroup.node.querySelector('path')
@@ -61,12 +67,30 @@ const select = async (page, ids) => {
   await page.waitForTimeout(400)
 }
 
-/** A double-click on empty canvas, and words typed into what it makes. */
+/** A press on empty canvas: words being typed are kept, and nothing is selected. */
+const pressEmpty = async (page) => {
+  await page.mouse.click(...(page.viewportSize().width > 600 ? [700, 170] : [200, 130]))
+  await page.waitForTimeout(500)
+}
+
+/** The first note, as a person makes it: "Add a note" on the welcome, and words typed into it. */
+async function firstNote(page, words) {
+  const before = await notes(page)
+  await page.getByRole('button', { name: 'Add a note', exact: true }).first().click({ timeout: 20000 })
+  const [note] = await newest(page, before)
+  await page.waitForTimeout(500)
+  if (words) await page.keyboard.type(words, { delay: 12 })
+  await page.waitForTimeout(400)
+  return note
+}
+
 async function doubleClickNote(page, at, words) {
   const before = await notes(page)
   await page.mouse.dblclick(at.x, at.y)
   const [note] = await newest(page, before)
-  if (words) { await page.waitForTimeout(500); await page.keyboard.type(words, { delay: 12 }) }
+  await page.waitForTimeout(500)
+  await page.keyboard.type(words, { delay: 12 })
+  await page.waitForTimeout(400)
   return note
 }
 
@@ -76,35 +100,33 @@ for (const viewport of SIZES) for (const scheme of ['light', 'dark']) {
 
   test(`${name}: a new slate's first note, and the ones after it, are the sticky note`, async ({ browser }) => {
     const { context, page, errors } = await freshSlate(browser, viewport, scheme)
-    const first = await doubleClickNote(page, wide ? { x: 420, y: 330 } : { x: 195, y: 300 }, 'Book the venue')
-    await page.waitForTimeout(400)
+    const check = async (id, words) => {
+      if (BEFORE) return
+      const note = (await notes(page)).find((n) => n.id === id)
+      isSticky(note)
+      if (words) expect(note.text).toBe(words)
+    }
+    const first = await firstNote(page, 'Book the venue')
     await shot(page, `first-note-typing-${name}`)
-    await page.keyboard.press('Escape')
-    await page.waitForTimeout(700)
-    await shot(page, `first-note-selected-${name}`)
-    if (!BEFORE) isSticky((await notes(page)).find((n) => n.id === first.id))
-    // The next from the first (its plus, or its key).
-    let had = await notes(page)
+    await pressEmpty(page)
+    await check(first.id, 'Book the venue')
     await select(page, [first.id])
+    await shot(page, `first-note-selected-${name}`)
+    // The next from the first, by its plus.
+    let had = await notes(page)
     await slateRun(page, (slate, key) => slate.nodes.one(key).svgGroup.node.dispatchEvent(new MouseEvent('mouseenter')), first.id)
     const plug = page.locator('#slateCanvas .connection-handle-right').filter({ visible: true }).first()
-    if (await plug.isVisible().catch(() => false)) {
-      await plug.dispatchEvent('click')
-      const [next] = await newest(page, had)
-      if (!BEFORE) isSticky(next)
-      await page.waitForTimeout(500)
-      await page.keyboard.type('Invite speakers', { delay: 12 })
-      await page.keyboard.press('Escape')
-    }
+    await expect(plug).toBeVisible({ timeout: 10000 })
+    await plug.dispatchEvent('click')
+    const [next] = await newest(page, had)
+    await check(next.id)
     // The + menu.
+    await pressEmpty(page)
     had = await notes(page)
-    await page.mouse.move(40, 450)
     if (wide) {
       await page.locator('.MuiSpeedDial-fab').hover()
       await expect(page.locator('.MuiSpeedDial-root [aria-label="stickyNote"]')).toBeVisible({ timeout: 15000 })
     } else {
-      await slateRun(page, (slate) => slate.selectNodes([]))
-      await page.waitForTimeout(300)
       await page.locator('button.sb-add').click()
       await expect(page.locator('#sb-add-sheet')).toBeVisible({ timeout: 15000 })
     }
@@ -112,52 +134,59 @@ for (const viewport of SIZES) for (const scheme of ['light', 'dark']) {
     await shot(page, `add-menu-${name}`)
     await (wide ? page.locator('.MuiSpeedDial-root [aria-label="stickyNote"]') : page.locator('#sb-add-sheet').getByRole('button', { name: 'Sticky Note' })).click()
     const [added] = await newest(page, had)
-    if (!BEFORE) isSticky(added)
-    await page.mouse.move(40, 450)
-    await page.waitForTimeout(500)
-    await slateRun(page, (slate) => { slate.selectNodes([]); slate.centerContent?.() })
+    await check(added.id)
+    await page.mouse.move(wide ? 700 : 200, wide ? 170 : 130)
+    await page.waitForTimeout(600)
+    // A double-click, and more words than a new note holds: it grows and they stay inside it.
+    await pressEmpty(page)
+    const long = 'A longer idea keeps growing its note as it is typed, and every word stays inside the curl'
+    const typed = await doubleClickNote(page, wide ? { x: 300, y: 620 } : { x: 120, y: 620 }, long)
+    await shot(page, `long-words-typing-${name}`)
+    await pressEmpty(page)
+    await check(typed.id, long)
+    if (!BEFORE) expect((await notes(page)).find((n) => n.id === typed.id).height).toBeGreaterThan(150)
+    await page.getByRole('button', { name: 'Fit to screen' }).first().click()
     await page.waitForTimeout(900)
-    await shot(page, `three-notes-${name}`)
+    await shot(page, `new-notes-${name}`)
     if (!BEFORE) expect(errors).toEqual([])
     await context.close()
   })
 
-  test(`${name}: every size, words inside the curl, lines on the edge`, async ({ browser }) => {
+  test(`${name}: every size, words inside the curl`, async ({ browser }) => {
     const { context, page, errors } = await freshSlate(browser, viewport, scheme)
-    const first = await doubleClickNote(page, wide ? { x: 420, y: 330 } : { x: 195, y: 300 }, 'A')
-    await page.keyboard.press('Escape')
-    await page.waitForTimeout(400)
-    const texts = [
-      ['The usual size', 160, 150, 0, 0], ['A wide sticky note keeps the same curl', 440, 150, 220, 0],
-      ['Tall, and the words sit in the middle', 160, 360, 0, 210], ['A large note, with its curl only a little larger than the small one beside it', 400, 300, 220, 210],
-      ['Small', 70, 66, 700, 0], ['Internationalization and incomprehensibilities', 160, 150, 700, 110], ['Words at the bottom left, near the curl of the note', 200, 180, 700, 330],
+    const first = await firstNote(page, 'The usual size')
+    await pressEmpty(page)
+    // text, width, height, and where, from the first note
+    const rows = [
+      ['A wide sticky note keeps the same curl', 440, 150, 200, 0], ['Tall, and its words sit in the middle', 160, 330, 0, 190],
+      ['A large note: its curl is only a little larger than the small one beside it', 440, 330, 200, 190],
+      ['Small', 80, 75, 680, 0], ['Internationalization and incomprehensibilities', 160, 150, 680, 110], ['Words at the bottom left, near the curl', 200, 200, 680, 300],
     ]
-    await slateRun(page, (slate, rows) => {
-      const base = { ...slate.nodes.filter(() => true)[0].options }
-      rows.forEach(([text, width, height, x, y], i) => {
+    await slateRun(page, (slate, given) => {
+      const base = slate.nodes.one(given.first).options
+      const at = { x: base.x ?? base.xPos, y: base.y ?? base.yPos }
+      given.rows.forEach(([text, width, height, x, y], i) => {
         const o = {}
         for (const k of ['shape', 'vectorPath', 'shapeHint', 'backgroundColor', 'fontColor', 'foregroundColor', 'fontFamily', 'fontSize', 'borderWidth', 'borderOpacity', 'borderColor', 'filters']) if (base[k] !== undefined) o[k] = base[k]
-        slate.v2.addNode({ ...o, id: 'size' + i, text, width, height, x, y, ...(i === 6 && { textXAlign: 'left', textYAlign: 'bottom' }) })
+        slate.addNode({ ...o, id: 'size' + i, text, width, height, x: at.x + x, y: at.y + y, ...(i === 5 && { textXAlign: 'left', textYAlign: 'bottom' }) })
       })
-      slate.v2.nodes?.one?.('size0')
-    }, texts)
-    await slateRun(page, (slate, key) => {
-      slate.selectNodes([])
-      const one = slate.nodes.one(key)
-      one.del ? one.del() : slate.v2.removeNode?.(key)
-    }, first.id).catch(() => {})
-    await slateRun(page, (slate) => slate.centerContent())
+    }, { first: first.id, rows })
+    await page.waitForTimeout(600)
+    await page.getByRole('button', { name: 'Fit to screen' }).first().click()
     await page.waitForTimeout(900)
+    await pressEmpty(page)
     await shot(page, `sizes-${name}`)
     const drawn = (await notes(page)).filter((n) => n.id.startsWith('size'))
-    if (!BEFORE) for (const n of drawn) {
-      isSticky(n)
-      // Drawn at the note's own size: the outline is not one path stretched to every note.
-      expect(Math.abs(n.box.width - n.width)).toBeLessThan(2)
-      expect(Math.abs(n.box.height - n.height)).toBeLessThan(2)
+    if (!BEFORE) {
+      for (const n of drawn) {
+        isSticky(n)
+        // Drawn at the note's own size: the outline is not one path stretched to every note.
+        expect(Math.abs(n.box.width - n.width), n.text).toBeLessThan(2)
+        expect(Math.abs(n.box.height - n.height), n.text).toBeLessThan(2)
+      }
+      expect(new Set(drawn.map((n) => n.d)).size).toBeGreaterThan(4)
     }
-    if (!BEFORE) expect(new Set(drawn.map((n) => n.d)).size).toBeGreaterThan(4)
-    await select(page, ['size3'])
+    await select(page, ['size2'])
     await shot(page, `selected-${name}`)
     if (!BEFORE) expect(errors).toEqual([])
     await context.close()
@@ -165,9 +194,8 @@ for (const viewport of SIZES) for (const scheme of ['light', 'dark']) {
 
   test(`${name}: border None and back in one press, and the shadow off`, async ({ browser }) => {
     const { context, page, errors } = await freshSlate(browser, viewport, scheme)
-    const note = await doubleClickNote(page, wide ? { x: 620, y: 300 } : { x: 195, y: 260 }, 'Book the venue')
-    await page.keyboard.press('Escape')
-    await page.waitForTimeout(500)
+    const note = await firstNote(page, 'Book the venue')
+    await pressEmpty(page)
     await select(page, [note.id])
     const now = async () => (await notes(page)).find((n) => n.id === note.id)
     const openBorder = async () => {
@@ -214,8 +242,8 @@ for (const viewport of SIZES) for (const scheme of ['light', 'dark']) {
 test('a line dropped on empty canvas, a copy, a duplicate and a reload all give the same sticky note', async ({ browser }) => {
   test.skip(BEFORE, 'the new note only')
   const { context, page, errors } = await freshSlate(browser, SIZES[0], 'light')
-  const first = await doubleClickNote(page, { x: 420, y: 330 }, 'One')
-  await page.keyboard.press('Escape')
+  const first = await firstNote(page, 'One')
+  await pressEmpty(page)
   await select(page, [first.id])
   let had = await notes(page)
   await page.locator('#slateCanvas').focus().catch(() => {})
@@ -227,7 +255,7 @@ test('a line dropped on empty canvas, a copy, a duplicate and a reload all give 
   await page.waitForTimeout(800)
   for (const n of (await notes(page)).filter((x) => !had.some((h) => h.id === x.id))) isSticky(n)
   // Pull a line off the first note and let go over nothing.
-  await page.keyboard.press('Escape')
+  await pressEmpty(page)
   await select(page, [first.id])
   await slateRun(page, (slate, key) => slate.nodes.one(key).svgGroup.node.dispatchEvent(new MouseEvent('mouseenter')), first.id)
   const plug = page.locator('#slateCanvas .connection-handle-bottom').filter({ visible: true }).first()
