@@ -75,7 +75,7 @@ export function ColourPanel({ tab, onTab, style, recent, slateColours, onFill, o
   const pick = tab === 'fill' ? onFill : tab === 'border' ? (c) => onBorder({ colour: c, opacity: 1 }) : (c) => onText(c)
   const selected = (c) => !current.mixed && current.value !== null && toHex(current.value) === toHex(c)
   const noBorder = !style.borderWidth.mixed && style.borderWidth.value === 'none'
-  const undrawn = noBorder && <small aria-hidden>no border now: pick one to draw it</small>
+  const undrawn = (words) => noBorder && <small aria-hidden>{words}</small>
   return (
     <div>
       <div className="sb-tabs" role="tablist" aria-label="Color of">
@@ -96,7 +96,7 @@ export function ColourPanel({ tab, onTab, style, recent, slateColours, onFill, o
           <Choices label="Border thickness" value={style.borderWidth.mixed ? null : style.borderWidth.value}
             options={BORDER_WIDTHS.map((b) => ({ key: b.key, name: b.name, text: b.name }))}
             onPick={(key) => onBorder({ width: key })} />
-          <div className="sb-label" style={{ marginTop: 10 }}>Line{undrawn}</div>
+          <div className="sb-label" style={{ marginTop: 10 }}>Line{undrawn('no border now: pick one to draw it')}</div>
           <Choices label={noBorder ? 'Border line. No border now: pick one to draw it' : 'Border line'} value={style.borderStyle.mixed ? null : style.borderStyle.value}
             options={BORDER_STYLES.map((b) => ({ key: b.key, name: b.name, text: b.name }))}
             onPick={(key) => onBorder({ style: key })} />
@@ -118,7 +118,7 @@ export function ColourPanel({ tab, onTab, style, recent, slateColours, onFill, o
           </div>
         </>
       )}
-      <div className="sb-label" style={{ marginTop: 10 }}>{tab === 'border' ? 'Border color' : 'Slate colors'}{tab === 'border' && undrawn}</div>
+      <div className="sb-label" style={{ marginTop: 10 }}>{tab === 'border' ? 'Border color' : 'Slate colors'}{tab === 'border' && undrawn('no border now')}</div>
       <div className="sb-swatches" role="radiogroup" aria-label={tab !== 'border' ? 'Slate colors' : noBorder ? 'Border color. No border now: pick one to draw it' : 'Border color'}>
         {slateColours.map((s) => <Swatch key={s.colour} colour={s.colour} name={s.name} checked={selected(s.colour)} onPick={pick} />)}
         <button type="button" className="sb-swatch sb-plus" aria-label="Custom color…" title="Custom color…" onClick={onCustom}>+</button>

@@ -15,7 +15,7 @@ import { STICKY_CURL, STICKY_OUTLINE, STICKY_SHAPE, isStickyShape, stickyOutline
 import { stickyApply, stickyCanvas, stickyPackages, stickyPlan } from '../web/app/imports/api/common/sticky-plan.mjs'
 import { lookRequest } from '../web/app/imports/api/common/look-requests.mjs'
 import { plainRequest } from '../web/app/imports/api/common/plain-requests.mjs'
-import { BORDER_WIDTHS, NOTE_SHADOWS, borderChange, isBorderless, moreRows, selectionStyle, stickyShapePackages } from '../web/app/imports/api/common/note-style.mjs'
+import { alignPackage, BORDER_WIDTHS, NOTE_SHADOWS, borderChange, isBorderless, moreRows, selectionStyle, stickyShapePackages } from '../web/app/imports/api/common/note-style.mjs'
 import { noteAt, presetNoteStyle } from '../web/app/imports/ui/common/noteStyle.mjs'
 import { wearNoteStyle } from '../web/app/imports/ui/common/newNote.mjs'
 import { nativeBriefPlans, nativeBriefGraph, nativeSlateFromBrief } from '../web/app/imports/api/common/native-diagram-brief.mjs'
@@ -341,6 +341,15 @@ test('a line ends on the sticky note\'s own edge in the server\'s pictures', () 
   const { lines } = slateViewModel(slateOf(noteOptions()))
   const start = numbers(lines[0].path.d).slice(0, 2)
   assert.ok(start[0] > 255 && start[0] < 262, `the line leaves from the right side (${start})`)
+})
+
+test('words sent to the lower left stand clear of the curl, and go back when sent elsewhere', () => {
+  const note = { ...noteOptions(), textXAlign: 'center', textYAlign: 'bottom' }
+  const corner = alignPackage({ x: 'left' }, note).data
+  assert.deepEqual(corner, { textXAlign: 'left', textOffset: { x: 7, y: -7 } })
+  assert.deepEqual(alignPackage({ y: 'middle' }, { ...note, ...corner }).data, { textYAlign: 'middle', textOffset: { x: 0, y: 0 } })
+  assert.equal(alignPackage({ x: 'left' }, { ...note, textOffset: { x: 0, y: 30 } }).data.textOffset, undefined, 'words someone placed stay where they are')
+  assert.equal(alignPackage({ x: 'left' }, { textYAlign: 'bottom', shape: 'rounded' }).data.textOffset, undefined, 'only a sticky note has a curl')
 })
 
 test('a PowerPoint export holds the note as its own shape, with its shadow', async () => {

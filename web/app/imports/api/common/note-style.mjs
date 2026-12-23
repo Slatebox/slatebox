@@ -5,7 +5,7 @@
 import { offeredFont } from './offered-font.mjs'
 import { plainColor } from './svg-values.mjs'
 import { citeWithPicture, hasPictureCredit } from './picture-credit.mjs'
-import { STICKY_CURL, STICKY_SHAPE } from './sticky-shape.mjs'
+import { isStickyShape, STICKY_CURL, STICKY_SHAPE } from './sticky-shape.mjs'
 
 // ── Text size ────────────────────────────────────────────────────────────────────────────────
 export const SIZES = [
@@ -85,10 +85,18 @@ export function boldPackage(on) {
 export const ALIGN_ACROSS = ['left', 'middle', 'right']
 export const ALIGN_UP_DOWN = ['top', 'middle', 'bottom']
 
-export function alignPackage({ x, y } = {}) {
+const CLEAR_OF_CURL = { x: 7, y: -7 }
+export function alignPackage({ x, y } = {}, options = {}) {
   const data = {}
   if (ALIGN_ACROSS.includes(x)) data.textXAlign = x
   if (ALIGN_UP_DOWN.includes(y)) data.textYAlign = y
+  // A sticky note's lower left corner is curled up: words sent there stand clear of it, and go back when sent elsewhere.
+  const at = options.textOffset || {}
+  const moved = at.x === CLEAR_OF_CURL.x && at.y === CLEAR_OF_CURL.y
+  if (isStickyShape(options) && (moved || !(at.x || at.y))) {
+    const corner = (data.textXAlign || options.textXAlign) === 'left' && (data.textYAlign || options.textYAlign) === 'bottom'
+    if (corner !== moved) data.textOffset = corner ? { ...CLEAR_OF_CURL } : { x: 0, y: 0 }
+  }
   return Object.keys(data).length ? { type: 'onNodeTextChanged', data } : null
 }
 

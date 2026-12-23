@@ -124,7 +124,7 @@ for (const viewport of SIZES) for (const scheme of ['light', 'dark']) {
     await pressEmpty(page)
     had = await notes(page)
     if (wide) {
-      await page.locator('.MuiSpeedDial-fab').hover()
+      await page.locator('.sb-add-dock .MuiSpeedDial-fab').click()
       await expect(page.locator('.MuiSpeedDial-root [aria-label="stickyNote"]')).toBeVisible({ timeout: 15000 })
     } else {
       await page.locator('button.sb-add').click()
@@ -140,7 +140,7 @@ for (const viewport of SIZES) for (const scheme of ['light', 'dark']) {
     // A double-click, and more words than a new note holds: it grows and they stay inside it.
     await pressEmpty(page)
     const long = 'A longer idea keeps growing its note as it is typed, and every word stays inside the curl'
-    const typed = await doubleClickNote(page, wide ? { x: 300, y: 620 } : { x: 120, y: 620 }, long)
+    const typed = await doubleClickNote(page, wide ? { x: 300, y: 620 } : { x: 195, y: 190 }, long)
     await shot(page, `long-words-typing-${name}`)
     await pressEmpty(page)
     await check(typed.id, long)

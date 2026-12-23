@@ -449,7 +449,7 @@ export default function NoteBar({
       {moreView === 'order' && <OrderPanel onOrder={(where) => { send([orderPackage(where)]); close(false) }} />}
       {moreView === 'border' && <ColourPanel tab="border" onTab={() => {}} style={style} recent={recent} slateColours={slateColours}
         show={{ border: true }} onFill={fill} onBorder={border} onText={text} onEffect={show.effect ? effect : null} onCustom={() => setCustom('border')} />}
-      {moreView === 'alignment' && <AlignPanel style={style} onAlign={(a) => send([alignPackage(a)])} />}
+      {moreView === 'alignment' && <AlignPanel style={style} onAlign={(a) => forEach((o) => alignPackage(a, o))} />}
       {moreView === 'solid' && <React.Suspense fallback={<p className="sb-value">Loading…</p>}><SolidNotePanel slate={slate} nodes={nodes} /></React.Suspense>}
       {moreView === 'security' && <React.Suspense fallback={<p className="sb-value" role="status">Reading security properties…</p>}><SecurityPanel slate={slate} kind="note" id={nodes[0].id} /></React.Suspense>}
     </div>
@@ -751,7 +751,7 @@ export default function NoteBar({
       </Pop>
       {sizePop}
       <Pop id="sb-pop-align" open={open === 'align'} onClose={close} anchor={anchors.current.align} layer={layer} note={noteRect} label="Alignment">
-        <AlignPanel style={style} onAlign={(a) => send([alignPackage(a)])} />
+        <AlignPanel style={style} onAlign={(a) => forEach((o) => alignPackage(a, o))} />
       </Pop>
       <Pop id="sb-pop-shape" open={open === 'shape'} onClose={close} anchor={anchors.current.shape} layer={layer} note={noteRect} label="Shape">
         <ShapePanel onShape={shape} onRegister={register} onCustom={customShape} onDescribe={describeShape} onPack={packShape} onPicture={packPicture} />
