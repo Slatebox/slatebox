@@ -210,6 +210,7 @@ export const rosters = createRosterService({
       await projectsCore.personLeftTeam(userId, orgId, { keepDrives: true, keepUntil: until })
     },
     askedAgain: (orgId) => projectsCore.teamAskedAgain(orgId),
+    adminAskedAgain: (orgId) => projectsCore.adminAskedAgain(orgId),
     endSessions: (userId) => Meteor.users.updateAsync({ _id: userId }, { $set: { 'services.resume.loginTokens': [] } }),
     createAccount,
     adminClaim: CONSTANTS.claims.admin._id,

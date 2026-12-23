@@ -16,6 +16,7 @@
 //                                 a stopped run repeats it). until: it may come back until then (LEFT_DAYS); so for endNamedAccess
 //   askedAgain(orgId)             memberships of the team ended just now: whoever has a slate open of a project shared with the whole team
 //                                 is asked again. Once for everyone who left, never per person
+//   adminAskedAgain(orgId)        an admin of the team is out of it, or its teacher is off the roster: its slates open anywhere are asked again
 //   returned(userId, orgId)       the roster lists them in the team again: what it ended there comes back, while its time runs
 //   forgetLeft(userId, orgId)     someone took them out by hand: nothing the roster ended there comes back
 //   extendLeft(userId, orgIds, until), expireLeft()
@@ -365,6 +366,8 @@ export function createRosterService({ stores, io }) {
       // their teams changed meanwhile: read them again
       if (!(await users.updateOne(update.selector, update.modifier)).matchedCount) continue
       if (keepShares) await users.updateOne({ _id: userId, 'teams.orgId': orgId }, { $set: { 'teams.$.keptNames': true } })
+      // an admin's role counts only with the membership (its row stays for a restore): the team's slates are asked again
+      if (permissions && (await permissions.findOne({ userId, orgId, claimId: io.adminClaim }))) await io.adminAskedAgain?.(orgId)
       await io.membersChanged?.(orgId)
       return true
     }
@@ -910,6 +913,8 @@ export function createRosterService({ stores, io }) {
     if (row.teacherLeft === row.teacherUserId) return
     if (row.projectId) await closeProjectLinks(row.projectId)
     await recheck(row)
+    // (they led its team: its other slates too)
+    if (row.orgId) await io.adminAskedAgain?.(row.orgId)
     // its code was theirs to give: it stops (the teacher who takes it makes one)
     await classes.updateOne({ _id: row._id }, { $set: { teacherLeft: row.teacherUserId }, $unset: NO_CODE })
   }

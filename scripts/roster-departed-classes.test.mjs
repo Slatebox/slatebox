@@ -70,6 +70,7 @@ async function world(t, options = {}) {
   // the roster's leftTeam (roster/meteor.js): a leaver's own projects stay theirs; their grants in the team end, kept 30 days
   w.io.leftTeam = (userId, orgId, { until }) => core.personLeftTeam(userId, orgId, { keepDrives: true, keepUntil: until })
   w.io.askedAgain = (orgId) => core.teamAskedAgain(orgId)
+  w.io.adminAskedAgain = (orgId) => core.adminAskedAgain(orgId)
   w.io.deleteProject = async (projectId) => {
     w.deleted.projects.push(projectId)
     await core.removeClassDrive(projectId)
@@ -896,6 +897,32 @@ it('a role taken from someone: an admin\'s asks what is open again once it is go
   assert.equal(await endRoles({ permissions, askAgain }, { userId: 'ann', orgId: 'one' }), 0)
   assert.deepEqual(asked, [['one', 0]], 'once, when the role was gone')
   assert.deepEqual((await permissions.find({ userId: 'ann' }).toArray()).map((row) => row._id), ['c'], 'another team\'s role stays')
+})
+
+// (server/roster/service.mjs leaveTeam, waits: the role's row stays, and counts only with the membership)
+it('a team admin the roster takes out, and a teacher who leaves it: the team\'s other slates are asked again too, once', async (t) => {
+  const gone = (externalId) => () => rosterOf({ users: (u) => u.externalId !== externalId, enrollments: (e) => e.userId !== externalId })
+  const cases = {
+    'a co-teacher made an admin, in no class any more': ['a1', true, (w, roster) => w.sync(roster()), () => rosterOf({ enrollments: (e) => e.userId !== 'a1' })],
+    'a co-teacher made an admin, off the roster': ['a1', true, (w, roster) => w.leave(roster()), gone('a1')],
+    'the teacher, off the roster': ['t1', false, (w, roster) => w.leave(roster()), newTeacher],
+    'a co-teacher who is no admin': ['a1', null, (w, roster) => w.sync(roster()), () => rosterOf({ enrollments: (e) => e.userId !== 'a1' })],
+  }
+  for (const [name, [externalId, made, run, roster]] of Object.entries(cases)) {
+    const w = await world(t)
+    const S = w.stores
+    const userId = await w.id(externalId)
+    if (made) await S.permissions.insertOne({ _id: 'made', userId, orgId: w.bio.orgId, claimId: 'admin-claim' })
+    await S.users.insertOne({ _id: 'colleague', orgId: w.bio.orgId, profile: {}, teams: [{ orgId: w.bio.orgId, via: 'invite' }] })
+    await S.slates.insertMany([slate(w, 'plain', { userId: 'colleague' }), slate(w, 'elsewhere', { userId: 'colleague', orgId: 'another' })])
+    const marks = async () => Promise.all(['plain', 'elsewhere'].map(async (_id) => (await S.slates.findOne({ _id })).sharingRevision))
+    assert.equal(await w.slateRole(userId, 'plain'), made === null ? null : 'EDIT', name)
+    await run(w, roster)
+    assert.equal(await w.slateRole(userId, 'plain'), null, name)
+    assert.deepEqual(await marks(), [made === null ? 0 : 1, 0], name)
+    await run(w, roster)
+    assert.deepEqual(await marks(), [made === null ? 0 : 1, 0], `${name}: not at every sync`)
+  }
 })
 
 it('someone who is no longer an admin of the team: its slates and its projects\' slates are asked again, no other team\'s', async (t) => {
