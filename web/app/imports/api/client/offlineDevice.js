@@ -192,6 +192,10 @@ async function forgetGoneAccount(userId) {
   forgetWorker()
 }
 
+// the ids the server answers for (server/offline-device/account-gone.mjs ACCOUNT_ID): one that does not fit is never
+// asked about, so it can never stop the questions for the people after it
+const ASKABLE_ID = /^[A-Za-z0-9_-]{1,64}$/
+
 let askingGone = false
 let againAfter = false
 /** Asks the server about each account something is kept here for (not the one signed in now), when it is due; one that is gone is forgotten. */
@@ -205,9 +209,9 @@ export async function settleGoneAsks() {
     const note = askNote()
     const here = Meteor.userId()
     const ids = [...new Set([...Object.keys(note), ...kept])].filter(id => id !== here)
-    // nothing of it kept here: no question, and no note
-    ids.filter(id => !kept.has(id)).forEach(unask)
-    const due = ids.filter(id => kept.has(id) && Date.now() - (note[id] ?? 0) >= ASK_GONE_EVERY_MS)
+    // nothing of it kept here, or not an id the server answers for: no question, and no note
+    ids.filter(id => !kept.has(id) || !ASKABLE_ID.test(id)).forEach(unask)
+    const due = ids.filter(id => kept.has(id) && ASKABLE_ID.test(id) && Date.now() - (note[id] ?? 0) >= ASK_GONE_EVERY_MS)
     for (const userId of due) { // eslint-disable-line no-restricted-syntax
       let answer
       // (with no connection the call waits for one; a page that closes meanwhile leaves it to the next)
@@ -270,6 +274,12 @@ async function forgetWorkerCopies() {
   await Promise.all(names.filter(name => name.startsWith('slatebox-')).map(name => window.caches.delete(name)))
 }
 
+// once the page has time: reading what is kept can take a quarter of a second on a slow laptop with large slates
+const atIdle = (run) => {
+  if (window.requestIdleCallback) window.requestIdleCallback(run, { timeout: 5000 })
+  else setTimeout(run, 2000)
+}
+
 let sweeping = false
 /**
  * Takes away the copies that are not for whoever is signed in here now (offline-slates.mjs keepOnlyFor), once the page
@@ -284,8 +294,7 @@ export function sweepCopies() {
     const user = Meteor.user()
     deviceSlates.keepOnlyFor(deviceUserId(), { member: user?.isAnonymous === false && Meteor.userId() === deviceUserId() }).catch(() => {})
   }
-  if (window.requestIdleCallback) window.requestIdleCallback(sweep, { timeout: 5000 })
-  else setTimeout(sweep, 2000)
+  atIdle(sweep)
 }
 
 export function registerOffline() {
@@ -297,8 +306,9 @@ export function registerOffline() {
   try { unfinished = window.localStorage.getItem(FORGET_KEY) === '1' } catch { /* Storage is blocked. */ }
   if (unfinished) forgetDevice()
   sweepCopies()
-  // a session the server ended on an earlier page, or one asked about more than a day ago with something still kept
-  settleGoneAsks()
+  // a session the server ended on an earlier page, or one asked about more than a day ago with something still kept:
+  // once the page has time (a session that ends on this page is asked about at once, askIfGone)
+  atIdle(() => { settleGoneAsks() })
   // Where offline use is off the worker's copies go too (removing a worker leaves them).
   if (!offlineOn()) forgetWorkerCopies().catch(() => {})
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return

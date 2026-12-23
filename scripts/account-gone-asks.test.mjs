@@ -98,6 +98,36 @@ test('everyone something is kept for is asked about, not only the last five', as
   for (const id of people) assert.equal(await left(b, id), 0, id) // eslint-disable-line no-restricted-syntax, no-await-in-loop
 })
 
+test('an id the server would refuse is never asked about, and never stops the questions for the people after it', async () => {
+  const b = fresh()
+  const call = globalThis.__m.callAsync
+  // the server refuses an id that does not fit its pattern (a 400): as the reviewer's probe, a made-up "a:b"
+  globalThis.__m.callAsync = async (name, args) => { if (!/^[A-Za-z0-9_-]{1,64}$/.test(args.userId)) { asked.push(args.userId); throw Object.assign(new Error('Match failed'), { error: 400 }) } return call(name, args) }
+  try {
+    await write('a:b')
+    await write('zed')
+    store.set('slatebox:ask-gone', JSON.stringify({ 'a:b': 0, zed: 0 }))
+    goneIds.add('zed')
+    await device.settleGoneAsks()
+    assert.equal(asked.includes('a:b'), false, 'not asked')
+    assert.deepEqual(asked, ['zed'], 'the next one still is')
+    assert.equal(await left(b, 'zed'), 0)
+    assert.equal('a:b' in note(), false, 'and off the list')
+  } finally {
+    globalThis.__m.callAsync = call
+  }
+})
+
+test('the page-open ask waits until the page has time; a session that ends asks at once', () => {
+  const src = readFileSync(new URL('../web/app/imports/api/client/offlineDevice.js', import.meta.url), 'utf8')
+  const register = src.slice(src.indexOf('export function registerOffline'))
+  assert.match(register, /atIdle\(\(\) => \{ settleGoneAsks\(\) \}\)/)
+  assert.doesNotMatch(register.replace(/atIdle\(\(\) => \{ settleGoneAsks\(\) \}\)/, ''), /settleGoneAsks\(\)/, 'never straight away at page open')
+  assert.match(src, /const atIdle = \(run\) => \{\n {2}if \(window\.requestIdleCallback\) window\.requestIdleCallback\(run, \{ timeout: 5000 \}\)/)
+  const ask = src.slice(src.indexOf('export async function askIfGone'), src.indexOf('export function forgetDeviceNext'))
+  assert.match(ask, /\n {2}await settleGoneAsks\(\)\n\}/, 'askIfGone: at once')
+})
+
 test('never about the person signed in, nor about anyone with nothing kept here (and they come off the list)', async () => {
   const b = fresh()
   await write('bea')
