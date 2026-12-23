@@ -175,13 +175,17 @@ export const takenBy = entries => entries.flatMap((entry) => {
 /**
  * What the engine asks as a page joins its room (onStoredNotes): the notes `slateBase` had as the server handed it over, or
  * null once that is a while ago (a computer that slept in between). A copy kept on this device is never the answer: someone
- * may have deleted a note days ago that it still has.
+ * may have deleted a note days ago that it still has. (Nor is the page's save base: with changes that waited here, it may be
+ * the one they were made on.) `ran` tells it what a run drawn since put into the store, and what it took out: a note an
+ * agent added while the page waited for its room is stored too, or the page would let it go, and its next save delete it.
  */
 const HANDED_OVER_MS = 120000
 export const handedOver = (slateBase, now = Date.now) => {
   const at = now()
-  const ids = (slateBase?.nodes ?? []).map(note => note?.options?.id).filter(Boolean)
-  return () => { const since = now() - at; return since >= 0 && since <= HANDED_OVER_MS ? ids : null }
+  const ids = new Set((slateBase?.nodes ?? []).map(note => note?.options?.id).filter(Boolean))
+  const asked = () => { const since = now() - at; return since >= 0 && since <= HANDED_OVER_MS ? [...ids] : null }
+  asked.ran = (added, removed) => { added.forEach(id => ids.add(id)); removed.forEach(id => ids.delete(id)) }
+  return asked
 }
 
 /**

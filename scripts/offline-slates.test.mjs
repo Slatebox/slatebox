@@ -108,6 +108,18 @@ test('the notes the server handed over: for two minutes, by this computer\'s own
   assert.deepEqual(handedOver(null)(), [])
 })
 
+test('what counts as stored follows the runs drawn since: what one brought in is, what one took away is not', () => {
+  let now = 1000
+  const asked = handedOver(slate([note('a', 'one'), note('b', 'two')]), () => now)
+  asked.ran(['n'], [])
+  assert.deepEqual(asked(), ['a', 'b', 'n'])
+  asked.ran(['m'], ['n', 'b']) // (added by one run, removed by a later one)
+  assert.deepEqual(asked(), ['a', 'm'])
+  now += 120001
+  asked.ran(['late'], [])
+  assert.equal(asked(), null, 'still for two minutes from the load')
+})
+
 test('a kept slate opens offline for the person who kept it, and for nobody else', async () => {
   const { slates } = store()
   assert.equal(await slates.open('k1', 'u1'), null)

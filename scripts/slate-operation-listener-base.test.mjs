@@ -51,7 +51,8 @@ function open(...notes) {
     await page.drawing?.()
   }
   slate.removed = []
-  SlateOperationListener({ slate, revision: 1, onRemoved: (ids) => slate.removed.push(...ids) })
+  slate.brought = []
+  SlateOperationListener({ slate, revision: 1, onRun: (added, removed) => { slate.brought.push(...added); slate.removed.push(...removed) } })
   return slate
 }
 const run = (_id, ...operations) => page.observer.added({ _id, slateShareId: 'board', revision: 2, plan: { operations } })
@@ -69,6 +70,16 @@ test('a note a run removed leaves the page\'s save base: Undo is a note to save,
   assert.deepEqual([unsaved(slate).added, unsaved(slate).removed], [[], []], 'the page has nothing of its own to save')
   slate.notes = [...slate.notes, ship] // Undo
   assert.deepEqual(unsaved(slate).added.map((one) => one.options.id), ['ship'])
+})
+
+test('the page hears which notes a run brought in and took away; one the run only changed is neither', async () => {
+  const slate = open(note('plan'), note('ship'))
+  run('a1', { kind: 'add_nodes', notes: [note('next'), note('last')] }, { kind: 'delete_nodes', target: { ids: ['ship'] } })
+  await until(() => slate.saveBase.notes.has('last'))
+  page.draw = async () => { slate.notes = slate.notes.map((one) => (one.options.id === 'plan' ? note('plan', { text: 'Reworded' }) : one)) }
+  run('a2', { kind: 'update_nodes', target: { ids: ['plan'] } })
+  await until(() => slate.saveBase.notes.get('plan')['options.text'] === '"Reworded"')
+  assert.deepEqual([slate.brought, slate.removed], [['next', 'last'], ['ship']])
 })
 
 test('a note the person took away while a run was drawn is still theirs to save', async () => {

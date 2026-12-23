@@ -2941,7 +2941,7 @@ export default function Canvas() {
           {/* The AI listening to a huddle's call is in the huddle (HuddleIsland): Daily loads with the first huddle. */}
         </>
       )}
-      {slate.current && <SlateOperationListener slate={slate.current} revision={loadedRevision.current} projectKey={projectKeyRef.current} onRemoved={ids => tookAway(id, ids, slate.current)} />}
+      {slate.current && <SlateOperationListener slate={slate.current} revision={loadedRevision.current} projectKey={projectKeyRef.current} onRun={(added, removed) => { storedNotes.current?.ran(added, removed); tookAway(id, removed, slate.current) }} />}
       <Guarded what="Agents at work here" again={id}>
       {slate.current && <LaterPart load={loadPresence} part="AgentPresenceListener" slate={slate.current} canEdit={!viewOnly && !commentOnly} />}
       </Guarded>

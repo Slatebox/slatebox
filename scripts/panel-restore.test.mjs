@@ -39,7 +39,9 @@ test("whoever sends the room a whole slate says what it takes away", () => {
   }
   assert.equal(read("api/client/offlineCanvas.js").match(/'offline-changes', takenAway\(key\)\)/g).length, 2);
   // and what a saved run took away here
-  assert.match(read("ui/pages/Canvas.jsx"), /<SlateOperationListener [^\n]*onRemoved=\{ids => tookAway\(id, ids, slate\.current\)\}/);
+  assert.match(read("ui/pages/Canvas.jsx"), /<SlateOperationListener [^\n]*onRun=\{\(added, removed\) => \{ storedNotes\.current\?\.ran\(added, removed\); tookAway\(id, removed, slate\.current\) \}\}/);
+  // what counts as stored is what the server handed over, before what waited here is laid on it
+  assert.match(read("ui/pages/Canvas.jsx"), /storedNotes\.current = isNew \? null : handedOver\(slateBase\)\n[^\n]*\n\s*const waiting = drawWaiting\(/);
   assert.match(read("api/client/offlineCanvas.js"), /export const tookAway = \(key, ids, slate\) => \{\n  ids\.forEach\(id => placeOf\(key\)\.took\.add\(id\)\)/);
   // also from the room, where this page put it back
   assert.match(read("api/client/offlineCanvas.js"), /putBackOf\(live\?\.collabMap\?\.entries\?\.\(\) \?\? \[\], ids, live\?\.getClientID\?\.\(\)\)\.forEach\(id => live\.writeToRoom\(\{ type: 'onNodeDeleted', data: \{ id \} \}, `gone:\$\{id\}`\)\)/);
