@@ -50,8 +50,12 @@ export function saveBaseOf(exported) {
   return { notes, order, options }
 }
 
-/** A base with these notes taken as the server now holds them (a run the page drew, not made). */
-export function foldIntoBase(base, notes) {
+/**
+ * A base with these notes taken as the server now holds them (a run the page drew, not made), and without the notes that
+ * run removed: the server holds them no longer, so an undo that brings one back is a note this page adds. Left in the
+ * base, it looked stored already, was never sent, and was gone at the next load.
+ */
+export function foldIntoBase(base, notes, removed = []) {
   if (!base) return base
   for (const note of notes) {
     const id = noteIdOf(note)
@@ -59,7 +63,24 @@ export function foldIntoBase(base, notes) {
     if (!base.notes.has(id)) base.order.push(id)
     base.notes.set(id, propertiesOf(note))
   }
+  const gone = new Set(removed.filter(id => base.notes.delete(id)))
+  if (gone.size) base.order = base.order.filter(id => !gone.has(id))
   return base
+}
+
+/**
+ * The notes a run's plan removed, of those the page held before it and holds no longer: the ones it names, what sat on a
+ * page it names, or all of them when it picks its notes another way. A note the page's person took away meanwhile is not
+ * among them: their save still has to say so.
+ */
+export function removedByRun(plan, before, after) {
+  // (tidy_ink puts shapes in the place of the strokes it names)
+  const deletes = (plan?.operations || []).filter(operation => ['delete_nodes', 'tidy_ink'].includes(operation?.kind))
+  if (!deletes.length) return []
+  const named = new Set(deletes.flatMap(operation => operation.target?.ids || []))
+  const any = deletes.some(operation => !Array.isArray(operation.target?.ids))
+  const here = new Set(after.map(noteIdOf))
+  return before.filter(note => !here.has(noteIdOf(note)) && (any || named.has(noteIdOf(note)) || named.has(note?.options?.pageId))).map(noteIdOf)
 }
 
 /**

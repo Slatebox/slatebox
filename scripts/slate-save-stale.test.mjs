@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { saveNativeSlate } from '../web/app/server/methods/native-slate-save.mjs'
 import { createSlateSaveCore } from '../web/app/server/slate-save-core.mjs'
-import { applySavePatch, foldIntoBase, saveBaseOf, savePatch, validSavePatch } from '../web/app/imports/api/common/slate-save-patch.mjs'
+import { applySavePatch, foldIntoBase, removedByRun, saveBaseOf, savePatch, validSavePatch } from '../web/app/imports/api/common/slate-save-patch.mjs'
 
 const clone = value => structuredClone(value)
 const note = (id, text, extra = {}) => ({ options: { id, text, xPos: 10, yPos: 20, ...extra.options }, relationships: { associations: [] }, ...extra.top })
@@ -68,7 +68,7 @@ function page(from) {
     setOption(key, value) { options = { ...options, [key]: value } },
     unsetOption(key) { const { [key]: _gone, ...rest } = options; options = rest },
     nodes: () => nodes,
-    fold(notes) { foldIntoBase(base, notes) },
+    fold(notes, removed) { foldIntoBase(base, notes, removed) },
     async save(store, user) {
       const slate = exported(nodes, options)
       const patch = savePatch(base, slate)
@@ -216,4 +216,42 @@ test('the patch round-trips: applying a page\'s patch to its own base gives the 
   const patch = savePatch(saveBaseOf(before), after)
   assert.ok(validSavePatch(patch))
   assert.deepEqual(applySavePatch(before.nodes, patch), after.nodes)
+})
+
+test('a note a run took away and the person\'s undo brought back is saved, on its page too', async () => {
+  const s = store(slateDoc())
+  const p = page(s.board)
+  const before = clone(p.nodes())
+  // An agent's removal is kept: the server saves it, and the page draws the run.
+  s.board.nodes = s.board.nodes.filter(n => n.options.id !== 'ship')
+  p.remove('ship')
+  p.fold([], removedByRun({ operations: [{ kind: 'delete_nodes', target: { ids: ['ship'] } }] }, before, p.nodes()))
+  p.add(before.find(n => n.options.id === 'ship')) // Undo, before the page saved anything itself
+  await p.save(s, owner)
+  assert.equal(text(s.board, 'ship'), before.find(n => n.options.id === 'ship').options.text)
+})
+
+test('a run is taken to have removed what it names, and never a note the person took away meanwhile', () => {
+  const [sheet, head, mine] = [note('sheet', ''), note('head', 'Hello', { options: { pageId: 'sheet' } }), note('mine', 'Mine')]
+  const plan = target => ({ operations: [{ kind: 'update_nodes', target: {} }, { kind: 'delete_nodes', target }] })
+  assert.deepEqual(removedByRun(plan({ ids: ['sheet'] }), [sheet, head, mine], []), ['sheet', 'head'])
+  assert.deepEqual(removedByRun(plan({ ids: ['sheet'] }), [sheet, head, mine], [sheet, head, mine]), [])
+  assert.deepEqual(removedByRun(plan({ textIncludes: 'M' }), [sheet, head, mine], [sheet, head]), ['mine'])
+  assert.deepEqual(removedByRun({ operations: [{ kind: 'update_nodes' }] }, [mine], []), [])
+})
+
+test('a stroke a run tidied into a shape: Undo brings the stroke back, and it is saved in the shape\'s place', async () => {
+  const s = store(slateDoc())
+  s.board.nodes.push(note('stroke', ''))
+  const p = page(s.board)
+  const before = clone(p.nodes())
+  const shape = note('shape', '')
+  s.board.nodes = [...s.board.nodes.filter(n => n.options.id !== 'stroke'), clone(shape)]
+  p.remove('stroke')
+  p.add(clone(shape))
+  p.fold([shape], removedByRun({ operations: [{ kind: 'tidy_ink', target: { ids: ['stroke'] }, ids: ['shape'] }] }, before, p.nodes()))
+  p.remove('shape') // Undo
+  p.add(before.find(n => n.options.id === 'stroke'))
+  await p.save(s, owner)
+  assert.deepEqual(s.board.nodes.map(n => n.options.id).filter(id => ['stroke', 'shape'].includes(id)), ['stroke'])
 })

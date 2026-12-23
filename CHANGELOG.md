@@ -32,6 +32,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 #### Fixed
 
+- **Undo after keeping an agent's removal saves the notes it brings back.** They were on the slate again, but gone the next time
+  it was opened. The same goes for a drawn stroke that an agent tidied into a shape.
 - **Publishing a presentation again never leaves its link empty.** The new version goes up before the one before comes down, and
   the link plays the version published last.
 - **A publish that is refused always says so,** and the version before stays up.

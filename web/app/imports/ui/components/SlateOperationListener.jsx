@@ -8,7 +8,7 @@ import executeSlateOperations from '../../api/client/executeSlateOperations'
 import { waitForRun } from '../../api/client/waitForRun.mjs'
 import { appliesToCanvas, runsSince } from '../../api/common/slate-operation-runs.mjs'
 import { exportForSave } from '../../api/client/saveSlateLite'
-import { foldIntoBase } from '../../api/common/slate-save-patch.mjs'
+import { foldIntoBase, removedByRun } from '../../api/common/slate-save-patch.mjs'
 import { isOwnRun } from '../../api/client/ownRuns.mjs'
 
 // The notes as this page has them, by id, as text: to see what a run it drew changed.
@@ -89,7 +89,8 @@ export default function SlateOperationListener({ slate, revision = 0 }) {
           }
           if (before && slate.saveBase) {
             const after = exportForSave(slate).nodes || []
-            foldIntoBase(slate.saveBase, after.filter((note) => before.get(note?.options?.id) !== JSON.stringify(note)))
+            foldIntoBase(slate.saveBase, after.filter((note) => before.get(note?.options?.id) !== JSON.stringify(note)),
+              removedByRun(run.plan, [...before.values()].map((note) => JSON.parse(note)), after))
           }
         })
       },
