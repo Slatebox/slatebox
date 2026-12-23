@@ -14,7 +14,7 @@ Meteor server boot routines, core business logic methods, and primary server act
 flowchart LR
   subgraph ga_wbw7k6mtdy5v["Core server and methods"]
     ga_65yqnd6r36cv["Main server code<br>Top-level server handlers and utilities"]
-    ga_djsavcbrnuw3["+41 more folders"]
+    ga_djsavcbrnuw3["+42 more folders"]
     ga_ejcrmyjhmb4x["Dynamic import<br>Dynamic module loading support"]
     ga_ftfk23lupnrw("First load<br>Initial page shell loading")
     ga_hd7f5svoyckn["Growth<br>Growth analytics and adoption tracking"]
@@ -44,7 +44,7 @@ As of Slatebox/slatebox @ 0a7f0e8.
 
 Core server and methods: Meteor server boot routines, core business logic methods, and primary server actions. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 
-41 smaller folders are shown together as one box.
+42 smaller folders are shown together as one box.
 
 Not drawn: more imports between these folders.
 
