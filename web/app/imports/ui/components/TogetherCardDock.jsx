@@ -3,12 +3,13 @@ import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import { useAtomValue } from 'jotai'
 import { useLocation } from '../router'
-import { collaborationUsers, huddleEnabled, presentersOnScreen } from '../jotai/atoms'
+import { collaborationUsers, currentSlate, huddleEnabled, presentersOnScreen } from '../jotai/atoms'
 import CONSTANTS from '../../api/common/constants'
 import { ASK_EVERY_MS, LISTEN_LOOK_MS, guestAwayKey, shouldAsk, togetherHeld } from '../../api/common/together-card.mjs'
 import { presentingPage } from '../../api/common/presenting.mjs'
 import { CornerDockItem, DOCK_ORDER } from './CanvasCornerDock'
 import TogetherTeamCard from './TogetherTeamCard'
+import useSlateEmpty from '../common/slateEmpty'
 
 const read = (key) => { try { return localStorage.getItem(key) } catch { return null } }
 const write = (key, value) => { try { localStorage.setItem(key, value) } catch { /* private mode: this visit only */ } }
@@ -23,12 +24,14 @@ const listeningNow = () => { try { return Boolean(document.querySelector('[data-
  * a guest's close is kept on this device. While this person is in a call, at a presentation or Live is listening
  * (togetherHeld), it does not ask; when that ends it asks once, even if everyone else has left by then, and a card it
  * already has shows again, with what was saved on it.
+ * On an empty slate nobody has worked on anything together yet: it neither asks nor shows until the first note is there.
  */
 export default function TogetherCardDock() {
   const { pathname, search } = useLocation()
   const shareId = /^\/canvas\/([^/?#]+)/.exec(pathname)?.[1] ?? null
   const signedIn = useTracker(() => Boolean(Meteor.userId()), [])
   const others = useAtomValue(collaborationUsers)
+  const slate = useAtomValue(currentSlate)
   const [data, setData] = useState(null)
   const [, tick] = useState(0)
   const asked = useRef({ shareId: null, at: 0, done: false })
@@ -53,12 +56,14 @@ export default function TogetherCardDock() {
     return () => clearInterval(timer)
   }, [looking])
 
-  const othersHere = Array.isArray(others) ? others.length : 0
+  const othersOn = Array.isArray(others) ? others.length : 0
+  const empty = useSlateEmpty({ shareId, slate, watching: signedIn && Boolean(data || ((othersOn || asked.current.heldWith) && !asked.current.done)) })
+  const othersHere = empty ? 0 : othersOn
   const held = togetherHeld({ huddle, presenting: presentingPage({ presenters, pathname, search }), listening })
   // someone was here while it was held: ask when the hold ends, even once they have gone
   if (held && othersHere > 0 && !asked.current.done) asked.current.heldWith = true
   useEffect(() => {
-    const afterHold = asked.current.heldWith
+    const afterHold = asked.current.heldWith && !empty
     if (!shareId || !shouldAsk({ signedIn, othersHere, done: asked.current.done, lastAskAt: asked.current.at, now: Date.now(), held, afterHold })) {
       // someone is (or was, during the hold) here but it is not time yet: look again when it is
       if (shareId && signedIn && !held && (othersHere > 0 || afterHold) && !asked.current.done) {
@@ -84,7 +89,7 @@ export default function TogetherCardDock() {
     return undefined
   })
 
-  if (!shareId || !data || held) return null
+  if (!shareId || !data || empty || held) return null
   const dismiss = () => {
     if (data.view === 'owner') Meteor.callAsync(CONSTANTS.methods.team.togetherCard, { shareId, step: 'dismiss' }).catch(() => {})
     else write(guestAwayKey(shareId), '1')

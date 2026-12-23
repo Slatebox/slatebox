@@ -18,6 +18,7 @@ registerHooks({ resolve: (spec, context, next) => {
   if (spec === '../collections') return stub('export const LiveListening = { find: () => ({ fetch: () => globalThis.__listening, count: () => globalThis.__listening.length }) }')
   // the start card's one link, without the app's router around it
   if (spec === '../router' && context.parentURL?.endsWith('/SlateWelcome.jsx')) return stub('export const Link = "a"')
+  if (spec === '../router' && context.parentURL?.endsWith('/TogetherCardDock.jsx')) return stub('export const useLocation = () => ({ pathname: "/canvas/a1", search: "" })')
   if (/AuthManager$/.test(spec)) return stub('export default { userHasClaim: async () => false }')
   return spec.startsWith('/imports/') ? next('./' + spec.slice('/imports/'.length), { ...context, parentURL: pathToFileURL(imports + 'x.js').href }) : next(spec, context)
 } })
@@ -67,8 +68,9 @@ const { default: HuddleListen } = await import('../enterprise/client/live/Huddle
 const { default: ListenButton } = await import('../enterprise/client/live/ListenButton.jsx')
 const { default: HuddleUp } = await import('../web/app/imports/ui/components/HuddleUp.jsx')
 const { default: SlateWelcome } = await import('../web/app/imports/ui/components/SlateWelcome.jsx')
+const { default: TogetherCardDock } = await import('../web/app/imports/ui/components/TogetherCardDock.jsx')
 const { enterpriseSlots } = await import('../web/app/imports/api/client/enterprise-slots.mjs')
-const { collaborationUsers, huddleEnabled, slateHuddleType } = await import('../web/app/imports/ui/jotai/atoms.js')
+const { collaborationUsers, currentSlate, huddleEnabled, slateHuddleType } = await import('../web/app/imports/ui/jotai/atoms.js')
 enterpriseSlots.api.fill('huddle.live', HuddleListen)
 const h = React.createElement
 const slate = { shareId: 'a1', collab: { updateUserData() {} } }
@@ -489,5 +491,56 @@ test('a new slate\'s start card makes room for the call: its buttons are never u
     Object.assign(win.Element.prototype, { getBoundingClientRect, getClientRects })
     await act(async () => root.unmount())
     at.remove()
+  }
+})
+
+test('"2 people worked on this together" waits for the first note, with a call and without one', async () => {
+  const server = globalThis.__paySheetTest.call
+  for (const huddle of [false, true]) {
+    let asks = 0
+    globalThis.__paySheetTest.call = async (name) => { if (name === 'team.togetherCard') { asks += 1; return { view: 'owner', count: 2, people: [{ kind: 'member', name: 'Ana Ruiz' }] } } return null }
+    const at = win.document.body.appendChild(win.document.createElement('div'))
+    at.innerHTML = '<div id="slateCanvas"><svg></svg></div><div id="dock"></div>'
+    const notes = []
+    win.slate = { v2: { getAllNodes: () => notes } }
+    const drawn = (list) => act(async () => { notes.splice(0, notes.length, ...list); at.querySelector('svg').innerHTML = list.map((id) => `<g data-node-id="${id}"></g>`).join(''); await new Promise((done) => { setTimeout(done, 60) }) })
+    const card = () => Boolean(win.document.querySelector('[data-together-card]'))
+    const store = createStore()
+    store.set(huddleEnabled, huddle)
+    store.set(collaborationUsers, [{ key: 'ana', userName: 'Ana Ruiz' }])
+    const root = createRoot(at.querySelector('#dock'))
+    try {
+      await act(async () => root.render(h(Provider, { store }, h(ThemeProvider, { theme }, h(TogetherCardDock)))))
+      await act(async () => store.set(currentSlate, { shareId: 'a1', nodes: [] }))
+      await wait(80)
+      assert.equal(card(), false, 'nobody has worked on anything yet')
+    } finally {
+      await act(async () => root.unmount())
+    }
+    // the slate is there and empty from the start: the server isn't asked either (its first answer counts as the card shown)
+    asks = 0
+    const again = createRoot(at.querySelector('#dock'))
+    try {
+      await act(async () => again.render(h(Provider, { store }, h(ThemeProvider, { theme }, h(TogetherCardDock)))))
+      await wait(80)
+      assert.deepEqual([asks, card()], [0, false])
+      if (huddle) continue // (after the first note, whether it shows during a call is the ordinary rule's to say)
+      await drawn(['n1'])
+      assert.deepEqual([asks, card()], [1, true], 'the first note: the ordinary rule')
+      await drawn([])
+      assert.equal(card(), false, 'emptied again')
+      await drawn(['n2'])
+      assert.deepEqual([asks, card()], [1, true])
+      // a drawing keeps no notes: the ordinary rule
+      await drawn([])
+      await act(async () => store.set(currentSlate, { shareId: 'a1', nodes: [], creativeKind: 'tldraw' }))
+      await wait(60)
+      assert.equal(card(), true)
+    } finally {
+      await act(async () => again.unmount())
+      at.remove()
+      delete win.slate
+      globalThis.__paySheetTest.call = server
+    }
   }
 })

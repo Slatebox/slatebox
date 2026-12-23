@@ -13,6 +13,7 @@ import { TileLoader } from './SlateLoading'
 import { requestLibrary } from './library/libraryBus'
 import { addNoteInView } from '../common/newNote.mjs'
 import useCallRoom from '../common/useCallRoom'
+import { slateIsEmpty } from '../common/slateEmpty'
 import { space } from '../common/AccountLayout' // the app's spacing scale
 import { Meteor } from 'meteor/meteor'
 import { Link as RouterLink } from '../router'
@@ -35,12 +36,6 @@ const compact = '@container (max-height: 360px)'
 const tiny = '@container (max-height: 230px)'
 // hardly any canvas (the slate's call has its corner of it): the first button alone
 const bare = '@container (max-height: 150px)'
-
-/** Whether the slate holds nothing: no note in its data and none drawn (a board's lanes are drawn as notes). */
-function slateIsEmpty(slate, canvas) {
-  const notes = slate?.v2?.getAllNodes?.() ?? slate?.nodes?.allNodes ?? []
-  return notes.length === 0 && !canvas?.querySelector('g[data-node-id]')
-}
 
 /** The slate's emptiness, watched: the canvas's drawing changes whenever a note or board comes or goes. */
 function useEmpty(slate, canvasId, active) {
