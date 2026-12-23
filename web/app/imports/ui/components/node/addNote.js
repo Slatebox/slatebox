@@ -28,7 +28,8 @@ export function noteBase(notes, noteStyle) {
  * (it keeps that note's color), else a rounded note. A team whose preset gives notes their own fill gets a rounded one.
  */
 export function plainNoteIsSticky(ownNotes, noteStyle) {
-  const last = ownNotes[ownNotes.length - 1]?.options
+  // (as in noteBase: a line says nothing about notes)
+  const last = [...ownNotes].reverse().find((n) => !isLineShape(n.options))?.options
   return last ? isStickyShape(last) : Boolean(dockNoteStyle(noteStyle).filters)
 }
 

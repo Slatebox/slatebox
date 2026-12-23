@@ -84,7 +84,7 @@ class HNode {
 globalThis.__QSTUBS = { Slatebox: { utils: { ...Slatebox.utils, guid: () => 'harness-id' }, node: HNode } }
 
 const { default: pathAtOrigin } = await import(pathToFileURL(pathOut).href)
-const { default: addNote } = await import(pathToFileURL(addOut).href)
+const { default: addNote, plainNoteIsSticky } = await import(pathToFileURL(addOut).href)
 const defaultShapes = (await import(pathToFileURL(path.join(nodeDir, 'defaultShapes.js')).href)).default
 const star = defaultShapes.find((s) => s.key === 'star') || defaultShapes.find((s) => s.path && s.key !== 'rect')
 assert.ok(star, 'defaultShapes has a star (or another path shape)')
@@ -155,6 +155,18 @@ for (const zoom of [0.5, 1, 2]) {
   near(box.x, 0, 0.01, `C: zoom ${zoom} outline at origin`)
   near(box.y, 0, 0.01, `C: zoom ${zoom} outline at origin`)
   console.log(`PASS C: zoom ${zoom}: the star lands in the middle of the view (${o.xPos.toFixed(1)}, ${o.yPos.toFixed(1)})`)
+}
+
+/* D. a sticky note, a line, then Note: the line changes nothing about the next note */
+{
+  const sticky = addNote(fakeSlate(), { key: 'stickyNote', path: star.path })
+  const line = addNote(fakeSlate({ notes: [sticky] }), defaultShapes.find((s) => s.key === 'line'))
+  assert.equal(plainNoteIsSticky([sticky], {}), true, 'D: Note after a sticky note is a sticky note')
+  assert.equal(plainNoteIsSticky([sticky, line], {}), true, 'D: also after a line drawn since')
+  const next = addNote(fakeSlate({ notes: [sticky, line] }), { key: 'note', path: star.path })
+  assert.deepEqual([next.options.vectorPath, next.options.backgroundColor, next.options.borderWidth, next.options.filters], [sticky.options.vectorPath, sticky.options.backgroundColor, sticky.options.borderWidth, sticky.options.filters], 'D: and it looks like the sticky note')
+  assert.ok(line.options.borderWidth > 0 && line.options.height > 0 && !line.options.filters, 'D: the line after a borderless sticky note shows')
+  console.log('PASS D: a line between them does not change the next note')
 }
 
 console.log('PASS: quick-add placement and stored outlines')
