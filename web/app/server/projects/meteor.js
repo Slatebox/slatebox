@@ -8,7 +8,7 @@ import { MongoInternals } from 'meteor/mongo'
 import { Random } from 'meteor/random'
 import AuthManager from '../../imports/api/common/AuthManager'
 import CONSTANTS from '../../imports/api/common/constants'
-import { Organizations, ProjectAccess, ProjectReorgs, Projects, ProjectViewPrefs, Slates } from '../../imports/api/common/models'
+import { Organizations, ProjectAccess, ProjectArrivals, ProjectReorgs, Projects, ProjectViewPrefs, Slates } from '../../imports/api/common/models'
 import req from '../methods/ai/req'
 import { runAIAction } from '../metering/context.mjs'
 import { actionCeilingMicros, actionEstimateMicros } from '../metering/prices.mjs'
@@ -36,6 +36,7 @@ export const projectsCore = createProjectsCore({
     slates: Slates.rawCollection(),
     users: Meteor.users.rawCollection(),
     viewPrefs: ProjectViewPrefs.rawCollection(),
+    arrivals: ProjectArrivals.rawCollection(),
     slateTrash: MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection('slateTrash'),
   },
   access: projectAccess,

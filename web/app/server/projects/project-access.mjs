@@ -14,6 +14,7 @@
 //   driveRight(userId, drive) -> boolean   whether a drive owner's or team admin's right on this drive counts for this
 //                     person: on a school class's project only for its present real teacher (server/roster/staff-reach.mjs);
 //                     optional
+//   arrivals          who came by a project's link (arrivals.mjs); optional
 //
 // The answer feeds resolveSlateRole's projectRole (methods/slate-role.mjs) at every door.
 import { resolveProjectRole } from './project-role.mjs'
@@ -28,7 +29,7 @@ const ARCHIVE_ROLE = 'viewer'
 /** Whether the drive is a read-only archive (last term's class). */
 export const isArchiveDrive = (drive) => drive?.lastTerm === true
 
-export function createProjectAccess({ projects, projectAccess, users, isTeamAdmin = async () => false, publicView = async () => null, heldDrives = async () => null, driveRight = async () => true, slateReach = async () => 'all' }) {
+export function createProjectAccess({ projects, projectAccess, users, isTeamAdmin = async () => false, publicView = async () => null, heldDrives = async () => null, driveRight = async () => true, slateReach = async () => 'all', arrivals = null }) {
   async function driveOf(projectId) {
     if (!isId(projectId)) return null
     const found = await projects.findOne({ _id: projectId }, { projection: DRIVE_FIELDS })
@@ -79,6 +80,16 @@ export function createProjectAccess({ projects, projectAccess, users, isTeamAdmi
     return role && isArchiveDrive(drive) ? ARCHIVE_ROLE : role
   }
 
+  // The key a person in a page is there by: the address's when it is the project's link, else the link they came by before.
+  // So an old or wrong key never hides a good row, and an old row never hides a good key. Worked out once for a question,
+  // ahead of every roleIn of it: with a key in one of them only, a row and a key would give different answers.
+  async function keyFor(drive, user, linkKey) {
+    if (!arrivals || !drive || !user?._id) return linkKey
+    const link = async () => (await projectAccess.findOne({ projectId: drive._id, kind: 'link' }, { projection: { accessKey: 1 } }))?.accessKey ?? null
+    if (linkKey && linkKey === await link()) return linkKey
+    return (await arrivals.keyOf(user._id, drive._id, link)) ?? linkKey
+  }
+
   // The project and, nested, every folder under it: the projects a list of its slates covers.
   async function folderIds(projectId, { nested = true } = {}) {
     if (!isId(projectId)) return []
@@ -110,9 +121,12 @@ export function createProjectAccess({ projects, projectAccess, users, isTeamAdmi
     // The role the slate's drive gives this person (null when the slate is in no drive).
     // publicView: false leaves out a slate its recipe opens to anyone with the link (the doors of a slate's
     // team-only parts: chat, comments, transcripts, calls, voice), so those stay with the people it is shared with.
-    async slateProjectRole(board, user, { linkKey = null, token = false, publicView: viaLink = true } = {}) {
+    // inPage: the person asks from a page (or a page's open feed does, for them), so the link they came by counts. A door
+    // that does not say so gets their own right only: a token, a connected app and work without the person never ride on it.
+    async slateProjectRole(board, user, { linkKey: given = null, token = false, inPage = false, publicView: viaLink = true } = {}) {
       if (!board?.projectId) return null
       const drive = await driveOf(board.projectId)
+      const linkKey = inPage && !token ? await keyFor(drive, user, given) : given
       let role = await roleIn(drive, user, { linkKey, token })
       // someone else's slate: a school student's opens through the project only as far as the roster rule lets this person
       // (roster/staff-reach.mjs slateReach): owning or running the project or team gives nothing by itself there

@@ -4,6 +4,7 @@
 // missing field, $in, $ne, $exists, $regex, $or and $and. And a world: the projects core on them.
 import { createProjectAccess } from '../web/app/server/projects/project-access.mjs'
 import { createProjectsCore } from '../web/app/server/projects/core.mjs'
+import { createArrivals } from '../web/app/server/projects/arrivals.mjs'
 
 const get = (doc, path) => path.split('.').reduce((value, key) => (value == null ? undefined : value[key]), doc)
 function put(doc, path, value) {
@@ -129,7 +130,7 @@ export function fakeCollection(initial = []) {
  * A world: people (ana owns things; ben and cy are teammates in team t1, where dee is its admin;
  * eve is in team t2; gus is a guest account), the collections, the access loader and the core.
  */
-export function projectWorld({ users: extraUsers = [] } = {}) {
+export function projectWorld({ users: extraUsers = [], access: more = {}, clock = () => new Date(), mostArrivals } = {}) {
   const users = fakeCollection([
     { _id: 'ana', orgId: 't1', profile: { firstName: 'Ana', lastName: 'Lima' }, emails: [{ address: 'ana@example.com', verified: true }] },
     { _id: 'ben', orgId: 't1', profile: { firstName: 'Ben' }, emails: [{ address: 'ben@example.com', verified: true }] },
@@ -146,7 +147,9 @@ export function projectWorld({ users: extraUsers = [] } = {}) {
   const viewPrefs = fakeCollection()
   const claims = new Set(['dee:admin', 'ben:canAddSlates'])
   const isTeamAdmin = async (userId) => claims.has(`${userId}:admin`)
-  const access = createProjectAccess({ projects, projectAccess, users, isTeamAdmin })
+  const arrivalRows = fakeCollection()
+  const arrivals = createArrivals({ arrivals: arrivalRows, now: clock, ...(mostArrivals && { most: mostArrivals }) })
+  const access = createProjectAccess({ projects, projectAccess, users, isTeamAdmin, arrivals, ...more })
   const recorded = []
   const deleted = []
   const hookCalls = { deleted: [], accessLost: [] }
@@ -155,7 +158,7 @@ export function projectWorld({ users: extraUsers = [] } = {}) {
   let k = 0
   const created = []
   const core = createProjectsCore({
-    stores: { projects, projectAccess, slates, users, viewPrefs },
+    stores: { projects, projectAccess, slates, users, viewPrefs, arrivals: arrivalRows },
     access,
     audit: { record: async (entry) => recorded.push(entry) },
     deleteOwnedSlate: async (slate) => {
@@ -185,5 +188,5 @@ export function projectWorld({ users: extraUsers = [] } = {}) {
     await slates.insertOne(doc)
     return doc
   }
-  return { users, projects, projectAccess, slates, viewPrefs, claims, access, core, recorded, deleted, hookCalls, created, person, token, slate }
+  return { arrivals, arrivalRows, users, projects, projectAccess, slates, viewPrefs, claims, access, core, recorded, deleted, hookCalls, created, person, token, slate }
 }

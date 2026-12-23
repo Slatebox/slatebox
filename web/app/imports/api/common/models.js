@@ -181,10 +181,12 @@ export { ScimTokens, ScimGroups }
 // projects actions (server/permissions.js keeps the browser out), published by 'projects'.
 const Projects = new Mongo.Collection('projects')
 const ProjectAccess = new Mongo.Collection('projectAccess')
+// Who opened a project by its link (server/projects/arrivals.mjs): read and written by the server only, never published.
+const ProjectArrivals = new Mongo.Collection('projectArrivals')
 // How each person lists a project's slates (projects.view.set), one row per person.
 const ProjectViewPrefs = new Mongo.Collection('projectViewPrefs')
 // Auto-organize with the agent (server/projects/organize.mjs): each proposal, and what applying it
 // did so it can be undone.
 const ProjectReorgs = new Mongo.Collection('projectReorgs')
 
-export { Projects, ProjectAccess, ProjectViewPrefs, ProjectReorgs }
+export { Projects, ProjectAccess, ProjectArrivals, ProjectViewPrefs, ProjectReorgs }

@@ -11,7 +11,8 @@
 // stores: raw MongoDB driver collections (findOne, find().toArray(), insertOne, updateOne,
 // updateMany, deleteOne, deleteMany, countDocuments), each call taking { session }:
 //   projects, projectAccess, slates, users, and viewPrefs (projectViewPrefs: how each person lists
-//   a project's slates; optional, a core without it answers the defaults)
+//   a project's slates; optional, a core without it answers the defaults), and arrivals (projectArrivals: who came by a
+//   project's link, arrivals.mjs; optional)
 // deps:
 //   access            createProjectAccess(...) (project-access.mjs)
 //   saveCore          the slate save core (create) for createSlate
@@ -192,7 +193,7 @@ export function createProjectsCore({
   appOrigin = () => 'http://localhost:3000',
   teamName = async () => '',
 }) {
-  const { projects, projectAccess, slates, users, viewPrefs = null, slateTrash = null } = stores
+  const { projects, projectAccess, slates, users, viewPrefs = null, slateTrash = null, arrivals = null } = stores
   const record = (entry) => Promise.resolve(audit.record(entry)).catch(() => null)
   const target = (project) => ({ type: 'project', id: project._id, name: project.name })
   const orgOf = (project) => (project.orgId ? { orgId: project.orgId } : {})
@@ -478,6 +479,7 @@ export function createProjectsCore({
     await withTransaction(async (session) => {
       if (others.length) await slates.updateMany({ projectId: { $in: ids } }, { $set: { projectId: null }, $inc: { sharingRevision: 1 } }, { session })
       await projectAccess.deleteMany({ projectId: drive._id }, { session })
+      await arrivals?.deleteMany({ projectId: drive._id }, { session })
       await projects.deleteMany({ rootId: drive._id }, { session })
     })
     await fire(hooks.deleted, drive._id)
@@ -1118,6 +1120,7 @@ export function createProjectsCore({
     }
     const grants = await projectAccess.find({ kind: 'user', userId }).toArray()
     await projectAccess.deleteMany({ kind: 'user', userId })
+    await arrivals?.deleteMany({ userId })
     await forgetLeft(projects, userId)
     for (const grant of grants) await fire(hooks.accessLost, { projectId: grant.projectId, userId, orgId: null })
     return { drives: owned.length }

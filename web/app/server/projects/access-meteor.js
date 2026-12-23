@@ -5,14 +5,18 @@
 import { Meteor } from 'meteor/meteor'
 import AuthManager from '../../imports/api/common/AuthManager'
 import CONSTANTS from '../../imports/api/common/constants'
-import { ProjectAccess, Projects } from '../../imports/api/common/models'
+import { ProjectAccess, ProjectArrivals, Projects } from '../../imports/api/common/models'
+import { createArrivals } from './arrivals.mjs'
 import { createProjectAccess } from './project-access.mjs'
 import { projectRoleToSlateRole } from './project-role.mjs'
 import { recipeHooks } from '../recipes-hooks.mjs'
 import { departedHolds } from '../roster/departed-meteor'
 import { staffReach } from '../roster/staff-reach-meteor'
 
+export const projectArrivals = createArrivals({ arrivals: ProjectArrivals.rawCollection() })
+
 export const projectAccess = createProjectAccess({
+  arrivals: projectArrivals,
   projects: Projects.rawCollection(),
   projectAccess: ProjectAccess.rawCollection(),
   users: Meteor.users.rawCollection(),
@@ -27,9 +31,10 @@ export const projectAccess = createProjectAccess({
 })
 
 // The slate rule's projectRole input (methods/slate-role.mjs resolveSlateRole).
-//   projectKey: a drive link's key the address carried (?p=<key>); token: an API token's account
-export const slateProjectRoleOf = (board, user, { projectKey = null, token = false, publicView = true } = {}) =>
-  projectAccess.slateProjectRole(board, user, { linkKey: typeof projectKey === 'string' ? projectKey : null, token, publicView })
+//   projectKey: a drive link's key the address carried (?p=<key>); token: an API token's account;
+//   inPage: asked by a person in a page, so the link they came by before counts too (arrivals.mjs)
+export const slateProjectRoleOf = (board, user, { projectKey = null, token = false, inPage = false, publicView = true } = {}) =>
+  projectAccess.slateProjectRole(board, user, { linkKey: typeof projectKey === 'string' ? projectKey : null, token, inPage, publicView })
 
 // The role a project's link gives by itself on this slate, as a slate's role (READ, COMMENT, EDIT), or null.
 export const slateLinkRoleOf = async (board, projectKey) => projectRoleToSlateRole(await projectAccess.slateLinkRole(board, projectKey))

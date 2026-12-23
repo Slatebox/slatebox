@@ -24,4 +24,9 @@ export default [
   // only link rows carry a key (others hold null), so the unique index covers strings only
   ['projectAccess', { accessKey: 1 }, { unique: true, partialFilterExpression: { accessKey: { $type: 'string' } } }],
   ['projectAccess', { email: 1 }, { partialFilterExpression: { email: { $type: 'string' } } }],
+  // who came by a project's link (projects/arrivals.mjs): a person's newest first, a project's, and gone after 30 days
+  // without a visit (one row per person and project by its _id)
+  ['projectArrivals', { userId: 1, at: -1 }],
+  ['projectArrivals', { projectId: 1 }],
+  ['projectArrivals', { at: 1 }, { expireAfterSeconds: 30 * 24 * 60 * 60 }],
 ]
