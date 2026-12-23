@@ -152,11 +152,14 @@ with you from another team, embeds and links opened as a visitor are not kept fo
   every name, every waiting edit and the worker's copies, also with no connection. A page closed before that is done
   leaves it to the next one. So does deleting the account.
 - When the server ends a session (it expired, the password was reset, or all other devices were signed
-  out), the names and the copies go too, but a slate with edits still waiting stays, as below.
+  out), the names and the copies go too, but a slate with edits still waiting stays, as below. When the account itself
+  is gone (deleted, or being deleted by its school), the browser asks the server once and then forgets everything it kept
+  of it, waiting edits included; a page closed first leaves the question to the next one.
 - When someone else signs in without a sign-out before, the last person's slates and names go. A slate with edits still
   waiting stays, so they are not lost: Slatebox opens it only for the person who made them, and saves them the next
   time that person opens it online. Until then it can be read with the browser's own tools, as anything in a browser's
-  storage can. On a shared computer, sign out.
+  storage can. On a shared computer, sign out. Edits nobody came back for go after 30 days, whoever made them, the next
+  time any Slatebox page opens in that browser.
 - A slate the server refuses, or one that was deleted, goes from this browser too, unless edits to it wait.
 - A guest who signs in to an account takes the waiting edits along with the slates, however they sign in.
 - The server never puts a private slate's name in a page. A private, a missing, a deleted, a password-protected and an

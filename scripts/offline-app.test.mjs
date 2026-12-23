@@ -217,8 +217,9 @@ test('the pages: the worker is registered at start; the connection notice never 
   const signOut = app('imports/api/client/signOut.js')
   assert.match(signOut, /await forgetDevice\(\)/)
   assert.match(signOut, /Accounts\.onLogin\(\(\) => sweepCopies\(\)\)/)
-  // A session the server ended keeps the changes that wait; only Sign out itself forgets them.
-  assert.match(signOut, /if \(next\.clear\) \{ clearSession\(storage\(\)\); endSession\(\) \}/)
+  // A session the server ended keeps the changes that wait for an account that still exists; only Sign out itself
+  // forgets everything (a gone account's go too: account-gone.test.mjs).
+  assert.match(signOut, /if \(next\.clear\) \{ clearSession\(storage\(\)\); endSession\(\); askIfGone\(id\) \}/)
   assert.equal(signOut.match(/forgetDevice\(\)/g).length, 1, 'forgetDevice is called by Sign out alone')
   const ended = device.slice(device.indexOf('export function endSession()'), device.indexOf('export async function forgetDevice'))
   assert.match(ended, /forgetNames\(\)/)

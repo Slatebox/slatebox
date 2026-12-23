@@ -662,6 +662,10 @@ const CONSTANTS = {
       delete: 'organizations.delete',
       get: 'organizations.get',
     },
+    // A browser whose session the server ended asks whether that account is gone, to forget what it keeps of it (server/offline-device)
+    offlineDevice: {
+      accountGone: 'offlineDevice.accountGone',
+    },
     // Request to join a team (server/join-requests): ask, and its owner and admins answer in Manage team
     joinRequests: {
       request: 'joinRequests.request',

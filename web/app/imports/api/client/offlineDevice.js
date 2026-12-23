@@ -2,6 +2,7 @@
 // no connection, the slates kept in this browser's IndexedDB (offline-slates.mjs says what and when),
 // and the browser's install offer, kept for the Help menu's "Install app" item (install-app.mjs).
 import { Meteor } from 'meteor/meteor'
+import CONSTANTS from '../common/constants'
 import { idIsOf, memoryBackend, offlineSlates, slateOfId } from '../common/offline-slates.mjs'
 import { dropPaintedName, ownSlateNames } from '../common/own-slate-names.mjs'
 import { holdInstallOffer } from '../common/install-app.mjs'
@@ -167,6 +168,49 @@ export function endSession() {
   forgetWorker()
 }
 
+// The accounts whose sessions the server ended here, until the server has said whether each is gone (askIfGone).
+const ASK_GONE_KEY = 'slatebox:ask-gone'
+const ASK_GONE_MOST = 5
+const askList = () => { try { const ids = JSON.parse(window.localStorage.getItem(ASK_GONE_KEY) || '[]'); return Array.isArray(ids) ? ids.filter(id => typeof id === 'string') : [] } catch { return [] } }
+const setAskList = (ids) => { try { if (ids.length) window.localStorage.setItem(ASK_GONE_KEY, JSON.stringify(ids)); else window.localStorage.removeItem(ASK_GONE_KEY) } catch { /* Storage is blocked. */ } }
+const unask = (userId) => setAskList(askList().filter(id => id !== userId))
+
+/** The account is gone (deleted, or its school is deleting it): everything this device keeps of it goes, waiting changes too. */
+async function forgetGoneAccount(userId) {
+  await deviceSlates.forgetPerson(userId)
+  forgetWorker()
+}
+
+let askingGone = false
+/** Asks the server about each account in the list, once something of it is kept here; one that is gone is forgotten. */
+export async function settleGoneAsks() {
+  if (askingGone || !hasIndexedDB()) return
+  askingGone = true
+  try {
+    for (const userId of askList()) { // eslint-disable-line no-restricted-syntax
+      // nothing of it kept here: no question
+      const held = await deviceSlates.holds(userId).catch(() => true) // eslint-disable-line no-await-in-loop
+      let answer = { gone: false }
+      // (with no connection the call waits for one; a page that closes meanwhile leaves it to the next)
+      if (held) {
+        try { answer = await Meteor.callAsync(CONSTANTS.methods.offlineDevice.accountGone, { userId }) } catch { break } // eslint-disable-line no-await-in-loop
+      }
+      if (answer?.gone) await forgetGoneAccount(userId).catch(() => {}) // eslint-disable-line no-await-in-loop
+      unask(userId)
+    }
+  } finally { askingGone = false }
+}
+
+/**
+ * The server ended this account's session here (it did not sign out): if the account is gone, this device forgets it all.
+ * Noted at once, before the page may leave; asked when there is a connection, here or on the next page.
+ */
+export function askIfGone(userId) {
+  if (!userId || !hasIndexedDB()) return
+  setAskList([userId, ...askList().filter(id => id !== userId)].slice(0, ASK_GONE_MOST))
+  settleGoneAsks()
+}
+
 /** This person is about to have their account deleted (true), or it was not (false): the next page forgets this device. */
 export function forgetDeviceNext(on) {
   try { if (on) window.localStorage.setItem(FORGET_KEY, '1'); else window.localStorage.removeItem(FORGET_KEY) } catch { /* Storage is blocked. */ }
@@ -222,6 +266,8 @@ export function registerOffline() {
   try { unfinished = window.localStorage.getItem(FORGET_KEY) === '1' } catch { /* Storage is blocked. */ }
   if (unfinished) forgetDevice()
   sweepCopies()
+  // a session the server ended on an earlier page, not yet asked about
+  if (askList().length) settleGoneAsks()
   // Where offline use is off the worker's copies go too (removing a worker leaves them).
   if (!offlineOn()) forgetWorkerCopies().catch(() => {})
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return

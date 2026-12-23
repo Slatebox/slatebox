@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  ACCESS, RECENT_LIMIT, accessOf, baseBefore, changedSince, keepsOffline, memoryBackend, offlineSlates, refusalOf, retryWait, stillMine, waitingAsText, withWaiting,
+  ACCESS, RECENT_LIMIT, UNCLAIMED_MS, accessOf, baseBefore, changedSince, keepsOffline, memoryBackend, offlineSlates, refusalOf, retryWait, stillMine, waitingAsText, withWaiting,
 } from '../web/app/imports/api/common/offline-slates.mjs'
 import { applySavePatch, saveBaseOf, savePatch, validSavePatch } from '../web/app/imports/api/common/slate-save-patch.mjs'
 
@@ -188,6 +188,55 @@ test('someone else signs in: the copies of who was here go, but never one with c
   // nobody signed in: the same
   await b.slates.keepOnlyFor(null)
   assert.deepEqual(await b.copies(), [])
+})
+
+const waitingOf = async ({ backend }) => (await backend.all('pending')).map(entry => `${entry.userId}:${entry.of ?? entry.key}`).sort()
+
+test('a shared computer: another person signing in never deletes the waiting changes of someone whose account exists', async () => {
+  const b = browser()
+  await withTwo(b, 'u1')
+  for (const next of ['u2', null, 'u3']) await b.slates.keepOnlyFor(next) // eslint-disable-line no-await-in-loop
+  assert.deepEqual(await waitingOf(b), ['u1:waits'])
+  assert.deepEqual(await b.slates.waitingFor('u1'), ['waits'])
+})
+
+test('a gone account (deleted, or its school is deleting it): everything of it goes here, nobody else\'s', async () => {
+  const b = browser()
+  await withTwo(b, 'u1')
+  // someone else's changes wait on the same slate and on their own
+  const server = slate([note('a', 'one')])
+  await b.slates.remember({ key: 'theirs', userId: 'u2', slate: server, access: 'edit' })
+  await b.slates.keepPending({ key: 'theirs', userId: 'u2', slate: slate([note('a', 'u2 offline')]), saveBase: saveBaseOf(server) })
+  await b.slates.keepPending({ key: 'waits', userId: 'u2', slate: slate([note('a', 'u2 too')]), saveBase: saveBaseOf(server), access: 'edit', page: 'p2' })
+  assert.equal(await b.slates.holds('u1'), true)
+  assert.equal(await b.slates.holds('u9'), false)
+  assert.equal(await b.slates.holds(null), false)
+  await b.slates.forgetPerson('u1')
+  assert.equal(await b.slates.holds('u1'), false, 'no change, no copy')
+  assert.deepEqual(await waitingOf(b), ['u2:theirs', 'u2:waits'])
+  assert.deepEqual(await b.copies(), ['theirs'], 'u1\'s copy goes even where u2\'s changes wait')
+  await b.slates.forgetPerson(null)
+  assert.deepEqual(await waitingOf(b), ['u2:theirs', 'u2:waits'])
+})
+
+test('changes nobody came back for go after 30 days, whoever made them; the person signed in keeps theirs', async () => {
+  const b = browser()
+  await withTwo(b, 'u1')
+  b.now.tick(UNCLAIMED_MS - 10)
+  await b.slates.keepOnlyFor('u2')
+  assert.deepEqual(await waitingOf(b), ['u1:waits'], 'not yet 30 days')
+  b.now.tick(20)
+  await b.slates.keepOnlyFor('u1')
+  assert.deepEqual(await waitingOf(b), ['u1:waits'], 'u1 is here: theirs are sent when the slate opens')
+  await b.slates.keepOnlyFor('u2')
+  assert.deepEqual(await waitingOf(b), [], 'over 30 days and someone else is here')
+  // the same with nobody signed in (any page opening on this device)
+  const c = browser()
+  await withTwo(c, 'u1')
+  c.now.tick(UNCLAIMED_MS + 1)
+  await c.slates.keepOnlyFor(null)
+  assert.deepEqual(await waitingOf(c), [])
+  assert.deepEqual(await c.copies(), [])
 })
 
 test('the server refuses a slate: that copy goes, unless changes wait, and nobody else\'s', async () => {

@@ -77,6 +77,8 @@ const slateOf = entry => entry.of ?? entry.key
 export const idIsOf = (id, key) => id === key || String(id).startsWith(`${key}#`)
 export const slateOfId = id => String(id).split('#')[0]
 const SENT_KEPT_MS = 24 * 60 * 60 * 1000
+// Changes nobody came back for go after this long, whoever made them (a shared computer is not kept full of others' work).
+export const UNCLAIMED_MS = 30 * 24 * 60 * 60 * 1000
 const saveIdOf = entry => entry.saveId ?? `${String(entry.userId).slice(0, 4)}-${entry.at}`
 // The entry marked `sent` or `refused`, and what it takes the place of.
 const marked = (entry, mark) => {
@@ -481,8 +483,25 @@ export function offlineSlates({ backend, names = null, enabled = () => true, now
      * of them on a server that keeps none. One with changes waiting stays, and only its own person can open it.
      */
     async keepOnlyFor(userId) {
-      await backend.dropPending(entry => entry.sent && (!userId || entry.userId !== userId || now() - entry.sent > SENT_KEPT_MS))
+      // (changes nobody came back for in UNCLAIMED_MS go too; the person signed in here now has come back for theirs)
+      await backend.dropPending(entry => (entry.sent ? !userId || entry.userId !== userId || now() - entry.sent > SENT_KEPT_MS
+        : entry.userId !== userId && now() - (entry.at ?? 0) > UNCLAIMED_MS))
       await backend.dropCopies(entry => !enabled() || !userId || entry.userId !== userId)
+    },
+    /** Whether anything of this person is kept here: changes that wait (sent, refused or not), or a copy. */
+    async holds(userId) {
+      if (!userId) return false
+      return (await backend.all('pending')).some(entry => entry.userId === userId) || (await backend.all('slates')).some(entry => entry.userId === userId)
+    },
+    /** This person's account is gone (deleted, or being deleted by their school): everything of theirs goes, changes that wait included. */
+    async forgetPerson(userId) {
+      if (!userId) return
+      await backend.dropPending(entry => entry.userId === userId)
+      // (their copy goes even when someone else's changes to that slate wait: a copy opens only for its own person)
+      for (const entry of (await backend.all('slates')).filter(one => one.userId === userId)) { // eslint-disable-line no-restricted-syntax
+        names?.drop(entry.key)
+        await backend.delete('slates', entry.key) // eslint-disable-line no-await-in-loop
+      }
     },
     /** Signing out, and only that: everything goes, changes that wait included. */
     async forgetAll() {

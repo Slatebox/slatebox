@@ -3,7 +3,7 @@ import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
 import { Tracker } from 'meteor/tracker'
 import { useLocation, useNavigationType } from '../../ui/router'
-import { deviceSlates, endSession, forgetDevice, forgetNames, getOpenPage, ownNames, stopKeeping, sweepCopies } from './offlineDevice'
+import { askIfGone, deviceSlates, endSession, forgetDevice, forgetNames, getOpenPage, ownNames, stopKeeping, sweepCopies } from './offlineDevice'
 import { forgetPlace } from '../common/signin-place.mjs'
 import { forgetDrafts } from '../../ui/components/comment-drafts.mjs'
 import {
@@ -150,7 +150,8 @@ Meteor.startup(() => {
     })
     memberId = null
     // (not our own Sign out: that one is `leaving`, and has forgotten everything already)
-    if (next.clear) { clearSession(storage()); endSession() }
+    // (and when that account is gone, deleted or being deleted, what waits here for it goes too: askIfGone)
+    if (next.clear) { clearSession(storage()); endSession(); askIfGone(id) }
     if (next.mark) markSignedOut(storage())
     if (next.go) { leaving = true; leave(next.go) }
   })
