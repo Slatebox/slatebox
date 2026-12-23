@@ -5,6 +5,7 @@
 import { offeredFont } from './offered-font.mjs'
 import { plainColor } from './svg-values.mjs'
 import { citeWithPicture, hasPictureCredit } from './picture-credit.mjs'
+import { STICKY_CURL, STICKY_SHAPE } from './sticky-shape.mjs'
 
 // ── Text size ────────────────────────────────────────────────────────────────────────────────
 export const SIZES = [
@@ -219,6 +220,7 @@ export function textColourPackage(colour, options = {}, opacity = 1) {
 }
 
 export const BORDER_WIDTHS = [
+  { key: 'none', name: 'None', width: 0 },
   { key: 'thin', name: 'Thin', width: 1 },
   { key: 'medium', name: 'Medium', width: 3 },
   { key: 'thick', name: 'Thick', width: 6 },
@@ -247,9 +249,25 @@ export function borderPackages({ colour, opacity, width, style } = {}) {
 }
 
 export const borderWidthKey = (w) => {
-  const n = Number(w)
+  const n = Number(w ?? undefined)
   if (!Number.isFinite(n)) return 'thin'
+  if (n <= 0) return 'none'
   return n >= 5 ? 'thick' : n >= 2 ? 'medium' : 'thin'
+}
+/** Whether a note shows no border: it has no width, or it cannot be seen. */
+export const isBorderless = (options = {}) => borderWidthKey(options.borderWidth) === 'none' || Number(options.borderOpacity ?? 1) <= 0
+
+/**
+ * A border change for one note. On a note that shows no border, choosing a thickness, a line or a color brings one back
+ * at once: it can be seen again (a sticky note's is hidden twice, no width and no opacity), thin unless a thickness was
+ * chosen, in a color that stands off the note's fill unless a color was. "None" only takes the width away, so the
+ * border's color and line are there when it comes back.
+ */
+export function borderChange(options = {}, change = {}) {
+  if (change.width === 'none' || !isBorderless(options)) return borderPackages(change)
+  const colour = change.colour ?? (contrast(toHex(options.borderColor) ?? '#cccccc', fillOf(options).colour) >= 1.6 ? undefined : autoTextColour(fillOf(options).colour))
+  const width = change.width ?? (borderWidthKey(options.borderWidth) === 'none' ? 'thin' : undefined)
+  return borderPackages({ ...change, colour, width, opacity: change.opacity ?? 1 })
 }
 export const borderStyleKey = (s) => (s === '-' || s === '--.' ? 'dashed' : s === '.' ? 'dotted' : 'solid')
 
@@ -259,13 +277,20 @@ export function recentColoursAfter(list, colour) {
   return [c, ...(list || []).filter((x) => x !== c)].slice(0, 7)
 }
 
+// The shadows a note is most often given, where its border is chosen; every other effect is in More.
+export const NOTE_SHADOWS = [
+  { key: '', name: 'None' },
+  { key: 'postItNote', name: 'Sticky note' },
+  { key: 'dropShadow', name: 'Soft' },
+]
+
 // ── Effects ──────────────────────────────────────────────────────────────────────────────────
 const EFFECT_NAMES = { dropShadow: 'Shadow', blur: 'Blur', outline: 'Outline', postItNote: 'Sticky note', pencil: 'Pencil' }
 export function effectName(id) {
   if (!id || id === 'none' || id === 'None') return 'None'
   return (Object.hasOwn(EFFECT_NAMES, id) && EFFECT_NAMES[id]) || String(id).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase())
 }
-const effectId = (id) => (!id || id === 'none' || id === 'None' ? '' : id)
+export const effectId = (id) => (!id || id === 'none' || id === 'None' ? '' : id)
 
 /** An effect for the note's shape ('vect') or text ('text'). "None" clears it: the id is empty. */
 export function effectPackage(target, id) {
@@ -292,7 +317,20 @@ export function shapePackage({ path, hint, width, height }, options = {}) {
   const out = []
   if (options.opacity === 0) out.push({ type: 'onNodeColorChanged', data: { opacity: 1, color: options.backgroundColor } })
   out.push({ type: 'onNodeShapeChanged', data: { shape: path, hint, width, height } })
-  if (hint === 'line') out.push({ type: 'onNodeBorderPropertiesChanged', data: { prop: 'borderWidth', val: 3 } })
+  if (hint === 'line') out.push(...(isBorderless(options) ? borderChange(options, { width: 3 }) : borderPackages({ width: 3 })))
+  return out
+}
+
+/**
+ * The sticky note's shape on a note, at the size it has: the outline by its name (sticky-shape.mjs), so its curl keeps
+ * its size when the note is resized, and the post-it shadow when the note wears no effect.
+ */
+export function stickyShapePackages(options = {}) {
+  const out = []
+  if (options.opacity === 0) out.push({ type: 'onNodeColorChanged', data: { opacity: 1, color: options.backgroundColor } })
+  const size = Number(options.width) > 0 && Number(options.height) > 0 ? { width: options.width, height: options.height } : {}
+  out.push({ type: 'onNodeShapeChanged', data: { shape: STICKY_SHAPE, hint: STICKY_SHAPE, vectorPath: STICKY_CURL, ...size } })
+  if (!effectId(options.filters?.vect)) out.push(effectPackage('vect', 'postItNote'))
   return out
 }
 
@@ -386,9 +424,11 @@ export function selectionStyle(nodes) {
   const pick = (fn) => shared(list.map(fn))
   return {
     fill: pick((o) => fillOf(o).colour),
-    border: pick((o) => toHex(o.borderColor) ?? plainColor(o.borderColor)),
-    borderWidth: pick((o) => borderWidthKey(o.borderWidth)),
-    borderStyle: pick((o) => borderStyleKey(o.borderStyle)),
+    // A note that shows no border has the thickness None, and no color or line: nothing is drawn in either.
+    border: pick((o) => (isBorderless(o) ? null : toHex(o.borderColor) ?? plainColor(o.borderColor))),
+    borderWidth: pick((o) => (isBorderless(o) ? 'none' : borderWidthKey(o.borderWidth))),
+    borderStyle: pick((o) => (isBorderless(o) ? null : borderStyleKey(o.borderStyle))),
+    effect: pick((o) => effectId(o.filters?.vect)),
     textColour: pick((o) => (isAutoText(o) ? 'auto' : toHex(o.fontColor ?? o.foregroundColor))),
     size: pick((o) => sizeNumber(o.fontSize)),
     font: pick((o) => fontChoice(o.fontFamily).key),
@@ -418,6 +458,7 @@ export function barControls(nodes) {
     sizes: text,
     align: text,
     shape: one && tab(list, 'showShapeTab'),
+    effect: tab(list, 'showEffectTab'),
     ask: tab(list, 'showAITab'),
     // The bar never holds a text box: text is typed on the note itself.
     text: false,
@@ -461,7 +502,7 @@ export function moreRows(nodes, { copiedStyle = null, template = false, phone = 
   // On a phone the bar has no room for the line tool's button, so it leads More.
   if (phone && one) rows.push({ key: 'line', label: 'Draw a line', value: 'To a note or anywhere' })
   if (phone && tab(list, 'showColorTab')) {
-    rows.push({ key: 'border', label: 'Border', value: style.borderWidth.mixed || style.borderStyle.mixed ? 'Mixed'
+    rows.push({ key: 'border', label: 'Border', value: style.borderWidth.value === 'none' ? 'None' : style.borderWidth.mixed || style.borderStyle.mixed ? 'Mixed'
       : `${BORDER_WIDTHS.find((b) => b.key === style.borderWidth.value)?.name}, ${style.borderStyle.value}` })
   }
   if (phone && textShown) {

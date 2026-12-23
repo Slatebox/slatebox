@@ -108,7 +108,7 @@ export function EffectsPanel({ available, current, onEffect, onAnimation, animat
       <div className="sb-label" style={{ marginTop: 8 }}>{title}</div>
       <div role="radiogroup" aria-label={title} className="sb-choices">
         {items.map((id) => (
-          <button key={id || 'none'} type="button" className="sb-btn" role="radio" aria-checked={(value || '') === id}
+          <button key={id || 'none'} type="button" className="sb-btn" role="radio" aria-checked={value !== null && (value || '') === id}
             style={{ border: '1px solid var(--sb-border)' }} onClick={() => pick(id)}>{name(id)}</button>
         ))}
       </div>

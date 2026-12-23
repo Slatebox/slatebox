@@ -41,8 +41,8 @@ import CONSTANTS from '../../../api/common/constants'
 import defaultShapes from '../node/defaultShapes'
 import noteOutline from '../node/noteOutline.mjs'
 import {
-  SIZES, sizeChoice, sizePackage, selectionStyle, barControls, moreRows, panelsStillShown, fillPackages, borderPackages,
-  textColourPackage, alignPackage, shapePackage, customShapePackage, fontPackage, boldPackage, effectPackage, animationPackage,
+  SIZES, sizeChoice, sizePackage, selectionStyle, barControls, moreRows, panelsStillShown, fillPackages,
+  borderChange, textColourPackage, alignPackage, shapePackage, stickyShapePackages, customShapePackage, fontPackage, boldPackage, effectPackage, animationPackage,
   picturePackages, linkPackage, lockPackage, orderPackage, copyStyleOf, pasteStylePackages, recentColoursAfter,
   MIN_SIZE, MAX_SIZE, DEFAULT_SWATCHES,
 } from '../../../api/common/note-style.mjs'
@@ -338,7 +338,9 @@ export default function NoteBar({
   // Each note gets its own packages (a fill with Auto text depends on the note).
   const forEach = (make) => send((node) => [].concat(make(node.options) || []).filter(Boolean))
   const fill = (colour, opacity = 1) => { addRecent(colour); forEach((o) => fillPackages(o, colour, opacity)) }
-  const border = (change) => { if (change.colour) addRecent(change.colour); send(borderPackages(change)) }
+  // Read from each note: one that shows no border gets a visible one from any of its choices (note-style borderChange).
+  const border = (change) => { if (change.colour) addRecent(change.colour); forEach((o) => borderChange(o, change)) }
+  const effect = (target, id) => send([effectPackage(target, id)])
   const text = (colour, opacity) => { if (colour !== 'auto') addRecent(colour); forEach((o) => textColourPackage(colour, o, opacity)) }
   const size = (n) => { const pkg = sizePackage(n); if (pkg) send([pkg]) }
 
@@ -367,6 +369,8 @@ export default function NoteBar({
   async function shape({ path, hint, width, height }) {
     const node = nodes[0]
     const o = node.options
+    // The sticky note is drawn by its name, never as a path that would stretch.
+    if (hint === 'stickyNote') { send(stickyShapePackages(o)); return }
     const box = width ? { width, height } : Slatebox.utils.getBBox({ path })
     const rootWidth = o.hasResized ? o.width : 175
     const rootHeight = o.hasResized ? o.height : 100
@@ -437,14 +441,14 @@ export default function NoteBar({
         onOwn={studio && !several ? () => { close(false); askForPhotos({ noteId: nodes[0].id }) } : null}
         words={studio && !several ? studio.altOf(options[0]) : ''} onWords={studio && !several && typeof (nodes[0]?.v2 ?? nodes[0])?.label === 'function' ? (words) => send([studio.altPackage(options[0], words)]) : null} /></React.Suspense>}
       {moreView === 'effects' && <EffectsPanel available={effects} animations={animations}
-        current={{ vect: several ? null : options[0].filters?.vect, text: several ? null : options[0].filters?.text, animVect: several ? null : options[0].animations?.vect, animText: several ? null : options[0].animations?.text }}
-        onEffect={(target, id) => send([effectPackage(target, id)])} onAnimation={(target, id) => send([animationPackage(target, id)])} />}
+        current={{ vect: style.effect.mixed ? null : style.effect.value, text: several ? null : options[0].filters?.text, animVect: several ? null : options[0].animations?.vect, animText: several ? null : options[0].animations?.text }}
+        onEffect={effect} onAnimation={(target, id) => send([animationPackage(target, id)])} />}
       {moreView === 'link' && <LinkPanel link={options[0].link}
         onSave={(url) => { const res = linkPackage(url); if (res.pkg) { send([res.pkg]); close(false) } return res }}
         onRemove={() => { send([linkPackage(null, { remove: true }).pkg]); close(false) }} />}
       {moreView === 'order' && <OrderPanel onOrder={(where) => { send([orderPackage(where)]); close(false) }} />}
       {moreView === 'border' && <ColourPanel tab="border" onTab={() => {}} style={style} recent={recent} slateColours={slateColours}
-        show={{ border: true }} onFill={fill} onBorder={border} onText={text} onCustom={() => setCustom('border')} />}
+        show={{ border: true }} onFill={fill} onBorder={border} onText={text} onEffect={show.effect ? effect : null} onCustom={() => setCustom('border')} />}
       {moreView === 'alignment' && <AlignPanel style={style} onAlign={(a) => send([alignPackage(a)])} />}
       {moreView === 'solid' && <React.Suspense fallback={<p className="sb-value">Loading…</p>}><SolidNotePanel slate={slate} nodes={nodes} /></React.Suspense>}
       {moreView === 'security' && <React.Suspense fallback={<p className="sb-value" role="status">Reading security properties…</p>}><SecurityPanel slate={slate} kind="note" id={nodes[0].id} /></React.Suspense>}
@@ -454,12 +458,12 @@ export default function NoteBar({
   const colourPanel = (
     <ColourPanel tab={colourTab} onTab={setColourTab} style={style} recent={recent} slateColours={slateColours}
       show={{ fill: show.fill, border: show.border, text: show.textColour }}
-      onFill={fill} onBorder={border} onText={text} onCustom={() => setCustom(colourTab)} />
+      onFill={fill} onBorder={border} onText={text} onEffect={show.effect ? effect : null} onCustom={() => setCustom(colourTab)} />
   )
   const customPanel = custom && (
     <CustomColour
-      colour={custom === 'fill' ? style.fill.value : custom === 'border' ? style.border.value : style.textColour.value === 'auto' ? '#1b1f1d' : style.textColour.value}
-      opacity={custom === 'fill' ? options[0].opacity ?? 1 : custom === 'border' ? options[0].borderOpacity ?? 1 : options[0].textOpacity ?? 1}
+      colour={custom === 'fill' ? style.fill.value : custom === 'border' ? style.border.value ?? '#1b1f1d' : style.textColour.value === 'auto' ? '#1b1f1d' : style.textColour.value}
+      opacity={custom === 'fill' ? options[0].opacity ?? 1 : custom === 'border' ? options[0].borderOpacity || 1 : options[0].textOpacity ?? 1}
       onCancel={() => setCustom(null)}
       onUse={(hex, opacity) => {
         if (custom === 'fill') fill(hex, opacity)
@@ -645,7 +649,7 @@ export default function NoteBar({
                     <div className="sb-label" style={{ marginTop: 12 }}>Shape</div>
                     {open === 'shape' ? <ShapePanel onShape={shape} onRegister={register} onCustom={customShape} onDescribe={describeShape} onPack={packShape} onPicture={packPicture} /> : (
                       <div className="sb-choices" role="group" aria-label="Shape">
-                        {['roundedRect', 'circle', 'rhombus', 'triangle'].map((k) => {
+                        {['stickyNote', 'roundedRect', 'circle', 'rhombus', 'triangle'].map((k) => {
                           const s = defaultShapes.find((d) => d.key === k)
                           return s && <BarButton key={k} label={s.name} onClick={() => shape({ path: s.path, hint: s.key })}><ShapeIcon path={s.path} /></BarButton>
                         })}
@@ -681,7 +685,7 @@ export default function NoteBar({
           </BarButton>
         )}
         {!locked && show.border && (
-          <BarButton ref={anchorOf('colour-border')} label="Border" caret expanded={open === 'colour' && colourTab === 'border'} controls="sb-pop-colour"
+          <BarButton ref={anchorOf('colour-border')} label={show.effect ? 'Border and shadow' : 'Border'} caret expanded={open === 'colour' && colourTab === 'border'} controls="sb-pop-colour"
             onClick={() => { setColourTab('border'); setOpen((c) => (c === 'colour' && colourTab === 'border' ? null : 'colour')); setCustom(null); anchors.current.colour = anchors.current['colour-border'] }}>
             <CropSquareIcon aria-hidden style={{ color: style.border.mixed ? undefined : style.border.value || undefined }} />
           </BarButton>
