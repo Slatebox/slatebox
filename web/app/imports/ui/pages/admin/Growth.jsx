@@ -148,13 +148,13 @@ function TipSeries({ report, weeks }) {
     detail={`Last ${Math.min(weeks * 7, 90)} days of opt-ins · ${num(report.enrolled)} enrolled · ${num(report.accepted)} accepted by mail server · ${num(report.pending)} unconfirmed · ${num(report.failed)} send errors · ${num(report.stopped)} unsubscribed`}>
     <Button href="/admin/email" variant="outlined" size="small" sx={{ mb: 2 }}>Email history and campaign settings</Button>
     <Box component="table" sx={tableSx} aria-label="Seven day email experiment">
-      <thead><tr><th>First eligible tip</th><th>Accounts</th><th>Full 7 days</th><th>Edited</th><th>Shared</th><th>Course drafts</th><th>Infographics</th></tr></thead>
+      <thead><tr><th>First eligible tip</th><th>Accounts</th><th>Full 7 days</th><th>Edited</th><th>Shared</th><th>Decks</th><th>Course drafts</th><th>Infographics</th></tr></thead>
       <tbody>
         {[['Email', groups.mail], ['No email (20% target)', groups.control]].map(([label, g]) =>
           <tr key={label}><th scope="row">{label}</th><td>{num(g.assigned)}</td><td>{num(g.mature)}</td>
-            {['edits', 'shares', 'courses', 'graphics'].map(key =>
+            {['edits', 'shares', 'decks', 'courses', 'graphics'].map(key =>
               <td key={key}>{num(g[key])} · {percent(g[key], g.mature)}</td>)}</tr>)}
-        <tr><th scope="row">Difference</th><td /><td /><td>{compare('edits')}</td><td>{compare('shares')}</td><td>{compare('courses')}</td><td>{compare('graphics')}</td></tr>
+        <tr><th scope="row">Difference</th><td /><td /><td>{compare('edits')}</td><td>{compare('shares')}</td><td>{compare('decks')}</td><td>{compare('courses')}</td><td>{compare('graphics')}</td></tr>
       </tbody>
     </Box>
     <Typography variant="body2" color="text.secondary" sx={{ my: 1.5 }}>
@@ -173,6 +173,25 @@ function TipSeries({ report, weeks }) {
       Acceptance does not confirm delivery. A return is a signed-in recipient following the link within a week.
       Goals count once for the latest tip within seven days, even without a click.
     </Typography>
+    <Typography variant="h6" sx={{mt:3}}>Feature combinations</Typography>
+    <Typography variant="body2" sx={{mb:1}}>Ordered by week sent (UTC). Each row uses its lead feature’s goal. Compare similar audiences and positions in the series.</Typography>
+    {!report.mixes?.length ? <Typography variant="body2">No accepted combinations yet.</Typography> :
+      <Box sx={{overflow:'auto',maxHeight:420}}>
+        <Box component="table" sx={tableSx} aria-label="Email combinations by week">
+          <thead><tr><th>Week</th><th>Features in order</th><th>Audience</th><th>Sent</th><th>Returns</th><th>Goals / mature</th><th>Opt-outs</th></tr></thead>
+          <tbody>{report.mixes.map(m=><tr key={m.key}><td>{m.period}</td><th scope="row">{m.labels.join(' → ')}</th>
+            <td>{m.context} · #{m.slot} · {m.mode} · v{m.revision}</td><td>{m.accepted}</td><td>{m.returns}</td>
+            <td>{m.goals} / {m.mature} · {percent(m.goals,m.mature)}</td><td>{m.stops}</td></tr>)}</tbody>
+        </Box>
+      </Box>}
+    <Typography variant="h6" sx={{mt:3}}>Weekly ranking review</Typography>
+    <Typography variant="body2" sx={{mb:1}}>Revision {report.revision || 0} · {report.reviewedAt ? 'Reviewed '+new Date(report.reviewedAt).toLocaleDateString() : 'Awaiting first review'} · Last 90 days. Only randomized first emails with a full week count here. Variants differ in the third feature. A preferred combination gets 75% of future matches, with the rest split evenly for comparison.</Typography>
+    {!!report.decisions?.length && <Box sx={{overflow:'auto',maxHeight:340}}><Box component="table" sx={tableSx} aria-label="Email ranking decisions">
+      <thead><tr><th>Audience and first two features</th><th>Third feature · goals / assigned</th><th>Decision</th></tr></thead>
+      <tbody>{report.decisions.map((d,i)=><tr key={i}><th scope="row">{d.group} · {d.pair.join(' → ')}</th>
+        <td>{d.arms.map(a=><div key={a.last}>{a.label} · {a.goals}/{a.n} · {a.stops} opt-outs · {a.failed} unconfirmed or failed</div>)}</td>
+        <td>{d.reason}</td></tr>)}</tbody>
+    </Box></Box>}
   </Section>
 }
 

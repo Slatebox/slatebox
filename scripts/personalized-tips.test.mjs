@@ -1,3 +1,4 @@
+import { trio } from '../web/app/server/tips/features.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { statSync } from 'node:fs'
@@ -38,9 +39,13 @@ test('mail has a visual fallback and an independent one-click opt-out. No link t
       assert.equal(destination(key, 'abc'), null)
       continue
     }
-    assert(statSync(new URL('../web/app/public/tips/' + c.asset, import.meta.url)).size < 600000)
+
     const m = renderTip(input)
-    assert(m.html.includes(c.asset) && m.html.includes('alt="' + c.alt + '"'))
+    assert.equal(m.html.match(/<img [^>]*\.gif"/g).length, 3)
+    for (const b of trio(key)) {
+      assert(statSync(new URL('../web/app/public/tips/' + b.asset, import.meta.url)).size < 600000)
+      assert(m.html.includes(b.asset) && m.html.includes('alt="' + b.alt + '"'))
+    }
     assert(m.text.includes(input.link) && m.text.includes(input.remove))
     assert(m.headers['List-Unsubscribe'].includes(input.remove))
     assert(!m.headers['List-Unsubscribe'].includes(input.link))
@@ -173,4 +178,90 @@ test('footer click unsubscribes without a login or prompt. Unactivated checks ca
   const unavailable = unsubscribeHandler(async () => { throw Error('down') })
   assert.match(await unavailable({ ...req, headers: click }, res), /couldn’t unsubscribe/)
   assert.equal(res.statusCode, 503)
+})
+
+test('only eligible leads compete and connected tools, prior use and server gates shape the next three', async () => {
+  const { mixFor } = await import('../web/app/server/tips/mix.mjs')
+  const s = { shared:true, slate:'x', courseSlate:'c', edited:true, canMakeGraphic:true }
+  const r = { history:[], start:0 }
+  assert.equal(pick(r,s,6*DAY).key,'course')
+  assert.equal(pick(r,s,6*DAY,{present:100}).key,'present')
+  assert.equal(pick(r,{...s,graphicInterest:true},6*DAY,{present:100,infographic:1}).key,'infographic')
+  assert.equal(pick(r,{...s,unopened:'a'},6*DAY,{edit:1}).key,'edit')
+  assert.deepEqual(mixFor('together',{},[]).ids,['together','zoom','huddle'])
+  assert.equal(mixFor('together',{tools:['linear']},[]).ids[1],'linear')
+  assert.equal(mixFor('together',{},[],{weights:{huddle:100}}).ids[1],'huddle')
+  const second=mixFor('together',{unavailable:['zoom'],huddled:true},[{mix:{ids:['edit','account','github']}}])
+  assert.equal(second.mode,'ranked')
+  assert(!second.ids.some(id=>['account','github','huddle','zoom'].includes(id)))
+  assert.throws(()=>mixFor('studio',{},[]))
+  assert.throws(()=>trio('edit',['edit','map','map']))
+  assert.throws(()=>trio('edit',['edit','depth','account']))
+})
+
+test('every possible public trio has three readable animated files and a complete image-free message', async () => {
+  const { SETS, FEATURES } = await import('../web/app/server/tips/features.mjs')
+  const { readFileSync } = await import('node:fs')
+  const sizes = {}
+  for (const [key,f] of Object.entries(FEATURES)) {
+    if (!f.weight) continue
+    const bytes=readFileSync(new URL('../web/app/public/tips/'+f.asset, import.meta.url))
+    assert.match(bytes.toString('ascii',0,6),/^GIF89a$/)
+    assert(bytes.includes('NETSCAPE2.0') && bytes.toString('latin1').split('\x21\xf9\x04').length>15)
+    sizes[key]=bytes.length
+  }
+  for(const [key,[lead,...rest]] of Object.entries(SETS)) {
+    if(CARDS[key].preview) continue
+    for (const a of rest) for (const b of rest) {
+      if(a===b) continue
+      const ids=[lead,a,b]
+      const m=renderTip({key,ids,address:'Example only',link:'a'.repeat(48),remove:'b'.repeat(48)})
+      assert.equal(m.html.match(/<img [^>]*\.gif"/g).length,3)
+      assert.equal(m.html.match(/Watch demo in browser/g).length,3)
+      assert(Buffer.byteLength(m.html)<24000)
+      assert(ids.reduce((sum,id)=>sum+sizes[id],0)<1100000)
+      for(const id of ids) {
+        const f=FEATURES[id]
+        assert(m.html.includes('src="https://app.slatebox.com/tips/'+f.asset+'"'))
+        assert(m.text.includes(f.line) && m.text.includes(f.title))
+      }
+    }
+  }
+})
+
+test('the weekly review compares like audiences, protects the control, keeps trials and drops stale preferences', async () => {
+  const {mixFor,reviewTrials,combinations}=await import('../web/app/server/tips/mix.mjs')
+  const a=mixFor('edit',{},[],{},0)
+  const b=mixFor('edit',{},[],{},.9)
+  assert.equal(a.cell,b.cell)
+  assert.notEqual(a.ids[2],b.ids[2])
+  const group=(mix,n,goals)=>Array.from({length:n},(_,i)=>({arm:'mail',firstGoalAt:i<goals?2*DAY:null,
+    history:[{key:'edit',at:DAY,status:'accepted',mix,goalAt:i<goals?2*DAY:null}]}))
+  const rows=[...group(a,60,2), ...group(b,60,41)]
+  const result=reviewTrials(rows,9*DAY)
+  assert.equal(result.preferred[a.cell],b.ids[2])
+  assert.equal(mixFor('edit',{},[],result,.45).mode,'preferred')
+  assert.equal(mixFor('edit',{},[],result,.45).ids[2],b.ids[2])
+  assert.equal(mixFor('edit',{},[],result,.1).mode,'trial')
+  assert.equal(mixFor('edit',{},[],result,.1).ids[2],a.ids[2])
+  for(const v of [reviewTrials(rows,6*DAY),reviewTrials(rows,93*DAY),reviewTrials(rows,9*DAY,1),
+    reviewTrials(rows.slice(1),9*DAY),reviewTrials(rows.map(r=>({...r,arm:'control'})),9*DAY)])assert.deepEqual(v.preferred,{})
+  const grouped=combinations(rows,9*DAY)
+  assert.equal(grouped.length,2)
+  assert.equal(grouped.reduce((sum,r)=>sum+r.goals,0),43)
+  rows[69].stopped=3*DAY;rows[69].reason='unsubscribe'
+  assert.deepEqual(reviewTrials(rows,9*DAY).preferred,{})
+})
+
+test('catalog links approved creative and keeps private data outside the library',async()=>{
+  const {catalog,decorate}=await import('../web/app/server/tips/catalog.mjs')
+  const data=catalog({methods:[],cards:[{id:'zoom',name:'Zoom',ready:false,token:'private-key'}],destinations:[]})
+  assert(!JSON.stringify(data).includes('private-key'))
+  const items=decorate(data,{weights:{zoom:99}},id=>id!=='zoom')
+  assert(items.filter(i=>i.kind==='Features').length>=200)
+  const zoom=items.find(i=>i.id==='zoom'&&i.kind==='Integrations')
+  assert.equal(zoom.priority,99)
+  assert(!zoom.editable && !zoom.active)
+  assert(items.find(i=>i.id==='huddle').copy.includes('audio'))
+  assert(!items.find(i=>i.id==='studio').asset)
 })

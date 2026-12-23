@@ -35,7 +35,7 @@ test('only inert copies of account and campaign links survive, with the animated
   const body = snapshot(tip)
   assert(!JSON.stringify(body).includes('a'.repeat(48)))
   assert(!JSON.stringify(body).includes('b'.repeat(48)))
-  assert(body.html.includes('/tips/course.gif'))
+  assert(body.html.includes('/tips/duet-course.gif'))
   assert(body.html.includes('Visualize everything'))
 })
 test('outgoing email is unchanged, one encrypted entry per address, detail views logged', async () => {
@@ -94,7 +94,7 @@ test('email route and all admin mail methods require server authorization and a 
   const read = path => readFileSync(new URL('../web/app/' + path, import.meta.url),'utf8')
   const server = read('server/email/outbox-meteor.js') + read('server/tips/meteor.js')
   const methods = [...server.matchAll(/async 'admin\.mail\.(\w+)'\(.*?\) \{\s*await requireMailAdmin\(this.userId\)/g)]
-  assert.deepEqual(methods.map(m=>m[1]).sort(),['configure','detail','list','preview','settings'])
+  assert.deepEqual(methods.map(m=>m[1]).sort(),['configure','detail','library','list','preview','priority','settings'])
   assert.match(server, /await isInstanceAdmin\(userId\)/)
   assert.match(read('imports/ui/SBRoutes.jsx'), /path="\/admin\/email" element=\{<PrivateRoute><AdminRoute><AdminEmail/)
   assert.match(read('imports/ui/pages/admin/AdminEmail.jsx'), /sandbox="" referrerPolicy="no-referrer"/)

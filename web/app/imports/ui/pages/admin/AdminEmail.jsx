@@ -12,6 +12,7 @@ import MenuItem from '@mui/material/MenuItem'
 import Tab from '@mui/material/Tab'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
+import EmailLibrary from './EmailLibrary'
 import AdminNavigation from './AdminNavigation'
 import AdminTabs from './AdminTabs'
 import AppPage from '../../common/AppPage'
@@ -158,10 +159,10 @@ export default function AdminEmail() {
   return <AppPage navigation={<AdminNavigation />} title="Email" subtitle="Outgoing mail from the Slatebox app"
     actions={!tab && <Button variant="outlined" disabled={busy} onClick={() => load(filter)}>Refresh</Button>}>
     <AdminTabs value={tab} onChange={(_, value) => { setTab(value); setError('') }} aria-label="Email tools">
-      <Tab label="Send history" /><Tab label="Campaign" />
+      <Tab label="Send history" /><Tab label="Campaign" /><Tab label="Feature library" />
     </AdminTabs>
     {!!error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
-    {tab ? <Campaign preview={key => view(key, true)} /> : <>
+    {tab === 2 ? <EmailLibrary /> : tab ? <Campaign preview={key => view(key, true)} /> : <>
       <Box sx={surface}>
         <Box component="form" sx={row} onSubmit={e => { e.preventDefault(); setFilter({ ...filter, email: email.trim(), userId: '' }) }}>
           <TextField label="Exact recipient email" size="small" type="email" value={email} onChange={e => setEmail(e.target.value)} sx={{ flex: '1 1 235px' }} />

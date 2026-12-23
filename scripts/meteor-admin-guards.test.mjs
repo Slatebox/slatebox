@@ -52,6 +52,8 @@ const VICTIM = 'victim'
 const ADMIN_METHODS = {
   'admin.mail.list': { args: [{}], expect: 'denied' },
   'admin.mail.detail': { args: ['0'.repeat(32)], expect: 'denied' },
+  'admin.mail.library': { args: [], expect: 'denied' },
+  'admin.mail.priority': { args: [{ id: 'zoom', value: 97, revision: 0 }], expect: 'denied' },
   'admin.mail.settings': { args: [], expect: 'denied' },
   'admin.mail.preview': { args: ['course'], expect: 'denied' },
   'admin.mail.configure': { args: [{ enabled: true, confirm: 'activate', address: 'Example Street' }], expect: 'denied' },

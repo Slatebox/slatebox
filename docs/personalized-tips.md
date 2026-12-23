@@ -7,26 +7,39 @@ Campaign mail comes from Tim at Slatebox (tips@slatebox.com). Members can leave 
 ## Review
 
 Run `node scripts/personalized-tips-preview.mjs /tmp/slatebox-tips.html` to render the six current emails offline.
-An optional second path to a private folder with `studio.gif` and `depth.gif` includes the two concept emails.
-All buttons in the preview are inert. The GIFs use demo boards, never customer screenshots.
-The live editor clips come from Slatebox's checkout edit and collaboration films. The decks are the Launch Week Blueprint and Night Buses examples. The course preview combines the AI history lesson map with interactive exercises. Infographic examples use Slatebox’s illustrated gallery.
+An optional second path to a private folder with the six held duet GIFs includes the two concept emails.
+The eight offline previews use illustrated examples with fictional data. Each has three sections with live text, descriptive alt text and an animated demonstration. Public campaign assets use stable HTTPS URLs without per-recipient image tracking. Check the first frames, text-only version and links as well as the animation. Image loading and playback depend on the recipient’s client and settings.
+
+## Admin → Email → Feature library
+
+Search across the product inventory, integrations, evidence destinations, agent actions, and email demonstrations. These categories overlap. The Cloud server caches one catalog snapshot in tipFeatureCatalog and refreshes it on access after a day or on request. The feature families are curated. Action and integration lists come from the running registry. Refresh after a rollout or a change in vendor setup.
+
+Select a row to read the headline and copy, see the animation and check eligible topics. Related rows can share a single demonstration. Rows missing creative are research leads. Held concepts have no published GIF or send path. Priority changes apply to the shared demonstration across topics and begin a new comparison revision. Agent handoffs have fixed precedence.
 
 ## Audience and timing
 
 Recheck the current account, verified address and slate ownership before sending. Exclude guests, students, disabled accounts, staff, probes, test domains and accounts with no tracked signup. A changed address stops the series. Honor the growth privacy controls. Each user gets at most one of each tip, at most three emails total over 14 days, at least 48 hours apart. An inactive branch sends nothing.
 
-| Trigger, in priority order | Button | Success within a week |
+| Eligible trigger | Button | Success within a week |
 | --- | --- | --- |
 | An agent created an unopened slate | Open that slate | Owner edits that slate |
 | Explored courses with an eligible source slate, or shared or presented work after three days | Open the course builder with the owned slate attached | A playable course draft is saved |
 | Browsed infographics, or edited work after five days, without making one | Open a new slate with the infographic prompt ready to finish | First save of an infographic on a slate |
-| No populated slate after one hour | Open the presentation prompt | Owner makes a meaningful edit |
+| No populated slate after one hour | Open the presentation prompt | Owner saves a presentation |
 | Has edited but has yet to share, day two onward | Reopen a slate | Shares a slate |
-| Has shared or opened an agent slate and has no saved presentation, after three days | Open the presenter on a slate | Owner edits that slate |
+| Has shared or opened an agent slate and has no saved presentation, after three days | Open the presenter on a slate | Owner saves a presentation for that slate |
 
 Agent handoffs come first, then explicit course and infographic interest. Course suggestions require available builder and resource allowances and no current draft. Infographics respect the production switch. Neither link starts an AI request.
 
 An app link expires after 30 days, survives sign-in, and resolves to the current share ID only for the recipient who owns the slate. It grants no permission. No link shares, publishes or purchases anything. A single click on Unsubscribe from tips opens the success page without sign-in. The server accepts an activated browser navigation or a one-click POST. A plain scanner GET cannot unsubscribe on its own. A client without navigation metadata finishes with a form POST when the page becomes visible. An automated browser that actually follows links as a user can also unsubscribe.
+
+## Choosing and evaluating combinations
+
+Initial priorities are editorial hypotheses. After checking eligibility, the server picks one lead and two distinct, compatible companions. Connections, calls, sharing, creation and interest signals influence the order. The selector skips prior companions, suppresses known unavailable connections and defers if it cannot fill both slots. It never reads a vendor’s content. The archive records the actual message while campaign history records the ordered IDs, context, assignment mode and ranking revision.
+
+Admin → Growth groups accepted messages by week, send number, context, mode, revision and ordered trio. Use signed-in returns, seven-day goals and unsubscribes. The first eligible email can test two alternatives in the final slot at equal odds. The primary outcome for this experiment is completion of the first lead’s goal within seven days, including users who return on their own.
+
+While sending is enabled, a weekly review compares randomized first assignments from the past 90 days with a full seven days of follow-up. It holds the lead, second feature, candidate pair, revision and context constant. A candidate needs at least 60 observations per alternative, a three percentage point advantage, separated 99% Wilson intervals, no higher unsubscribe rate than its peer and at most 2% unsubscribes and 3% send errors. These are screening rules for prioritization. They provide no guarantee of uplift. A qualifying option gets 75% of traffic plus half the remaining randomized quarter. Optimized traffic is excluded from subsequent comparisons. Without current evidence the preference expires at the next review. The loop cannot generate new copy, change consent, increase frequency or start the campaign.
 
 ## Measurement in Admin → Growth
 

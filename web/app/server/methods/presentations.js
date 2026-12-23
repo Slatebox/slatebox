@@ -1,4 +1,5 @@
 /* eslint-disable no-underscore-dangle */
+import { deckSaved } from '../tips/deck.mjs'
 import { Meteor } from 'meteor/meteor'
 import { check, Match } from 'meteor/check'
 import { canEditSlate, deckAuthorMayKeep, findSlate } from '../common/slate-access'
@@ -781,6 +782,8 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
       updated: now,
     })
   }
+
+  if (user._id === slate.userId) deckSaved(user._id, slate._id)
 
   // Pictures that arrive after the deck was saved are kept in it.
   late.id = presentationId

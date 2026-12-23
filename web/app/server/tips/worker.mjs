@@ -1,5 +1,6 @@
 import { randomBytes, randomInt } from 'node:crypto'
 import { CARDS, OUTCOMES, DAY, HOUR, LIMIT, RUN, WINDOW, destination, pick, report } from './series.mjs'
+import { mixFor, reviewTrials, combinations } from './mix.mjs'
 import { renderTip } from './mail.mjs'
 
 const token = () => randomBytes(24).toString('hex')
@@ -8,7 +9,7 @@ const active = { stopped: { $exists: false } }
 
 // One bounded document per opt-in. The same atomic claim protects every replica and the
 // control arm. Never retry an ambiguous send (worker lost after SMTP accepted the message).
-export function makeTips({ rows, account, state, owned, send, address, live, refresh = async () => {}, available = () => true, clock = Date.now, arm = () => randomInt(5) ? 'mail' : 'control' }) {
+export function makeTips({ rows, account, state, owned, send, address, live, refresh = async () => {}, available = () => true, clock = Date.now, policy = () => ({}), draw = () => randomInt(10000)/10000, review, arm = () => randomInt(5) ? 'mail' : 'control' }) {
   async function stop(filter, reason) {
     await rows.updateOne({ ...filter, ...active }, { $set: { stopped: clock(), reason }, $unset: { due: '', identity: '' } })
   }
@@ -39,25 +40,27 @@ export function makeTips({ rows, account, state, owned, send, address, live, ref
     if (now >= row.start + RUN) return rows.updateOne(filter, { $unset: { due: '' } })
     const user = await account(row._id)
     if (!user || user.identity !== row.identity) return stop(filter, 'ineligible')
-    const next = pick(row, await state(row._id), now)
-    if (!next) return rows.updateOne(filter, { $set: { due: now + 3 * HOUR } })
+    const signals = await state(row._id)
+    const next = pick(row, signals, now, policy().weights)
+    const mix = next && mixFor(next.key, signals, row.history, policy(), draw())
+    if (!mix) return rows.updateOne(filter, { $set: { due: now + 3 * HOUR } })
     const slot = row.history.length
     const control = row.arm === 'control'
-    const h = { ...next, at: now, status: control ? 'withheld' : 'pending', ...(!control && { link: token() }) }
+    const h = { ...next, mix, at: now, status: control ? 'withheld' : 'pending', ...(!control && { link: token() }) }
     const schedule = slot + 1 >= LIMIT ? { $unset: { due: '' } } : { $set: { due: now + 2 * DAY } }
     const claim = await rows.updateOne(filter, { ...schedule, $push: { history: h } })
     if (!claim.modifiedCount || control) return
     await refresh()
     const current = await account(row._id)
     const targetMissing = h.slate && !await owned(row._id, h.slate)
-    if (targetMissing || !available(h.key) || !current || current.identity !== row.identity || !live() ||
+    if (targetMissing || !mix.ids.every(available) || !current || current.identity !== row.identity || !live() ||
       !await rows.findOne({ _id: row._id, ...active, 'history.link': h.link })) {
       await rows.updateOne({ _id: row._id }, { $set: { [`history.${slot}.status`]: 'cancelled' } })
       return stop({ _id: row._id }, 'ineligible')
     }
     let status = 'accepted'
     try {
-      await send(current.to, renderTip({ key: h.key, link: h.link, remove: row.remove, address: typeof address === 'function' ? address() : address }))
+      await send(current.to, renderTip({ key: h.key, ids: mix.ids, link: h.link, remove: row.remove, address: typeof address === 'function' ? address() : address }))
     } catch {
       status = 'failed'
     }
@@ -68,6 +71,7 @@ export function makeTips({ rows, account, state, owned, send, address, live, ref
   async function tick() {
     await refresh()
     if (!live()) return
+    if (review) await review(async revision => reviewTrials(await records(13), clock(), revision)).catch(() => console.warn('Email trial review unavailable'))
     const due = rows.find({ due: { $lte: clock() }, ...active }).sort({ due: 1 }).limit(50)
     for await (const row of due) {
       try { await dispatch(row) } catch { console.warn('Slatebox tips could not process an enrollment') }
@@ -99,9 +103,18 @@ export function makeTips({ rows, account, state, owned, send, address, live, ref
     if (!field) return
     const set = {}
     if (!row[field] && now < row.history[0].at + WINDOW) set[field] = now
-    if (!h.goalAt && CARDS[h.key].goal === goal && now < h.at + WINDOW &&
-      (goal !== 'Edit' || !h.slate || slate === h.slate)) set[`history.${row.history.length - 1}.goalAt`] = now
+    const reached = item => CARDS[item.key].goal === goal && now >= item.at && now < item.at + WINDOW &&
+      (!['Deck','Edit'].includes(goal) || !item.slate || slate === item.slate)
+    if (!row.firstGoalAt && reached(row.history[0])) set.firstGoalAt = now
+    if (!h.goalAt && reached(h)) set[`history.${row.history.length - 1}.goalAt`] = now
     if (Object.keys(set).length) await rows.updateOne({ _id: id }, { $min: set })
+  }
+
+  async function records(weeks) {
+    const now = clock()
+    return rows.find({ start: { $gte: now - Math.min(weeks * 7, 90) * DAY } },
+        { projection: { _id: 0, arm: 1, reason: 1, stopped: 1, firstGoalAt: 1, deckAt: 1, editAt: 1, shareAt: 1, courseAt: 1, graphicAt: 1,
+          'history.mix': 1, 'history.key': 1, 'history.status': 1, 'history.at': 1, 'history.returnAt': 1, 'history.goalAt': 1 } }).toArray()
   }
 
   return {
@@ -110,10 +123,10 @@ export function makeTips({ rows, account, state, owned, send, address, live, ref
     unsubscribe: code => valid(code) && stop({ remove: code }, 'unsubscribe'),
     async summary(weeks) {
       const now = clock()
-      const records = await rows.find({ start: { $gte: now - Math.min(weeks * 7, 90) * DAY } },
-        { projection: { _id: 0, arm: 1, reason: 1, editAt: 1, shareAt: 1, courseAt: 1, graphicAt: 1,
-          'history.key': 1, 'history.status': 1, 'history.at': 1, 'history.returnAt': 1, 'history.goalAt': 1 } }).toArray()
-      return report(records, now, live())
+      const entries = await records(weeks)
+      const rules = policy()
+      return { ...report(entries, now, live()), mixes: combinations(entries, now), reviewedAt: rules.reviewedAt,
+        decisions: rules.decisions || [], revision: rules.revision || 0 }
     },
   }
 }

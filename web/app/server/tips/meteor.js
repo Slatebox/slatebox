@@ -9,6 +9,9 @@ import { isStaff } from '../metering/staff.mjs'
 import { infographicsOn } from '../../imports/api/common/infographics/flag.mjs'
 import { SLATE_SOURCE_LIMITS } from '../learn/slate-source.mjs'
 import { CARDS, allowedAccount, featureInterest } from './series.mjs'
+import { FEATURES } from './features.mjs'
+import { catalog, decorate } from './catalog.mjs'
+import { onDeckSaved } from './deck.mjs'
 import { makeTips } from './worker.mjs'
 import { unsubscribeHandler } from './unsubscribe.mjs'
 import { renderTip, sender } from './mail.mjs'
@@ -17,6 +20,7 @@ import { snapshot } from '../email/outbox.mjs'
 
 const rows = new Mongo.Collection('personalizedTips').rawCollection()
 const slates = Slates.rawCollection()
+const library = new Mongo.Collection('tipFeatureCatalog').rawCollection()
 const controls = new Mongo.Collection('tipCampaignSettings').rawCollection()
 
 export function installTips({ on, people, agentSlateRows, signupKeysOf, io }) {
@@ -33,10 +37,49 @@ export function installTips({ on, people, agentSlateRows, signupKeysOf, io }) {
     })),
   })
 
-  const available = key => key !== 'infographic' || infographicsOn(process.env, Meteor.settings)
+  const available = key => (key !== 'infographic' || infographicsOn(process.env, Meteor.settings)) &&
+    !config.unavailable?.includes(FEATURES[key]?.connect)
+  // Read only public definitions, never the integrations a particular admin connected.
+  async function inventory(rebuild) {
+    await refresh()
+    let doc = await library.findOne({ _id: 'catalog-v2' })
+    if (rebuild || !doc || Date.now() - doc.updatedAt > 86400000) {
+      const [{ registry }, { buildClientManifest }, tools, compliance] = await Promise.all([
+        import('../actions/mount'), import('../actions/client-render.mjs'),
+        Meteor.callAsync('integrations.connectables', {}).catch(() => null),
+        Meteor.callAsync('evidence.destinations', {}).catch(() => null),
+      ])
+      const partial = !Array.isArray(tools?.cards) || !Array.isArray(compliance?.destinations)
+      const items = catalog({ methods: buildClientManifest(registry).methods, cards: tools?.cards || [], destinations: compliance?.destinations || [] })
+      // A transient vendor error must not overwrite the last complete inventory or its setup flags.
+      if (partial) return { partial, updatedAt: doc?.updatedAt, revision: config.revision || 0,
+        items: decorate(doc?.items || items, config, available) }
+      const unavailable = tools.cards.filter(c => c.ready === false).map(c => c.id)
+      doc = { items, updatedAt: Date.now() }
+      await library.updateOne({ _id: 'catalog-v2' }, { $set: doc }, { upsert: true })
+      await controls.updateOne({ _id: 'visual-v1' }, { $set: { unavailable } }, { upsert: true })
+      await refresh()
+    }
+    return { updatedAt: doc.updatedAt, revision: config.revision || 0, items: decorate(doc.items,config,available) }
+  }
+  async function review(evaluate) {
+    const now = Date.now()
+    if (config.reviewedAt > now - 7 * 86400000) return
+    // An atomic lease keeps the aggregate pass to one worker per week across all replicas.
+    const lease = await controls.updateOne({ _id: 'visual-v1', enabled: true,
+      $or: [{ nextReview: { $exists: false } }, { nextReview: { $lte: now } }] },
+      { $set: { nextReview: now + 3600000 } })
+    if (!lease.modifiedCount) return
+    await refresh()
+    const revision = config.revision || 0
+    const result = await evaluate(revision)
+    await controls.updateOne({ _id: 'visual-v1', enabled: true, revision: revision || { $in: [null,0] } },
+      { $set: { nextReview: now + 7 * 86400000, reviewedAt: now, preferred: result.preferred, decisions: result.decisions } })
+    await refresh()
+  }
   const tips = makeTips({
     available,
-    rows, live, refresh, address: () => config.postalAddress,
+    rows, live, refresh, review, policy: () => config, address: () => config.postalAddress,
     async account(id) {
       const user = await Meteor.users.rawCollection().findOne({ _id: id }, { projection: {
         isAnonymous: 1, emails: 1, isDisabled: 1, 'classroom.student': 1, 'firstTouch.probe': 1,
@@ -61,6 +104,11 @@ export function installTips({ on, people, agentSlateRows, signupKeysOf, io }) {
       const unopened = ids.find(id => agents.some(a => a._id === id && !a.ownerAt))
       const opened = ids.find(id => agents.some(a => a._id === id && a.ownerAt))
       const person = await people.findOne({ _id: userId }, { projection: { steps: 1 } })
+      // Only known service IDs are scoring inputs. Never read names, addresses, messages,
+      // files, meeting content or credentials from the vendor.
+      const connections = await Slates.rawDatabase().collection('integrations').find(
+        { ownerId: userId, status: 'active', galleryId: { $in: ['zoom','github','linear','notion','googledrive'] } },
+        { projection: { _id: 0, galleryId: 1 } }).limit(12).toArray()
       const interest = featureInterest(person?.steps)
       const canMakeGraphic = available('infographic') &&
         !await slates.findOne({ userId, 'options.infographic.v': 2 }, { projection: { _id: 1 } })
@@ -80,7 +128,8 @@ export function installTips({ on, people, agentSlateRows, signupKeysOf, io }) {
           }
         }
       }
-      return { ...interest, courseSlate, canMakeGraphic, unopened, opened, slate: opened || ids[0], edited: state?.activated, shared: state?.share, presented: !!deck }
+      return { ...interest, tools: connections.map(c => c.galleryId), unavailable: config.unavailable,
+        hasAgent: !!opened, courseSlate, canMakeGraphic, unopened, opened, slate: opened || ids[0], edited: state?.activated, shared: state?.share, presented: !!deck }
     },
     async owned(userId, _id) {
       const slate = await slates.findOne({ _id, userId }, { projection: { shareId: 1 } })
@@ -89,7 +138,27 @@ export function installTips({ on, people, agentSlateRows, signupKeysOf, io }) {
     send: (to, mail) => Email.sendAsync({ to, ...mail }),
   })
 
+  onDeckSaved((id, slate) => tips.action(id, 'Deck', slate).catch(() => {}))
+
   Meteor.methods({
+    async 'admin.mail.library'(rebuild = false) {
+      await requireMailAdmin(this.userId)
+      return inventory(rebuild === true)
+    },
+    async 'admin.mail.priority'(input) {
+      await requireMailAdmin(this.userId)
+      await refresh()
+      const { id, value, revision } = input || {}
+      if (typeof id !== 'string' || !Object.hasOwn(FEATURES, id) || !FEATURES[id].weight || !available(id) || id === 'edit' ||
+        !Number.isInteger(value) || value < 1 || value > 100 || !Number.isSafeInteger(revision) || revision < 0) {
+        throw new Meteor.Error('invalid', 'Choose a feature priority from 1 to 100.')
+      }
+      const result = await controls.updateOne({ _id: 'visual-v1', revision: revision || { $in: [null,0] } },
+        { $inc: { revision: 1 }, $set: { ['weights.' + id]: value, changedAt: new Date(), changedBy: this.userId,
+          preferred: {}, decisions: [], nextReview: 0, reviewedAt: null } })
+      if (!result.modifiedCount) throw new Meteor.Error('stale', 'Priorities changed. Refresh the library and try again.')
+      return inventory(false)
+    },
     async 'admin.mail.settings'() {
       await requireMailAdmin(this.userId)
       await refresh()
@@ -124,7 +193,7 @@ export function installTips({ on, people, agentSlateRows, signupKeysOf, io }) {
       return tips.follow(this.userId, link, record === true && !privacySignalFromHeaders(this.connection?.httpHeaders))
     },
   })
-  for (const name of ['tips.preference', 'tips.follow', 'admin.mail.settings', 'admin.mail.configure', 'admin.mail.preview']) {
+  for (const name of ['tips.preference', 'tips.follow', 'admin.mail.library', 'admin.mail.priority', 'admin.mail.settings', 'admin.mail.configure', 'admin.mail.preview']) {
     DDPRateLimiter.addRule({ type: 'method', name, connectionId: () => true }, 15, 60000)
   }
 
