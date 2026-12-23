@@ -138,8 +138,8 @@ const SHORT_WORD = 40
 // looked at too (never needed in a word of plain letters).
 const PAST = 6
 
-/** The words in lines that fit the width, at most maxLines (the last ends with … when cut). */
-export function wrapWords(text, maxWidth, maxLines, width) {
+/** The words in lines that fit the width, at most maxLines (the last ends with … when cut). → { lines, cut } */
+function wrapped(text, maxWidth, maxLines, width) {
   const out = []
   let letters = 8 // that fitted the last line a word was cut for: the next one's guess
   // the lines a word fills, each as many of its letters as fit, but for its last, which other words may follow
@@ -194,9 +194,11 @@ export function wrapWords(text, maxWidth, maxLines, width) {
   while (out.length && out[out.length - 1] === '') out.pop()
   const all = String(text || '').replace(/\s+/g, ' ').trim()
   const shown = out.join(' ').replace(/\s+/g, ' ').trim()
-  if (out.length && shown.length < all.length) out[out.length - 1] = `${out[out.length - 1].slice(0, letterEnds(out[out.length - 1]).at(-2) ?? 0)}…`
-  return out
+  const cut = shown.length < all.length
+  if (out.length && cut) out[out.length - 1] = `${out[out.length - 1].slice(0, letterEnds(out[out.length - 1]).at(-2) ?? 0)}…`
+  return { lines: out, cut }
 }
+export const wrapWords = (...how) => wrapped(...how).lines
 
 // The most lines of words one note is drawn with: as many as its longest text has letters (mcp/slate-view.mjs), so none of
 // a note is ever left out for it.
@@ -206,16 +208,31 @@ export const MAX_NOTE_LINES = 600
 // would draw each as an empty box.
 const NO_WIDTH = /[\u200B\u2060\uFEFF]/g
 
-function textFor(node, failed) {
+// The server's faces run a little wider than the canvas's, so words that fit there may not here: they are drawn smaller, all
+// at one size, when one of these has room for all of them. Words that need more are cut at their own size.
+const SMALLER = [0.95, 0.9, 0.85]
+
+function textFor(node, failed, leftOut) {
   const text = String(node.text || '').replace(NO_WIDTH, '')
   if (!text) return ''
-  const size = Number.isFinite(node.fontSize) ? node.fontSize : 16
-  const lineHeight = size * 1.25
+  const full = Number.isFinite(node.fontSize) ? node.fontSize : 16
   const pad = 8
   const family = node.fontFamily || 'Roboto'
   const weight = weightOf(node)
-  const width = (t) => measure(t, size, family, weight)
-  const lines = wrapWords(text, Math.max(1, node.w - pad * 2), Math.min(MAX_NOTE_LINES, Math.max(1, Math.floor((node.h - pad) / lineHeight))), width)
+  const at = (size) => {
+    const lineHeight = size * 1.25
+    const width = (t) => measure(t, size, family, weight)
+    return { size, lineHeight, width, ...wrapped(text, Math.max(1, node.w - pad * 2), Math.min(MAX_NOTE_LINES, Math.max(1, Math.floor((node.h - pad) / lineHeight))), width) }
+  }
+  let drawn = at(full)
+  for (const k of drawn.cut ? SMALLER : []) {
+    const smaller = at(full * k)
+    if (smaller.cut) continue
+    drawn = smaller
+    break
+  }
+  if (drawn.cut || node.longer) leftOut()
+  const { size, lineHeight, width, lines } = drawn
   if (!lines.length) return ''
   const block = lines.length * lineHeight
   const top = node.alignY === 'top' ? node.y + pad : node.alignY === 'bottom' ? node.y + node.h - pad - block : node.y + (node.h - block) / 2
@@ -390,21 +407,28 @@ export function lineGeometry(picture) {
 // A picture's notes as drawn, kept while the picture is (up to KEPT_LETTERS of them): every page of a file and every step
 // of a presentation shows many of the same ones.
 const KEPT_LETTERS = 16e6
-const drawnPictures = new WeakMap() // picture → { left, notes: Map(note → its SVG), wordless: Map(id → why) }
+const drawnPictures = new WeakMap() // picture → { left, notes: Map(note → its SVG), wordless: Map(id → why), cut and drawings: Set(id) }
 const drawnOf = (picture) => {
-  if (!drawnPictures.has(picture)) drawnPictures.set(picture, { left: KEPT_LETTERS, notes: new Map(), wordless: new Map() })
+  if (!drawnPictures.has(picture)) drawnPictures.set(picture, { left: KEPT_LETTERS, notes: new Map(), wordless: new Map(), cut: new Set(), drawings: new Set() })
   return drawnPictures.get(picture)
 }
 
 /** The notes and lines of a picture drawn so far whose words, or some of them, the font code could not draw: Map(id → its error's message). */
 export const wordlessIn = (picture) => drawnPictures.get(picture)?.wordless ?? new Map()
 
+/** The ids of a picture's notes drawn so far whose box has no room for all their words (not of words nobody can see). */
+export const cutIn = (picture) => drawnPictures.get(picture)?.cut ?? new Set()
+
+/** The ids of a picture's notes drawn so far that hold a drawing, or have an outline of their own, of which only the box is drawn. */
+export const drawingsLeftOutOf = (picture) => drawnPictures.get(picture)?.drawings ?? new Set()
+
 function noteSvg(node, picture) {
   const kept = drawnOf(picture)
   if (kept.notes.has(node)) return kept.notes.get(node)
   const cx = node.x + node.w / 2
   const cy = node.y + node.h / 2
-  const svg = `<g${attrs({ transform: node.rotate ? `rotate(${f(node.rotate)} ${f(cx)} ${f(cy)})` : null, 'data-note': node.id })}>${shapeFor(node)}${textFor(node, (error) => kept.wordless.set(node.id, String(error?.message)))}</g>`
+  const svg = `<g${attrs({ transform: node.rotate ? `rotate(${f(node.rotate)} ${f(cx)} ${f(cy)})` : null, 'data-note': node.id })}>${shapeFor(node)}${textFor(node, (error) => kept.wordless.set(node.id, String(error?.message)), () => node.textOpacity !== 0 && kept.cut.add(node.id))}</g>`
+  if (node.drawing || (node.shape === 'custom' && node.opacity !== 0)) kept.drawings.add(node.id)
   if (svg.length <= kept.left) {
     kept.notes.set(node, svg)
     kept.left -= svg.length

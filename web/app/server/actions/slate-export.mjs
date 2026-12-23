@@ -108,6 +108,9 @@ export async function deliverExport(principal, deps, slate, made, format) {
   }
 }
 
+/** The slate's address in Slatebox. */
+export const slateLink = (deps, slate) => (deps.appOrigin ? new URL('/canvas/' + encodeURIComponent(slate.shareId), deps.appOrigin()).href : '')
+
 const savedDate = (slate) => (Number.isFinite(slate?.lastSaved) ? new Date(slate.lastSaved) : null)
 
 /**
@@ -177,6 +180,7 @@ export default defineAction({
         paper: input.paper ?? 'letter',
         name: slate.options?.name,
         shareId: slate.shareId,
+        link: slateLink(deps, slate),
         date: savedDate(slate),
         deadline,
         ...(deps.renderSvgToPng && { render: deps.renderSvgToPng }),

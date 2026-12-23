@@ -253,6 +253,8 @@ export function slateViewModel(slate) {
       borderOpacity: unit(o.borderOpacity),
       textOpacity: unit(o.textOpacity),
       picture: Boolean(o.image),
+      ...((o.svgContent || o.svgString) && { drawing: true }),
+      ...(String(o.text ?? '').length > MAX_TEXT && { longer: true }), // than its text here
       under: Boolean(drawn?.under.has(id)),
     })
   }

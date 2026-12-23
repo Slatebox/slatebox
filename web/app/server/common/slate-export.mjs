@@ -10,7 +10,7 @@ import { PPTX_MIME } from '../../imports/api/common/export-pptx.mjs'
 import { pptxInWorker, PptxWorkerError, PPTX_TIMEOUT_MS } from './pptx-worker.mjs'
 import { exportFileName, PNG_SCALES, slatePages, SMALLER_TILES_NOTE } from '../../imports/api/common/export-layout.mjs'
 import { slidePage } from '../../imports/ui/components/presentations/presentationCamera.mjs'
-import { pictureBounds, slateSvgSteps, wordlessIn } from './slate-export-svg.mjs'
+import { cutIn, drawingsLeftOutOf, pictureBounds, slateSvgSteps, wordlessIn } from './slate-export-svg.mjs'
 import { turns } from './turns.mjs'
 
 // One picture is at most this many pixels (a 4x PNG of a large slate is refused, not cut).
@@ -89,6 +89,19 @@ export function wordlessWarnings(picture) {
   return [`Some words could not be drawn and were left out, in ${wordless.size === 1 ? '1 note or line' : `${wordless.size} notes or lines`} (${names}).`]
 }
 
+const count = (n, one, many) => (n === 1 ? `1 ${one}` : `${n} ${many}`)
+
+/** What an export says of what its file does not show, of the notes drawn so far, in one line ([] when nothing is missing). link: the slate's. */
+export function leftOutWarnings(picture, link = '') {
+  const [drawings, cut] = [drawingsLeftOutOf(picture).size, cutIn(picture).size]
+  const missing = [
+    ...(drawings ? [count(drawings, 'drawing or icon is missing', 'drawings or icons are missing')] : []),
+    ...(cut ? [count(cut, 'note has more words than fit', 'notes have more words than fit')] : []),
+  ]
+  if (!missing.length) return []
+  return [`This file does not show everything on the slate: ${missing.join(', and ')}. Give people the slate's link with it${link ? `: ${link}` : '.'}`]
+}
+
 function warningsOf(picture, hide = null) {
   const out = []
   if (picture?.truncated) out.push(`Only the first ${picture.nodes.length} notes are drawn.`)
@@ -163,10 +176,10 @@ async function drawPages(picture, pages, opts) {
 
 /**
  * A slate's file. picture: slateViewModel(drawnSlate(slate)). deadline: when the export's time is up
- * (ms since the epoch; EXPORT_BUDGET_MS from its turn).
+ * (ms since the epoch; EXPORT_BUDGET_MS from its turn). link: the slate's address, for the line about what the file leaves out.
  * → { bytes, mimeType, fileName, pages, width, height, scale?, warnings }
  */
-export async function exportSlateFile(picture, { format = 'pdf', scale = 2, layout = 'fit', paper = 'letter', name = '', shareId = '', date = null, render = renderSvgToPng, now = Date.now, deadline = now() + EXPORT_BUDGET_MS } = {}) {
+export async function exportSlateFile(picture, { format = 'pdf', scale = 2, layout = 'fit', paper = 'letter', name = '', shareId = '', link = '', date = null, render = renderSvgToPng, now = Date.now, deadline = now() + EXPORT_BUDGET_MS } = {}) {
   if (!FORMATS.includes(format)) throw new ExportError(400, 'invalid_request', 'format is pdf, png or svg.')
   const bounds = pictureBounds(picture)
   if (!bounds) throw new ExportError(422, 'empty', 'This slate has no notes to export yet.')
@@ -175,7 +188,7 @@ export async function exportSlateFile(picture, { format = 'pdf', scale = 2, layo
   try {
     if (format === 'svg') {
       const bytes = sized(new TextEncoder().encode(await slateSvgInTime(picture, { frame: bounds }, { deadline, now })))
-      warnings.push(...wordlessWarnings(picture))
+      warnings.push(...wordlessWarnings(picture), ...leftOutWarnings(picture, link))
       return { bytes, mimeType: MIME.svg, fileName: exportFileName(name, shareId, 'svg'), pages: 1, width: Math.round(bounds.width), height: Math.round(bounds.height), warnings }
     }
     if (format === 'png') {
@@ -184,14 +197,14 @@ export async function exportSlateFile(picture, { format = 'pdf', scale = 2, layo
       const s = drawableScale(bounds, asked)
       if (s < asked) warnings.push(`This slate is too large for ${asked}x: it is drawn at ${Number.isInteger(s) ? `${s}x` : 'the largest size that fits'}.`)
       const out = await drawPicture(picture, bounds, s, draw)
-      warnings.push(...wordlessWarnings(picture))
+      warnings.push(...wordlessWarnings(picture), ...leftOutWarnings(picture, link))
       // The file is named for the size drawn, never the size asked.
       return { bytes: sized(out.png), mimeType: MIME.png, fileName: exportFileName(name, shareId, 'png', scaleSuffix(s)), pages: 1, width: out.width, height: out.height, scale: s, warnings }
     }
     const { pages, trueSize } = slatePages(bounds, { layout, paper })
     if (!trueSize) warnings.push(SMALLER_TILES_NOTE)
     const pictures = await drawPages(picture, withinPixelBudget(pages), draw)
-    warnings.push(...wordlessWarnings(picture))
+    warnings.push(...wordlessWarnings(picture), ...leftOutWarnings(picture, link))
     const bytes = sized(await picturesToPdf(pictures, { title: name || 'Slate', date }))
     return { bytes, mimeType: MIME.pdf, fileName: exportFileName(name, shareId, 'pdf'), pages: pages.length, width: pages[0].size[0], height: pages[0].size[1], warnings }
   } catch (error) {
@@ -208,7 +221,7 @@ export async function exportSlateFile(picture, { format = 'pdf', scale = 2, layo
  * thread, pptx-worker.mjs; a test may pass its own).
  * → { bytes, mimeType, fileName, pages, width, height, warnings }
  */
-export async function exportDeckFile(picture, steps, { format = 'pdf', captionAsText = false, name = '', shareId = '', date = null, render = renderSvgToPng, buildPptx = pptxInWorker, now = Date.now, deadline = now() + EXPORT_BUDGET_MS } = {}) {
+export async function exportDeckFile(picture, steps, { format = 'pdf', captionAsText = false, name = '', shareId = '', link = '', date = null, render = renderSvgToPng, buildPptx = pptxInWorker, now = Date.now, deadline = now() + EXPORT_BUDGET_MS } = {}) {
   if (!DECK_FORMATS.includes(format)) throw new ExportError(400, 'invalid_request', 'format is pdf or pptx.')
   const bounds = pictureBounds(picture)
   if (!bounds) throw new ExportError(422, 'empty', 'This slate has no notes to export yet.')
@@ -242,7 +255,7 @@ export async function exportDeckFile(picture, steps, { format = 'pdf', captionAs
       ? await buildPptx(pictures, { title, date, timeoutMs: Math.min(PPTX_TIMEOUT_MS, deadline - now()) })
       : await picturesToPdf(pictures, { title, date }))
     const [width, height] = pictures[0].size
-    return { bytes: file, mimeType: MIME[format], fileName: exportFileName(name, shareId, format, 'presentation'), pages: pictures.length, width, height, warnings: [...warningsOf(picture), ...wordlessWarnings(picture)] }
+    return { bytes: file, mimeType: MIME[format], fileName: exportFileName(name, shareId, format, 'presentation'), pages: pictures.length, width, height, warnings: [...warningsOf(picture), ...wordlessWarnings(picture), ...leftOutWarnings(picture, link)] }
   } catch (error) {
     throw renderProblem(error)
   }

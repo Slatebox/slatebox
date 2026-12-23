@@ -25,7 +25,7 @@ import { runExport } from '../web/app/server/actions/slate-export.mjs'
 import { playedDeckOf } from '../web/app/server/actions/presentations.mjs'
 import { slateViewModel, viewParentActive } from '../web/app/server/mcp/slate-view.mjs'
 import { SvgRenderError } from '../web/app/server/common/render-svg.mjs'
-import { pictureBounds, slateSvg, wrapWords } from '../web/app/server/common/slate-export-svg.mjs'
+import { cutIn, pictureBounds, slateSvg, wrapWords } from '../web/app/server/common/slate-export-svg.mjs'
 import { slateLineLayout } from 'slateboxjs/lines'
 import { createExportLane, drawableScale, exportDeckFile, exportSlateFile, ExportError, MAX_FILE_BYTES, MAX_PICTURE_PIXELS, PDF_PIXEL_BUDGET, withinPixelBudget } from '../web/app/server/common/slate-export.mjs'
 import { picturesToPdf } from '../web/app/imports/api/common/export-pdf.mjs'
@@ -35,6 +35,7 @@ import {
 import { slidePage } from '../web/app/imports/ui/components/presentations/presentationCamera.mjs'
 import { CATALOG_DECKS } from '../web/app/imports/api/common/library-decks/index.mjs'
 import { buildDeck } from '../web/app/imports/api/common/library-decks/kit.mjs'
+import { ogCardMeasure } from '../web/app/server/methods/presentationCard.mjs'
 import { memoryDriverCollection, memoryMeteorCollection } from './action-test-stores.mjs'
 
 const webApp = createRequire(new URL('../web/app/package.json', import.meta.url))
@@ -1162,4 +1163,44 @@ test('the box, its edge and the words each fade by their own number', async () =
 test('a zero-width space takes no room and is not drawn', () => {
   const drawn = (text) => slateSvg(slateViewModel({ options: {}, nodes: [note('a', text, 0, 0, { width: 400, height: 200, fontFamily: 'Fraunces' })] }))
   assert.equal(drawn('One\n\u200b\nTwo\ufeff'), drawn('One\n\nTwo'))
+})
+
+test('words that need a little more room than the box has are drawn smaller, all at one size, and none is cut', () => {
+  // the box holds one line, 184 wide
+  const picture = (text) => slateViewModel({ options: {}, nodes: [note('a', text, 0, 0, { width: 200, height: 48, fontSize: 32, fontFamily: 'Roboto' })] })
+  const wide = (text) => ogCardMeasure({ text, size: 32, family: 'Roboto', weight: 'normal' }) / 184
+  const tall = (p) => { const ys = [...slateSvg(p).matchAll(/<path [^>]*d="([^"]+)"/g)].flatMap(([, d]) => [...d.matchAll(/[ML]([\d.-]+)[ ,]?([\d.-]+)/g)].map(([, , y]) => +y)); return Math.max(...ys) - Math.min(...ys) }
+  const [fits, tight, much] = ['HEEL HEEL', 'HEEL HEEL H', 'HEEL HEEL HEEL'].map((text) => ({ text, p: picture(text) }))
+  assert.ok(wide(fits.text) < 1 && wide(tight.text) > 1 && wide(tight.text) < 1 / 0.86 && wide(much.text) > 1 / 0.84, [fits, tight, much].map((t) => wide(t.text)).join())
+  const smaller = tall(tight.p) / tall(fits.p)
+  assert.ok(smaller < 0.97 && smaller > 0.84, `drawn at ${smaller} of its size`)
+  assert.equal(tall(much.p), tall(fits.p), 'one that is cut keeps its size')
+  assert.deepEqual([fits, tight, much].map(({ p }) => cutIn(p).size), [0, 0, 1])
+})
+
+test('a file says in one line what it does not show, with the slate\'s link, and nothing when all is there', async () => {
+  const link = 'https://app.slatebox.test/canvas/Plan1'
+  const said = async (nodes, more = {}) => (await exportSlateFile(slateViewModel({ options: {}, nodes }), { format: 'svg', link, ...more })).warnings
+  const art = (id, look) => note(id, '', 0, 0, { svgContent: '<svg viewBox="0 0 1 1"/>', ...look })
+  const icon = note('i', '', 300, 0, { shape: 'custom', vectorPath: 'M0 0L100 30L36 100Z' })
+  const long = note('l', 'far too many words for this box '.repeat(9), 600, 0)
+  assert.deepEqual(await said([note('a', 'Plan', 0, 0)]), [])
+  assert.deepEqual(await said([art('a')]), [`This file does not show everything on the slate: 1 drawing or icon is missing. Give people the slate's link with it: ${link}`])
+  assert.deepEqual(await said([art('a', { opacity: 0 }), icon, long]), [`This file does not show everything on the slate: 2 drawings or icons are missing, and 1 note has more words than fit. Give people the slate's link with it: ${link}`])
+  assert.deepEqual(await said([note('t', 'word '.repeat(200), 0, 0, { width: 900, height: 900, fontSize: 12 })], { link: '' }), ['This file does not show everything on the slate: 1 note has more words than fit. Give people the slate\'s link with it.'], 'past the most letters a note is drawn with')
+  assert.deepEqual(await said([note('h', 'far too many words for this box '.repeat(9), 0, 0, { textOpacity: 0 }), { ...icon, options: { ...icon.options, opacity: 0 } }]), [], 'words and outlines nobody can see are not named')
+  for (const format of ['png', 'pdf']) assert.equal((await said([icon], { format, scale: 1 })).length, 1, format)
+  const deck = await exportDeckFile(slateViewModel({ options: {}, nodes: [icon] }), [{ box: null, fill: 0.9 }], { link, render: async () => ({ png: await png1() }) })
+  assert.equal(deck.warnings.filter((w) => w.endsWith(link)).length, 1)
+})
+
+test('an agent whose file leaves drawings out is told so, with the slate\'s address; a presentation\'s file says it too', async (t) => {
+  const call = await serveAllWith(t, world.registry)
+  const { token } = await world.mint()
+  world.decks.set('Plan1:owner', { _id: 'p1', name: 'Launch deck', viewpoints: [{ nodeIds: ['a'], narrative: 'Plan' }] })
+  const said = async (path) => (await call(`/api/v1/slates/Plan1/${path}`, token)).body.warnings.filter((w) => /does not show everything/.test(w))
+  const paths = ['export?format=svg', 'presentation/export']
+  for (const path of paths) assert.deepEqual(await said(path), [])
+  world.slates[0].nodes.push(note('art', '', 0, 120, { svgContent: '<svg viewBox="0 0 1 1"/>' }))
+  for (const path of paths) assert.deepEqual(await said(path), ['This file does not show everything on the slate: 1 drawing or icon is missing. Give people the slate\'s link with it: https://app.example/canvas/Plan1'], path)
 })
