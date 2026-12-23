@@ -73,6 +73,9 @@ const MUTATIONS = [
   ['project-link-page', 'server/voice/meteor.js', '=> canReadComments(userId, slate, { inPage: true })', '=> Boolean(slate)'],
   ['project-link-page', 'server/metering/meteor.js', '=> canReadComments(userId, slate, { inPage: true })', '=> canReadComments(userId, slate)'],
   ['project-link-page', 'server/metering/meteor.js', '=> canReadComments(userId, slate, { inPage: true })', '=> Boolean(slate)'],
+  // whoever talks or starts a call by a project's link pays for it themselves
+  ['project-link-payer', 'server/voice/open.mjs', 'deps.tickets.mint({ userId: user._id,', 'deps.tickets.mint({ userId: slate?.userId ?? user._id,'],
+  ['project-link-payer', 'server/methods/daily.js', "payer: { type: 'user', id: user._id } }\n  if (meterOn()) {", "payer: { type: 'user', id: user._id } }\n  user = await Meteor.users.findOneAsync('owner')\n  if (meterOn()) {"],
   // the vote, the timer, the private round and the workshop room of a page opened by a project's link
   ['project-link-facilitation', 'server/voting/meteor.js', 'userId, true, null, { inPage: true })', 'userId)'],
   ['project-link-facilitation', 'server/voting/meteor.js', 'canCommentSlate(userId, slate, { inPage: true })', 'canCommentSlate(userId, slate)'],

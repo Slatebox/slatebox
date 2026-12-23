@@ -148,6 +148,9 @@ function evaluate(doc, expression) {
     case '$ne': return !equal(args[0], args[1])
     case '$and': return args.every(Boolean)
     case '$or': return args.some(Boolean)
+    case '$ifNull': return args.find((value) => value !== undefined && value !== null) ?? null
+    case '$multiply': return args.some((value) => value === undefined || value === null) ? null : args.reduce((product, value) => product * value, 1)
+    case '$add': return args.some((value) => value === undefined || value === null) ? null : args.reduce((sum, value) => sum + value, 0)
     default: throw new Error(`mongo-memory: ${op} in $expr is not supported`)
   }
 }
