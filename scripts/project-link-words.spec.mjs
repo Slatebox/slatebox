@@ -43,6 +43,28 @@ const drawer = (page) => page.locator('.MuiDrawer-paper').filter({ hasText: 'Com
 const input = (page) => drawer(page).getByPlaceholder("Mention team members using '@'").first()
 const go = (page) => drawer(page).getByRole('button', { name: 'Go' }).click()
 const listed = (page) => page.locator('[data-comment-text]').allInnerTexts()
+/** The lowest contrast of the words in `at` against what is behind them (4.5 is readable). */
+const contrast = (at) => at.evaluate((root) => {
+  const rgba = (color) => { const [r, g, b, a = 1] = color.match(/[\d.]+/g).map(Number); return { rgb: [r, g, b], a } }
+  // a see-through tint (the picked row's) as it lands on what is behind it
+  const behind = (el) => {
+    if (!el) return [255, 255, 255]
+    const { rgb, a } = rgba(getComputedStyle(el).backgroundColor)
+    if (a === 1) return rgb
+    const under = behind(el.parentElement)
+    return rgb.map((c, i) => c * a + under[i] * (1 - a))
+  }
+  const light = (rgb) => { const [r, g, b] = rgb.map((c) => c / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b }
+  const words = [...root.querySelectorAll('*')].filter((el) => [...el.childNodes].some((node) => node.nodeType === 3 && node.textContent.trim()))
+  return Math.min(...words.map((el) => {
+    const back = behind(el)
+    const { rgb, a } = rgba(getComputedStyle(el).color)
+    let seen = a
+    for (let one = el; one && one !== root.parentElement; one = one.parentElement) seen *= Number(getComputedStyle(one).opacity)
+    const [x, y] = [light(rgb.map((c, i) => c * seen + back[i] * (1 - seen))), light(back)].sort((p, q) => q - p)
+    return (x + 0.05) / (y + 0.05)
+  }))
+})
 const saved = async (page, shareId) => JSON.stringify((await call(page, 'slates.open', { shareId })).slateBase.nodes)
 
 /** Ada's slate in a project of hers, with a comment thread open on her page. */
@@ -71,12 +93,27 @@ test('a mention tells who can open the slate, and the writer sees who was not to
   expect(await call(ben.page, 'slates.open', { shareId }), 'Ben cannot open it: he is answered nothing').toBeNull()
 
   const option = ada.page.getByRole('option', { name: /Ben Note/ })
-  const mention = async (words, marked) => {
+  const offered = async (marked, name) => {
     await input(ada.page).click()
     await input(ada.page).pressSequentially('@Be', { delay: 40 })
     await expect(option).toBeVisible({ timeout: 15000 })
     await expect(option.locator('[data-mention-cannot]')).toHaveCount(marked ? 1 : 0)
-    await shot(ada.page, `mention-${marked ? 'marked' : 'open'}`)
+    await shot(ada.page, name)
+    expect(await contrast(option), 'the name and its mark can be read').toBeGreaterThanOrEqual(4.5)
+  }
+  // in dark mode first: the list, its name and its mark
+  const mode = async (value) => {
+    await ada.page.evaluate((one) => localStorage.setItem('mui-mode', one), value)
+    await ada.page.reload()
+    await ready(ada.page)
+    await expect(input(ada.page)).toBeVisible({ timeout: 20000 })
+  }
+  await mode('dark')
+  await offered(true, 'mention-marked-dark')
+  await input(ada.page).fill('')
+  await mode('light')
+  const mention = async (words, marked) => {
+    await offered(marked, `mention-${marked ? 'marked' : 'open'}`)
     await option.click()
     await input(ada.page).pressSequentially(` ${words}`, { delay: 20 })
     await go(ada.page)
@@ -90,6 +127,7 @@ test('a mention tells who can open the slate, and the writer sees who was not to
 
   await mention('before sharing', true)
   await expect(notTold).toBeVisible({ timeout: 10000 })
+  await ada.page.waitForTimeout(700) // it fades in
   await shot(ada.page, 'mention-not-told')
   await ben.page.waitForTimeout(3000)
   expect(await bell()).toEqual([])
