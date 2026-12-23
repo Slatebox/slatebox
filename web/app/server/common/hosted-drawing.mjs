@@ -37,6 +37,8 @@ function* drawingsOver(svg) {
     const work = { left: Math.min(MOST_WORK, left) }, before = work.left
     const parts = drawnParts(note, undefined, work)
     left -= before - Math.max(0, work.left)
+    // (the whole picture's count ran out, which says nothing of this note)
+    if (work.left < 0 && before < MOST_WORK) throw new PictureTooMuch()
     if (drawsTooMuch(parts)) over.add(note)
     else drawn += parts[0]
   }

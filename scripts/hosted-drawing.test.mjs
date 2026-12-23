@@ -57,6 +57,13 @@ test('what one note uses of another counts too: a picture that is too much as a 
   assert.equal((await hostedDrawing(UNDER)).left, undefined)
 })
 
+test('ordinary notes are never left out because the count of the whole ran out', async () => {
+  // (each is an ordinary note by itself; together they take more counting than one picture may)
+  const notes = (n) => slate(Array.from({ length: n }, (_, i) => `<g data-node-id="n${i}">${`<g id="${'i'.repeat(900)}${i}" fill="url(#${'p'.repeat(1900)})"/>`.repeat(90)}</g>`).join(''))
+  assert.equal((await hostedDrawing(notes(20))).left, undefined)
+  await assert.rejects(hostedDrawing(notes(1200)), PictureTooMuch)
+})
+
 test('a picture kept only as what a count reads counts the same', () => {
   for (const [way, made] of Object.entries(WAYS)) {
     const svg = sanitizeExportSvg(slate(note('a', made(0.1)).replace('<rect', '<rect style="fill:red;mask:url(#m);opacity:.5" transform="scale(2)"'))).svg
