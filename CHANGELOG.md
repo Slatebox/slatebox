@@ -39,6 +39,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - The student privacy page and the draft school agreement now say exactly which data is encrypted and which is not, how
   long regular backups are kept, and who stores them. They no longer say that access on our side is logged: it is limited,
   but there is no log of it.
+- **The list of people after "@" in a comment can be read again.**
 
 ### Security
 

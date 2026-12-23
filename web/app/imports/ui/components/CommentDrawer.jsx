@@ -2,7 +2,7 @@
 import React, { useState, useEffect } from 'react'
 import cloneDeep from 'lodash.clonedeep'
 import { Meteor } from 'meteor/meteor'
-import { createTheme, styled } from '@mui/material/styles'
+import { createTheme, styled, useTheme } from '@mui/material/styles'
 import { useAtom } from 'jotai'
 import SwipeableDrawer from '@mui/material/SwipeableDrawer'
 import EditIcon from '@mui/icons-material/Edit'
@@ -17,6 +17,7 @@ import IconButton from '@mui/material/IconButton'
 import Switch from '@mui/material/Switch'
 import { Mention, MentionsInput } from 'react-mentions'
 import { MENTION_DEFAULTS } from './mention-defaults.mjs'
+import { mentionListStyle } from './mention-list-style.mjs'
 import { commentCall } from './comment-calls.mjs'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
@@ -53,11 +54,12 @@ const StyledContent = styled('div')(({ theme }) => ({
 }))
 
 const StyledMentionsInput = styled(MentionsInput)(({ theme }) => ({
-  color: '#fff',
+  // the drawer's ink: white on its green, dark on its gold (white words there could not be read)
+  color: theme.palette.primary.contrastText,
   padding: '5px',
   margin: '3px',
   '& textarea': {
-    color: '#fff',
+    color: theme.palette.primary.contrastText,
     minHeight: '80px',
     fontSize: '13pt',
   },
@@ -77,6 +79,7 @@ export default function CommentDrawer({
   const [editableComment, setEditableComment] = React.useState(null)
   const [comment, setComment] = React.useState('')
   const theme = createTheme()
+  const listStyle = mentionListStyle(useTheme().palette)
   const [canRemoveComments, setCanRemoveComments] = useState(false)
   // The canvas mounts this drawer when a thread is first opened (later-parts.mjs): it draws closed once, then opens,
   // so it slides in as it always has (a drawer mounted open appears without its slide).
@@ -137,24 +140,9 @@ export default function CommentDrawer({
     setEditableComment(uc)
   }
 
-  const renderUserSuggestion = (
-    entry,
-    search,
-    highlightedDisplay,
-    index,
-    focused
-  ) => (
-    <Box p={1}>
-      <Typography
-        color="secondary"
-        variant="overline"
-        className={`user ${focused ? 'focused' : ''}`}
-      >
-        {highlightedDisplay}
-      </Typography>
-    </Box>
+  const renderUserSuggestion = (entry, search, highlightedDisplay) => (
+    <Typography variant="body2">{highlightedDisplay}</Typography>
   )
-  // return (<div>{entry}</div>);
 
   // Synchronous: a tracker must give back the list itself (comment-members.mjs).
   const members = useTracker(() => {
@@ -335,6 +323,7 @@ export default function CommentDrawer({
               <StyledMentionsInput
                 value={comment}
                 onChange={handleCommentChange}
+                style={listStyle}
                 placeholder="Mention team members using '@'"
               >
                 <Mention
@@ -379,6 +368,7 @@ export default function CommentDrawer({
                       <StyledMentionsInput
                         value={editableComment.text}
                         onChange={updateComment}
+                        style={listStyle}
                         placeholder="Mention team members using '@'"
                       >
                         <Mention
