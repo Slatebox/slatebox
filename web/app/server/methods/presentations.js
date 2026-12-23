@@ -2,6 +2,7 @@
 import { Meteor } from 'meteor/meteor'
 import { check, Match } from 'meteor/check'
 import { canEditSlate, deckAuthorMayKeep, findSlate } from '../common/slate-access'
+import { withShownAuthor } from '../common/outside-names-meteor'
 import { slateInArchive, slateProjectRoleOf } from '../projects/access-meteor'
 import { PUBLISHED_ORDER, playingDeck, replacedDecks } from './published-deck.mjs'
 import { svgToPng, searchGoogleImages } from './images'
@@ -264,6 +265,8 @@ method[CONSTANTS.methods.presentations.forPlayer] = async ({
       presentation = await SlatePresentations.findOneAsync({ slateShareId, userId: Meteor.userId(), ...deck }, { sort: { version: -1 } })
     }
 
+    presentation = await withShownAuthor(presentation, slateDetails, Meteor.userId())
+
     const ret = {
       // The author's speaker notes are theirs: anyone else plays the deck without them.
       presentation: presentation && presentation.userId !== Meteor.userId() ? withoutSpeakerNotes(presentation) : presentation,
@@ -292,7 +295,7 @@ method[CONSTANTS.methods.presentations.forPlayer] = async ({
   // The deck the public link plays when someone else published it: whoever may edit the slate may take it down.
   const playing = await publishedDeckOf(slateDetails)
   const publishedByOther = playing && playing.userId !== user._id && await canEditSlate(user._id, slateDetails)
-    ? { _id: playing._id, author: playing.author || null }
+    ? { _id: playing._id, author: (await withShownAuthor(playing, slateDetails, user._id)).author || null }
     : null
 
   const slateHasChangedSincePresentationWasCreated =

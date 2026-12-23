@@ -52,6 +52,10 @@ export const ITEM_KINDS = Object.freeze(['add', 'update', 'remove', 'link', 'unl
 export const visibleTo = (action, userId) => !action?.onlyFor || (typeof userId === 'string' && action.onlyFor === userId)
 /** The actions this person may see. */
 export const shownTo = (actions, userId) => (actions || []).filter((action) => visibleTo(action, userId))
+
+const AS_THEY_ARE = { actions: async (docs) => docs, controls: (controls) => controls }
+/** How this person reads a slate's suggestions (store.reader): as they are in its team, else with outside names. */
+export const readerOf = async (store, slate, userId) => (await store.reader?.(slate, userId ?? null)) ?? AS_THEY_ARE
 /** How long an action is kept, in ms: the principal's shorter life when it names one, else keepDays. */
 export const keepMsOf = (principal) => {
   const most = SUGGESTION_LIMITS.keepDays * 86400000
@@ -371,6 +375,7 @@ export function createSuggestionStore({
   collection,
   controls,
   identify,
+  reader = async () => null, // async (slate, userId) -> { actions(docs), controls(row) } for someone outside the slate's team (common/outside-names.mjs), null in it
   applyPlan,
   findName = async () => 'Someone',
   presenceOwners = async () => [],
@@ -999,5 +1004,5 @@ export function createSuggestionStore({
     await collection.createIndex({ slateId: 1, createdAt: 1 })
   }
 
-  return { suggest, applied, keep, discard, undo, retext, list, hiddenFrom, ghostIds, controlsOf, modeOf, pause, setMode, agentsOf, maySetDirect, ensureIndexes, withOwnGhosts }
+  return { suggest, applied, keep, discard, undo, retext, list, reader, hiddenFrom, ghostIds, controlsOf, modeOf, pause, setMode, agentsOf, maySetDirect, ensureIndexes, withOwnGhosts }
 }

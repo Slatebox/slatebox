@@ -7,6 +7,7 @@ import { SlateAccess, Slates } from '../../imports/api/common/models'
 import { openSlateRole } from '../common/slate-open-role.mjs'
 import { slateVisibility } from '../methods/slate-role.mjs'
 import { slateOpenStores } from '../methods/slates'
+import { withShownAuthor } from '../common/outside-names-meteor'
 import { publishedDeckOf } from '../methods/presentations'
 import { createOembed, embedKeyOf } from './core.mjs'
 
@@ -35,6 +36,6 @@ export const oembed = createOembed({
   listGrants: (query) => slateOpenStores.listGrants(query),
   async publishedPresentation(shareId) {
     const slate = await Slates.findOneAsync({ shareId }, deckSlateFields)
-    return slate ? publishedDeckOf(slate) : null
+    return slate ? withShownAuthor(await publishedDeckOf(slate), slate) : null
   },
 })

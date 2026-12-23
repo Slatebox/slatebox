@@ -25,7 +25,7 @@ const SCOPES = ['slates:read', 'slates:write', 'slates:share']
 const person = (userId) => ({ kind: 'person', userId, tokenId: null, tokenName: null, scopes: SCOPES })
 const agent = (userId, scopes = SCOPES) => ({ kind: 'agent', userId, tokenId: 'tok-' + userId, tokenName: 'Claude', scopes })
 
-function world({ block = null, now = 1_000_000, accounts = {}, cloud = false, manageInvite: linkOperation = null, extraActions = [], extraDeps = {} } = {}) {
+function world({ block = null, now = 1_000_000, accounts = {}, cloud = false, inviter = 'Olivia Owner', team = '', manageInvite: linkOperation = null, extraActions = [], extraDeps = {} } = {}) {
   let clock = now
   let seq = 0
   const docs = new Map()
@@ -57,7 +57,8 @@ function world({ block = null, now = 1_000_000, accounts = {}, cloud = false, ma
     store, manageInvite,
     sendMail: async (message) => { mail.push(message) },
     mailBlock: () => block,
-    userName: async () => 'Olivia Owner',
+    userName: async () => inviter,
+    teamName: async () => team,
     ...(accounts !== null && { accountOf: async (userId) => accounts[userId] || { _id: userId } }),
     cloud: () => cloud,
     appOrigin: () => 'https://app.example',
@@ -158,6 +159,25 @@ test('the email says who, which slate and what they can do, on one line each', (
   const mail = slateInviteMail({ inviterName: 'Ana\nBcc: x@y.z', slateName: 'Plan', role: 'comment', url: 'https://app.example/canvas/K' })
   assert.doesNotMatch(mail.subject, /\n/)
   assert.match(mail.text, /comment on the slate "Plan"/)
+})
+
+test('the email of someone without a name says which team they are in, never a part of their address', async () => {
+  const from = (more) => slateInviteMail({ slateName: 'Plan', role: 'read', url: 'https://app.example/canvas/K', ...more })
+  const mail = from({ inviterName: '', teamName: 'Blue\nDoor' })
+  assert.equal(mail.subject, 'Someone in Blue Door invited you to "Plan" on Slatebox')
+  assert.match(mail.text, /because someone in Blue Door typed your address/)
+  assert.match(from({ inviterName: '' }).subject, /^Someone invited you to/)
+  // a name they gave is enough: the team is not told
+  assert.match(from({ inviterName: 'Ana', teamName: 'Blue Door' }).subject, /^Ana invited you/)
+  assert.doesNotMatch(from({ inviterName: 'Ana', teamName: 'Blue Door' }).text, /Blue Door/)
+  const w = world({ inviter: '', team: 'Blue Door' })
+  await w.registry.run(person('owner'), 'invites.email', { shareId: 'share1', email: 'ana@example.com', role: 'edit' })
+  assert.match(w.mail[0].subject, /^Someone in Blue Door invited you/)
+  // the server's own reading of the account: no email address is asked for
+  const meteor = readFileSync(new URL('../web/app/server/sharing/email-invites-meteor.js', import.meta.url), 'utf8')
+  const userName = meteor.slice(meteor.indexOf('userName: async'), meteor.indexOf('appOrigin,', meteor.indexOf('userName: async')))
+  assert.doesNotMatch(userName, /emails|getExternalUserName/)
+  assert.match(userName, /shownName\(user\)/)
 })
 
 test('surfaces: invite_by_email is an MCP/exec tool (pending), approve and decline are the app\'s only, and the log knows it', () => {

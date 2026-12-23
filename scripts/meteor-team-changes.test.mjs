@@ -228,6 +228,22 @@ test('a published presentation stays up when its author leaves, and is then the 
   assert.equal('publishedFor' in await db.slatePresentations.findOne({ _id: 'd1' }), false)
 })
 
+test('a presentation\'s author: whoever is not in the team gets a name the author gave, never a part of an address', async () => {
+  await db.users.updateOne({ _id: 'lee' }, { $unset: { profile: 1 }, $set: { emails: [{ address: 'lee.start@school.example' }] } })
+  await db.slatePresentations.insertOne(deck('d1', 'lee', { presentationData: LAYOUT, author: 'lee.start' }))
+  await publish('lee')
+  const authorFor = async (userId) => (await call(userId, 'presentations.forPlayer', { slateShareId: 'planShare', asPublished: true })).presentation.author
+  assert.equal(await authorFor(null), null)
+  assert.equal(await authorFor('lee'), 'lee.start')
+  assert.equal(await authorFor('own'), 'lee.start')
+  await db.users.updateOne({ _id: 'lee' }, { $set: { profile: { firstName: 'Lee', lastName: 'Fox' } } })
+  assert.equal(await authorFor(null), 'Lee Fox')
+  assert.equal((await db.slatePresentations.findOne({ _id: 'd1' })).author, 'lee.start', 'as stored')
+  // the page's own description and the embed read it the same way
+  for (const [file, words] of [['startup.js', /withShownAuthor\(await publishedDeckOf\(row\), row\)/], ['oembed/meteor.js', /withShownAuthor\(await publishedDeckOf\(slate\), slate\)/]])
+    assert.match(readFileSync(new URL('../web/app/server/' + file, import.meta.url), 'utf8'), words)
+})
+
 test('publishing takes the place of a deck whose author can no longer edit the slate, and of no other', async () => {
   await db.slatePresentations.insertMany([
     deck('d1', 'lee', { isPublished: true, publishedFor: 'planShare', updated: 99 }),

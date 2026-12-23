@@ -43,6 +43,7 @@ import { runExport } from '/server/actions/slate-export.mjs'
 import { drawnSlate } from '/server/actions/slate-view.mjs'
 import { slateViewModel } from '/server/mcp/slate-view.mjs'
 import { exportSlateFile } from '/server/common/slate-export.mjs'
+import { firstNamesReader } from '/server/common/outside-names-meteor'
 import { createMcpFetch } from './mcp-fetch.mjs'
 import { callTool, discover } from './mcp-session.mjs'
 import { ConnectorRefused, createConnectorService, meterRefusal, profileIntegration, profileSource } from './service.mjs'
@@ -840,6 +841,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     applyOperations: agentSave,
     access: { forUser, forToken, reload: (shareId) => Slates.findOneAsync({ shareId }, { fields: { revision: 1 } }) },
     firstName: async (userId) => firstNameOf(await Meteor.users.findOneAsync(userId, { fields: { profile: 1, emails: 1 } })),
+    namesFor: firstNamesReader,
     sanitizeName: sanitizeClientName,
     presence,
     vault,
@@ -1061,16 +1063,26 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     // The address stays on the server: each screen gets the gallery card it came from (galleryId), so the
     // gallery can mark an agent "On this slate" and the chip can say what it adds.
     // The host only to the agent's own inviter (an internal server's address is theirs to share).
-    const shown = ({ _id, ownerId, address, galleryId, host, ...fields }) => ({
-      ...fields, ...(viewer && ownerId === viewer && { host }), galleryId: galleryId || cardFor(address)?.id || null, retired: retiredFor(address)?.why || null, mine: Boolean(viewer && ownerId === viewer), removable: Boolean(viewer && (ownerId === viewer || ownsSlate)),
+    // Someone outside the slate's team is told the name its inviter gave themselves, or none.
+    const nameOf = await firstNamesReader(found.slate, viewer)
+    // One after another: a name is looked up on the way.
+    let stopped = false
+    let last = Promise.resolve()
+    const inOrder = (work) => {
+      last = last.then(() => (stopped ? undefined : work())).catch((error) => console.error('[connectors] publication', error?.message))
+      return last
+    }
+    const shown = async ({ _id, ownerId, address, galleryId, host, ...fields }) => ({
+      ...fields, ...(nameOf && { inviterName: (await nameOf(ownerId)) || '' }), ...(viewer && ownerId === viewer && { host }), galleryId: galleryId || cardFor(address)?.id || null, retired: retiredFor(address)?.why || null, mine: Boolean(viewer && ownerId === viewer), removable: Boolean(viewer && (ownerId === viewer || ownsSlate)),
     })
     const handle = await McpConnections.find({ slateId, status: { $ne: 'removed' } }, { fields: { name: 1, inviterName: 1, host: 1, status: 1, ownerId: 1, slateId: 1, contextLevel: 1, colorIndex: 1, agentId: 1, createdAt: 1, address: 1, galleryId: 1, joinedBy: 1, integrationId: 1 } })
       .observeAsync({
-        added: (doc) => this.added('mcpConnections', doc._id, shown(doc)),
-        changed: (doc) => this.changed('mcpConnections', doc._id, shown(doc)),
-        removed: (doc) => this.removed('mcpConnections', doc._id),
+        added: (doc) => inOrder(async () => this.added('mcpConnections', doc._id, await shown(doc))),
+        changed: (doc) => inOrder(async () => this.changed('mcpConnections', doc._id, await shown(doc))),
+        removed: (doc) => inOrder(() => this.removed('mcpConnections', doc._id)),
       })
-    this.onStop(() => handle.stop())
+    this.onStop(() => { stopped = true; handle.stop() })
+    await last
     this.ready()
     return undefined
   })

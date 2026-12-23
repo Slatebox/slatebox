@@ -9,7 +9,7 @@ import { AgentSuggestions, Slates } from '../../imports/api/common/models'
 import { editDirectlyEnabled } from '../../imports/api/common/agent-settings.mjs'
 import { resolvePresentationSlate } from '../methods/creative-slates'
 import { AgentSlateControls, suggestions } from './suggestions-meteor'
-import { publicAction, shownTo } from './suggestions.mjs'
+import { publicAction, readerOf, shownTo } from './suggestions.mjs'
 
 const COLLECTION = 'agentSuggestions'
 export const CONTROLS_ID = 'controls'
@@ -17,14 +17,16 @@ export const CONTROLS_ID = 'controls'
 async function read(shareId, userId) {
   const slate = (await resolvePresentationSlate(shareId, userId))?.slateBase
   if (!slate?._id) return null
-  const [actions, controls, mine] = await Promise.all([suggestions.list(slate._id), suggestions.controlsOf(slate._id), suggestions.agentsOf(slate._id, userId)])
+  const [all, set, mine, reader] = await Promise.all([suggestions.list(slate._id), suggestions.controlsOf(slate._id), suggestions.agentsOf(slate._id, userId), readerOf(suggestions, slate, userId)])
+  const actions = await reader.actions(shownTo(all, userId))
+  const controls = reader.controls(set)
   const editDirectly = editDirectlyEnabled(Meteor.settings)
   return {
     slateId: slate._id,
     rows: [
       // mine: this subscriber's own agents (they may let those edit directly); owner: the slate is theirs (any agent).
       { _id: CONTROLS_ID, paused: controls.paused, pausedBy: controls.pausedBy, modes: editDirectly ? controls.modes : {}, modeBy: editDirectly ? controls.modeBy : {}, editDirectly, mine, owner: Boolean(userId && slate.userId === userId) },
-      ...shownTo(actions, userId).map((doc) => ({ _id: doc._id, ...publicAction(doc) })),
+      ...actions.map((doc) => ({ _id: doc._id, ...publicAction(doc) })),
     ],
   }
 }

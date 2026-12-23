@@ -114,7 +114,7 @@ export function createRecipeWorld({ recipes = [], now = Date.UTC(2026, 10, 27, 1
         const slate = [...projects.slates.values()].find((s) => s.shareId === shareId)
         if (!slate) return null
         const role = await projects.api.roleFor(principal.userId, slate.projectId)
-        return { slateId: slate._id, canRead: Boolean(role), canEdit: ['editor', 'manager', 'owner'].includes(role) }
+        return { slateId: slate._id, canRead: Boolean(role), canEdit: ['editor', 'manager', 'owner'].includes(role), ...(projects.namesFor && { names: async () => projects.namesFor(principal.userId) }) }
       },
       undo: async (principal, slateId, operationRunId) => ({ undone: operationRunId }),
       slates: slates.adapter,

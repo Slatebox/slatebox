@@ -6,6 +6,7 @@
 // planned and the person hears how to share notes; its inviter changes what it sees on its chip.
 // Run: node --import ./scripts/enterprise-resolve.mjs --test scripts/connectors-gamma.test.mjs
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { cardFor, GALLERY, INVITE_CARDS, RETIRED } from '../enterprise/common/gallery.mjs'
 import { checkAgentPlan, checkFollow, matchWrite, nestArgs } from '../enterprise/server/agent-plans.mjs'
@@ -141,7 +142,7 @@ const RECORDED = Object.freeze({
   failed: { generationId: GEN_ID, status: 'failed', error: 'Insufficient credits' },
 })
 
-function gammaWorld({ contextLevel = 'slate', statuses = ['pending', 'completed'], origin = 'https://test.slatebox.com', clock = null, extraTools = [], generated = RECORDED.generate, refuseMedia = false } = {}) {
+function gammaWorld({ contextLevel = 'slate', statuses = ['pending', 'completed'], origin = 'https://test.slatebox.com', clock = null, extraTools = [], generated = RECORDED.generate, refuseMedia = false, namesFor = undefined, extra = {} } = {}) {
   const raw = [...GAMMA_RAW, ...extraTools]
   const slate = { _id: 'slateG', shareId: 'shareG', userId: 'ada', revision: 1, nodes: [
     { options: { id: 'n1', text: 'Launch plan', xPos: 0, yPos: 0, width: 200, height: 80 }, relationships: { associations: [] } },
@@ -189,7 +190,8 @@ function gammaWorld({ contextLevel = 'slate', statuses = ['pending', 'completed'
     },
     // refuseMedia: a slate whose engine cannot show a gamma refuses a plan with a media note
     applyOperations: refuseMedia ? async (who, input, mode) => (input.plan.operations.some((op) => op.media) ? { status: 400, body: { error: 'invalid_operation_plan' } } : live.applyOperations(who, input, mode)) : live.applyOperations,
-    access: { forUser: async (shareId, userId) => (shareId === 'shareG' && ['ada', 'sam'].includes(userId) ? { slate, canRead: true, canEdit: true } : null), reload: async () => slate },
+    access: { forUser: async (shareId, userId) => (shareId === 'shareG' && ['ada', 'sam', ...(extra.people || [])].includes(userId) ? { slate, canRead: true, canEdit: true } : null), reload: async () => slate },
+    ...(namesFor && { namesFor }),
     firstName: async (userId) => userId[0].toUpperCase() + userId.slice(1),
     sanitizeName: sanitizeClientName,
     presence: { plan: async () => {}, step: async () => {}, saved: async () => {}, end: async () => {} },
@@ -430,6 +432,36 @@ test('where editors approve Gamma\'s cards, the card names whose credits approvi
   // the note on the slate says the same
   const items = (await w.live.store.list('slateG')).flatMap((a) => a.items)
   assert.ok(items.some((i) => i.kind === 'add' && /Approving uses Ada's Gamma credits/.test(i.node.options.text)))
+})
+
+test('outside the slate\'s team the inviter goes by a name they gave themselves, or by none, on every answer', async () => {
+  // ada gave no name: "Ada" is the first part of her address. uma is outside the team, sam in it.
+  for (const [given, invitedBy, only, activity] of [[null, '', 'the person who invited it', 'its inviter'], ['Adele', 'Adele', 'Adele', 'Adele']]) {
+    const named = async (userId) => (userId === 'ada' ? given : null)
+    const w = gammaWorld({ extra: { people: ['uma'] }, namesFor: async (_slate, readerId) => (['ada', 'sam'].includes(readerId) ? null : named) })
+    const uma = { ...w.sam, userId: 'uma' }
+    await w.service.setActing(w.ada, { connectionId: 'cg', sees: 'selection' })
+    await w.service.call(w.ada, { connectionId: 'cg', request: 'turn this slate into a Gamma deck', selection: ['n1', 'n2'] })
+    // a card's note is read by everyone on the slate
+    const texts = (await w.live.store.list('slateG')).flatMap((a) => a.items).filter((i) => i.kind === 'add').map((i) => i.node.options.text)
+    assert.ok(texts.some((text) => text.includes(`Waiting for ${given || 'its inviter'} to approve`)), texts.join())
+    const card = w.outside.rows.find((r) => r.kind === 'card')
+    assert.equal(cardText({ ...card, state: 'done', follow: null, result: {}, decidedBy: 'Ada' }, { decidedBy: null }).includes('Approved by someone.'), true)
+    Object.assign(card, { decidedBy: "Ada's token laptop", decidedById: 'ada' })
+    assert.equal((await w.service.list(uma, { shareId: 'shareG' })).connections[0].invitedBy, invitedBy)
+    const changes = await w.service.outsideList(uma, { shareId: 'shareG' })
+    assert.deepEqual([changes.cards[0].decidedBy, changes.activity[0].by, changes.activity[0].text], [given, 'Someone', `Gamma sees what ${activity} types and the notes they select.`])
+    for (const ask of [() => w.service.setActing(uma, { connectionId: 'cg', sees: 'slate' }), () => w.service.call(uma, { connectionId: 'cg', request: 'hi' }), () => w.service.approve(uma, { cardId: card._id })])
+      await assert.rejects(ask(), (e) => e.message.startsWith(`Only ${only} `) && !/\bAda\b/.test(e.message))
+    // the team reads what is recorded
+    assert.equal((await w.service.list(w.sam, { shareId: 'shareG' })).connections[0].invitedBy, 'Ada')
+    const inside = await w.service.outsideList(w.sam, { shareId: 'shareG' })
+    assert.deepEqual([inside.cards[0].decidedBy, inside.activity[0].by, inside.activity[0].text], ["Ada's token laptop", 'Ada', 'Gamma sees what Ada types and the notes they select.'])
+  }
+  // the live list and the real service ask the accounts
+  const wiring = readFileSync(new URL('../enterprise/server/meteor.js', import.meta.url), 'utf8')
+  assert.match(wiring, /namesFor: firstNamesReader,/)
+  assert.match(wiring, /nameOf && \{ inviterName: \(await nameOf\(ownerId\)\) \|\| '' \}/)
 })
 
 test('its inviter chooses what it sees on its chip (audited, in its activity); nobody else may', async () => {

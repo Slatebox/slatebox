@@ -16,7 +16,7 @@ import { problem } from './errors.mjs'
 import { loadSlate } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { applyToCanvas } from './slate-operations.mjs'
-import { publicAction, shownTo } from '../agents/suggestions.mjs'
+import { publicAction, readerOf, shownTo } from '../agents/suggestions.mjs'
 
 const id64 = { type: 'string', minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9_-]+$' }
 const agentIdInput = { ...id64, description: "The agent's id on this slate, as suggestions.list gives it (agents[].agentId)." }
@@ -126,8 +126,8 @@ const list = defineAction({
   load: loadFor(false),
   async handler(principal, input, { deps, resource: slate }) {
     const store = storeOf(deps)
-    const [actions, controls] = await Promise.all([store.list(slate._id), store.controlsOf(slate._id)])
-    const shown = shownTo(actions, principal.userId).filter((action) => !input.agentId || action.agentId === input.agentId)
+    const [actions, controls, reader] = await Promise.all([store.list(slate._id), store.controlsOf(slate._id), readerOf(store, slate, principal.userId)])
+    const shown = await reader.actions(shownTo(actions, principal.userId).filter((action) => !input.agentId || action.agentId === input.agentId))
     const agents = new Map()
     for (const action of shown) {
       const agent = agents.get(action.agentId) || { agentId: action.agentId, label: action.label, mode: controls.modes[action.agentId] === 'direct' && editDirectlyOn(deps) ? 'direct' : 'suggest', waiting: 0 }

@@ -161,13 +161,13 @@ export function notesContent(notes = []) {
 
 /**
  * The words on a card's note, for its state, one line per part (plainText folds new lines away, so
- * each part is cleaned on its own). options: { inviter (first name of who approves), approvers }.
+ * each part is cleaned on its own). options: { inviter (first name of who approves), approvers, decidedBy (who approved it, as the note says it) }.
  */
 export function cardText(card, options) {
   const p = card.preview || {}
   const what = [card.label, p.item].filter(Boolean).join(' ') + (p.title ? `: ${p.title}` : '')
   const parts = []
-  const approved = card.actedWithoutAsking ? `${card.system} did this without asking.` : `Approved by ${card.decidedBy || 'someone'}.`
+  const approved = card.actedWithoutAsking ? `${card.system} did this without asking.` : `Approved by ${(options && 'decidedBy' in options ? options.decidedBy : card.decidedBy) || 'someone'}.`
   if (card.state === 'done' && card.result?.following) {
     // A change the server only started (write.follow): not done until its lookup says so. It lands
     // on the slate when it is made (or the wait ends with why).

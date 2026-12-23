@@ -1,6 +1,7 @@
 // What a person is called to someone outside the slate's team. In the team, an account without a name shows the first part
 // of its email address; anyone else reads "Teammate" (or "Someone", when it is not in the team either) instead, and a
 // student account (Slatebox Classes) as classmates see it. Email addresses are never read here. No Meteor.
+import { firstNameOf } from '../../imports/api/common/agent-label.mjs'
 import { classmateName, isStudentAccount } from '../../imports/api/common/classroom.mjs'
 import { shownName } from '../../imports/api/common/person-name.mjs'
 import { shortName } from '../../imports/api/common/short-name.mjs'
@@ -9,6 +10,8 @@ import { inSlateTeam } from './slate-people.mjs'
 
 export const TEAMMATE = 'Teammate'
 export const SOMEONE = 'Someone'
+// The line of a saved edit's receipt outside the team (publications.js slateOperationRuns): the canvas draws the edit alone.
+export const SAVED_EDIT = 'Saved on the slate.'
 export const NAME_FIELDS = Object.freeze({ ...MEMBERSHIP_FIELDS, isAnonymous: 1, isDisabled: 1, classroom: 1, 'profile.firstName': 1, 'profile.lastName': 1 })
 
 const ofTheTeam = (account, slate) => account._id === slate?.userId || Boolean(slate?.orgId && isMemberOf(account, slate.orgId))
@@ -28,6 +31,49 @@ export function outsideName(account, slate) {
 export const pointerName = (account, slate) => {
   const name = outsideName(account, slate)
   return name === SOMEONE || name === 'Guest' ? '' : name
+}
+
+/** The name a public page or a presentation gives its author: null for one with no name, and the page names nobody. */
+export const outsideAuthor = (account, slate) => {
+  const name = outsideName(account, slate)
+  return [TEAMMATE, SOMEONE, 'Guest'].includes(name) ? null : name
+}
+
+/** The first name an account gave itself, as agents are named with it; null without one. */
+export const givenFirstName = (account) => {
+  const first = account && account.isAnonymous !== true && shownName(account) ? firstNameOf({ profile: account.profile }) : SOMEONE
+  return first === SOMEONE ? null : first
+}
+
+/**
+ * What agents suggested on a slate, as someone outside its team reads it (suggestions.mjs): an agent is named after its
+ * person's own first name, and who kept, discarded, paused or let one edit directly is not said (only a name is on those
+ * records, and it may be the first part of an address). Nothing stored changes.
+ *   findUsers(ids)  → accounts (NAME_FIELDS)
+ */
+export function createOutsideSuggestions({ slate, viewerId = null, findUsers }) {
+  const PERSON = /^(.*?)('s agent(?: · .*)?)$/s
+  const RUNS_FOR = /^(.* · runs for )(.*)$/s
+  const named = (first, was) => (was === first || (was.startsWith(first + ' ') && /^ \S+\.$/.test(was.slice(first.length))) ? was : first)
+  return {
+    async actions(docs) {
+      const ids = [...new Set(docs.map((doc) => doc.ownerId))].filter((id) => typeof id === 'string' && id && id !== viewerId)
+      const byId = new Map(ids.length ? (await findUsers(ids)).map((user) => [user._id, user]) : [])
+      return docs.map((doc) => {
+        const out = { ...doc, items: (doc.items || []).map(({ decidedBy: _who, ...item }) => item) }
+        if (viewerId && doc.ownerId === viewerId) return out
+        const account = byId.get(doc.ownerId)
+        const first = givenFirstName(account) ?? (account && ofTheTeam(account, slate) ? TEAMMATE : SOMEONE)
+        if (doc.invitedBy) out.invitedBy = first
+        const label = String(doc.label ?? '')
+        const [, before, after] = (doc.origin === 'recipe' ? RUNS_FOR : doc.origin === 'invited' || doc.origin === 'slatebox' ? null : PERSON)?.exec(label) || []
+        if (doc.origin === 'recipe' && after !== undefined) out.label = before + first
+        else if (before !== undefined && named(first, before) !== before) Object.assign(out, { label: first + after, initial: first.charAt(0).toUpperCase() })
+        return out
+      })
+    },
+    controls: (controls) => ({ ...controls, pausedBy: null, modeBy: {} }),
+  }
 }
 
 // As a comment row holds a name: the same short form (short-name.mjs).

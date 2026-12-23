@@ -58,8 +58,10 @@ export const NOT_SENT_WORDS = Object.freeze({
 })
 
 /** The invite's words: { subject, preheader, html, text }. */
-export function slateInviteMail({ inviterName, slateName, role, url, logoUrl }) {
-  const who = nameInMail(inviterName, 60) || 'Someone'
+export function slateInviteMail({ inviterName, teamName, slateName, role, url, logoUrl }) {
+  const name = nameInMail(inviterName, 60)
+  const team = name ? '' : nameInMail(teamName, 80)
+  const who = name || (team ? `Someone in ${team}` : 'Someone')
   const slate = nameInMail(slateName, 80) || 'a slate'
   const can = ROLE_WORDS[role] || 'view'
   return renderEmail({
@@ -71,7 +73,7 @@ export function slateInviteMail({ inviterName, slateName, role, url, logoUrl }) 
       'Anyone with this link can open the slate, so keep it to yourself.',
     ],
     cta: { label: 'Open the slate', shortLabel: 'Open the slate', url, textLabel: 'Open the slate' },
-    reason: `You got this email because ${who} typed your address to share a slate with you. It is the only email this invite sends.`,
+    reason: `You got this email because ${name || who.replace('Someone', 'someone')} typed your address to share a slate with you. It is the only email this invite sends.`,
     ...(logoUrl && { logoUrl }),
   })
 }
@@ -80,11 +82,12 @@ export function slateInviteMail({ inviterName, slateName, role, url, logoUrl }) 
  * store: { insert(doc), get(id), claim(id, fromState, set) → doc | null, update(id, set), pendingFor(shareId, ownerId, at),
  *          countPending(shareId, at), countSent({ ownerId, since }), countToAddress({ key, since }), ownedSlate(shareId, ownerId) → { _id, name } | null }
  * manageInvite: the invitation link operation (server/slate-invite-api.mjs), as slates.issueInvite calls it
- * sendMail({ to, subject, html, text }); mailBlock(email) → reason | null; userName(userId) → text; appOrigin() → url
+ * sendMail({ to, subject, html, text }); mailBlock(email) → reason | null; userName(userId) → the name they gave themselves, or '' (the mail then says "Someone in <team>");
+ * teamName(slate) → the slate's team; appOrigin() → url
  * accountOf(userId) → the account with its classroom and emails fields, for the one sharing rule (sharing-refusal.mjs)
  * cloud() → whether this is Slatebox Cloud (there, an account with no confirmed address sends no invitation email)
  */
-export function createEmailInvites({ store, manageInvite, sendMail, mailBlock, userName = async () => '', accountOf = async () => null, cloud = () => false, appOrigin, now = Date.now, newId, limits = EMAIL_INVITE_LIMITS }) {
+export function createEmailInvites({ store, manageInvite, sendMail, mailBlock, userName = async () => '', teamName = async () => '', accountOf = async () => null, cloud = () => false, appOrigin, now = Date.now, newId, limits = EMAIL_INVITE_LIMITS }) {
   const pendingUrl = (shareId) => new URL(`/canvas/${shareId}?invites=pending`, appOrigin()).href
 
   // a student account (Slatebox Classes) invites nobody, and on Slatebox Cloud an account with no confirmed address has
@@ -110,7 +113,8 @@ export function createEmailInvites({ store, manageInvite, sendMail, mailBlock, u
     const answer = await manageInvite({ token: { _id: 'email-invite:' + ownerId, userId: ownerId, name: 'Invite by email' }, shareId, key, body: { role }, revoke: false })
     const link = answer?.body ?? answer
     if (!link?.url) throw problem(409, 'invite_changed', 'The slate\'s link could not be made. Check its sharing settings.')
-    await sendMail({ to: address, ...slateInviteMail({ inviterName: await userName(ownerId), slateName: slate?.name, role, url: link.url }) })
+    const inviterName = await userName(ownerId)
+    await sendMail({ to: address, ...slateInviteMail({ inviterName, ...(!inviterName && { teamName: await teamName(slate) }), slateName: slate?.name, role, url: link.url }) })
     return { status: 'sent', url: link.url, linkInviteId: link.inviteId }
   }
 

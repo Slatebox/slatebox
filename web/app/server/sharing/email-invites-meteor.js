@@ -5,8 +5,9 @@ import { Meteor } from 'meteor/meteor'
 import { Mongo } from 'meteor/mongo'
 import { Email } from 'meteor/email'
 import { Random } from 'meteor/random'
-import { Slates } from '../../imports/api/common/models'
-import { getExternalUserName } from '../../imports/api/common/getUserName'
+import { Organizations, Slates } from '../../imports/api/common/models'
+import { shownName } from '../../imports/api/common/person-name.mjs'
+import { shortName } from '../../imports/api/common/short-name.mjs'
 import { createEmailInvites, inviteMailBlock } from './email-invites.mjs'
 
 const SlateEmailInvites = new Mongo.Collection('slateEmailInvites')
@@ -29,8 +30,8 @@ export function meteorEmailInvites({ manageInvite, appOrigin }) {
       countSent: ({ ownerId, since }) => invites.countDocuments({ ownerId, state: 'sent', sentAt: { $gte: since } }),
       countToAddress: ({ key, since }) => invites.countDocuments({ addressKey: key, state: 'sent', sentAt: { $gte: since } }),
       ownedSlate: async (shareId, ownerId) => {
-        const slate = await Slates.rawCollection().findOne({ shareId, userId: ownerId }, { projection: { _id: 1, 'options.name': 1 } })
-        return slate ? { _id: slate._id, name: slate.options?.name || '' } : null
+        const slate = await Slates.rawCollection().findOne({ shareId, userId: ownerId }, { projection: { _id: 1, orgId: 1, 'options.name': 1 } })
+        return slate ? { _id: slate._id, orgId: slate.orgId, name: slate.options?.name || '' } : null
       },
     },
     manageInvite,
@@ -41,11 +42,14 @@ export function meteorEmailInvites({ manageInvite, appOrigin }) {
     cloud: () => Meteor.settings.public?.payments?.cloud === true,
     userName: async (userId) => {
       try {
-        return await getExternalUserName(userId)
+        // it goes to someone outside: only a name they gave themselves, never the first part of their address
+        const user = await Meteor.users.findOneAsync({ _id: userId }, { fields: { isAnonymous: 1, profile: 1 } })
+        return user && user.isAnonymous !== true && shownName(user) ? shortName(user) : ''
       } catch {
         return ''
       }
     },
+    teamName: async (slate) => (slate?.orgId && (await Organizations.findOneAsync({ _id: slate.orgId }, { fields: { name: 1 } }))?.name) || '',
     appOrigin,
     newId: () => Random.id(17),
   })

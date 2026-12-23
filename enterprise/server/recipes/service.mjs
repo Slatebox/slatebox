@@ -796,6 +796,7 @@ export function createRecipeService(deps) {
     async notesOn(principal, shareId) {
       const slate = await slateIdFor(principal, shareId)
       if (!slate?.canRead) refuse(404, 'not_found', 'That slate is not there, or it is not shared with you.')
+      const nameOf = await slate.names?.()
       const rows = await notes.find({ slateId: slate.slateId, owner: 'recipe', gone: false }, { limit: 5000 }).toArray()
       const byInstance = new Map()
       for (const row of rows) {
@@ -810,7 +811,7 @@ export function createRecipeService(deps) {
         if (!instance) continue
         const manifest = manifestFor(instance)
         const agentName = manifest?.agentName || instance.recipeId
-        const ownerName = await firstName(instance.ownerId).catch(() => null)
+        const ownerName = await (nameOf || firstName)(instance.ownerId).catch(() => null)
         // what the slate's panel says of it: where it reads from (a repository's name, never its settings),
         // what starts it, its last run, and whether this person can open its project's Recipes tab
         const config = instance.config || {}

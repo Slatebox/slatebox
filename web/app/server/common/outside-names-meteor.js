@@ -1,10 +1,14 @@
-// The accounts behind outside-names.mjs: comments as one person may read them (publications.js, the comments actions).
+// The accounts behind outside-names.mjs: comments, suggestions, authors and invited agents as one person may read them.
 import { Meteor } from 'meteor/meteor'
 import { Comments } from '../../imports/api/common/models'
-import { createOutsideComments, NAME_FIELDS } from './outside-names.mjs'
+import { createOutsideComments, createOutsideSuggestions, givenFirstName, NAME_FIELDS, outsideAuthor } from './outside-names.mjs'
 import { inSlateTeam, VIEWER_FIELDS } from './slate-people.mjs'
 
 const findUsers = (ids) => Meteor.users.find({ _id: { $in: ids } }, { fields: NAME_FIELDS }).fetchAsync()
+
+/** Whether this reader is in the slate's team (slate-people.mjs inSlateTeam). */
+export const readsAsTeam = async (slate, readerId) =>
+  inSlateTeam(readerId ? await Meteor.users.findOneAsync({ _id: readerId }, { fields: VIEWER_FIELDS }) : null, slate)
 
 /** → shown(rows) for someone outside the slate's team (createOutsideComments). slate: { _id, userId, orgId } */
 export const outsideComments = (slate, viewerId = null) => createOutsideComments({
@@ -13,7 +17,20 @@ export const outsideComments = (slate, viewerId = null) => createOutsideComments
 })
 
 /** → shown(rows) for this reader, or null for someone in the slate's team, who reads the rows as they are. */
-export async function commentsReader(slate, readerId) {
-  const reader = readerId ? await Meteor.users.findOneAsync({ _id: readerId }, { fields: VIEWER_FIELDS }) : null
-  return inSlateTeam(reader, slate) ? null : outsideComments(slate, readerId ?? null)
+export const commentsReader = async (slate, readerId) =>
+  (await readsAsTeam(slate, readerId) ? null : outsideComments(slate, readerId ?? null))
+
+/** → { actions(docs), controls(row) } for this reader (createOutsideSuggestions), or null in the team. */
+export const suggestionsReader = async (slate, readerId) =>
+  (await readsAsTeam(slate, readerId) ? null : createOutsideSuggestions({ slate, viewerId: readerId ?? null, findUsers }))
+
+/** → async (userId) → the first name that account gave itself, or null; null itself for a reader in the slate's team. */
+export const firstNamesReader = async (slate, readerId) =>
+  (await readsAsTeam(slate, readerId) ? null : async (userId) => givenFirstName(typeof userId === 'string' ? (await findUsers([userId]))[0] : null))
+
+/** A presentation with its author as this reader may know them: no reader (a public page) is someone outside. */
+export async function withShownAuthor(presentation, slate, readerId = null) {
+  if (!presentation || (readerId && presentation.userId === readerId) || await readsAsTeam(slate, readerId)) return presentation
+  const account = typeof presentation.userId === 'string' ? (await findUsers([presentation.userId]))[0] : null
+  return { ...presentation, author: outsideAuthor(account, slate) }
 }

@@ -285,7 +285,7 @@ export function slateName(raw, sanitize) {
  * What anyone who can read the slate sees of an agent; the inviter also sees its tools. galleryId:
  * the gallery card it was invited from (so the gallery can say "On this slate" without the address).
  */
-export function publicConnection(doc, viewerId, cards = GALLERY) {
+export function publicConnection(doc, viewerId, cards = GALLERY, invitedBy = doc.inviterName) {
   const mine = doc.ownerId === viewerId
   return {
     connectionId: doc._id,
@@ -294,7 +294,7 @@ export function publicConnection(doc, viewerId, cards = GALLERY) {
     agentId: doc.agentId || null,
     name: doc.name,
     colorIndex: doc.colorIndex ?? 1,
-    invitedBy: doc.inviterName || '',
+    invitedBy: invitedBy || '',
     // How it came here: a person invited it, or its owner's standing rule brought it.
     joinedBy: doc.joinedBy === 'rule' ? 'rule' : 'invite',
     integrationId: doc.integrationId || null,
@@ -315,6 +315,9 @@ export function publicConnection(doc, viewerId, cards = GALLERY) {
   }
 }
 
+// Where a setting's words name the agent's inviter (setActing).
+const SETTING_WORDS = [[' sees what ', ' types'], [' sees only what ', ' types'], ['Only ', ' approves ']]
+
 export function createConnectorService({
   connections, // { insert(doc), findOne(query), find(query) -> array, update(id, set), remove(id) }
   suggestions, // { agentIdOf(principal, slate), withdraw(person, slate, agentId), paused(slate) }: the app's suggestion store (server/agents/suggestions.mjs)
@@ -325,6 +328,9 @@ export function createConnectorService({
   applyOperations, // async (principal, { shareId, plan, expectedRevision }, mode) -> { status, body }: an agent's save is a suggestion (202, outcome suggested)
   access, // { forUser(shareId, userId) -> { slate, canRead, canEdit } | null, forToken(principal, shareId) -> same | null, reload(shareId) -> slate }
   firstName, // async (userId) -> string
+  // async (slate, readerId) -> async (userId) -> the first name an account gave itself, or null, for a reader outside the
+  // slate's team (nobody: a text everyone reads); null for one in it (web/app/server/common/outside-names-meteor.js).
+  namesFor = async () => null,
   sanitizeName, // agent-label.mjs sanitizeClientName
   presence, // { plan(principal, slate, steps), step(principal, slate, index, status), saved(principal, slate, { targets, message }), end(runId, outcome) }
   vault = null, // credentials.mjs: { available(), save(...), describe(userId, address), tokenFor(userId, address, { force }), remove(userId, address) }
@@ -416,6 +422,24 @@ export function createConnectorService({
     const found = principal?.userId ? await accessOf(principal, shareId) : null
     if (!found?.slate || !found.canRead) refuse(404, 'not_found', 'Slate not found or unavailable.')
     return found
+  }
+
+  // Who invited an agent, as this person may know them: '' when that is not for them to know, and the words say it another way.
+  const inviterFor = async (doc, nameOf) => (nameOf ? (await nameOf(doc.ownerId)) || '' : doc.inviterName || '')
+  async function inviterSeenBy(doc, principal, slate = null) {
+    const on = slate || (principal?.userId ? (await accessOf(principal, doc.shareId).catch(() => null))?.slate : null) || null
+    return inviterFor(doc, await namesFor(on, principal?.userId || null))
+  }
+  // On a card's note, which everyone on the slate reads: names people gave themselves only.
+  async function noteNames(doc, card = null) {
+    const nameOf = await namesFor(null, null)
+    if (!nameOf) return { inviter: doc.inviterName }
+    return { inviter: await nameOf(doc.ownerId), ...(card?.decidedBy && { decidedBy: await decidedBySeen(card, nameOf) }) }
+  }
+  // Who decided a card: the name that account gave itself (with the token it used, as recorded), or null.
+  async function decidedBySeen(card, nameOf) {
+    const name = card.decidedById ? await nameOf(card.decidedById) : null
+    return name && String(card.decidedBy || '').startsWith(name + "'s token ") ? card.decidedBy : name
   }
 
   // A server's tools as Slatebox treats them, with the gallery recipe's word for what each does (recipe.tools).
@@ -789,10 +813,12 @@ export function createConnectorService({
 
   async function list(principal, { shareId }) {
     const { slate } = await requireReader(principal, shareId)
+    const nameOf = await namesFor(slate, principal.userId)
     const docs = await connections.find({ slateId: slate._id, status: { $ne: 'removed' } })
+    const inviters = await Promise.all(docs.map((doc) => inviterFor(doc, nameOf)))
     const cards = await gallery()
     // canInvite: this person may invite agents here: anyone signed in (never a guest or a visitor).
-    return { connections: docs.map((doc) => publicConnection(doc, principal.userId, cards)), canInvite: signedInPerson(principal) }
+    return { connections: docs.map((doc, n) => publicConnection(doc, principal.userId, cards, inviters[n])), canInvite: signedInPerson(principal) }
   }
 
   /**
@@ -887,7 +913,7 @@ export function createConnectorService({
     const doc = typeof connectionId === 'string' ? await connections.findOne({ _id: connectionId }) : null
     if (!doc || doc.status === 'removed') refuse(404, 'not_found', 'That agent is not on this slate any more.')
     // DECISION 1: only the person who invited an agent can call it, change it or remove it.
-    if (doc.ownerId !== principal.userId) refuse(403, 'inviter_only', `Only ${doc.inviterName || 'the person who invited it'} can ask ${doc.name}.`)
+    if (doc.ownerId !== principal.userId) refuse(403, 'inviter_only', `Only ${(await inviterSeenBy(doc, principal)) || 'the person who invited it'} can ask ${doc.name}.`)
     return doc
   }
 
@@ -898,7 +924,7 @@ export function createConnectorService({
     if (doc.ownerId === principal.userId) return doc
     const found = principal?.userId ? await accessOf(principal, doc.shareId).catch(() => null) : null
     if (found?.slate?.userId && found.slate.userId === principal.userId) return doc
-    refuse(403, 'inviter_only', `Only ${doc.inviterName || 'the person who invited it'} or the slate's owner can remove ${doc.name}.`)
+    refuse(403, 'inviter_only', `Only ${(await inviterSeenBy(doc, principal, found?.slate)) || 'the person who invited it'} or the slate's owner can remove ${doc.name}.`)
   }
 
   async function disconnect(principal, { connectionId }) {
@@ -1798,7 +1824,7 @@ export function createConnectorService({
     // A person sees the card where they clicked (its popover); an agent's lands on the slate for them.
     if (!person) await landCards(doc, slate, cards, { message: `${plainText(doc.name, 40)}: ${entry.label}`, view })
     audit({ kind: 'place_run', userId: principal.userId, entryId, connectionId: doc._id, cardId: cards[0]?._id || null, ...(principal.tokenId && { tokenId: principal.tokenId }) })
-    const approver = approversOf(doc) === 'editors' ? 'anyone who can edit this slate' : doc.inviterName || 'its inviter'
+    const approver = approversOf(doc) === 'editors' ? 'anyone who can edit this slate' : (await inviterSeenBy(doc, principal, slate)) || 'its inviter'
     // An agent's run of a built-in save into the person's own account (Google Drive): its card is on the
     // slate for them, said the way every pending hand-off is (pending, the card, where the person sees it).
     const handoff = !person && entry.action ? { pending: true, cardId: cards[0]._id, url: slateUrl(slate.shareId) } : {}
@@ -1966,14 +1992,14 @@ export function createConnectorService({
   }
 
   async function cardNotes(doc, cards) {
-    const inviter = doc.inviterName || 'its inviter'
-    return cards.map((card, index) => ({ key: 'card' + index, wide: true, text: cardText(card, { inviter, approvers: approversOf(doc) }), ...(card.result?.link && { link: card.result.link }) }))
+    const texts = await Promise.all(cards.map(async (card) => cardText(card, { ...(await noteNames(doc, card)), approvers: approversOf(doc) })))
+    return cards.map((card, index) => ({ key: 'card' + index, wide: true, text: texts[index], ...(card.result?.link && { link: card.result.link }) }))
   }
 
   // The card's note says what became of it (only while its note still waits as a ghost).
   async function retextCard(card, doc, slate) {
     if (!card.actionId || !card.nodeId || !suggestions.retext) return
-    await suggestions.retext(slate, { actionId: card.actionId, nodeId: card.nodeId, text: cardText(card, { inviter: doc.inviterName, approvers: approversOf(doc) }), link: card.result?.link || null, card: { id: card._id, state: card.state } }).catch(() => {})
+    await suggestions.retext(slate, { actionId: card.actionId, nodeId: card.nodeId, text: cardText(card, { ...(await noteNames(doc, card)), approvers: approversOf(doc) }), link: card.result?.link || null, card: { id: card._id, state: card.state } }).catch(() => {})
   }
 
   // Moves a card from one of these states to another, once (two approvals make a change once).
@@ -2021,7 +2047,7 @@ export function createConnectorService({
       const reached = await discoverAs(doc.ownerId, doc.address)
       if (reached.needsSignIn) {
         await setStatus(doc, 'needs_sign_in')
-        throw new ConnectorRefused(401, 'needs_sign_in', `${doc.name} needs ${doc.inviterName || 'its inviter'} to sign in to ${doc.host} again.`)
+        throw new ConnectorRefused(401, 'needs_sign_in', `${doc.name} needs ${(await noteNames(doc)).inviter || 'its inviter'} to sign in to ${doc.host} again.`)
       }
       const recipe = checkAgentPlan(cardFor(doc.address, await gallery())?.recipe)
       const listed = normalizeTools(reached.found.tools, recipe?.tools || null)
@@ -2254,7 +2280,7 @@ export function createConnectorService({
     const slate = found.slate
     const acting = actsWithoutAsking(doc, await integrationOf(doc), slate)
     if (!mayApprove(principal, card, doc, found.canEdit, acting))
-      refuse(403, 'approver_only', principal.kind === 'person' ? `Only ${doc.inviterName || 'the person who invited it'} can approve ${doc.name}'s changes.` : 'Only a person approves an agent\'s changes on the slate, unless its inviter lets it act without asking.')
+      refuse(403, 'approver_only', principal.kind === 'person' ? `Only ${(await inviterSeenBy(doc, principal, slate)) || 'the person who invited it'} can approve ${doc.name}'s changes.` : 'Only a person approves an agent\'s changes on the slate, unless its inviter lets it act without asking.')
     if (!(await nativeOn(doc.address))) refuse(403, 'disabled', `${doc.name} is turned off on this server.`)
     const setting = await outsideAgentsOf(slate)
     if (setting === 'off') refuse(403, 'agents_off', 'This slate\'s owner turned off outside agents here.')
@@ -2434,7 +2460,8 @@ export function createConnectorService({
     if (!found?.slate || !found.canRead) refuse(404, 'not_found', 'Slate not found or unavailable.')
     const inviter = doc.ownerId === principal.userId
     const owner = found.slate.userId === principal.userId
-    if (!inviter && !owner) refuse(403, 'inviter_only', `Only ${doc.inviterName || 'the person who invited it'} or this slate's owner can change how ${doc.name} acts.`)
+    const who = inviter ? '' : (await inviterSeenBy(doc, principal, found.slate)) || 'the person who invited it'
+    if (!inviter && !owner) refuse(403, 'inviter_only', `Only ${who} or this slate's owner can change how ${doc.name} acts.`)
     const integration = await integrationOf(doc)
     const set = {}
     if (actWithoutAsking !== undefined) {
@@ -2442,8 +2469,8 @@ export function createConnectorService({
       if (actWithoutAsking === 'on' && alwaysAsks(doc)) refuse(403, 'always_asks', `${doc.name} always asks first: each change waits on a card you approve.`)
       const ownersSlate = found.slate.userId === doc.ownerId
       const wider = actWithoutAsking === 'on' || (actWithoutAsking === 'inherit' && ownersSlate && integration?.actWithoutAsking === true)
-      if (actWithoutAsking === 'on' && !inviter) refuse(403, 'inviter_only', `Only ${doc.inviterName || 'the person who invited it'} can let ${doc.name} act without asking.`)
-      if (wider && !inviter && !owner) refuse(403, 'inviter_only', `Only ${doc.inviterName || 'the person who invited it'} can let ${doc.name} act without asking.`)
+      if (actWithoutAsking === 'on' && !inviter) refuse(403, 'inviter_only', `Only ${who} can let ${doc.name} act without asking.`)
+      if (wider && !inviter && !owner) refuse(403, 'inviter_only', `Only ${who} can let ${doc.name} act without asking.`)
       // The slate owner's "off" holds against its inviter until the owner lifts it.
       if (wider && doc.actingLockedBy && !owner) refuse(403, 'owner_locked', `This slate's owner turned off acting without asking for ${doc.name} here. Only they can lift that.`)
       set.acting = actWithoutAsking === 'inherit' ? null : actWithoutAsking
@@ -2453,14 +2480,14 @@ export function createConnectorService({
     if (approvers !== undefined) {
       if (!APPROVERS.includes(approvers)) refuse(400, 'invalid_request', 'Choose inviter or editors.')
       if (approvers === 'editors' && ownAccountWrites(doc.address))
-        refuse(409, 'inviter_approves', `Only ${doc.inviterName || 'the person who invited it'} approves ${doc.name}'s changes: they land in their own account.`)
+        refuse(409, 'inviter_approves', `Only ${who || doc.inviterName || 'the person who invited it'} approves ${doc.name}'s changes: they land in their own account.`)
       set.approvers = approvers
     }
     // What it may see here (the walkthrough's choice, changed later): its inviter's alone, since what
     // leaves Slatebox goes out under their sign-in.
     if (sees !== undefined) {
       if (!CONTEXT_LEVELS.includes(sees)) refuse(400, 'invalid_request', 'Choose request, selection or slate.')
-      if (!inviter) refuse(403, 'inviter_only', `Only ${doc.inviterName || 'the person who invited it'} can choose what ${doc.name} sees.`)
+      if (!inviter) refuse(403, 'inviter_only', `Only ${who} can choose what ${doc.name} sees.`)
       set.contextLevel = sees
     }
     if (!Object.keys(set).length) refuse(400, 'invalid_request', 'Send actWithoutAsking, approvers or sees.')
@@ -2504,18 +2531,34 @@ export function createConnectorService({
     return publicIntegration(doc, { cards: await gallery() })
   }
 
+  // An agent's activity as someone outside the slate's team reads it: what changed, not who changed it (the row has only a
+  // name), and its inviter by the name they gave themselves. A row whose agent is not known any more is left out.
+  async function settingsSeen(rows, slate, nameOf) {
+    if (!nameOf || !rows.length) return rows
+    const byId = new Map((await connections.find({ slateId: slate._id })).map((doc) => [doc._id, doc]))
+    return Promise.all(rows.filter((row) => byId.has(row.connectionId)).map(async (row) => {
+      const doc = byId.get(row.connectionId)
+      const name = await inviterFor(doc, nameOf)
+      const words = doc.inviterName && doc.inviterName !== name ? SETTING_WORDS.reduce((text, [before, after]) => text.replace(before + doc.inviterName + after, before + (name || 'its inviter') + after), row.text) : row.text
+      return { ...row, by: 'Someone', text: words }
+    }))
+  }
+
   /** connectors.outsideActions: a slate's action cards (newest first) and the act-without-asking changes, for anyone who can read it. */
   async function outsideList(principal, { shareId, connectionId }) {
     const { slate } = await requireReader(principal, shareId)
+    const nameOf = await namesFor(slate, principal.userId)
     const rows = (await outside.find({ slateId: slate._id })).filter((row) => !connectionId || row.connectionId === connectionId)
     for (const row of rows) if (row.kind === 'card') await settleStale(row)
     rows.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
     const docs = await connections.find({ slateId: slate._id, status: { $ne: 'removed' } })
     const agents = []
     for (const doc of docs) agents.push({ connectionId: doc._id, agentId: doc.agentId || null, name: doc.name, actWithoutAsking: actsWithoutAsking(doc, await integrationOf(doc), slate), approvers: approversOf(doc), lockedByOwner: Boolean(doc.actingLockedBy), mine: doc.ownerId === principal.userId })
+    const cards = rows.filter((row) => row.kind === 'card').slice(0, 50)
+    const settings = await settingsSeen(rows.filter((row) => row.kind === 'setting').slice(0, 50), slate, nameOf)
     return {
-      cards: rows.filter((row) => row.kind === 'card').slice(0, 50).map((row) => publicCard(row, principal.userId)),
-      activity: rows.filter((row) => row.kind === 'setting').slice(0, 50).map((row) => ({ connectionId: row.connectionId, agentId: row.agentId, text: row.text, by: row.by, at: row.createdAt instanceof Date ? row.createdAt.toISOString() : row.createdAt })),
+      cards: await Promise.all(cards.map(async (row) => publicCard(nameOf && row.decidedBy ? { ...row, decidedBy: await decidedBySeen(row, nameOf) } : row, principal.userId))),
+      activity: settings.map((row) => ({ connectionId: row.connectionId, agentId: row.agentId, text: row.text, by: row.by, at: row.createdAt instanceof Date ? row.createdAt.toISOString() : row.createdAt })),
       agents,
     }
   }

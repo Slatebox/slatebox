@@ -37,6 +37,7 @@ import { withPageLead } from './first-load/page-lead.mjs'
 import { createCourseShellReader } from './first-load/course-shell-read.mjs'
 import { libraryCrawlEntries, libraryItemOutline, libraryItemPhrases, libraryRelated, siteGallery } from './seo/meteor'
 import { quickFirst } from '../imports/api/common/learn/course-quick.mjs'
+import { withShownAuthor } from './common/outside-names-meteor'
 import { deckSlateFields, oembed } from './oembed/meteor'
 import { slateOpenStores } from './methods/slates'
 import { publishedDeckOf } from './methods/presentations'
@@ -472,7 +473,7 @@ onPageLoad(async (sink) => {
     const presentation =
       pathType === 'present' && /^[A-Za-z0-9_-]{1,80}$/.test(slateId)
         ? await Slates.findOneAsync({ shareId: slateId }, deckSlateFields)
-          .then((row) => (row ? publishedDeckOf(row) : null))
+          .then(async (row) => (row ? withShownAuthor(await publishedDeckOf(row), row) : null))
           .catch(() => null)
         : null
 

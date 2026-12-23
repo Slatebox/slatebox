@@ -7,6 +7,7 @@ import { AgentPresence, AgentSuggestions } from '../../imports/api/common/models
 import { firstNameOf } from '../../imports/api/common/agent-label.mjs'
 import { editDirectlyEnabled } from '../../imports/api/common/agent-settings.mjs'
 import { deps } from '../actions/mount'
+import { suggestionsReader } from '../common/outside-names-meteor'
 import { presence } from '../presence/meteor'
 import { releaseUploads } from '../upload-removal'
 import { createSuggestionStore } from './suggestions.mjs'
@@ -17,6 +18,7 @@ export const suggestions = createSuggestionStore({
   collection: AgentSuggestions.rawCollection(),
   controls: AgentSlateControls.rawCollection(),
   identify: presence.identify,
+  reader: suggestionsReader,
   // Keeping and undoing always pass the edit path of the call they are part of (agent-suggestions.mjs).
   applyPlan: async () => {
     throw new Error('suggestions: keep and undo save through the action that asked')

@@ -103,6 +103,13 @@ test('in auto mode a run saves in place, keeps people\'s edits and positions, an
   const shareId = w.projects.slates.get(mapId).shareId
   const kept = await w.service.notesOn(ana, shareId)
   assert.equal(kept.recipes[0].runsFor, 'Test cartographer · runs for Ana')
+  // outside the slate's team: the first name its owner gave themselves, or none
+  for (const [given, runsFor] of [[null, 'Test cartographer'], ['Annika', 'Test cartographer · runs for Annika']]) {
+    w.projects.namesFor = () => async () => given
+    const row = (await w.service.notesOn(ana, shareId)).recipes[0]
+    assert.deepEqual([row.ownerName, row.runsFor], [given, runsFor])
+  }
+  delete w.projects.namesFor
   assert.ok(kept.recipes[0].noteIds.includes(apiId))
   assert.ok(!kept.recipes[0].noteIds.includes(dbId))
   await w.service.makeMine(ana, shareId, apiId)

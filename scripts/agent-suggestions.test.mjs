@@ -4,6 +4,7 @@
 // own, the edit-directly mode and Pause all, attribution, and the same rules on exec and MCP.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createSuggestionStore, addNoteOps, diffItems, publicAction, summarize, choreography, keepMsOf, SUGGESTION_LIMITS, shownTo, visibleTo } from "../web/app/server/agents/suggestions.mjs";
 import { applyToCanvas } from "../web/app/server/actions/slate-operations.mjs";
@@ -15,6 +16,7 @@ import { boundActions } from "../web/app/server/actions/exec-binding.mjs";
 import { EXEC_LIMITS } from "../web/app/server/exec/limits.mjs";
 import { memoryCollection, makeExecWorld } from "./exec-test-world.mjs";
 import { memoryMongo } from "./memory-mongo.mjs";
+import { createOutsideSuggestions } from "../web/app/server/common/outside-names.mjs";
 
 const appRequire = createRequire(new URL("../web/app/package.json", import.meta.url));
 const { readNote, applyPlanToJSON } = await import(appRequire.resolve("slateboxjs/operations"));
@@ -22,7 +24,7 @@ const { readNote, applyPlanToJSON } = await import(appRequire.resolve("slateboxj
 const ALL = ["slates:read", "slates:write", "slates:delete"];
 const person = (userId = "owner", kind = "person") => ({ kind, userId, tokenId: null, tokenName: null, scopes: ALL });
 
-function world(options = {}) {
+function world(options = {}, store = {}) {
   const w = makeExecWorld(options);
   let n = 0;
   const flags = { editDirectly: false };
@@ -34,6 +36,7 @@ function world(options = {}) {
     applyPlan: async () => { throw new Error("keep and undo pass their own save"); },
     findName: async (id) => ({ owner: "Ada", other: "Ben" })[id] ?? "Someone",
     newId: () => `s${++n}`,
+    ...store,
   });
   w.deps.agentOptions = { editDirectly: () => flags.editDirectly };
   w.deps.resolveSlateForUser = async (shareId, userId) => {
@@ -95,6 +98,28 @@ test("an agent's canvas edit is shown live as suggestions, not saved; its pointe
   assert.equal(doc.agentId, suggestion.agentId);
   // Slate settings are not suggested.
   await assert.rejects(edit(w, agent, [{ kind: "update_slate", changes: { name: "Renamed" } }]), { status: 409, code: "needs_direct_edit" });
+});
+
+test("someone outside the slate's team reads suggestions through the store's reader, on every surface; the team as they are", async (t) => {
+  const w = world({}, { reader: async (slate, userId) => (userId === "owner" ? null : createOutsideSuggestions({ slate, viewerId: userId, findUsers: async () => [{ _id: "owner", emails: [{ address: "ada@x.example" }] }] })) });
+  t.after(() => w.close());
+  const agent = await w.principalFor(["slates:read", "slates:write"]);
+  const { body } = await edit(w, agent, [add("One"), add("Two")]);
+  await decide(w, person(), { decision: "keep", actionId: body.suggestion.actionId, itemIds: [body.suggestion.items[0].id] });
+  w.slate("demo").options.isPublic = true;
+  const team = (await list(w)).actions[0];
+  assert.deepEqual([team.label, team.items[0].decidedBy], ["Ada's agent", "Ada"]);
+  const outside = await list(w, person("other"));
+  assert.deepEqual([outside.actions[0].label, outside.agents[0].label, outside.actions[0].items[0].state, outside.actions[0].items[0].decidedBy], ["Teammate's agent", "Teammate's agent", "kept", undefined]);
+  // the same list read with the slate, by a token
+  const read = async (principal) => (await w.registry.run(principal, "slates.get", { shareId: "demo", include: "suggestions" })).body.suggestions.actions[0];
+  assert.equal((await read(agent)).label, "Ada's agent");
+  const theirs = await w.principalFor(["slates:read"], "other");
+  assert.deepEqual([(await read(theirs)).label, (await read(theirs)).items[0].decidedBy], ["Teammate's agent", undefined]);
+  // the live list and the real store are wired to the same reader
+  const source = (name) => readFileSync(new URL("../web/app/server/agents/" + name, import.meta.url), "utf8");
+  assert.match(source("suggestions-meteor.js"), /reader: suggestionsReader/);
+  assert.match(source("suggestions-publication.js"), /reader\.actions\(shownTo\(all, userId\)\)[\s\S]*reader\.controls\(set\)/);
 });
 
 test("an agent builds on its own waiting notes: it may connect them and change them, and removing one takes it back", async (t) => {

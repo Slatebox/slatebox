@@ -36,8 +36,8 @@ import { asMemberOf, memberSelector } from './teams/memberships.mjs'
 import { TEAM_PEOPLE } from '../imports/api/common/team-people.mjs'
 import { publicationLimit } from './publication-limits.mjs'
 import { publishPeople } from './common/publish-people.mjs'
-import { publishShownComments } from './common/outside-names.mjs'
-import { commentsReader } from './common/outside-names-meteor'
+import { publishShownComments, SAVED_EDIT } from './common/outside-names.mjs'
+import { commentsReader, readsAsTeam } from './common/outside-names-meteor'
 import { publishSlatePeople, seesTeamList, SHOWN_FIELDS, VIEWER_FIELDS } from './common/slate-people.mjs'
 
 // Every .find( here has a limit, finds by _id, or says on its line why it is bounded ("// bounded: <why>"), and
@@ -127,7 +127,19 @@ Meteor.publish(
       return null
     }
     await keepSlateReadable(this, slate, { architectureLink: true })
-    return SlateOperationRuns.find(runsSince(shareId, since), { fields: runFields(canEdit) }) // bounded: one slate's runs after the revision the canvas loaded
+    const runs = SlateOperationRuns.find(runsSince(shareId, since), { fields: runFields(canEdit) }) // bounded: one slate's runs after the revision the canvas loaded
+    if (await readsAsTeam(slate, this.userId)) return runs
+    // Outside the slate's team: what to draw, without the edit's own line (it may name whose agent it came from).
+    const name = CONSTANTS.publications.slateOperationRuns
+    const shown = (fields) => (fields.plan ? { ...fields, plan: { ...fields.plan, message: SAVED_EDIT } } : fields)
+    const handle = await runs.observeChangesAsync({
+      added: (id, fields) => this.added(name, id, shown(fields)),
+      changed: (id, fields) => this.changed(name, id, shown(fields)),
+      removed: (id) => this.removed(name, id),
+    })
+    this.onStop(() => handle.stop())
+    this.ready()
+    return undefined
   }
 )
 

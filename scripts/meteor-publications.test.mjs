@@ -297,6 +297,64 @@ test('comments: a mention names only whom its writer may name or the slate shows
   assert.equal((await shown([ask]))[0].text, '@[Farah Othe...](far)')
 })
 
+// ---------- agents' suggestions, invited agents and authors, as the reader may see them
+test('suggestions: outside the team an agent goes by the name its person gave, and who decided is not told', async () => {
+  const { suggestionsReader } = await import('../web/app/server/common/outside-names-meteor.js')
+  await wrote()
+  await db.users.insertOne({ _id: 'ren', orgId: 'team9', emails: [{ address: 'old.start@school.example' }], ...named('Ren', 'Amed') })
+  const doc = (ownerId, label, more) => ({ _id: label, ownerId, label, initial: label[0], origin: 'visiting', invitedBy: null, items: [{ id: 'i', state: 'kept', decidedBy: 'Hush' }], ...more })
+  const docs = [
+    doc('hush', "Hush's agent \u00b7 Claude"), doc('wes', "Wes W.'s agent"), doc('ren', "Old's agent"), doc('gone', "Goner's agent"), doc('nameless', "Secret's agent"),
+    doc('hush', 'Architect \u00b7 runs for Hush', { origin: 'recipe', invitedBy: 'Hush' }), doc('hush', 'Hush helper', { origin: 'invited', invitedBy: 'Hush' }),
+    doc('wes', 'Notion', { origin: 'invited', invitedBy: 'Wes' }), doc('olu', 'Slatebox agent', { origin: 'slatebox' }),
+  ]
+  const before = structuredClone(docs)
+  for (const who of [null, 'anon', 'out', 'left', 'sam']) {
+    const reader = await suggestionsReader(TEAM_SLATES[0], who)
+    const seen = await reader.actions(docs)
+    assert.deepEqual(seen.map((d) => [d.label, d.initial, d.invitedBy]), [
+      ["Teammate's agent \u00b7 Claude", 'T', null], ["Wes W.'s agent", 'W', null], ["Ren's agent", 'R', null], ["Someone's agent", 'S', null], ["Someone's agent", 'S', null],
+      ['Architect \u00b7 runs for Teammate', 'A', 'Teammate'], ['Hush helper', 'H', 'Teammate'], ['Notion', 'N', 'Wes'], ['Slatebox agent', 'S', null],
+    ], `${who}`)
+    assert.ok(seen.every((d) => d.items.every((item) => item.state === 'kept' && !('decidedBy' in item))), `${who}`)
+    assert.deepEqual(reader.controls({ paused: true, pausedBy: 'Hush', modes: { a: 'direct' }, modeBy: { a: 'Hush' } }), { paused: true, pausedBy: null, modes: { a: 'direct' }, modeBy: {} })
+  }
+  assert.deepEqual(docs, before, 'nothing stored changes')
+  // one's own agent as it is; the team reads the rows as they are
+  assert.equal((await (await suggestionsReader(TEAM_SLATES[0], 'nameless')).actions([docs[4]]))[0].label, "Secret's agent")
+  for (const who of ['olu', 'wes', 'two', 'hush']) assert.equal(await suggestionsReader(TEAM_SLATES[0], who), null, who)
+})
+
+test('slateOperationRuns: outside the team an edit is drawn without its line, which may name whose agent it came from', async () => {
+  await wrote()
+  const plan = { message: "Kept 1 new note from Hush's agent", operations: [{ kind: 'add_nodes', count: 1, text: 'One' }] }
+  await db.slateOperationRuns.insertOne({ _id: 'r9', slateShareId: TEAM_SLATES[0].shareId, revision: 1, createdAt: 10, plan })
+  for (const who of [null, 'anon', 'out', 'sam']) {
+    const [run] = (await sub('slateOperationRuns', who, TEAM_SLATES[0].shareId, 0)).docs
+    assert.deepEqual([run._id, run.revision, run.plan], ['r9', 1, { message: 'Saved on the slate.', operations: plan.operations }], `${who}`)
+  }
+  for (const who of ['olu', 'two']) assert.deepEqual((await sub('slateOperationRuns', who, TEAM_SLATES[0].shareId, 0)).docs[0].plan, plan, who)
+  assert.deepEqual((await db.slateOperationRuns.findOne({ _id: 'r9' })).plan, plan)
+})
+
+test('who invited an agent and who made a presentation: outside the team only a name they gave themselves', async () => {
+  const { firstNamesReader, withShownAuthor } = await import('../web/app/server/common/outside-names-meteor.js')
+  await wrote()
+  const by = (userId, author) => ({ _id: 'd', userId, author, name: 'Deck' })
+  for (const who of [null, 'anon', 'out', 'sam']) {
+    const nameOf = await firstNamesReader(TEAM_SLATES[0], who)
+    assert.deepEqual(await Promise.all(['wes', 'pia', 'hush', 'gone', 'anon', undefined].map(nameOf)), ['Wes', 'Pia', null, null, null, null], `${who}`)
+    const author = async (...row) => (await withShownAuthor(by(...row), TEAM_SLATES[0], who)).author
+    assert.deepEqual([await author('wes', 'Wes Wrote'), await author('hush', 'hush.hush'), await author('pia', 'Pia Pupilson'), await author('gone', 'old.start')], ['Wes Wrote', null, 'Pia P.', null], `${who}`)
+  }
+  for (const who of ['olu', 'two']) {
+    assert.equal(await firstNamesReader(TEAM_SLATES[0], who), null)
+    assert.equal((await withShownAuthor(by('hush', 'hush.hush'), TEAM_SLATES[0], who)).author, 'hush.hush')
+  }
+  assert.equal((await withShownAuthor(by('out', 'uma'), TEAM_SLATES[0], 'out')).author, 'uma', 'their own')
+  assert.equal(await withShownAuthor(null, TEAM_SLATES[0], null), null)
+})
+
 test('comments: what is shown outside the team follows new, changed and removed comments, in order', async () => {
   const { createOutsideComments, publishShownComments } = await import('../web/app/server/common/outside-names.mjs')
   const log = []

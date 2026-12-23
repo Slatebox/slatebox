@@ -40,6 +40,7 @@ import { Messages, Organizations, Projects, SlateAccess, Slates } from '/imports
 import { recipeLinkSharing } from '/server/methods/general-slate-link.mjs'
 import { SlateLinkSecrets } from '/server/link-protection/meteor'
 import { firstNameOf as emailFirstName } from '/server/email/templates.mjs'
+import { firstNamesReader } from '/server/common/outside-names-meteor'
 import AuthManager from '/imports/api/common/AuthManager'
 import CONSTANTS from '/imports/api/common/constants'
 import { createMcpFetch, checkMcpUrl } from '../mcp-fetch.mjs'
@@ -434,7 +435,11 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     slateIdFor: async (principal, shareId) => {
       const opened = await resolvePresentationSlate(shareId, principal.userId)
       if (!opened?.slateBase) return null
-      return { slateId: opened.slateBase._id, canRead: Boolean(opened.accessLevel), canEdit: Boolean(principal.userId && opened.canEdit) }
+      return {
+        slateId: opened.slateBase._id, canRead: Boolean(opened.accessLevel), canEdit: Boolean(principal.userId && opened.canEdit),
+        // how someone outside the slate's team is told a recipe's owner (common/outside-names-meteor.js); null in it
+        names: () => firstNamesReader(opened.slateBase, principal.userId),
+      }
     },
     // a Diagrams as code going away takes its own "Synced with" notes off its slates (service.mjs clearSyncNotes)
     slates: slatesAdapter(),
