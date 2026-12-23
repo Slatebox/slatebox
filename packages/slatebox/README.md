@@ -270,7 +270,7 @@ npx slatebox import acme.sbxteam --to cloud --passphrase prompt
 
 The command exports your team from one side (you need to be a team admin
 there), and moves it to the other side, where you own your team or are in no team yet. It
-moves slates and boards, smart components, quiz answers, versions, comments, presentations, files, the
+moves slates and boards, smart components, versions, comments, presentations, files, the
 brand kit, and library items (sent to the other side's review queue). People arrive as
 placeholders. Once the move is live you are asked once, "Send invitations to the N other
 members now?" (yes by default; `--invite` / `--no-invite` answer ahead; a script invites
@@ -278,19 +278,19 @@ nobody without `--invite`). Later: `npx slatebox migrate invite <move id> --to c
 who already has an account on the other side accepts an invitation to join there. Passwords,
 keys, access tokens and connected agents never move.
 
-Not in a move yet: people's quiz results, course progress and certificates, projects and
+Not in a move yet: what people answered in a quiz, course progress and certificates, projects and
 folders, recipes, integrations, synced cards, classes and assignments, sign-offs, votes, recorded
 walkthroughs, slates in the trash, chat on slates, call transcripts, the activity log, icon packs, single
 sign-on setup, courses, recipes and integrations you published in the library, and pictures used only in
 older versions of a slate. They stay where they are, so
-keep the old side until you no longer need them. Board rules arrive switched off: open a slate and type "Turn the rules back
-on" to Slatebox.
+keep the old side until you no longer need them. Board rules arrive switched off; the report says how to switch them on.
 
-Quiz answers travel only in an encrypted file. `migrate` always encrypts; `export` does when you give
+Quiz answers and people's quiz scores move only when both servers are new enough. Server 2.70.9 and older leave them
+behind, and list a slate with a quiz on it as left out. They travel only in an encrypted file. `migrate` always encrypts; `export` does when you give
 `--passphrase`, and says so when it leaves answers out. A server older than quiz answers refuses such a
 file and asks to be updated first. The report counts any quiz that still needs answers.
 
-People's quiz scores move the same way, each to its own person. `slatebox` 0.9.3 and older keep the passphrase next to
+Each score goes to its own person. `slatebox` 0.9.3 and older keep the passphrase next to
 the file, so a server leaves the scores out for them and the report says so.
 
 You see the report before anything is visible on the other side, and nothing goes live until

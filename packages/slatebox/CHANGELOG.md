@@ -15,10 +15,9 @@ release's highlights.
 
 ### Highlights
 
-- `slatebox migrate` and `slatebox import` say what stays behind, and count the quizzes that still need answers.
+- `slatebox migrate` and `slatebox import` say what stays behind.
 - `slatebox migrate` keeps the passphrase of an archive in `~/.slatebox/move-keys/`, no longer beside the archive. Archives made before still import.
-- People's quiz scores move with the team, each to its own person, when the server sends them. Commands up to 0.9.3 move the team without them.
-- Quiz answers move with the team. `slatebox export` without `--passphrase` leaves them out and says so.
+- When both servers are new enough (2.70.9 isn't yet), quiz answers move with the team in an encrypted file, and people's quiz scores too, each to its own person. `slatebox export` without `--passphrase` leaves them out and says so, and the report counts the quizzes that still need answers. Commands up to 0.9.3 move the team without the scores.
 
 ## [0.9.4] - 2026-12-23
 

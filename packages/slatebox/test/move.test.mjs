@@ -297,6 +297,30 @@ test('an export without a passphrase says it leaves the quiz answers out, and ho
   assert.doesNotMatch(sealed.stdout + sealed.stderr, /leaves out/)
 })
 
+test('the report says how to switch board rules on in words the server it moved to knows', async () => {
+  const said = async (more) => {
+    const w = world()
+    const original = w.cloud.handle
+    w.cloud.handle = async (url, init) => {
+      const response = await original(url, init)
+      if (!new URL(url).pathname.startsWith('/team-transfer/move/')) return response
+      const body = await response.json()
+      return new Response(JSON.stringify({ ...body, report: { ...body.report, rulesSwitchedOff: 5, ...more } }), { status: response.status })
+    }
+    const result = await run(w, ['migrate', '--to', 'cloud', '--from', OWN, '--yes'], { env: { SLATEBOX_API_TOKEN: OWN_TOKEN, SLATEBOX_CLOUD_TOKEN: CLOUD_TOKEN } })
+    assert.equal(result.code, 0, result.stderr)
+    return result.stdout + result.stderr
+  }
+  // 2.70.9 and older: their chat doesn't know the sentence, and their report counts no quizzes.
+  const old = await said({})
+  assert.match(old, /Board rules: +5 switched off until a team admin reviews them/)
+  assert.doesNotMatch(old, /Turn the rules back on/)
+  // A server that knows it always sends the count, 0 too.
+  const now = await said({ quizzesWithoutAnswers: 0 })
+  assert.match(now, /Board rules: +5 switched off\. To switch a board's rules on, open its slate there and type "Turn the rules back on" to Slatebox/)
+  assert.doesNotMatch(now, /until a team admin/)
+})
+
 test('a failed upload keeps the archive and says how to finish', async () => {
   const w = world({ cloud: { refuse: {} } })
   const original = w.cloud.handle

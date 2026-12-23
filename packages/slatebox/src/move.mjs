@@ -271,7 +271,8 @@ function reportLines(report = {}, into) {
   const needKeys = (report.ai?.imported || []).filter((item) => item.needsKey).map((item) => item.name)
   if (needKeys.length) lines.push(`  Agent keys:    add the keys again for ${needKeys.join(', ')} (keys never move)`)
   if ((report.tokens || []).length) lines.push(`  Access tokens: make ${plural(report.tokens.length, 'token')} again (tokens never move)`)
-  if (report.rulesSwitchedOff) lines.push(`  Board rules:   ${report.rulesSwitchedOff} switched off. To switch a board's rules on, open its slate there and type "Turn the rules back on" to Slatebox`)
+  // A server that counts quizzes without answers (0 too) also knows the sentence that switches the rules on. 2.70.9 and older know neither.
+  if (report.rulesSwitchedOff) lines.push(`  Board rules:   ${report.rulesSwitchedOff} switched off${Number.isInteger(report.quizzesWithoutAnswers) ? '. To switch a board\'s rules on, open its slate there and type "Turn the rules back on" to Slatebox' : ' until a team admin reviews them'}`)
   const quizzes = report.quizzesWithoutAnswers || 0
   if (quizzes) {
     const old = report.source?.instance || 'the source'
