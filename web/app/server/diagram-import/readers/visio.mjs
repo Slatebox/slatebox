@@ -8,7 +8,7 @@
 // with what to do instead.
 import { parseXml, elements, first, descendants, textOf } from '../xml.mjs'
 import { readZip, ZipError } from '../zip.mjs'
-import { checkCounts, cleanText, color, refuse, sideBySide } from '../common.mjs'
+import { IMPORT_LIMITS, checkCounts, cleanText, color, refuse, sideBySide } from '../common.mjs'
 import { checkTime, IMPORT_BUDGET } from '../budget.mjs'
 import { pictureTaker } from '../pictures.mjs'
 
@@ -85,13 +85,8 @@ function readMasters(parts, read) {
 // A shape's words: XML text, already plain ("<" as written).
 const textOfShape = (shape) => cleanText(textOf(first(shape, 'Text') || { children: [] }))
 
-function visioPage(xml, page, masters, warnings, pictures, media, before = { notes: 0, lines: 0 }) {
+function visioPage(xml, page, masters, warnings, pictures, media, drawnBefore = 0) {
   const contents = parseXml(xml)
-  // Counted before anything is worked out: the connectors glued on the page, and its other shapes (each is at most
-  // one note, a group's own shapes aside).
-  const connected = new Set(descendants(contents, 'Connect').map((connect) => connect.attrs.FromSheet))
-  const top = elements(first(contents, 'Shapes'), 'Shape').length
-  checkCounts(before.notes + Math.max(0, top - connected.size), before.lines + connected.size)
   const notes = []
   const lines = []
   const connectors = new Map()
@@ -101,6 +96,8 @@ function visioPage(xml, page, masters, warnings, pictures, media, before = { not
   const wordsIn = (shape) => textOfShape(shape) || descendants(shape, 'Shape').map(textOfShape).find(Boolean) || ''
   const walk = (shape, origin) => {
     checkTime()
+    // Notes only add up: past the slate's limit the file is refused at once, not once the page is read.
+    if (drawnBefore + notes.length > IMPORT_LIMITS.notes) refuse(`The diagram holds more than ${IMPORT_LIMITS.notes.toLocaleString('en-US')} shapes; a slate holds up to ${IMPORT_LIMITS.notes.toLocaleString('en-US')} notes. Split it into smaller diagrams.`, 'diagram_too_large')
     const master = masters.get(shape.attrs.Master) || { nameU: '', cells: NO_CELLS, text: '' }
     // a cell is the shape's own, else its master's
     const own = cellsOf(shape)
@@ -255,7 +252,7 @@ export function parseVsdx(buffer) {
   let lines = 0
   pages.forEach(({ file, title }, k) => {
     checkTime()
-    const page = visioPage(read(file), k, masters, warnings, pictures, mediaOf(parts, read, file), { notes, lines })
+    const page = visioPage(read(file), k, masters, warnings, pictures, mediaOf(parts, read, file), notes)
     notes += page.notes.length
     lines += page.lines.length
     checkCounts(notes, lines)

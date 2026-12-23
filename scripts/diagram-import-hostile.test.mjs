@@ -172,7 +172,7 @@ test('Visio: master parts read once, stencil groups drawn as one shape with thei
   assert.equal(ordered.byText('on second').xPos, ordered.byText('Second').xPos)
 })
 
-test('Visio: shapes inherit only the cells read from a master, and a page is counted before it is read', () => {
+test('Visio: shapes inherit only the cells read from a master; past a slate\'s notes the file is refused at once; loose lines are no notes', () => {
   // 900 shapes on one master holding 150,000 cells.
   const masterCells = Array.from({ length: 150_000 }, (_, k) => cell(`U${k}`, k)).join('')
   const masters = { list: '<Masters><Master ID="1" NameU="Process"><Rel r:id="rId1"/></Master></Masters>', rels: '<Relationships><Relationship Id="rId1" Target="master1.xml"/></Relationships>' }
@@ -185,12 +185,18 @@ test('Visio: shapes inherit only the cells read from a master, and a page is cou
   assert.equal(drawn.texts.length, 900)
   assert.equal(drawn.byText('S5').width, 192, 'the master\'s width')
   assert.equal(drawn.byText('S5').borderColor, '#ff0000', 'the master\'s line color')
-  // more shapes than a slate holds notes: refused before the page is worked through
+  // more shapes than a slate holds notes: refused once the notes pass it, not after the page
   const many = Array.from({ length: 6000 }, (_, k) => `<Shape ID="${k + 1}" Master="1">${cell('PinX', k)}${cell('PinY', 1)}</Shape>`).join('')
   const refused = timed(() => importFile({ fileName: 'a.vsdx', bytes: vsdx({ pages: [['page1.xml', `<PageContents><Shapes>${many}</Shapes></PageContents>`]], masters, masterParts: [masterPart] }) }))
   assert.equal(refused.error?.code, 'diagram_too_large')
-  assert.match(refused.error.message, /6,000 shapes; a slate holds up to 1,000 notes/)
+  assert.match(refused.error.message, /more than 1,000 shapes; a slate holds up to 1,000 notes/)
   assert.ok(refused.ms < 1500, String(refused.ms))
+  // 900 boxes and 1,200 lines that are glued to nothing: 900 notes, read
+  const loose = Array.from({ length: 900 }, (_, k) => box(`b${k}`, (k % 30) * 2, Math.floor(k / 30), `B${k}`)).join('')
+    + Array.from({ length: 1200 }, (_, k) => connector(`l${k}`)).join('')
+  const read = imported('a.vsdx', vsdx({ pages: [['page1.xml', `<PageContents><Shapes>${loose}</Shapes></PageContents>`]] }))
+  assert.equal(read.texts.length, 900)
+  assert.equal(read.lines.length, 0)
 })
 
 test('PowerPoint: a slide\'s placeholders find their place in the layout by index and type at once', () => {
