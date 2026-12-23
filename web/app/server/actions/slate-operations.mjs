@@ -240,7 +240,12 @@ const leftOutWords = ({ message }) => message + (message.includes(TOO_MUCH) ? US
 // not shown to anyone either. (One that waits already, in an earlier suggestion, is not this one's.)
 function refuseLeftOut(refused, base, after) {
   if (!refused) return
-  const drawings = ({ nodes }, id) => [...drawingsIn((nodes || []).find((node) => node.options?.id === id))].sort().join('\n')
+  // (its held pictures too, which a save leaves out likewise)
+  const drawings = ({ nodes }, id) => {
+    const pictures = new Set()
+    const own = drawingsIn((nodes || []).find((node) => node.options?.id === id), '', 0, new Set(), pictures)
+    return [...own, ...pictures].sort().join('\n')
+  }
   const whys = refused.whys.filter((_, i) => drawings(after, refused.notes[i]) !== drawings(base, refused.notes[i]))
   if (!whys.length) return
   const one = whys.length === 1, many = one ? '1 drawing' : `${whys.length} drawings`

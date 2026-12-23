@@ -1109,6 +1109,27 @@ test("a suggestion is refused for its own drawings only: one that waits already 
   assert.equal((await list(w)).actions.length, seen);
 });
 
+test("a copy of a note is suggested with its picture, and not when a save would leave the picture out", async (t) => {
+  const w = world();
+  t.after(() => w.close());
+  const agent = await w.principalFor(["slates:read", "slates:write"]);
+  const held = (n) => `data:image/svg+xml;base64,${Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg"><g id="a">${'<rect width="9" height="9"/>'.repeat(n)}</g>${'<use href="#a"/>'.repeat(n)}</svg>`).toString("base64")}`;
+  const { nodes } = w.slate("demo");
+  const [few, many] = [held(9), held(300)];
+  // (both stand on the slate from before)
+  nodes[0].options.image = few;
+  nodes[1].options.image = many;
+  const copy = (node) => edit(w, agent, [{ kind: "duplicate_nodes", target: { ids: [node.options.id] } }]);
+  const { status, body } = await copy(nodes[0]);
+  assert.equal(status, 202);
+  await assert.rejects(copy(nodes[1]), { status: 400, code: "invalid_operation_plan", message: "Nothing was suggested: 1 drawing is more than a slate can draw at once. Use fewer copies, patterns, masks or clips, or a smaller drawing." });
+  const { actions } = await list(w);
+  assert.deepEqual(actions.map((action) => action.actionId), [body.suggestion.actionId]);
+  assert.ok(!JSON.stringify(actions).includes(many));
+  // the note itself may still be changed
+  assert.equal((await edit(w, agent, [{ kind: "update_nodes", target: { ids: [nodes[1].options.id] }, changes: { text: "New words" } }])).status, 202);
+});
+
 test("Use this one (a person's propose) then Keep lands the infographic: every note, the record, nothing left waiting; Discard leaves the slate as it was", async (t) => {
   const { compile, FULL_SUPPORT } = await import("../web/app/imports/api/common/infographics/compile.mjs");
   const { BILL } = await import("./infographic-compile-fixtures.mjs");
