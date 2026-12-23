@@ -19,6 +19,7 @@ import { chargeFixed, runAIAction } from '../metering/context.mjs'
 import { FIXED_PRICES } from '../metering/prices.mjs'
 import { auxCredential } from './ai/ai-settings'
 import { redactText } from '../exec/redact.mjs'
+import { outsideSearchRefusal, refuseOutsideSearch } from '../classroom/outside-search-meteor.js'
 
 const method = {}
 
@@ -186,19 +187,23 @@ export async function svgToPng({
 // calls Google. Each Google query is counted by the meter like any AI request (searchGoogleImages
 // charges it to the running action: included amount (Pro credits), then balance; an own AI key never covers it).
 method[CONSTANTS.methods.images.search] = async (opts) => {
-  check(opts, Match.ObjectIncluding({ query: String, page: Match.Maybe(Match.Integer) }))
+  check(opts, Match.ObjectIncluding({ query: String, page: Match.Maybe(Match.Integer), shareId: Match.Maybe(Match.OneOf(String, null)) }))
   const user = await Meteor.userAsync()
   // A guest is asked to register before the meter is asked anything.
   if (!user || user.isAnonymous) throw new Meteor.Error('register', 'Register (it takes a second) to search for pictures.')
+  // a student's words never go to an outside search (classroom/outside-search.mjs), and nothing is counted
+  await refuseOutsideSearch({ userId: user._id, shareId: opts.shareId })
   return runAIAction({ feature: 'image-search', kind: 'imageSearch' }, () => searchForNote(user, opts))
 }
 
 // Whether a picture search is there to offer: a registered person, on a server with a search key
 // (an administrator's, sealed in AI control, or the settings file's). A browser shows a search box
 // only when this says so, so it never offers a search that cannot run. Nothing secret is returned.
-method[CONSTANTS.methods.images.searchReady] = async () => {
+method[CONSTANTS.methods.images.searchReady] = async (input = {}) => {
+  check(input, { shareId: Match.Maybe(Match.OneOf(String, null)) })
   const user = await Meteor.userAsync()
   if (!user || user.isAnonymous) return false
+  if (await outsideSearchRefusal({ userId: user._id, shareId: input.shareId })) return false
   const fromApp = await auxCredential('google-cse')
   const keys = fromApp ? { apiKey: fromApp.apiKey, engineKey: fromApp.model } : Meteor.settings.googleImageSearch
   return Boolean(keys?.apiKey && keys?.engineKey)

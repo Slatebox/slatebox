@@ -24,6 +24,7 @@ import { BUILDER_WORDS, RESOURCE_WORDS, draftFromQuery, resourcesFromQuery, topi
 import { usePaySheet } from '../components/billing/pay/PaySheetHost'
 import { LIVE_WORDS, arrivingSection, liveFocus, regionChips, sectionRegions } from '../../api/common/learn/course-builder-slate.mjs'
 import ConversationPanel, { ConversationComposer } from '../components/ConversationPanel'
+import { STUDENT_LOCKS, isStudentAccount } from '../../api/common/classroom.mjs'
 import CourseBuilderTurns from '../components/learn/builder/CourseBuilderTurns'
 import CoursePublishDialog from '../components/learn/builder/CoursePublishDialog'
 import useCourseBuild from '../components/learn/builder/useCourseBuild'
@@ -144,8 +145,10 @@ export default function CourseBuilder() {
     <Button variant="contained" disableElevation onClick={() => setPlaying(true)} data-builder-play="" sx={{ textTransform: 'none', bgcolor: '#f3c969', color: '#15110e', '&:hover': { bgcolor: '#f7d98c' } }}>{BUILDER_WORDS.play}</Button>
   )
 
-  const composer = mode.mode === 'idle'
-    ? (
+  // a student account builds no course (the server refuses it too: public-builder.mjs refuseStudent)
+  const composer = isStudentAccount(user)
+    ? <Typography variant="body2" color="text.secondary" data-builder-student="">{STUDENT_LOCKS.buildCourses}</Typography>
+    : mode.mode === 'idle' ? (
       <Box sx={{ display: 'grid', gap: 1 }}>
         <Typography variant="body2" color="text.secondary">{mode.helper}</Typography>
         <Button variant="outlined" onClick={build.reset} sx={{ justifySelf: 'start', textTransform: 'none' }} data-builder-new="">{BUILDER_WORDS.newCourse}</Button>

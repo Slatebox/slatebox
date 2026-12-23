@@ -20,6 +20,7 @@ import AddIcon from '@mui/icons-material/Add'
 import CloseIcon from '@mui/icons-material/Close'
 import CheckIcon from '@mui/icons-material/Check'
 import UploadIcon from '@mui/icons-material/FileUploadOutlined'
+import { slateHere } from '../stylebar/useOutsideSearch'
 import CONSTANTS from '../../../api/common/constants'
 import uploadImage from '../../../api/client/uploadImage'
 import PayNotice from '../PayNotice'
@@ -126,7 +127,7 @@ export function PicturePicker({ current = null, color, tints, busy = false, onAp
   const [searchReady, setSearchReady] = useState(false)
   useEffect(() => {
     let live = true
-    Meteor.callAsync(CONSTANTS.methods.images.searchReady).then((ready) => { if (live) setSearchReady(ready === true) }).catch(() => {})
+    Meteor.callAsync(CONSTANTS.methods.images.searchReady, { shareId: slateHere() }).then((ready) => { if (live) setSearchReady(ready === true) }).catch(() => {})
     return () => { live = false }
   }, [])
   const [query, setQuery] = useState('')
@@ -159,7 +160,7 @@ export function PicturePicker({ current = null, color, tints, busy = false, onAp
     setProblem('')
     setRefused(null)
     try {
-      const res = await Meteor.callAsync(CONSTANTS.methods.images.search, { query: q, page })
+      const res = await Meteor.callAsync(CONSTANTS.methods.images.search, { query: q, page, shareId: slateHere() })
       // Only pictures a background may show (an https address with nothing that could end a url()).
       const items = (res.items || []).filter((item) => isPictureUrl(item.link))
       setFound((was) => ({ items: page === 0 ? items : [...was.items, ...items], more: res.more, page, query: q }))

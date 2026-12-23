@@ -41,7 +41,7 @@
 //
 // No Meteor: the stores and services are injected (server/learn/public-builder-meteor.js; the tests use stand-ins).
 //   drafts       the courseDrafts collection (MongoDB driver shape)
-//   caller(p)    → { userId, guest }
+//   caller(p)    → { userId, guest, student }   a student account builds no course: the topic would go to a web search
 //   caps         publicCourseCaps: startBuild({ userId, buildId, address }), runCall({ userId, build }, opts, fn),
 //                takeRevision({ userId, build }), buildStatus({ build })
 //   request(options, principal)     one forced tool call on the learn surface's model (req)
@@ -55,6 +55,7 @@
 import { problem } from '../actions/errors.mjs'
 import { promptText, codePromptText } from '../ai-control/prompts/index.mjs'
 import { readToolInput } from './builder.mjs'
+import { STUDENT_LOCKS } from '../../imports/api/common/classroom.mjs'
 import {
   ANGLE_MAX_CHARS, BADGE_NAME_MAX, DECLINE_COPY, DISCLAIMER_TEXT, SENSITIVE_KINDS, TOPIC_MAX_CHARS, checkBadge, checkText, claimedAuthority,
   classifyMaterial, classifyTopic, normalizeText, slateboxUseOf, withoutAuthority,
@@ -2791,6 +2792,10 @@ export function createPublicCourseBuilder({
     if (!person?.userId) throw problem(401, 'unauthorized', 'Sign in, or start as a guest, to build a course.')
     return person
   }
+  // A student account (Slatebox Classes) builds no course: its topic and its interview would go to a web search.
+  function refuseStudent(person) {
+    if (person.student) throw problem(403, 'classroom_blocked', STUDENT_LOCKS.buildCourses)
+  }
   async function load(principal, draftId) {
     if (typeof draftId !== 'string' || !ID.test(draftId)) throw notFound()
     const person = await who(principal)
@@ -2942,6 +2947,7 @@ export function createPublicCourseBuilder({
   async function start(principal, { topic = '', url = '', resources: shared = null, brief = '', go = false, attest = false, credit = '' } = {}) {
     if (Array.isArray(shared) && shared.length) return startFromResources(principal, { topic, resources: shared, brief, go, attest, credit })
     const person = await who(principal)
+    refuseStudent(person)
     const wish = normalizeText(topic, TOPIC_MAX_CHARS + 1)
     // the deterministic policy first: nothing is spent, no build is taken, on a topic it declines
     const first = await classifyTopic(wish)
@@ -3105,6 +3111,7 @@ export function createPublicCourseBuilder({
    */
   async function startFromResources(principal, { topic = '', resources: shared = [], brief = '', go = false, attest = false, credit = '' }) {
     const person = await who(principal)
+    refuseStudent(person)
     resourceStore()
     const access = await resourceGate(person)
     const max = Math.min(RESOURCE_BUILD.maxResources, access.resourcesPerBuild || RESOURCE_BUILD.maxResources)
@@ -3226,6 +3233,7 @@ export function createPublicCourseBuilder({
    */
   async function talk(principal, { draftId, message = '' } = {}) {
     const { draft, person } = await load(principal, draftId)
+    refuseStudent(person)
     if (draft.stage !== 'interview') throw problem(409, 'not_waiting', BUILD_WORDS.needsAnswer)
     const said = normalizeText(message, RESOURCE_BUILD.briefChars + 1)
     if (!said) throw problem(400, 'invalid_request', 'Say what you want, or say go now.')
@@ -3316,6 +3324,7 @@ export function createPublicCourseBuilder({
   // ---- 2 to 6. the interview's answers, then research, draft and review -------------------------------------------
   async function answer(principal, { draftId, audience, minutes, angle = '', skip = false } = {}) {
     const { draft, person } = await load(principal, draftId)
+    refuseStudent(person)
     if (draft.stage === 'working' && new Date(draft.updatedAt).getTime() + PUBLIC_BUILD_LIMITS.workingMinutes * 60_000 < now().getTime()) {
       // a build a stopped server left working is open again: drafted (unreviewed), or waiting to be tried again
       await drafts.updateOne({ _id: draft._id, rev: draft.rev }, { $set: { stage: draft.script ? 'ready' : 'failed', working: null, failure: { code: 'stopped', message: BUILD_WORDS.stopped }, rev: draft.rev + 1 } })
@@ -3408,6 +3417,7 @@ export function createPublicCourseBuilder({
   }
 
   async function research(principal, person, draft) {
+    refuseStudent(person)
     if (draft.mode === 'resources') return researchResources(principal, person, draft)
     let source = null
     if (draft.url) {

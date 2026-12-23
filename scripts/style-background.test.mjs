@@ -223,7 +223,7 @@ test('the Background control: Color, Gradient and Picture; upload through the on
   assert.match(read('imports/api/client/uploadImage.js'), /xhr\.open\('POST', '\/sbupload\/image'\)/)
   assert.match(read('imports/ui/components/brand/LogoField.jsx'), /uploadImage\(file, setProgress\)/)
   // The search box is shown only when the server says it can search; the server says so without any key.
-  assert.match(parts, /Meteor\.callAsync\(CONSTANTS\.methods\.images\.searchReady\)/)
+  assert.match(parts, /Meteor\.callAsync\(CONSTANTS\.methods\.images\.searchReady, \{ shareId: slateHere\(\) \}\)/)
   assert.match(parts, /\{searchReady && \(/)
   const images = read('server/methods/images.js')
   const ready = images.slice(images.indexOf('method[CONSTANTS.methods.images.searchReady]'), images.indexOf('async function searchForNote'))

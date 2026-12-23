@@ -30,6 +30,7 @@ import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined'
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined'
 import SearchIcon from '@mui/icons-material/Search'
 import { globalMessage } from '../../jotai/atoms'
+import { slateHere } from '../stylebar/useOutsideSearch'
 import { plainColor } from '../../../api/common/svg-values.mjs'
 
 const viewBoxOf = (aspect = 1) => {
@@ -182,16 +183,16 @@ export default function ShapeMaker({ open, onClose, onApply, target = 'new', fil
     const key = q.toLowerCase()
     const kept = cache.current.get(key)
     if (kept) {
-      setSearch({ state: 'done', q, icons: kept.icons, credit: kept.credit, problem: '' })
+      setSearch({ state: 'done', q, icons: kept.icons, credit: kept.credit, builtInOnly: Boolean(kept.builtInOnly), problem: '' })
       return
     }
     setSearch((s) => ({ ...s, state: 'loading', q, problem: '' }))
     try {
-      const answer = await call('shapes.searchIcons', { q, limit: ICONS_PER_SEARCH })
+      const answer = await call('shapes.searchIcons', { q, limit: ICONS_PER_SEARCH, shareId: slateHere() })
       if (ticket !== latest.current) return
       cache.current.set(key, answer)
       // Vendor icon pictures (AWS, Azure, Google Cloud, Kubernetes) are not outlines: the Shape panel's Technical shapes puts those on notes.
-      setSearch({ state: 'done', q, icons: (answer.icons || []).filter((icon) => icon.kind !== 'picture'), credit: answer.credit || null, problem: '' })
+      setSearch({ state: 'done', q, icons: (answer.icons || []).filter((icon) => icon.kind !== 'picture'), credit: answer.credit || null, builtInOnly: Boolean(answer.builtInOnly), problem: '' })
     } catch (error) {
       if (ticket !== latest.current) return
       setSearch({ state: 'error', q, icons: [], credit: null, problem: error.reason || error.message || 'Icon search is not answering just now.' })
@@ -379,12 +380,12 @@ export default function ShapeMaker({ open, onClose, onApply, target = 'new', fil
                     <Tile key={icon.iconId ?? icon.id} tileId={`icon-${String(icon.iconId ?? icon.id).replace(/[^\w-]/g, '-')}`} shape={icon} onPick={(s) => pick(s, { icon: true })} fill={fill} stroke={stroke} busy={applying} title={icon.credit?.text} caption={phone ? creditLine(icon) : undefined} named={!phone} />
                   ))}
                 </Box>
-                <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1 }}>
+                {!search.builtInOnly && <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1 }}>
                   <Link href={search.credit?.url || 'https://thenounproject.com'} target="_blank" rel="noopener noreferrer" color="inherit">
                     {search.credit?.text || 'Icons from Noun Project'}
                   </Link>
                   {phone ? '.' : '. Hover an icon for its creator.'}
-                </Typography>
+                </Typography>}
               </>
             )}
           </Box>

@@ -46,6 +46,7 @@ import { ColourPanel, CustomColour } from './ColourPanel'
 import { MoreRows, Back, FontPanel, PicturePanel, EffectsPanel, LinkPanel, OrderPanel } from './MoreMenu'
 import SecurityPanel from './SecurityPanel'
 import ShapeMaker, { ShapePreview } from '../shapes/ShapeMaker'
+import useOutsideSearch, { slateHere } from './useOutsideSearch'
 import { prepareShape } from 'slateboxjs/shapes'
 import { SHAPE_PACKS, searchPackShapes } from '../../../api/common/shape-packs.mjs'
 import { VENDOR_PACK_INFO } from '../../../api/common/vendor-icons/info.mjs'
@@ -175,6 +176,7 @@ function ShapePanel({ onShape, onRegister, onCustom, onDescribe, onPack, onPictu
   const [found, setFound] = React.useState([])
   const [busy, setBusy] = React.useState(false)
   const [problem, setProblem] = React.useState('')
+  const searchOffered = useOutsideSearch()
   async function search(e) {
     e.preventDefault()
     if (!query.trim() || busy) return
@@ -182,7 +184,7 @@ function ShapePanel({ onShape, onRegister, onCustom, onDescribe, onPack, onPictu
     setBusy(true)
     setProblem('')
     try {
-      const res = await Meteor.callAsync(CONSTANTS.methods.nounProject.get, { limit: 15, query: query.trim(), page: 1 })
+      const res = await Meteor.callAsync(CONSTANTS.methods.nounProject.get, { limit: 15, query: query.trim(), page: 1, shareId: slateHere() })
       setFound(res?.data ?? [])
       if (!res?.data?.length) setProblem('No icons found. Try other words.')
     } catch (err) { setProblem(err.reason || 'Icons could not be searched just now.') }
@@ -202,10 +204,10 @@ function ShapePanel({ onShape, onRegister, onCustom, onDescribe, onPack, onPictu
       {onDescribe && (
         <button type="button" className="sb-primary" style={{ marginTop: 10, width: '100%' }} onClick={onDescribe}>Describe a shape…</button>
       )}
-      <form className="sb-field" style={{ display: 'flex', gap: 6, marginTop: 10 }} onSubmit={search}>
+      {searchOffered && <form className="sb-field" style={{ display: 'flex', gap: 6, marginTop: 10 }} onSubmit={search}>
         <input type="search" aria-label="Search icons" placeholder="Search icons…" value={query} onChange={(e) => setQuery(e.target.value)} />
         <button type="submit" className="sb-primary" disabled={busy || !query.trim()}>{busy ? '…' : 'Search'}</button>
-      </form>
+      </form>}
       {problem && <p className="sb-error" role="alert">{problem}</p>}
       {found.length > 0 && (
         <div className="sb-results" role="group" aria-label="Icons found">

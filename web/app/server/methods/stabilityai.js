@@ -17,6 +17,7 @@ import fetch from 'node-fetch'
 import CONSTANTS from '../../imports/api/common/constants'
 import { GUEST_AGENT_REASON } from '../../imports/api/common/guest-save.mjs'
 import { storeFile } from '../common/fileStore'
+import { refuseOutsideSearch } from '../classroom/outside-search-meteor.js'
 
 const method = {}
 
@@ -35,6 +36,8 @@ async function uploadImage(imgBuffer, userId) {
 // The connection chosen for generating images (the person's, their team's or the operator's), or
 // null for the built-in image service. A model that cannot make images says so.
 async function imagesFromChoice(user, opts) {
+  // first of all, and for the built-in service too: no student's words go out (classroom/outside-search.mjs)
+  await refuseOutsideSearch({ userId: user._id, shareId: opts.slateShareId, making: true })
   const chosen = await resolveRequestConnection({ feature: 'image-generation', userId: user._id })
   // turned off by an administrator (AI control): their message, nothing is sent
   if (chosen?.disabled) return [{ error: true, message: chosen.message || 'Making pictures is turned off by your administrator.' }]
@@ -66,7 +69,7 @@ const side = (value) => (Number.isInteger(value) && value >= 256 && value <= 102
 // A generated image is counted at a fixed price for a signed-in person, with a fixed engine
 // and bounded sizes and prompt.
 method[CONSTANTS.methods.stabilityai.generate] = async (opts) => {
-  check(opts, Match.ObjectIncluding({ prompts: [String], width: Match.Maybe(Number), height: Match.Maybe(Number) }))
+  check(opts, Match.ObjectIncluding({ prompts: [String], width: Match.Maybe(Number), height: Match.Maybe(Number), slateShareId: Match.Maybe(String) }))
   return generateImagesFor(await Meteor.userAsync(), opts)
 }
 

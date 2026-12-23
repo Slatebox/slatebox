@@ -8,6 +8,7 @@ import { slateInArchive, slateProjectRoleOf } from '../projects/access-meteor'
 import { PUBLISHED_ORDER, playingDeck, replacedDecks } from './published-deck.mjs'
 import { svgToPng, searchGoogleImages } from './images'
 import { generateImagesFor } from './stabilityai'
+import { outsideSearchRefusal, refuseOutsideSearch } from '../classroom/outside-search-meteor.js'
 import { fetchPublicImage } from '../common/safe-fetch.mjs'
 import { Random } from 'meteor/random'
 import { deleteStoredFile, storeFile, storedFileBase } from '../common/fileStore'
@@ -126,13 +127,15 @@ async function deckPictures(direction, { user, slateShareId, earlier = [], timeL
   const room = Math.min(MAX_DECK_IMAGES, MAX_DECK_IMAGES_PER_DAY - await picturesFoundToday(slateShareId, user._id))
   const wanted = Math.min(pendingImages(carried), Math.max(0, room))
   if (!wanted || !timeLimitMs) return { direction: carried, found: 0 }
+  // a student's deck keeps the style's own art: no picture is searched for or generated from their words
+  if (await outsideSearchRefusal({ userId: user._id, shareId: slateShareId })) return { direction: carried, found: 0 }
   const estimateMicros = imageEstimateMicros(wanted, { prices: { search: FIXED_PRICES.imageSearch, generate: FIXED_PRICES.imageGeneration } })
   return runAIAction({ feature: 'image-search', kind: 'imageSearch', estimateMicros, userId: user._id }, () => resolveDirectionImages(carried, {
     timeLimitMs,
     max: wanted,
     search: (query) => searchGoogleImages({ query, limit: 5, filter: LICENCE_FILTER }),
     copy: (link) => copyPicture(link, user._id),
-    generate: (prompt) => generateImagesFor(user, { prompts: [prompt], width: 768, height: 512 }),
+    generate: (prompt) => generateImagesFor(user, { prompts: [prompt], width: 768, height: 512, slateShareId }),
     track: keepActionOpen,
     onLate,
   })).catch((error) => {
@@ -1107,6 +1110,7 @@ method[CONSTANTS.methods.presentations.update] = async ({
   // picture for the same reason (a search, counted like any).
   let pictured = null
   if (picture) {
+    if (picture.action === 'next') await refuseOutsideSearch({ userId: user._id, shareId: existingPresentation.slateShareId })
     const change = () => pictureChange(existingPresentation, picture, {
       search: (query, page) => searchGoogleImages({ query, limit: 5, page, filter: LICENCE_FILTER }),
       copy: (link) => copyPicture(link, user._id),

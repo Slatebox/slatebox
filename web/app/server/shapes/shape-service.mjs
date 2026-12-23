@@ -119,6 +119,9 @@ export function createShapeService(deps) {
       const page = Number.isInteger(input.page) ? input.page : 1
       const want = Math.max(1, Math.min(24, Number.isInteger(input.limit) ? input.limit : 12))
       const fromPacks = page === 1 && words && words.length <= 100 ? packMatches(words, want) : []
+      // Someone who may not search outside (a student, a guest on a class's slate) has the packs' icons only.
+      const builtInOnly = (await deps.outsideRefusal?.({ userId: principal.userId, shareId: input.shareId })) || null
+      if (builtInOnly) return { icons: fromPacks, hasMore: false, cached: false, builtInOnly }
       if (!noun.configured) {
         if (fromPacks.length) return { icons: fromPacks, hasMore: false, cached: false }
         return noun.search(principal, input)

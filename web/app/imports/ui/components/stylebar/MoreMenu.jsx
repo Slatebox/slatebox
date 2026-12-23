@@ -20,6 +20,7 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import ShieldOutlinedIcon from '@mui/icons-material/ShieldOutlined'
 import InsertChartOutlinedIcon from '@mui/icons-material/InsertChartOutlined'
 import CONSTANTS from '../../../api/common/constants'
+import useOutsideSearch, { SEARCH_NOT_HERE, slateHere } from './useOutsideSearch'
 import { FONTS, effectName, offeredKeyFont } from '../../../api/common/note-style.mjs'
 
 const ICONS = {
@@ -109,6 +110,7 @@ export function PicturePanel({ hasPicture, onPick, onRemove, onRegister }) {
   const [problem, setProblem] = React.useState('')
   // a refusal by the meter (no Pro, the included amount used up): the pay sheet in place, then this search again
   const [refused, setRefused] = React.useState(null)
+  const searchOffered = useOutsideSearch()
   async function search(page = 0) {
     const q = page === 0 ? query.trim() : results.query
     if (!q || busy) return
@@ -116,7 +118,7 @@ export function PicturePanel({ hasPicture, onPick, onRemove, onRegister }) {
     setProblem('')
     setRefused(null)
     try {
-      const res = await Meteor.callAsync(CONSTANTS.methods.images.search, { query: q, page })
+      const res = await Meteor.callAsync(CONSTANTS.methods.images.search, { query: q, page, shareId: slateHere() })
       setResults((prev) => ({ items: page === 0 ? res.items : [...prev.items, ...res.items], more: res.more, page, query: q }))
       if (!res.items.length && page === 0) setProblem('No pictures found. Try other words.')
     } catch (err) {
@@ -127,12 +129,13 @@ export function PicturePanel({ hasPicture, onPick, onRemove, onRegister }) {
   }
   return (
     <div style={{ width: 300 }}>
-      <form className="sb-field" style={{ display: 'flex', gap: 6 }} onSubmit={(e) => { e.preventDefault(); search(0) }}>
+      {searchOffered === false && <p className="sb-value" style={{ margin: 0 }}>{SEARCH_NOT_HERE}</p>}
+      {searchOffered && <form className="sb-field" style={{ display: 'flex', gap: 6 }} onSubmit={(e) => { e.preventDefault(); search(0) }}>
         <input type="search" aria-label="Search for a picture" placeholder="Search for a picture" value={query} data-autofocus=""
           onChange={(e) => setQuery(e.target.value)} />
         <button type="submit" className="sb-primary" disabled={busy || !query.trim()}>{busy ? 'Searching…' : 'Search'}</button>
-      </form>
-      <p className="sb-value" style={{ margin: '6px 0 0', fontSize: 12 }}>A search counts as AI use.</p>
+      </form>}
+      {searchOffered && <p className="sb-value" style={{ margin: '6px 0 0', fontSize: 12 }}>A search counts as AI use.</p>}
       {problem && <p className="sb-error" role="alert">{problem}</p>}
       {refused && <PayNotice plain refusal={refused} from="pictures" retry={() => search(refused.page)} />}
       {results.items.length > 0 && (

@@ -3,6 +3,7 @@ import { useAtom, useAtomValue } from 'jotai'
 import CloseIcon from '@mui/icons-material/Close'
 import CONSTANTS from '../../../api/common/constants'
 import { askAboutNotes, outstandingAIRequests } from '../../jotai/atoms'
+import useOutsideSearch from './useOutsideSearch'
 
 /**
  * "About: <note>" at the top of Ask Slatebox, opened from a note's bar. Its suggestions are the
@@ -14,6 +15,8 @@ export default function AskAboutNote({ send }) {
   const busy = useAtomValue(outstandingAIRequests)
   const [view, setView] = React.useState(null)
   const [words, setWords] = React.useState('')
+  // (a picture is made from words that go to another company: under the same rule as the searches)
+  const picturesOffered = useOutsideSearch()
   React.useEffect(() => { setView(null); setWords('') }, [about?.ids?.join(',')])
   if (!about?.ids?.length) return null
   const name = about.ids.length > 1 ? `${about.ids.length} notes` : (about.text || 'This note').replace(/\s+/g, ' ').slice(0, 60)
@@ -33,7 +36,7 @@ export default function AskAboutNote({ send }) {
         <button type="button" style={chip} disabled={busy} onClick={() => ai({ shrink: true })}>Shorten</button>
         <button type="button" style={chip} disabled={busy} onClick={() => ai({ grow: true })}>Expand</button>
         <button type="button" style={chip} disabled={busy} onClick={() => setView(view === 'tone' ? null : 'tone')} aria-expanded={view === 'tone'}>Change tone</button>
-        {about.ids.length === 1 && (
+        {about.ids.length === 1 && picturesOffered && (
           <button type="button" style={chip} disabled={busy} onClick={() => setView(view === 'picture' ? null : 'picture')} aria-expanded={view === 'picture'}>
             Make a picture <span style={{ color: '#b45309', fontSize: 11, marginLeft: 4 }}>counts as AI use</span>
           </button>

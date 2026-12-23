@@ -17,6 +17,7 @@ import defaultShapes from '../../../imports/ui/components/node/defaultShapes'
 import req from './req'
 import { searchGoogleImages } from '../images'
 import getNounPaths from './getNounPaths'
+import { outsideSearchRefusal } from '../../classroom/outside-search-meteor.js'
 import { getNormalizedAssistantContent } from './provider.mjs'
 import { keepActionOpen } from '../../metering/context.mjs'
 import {
@@ -53,7 +54,8 @@ export default async function processConversation(aiOpts, skynet) {
       const iconPath = await getNounPaths(
         [pendingNode.noun],
         1,
-        pendingNode.boundToIconPack
+        pendingNode.boundToIconPack,
+        aiOpts.shareId
       )
       nouns.push(iconPath)
     }
@@ -62,7 +64,9 @@ export default async function processConversation(aiOpts, skynet) {
     if (pendingNode.backgroundNoun) {
       const backgroundNounPath = await getNounPaths(
         [pendingNode.backgroundNoun],
-        1
+        1,
+        true,
+        aiOpts.shareId
       )
       pendingNode.backgroundNoun = backgroundNounPath
     }
@@ -76,11 +80,12 @@ export default async function processConversation(aiOpts, skynet) {
       ) &&
       !aiOpts.defaultShapes
     ) {
-      const iconPath = await getNounPaths([pendingNode.noun], 1)
+      const iconPath = await getNounPaths([pendingNode.noun], 1, true, aiOpts.shareId)
       nouns.push(iconPath)
     }
 
-    if (pendingNode.imageSearch) {
+    // a student's note, or a guest's on a class's slate, is made without a searched picture
+    if (pendingNode.imageSearch && !(await outsideSearchRefusal({ userId: aiOpts.userId, shareId: aiOpts.shareId }))) {
       try {
         const getImages = await searchGoogleImages(
           { query: pendingNode.imageSearch, limit: 1, page: 0, filter: '' }

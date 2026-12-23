@@ -27,6 +27,7 @@ import { createResourceReader } from './resource-reader.mjs'
 import { hostedSourcePage } from './resource-course.mjs'
 import { AIAudit, LibraryItems } from '../../imports/api/common/models'
 import { shownName } from '../../imports/api/common/person-name.mjs'
+import { isStudentAccount } from '../../imports/api/common/classroom.mjs'
 
 export const CourseDrafts = new Mongo.Collection('courseDrafts')
 // courses from the person's own resources (owner 2026-12-05): what they shared, read and kept 30 days (resource-reader.mjs)
@@ -76,8 +77,8 @@ export const publicCourseBuilder = createPublicCourseBuilder({
   async caller(principal) {
     if (!principal?.userId) return null
     if (principal.kind === 'guest') return { userId: principal.userId, guest: true }
-    const user = await Meteor.users.findOneAsync(principal.userId, { fields: { isAnonymous: 1 } })
-    return user ? { userId: user._id, guest: Boolean(user.isAnonymous) } : null
+    const user = await Meteor.users.findOneAsync(principal.userId, { fields: { isAnonymous: 1, 'classroom.student': 1 } })
+    return user ? { userId: user._id, guest: Boolean(user.isAnonymous), student: isStudentAccount(user) } : null
   },
   caps: publicCourseCaps,
   // a call the model spells out as text (Muse Ember now and then writes draft_course_script in its own markup instead of

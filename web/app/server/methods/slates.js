@@ -27,6 +27,7 @@ import { recordNativeGuestEdit } from './kept-native-slate'
 import { saveNativeSlate } from './native-slate-save.mjs'
 import { slateSaveCore } from '../slate-save'
 import CONSTANTS from '../../imports/api/common/constants'
+import { outsideSearchOffered } from '../classroom/outside-search-meteor.js'
 import { boardEmbed } from '../../imports/api/common/slate-embed.mjs'
 import { keepVersion } from '../slate-versions/keep.mjs'
 import { audit, withAuditContext } from '../audit/recorder.mjs'
@@ -172,7 +173,9 @@ method[CONSTANTS.methods.slates.open] = async opts => {
   const answer = await getSlatesForUser(opts, user, { inPage: true })
   // opened with its project's link: remembered, so the page's other doors know how this person came (projects/arrivals.mjs)
   if (answer?.accessLevel && opts.projectKey) await projectAccess.arrive(user, answer.slateBase?.projectId, opts.projectKey)
-  return answer
+  // whether this page has the picture and icon searches to show, with its first answer, so none shows and then goes
+  if (!opts?.shareId || !(answer?.slateBase || answer?.exists === false)) return answer
+  return { ...answer, outsideSearch: await outsideSearchOffered({ userId: user?._id, shareId: opts.shareId }) }
 }
 
 // inPage: a person asks from a page, so the project link they came by before counts too (projects/arrivals.mjs).

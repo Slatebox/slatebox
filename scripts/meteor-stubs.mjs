@@ -354,7 +354,12 @@ const Meteor = {
   wrapAsync: (fn) => fn,
   onConnection() { return { stop() {} } },
   async callAsync(name, ...args) { return meteor.call(name, current() || {}, ...args) },
-  async call(name, ...args) { return meteor.call(name, current() || {}, ...args) },
+  // with a callback last, as Meteor's own: the answer or the error goes to it
+  async call(name, ...args) {
+    const done = typeof args.at(-1) === 'function' ? args.pop() : null
+    const answer = meteor.call(name, current() || {}, ...args)
+    return done ? answer.then((result) => done(undefined, result), (error) => done(error)) : answer
+  },
   server: { method_handlers: methods, publish_handlers: publications },
   _debug() {},
 }

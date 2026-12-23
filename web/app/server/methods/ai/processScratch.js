@@ -144,7 +144,7 @@ export default async function processScratch(aiOpts) {
     const maxIdeas = 40
     ideaPlan = response.json.ideaPlan.slice(0, maxIdeas)
     console.log('going to get nounpaths', response.json.nouns.length)
-    const nounPaths = await getNounPaths(response.json.nouns.slice(0, 10))
+    const nounPaths = await getNounPaths(response.json.nouns.slice(0, 10), 3, true, aiOpts.shareId)
 
     // console.log('got nounPaths', nounPaths.length)
 

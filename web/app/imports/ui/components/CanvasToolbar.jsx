@@ -59,6 +59,7 @@ import { presentedBoards } from './presentations/workshopScenes.mjs'
 import usePhoneView from '../common/usePhoneView'
 import { PHONE_MORE_TOOLS, openMadeSlateEditing } from '../common/phoneView.mjs'
 import FeedbackButton from './feedback/FeedbackButton'
+import { studentHere } from './billing/pay/pay-env'
 import { votingSetupOpen } from './voting/VotingBar'
 import { ideasSetupOpen } from './ideas/IdeasBar'
 import EnterpriseSlot from '../common/EnterpriseSlot'
@@ -330,7 +331,7 @@ export default function CanvasToolbar({ slate, title: appTitle, privacy: appPriv
     user && !guest && { key: 'history', label: 'Versions', icon: <History />, run: onHistory, disabled: busy },
     // Make a course from this slate (team training from your own slates): the course builder reads it (frames become
     // modules, every fact points back at its note) and talks it through; the slate is only read (courses.fromSlate).
-    user && !guest && route && !overlayKind && { key: 'course', label: 'Make a course from this slate', hint: 'Team training, built by talking it through', icon: <SchoolOutlined />, run: () => navigate(courseBuilderLink({ slate: true }, route)) },
+    user && !guest && !studentHere() && route && !overlayKind && { key: 'course', label: 'Make a course from this slate', hint: 'Team training, built by talking it through', icon: <SchoolOutlined />, run: () => navigate(courseBuilderLink({ slate: true }, route)) },
     'divider',
     { key: 'link', label: 'Copy link', hint: copyPlan === 'share' ? 'Private: make a link that opens' : undefined, icon: <LinkIcon />, run: copyLink },
     // Where it came from, on a phone too (the header shows it beside the name on a wide screen).

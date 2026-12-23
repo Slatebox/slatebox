@@ -4,7 +4,9 @@ import CONSTANTS from '../../../imports/api/common/constants'
 export default async function getNounPaths(
   nouns,
   limit = 3,
-  disableIconPackSearch = true
+  disableIconPackSearch = true,
+  // the slate the icons are for: the search asks whose slate a guest is on (classroom/outside-search.mjs)
+  shareId
 ) {
   return new Promise((resolve, reject) => {
     const all = []
@@ -17,6 +19,7 @@ export default async function getNounPaths(
           query: nn,
           page: 1,
           disableIconPackSearch,
+          shareId,
         },
         (err, res) => {
           finished += 1

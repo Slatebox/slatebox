@@ -188,6 +188,7 @@ const BAR_VIEW_ONLY = new Set(['onZoom', 'onCanvasMove', 'onFollowMeChanged', 'o
   'onSlateHuddleChanged', 'onCursorMoved', 'onPresenceChanged', 'onMouseMoved', 'onCollaborationUserCustomDataChanged'])
 import AddTools from '../components/stylebar/AddTools'
 import AskAboutNote from '../components/stylebar/AskAboutNote'
+import { outsideSearchTold } from '../components/stylebar/useOutsideSearch'
 import SlateSnapshots from '../components/slate/SlateSnapshots'
 import AuthManager from '../../api/common/AuthManager'
 import confirmService from '../common/confirm'
@@ -1533,6 +1534,7 @@ export default function Canvas() {
       if (!active) return
       setOpenStalled(false)
       settleName(id, getSlate)
+      outsideSearchTold(id, getSlate)
       // Edits made here while offline and not saved yet are saved first, as this person's changes on the
       // slate as it is stored now (others' work made meanwhile stays), then the slate is read again. When they cannot be
       // saved yet they are drawn on it, and the page goes on trying (saveUnsaved, below).

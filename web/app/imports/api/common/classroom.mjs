@@ -27,6 +27,9 @@ export const STUDENT_LOCKS = Object.freeze({
   live: 'Slatebox Live is off for student accounts.',
   makeTeam: 'Student accounts cannot make teams.',
   analytics: 'Student accounts are left out of usage counts.',
+  outsideSearch: 'Searching for pictures and icons is off for student accounts. Use the built-in shapes and icons.',
+  makePictures: 'Making pictures is off for student accounts. Upload a picture instead.',
+  buildCourses: 'Building courses is off for student accounts. Ask your teacher.',
 })
 export const CAPABILITIES = Object.freeze(Object.keys(STUDENT_LOCKS))
 
@@ -35,6 +38,9 @@ export const NARROW_ROLES = Object.freeze(['student', 'coteacher'])
 
 /** Whether the account is a student account (classroom mode). */
 export const isStudentAccount = (user) => user?.classroom?.student === true
+
+/** Whether the person is a student: a student account, or somebody who joined a class with an account of their own. */
+export const isStudentAnywhere = (user) => isStudentAccount(user) || (Array.isArray(user?.teams) && user.teams.some((team) => team?.role === 'student' && team.disabled !== true))
 
 /** The account's age band ('under13' | '13-17' | 'adult' | 'unknown'); unknown for a student with none. */
 export const ageBandOfAccount = (user) => (isStudentAccount(user) ? user.classroom.ageBand || 'unknown' : 'adult')

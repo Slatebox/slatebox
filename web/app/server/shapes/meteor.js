@@ -14,6 +14,7 @@ import { actionEstimateMicros } from '../metering/prices.mjs'
 import { resolveRequestConnection } from '../methods/ai/ai-settings'
 import { GENERATION_TTL_MS, SHAPE_FEATURE, ShapeProblem } from './shape-core.mjs'
 import { createShapeService } from './shape-service.mjs'
+import { outsideSearchRefusal } from '../classroom/outside-search-meteor.js'
 import { ownsTeam } from '../common/team-person'
 import { createIconSearch } from './icon-search.mjs'
 import { createNounProjectHttp } from './noun-project-http.mjs'
@@ -56,6 +57,7 @@ const nounHttp = createNounProjectHttp({ key: noun.key, secret: noun.secret, api
 export const iconSearch = createIconSearch(nounHttp)
 
 export const shapeService = createShapeService({
+  outsideRefusal: outsideSearchRefusal,
   icons: iconSearch,
   shapes: Shapes.rawCollection(),
   generations: ShapeGenerations.rawCollection(),
@@ -121,9 +123,9 @@ Meteor.methods({
   }),
   // The Noun Project's icons for some words, each one checked outline. Any account may search,
   // a guest's anonymous one included (keeping a shape needs a full account); a caller with no
-  // account at all may not.
+  // account at all may not. A student, and a guest on a class's slate, get the built-in icons only.
   'shapes.searchIcons': call(async (input) => {
-    check(input, { q: String, limit: Match.Maybe(Match.Integer), page: Match.Maybe(Match.Integer) })
+    check(input, { q: String, limit: Match.Maybe(Match.Integer), page: Match.Maybe(Match.Integer), shareId: Match.Maybe(Match.OneOf(String, null)) })
     const user = await Meteor.userAsync()
     if (!user) throw new Meteor.Error('sign_in', 'Sign in to search icons.')
     return shapeService.icons.search({ userId: user._id, teamId: user.orgId ?? null, isAnonymous: Boolean(user.isAnonymous) }, input)

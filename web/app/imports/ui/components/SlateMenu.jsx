@@ -25,6 +25,7 @@ import { forgetOwnName } from '../../api/client/offlineDevice'
 import CONSTANTS from '../../api/common/constants'
 
 import MoveToProjectDialog from './projects/MoveToProjectDialog'
+import { studentHere } from './billing/pay/pay-env'
 import EnterpriseSlot from '../common/EnterpriseSlot'
 import { mayDeleteSlate, ROLE_RANK } from './projects/projectsModel.mjs'
 import { copyAllowed } from '../../api/common/viewer-copy.mjs'
@@ -180,7 +181,7 @@ export default function SlateMenu({ slate, projectRole = null, linkOnly = false,
               </MenuItem>
             )}
             {/* Make a course from this slate (team training): the course builder reads it; the slate is only read */}
-            {reads && signedIn && slate.shareId && (
+            {reads && signedIn && !studentHere() && slate.shareId && (
               <MenuItem
                 data-course-from-slate=""
                 onClick={(e) => {
