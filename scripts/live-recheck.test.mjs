@@ -88,6 +88,56 @@ test('all a person has open on a slate is one watch, and one question a change; 
   assert.equal(w.size().seats, 1, 'one left of two: still watched')
 })
 
+test('what is opened after it rests on the answer there is, until something is heard; another question is asked alone', async () => {
+  let reads = 0
+  const w = world()
+  const { get } = w.slates
+  w.slates.get = (id) => { reads += 1; return get.call(w.slates, id) }
+  await w.open('ana')
+  const [first, watched] = [reads, w.opened.length]
+  const second = await w.open('ana')
+  assert.deepEqual([w.asked, reads], [['ana reads'], first], 'nothing is read or asked for it')
+  await w.open('ana', 'edits')
+  assert.deepEqual([w.asked, reads, w.opened.length], [['ana reads', 'ana edits'], first + 1, watched])
+  // one wants another answer than there is: it is asked for, not taken from the others
+  const wrong = w.keep('ana', 'edits', { want: false })
+  await w.pass(10)
+  assert.equal(wrong.ended, 1)
+  // heard, and not asked yet: what opens now does not rest on the old answer
+  w.asked.length = 0
+  w.may.delete('ana')
+  w.tell('grants:D', { when: 'later' })
+  const late = w.keep('ana')
+  await w.pass(10)
+  assert.deepEqual([second.ended, late.ended, w.size().seats], [1, 1, 0])
+})
+
+test('something heard while a question is being answered: what opens then does not rest on that answer', async () => {
+  const w = world()
+  await w.open('ben')
+  let free = null
+  w.asking = (who) => (who === 'ana' && !free ? new Promise((resolve) => { free = resolve }) : null)
+  const ana = w.keep('ana')
+  await w.pass(10)
+  w.tell('grants:D', { when: 'later' })
+  free()
+  await settle()
+  w.may.delete('ana')
+  const late = w.keep('ana')
+  await w.pass(10)
+  assert.deepEqual([ana.ended, late.ended], [1, 1])
+})
+
+test('the owner\'s slate: once something is open that asks the owner too, what that rests on is watched', async () => {
+  const w = world()
+  w.may.add('own')
+  await w.open('own')
+  assert.deepEqual(w.listening(), ['slate:S'])
+  const whole = await w.open('own', 'reads', { whole: true })
+  assert.deepEqual(w.listening(), ['grants:D', 'named:S', 'person:own', 'project:D', 'project:F', 'slate:S'])
+  assert.equal(whole.ended, 0)
+})
+
 test('a row that names someone else is nobody else\'s to ask about', async () => {
   const w = world()
   const ana = await w.open('ana')

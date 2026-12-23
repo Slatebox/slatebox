@@ -251,6 +251,17 @@ test('people let into a project cost those who have its slates open nothing, and
   assert.deepEqual([meteor.watches(), recheckSize().seats], [0, 0])
 })
 
+test('a slate made private ends what others have open of it at once, also while its sharing changes again and again', async () => {
+  await db.slates.updateOne({ _id: 'slate-o' }, { $set: { projectId: null } })
+  const open = await sub('comments', 'stranger', { slateId: 'slate-o' })
+  assert.ok(!open.ready)
+  for (let i = 0; i < 2; i += 1) { await db.slates.updateOne({ _id: 'slate-o' }, { $inc: { sharingRevision: 1 } }); await meteor.observed() }
+  assert.equal(open.stopped(), false)
+  await db.slates.updateOne({ _id: 'slate-o' }, { $set: { options: { isPrivate: true } }, $inc: { sharingRevision: 1 } })
+  await meteor.observed()
+  assert.equal(open.stopped(), true)
+})
+
 test('an invitation nobody has taken up yet asks nobody again; taken up, it is asked about for them', async () => {
   await shared()
   await db.projectAccess.insertOne({ _id: 'waiting', projectId: 'drive', kind: 'user', userId: null, email: 'new@example.com', role: 'viewer', orgId: null })

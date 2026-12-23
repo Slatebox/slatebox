@@ -26,14 +26,14 @@ export function nextLinkEnd(rows, now = Date.now()) {
 
 // How soon a change is asked about, and before which others when many wait:
 //   now    it names this person, or is their own account's: at once, before everyone else's
-//   join   a subscription that has just opened: with those opening beside it
+//   join   a subscription that has just opened, unless its question is answered already
 //   soon   it may concern anyone there (a team's grant, a link, the owner): together with what comes just after it
-//   mark   the slate's sharing was marked (sharingRevision), which does not say for whom: the first at once, then no more
-//          than once a second for each person (a removed person's own row is a "now" beside it)
+//   mark   the slate's sharing was marked (sharingRevision) and nothing else about it changed, which does not say for whom:
+//          the first at once, then no more than once a second for each person (what a removal, a link or a slate made
+//          private changes is heard by itself beside it)
 //   later  the project was marked, which it is for everyone let in too: what a removal changes is heard by itself, so this
 //          is only the net under it
 export const SOON_MS = 25
-export const JOIN_MS = 5
 export const MARK_REST_MS = 1000
 export const LATER_MS = 3000
 const LINE = { now: 0, join: 1, soon: 1, mark: 1, later: 2 }
@@ -89,11 +89,20 @@ export function createLiveRecheck({ open, readSlate, driveIdOf = async () => nul
   const lines = [new Set(), new Set(), new Set()]
   let working = 0
 
+  // What a seat's questions were answered stands for whoever opens one more thing there, as it does for those already
+  // open, until something is heard: everything it rests on is watched. (A canvas opens five parts, one after another.)
+  function doubt(seat) {
+    seat.heard += 1
+    seat.settled = false
+    seat.known.clear()
+  }
+
   // The next recheck of a seat, started at or after this call. → a promise that is over when it is
   function again(seat, when) {
     if (seat.over) return Promise.resolve()
+    if (when !== 'join') doubt(seat)
     const line = LINE[when]
-    const at = when === 'mark' ? Math.max(now() + SOON_MS, seat.marked + MARK_REST_MS) : now() + { now: 0, join: JOIN_MS, soon: SOON_MS, later: LATER_MS }[when]
+    const at = when === 'mark' ? Math.max(now() + SOON_MS, seat.marked + MARK_REST_MS) : now() + { now: 0, join: 0, soon: SOON_MS, later: LATER_MS }[when]
     let turn = seat.turn
     if (!turn) {
       turn = { line, at, timer: null, due: false, marked: when === 'mark' }
@@ -149,15 +158,20 @@ export function createLiveRecheck({ open, readSlate, driveIdOf = async () => nul
 
   async function recheck(seat) {
     // what is asked for each is read after it came, and after everything its answer rests on is watched
-    const present = [...seat.members]
+    const { settled: quiet, heard } = seat
+    const present = [...seat.members].filter((one) => !quiet || seat.known.get(one.name) !== one.want)
     if (!present.length) return
-    const subject = await seat.place(seat)
+    const subject = quiet ? await (seat.slateId && readSlate(seat.slateId)) : await seat.place(seat)
     const answers = new Map()
     await Promise.all([...new Map(present.map((one) => [one.name, one.ask]))].map(async ([name, ask]) => {
       try { answers.set(name, await ask(subject)) } catch { /* not known: no */ }
     }))
+    if (seat.heard === heard) {
+      seat.settled = true
+      for (const [name, answer] of answers) seat.known.set(name, answer)
+    }
     for (const one of present) if ((answers.get(one.name) ?? false) !== one.want) finish(one)
-    if (seat.over || !seat.slateId) return
+    if (quiet || seat.over || !seat.slateId) return
     const end = await nextEnd(seat.slateId)
     if (seat.over) return
     clearTimer(seat.timer)
@@ -229,7 +243,7 @@ export function createLiveRecheck({ open, readSlate, driveIdOf = async () => nul
     const key = JSON.stringify([userId, slateId, projectId])
     let seat = seats.get(key)
     if (!seat) {
-      seat = { userId, slateId, projectId, place: slateId ? placeOfSlate : projectId ? placeOfProject : placeOfPerson, members: new Set(), watches: new Map(), turn: null, busy: false, marked: -Infinity, timer: null, over: false, own: false, unwatch: null, regularAt: null }
+      seat = { userId, slateId, projectId, place: slateId ? placeOfSlate : projectId ? placeOfProject : placeOfPerson, members: new Set(), watches: new Map(), turn: null, busy: false, marked: -Infinity, timer: null, over: false, own: false, unwatch: null, regularAt: null, heard: 0, settled: false, known: new Map() }
       seat.close = () => {
         seat.over = true
         seats.delete(key)
@@ -267,7 +281,10 @@ export function createLiveRecheck({ open, readSlate, driveIdOf = async () => nul
         },
       }
       seat.members.add(one)
-      return { ready: again(seat, 'join'), check: () => (seat.members.has(one) ? again(seat, 'now') : Promise.resolve()), leave: () => { one.leave() } }
+      // the owner is asked nothing, until something is open that asks them too: then more is watched
+      if (whole && seat.own) doubt(seat)
+      const answered = seat.settled && seat.known.get(name) === want
+      return { ready: answered ? Promise.resolve() : again(seat, 'join'), check: () => (seat.members.has(one) ? again(seat, 'now') : Promise.resolve()), leave: () => { one.leave() } }
     },
     /** What is open now (tests, and one line in the log when asked). */
     size: () => ({ seats: seats.size, watches: watches.size(), waiting: lines.reduce((sum, line) => sum + line.size, 0), working }),

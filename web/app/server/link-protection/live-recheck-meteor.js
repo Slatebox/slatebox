@@ -51,7 +51,7 @@ async function watchRows(cursor, tell) {
 
 const WATCHES = {
   // Each open canvas saves its slate often: only these fields are heard here.
-  slate: (slateId, tell) => watchAll([Slates.find({ _id: slateId }, { fields: { sharingRevision: 1, userId: 1, projectId: 1 } })], (event, id, fields) => {
+  slate: (slateId, tell) => watchAll([Slates.find({ _id: slateId }, { fields: { sharingRevision: 1, userId: 1, projectId: 1, 'options.isPublic': 1, 'options.isUnlisted': 1, 'options.isPrivate': 1 } })], (event, id, fields) => {
     tell({ when: event === 'removed' ? 'now' : event === 'changed' && only(fields, 'sharingRevision') ? 'mark' : 'soon' })
   }),
   named: (slateId, tell) => watchRows(SlateAccess.find({ slateId }, { fields: { userId: 1, type: 1, orgId: 1, accessKey: 1, slateAccessPermissionId: 1, endedAt: 1 } }), tell), // bounded: one slate's sharing rows
