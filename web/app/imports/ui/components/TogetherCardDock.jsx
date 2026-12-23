@@ -36,6 +36,9 @@ export default function TogetherCardDock() {
   const presenters = useAtomValue(presentersOnScreen)
   const [listening, setListening] = useState(false)
   const [saved, setSaved] = useState(null)
+  // the slate open now: a save's answer that comes after another slate opened is not that slate's
+  const openShare = useRef(shareId)
+  openShare.current = shareId
 
   if (asked.current.shareId !== shareId) asked.current = { shareId, at: 0, done: false, heldWith: false }
   useEffect(() => { setData(null); setSaved(null) }, [shareId])
@@ -88,6 +91,6 @@ export default function TogetherCardDock() {
     setData(null)
   }
   return <CornerDockItem order={DOCK_ORDER.together} growth="together" fallback={{ position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 72px)', zIndex: 1250 }}>
-    <TogetherTeamCard shareId={shareId} data={data} onDismiss={dismiss} kept={saved} onResult={setSaved} />
+    <TogetherTeamCard shareId={shareId} data={data} onDismiss={dismiss} kept={saved} onResult={(value) => { if (openShare.current === shareId) setSaved(value) }} />
   </CornerDockItem>
 }

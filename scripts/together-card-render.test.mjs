@@ -312,6 +312,45 @@ test('the canvas dock: after Add to my team, a call and its end bring back what 
   }
 })
 
+test('the canvas dock: a save whose answer comes after another slate opened is never shown on that slate', { timeout: 20000 }, async () => {
+  calls.length = 0
+  let answerSave
+  answers = {
+    'team.togetherCard': (args) => ({ view: 'owner', count: 2, people: [{ kind: 'member', name: args.shareId === 'share1' ? 'Bo Lee' : 'Cy Moe' }] }),
+    'team.fromSlate': () => new Promise((resolve) => { answerSave = resolve }),
+  }
+  const { useNavigate } = await import('../web/app/imports/ui/router.js')
+  let go = null
+  function Nav() { go = useNavigate(); return null }
+  const store = createStore()
+  store.set(collaborationUsers, [{ id: 'bo' }])
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  await act(async () => { root.render(h(Provider, { store }, h(MemoryRouter, { initialEntries: ['/canvas/share1'] }, h(Nav), h(TogetherCardDock)))) })
+  try {
+    await settle()
+    const add = [...document.querySelectorAll('[data-together-card] button')].find((b) => b.textContent.includes(TOGETHER_COPY.addTeam))
+    assert.equal(Boolean(add), true)
+    await act(async () => { add.dispatchEvent(new win.MouseEvent('click', { bubbles: true })) })
+    // another slate opens before the answer, with nobody else on it yet; the late answer comes; then someone arrives
+    // and that slate's own card shows
+    await act(async () => { store.set(collaborationUsers, []); go('/canvas/share2') })
+    await settle()
+    await act(async () => { answerSave({ team: { name: 'Ana\'s team' }, people: [{ kind: 'member', name: 'Bo Lee', state: 'invited' }] }) })
+    await settle()
+    await act(async () => { store.set(collaborationUsers, [{ id: 'cy' }]) })
+    await settle()
+    const card = document.querySelector('[data-together-card="owner"]')
+    assert.equal(Boolean(card), true, 'the new slate\'s own card')
+    assert.equal(/Invited 1 person/.test(card.textContent), false, 'not the other slate\'s answer')
+    assert.equal(Boolean([...card.querySelectorAll('button')].find((b) => b.textContent.includes(TOGETHER_COPY.addTeam))), true, 'its own buttons')
+  } finally {
+    await act(async () => root.unmount())
+    host.remove()
+  }
+})
+
 test('the canvas dock: a card it has waits while this person is in a call or at a presentation, and shows once that ends', { timeout: 20000 }, async () => {
   calls.length = 0
   answers = { 'team.togetherCard': { view: 'owner', count: 2, people: [{ kind: 'member', name: 'Bo Lee' }] } }
