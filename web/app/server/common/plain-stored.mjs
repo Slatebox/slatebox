@@ -64,6 +64,8 @@ const plainStyle = (key, given) => {
 
 // What the styles of one save's drawings may add to them, all together (a slate is stored in 16 MB at most).
 const MAX_ADDED = 8e6
+/** Characters past which a drawing waits for the large one being read before it. */
+const LARGE = 100_000
 /** How long one save's drawings may take to read, ms. */
 const MAX_READING_MS = 30_000
 // The parts all the drawings of one save may have together (drawing-parts.mjs roughParts): four drawings at the most one may have.
@@ -295,7 +297,9 @@ async function readAhead(values, read, who = null) {
     }
     await pause(true)
     for (const svg of left) {
-      const plain = await inTurns(storedDrawing(svg, read), pause)
+      const reading = () => inTurns(storedDrawing(svg, read), pause)
+      // (a large one holds memory while it is read: the server reads one of those at a time, whoever sent it)
+      const plain = await (svg.length > LARGE ? oneAtATime('a large drawing', reading) : reading())
       read.known.set(svg, plain)
       await pause()
       if (plain !== null && !read.unstyled.has(svg)) {

@@ -26,8 +26,12 @@ const idOf = (link        ) => {
 };
 
 /** The ids a value's url()s point at, or a link's (as written, and as a browser reads it). */
-export const idsIn = (value        , link          ) =>
-  Array.from(value.matchAll(link ? /#([^]+)/g : /url\(\s*(?:"\s*#([^"]+)|'\s*#([^']+)|#([^)]+))/gi), ([, a, b, c]) => [a ?? b ?? c, idOf(a ?? b ?? c)]);
+export const idsIn = (value        , link          , each = (id        ) => {}) =>
+  Array.from(value.matchAll(link ? /#([^]+)/g : /url\(\s*(?:"\s*#([^"]+)|'\s*#([^']+)|#([^)]+))/gi), ([, a, b, c]) => {
+    const id = a ?? b ?? c;
+    each(id);
+    return [id, idOf(id)];
+  });
 
 /** How much a count may read and visit: characters, parts, attributes and ids. Ten times the busiest real drawing. */
 export const MOST_WORK = 12e6;
@@ -49,10 +53,8 @@ export function drawnParts(root         , missing              , work = { left: 
     if ((work.left -= n) < 0) throw work;
   };
   const ids = (value        , link          ) => {
-    spend(value.length);
-    const found = idsIn(value, link);
-    spend(found.length * 20);
-    return found;
+    spend(value.length / 16);
+    return idsIn(value, link, (id) => spend(20 + id.length));
   };
   const inside = (part         ) => {
     const children = Array.from(part.children).filter((child)                   => "attrs" in child);
@@ -63,7 +65,7 @@ export function drawnParts(root         , missing              , work = { left: 
   const index = (part         , chain     ) => {
     around.set(part, chain);
     for (const [name, value] of part.attrs) {
-      spend(1 + name.length + value.length);
+      spend(1 + name.length + value.length / 16);
       if (name === "id" && !named.has(value)) named.set(value, part);
       if (PAINT.test(name) && /\(/.test(value)) {
         chain = { up: chain, ids: ids(value), length: value.length + (chain?.length ?? 0) };
@@ -78,9 +80,13 @@ export function drawnParts(root         , missing              , work = { left: 
   // What a chain of paints draws, worked out once for each link and kept while it is a number.
   const drawnBy = (chain     )           => {
     const links = [];
-    for (let link = chain; link && !link.sum; link = link.up) links.unshift(link);
-    let sum = links[0]?.up?.sum ?? [0, 0, 0];
-    for (const link of links) {
+    let known = chain;
+    for (; known && !known.sum; known = known.up) {
+      spend(1);
+      links.push(known);
+    }
+    let sum = known?.sum ?? [0, 0, 0];
+    for (const link of links.reverse()) {
       sum = [...sum];
       for (const [id, read] of link.ids) {
         spend(1);
@@ -105,15 +111,18 @@ export function drawnParts(root         , missing              , work = { left: 
     // (what is handed down to it, on its points as well: a marker may be in it)
     const chain = USED.test(tag) ? around.get(part) : undefined;
     const hand = (times          ) => {
-      const sum = drawnBy(chain);
+      // (work.plain: each part walks what is handed to it, without what is shared; for tests)
+      const sum = work.plain ? [NaN] : drawnBy(chain);
       if (Number.isFinite(sum[0])) return add(sum, ...times);
       // (something it is in the middle of counting: itself, which a browser leaves out, or a circle)
-      for (let link = chain; link; link = link.up)
+      for (let link = chain; link; link = link.up) {
+        spend(1);
         for (const [, read] of link.ids) {
           spend(1);
           const target = named.get(read);
           if (target && target !== part && USED.test(target.name)) add(count(target), ...times);
         }
+      }
     };
     // The points and what a link shows first, then the markers on them, and last the paint of all that.
     [/^(d|points|.*href)$/, /^marker/, /^(?!d$|points|marker|style|.*href)/].forEach((step, k) => {

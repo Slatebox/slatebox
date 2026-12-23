@@ -191,3 +191,65 @@ test('ten heavy drawings in one save are counted one turn at a time, and once th
   assert.equal(read.work, 0)
   assert.ok(longest < 1500, `the longest step took ${Math.round(longest)} ms`) // (about 300 on a quiet machine)
 })
+
+test('what a group hands down counts for every mask in it, not only for the first: a mask used again outside the group', () => {
+  const pattern = `<pattern id="p" width="3" height="3">${'<circle r="3"/>'.repeat(40)}</pattern>`
+  const of = (inside, id) => drawing(`${pattern}<g fill="url(#p)">${inside}</g>${`<rect width="9" height="9" mask="url(#${id})"/>`.repeat(1500)}`)
+  const mask = (id) => `<mask id="${id}">${'<rect width="9" height="9"/>'.repeat(20)}</mask>`
+  assert.equal(kept(of(mask('m'), 'm')), false)
+  assert.equal(kept(of(`<mask id="first"/>${mask('m')}`, 'm')), false)
+})
+
+test('a photo of several million characters written into a drawing is kept', () => {
+  assert.equal(kept(drawing(`<image width="9" height="9" href="data:image/png;base64,${'iVBO'.repeat(1_600_000)}"/>`)), true)
+})
+
+// Small drawings made at random: groups handing paints to patterns, masks, markers and uses, which name each other.
+const madeAtRandom = (count, seed = 7) => {
+  const next = (n) => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) % n }
+  const ids = ['p0', 'p1', 'm0', 'k0', 'c0', 'f0', 'g0', 'x']
+  const tags = ['g', 'g', 'g', 'pattern', 'mask', 'marker', 'clipPath', 'filter', 'rect', 'path', 'use', 'text', 'symbol']
+  const paint = () => [`url(#${ids[next(8)]})`, `url('#${ids[next(8)]}')`, 'red', `url(#${ids[next(8)]}) blue`, 'context-fill', 'none'][next(6)]
+  const attribute = () => [['fill', paint()], ['stroke', paint()], ['mask', paint()], ['clip-path', paint()], ['filter', paint()], ['marker-mid', paint()], ['marker-end', paint()], ['href', `#${ids[next(8)]}`], ['d', `M0 0${'h1'.repeat(next(20))}`], ['id', ids[next(8)]], ['style', `fill:${paint()}`]][next(11)]
+  const element = (depth) => {
+    const tag = tags[next(tags.length)]
+    const attrs = Array.from({ length: next(4) }, attribute).map(([k, v]) => `${k}="${v.replace(/"/g, "'")}"`).join(' ')
+    const inside = depth > 0 ? Array.from({ length: next(4) }, () => element(depth - 1)).join('') : tag === 'text' ? 'words' : ''
+    return `<${tag} ${attrs}>${inside}</${tag}>`
+  }
+  return Array.from({ length: count }, () => `<svg xmlns="http://www.w3.org/2000/svg">${Array.from({ length: 1 + next(4) }, () => element(2 + next(4))).join('')}</svg>`)
+}
+
+test('what is shared counts the same as each part walking what is handed to it, on thousands of small drawings', () => {
+  let compared = 0, handed = 0
+  for (const svg of madeAtRandom(4000)) {
+    const root = finish(drawingTree(svg))
+    if (!root) continue
+    const shared = drawnParts(root)
+    const plain = drawnParts(root, undefined, { left: MOST_WORK, plain: true })
+    compared += 1
+    if (/<g [^>]*(fill|stroke|marker)/.test(svg)) handed += 1
+    // (counts past what a number holds exactly differ only in their last digits)
+    const same = shared[1] === plain[1] && (shared[0] === plain[0] || Math.abs(shared[0] - plain[0]) <= 1e-9 * Math.abs(plain[0]))
+    assert.ok(same, `${JSON.stringify(shared)} against ${JSON.stringify(plain)}: ${svg}`)
+  }
+  assert.ok(compared > 3500 && handed > 1000, `${compared} compared, ${handed} with groups handing paints down`)
+})
+
+test('an ordinary drawing with a photo of 8 MB written into it is kept', () => {
+  const photo = `<image x="10" y="10" width="300" height="200" href="data:image/jpeg;base64,${'/9j/4AAQSkZJRgABAQ'.repeat(444_445)}"/>`
+  const svg = drawing(`<rect width="320" height="240" fill="#fde68a"/>${photo}<text x="12" y="230">Our trip</text><path d="M10 10 L300 10" stroke="#333"/>`)
+  assert.ok(svg.length > 8_000_000)
+  assert.equal(kept(svg), true)
+})
+
+// (large ones wait for each other across the server: none of them is left waiting, and small ones do not queue with them)
+test('large drawings saved side by side are all stored, and a small one does not wait behind them', async () => {
+  const large = (k) => drawing(`${list(9000, (i) => `<rect x="${i % 90}" y="${k}" width="1" height="1" fill="#${(i % 4096).toString(16).padStart(3, '0')}"/>`)}`)
+  const done = []
+  const save = (id, svg) => plainSetInTurns({ nodes: [{ options: { id, svgContent: svg } }] }, { read: newReading() }).then((out) => { done.push(id); return Boolean(out.nodes[0].options.svgContent) })
+  assert.ok(large(1).length > 100_000)
+  const kept = await Promise.all([save('first', large(1)), save('second', large(2)), save('small', drawing('<rect width="9" height="9"/>'))])
+  assert.deepEqual(kept, [true, true, true])
+  assert.ok(done.indexOf('small') < done.indexOf('second'), done.join(', '))
+})

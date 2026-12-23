@@ -28,8 +28,9 @@ const ENTITY = /&(?:#(\d+)|#x([0-9a-f]+)|(amp|lt|gt|quot|apos));/gi
 const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
 const decoded = (text) => text.replace(ENTITY, (_, decimal, hex, name) => (name ? NAMED[name.toLowerCase()] : String.fromCodePoint(decimal ? +decimal : parseInt(hex, 16))))
 
-// A style's marks as a browser reads them: a comment, an address without quotes, a quoted text (a line break ends it).
-const MARKS = /\/\*[^]*?(?:\*\/|$)|url\(\s*[^\s"')][^)]*\)?|"[^"\n\r\f]*"?|'[^'\n\r\f]*'?|[^]/gi
+// A style's marks as a browser reads them: a comment, an address without quotes, a quoted text (a line break ends it); a
+// run of letters that are none of these is one mark.
+const MARKS = /\/\*[^]*?(?:\*\/|$)|url\(\s*[^\s"')][^)]*\)?|"[^"\n\r\f]*"?|'[^'\n\r\f]*'?|[^;()"'/u]+|[^]/gi
 
 /** A style's declarations as written, each by itself, without comments (a ; inside brackets or quotes ends none). */
 export function stylePieces(css) {
