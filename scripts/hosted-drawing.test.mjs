@@ -4,8 +4,11 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { sanitizeExportSvg } from '../web/app/imports/api/common/export-svg-sanitize.mjs'
-import { hostedDrawing } from '../web/app/server/common/hosted-drawing.mjs'
-import { OVER, UNDER } from './drawing-samples.mjs'
+import { PictureTooMuch, hostedDrawing } from '../web/app/server/common/hosted-drawing.mjs'
+import { drawingTree, roughParts } from '../web/app/imports/api/common/drawing-parts.mjs'
+import { finish } from '../web/app/imports/api/common/steps.mjs'
+import { drawnParts } from '../web/app/imports/api/common/svg-parts.mjs'
+import { OVER, UNDER, WAYS } from './drawing-samples.mjs'
 
 const slate = (inner) => `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="600"><rect data-background="" width="900" height="600" fill="#fff"/><g class="viewport">${inner}</g></svg>`
 const inside = (svg, id) => svg.replace(/^<svg[^>]*>|<\/svg>$/g, '').replace(/"(#?)s"/g, `"$1s${id}"`)
@@ -25,22 +28,32 @@ test('an ordinary slate is hosted as it was, however many notes it has', async (
   assert.deepEqual(await hostedDrawing(whole), { svg: sanitizeExportSvg(whole).svg })
 })
 
-test('what one note uses of another counts too', async () => {
-  const [, words, uses] = /(<text[^]*<\/text>)([^]*)<\/svg>/.exec(OVER)
-  const each = uses.replace(/<use[^>]*>/g, (use) => `<g data-node-id="b">${use}</g>`)
-  const { svg, left } = await hostedDrawing(slate(`<g data-node-id="a">${words}</g>${each}`))
-  assert.match(left, new RegExp(LEFT))
-  assert.doesNotMatch(svg, /<use|word/)
-  const few = slate(`<g data-node-id="a">${words}</g>${each.slice(0, each.length / 2 - (each.length / 2) % (each.length / 100))}`)
-  assert.equal((await hostedDrawing(few)).left, undefined)
+test('a large ordinary slate is hosted whole, however many signs it is written with', async () => {
+  const card = (i) => `<g data-node-id="n${i}" class="node" transform="translate(${i} 9)"><defs><linearGradient id="g${i}"><stop offset="0" stop-color="#fff"/></linearGradient></defs>${`<rect x="1" y="2" width="9" height="9" rx="3" fill="url(#g${i})" stroke="#333" stroke-width="2" style="fill-opacity:1;stroke-linecap:round;opacity:.9"/>`.repeat(20)}<text x="4" y="9" font-size="14">Plan ${i}</text></g>`
+  const whole = slate(Array.from({ length: 5000 }, (_, i) => card(i)).join(''))
+  assert.ok(roughParts(whole, 1e7) > 1_000_000)
+  const { svg, left } = await hostedDrawing(whole)
+  assert.equal(left, undefined)
+  assert.ok(svg === sanitizeExportSvg(whole).svg)
 })
 
-test('a file that names no notes is one drawing: too much, it keeps only its size', async () => {
-  const { svg, left } = await hostedDrawing(OVER)
-  assert.match(svg, /<svg [^>]*viewBox="0 0 90 90"[^>]*><\/svg>$/)
-  assert.match(left, new RegExp(LEFT))
-  assert.equal(sanitizeExportSvg(svg).svg.length > 0, true)
+test('what one note uses of another counts too: a picture that is too much as a whole is not made, and the answer says so', async () => {
+  const [, words, uses] = /(<text[^]*<\/text>)([^]*)<\/svg>/.exec(OVER)
+  const each = Array.from({ length: uses.split('<use').length - 1 }, () => '<g data-node-id="b"><use href="#s"/></g>')
+  const across = (n) => slate(`<g data-node-id="a">${words}</g>${each.slice(0, n).join('')}`)
+  await assert.rejects(hostedDrawing(across(100)), { code: 'too-much', message: 'No link was made: this slate is more than a browser can draw in one picture. Nothing was changed.' })
+  assert.equal((await hostedDrawing(across(50))).left, undefined)
+  // (a file that names no notes is one drawing)
+  await assert.rejects(hostedDrawing(OVER), PictureTooMuch)
   assert.equal((await hostedDrawing(UNDER)).left, undefined)
+})
+
+test('a picture kept only as what a count reads counts the same', () => {
+  for (const [way, made] of Object.entries(WAYS)) {
+    const svg = sanitizeExportSvg(slate(note('a', made(0.1)).replace('<rect', '<rect style="fill:red;mask:url(#m);opacity:.5" transform="scale(2)"'))).svg
+    const [full, light] = [finish(drawingTree(svg)), finish(drawingTree(svg, 1e6, true))]
+    assert.deepEqual(drawnParts(light), drawnParts(full), way)
+  }
 })
 
 test('source: the hosted link is made of it, and the page shows what was left out', () => {

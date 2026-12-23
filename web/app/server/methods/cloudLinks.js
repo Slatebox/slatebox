@@ -95,7 +95,8 @@ method[CONSTANTS.methods.utils.getCloudLink] = async (
     try {
       let imgBuffer = '', left
       if (isSvg) {
-        // (without the drawings that are more than a slate can draw at once: hosted-drawing.mjs)
+        // (without the drawings that are more than a slate can draw at once: hosted-drawing.mjs. A picture that is too much as
+        // a whole stops here, and the one stored before stays)
         const hosted = await hostedDrawing(imgData)
         imgBuffer = hosted.svg
         left = hosted.left
@@ -157,7 +158,7 @@ method[CONSTANTS.methods.utils.getCloudLink] = async (
       console.log('Err is ', err.message)
       if (err instanceof Meteor.Error) throw err
       if (err instanceof SvgSanitizeError) throw new Meteor.Error('invalid-image', 'That SVG could not be read.')
-      if (err?.code === 'busy' || err?.code === 'too-many-pixels') throw new Meteor.Error(err.code, err.message)
+      if (err?.code === 'busy' || err?.code === 'too-many-pixels' || err?.code === 'too-much') throw new Meteor.Error(err.code, err.message)
       throw new Meteor.Error('cloud-link-failed', 'The cloud link could not be made. Try again.')
     }
   }

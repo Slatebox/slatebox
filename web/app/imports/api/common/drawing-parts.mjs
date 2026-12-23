@@ -56,8 +56,17 @@ function wordsOf(part) {
   return text
 }
 
-/** The written drawing as a tree, or null when it is not one, or holds more than most parts (each element, attribute, declaration and piece of words is one). */
-export function* drawingTree(svg, most = MOST_PARTS) {
+// What a count reads (svg-parts.mjs): ids, lines, links to a part, and values that point at a part or are taken over. (And
+// the mark of a slate's note.)
+const COUNTED = /^(?:id|d|points|data-node-id)$/
+const counted = ([name, value]) => COUNTED.test(name) || (/href$/.test(name) ? value.includes('#') : /url\(|context-|inherit/i.test(value))
+
+/**
+ * The written drawing as a tree, or null when it is not one, or holds more than most parts (each element, attribute,
+ * declaration and piece of words is one). light: only what a count reads is kept, and is what most is for: a whole slate's
+ * picture takes a small part of the memory, and is counted with less work.
+ */
+export function* drawingTree(svg, most = MOST_PARTS, light = false) {
   const stack = []
   let root = null, k = 0, parts = 0
   // its own (it waits between turns, and another drawing may be read meanwhile)
@@ -70,7 +79,8 @@ export function* drawingTree(svg, most = MOST_PARTS) {
     const parent = stack[stack.length - 1]
     if ((parts += 1) > most) return null
     if (text !== undefined) {
-      if (parent) parent.children.push({ text: decoded(text) })
+      if (!parent || (light && !stack.some(({ name: tag }) => WORDS.test(tag)))) parts -= 1
+      else parent.children.push({ text: decoded(text) })
     } else if (name && closing) {
       const ended = stack.pop()
       if (ended?.name !== name) return null
@@ -82,6 +92,7 @@ export function* drawingTree(svg, most = MOST_PARTS) {
         const before = attrs.length
         attrs.push([key, plain])
         if (key === 'style') attrs.push(...declarations(plain))
+        if (light) attrs.push(...attrs.splice(before).filter(counted))
         if ((parts += attrs.length - before) > most) return null
       }
       const part = { name, attrs, children: [], at: m.index, end: token.lastIndex }
