@@ -59,7 +59,7 @@ export const COMMANDS = Object.freeze([
   { name: 'ai', usage: 'ai list | add "<spec>" | remove <id> | use <id> | off | test [id]', summary: 'agent providers for this install' },
   { name: 'migrate', usage: 'migrate --to cloud | --from cloud [--invite|--no-invite] [--keep-archive|--delete-archive] | migrate invite <move id> --to cloud|<url>', summary: 'move your team between your own Slatebox and Slatebox Cloud' },
   { name: 'import', usage: 'import --from cloud | <file> [--to cloud|<url>]', summary: 'bring a team in (from Slatebox Cloud, or a team export file)' },
-  { name: 'export', usage: 'export [--from cloud|<url>] [--out <file>]', summary: 'a team export file of everything your team owns' },
+  { name: 'export', usage: 'export [--from cloud|<url>] [--out <file>]', summary: 'a team export file: slates, people, files and settings' },
   { name: 'secrets', usage: 'secrets path | reveal <NAME>', summary: 'where secrets are kept; reveal prints one to a terminal' },
   { name: 'hostname', usage: 'hostname [--off] [--name <install>]', summary: 'offer to share the public hostname privately with Slatebox, or remove the report' },
   { name: 'register', usage: REGISTER_USAGE, summary: 'optional: register this install with Slatebox, or remove the registration' },

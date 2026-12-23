@@ -5,7 +5,7 @@
 // none from a script; the archive stays after the move unless the person says to delete it.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { cli, sandbox } from './fakes.mjs'
 
@@ -71,6 +71,7 @@ function fakeServer(origin, token, { into = 'new_team', refuse = {}, pending = n
     }
     if (route === `POST /team-transfer/export/${'e'.repeat(43)}`) {
       state.downloadPassphrase = headers['slatebox-export-passphrase']
+      state.kept = headers['slatebox-passphrase-kept']
       return new Response(ARCHIVE, { status: 200, headers: { 'content-type': 'application/octet-stream' } })
     }
     if (route === `POST /team-transfer/move/${'m'.repeat(43)}`) {
@@ -104,6 +105,7 @@ test('migrate --to cloud: the archive downloaded from your server is the one Clo
   assert.equal(result.code, 0, result.stderr)
   assert.ok(w.cloud.uploaded.equals(ARCHIVE), 'the same bytes arrive')
   assert.ok(w.own.downloadPassphrase && w.own.downloadPassphrase.length >= 24, 'encrypted with a passphrase made here')
+  assert.equal(w.own.kept, 'apart', 'it says the passphrase is not beside the file, so quiz scores come')
   assert.equal(w.cloud.uploadPassphrase, w.own.downloadPassphrase)
   assert.deepEqual(w.cloud.confirmed, { importId: 'MOVE1', invite: false }, 'nobody is invited unless asked')
   // Each token went only to its own server, and the one-time addresses got no token at all.
@@ -119,8 +121,10 @@ test('migrate --to cloud: the archive downloaded from your server is the one Clo
   assert.ok(result.events.some((event) => event.event === 'move' && event.report.team.name === 'Acme'))
   // A script is never asked: the archive stays (the default is no), and the done event names it.
   const kept = readdirSync(join(w.home, 'moves')).sort()
-  assert.equal(kept.length, 2)
-  assert.ok(kept[0].endsWith('.sbxteam') && kept[1].endsWith('.sbxteam.key'))
+  assert.ok(kept.length === 1 && kept[0].endsWith('.sbxteam'), 'the archive alone: whoever copies this folder copies no passphrase')
+  const keys = join(w.home, 'move-keys')
+  assert.deepEqual(readdirSync(keys), [`${kept[0]}.key`])
+  assert.deepEqual([statSync(keys).mode & 0o777, statSync(join(keys, `${kept[0]}.key`)).mode & 0o777], [0o700, 0o600])
   assert.equal(done.archive, join(w.home, 'moves', kept[0]))
 })
 
@@ -129,19 +133,19 @@ test('after the move: the archive is deleted only when the person says so, or wi
   const kept = world()
   const keptRun = await run(kept, ['migrate', '--to', 'cloud', '--from', OWN, '--yes'], { env })
   assert.equal(keptRun.code, 0, keptRun.stderr)
-  assert.match(keptRun.stdout, /The archive is kept at .*\.sbxteam .*To delete it: rm .*\.sbxteam .*\.sbxteam\.key/)
+  assert.match(keptRun.stdout, /The archive is kept at \S+\/moves\/\S+\.sbxteam \(encrypted\)\. Its passphrase is in \S+\/move-keys\/\S+\.sbxteam\.key\. Send the passphrase separately from the file\. To delete both: rm \S+\.sbxteam \S+\/move-keys\/\S+\.sbxteam\.key/)
   const flag = world()
   assert.equal((await run(flag, ['migrate', '--to', 'cloud', '--from', OWN, '--yes', '--delete-archive'], { env })).code, 0)
-  assert.deepEqual(readdirSync(join(flag.home, 'moves')), [], 'the archive and its key are gone')
+  assert.deepEqual([readdirSync(join(flag.home, 'moves')), readdirSync(join(flag.home, 'move-keys'))], [[], []], 'the archive and its key are gone')
   // At a terminal: start, make it live, invite (yes), delete the archive? The default is no.
   const asked = world()
   const no = await run(asked, ['migrate', '--to', 'cloud', '--from', OWN], { tty: true, input: 'y\ny\ny\n\n', env })
   assert.equal(no.code, 0, no.stderr)
   assert.match(no.stderr, /Delete the archive from this computer now\?/)
-  assert.equal(readdirSync(join(asked.home, 'moves')).length, 2, 'Enter keeps it')
+  assert.deepEqual([readdirSync(join(asked.home, 'moves')).length, readdirSync(join(asked.home, 'move-keys')).length], [1, 1], 'Enter keeps both')
   const yes = world()
   assert.equal((await run(yes, ['migrate', '--to', 'cloud', '--from', OWN], { tty: true, input: 'y\ny\ny\ny\n', env })).code, 0)
-  assert.deepEqual(readdirSync(join(yes.home, 'moves')), [])
+  assert.deepEqual([readdirSync(join(yes.home, 'moves')), readdirSync(join(yes.home, 'move-keys'))], [[], []])
 })
 
 test('invitations: asked once at a terminal with yes by default, --no-invite and --invite answer ahead, a script sends none and says how to later', async () => {
@@ -265,6 +269,8 @@ test('export then import: a file in between, its passphrase from the environment
   const exported = await run(w, ['export', '--from', OWN, '--out', out, '--passphrase', 'env:MOVE_PASSPHRASE'], { env: { SLATEBOX_API_TOKEN: OWN_TOKEN, MOVE_PASSPHRASE: 'correct horse battery staple' } })
   assert.equal(exported.code, 0, exported.stderr)
   assert.ok(existsSync(out))
+  assert.match(exported.stdout, /\(encrypted with your passphrase\)\. Send the passphrase separately from the file\./)
+  assert.equal(existsSync(join(w.home, 'move-keys')), false, 'your own passphrase is not written down')
   assert.equal(statSync(out).mode & 0o077, 0, 'readable by this user only')
   assert.equal(w.own.downloadPassphrase, 'correct horse battery staple')
   const imported = await run(w, ['import', out, '--to', 'cloud', '--passphrase', 'env:MOVE_PASSPHRASE', '--yes'], { env: { SLATEBOX_CLOUD_TOKEN: CLOUD_TOKEN, MOVE_PASSPHRASE: 'correct horse battery staple' } })
@@ -274,16 +280,55 @@ test('export then import: a file in between, its passphrase from the environment
   assert.equal((exported.stdout + exported.stderr + imported.stdout + imported.stderr).includes('correct horse battery staple'), false)
 })
 
+test('an export without a passphrase says it leaves the quiz answers out, and how to get them', async () => {
+  const w = world()
+  const original = w.own.handle
+  w.own.handle = async (url, init) => {
+    const response = await original(url, init)
+    return new URL(url).pathname.endsWith('/team/export') ? new Response(JSON.stringify({ ...(await response.json()), quizAnswers: 2, results: 3 }), { status: 200 }) : response
+  }
+  const env = { SLATEBOX_API_TOKEN: OWN_TOKEN, MOVE_PASSPHRASE: 'correct horse battery staple' }
+  const plain = await run(w, ['export', '--from', OWN, '--out', join(w.home, 'a.sbxteam.gz')], { env })
+  assert.equal(plain.code, 0, plain.stderr)
+  assert.match(plain.stdout + plain.stderr, /leaves out the answers of 2 quizzes, because it has no passphrase\. To get them, export again: .*export --passphrase prompt/)
+  assert.match(plain.stdout + plain.stderr, /leaves out 3 quiz results, because it has no passphrase\. To get them, export again: .*export --passphrase prompt/)
+  const sealed = await run(w, ['export', '--from', OWN, '--out', join(w.home, 'b.sbxteam'), '--passphrase', 'env:MOVE_PASSPHRASE'], { env })
+  assert.equal(sealed.code, 0, sealed.stderr)
+  assert.doesNotMatch(sealed.stdout + sealed.stderr, /leaves out/)
+})
+
 test('a failed upload keeps the archive and says how to finish', async () => {
   const w = world({ cloud: { refuse: {} } })
   const original = w.cloud.handle
   w.cloud.handle = async (url, init) => (new URL(url).pathname.startsWith('/team-transfer/move/') ? new Response(JSON.stringify({ error: { code: 'too_large', message: 'Too large.' } }), { status: 413 }) : original(url, init))
   const result = await run(w, ['migrate', '--to', 'cloud', '--from', OWN, '--yes'], { env: { SLATEBOX_API_TOKEN: OWN_TOKEN, SLATEBOX_CLOUD_TOKEN: CLOUD_TOKEN } })
   assert.equal(result.code, 4)
-  const kept = readdirSync(join(w.home, 'moves'))
-  assert.equal(kept.filter((name) => name.endsWith('.sbxteam')).length, 1)
-  assert.equal(kept.filter((name) => name.endsWith('.key')).length, 1)
-  assert.match(result.stderr, /slatebox import .*\.sbxteam --to cloud/)
+  const [name, ...others] = readdirSync(join(w.home, 'moves'))
+  assert.deepEqual([others, readdirSync(join(w.home, 'move-keys'))], [[], [`${name}.key`]])
+  assert.match(result.stderr, /Send the passphrase separately from the file\. Finish with: .*slatebox import .*\.sbxteam --to cloud/)
+
+  // finished later, with nothing typed: from where it is, or after the archive was moved to another folder
+  w.cloud.handle = original
+  const env = { SLATEBOX_CLOUD_TOKEN: CLOUD_TOKEN }
+  const elsewhere = join(w.home, 'elsewhere')
+  mkdirSync(elsewhere)
+  copyFileSync(join(w.home, 'moves', name), join(elsewhere, name))
+  for (const file of [join(w.home, 'moves', name), join(elsewhere, name)]) {
+    w.cloud.uploadPassphrase = null
+    const finished = await run(w, ['import', file, '--to', 'cloud', '--yes'], { env })
+    assert.equal(finished.code, 0, finished.stderr)
+    assert.equal(w.cloud.uploadPassphrase, w.own.downloadPassphrase)
+    assert.equal((finished.stdout + finished.stderr).includes(w.own.downloadPassphrase), false)
+  }
+  // an archive from before, with its passphrase beside it; the new place comes first
+  const old = join(elsewhere, 'old.sbxteam')
+  copyFileSync(join(elsewhere, name), old)
+  writeFileSync(`${old}.key`, 'the passphrase kept beside it\n')
+  assert.equal((await run(w, ['import', old, '--to', 'cloud', '--yes'], { env })).code, 0)
+  assert.equal(w.cloud.uploadPassphrase, 'the passphrase kept beside it')
+  writeFileSync(join(w.home, 'move-keys', 'old.sbxteam.key'), 'the one kept apart from it\n')
+  assert.equal((await run(w, ['import', old, '--to', 'cloud', '--yes'], { env })).code, 0)
+  assert.equal(w.cloud.uploadPassphrase, 'the one kept apart from it')
 })
 
 test('migrate needs a direction, and an http address that is not this computer is refused', async () => {

@@ -5,7 +5,7 @@
 //   slatebox export [--out <file>]        a team export to a file (from either)
 //   slatebox import <file> [--to cloud]   a team export file into a server
 //
-// Each move is: "Export everything" on the source (team.export, a team admin), the archive
+// Each move is: an export on the source (team.export, a team admin), the archive
 // downloaded encrypted with a passphrase made here, then a move on the target (teamMove.start,
 // the owner of their team there or someone in no team yet), the report shown, and the move
 // confirmed (teamMove.confirm). Nothing is visible on the target until it is confirmed, and the
@@ -13,13 +13,14 @@
 //
 // Credentials, never written anywhere and never printed:
 //   - Slatebox Cloud: SLATEBOX_CLOUD_TOKEN (a personal access token with "Move a team here" and
-//     "Export everything my team owns"), or else the browser sign-in with a code (device flow).
+//     "Export my team"), or else the browser sign-in with a code (device flow).
 //   - Your own server: SLATEBOX_API_TOKEN (the same token `slatebox exec` uses), or asked for
 //     with hidden input at a terminal. Its address: --from/--to, SLATEBOX_BASE_URL, or the install
 //     this computer made (--name).
-// The archive is kept in ~/.slatebox/moves/ (0600 in a 0700 folder), its passphrase beside it in
-// a .key file (0600). Once the move is live the person is asked whether to delete it (default no,
-// and the command that deletes it is printed); --delete-archive deletes it without asking.
+// The archive is kept in ~/.slatebox/moves/ (0600 in a 0700 folder), its passphrase apart from it in
+// ~/.slatebox/move-keys/ (the same modes): whoever copies the archive's folder copies no passphrase.
+// Once the move is live the person is asked whether to delete both (default no, and the command that
+// deletes them is printed); --delete-archive deletes them without asking.
 //
 // The other people: once the move is live the person is asked once, "Send invitations to the N
 // other members now?" (yes by default at a terminal); --invite / --no-invite answer it ahead, and
@@ -28,7 +29,7 @@
 // has an account on the target accepts an invitation to join there.
 import { randomBytes, randomUUID } from 'node:crypto'
 import { chmodSync, createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { CloudError, cloudBase, cloudClient, signIn } from './cloud.mjs'
@@ -67,6 +68,9 @@ export function resolveServer(ctx, spec) {
   return { kind: 'own', base: serverOrigin(url), label: new URL(url).host, install: name }
 }
 
+// As the server's own page names it: servers whose teams move without quiz answers still say the longer name.
+const EXPORT_PERMISSION = '"Export my team" (on an older server "Export everything my team owns")'
+
 async function tokenFor(ctx, server, purpose) {
   if (server.token) return server.token
   if (server.kind === 'cloud') {
@@ -77,7 +81,7 @@ async function tokenFor(ctx, server, purpose) {
         server.token = await signIn(ctx, cloudClient(ctx, server.base), { purpose, scope: MOVE_SCOPE })
       } catch (error) {
         if (error instanceof InstallError && /invalid_scope|unauthorized_client|not found|http_404/i.test(error.message))
-          throw new InstallError(EXIT.PRECONDITION, `${server.label} can't sign this computer in for a move yet. On ${server.base}, open Profile → Developer, make an access token with "Move a team here" and "Export everything my team owns", and run this again with SLATEBOX_CLOUD_TOKEN set to it (it is never written anywhere).`)
+          throw new InstallError(EXIT.PRECONDITION, `${server.label} can't sign this computer in for a move yet. On ${server.base}, open Profile → Developer, make an access token with "Move a team here" and ${EXPORT_PERMISSION}, and run this again with SLATEBOX_CLOUD_TOKEN set to it (it is never written anywhere).`)
         throw error
       }
     }
@@ -85,11 +89,11 @@ async function tokenFor(ctx, server, purpose) {
     const given = ctx.env.SLATEBOX_API_TOKEN
     if (given) server.token = given
     else if (ctx.interactive) {
-      ctx.out.say(`\nAn access token for ${server.base} is needed: in Slatebox there, open Profile → Developer and make one with "Export everything my team owns" and "Move a team here". It is used for this command only and never written anywhere.`)
+      ctx.out.say(`\nAn access token for ${server.base} is needed: in Slatebox there, open Profile → Developer and make one with ${EXPORT_PERMISSION} and "Move a team here". It is used for this command only and never written anywhere.`)
       server.token = await ctx.prompt.secret(`Access token for ${server.label}`)
     }
     if (!server.token)
-      throw new InstallError(EXIT.NEEDS_INPUT, `An access token for ${server.base} is needed. Make one in Profile → Developer there ("Export everything my team owns", "Move a team here") and set SLATEBOX_API_TOKEN.`, { missing: [{ field: 'SLATEBOX_API_TOKEN', question: `An access token for ${server.base}` }] })
+      throw new InstallError(EXIT.NEEDS_INPUT, `An access token for ${server.base} is needed. Make one in Profile → Developer there (${EXPORT_PERMISSION}, "Move a team here") and set SLATEBOX_API_TOKEN.`, { missing: [{ field: 'SLATEBOX_API_TOKEN', question: `An access token for ${server.base}` }] })
   }
   ctx.redactor.add(server.token)
   return server.token
@@ -113,7 +117,7 @@ export function moveApi(ctx, server) {
     const error = data?.error && typeof data.error === 'object' ? data.error : {}
     const code = error.code || `http_${response.status}`
     const hint = {
-      insufficient_scope: ' The access token needs the "Move a team here" and "Export everything my team owns" permissions.',
+      insufficient_scope: ` The access token needs the "Move a team here" and ${EXPORT_PERMISSION} permissions.`,
       unauthorized: ' The access token is not valid there.',
       team_owner_required: ' Only the owner of your team there can move a team into it. Sign in as the owner, or as someone in no team yet.',
       team_admin_required: ' Only a team admin can export the team.',
@@ -168,10 +172,12 @@ export function moveApi(ctx, server) {
     discardMove: (id) => call('POST', `/team/moves/${encodeURIComponent(id)}/discard`, {}),
     confirmMove: (id, invite) => call('POST', `/team/moves/${encodeURIComponent(id)}/confirm`, { invite }),
     inviteMoved: (id, email) => call('POST', `/team/moves/${encodeURIComponent(id)}/invite`, email ? { email } : {}),
+    // (slatebox-passphrase-kept: this command keeps the passphrase apart from the file, see keyFile. A server puts people's
+    //  quiz scores in a file only when it is told so; an older server ignores it.)
     async download(address, passphrase, path) {
       let response
       try {
-        response = await fetchImpl(here(address), { method: 'POST', headers: { 'user-agent': `slatebox-cli/${ctx.version || '0'}`, ...(passphrase && { 'slatebox-export-passphrase': passphrase }) }, redirect: 'error' })
+        response = await fetchImpl(here(address), { method: 'POST', headers: { 'user-agent': `slatebox-cli/${ctx.version || '0'}`, ...(passphrase && { 'slatebox-export-passphrase': passphrase }), 'slatebox-passphrase-kept': 'apart' }, redirect: 'error' })
       } catch (error) {
         throw failed(error)
       }
@@ -212,17 +218,25 @@ function archivePath(ctx, teamName, encrypted) {
   return join(dir, `${stamp}-${slug}.${encrypted ? 'sbxteam' : 'sbxteam.gz'}`)
 }
 
-const keyFile = (path) => `${path}.key`
-function keepPassphrase(path, passphrase) {
-  writeFileSync(keyFile(path), `${passphrase}\n`, { mode: 0o600 })
-  chmodSync(keyFile(path), 0o600)
+// By the archive's name, so it is found again when the archive has been moved to another folder.
+const keyFile = (ctx, path) => join(ctx.home, 'move-keys', `${basename(path)}.key`)
+// Where versions up to 0.9.3 kept it.
+const keyBeside = (path) => `${path}.key`
+function keepPassphrase(ctx, path, passphrase) {
+  const dir = join(ctx.home, 'move-keys')
+  mkdirSync(dir, { recursive: true, mode: 0o700 })
+  chmodSync(dir, 0o700)
+  writeFileSync(keyFile(ctx, path), `${passphrase}\n`, { mode: 0o600 })
+  chmodSync(keyFile(ctx, path), 0o600)
 }
-function forget(path) {
+function forget(ctx, path) {
   rmSync(path, { force: true })
-  rmSync(keyFile(path), { force: true })
+  rmSync(keyFile(ctx, path), { force: true })
 }
+const keptAt = (ctx, path) => `The archive is kept at ${path} (encrypted). Its passphrase is in ${keyFile(ctx, path)}. ${SEND_APART}`
+const SEND_APART = 'Send the passphrase separately from the file.'
 
-/** A passphrase for an archive file: --passphrase env:NAME | file:/path | prompt, or <file>.key beside it. */
+/** A passphrase for an archive file: --passphrase env:NAME | file:/path | prompt, or the one kept for it here. */
 async function passphraseFor(ctx, file) {
   const ref = ctx.flags.passphrase
   if (ref) {
@@ -231,8 +245,9 @@ async function passphraseFor(ctx, file) {
     ctx.redactor.add(value)
     return value
   }
-  if (file && existsSync(keyFile(file))) {
-    const value = readFileSync(keyFile(file), 'utf8').trim()
+  const kept = file && [keyFile(ctx, file), keyBeside(file)].find((path) => existsSync(path))
+  if (kept) {
+    const value = readFileSync(kept, 'utf8').trim()
     ctx.redactor.add(value)
     return value
   }
@@ -252,10 +267,31 @@ function reportLines(report = {}, into) {
     `  People:        ${plural((report.people || []).length, 'person', 'people')} (invited only if you say so)`,
   ]
   if ((report.library || []).length) lines.push(`  Library:       ${plural(report.library.length, 'item')} (sent to the review queue there; published once that server approves)`)
+  if (typeof report.note === 'string') lines.push(`  ${report.note}`)
   const needKeys = (report.ai?.imported || []).filter((item) => item.needsKey).map((item) => item.name)
   if (needKeys.length) lines.push(`  Agent keys:    add the keys again for ${needKeys.join(', ')} (keys never move)`)
   if ((report.tokens || []).length) lines.push(`  Access tokens: make ${plural(report.tokens.length, 'token')} again (tokens never move)`)
-  if (report.rulesSwitchedOff) lines.push(`  Board rules:   ${report.rulesSwitchedOff} switched off until a team admin reviews them`)
+  if (report.rulesSwitchedOff) lines.push(`  Board rules:   ${report.rulesSwitchedOff} switched off. To switch a board's rules on, open its slate there and type "Turn the rules back on" to Slatebox`)
+  const quizzes = report.quizzesWithoutAnswers || 0
+  if (quizzes) {
+    const old = report.source?.instance || 'the source'
+    const some = plural(quizzes, 'quiz', 'quizzes')
+    const its = quizzes === 1 ? 'its' : 'their'
+    if (report.quizAnswers === 'needs_passphrase') {
+      lines.push(`  Quizzes:       ${some} arrived without ${its} answers, because the file has no passphrase.`)
+      lines.push(`                 To bring them, discard this move, export again from ${old} with --passphrase prompt, and import that file.`)
+    } else if (report.quizAnswers) {
+      lines.push(`  Quizzes:       ${some} still ${quizzes === 1 ? 'needs' : 'need'} answers: ${old} had none for some questions, or one did not fit its question.`)
+      lines.push('                 Ask an agent connected to the new server to set them, then switch the rules on as above.')
+    } else {
+      lines.push(`  Quizzes:       ${some} arrived without ${its} answers. The answers are still on ${old}.`)
+      lines.push('                 Ask an agent connected there for the answers, have it set them on the moved quiz, then switch the rules on as above.')
+    }
+  }
+  const scores = report.sections?.results?.created || 0
+  if (scores) lines.push(`  Quiz results:  ${scores} came. Each person sees their own once they accept their invitation`)
+  else if (report.results === 'needs_passphrase') lines.push('  Quiz results:  left out, because the file has no passphrase')
+  else if (report.results === 'update_command') lines.push('  Quiz results:  left out, because an older slatebox command made the file. Export again with this one to bring them along')
   const skipped = (report.skipped || []).length
   if (skipped) lines.push(`  Left out:      ${skipped} (see --json for each and why)`)
   return lines
@@ -305,12 +341,13 @@ async function moveFileTo(ctx, target, path, passphrase, { started = null } = {}
   const invite = await askInvite(ctx, record.report)
   const done = await api.confirmMove(result.importId, invite)
   ctx.out.step('confirm', 'ok', `The team is live on ${target.label}${done.merged ? ', in the team you own' : ', and you are its owner'}`)
+  if (!ctx.json && done.seats?.note) ctx.out.say(`${done.seats.note}${done.seats.waiting?.length ? ` Waiting: ${done.seats.waiting.join(', ')}.` : ''}`)
   if (!ctx.json) invitedLines(ctx, target, result.importId, invite, done.invited, otherMembers(record.report))
   return { importId: result.importId, ...done }
 }
 
 // The people besides the mover (who takes one seat) that an invitation could reach.
-export const otherMembers = (report) => Math.max(0, (report?.people || []).filter((person) => person.email).length - 1)
+export const otherMembers = (report) => Math.max(0, (report?.people || []).filter((person) => person.email && !person.turnedOff).length - 1)
 
 /** Asked once: --invite / --no-invite answer ahead; a terminal asks (yes by default); a script invites nobody. */
 export async function askInvite(ctx, report) {
@@ -332,6 +369,7 @@ function invitedLines(ctx, target, importId, asked, invited = {}, others = 0) {
   if (invited.asked?.length) parts.push(`asked to join (they already have an account there and accept signed in): ${invited.asked.join(', ')}`)
   if (invited.needsConsent?.length) parts.push(`not invited, they already have an account there: ${invited.needsConsent.join(', ')}`)
   if (invited.unverified?.length) parts.push(`addresses to check first (then: ${runAs()} migrate invite ${importId} --email <address> --to ${targetFlag(target)}): ${invited.unverified.join(', ')}`)
+  if (invited.turnedOff?.length) parts.push(`turned off in the old team, so not invited (to invite one: ${runAs()} migrate invite ${importId} --email <address> --to ${targetFlag(target)}): ${invited.turnedOff.join(', ')}`)
   if (invited.mailDisabled) parts.push(`${invited.mailDisabled} not sent: ${target.label} cannot send email yet`)
   ctx.out.say(`${parts.join('; ')}.`)
 }
@@ -354,27 +392,27 @@ export async function inviteMovedPeople(ctx, { id, to }) {
 
 // After a move is live: the archive stays unless the person says to delete it (default no).
 async function afterLive(ctx, path) {
-  const keep = () => ctx.out.say(`The archive is kept at ${path} (encrypted; passphrase in ${keyFile(path)}). To delete it: rm ${path} ${keyFile(path)}`)
+  const keep = () => ctx.out.say(`${keptAt(ctx, path)} To delete both: rm ${path} ${keyFile(ctx, path)}`)
   if (ctx.flags['keep-archive']) return keep()
   let remove = Boolean(ctx.flags['delete-archive'])
   if (!remove && ctx.interactive && !ctx.yes) remove = await ctx.prompt.confirm('Delete the archive from this computer now? It is a full copy of the team.', { default: false })
   if (!remove) return keep()
-  forget(path)
+  forget(ctx, path)
   ctx.out.step('archive', 'ok', 'Deleted the archive from this computer')
 }
 
 /** Export the source's team to an encrypted archive in ~/.slatebox/moves. */
-async function exportFrom(ctx, source, { out = null, passphrase = null, keyBeside = true, ticket: given = null } = {}) {
+async function exportFrom(ctx, source, { out = null, passphrase = null, keepKey = true, ticket: given = null } = {}) {
   const api = moveApi(ctx, source)
   const ticket = given || (await api.exportTeam())
   const secret = passphrase === null ? randomBytes(24).toString('base64url') : passphrase
   if (secret) ctx.redactor.add(secret)
   const path = out || archivePath(ctx, ticket.team?.name, Boolean(secret))
   ctx.out.step('export', 'start', `Exporting ${ticket.team?.name ?? 'your team'} from ${source.label} (${plural(ticket.slates ?? 0, 'slate')}, ${plural(ticket.members ?? 0, 'person', 'people')})`)
-  if (secret && keyBeside) keepPassphrase(path, secret)
+  if (secret && keepKey) keepPassphrase(ctx, path, secret)
   const bytes = await api.download(ticket.downloadUrl, secret, path)
   ctx.out.step('export', 'ok', `Exported ${(bytes / 1024 / 1024).toFixed(1)} MB${secret ? ', encrypted' : ''}`)
-  return { path, passphrase: secret, team: ticket.team, members: ticket.members, slates: ticket.slates }
+  return { path, passphrase: secret, team: ticket.team, members: ticket.members, slates: ticket.slates, quizAnswers: ticket.quizAnswers || 0, results: ticket.results || 0 }
 }
 
 /** slatebox migrate --to cloud | import --from cloud: the whole move, source to target. */
@@ -399,8 +437,10 @@ export async function moveTeam(ctx, { from, to }) {
     ctx.out.say([
       '', `Move ${preflight.team?.name ?? 'your team'} (${plural(preflight.slates ?? 0, 'slate')}, ${plural(preflight.members ?? 0, 'person', 'people')})`,
       `  from ${source.base}`, `  to   ${target.base}${started.into === 'your_team' ? ' (into the team you own there)' : ' (as a new team you own there)'}`,
-      '  What moves: slates and boards, smart components, versions, comments, presentations, files, brand kit, library items (to the review queue there), people (invited only if you say so).',
-      '  What stays: passwords, keys, access tokens, connected agents and integrations. The team stays on the source too until you remove it there.', '',
+      `  What moves: slates and boards, smart components, ${Number.isInteger(preflight.quizAnswers) ? 'quiz answers, ' : ''}${preflight.results ? `${plural(preflight.results, 'quiz result')} (each person sees their own once they accept), ` : ''}versions, comments, presentations, files, brand kit, library items (to the review queue there), people (invited only if you say so).`,
+      `  What stays: passwords, keys, access tokens, connected agents and integrations. Also not in a move yet: ${Number.isInteger(preflight.quizAnswers) ? '' : 'quiz answers, '}${Number.isInteger(preflight.results) ? 'what people answered in a quiz' : "people's quiz results"}, course progress and certificates, projects and folders, recipes, classes and assignments, sign-offs, votes, walkthroughs, the trash, chat on slates, call transcripts, the activity log, icon packs, single sign-on setup, and courses, recipes and integrations you published.`,
+      ...(preflight.staysBehind?.results ? [`  On this team: ${plural(preflight.staysBehind.results, 'submitted quiz result')} ${preflight.staysBehind.results === 1 ? 'stays' : 'stay'} on the source.`] : []),
+      '  The team stays on the source too until you remove it there.', '',
     ].join('\n'))
   if (!(await agree(ctx, 'Start the move?'))) throw new InstallError(EXIT.CANCELLED, 'Cancelled; nothing was changed.')
 
@@ -409,11 +449,11 @@ export async function moveTeam(ctx, { from, to }) {
   try {
     done = await moveFileTo(ctx, target, exported.path, exported.passphrase, { started })
   } catch (error) {
-    ctx.out.warn(`The archive is kept at ${exported.path} (encrypted; its passphrase is in ${keyFile(exported.path)}). Finish with: ${runAs()} import ${exported.path} --to ${to === 'cloud' ? 'cloud' : target.base}`)
+    ctx.out.warn(`${keptAt(ctx, exported.path)} Finish with: ${runAs()} import ${exported.path} --to ${to === 'cloud' ? 'cloud' : target.base}`)
     throw error
   }
   if (done.state === 'confirmed') await afterLive(ctx, exported.path)
-  else ctx.out.say(`The archive is kept at ${exported.path} (encrypted; passphrase in ${keyFile(exported.path)}).`)
+  else ctx.out.say(keptAt(ctx, exported.path))
   ctx.out.event({ event: 'done', moved: done.state === 'confirmed', ...done, archive: existsSync(exported.path) ? exported.path : null, from: source.base, to: target.base })
   if (done.state === 'confirmed' && !ctx.json) {
     ctx.out.say(`\nDone. Open ${target.base} to see the team.`)
@@ -427,9 +467,13 @@ export async function exportTeamFile(ctx, { from, out }) {
   const source = resolveServer(ctx, from)
   await tokenFor(ctx, source, `export your team from ${source.label}`)
   const passphrase = ctx.flags.passphrase ? await passphraseFor(ctx, null) : null
-  const exported = await exportFrom(ctx, source, { out: out || null, passphrase: passphrase ?? '', keyBeside: false })
-  ctx.out.event({ event: 'done', file: exported.path, encrypted: Boolean(passphrase), team: exported.team })
-  ctx.out.say(`Wrote ${exported.path}${passphrase ? ' (encrypted with your passphrase)' : ' (signed, not encrypted: keep it private, it holds every slate)'}.`)
+  const exported = await exportFrom(ctx, source, { out: out || null, passphrase: passphrase ?? '', keepKey: false })
+  const leftOut = passphrase ? 0 : exported.quizAnswers
+  const resultsLeftOut = passphrase ? 0 : exported.results
+  ctx.out.event({ event: 'done', file: exported.path, encrypted: Boolean(passphrase), team: exported.team, ...(leftOut && { quizAnswersLeftOut: leftOut }), ...(resultsLeftOut && { resultsLeftOut }) })
+  ctx.out.say(`Wrote ${exported.path}${passphrase ? ` (encrypted with your passphrase). ${SEND_APART}` : ' (signed, not encrypted: keep it private, it holds every slate).'}`)
+  if (resultsLeftOut) ctx.out.warn(`The file leaves out ${plural(resultsLeftOut, 'quiz result')}, because it has no passphrase. To get ${resultsLeftOut === 1 ? 'it' : 'them'}, export again: ${runAs()} export --passphrase prompt`)
+  if (leftOut) ctx.out.warn(`The file leaves out the answers of ${plural(leftOut, 'quiz', 'quizzes')}, because it has no passphrase. To get them, export again: ${runAs()} export --passphrase prompt`)
   return 0
 }
 
