@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import 'slateboxjs/workshops/behaviour'
+import { none } from './dom-assert.mjs'
 
 // r8 TEST walk C (2026-12-14): on a full course at 390 (incident-response) the hand-off from the server's first stop to
 // the player moved the words +6.5/+18.3 px and the card +7/+19.6 px, and the card shrank by 14x19 px. The player's bar
@@ -177,8 +178,8 @@ for (const course of COURSES) {
       const offer = new JSDOM(`<!doctype html><body>${html}`).window.document.querySelector('[data-course-shell-quick-offer]')
       if (kind === 'full') {
         assert.equal(offer?.getAttribute('href'), `/library/${course.entry.slug}/play?run=quick`)
-        assert.equal(offer.closest('[aria-hidden="true"]'), null, 'the link is never hidden from a screen reader')
-      } else assert.equal(offer, null)
+        none(offer.closest('[aria-hidden="true"]'), 'the link is never hidden from a screen reader')
+      } else none(offer)
     })
   }
 }

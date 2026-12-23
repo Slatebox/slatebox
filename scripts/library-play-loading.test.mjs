@@ -14,6 +14,7 @@ import assert from 'node:assert/strict'
 import { createRequire, registerHooks } from 'node:module'
 import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
+import { none } from './dom-assert.mjs'
 
 const stub = (source) => ({ url: `data:text/javascript,${encodeURIComponent(source)}`, shortCircuit: true })
 const h = 'globalThis.__playLoad'
@@ -121,7 +122,7 @@ test('/library/<slug>/play: the mark from the first paint while the item is read
   assert.ok(loaderIn(host), 'the mark is up before the item answers')
   assert.equal(loaderIn(host).textContent, 'Loading')
   assert.deepEqual(reads, ['gpt-from-scratch'], 'one read')
-  assert.equal(host.querySelector('[data-course-stub]'), null)
+  none(host.querySelector('[data-course-stub]'))
   await act(async () => { read.settle({ item: { kind: 'course', slug: 'gpt-from-scratch' } }) })
   for (let i = 0; i < 20 && !host.querySelector('[data-course-stub]'); i += 1) await flush()
   assert.ok(host.querySelector('[data-course-stub]'), 'the course player took over (it keeps the mark up until its first stop is drawn)')

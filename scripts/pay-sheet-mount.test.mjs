@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire, registerHooks } from 'node:module'
 import { pathToFileURL } from 'node:url'
+import { none } from './dom-assert.mjs'
 
 // The pay sheet makes one payment session and one Payment Element per open (owner report 2026-11-24:
 // Link's first code did not arrive; "Resend code" did). Each Payment Element the processor creates
@@ -350,7 +351,7 @@ test('a session that could not be made says so in plain words, keeps the pane, a
   await until(paymentReady, 'the Payment Element')
   assert.equal(world.counts.checkoutCalls.length, 2)
   assert.notEqual(world.counts.checkoutCalls[0].attemptId, world.counts.checkoutCalls[1].attemptId, 'a new attempt: a failed one is never reused')
-  assert.equal(document.querySelector('[role="alert"]'), null, 'the error goes with the new session')
+  none(document.querySelector('[role="alert"]'), 'the error goes with the new session')
   assert.equal(world.counts.paymentCreated, 1)
   app.unmount()
 })
@@ -464,7 +465,7 @@ test('a guest opening Pro sees the plan and Continue with Google first, and no p
     assert.equal(world.counts.init, 0, 'no checkout on open')
     assert.equal(world.counts.paymentCreated, 0, 'no payment fields on open')
     const sheet = document.querySelector('[data-pay-stage]')
-    assert.equal(sheet.querySelector('[data-pay-button]'), null, 'no Pay button before an account')
+    none(sheet.querySelector('[data-pay-button]'), 'no Pay button before an account')
     const google = sheet.querySelector('[data-pay-account-provider="google"]')
     assert.equal(google?.textContent, 'Continue with Google', 'Google first')
     assert.ok(sheet.querySelector('[data-pay-account-passkey]'), 'a passkey')
@@ -532,7 +533,7 @@ test('a guest top-up on a phone: the amount, a passkey, then one top-up session 
     openSheet({ action: 'topup', choice: { amountCents: 1000 } })
     await until(() => stage() === 'account' && document.querySelector('[data-pay-account-passkey]'), 'the account step')
     assert.ok(document.querySelector('.MuiDrawer-root'), 'the bottom drawer')
-    assert.equal(document.querySelector('[data-pay-account-provider]'), null, 'no provider set up here: none shown')
+    none(document.querySelector('[data-pay-account-provider]'), 'no provider set up here: none shown')
     await wait(300)
     assert.equal(world.counts.checkoutCalls.length, 0, 'no top-up session on open')
     document.querySelector('[data-pay-account-passkey]').click()

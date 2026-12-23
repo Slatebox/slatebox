@@ -30,6 +30,7 @@ import { courseBarModel, courseSaver, orderedPoint, savePoint, startState } from
 import { checkAsk, firstCheckIndex, isBadgeCheckStop } from '../web/app/imports/api/common/learn/course-start.mjs'
 import { stopComponent } from '../web/app/imports/api/common/learn/course-play.mjs'
 import { isAssessment } from '../web/app/imports/api/common/learn/assessment.mjs'
+import { none as nothing } from './dom-assert.mjs'
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
 const compiled = new Map(LIBRARY_COURSES.map((entry) => [entry.slug, compileCourse(entry.script, { path: entry.steps })]))
@@ -273,10 +274,10 @@ test('the poster: the course\'s title and length on its ground, never a control,
   // before enrollment: the item's summary stands where the length will be
   const early = await mount(React.createElement(CoursePoster, { title: 'Security awareness', summary: 'Spot phishing and keep accounts safe.' }))
   assert.equal(early.host.querySelector('[data-course-poster-summary]').textContent, 'Spot phishing and keep accounts safe.')
-  assert.equal(early.host.querySelector('[data-course-poster-facts]'), null)
+  nothing(early.host.querySelector('[data-course-poster-facts]'))
   await early.done()
   const none = await mount(React.createElement(CoursePoster, { title: '' }))
-  assert.equal(none.host.querySelector('[data-course-poster]'), null)
+  nothing(none.host.querySelector('[data-course-poster]'))
   await none.done()
 })
 
@@ -293,7 +294,7 @@ test('the course bar shows the place line, and the quick run offer when it is gi
   assert.equal(link.textContent, offer.label)
   await done()
   const plain = await mount(React.createElement(CourseBar, { bar, type: entry.script.type, onGo() {}, onClose() {} }))
-  assert.equal(plain.host.querySelector('[data-course-quick-offer]'), null)
+  nothing(plain.host.querySelector('[data-course-quick-offer]'))
   assert.equal(plain.host.querySelector('[data-bar-place]').textContent, bar.line)
   await plain.done()
 })

@@ -11,6 +11,7 @@ import { React } from './jsx-render.mjs'
 import { CHANGED, accountLine, callOnce, removalPlan, removalState, slatesLine } from '../web/app/imports/ui/components/teams/remove-member-model.mjs'
 import { removalGrew } from '../web/app/server/team-guard.mjs'
 import { keepsAccountWithout } from '../web/app/server/teams/memberships.mjs'
+import { none } from './dom-assert.mjs'
 
 const noop = async () => {}
 const gone = []
@@ -269,7 +270,7 @@ test('the dialog: they leave their other team while it is open: nothing is remov
   const sent = []
   await opened('both', async (name, ...args) => { sent.push([name, ...args]); return as('manager')(name, ...args) }, async (d) => {
     assert.match(d.words(), /account is kept/)
-    assert.equal(d.document.querySelector('[data-team-remove-changed]'), null)
+    none(d.document.querySelector('[data-team-remove-changed]'))
     await leavesB()
     await d.settle(() => { d.remove().focus(); d.remove().click() })
     assert.ok(await db.users.findOne({ _id: 'both' }), 'the account is still there')

@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import { SSR_STYLE } from '../web/app/server/seo/library-crawl.mjs'
 import { authShellHtml } from '../web/app/server/first-load/auth-shell.mjs'
+import { same } from './dom-assert.mjs'
 
 const app = new URL('../web/app/', import.meta.url)
 const read = (path) => readFileSync(new URL(path, app), 'utf8')
@@ -50,7 +51,7 @@ test('the app went: a card in the splash\'s place, with what happened, what is t
   const dialog = card().querySelector('[role="alertdialog"]')
   assert.equal(doc.getElementById(dialog.getAttribute('aria-labelledby')).textContent, 'This page stopped working')
   assert.match(doc.getElementById(dialog.getAttribute('aria-describedby')).textContent, /Reload the page/)
-  assert.equal(doc.activeElement, dialog)
+  same(doc.activeElement, dialog)
   page.stopped()
   assert.equal(doc.querySelectorAll('#sb-stopped').length, 1, 'once')
 })

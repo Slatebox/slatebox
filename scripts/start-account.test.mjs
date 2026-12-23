@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import { START_ACCOUNT_ITEMS, startAccountName, startAccountView } from '../web/app/imports/api/common/start-account.mjs'
+import { none } from './dom-assert.mjs'
 
 const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
 const { JSDOM } = await import(pathToFileURL(appRequire.resolve('jsdom')).href)
@@ -82,7 +83,7 @@ test('drawn for a member: the initials button opens My slates, Settings and Sign
 test('a guest: nothing drawn', async () => {
   who = { _id: 'g', isAnonymous: true }
   const { host, done } = await mount()
-  assert.equal(host.querySelector('[data-start-account]'), null)
+  none(host.querySelector('[data-start-account]'))
   await done()
   who = null
 })

@@ -7,6 +7,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
+import { none } from './dom-assert.mjs'
 
 const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
 const { JSDOM } = await import(pathToFileURL(appRequire.resolve('jsdom')).href)
@@ -67,7 +68,7 @@ test('live, nothing to keep: a slate of their own only (no Keep button), Escape 
   const c = calls()
   const { host, done } = await mount(h(JoinerKeepView, { moment: 'live', canKeep: false, armed: true, ...c }))
   assert.equal(host.querySelector('h2').textContent, 'Start a slate of your own')
-  assert.equal(host.querySelector('[data-joiner-keep-keep]'), null)
+  none(host.querySelector('[data-joiner-keep-keep]'))
   assert.equal(host.querySelector('[data-joiner-keep-start]').getAttribute('href'), '/new?ref=shared-join&from=live')
   await act(async () => { host.querySelector('[data-joiner-keep-card]').dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
   assert.deepEqual(c.log, ['dismiss'])
@@ -82,12 +83,12 @@ test('keeping, kept, gone: the button waits; kept says so and asks for an accoun
   await rerender(h(JoinerKeepView, { moment: 'edit', canKeep: true, status: 'kept', armed: true, ...c }))
   assert.equal(host.querySelector('h2').textContent, 'Saved to My slates')
   assert.equal(host.querySelector('[role=status]').textContent, 'Create a free account so it is there on any device.')
-  assert.equal(host.querySelector('[data-joiner-keep-keep]'), null)
+  none(host.querySelector('[data-joiner-keep-keep]'))
   await click(host.querySelector('[data-joiner-keep-save]'))
   assert.equal(host.querySelector('[data-joiner-keep-open]').getAttribute('href'), '/')
   assert.deepEqual(c.log, ['save'])
   await rerender(h(JoinerKeepView, { moment: 'edit', canKeep: true, status: 'gone', message: 'This invitation can no longer be kept.', armed: true, ...c }))
-  assert.equal(host.querySelector('[data-joiner-keep-keep]'), null)
+  none(host.querySelector('[data-joiner-keep-keep]'))
   assert.equal(host.querySelector('[role=alert]').textContent, 'This invitation can no longer be kept.')
   assert.ok(host.querySelector('[data-joiner-keep-start]'))
   await done()
@@ -108,7 +109,7 @@ test('the arrival line: a status line with the words and a close button; no dial
   assert.equal(line.getAttribute('role'), 'status')
   assert.equal(line.getAttribute('aria-live'), 'polite')
   assert.match(line.textContent, /You can view this slate, shared by Mara Ruiz\./)
-  assert.equal(document.querySelector('.MuiDialog-root, [role="dialog"]'), null)
+  none(document.querySelector('.MuiDialog-root, [role="dialog"]'))
   await click(line.querySelector('button[aria-label="Close"]'))
   assert.equal(closed, 1)
   await done()

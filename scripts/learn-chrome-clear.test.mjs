@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
+import { same } from './dom-assert.mjs'
 
 // TEST v2.10.11 after-checks (course player at 390): the certificate toast covered Back and Next while open, its close X
 // was 30px and "View certificate" wrapped to two lines; the 8 s "This course was updated… Your place came along." note
@@ -237,7 +238,7 @@ test('a short wide window: the ask is the slim strip (title, Sign in, Create acc
   assert.equal(ask.querySelector('#course-guest-ask-title').textContent, GUEST_ASK_WORDS.title)
   assert.equal(ask.querySelector('#course-guest-ask-body').textContent, `${GUEST_ASK_WORDS.body} ${GUEST_ASK_WORDS.guest}`)
   assert.equal(ask.querySelector('[data-course-guest-create]').textContent, GUEST_ASK_WORDS.create)
-  assert.equal(win.document.activeElement, ask.querySelector('[data-course-guest-signin]'), 'focus starts on Sign in')
+  same(win.document.activeElement, ask.querySelector('[data-course-guest-signin]'), 'focus starts on Sign in')
   await act(async () => { ask.querySelector('[data-course-guest-continue]').dispatchEvent(new win.MouseEvent('click', { bubbles: true })) })
   await act(async () => { ask.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
   assert.equal(guest, 2, 'Continue as guest and Escape both go on as a guest')
@@ -254,7 +255,7 @@ test('a short wide window: the ask is the slim strip (title, Sign in, Create acc
   await act(async () => { win.dispatchEvent(new win.Event('resize')) })
   const turned = win.document.querySelector('[data-course-guest-ask]')
   assert.ok(turned.hasAttribute('data-slim'))
-  assert.equal(win.document.activeElement, turned.querySelector('[data-course-guest-signin]'), 'focus follows into the strip')
+  same(win.document.activeElement, turned.querySelector('[data-course-guest-signin]'), 'focus follows into the strip')
   // walk B r12-1214: a keyboard user on Create account or Continue as guest keeps that same choice across the change,
   // both ways (it used to land back on Sign in)
   for (const key of ['create', 'continue']) {
@@ -263,12 +264,12 @@ test('a short wide window: the ask is the slim strip (title, Sign in, Create acc
     await act(async () => { win.dispatchEvent(new win.Event('resize')) })
     const card = win.document.querySelector('[data-course-guest-ask]')
     assert.ok(!card.hasAttribute('data-slim'))
-    assert.equal(win.document.activeElement, card.querySelector(`[data-course-guest-${key}]`), `${key} keeps focus into the card`)
+    same(win.document.activeElement, card.querySelector(`[data-course-guest-${key}]`), `${key} keeps focus into the card`)
     Object.defineProperty(win, 'innerHeight', { value: 720, configurable: true })
     await act(async () => { win.dispatchEvent(new win.Event('resize')) })
     const strip = win.document.querySelector('[data-course-guest-ask]')
     assert.ok(strip.hasAttribute('data-slim'))
-    assert.equal(win.document.activeElement, strip.querySelector(`[data-course-guest-${key}]`), `${key} keeps focus into the strip`)
+    same(win.document.activeElement, strip.querySelector(`[data-course-guest-${key}]`), `${key} keeps focus into the strip`)
   }
   await act(async () => { tall.unmount() })
 })
@@ -417,7 +418,7 @@ test('the one-row ask on a phone: its title, Sign in, Sign up (named Create acco
   assert.equal(ask.querySelector('#course-guest-ask-body').textContent, GUEST_ASK_WORDS.body, 'what it means, for a screen reader')
   const signIn = ask.querySelector('[data-course-guest-signin]')
   assert.equal(signIn.getAttribute('href'), '/login?course=x&step=s')
-  assert.equal(win.document.activeElement, signIn, 'focus starts on Sign in')
+  same(win.document.activeElement, signIn, 'focus starts on Sign in')
   const create = ask.querySelector('[data-course-guest-create]')
   assert.equal(create.textContent, GUEST_ASK_WORDS.createShort)
   assert.equal(create.getAttribute('aria-label'), GUEST_ASK_WORDS.create)

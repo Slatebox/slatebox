@@ -11,6 +11,7 @@ import assert from 'node:assert/strict'
 import { createRequire, registerHooks } from 'node:module'
 import { existsSync, statSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { none } from './dom-assert.mjs'
 
 // The app's root paths ('/imports/...'), as Meteor resolves them (VendorLogo.jsx imports one).
 const app = fileURLToPath(new URL('../web/app', import.meta.url))
@@ -196,7 +197,7 @@ test('unset: "not set up on this server", and nothing to click', async () => {
   assert.equal(card.host.querySelector('[data-connect-state]').getAttribute('data-connect-state'), 'unset')
   assert.match(card.host.textContent, /Canva isn't set up on this server/)
   assert.equal(card.host.querySelectorAll('button').length, 0)
-  assert.equal(card.host.querySelector('[data-connect-cost]'), null)
+  none(card.host.querySelector('[data-connect-cost]'))
   await card.done()
 })
 
@@ -221,8 +222,8 @@ test('invite: a connected integration with no agent to invite (Canva) says so, w
   const card = await mount(h(ChatIntentCard, { intent: intent('invite', 'canva', 'Canva'), shareId: 'slate-1' }))
   assert.ok(card.host.querySelector('[data-invite-none]'))
   assert.match(card.host.textContent, /no agent to invite/)
-  assert.equal(card.host.querySelector('[data-invite-go]'), null)
-  assert.equal(card.host.querySelector('button[disabled]'), null)
+  none(card.host.querySelector('[data-invite-go]'))
+  none(card.host.querySelector('button[disabled]'))
   await card.done()
 })
 

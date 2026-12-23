@@ -9,6 +9,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
+import { none } from './dom-assert.mjs'
 
 const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
 const { JSDOM } = await import(pathToFileURL(appRequire.resolve('jsdom')).href)
@@ -78,9 +79,9 @@ test('Google here: one short line, Continue with Google, a small More ways and a
   const described = document.getElementById(card.getAttribute('aria-describedby'))
   assert.ok(described && card.contains(described))
   assert.match(described.textContent, /Your changes live in this browser only\. Save to open this slate on your laptop and invite your team\. Free\./)
-  assert.equal(card.querySelector('[data-guest-save-footnote]'), null, 'no footnote line on a phone')
+  none(card.querySelector('[data-guest-save-footnote]'), 'no footnote line on a phone')
   // Google, not both one-step buttons: a passkey is one of More ways here
-  assert.equal(card.querySelector('[data-guest-save-passkey]'), null)
+  none(card.querySelector('[data-guest-save-passkey]'))
   // focus order: the save, More ways, then the X (last, though drawn in the top corner)
   const order = focusables(card)
   assert.deepEqual(order.map((el) => el.getAttribute('aria-label') || el.textContent.trim()), ['Continue with Google', 'More ways', 'Not now'])
@@ -132,11 +133,11 @@ test('no Google: Save with a passkey opens its email step in place; neither way:
   const c = calls()
   const form = h('form', { 'data-guest-save-passkey-form': '' }, h('input', { type: 'email', 'aria-label': 'Email for your account' }))
   const { host, rerender, done } = await mount(h(SaveCardPhone, { title: words.title, body: words.body, passkey: true, armed: true, form, ...c }))
-  assert.equal(host.querySelector('[data-guest-save-google]'), null)
+  none(host.querySelector('[data-guest-save-google]'))
   await click(host.querySelector('[data-guest-save-passkey]'))
   assert.deepEqual(c.log, ['passkey'])
   await rerender(h(SaveCardPhone, { title: words.title, body: words.body, passkey: true, asking: true, armed: true, form, error: 'That did not work.', ...c }))
-  assert.equal(host.querySelector('[data-guest-save-passkey]'), null, 'the button gives way to its form')
+  none(host.querySelector('[data-guest-save-passkey]'), 'the button gives way to its form')
   assert.ok(host.querySelector('[data-guest-save-passkey-form]'))
   assert.equal(host.querySelector('[role="alert"]').textContent, 'That did not work.')
   // focus order with the form open: More ways, the email, then the X

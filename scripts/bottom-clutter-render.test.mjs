@@ -16,6 +16,7 @@ import { createRequire, registerHooks } from 'node:module'
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { BOTTOM_POPUPS, bottomTurn, mayShow } from '../web/app/imports/api/common/bottom-popups.mjs'
+import { none, same } from './dom-assert.mjs'
 
 const app = fileURLToPath(new URL('../web/app', import.meta.url))
 registerHooks({
@@ -134,14 +135,14 @@ test('a signed-in member of another team sees one row, the X inline, and no word
   assert.equal(bar.getAttribute('data-sb-card-variant'), 'bar')
   assert.match(bar.textContent, /Architecture of Slatebox\/slatebox, kept live by Slatebox/)
   assert.doesNotMatch(bar.textContent, /another team|Leave it first|join/i, 'no standing join message')
-  assert.equal(host.querySelector('[data-arch-join-state]'), null)
-  assert.equal(host.querySelector('[data-arch-join]'), null, 'no join offer they could not use')
+  none(host.querySelector('[data-arch-join-state]'))
+  none(host.querySelector('[data-arch-join]'), 'no join offer they could not use')
   // the X: the bar's own last child, beside the wrapping row (so it never wraps onto a line of its own)
   const close = bar.querySelector('[data-sb-card-close]')
   const row = bar.querySelector('[data-sb-card-row]')
   assert.ok(close && row)
-  assert.equal(close.parentElement, bar)
-  assert.equal(bar.lastElementChild, close)
+  same(close.parentElement, bar)
+  same(bar.lastElementChild, close)
   assert.ok(!row.contains(close))
   assert.ok(row.contains(bar.querySelector('[data-arch-make]')))
   // nothing was asked of the team: only the bar's view and its view count
@@ -153,7 +154,7 @@ test('the same for every standing state: pending, denied, sso say nothing until 
   for (const join of ['pending', 'denied', 'sso', 'closed']) {
     answers = { 'architecturePublic.view': VIEW(join), 'architecturePublic.event': true }
     const { host, done } = await mount(h(ArchitectureViewerBar, { shareId: '4a3f28d306' }))
-    assert.equal(host.querySelector('[data-arch-join-state]'), null, join)
+    none(host.querySelector('[data-arch-join-state]'), join)
     assert.doesNotMatch(host.textContent, /said no|single sign-on|Request sent|another team/, join)
     await done()
   }
@@ -167,7 +168,7 @@ test('after pressing Request to join, a refusal is plain and offers the next ste
     'joinRequests.request': Object.assign(new Error('refused'), { error: 'other-team', reason: 'You are in another team. Leave it first, then ask to join this one.' }),
   }
   const { host, done } = await mount(h(ArchitectureViewerBar, { shareId: '4a3f28d306' }))
-  assert.equal(host.querySelector('[data-arch-join-state]'), null, 'nothing before the press')
+  none(host.querySelector('[data-arch-join-state]'), 'nothing before the press')
   await click(host.querySelector('[data-arch-join]'))
   assert.ok(calls.some((c) => c.name === 'joinRequests.request'))
   const state = host.querySelector('[data-arch-join-state]')
@@ -184,7 +185,7 @@ test('the Pro offer: never on a page load, never after a pane closed before a ca
   const { host, done } = await mount(h(ProNudge, { account: 'member' }))
   await settle(NUDGE_DELAY_MS / 2)
   await settle(NUDGE_DELAY_MS / 2)
-  assert.equal(host.querySelector('[data-pro-nudge]'), null, 'nothing on a load')
+  none(host.querySelector('[data-pro-nudge]'), 'nothing on a load')
   assert.equal(calls.filter((c) => c.name === 'pro.nudge').length, 0, 'not even asked')
   // a pane closed before a card was typed: the server is told, nothing shows
   await act(async () => { proSheetClosed('before-card') })
@@ -192,7 +193,7 @@ test('the Pro offer: never on a page load, never after a pane closed before a ca
   await settle(NUDGE_DELAY_MS / 2)
   assert.deepEqual(calls.find((c) => c.name === 'pro.sheetClosed')?.args, { stage: 'before-card' })
   assert.equal(calls.filter((c) => c.name === 'pro.nudge').length, 0)
-  assert.equal(host.querySelector('[data-pro-nudge]'), null)
+  none(host.querySelector('[data-pro-nudge]'))
   // a cancelled checkout (a card typed): the note, once, as a balanced card with its X inline on the title
   await act(async () => { proSheetClosed('after-card') })
   await settle(NUDGE_DELAY_MS / 2)
@@ -203,7 +204,7 @@ test('the Pro offer: never on a page load, never after a pane closed before a ca
   assert.equal(note.getAttribute('data-sb-card'), 'pro-offer')
   const head = note.querySelector('[data-sb-card-head]')
   assert.match(head.textContent, /Your card wasn't charged\./)
-  assert.equal(head.querySelector('[data-sb-card-close]'), head.lastElementChild)
+  same(head.querySelector('[data-sb-card-close]'), head.lastElementChild)
   const actions = [...note.querySelectorAll('[data-sb-card-actions] button')].map((b) => b.textContent)
   assert.deepEqual(actions, ['Get Pro', 'Not now'], 'the main action first')
   await done()
@@ -256,11 +257,11 @@ test('a first visit: the cookie notice first, the bar once it is answered, then 
     assert.ok(notice, 'the cookie notice shows')
     assert.equal(notice.hasAttribute('data-cookie-waiting'), false, 'and it does not wait')
     assert.ok(server.classList.contains('sb-wait-turn'), 'the server\'s bar waits, unseen')
-    assert.equal(host.querySelector('[data-made-with-chip]'), null)
+    none(host.querySelector('[data-made-with-chip]'))
     await click(notice.querySelector('#rcc-confirm-button'))
-    assert.equal(host.querySelector('[data-cookie-notice]'), null, 'answered, gone')
+    none(host.querySelector('[data-cookie-notice]'), 'answered, gone')
     assert.equal(server.classList.contains('sb-wait-turn'), false, 'the bar shows once the notice is answered')
-    assert.equal(host.querySelector('[data-made-with-chip]'), null, 'the mark still waits for the bar')
+    none(host.querySelector('[data-made-with-chip]'), 'the mark still waits for the bar')
     await click(server.querySelector('[data-arch-close]'))
     assert.ok(host.querySelector('[data-made-with-chip]'), 'then the mark')
     await done()
@@ -279,7 +280,7 @@ test('a signed-in viewer\'s own bar waits for the cookie notice too', async () =
   try {
     const { host, done } = await mount(h(React.Fragment, null, h(CookieNotice, {}), h(ArchitectureViewerBar, { shareId: '4a3f28d306' })))
     assert.ok(host.querySelector('[data-cookie-notice]'))
-    assert.equal(host.querySelector('[data-arch-viewer-bar]'), null)
+    none(host.querySelector('[data-arch-viewer-bar]'))
     await click(host.querySelector('#rcc-confirm-button'))
     assert.ok(host.querySelector('[data-arch-viewer-bar]'))
     await done()

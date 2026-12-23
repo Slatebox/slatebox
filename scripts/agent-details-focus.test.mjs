@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createRequire, registerHooks } from 'node:module'
+import { same } from './dom-assert.mjs'
 
 // canvasKeys.js is an ES module in a package Node reads as CommonJS (as in canvas-keys.test.mjs)
 registerHooks({
@@ -47,7 +48,7 @@ test('a real Popover set up as the agent details: Escape returns focus to the tr
     assert.ok(inDetails(), 'open: focus is in the details')
     doc.activeElement.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await wait(50)
-    assert.equal(doc.activeElement, trigger, 'Escape: back to the agent trigger, not the page body')
+    same(doc.activeElement, trigger, 'Escape: back to the agent trigger, not the page body')
     // Ask in chat: the details close (open false) and the chat box takes focus; nothing pulls it back to the trigger
     trigger.focus()
     flushSync(() => root.render(details(true)))
@@ -56,7 +57,7 @@ test('a real Popover set up as the agent details: Escape returns focus to the tr
     flushSync(() => root.render(details(false)))
     box.focus()
     await wait(50)
-    assert.equal(doc.activeElement, box, 'Ask in chat: the chat box keeps focus')
+    same(doc.activeElement, box, 'Ask in chat: the chat box keeps focus')
     root.unmount()
     // Let the popover's last timers (transitions, the focus trap's sentinel checks) run while the page still exists:
     // with the 12-13 dependency update they fire after unmount and would find no window.
@@ -128,9 +129,9 @@ test('opened with the mouse, the agent details closed with Escape or a click out
       await openByMouse()
       fire(doc.activeElement, 'keydown', { key: 'Escape' })
       await wait(300)
-      assert.equal(doc.activeElement, trigger, 'Escape, 300 ms: on the trigger, not the page body')
+      same(doc.activeElement, trigger, 'Escape, 300 ms: on the trigger, not the page body')
       await wait(700)
-      assert.equal(doc.activeElement, trigger, 'Escape, 1000 ms: still on the trigger')
+      same(doc.activeElement, trigger, 'Escape, 1000 ms: still on the trigger')
 
       // a click outside (the popover's invisible backdrop)
       await openByMouse()
@@ -143,9 +144,9 @@ test('opened with the mouse, the agent details closed with Escape or a click out
       fire(backdrop, 'click')
       await wait(300)
       assert.ok(!doc.querySelector('.MuiPopover-root'), 'closed')
-      assert.equal(doc.activeElement, trigger, 'click outside, 300 ms: on the trigger, not the page body')
+      same(doc.activeElement, trigger, 'click outside, 300 ms: on the trigger, not the page body')
       await wait(700)
-      assert.equal(doc.activeElement, trigger, 'click outside, 1000 ms: still on the trigger')
+      same(doc.activeElement, trigger, 'click outside, 1000 ms: still on the trigger')
 
       // the pointer rule still holds for everything else: the next press on a button hands the keyboard back
       fire(plain, 'pointerdown')
@@ -153,7 +154,7 @@ test('opened with the mouse, the agent details closed with Escape or a click out
       fire(plain, 'pointerup')
       fire(plain, 'click')
       await wait(20)
-      assert.equal(doc.activeElement, doc.body, 'a press on another button beside the canvas: handed back as before')
+      same(doc.activeElement, doc.body, 'a press on another button beside the canvas: handed back as before')
     } finally {
       stop()
       root.unmount()
@@ -213,21 +214,21 @@ test('focusChatBox: the box may still be mounting; a person\'s own press or focu
     box = doc.createElement('textarea')
     doc.body.append(box)
     await wait(0)
-    assert.equal(doc.activeElement, box, 'mounted after the request: it takes focus')
+    same(doc.activeElement, box, 'mounted after the request: it takes focus')
     // the person tabs on: theirs; the page changing later does not pull focus back
     note.focus()
     doc.body.append(doc.createElement('div'))
     await wait(0)
-    assert.equal(doc.activeElement, note)
+    same(doc.activeElement, note)
     stop()
     // a press on something that takes no focus ends it too
     stop = focusChatBox(() => box)
-    assert.equal(doc.activeElement, box)
+    same(doc.activeElement, box)
     doc.body.dispatchEvent(new (dom.window.PointerEvent || dom.window.MouseEvent)('pointerdown', { bubbles: true }))
     box.blur()
     doc.body.append(doc.createElement('div'))
     await wait(0)
-    assert.equal(doc.activeElement, doc.body, 'after a press it no longer takes focus')
+    same(doc.activeElement, doc.body, 'after a press it no longer takes focus')
     stop()
     // after `within` it stops by itself
     stop = focusChatBox(() => box, { within: 20 })
@@ -235,7 +236,7 @@ test('focusChatBox: the box may still be mounting; a person\'s own press or focu
     box.blur()
     doc.body.append(doc.createElement('div'))
     await wait(0)
-    assert.equal(doc.activeElement, doc.body)
+    same(doc.activeElement, doc.body)
     stop()
   })
 })

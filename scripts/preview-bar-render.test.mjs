@@ -3,6 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
+import { none } from './dom-assert.mjs'
 
 // Growth tick 26 (2026-12-02): the example the agent runs by itself on a guest's first library board showed its request
 // as a "You" turn though the guest typed nothing, and closing Ask Slatebox hid Keep changes while the dashed preview
@@ -52,8 +53,8 @@ test('the agent\'s own example request is its turn, headed "Example", never "You
   // the person's own words are unchanged
   const you = mount(h('ol', null, h(ChatTurn, { who: 'you' }, 'Add a card')))
   assert.match(you.host.textContent, /^You: Add a card$/)
-  assert.equal(you.host.querySelector('[data-chat-example]'), null)
-  assert.equal(you.host.querySelector('svg'), null)
+  none(you.host.querySelector('[data-chat-example]'))
+  none(you.host.querySelector('svg'))
   you.done()
 })
 

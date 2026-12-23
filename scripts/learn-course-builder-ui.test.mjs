@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import 'slateboxjs/workshops/behaviour'
 import { validateWorkshop } from 'slateboxjs/workshops/model'
+import { none } from './dom-assert.mjs'
 
 // The public course builder page (public courses u07): /courses/new. The page's words and controls
 // (course-builder-ui.mjs), the preview's slates drawn in the browser exactly as the publisher stores them and the
@@ -220,7 +221,7 @@ test('the drafted parts arrive one by one as suggestions, each with only the but
   const props = { draft: out, picks: {}, onAction: (a, s) => actions.push([a, s]), onFix() {}, onPublish() {} }
   const { host, rerender } = await render(h(CourseBuilderTurns, { ...props, shown: 1 }))
   assert.equal(host.querySelectorAll('[data-builder-suggestion]').length, 1)
-  assert.equal(host.querySelector('[data-builder-checklist]'), null, 'the checklist comes once every part is in')
+  none(host.querySelector('[data-builder-checklist]'), 'the checklist comes once every part is in')
   await rerender(h(CourseBuilderTurns, { ...props, shown: Infinity }))
   assert.equal(host.querySelectorAll('[data-builder-suggestion]').length, out.sections.length)
   const s1 = host.querySelector('[data-builder-section="s1"]')
@@ -258,7 +259,7 @@ test('a failing checklist item has Fix this, which fixes it; under the catalog b
   }
   const fix = host.querySelector('[data-fix="exhibits"]')
   assert.ok(fix)
-  assert.equal(host.querySelector('[data-fix="sections"]'), null, 'no Fix this where the builder cannot fix it')
+  none(host.querySelector('[data-fix="sections"]'), 'no Fix this where the builder cannot fix it')
   await click(fix)
   assert.equal(fixes[0].action, 'revise')
   assert.match(fixes[0].message, /exhibit/)
@@ -526,7 +527,7 @@ test('the conversation: what Slatebox read, the one-click confirmation, the talk
   assert.equal(pro, 1)
   assert.equal(cloud.host.querySelector('[data-builder-save-account]').getAttribute('href'), '/signup')
   const self = await render(h(CourseBuilderTurns, { draft: null, upgrade: ui.upgradeCard({ error: 'course_resource_upgrade', reason: 'Your administrator has not turned on courses from your own posts and files on this server.', details: { upgrade: false } }) }))
-  assert.equal(self.host.querySelector('[data-builder-get-pro]'), null)
+  none(self.host.querySelector('[data-builder-get-pro]'))
   assert.doesNotMatch(self.host.textContent, /Pro|price/)
 })
 
@@ -604,7 +605,7 @@ test('a blocker the agent could not fix shows Fix this myself: it opens the exac
   assert.equal(sent[0][1].stepId, 's1-check')
   assert.equal(sent[0][1].component.question.answer, 'The Soviet Union')
   assert.deepEqual(sent[0][1].component.question.citeIds, ['a1'])
-  assert.equal(host.querySelector('[data-manual-form="question"]'), null, 'saved: the form closes')
+  none(host.querySelector('[data-manual-form="question"]'), 'saved: the form closes')
   await click(host.querySelector('[data-builder-fix-myself="discard"]'))
   assert.deepEqual(sent[1], ['discard', null], 'leave it out goes straight to discard')
 })

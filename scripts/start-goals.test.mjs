@@ -11,6 +11,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { createRequire, registerHooks } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { none } from './dom-assert.mjs'
 
 // The app's root paths ('/imports/...') as Meteor resolves them, and meteor/tracker (the library's guest sign-in reads
 // it; nothing here runs it).
@@ -197,7 +198,7 @@ test('rendered: the chips show with infographics on, hide it with them off, and 
   assert.ok(more, 'More… holds the rest')
   await on.click(more)
   assert.deepEqual(chips(on.host), ['plan', 'retro', 'infographic', 'presentation', 'flow', 'course', 'decide', 'own'])
-  assert.equal(on.host.querySelector('[data-goal-more]'), null)
+  none(on.host.querySelector('[data-goal-more]'))
   for (const id of ['infographic', 'presentation', 'course']) await on.click(on.host.querySelector(`[data-goal="${id}"]`))
   assert.deepEqual(asked, ['infographic', 'presentation', 'course'], 'each ask chip opens the conversation with its question, nothing else')
   assert.deepEqual(said, [])
@@ -209,7 +210,7 @@ test('rendered: the chips show with infographics on, hide it with them off, and 
   const off = await renderFirstTurn({ ...base, infographics: false })
   assert.deepEqual(chips(off.host), ['plan', 'retro', 'presentation', 'flow', 'course', 'decide', 'own'])
   assert.doesNotMatch(off.host.textContent, /infographic/i)
-  assert.equal(off.host.querySelector('[data-goal-more]'), null)
+  none(off.host.querySelector('[data-goal-more]'))
   await off.done()
 })
 

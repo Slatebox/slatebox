@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { React, renderToStaticMarkup } from './jsx-render.mjs'
 import { mentionChoices } from '../web/app/imports/api/common/agent-mention.mjs'
+import { same } from './dom-assert.mjs'
 
 const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
 const { MemoryRouter } = appRequire('react-router')
@@ -71,7 +72,7 @@ test('in a page (jsdom): a click or tap picks an agent you can ask, never one yo
     const down = new dom.window.MouseEvent('mousedown', { bubbles: true, cancelable: true })
     await act(async () => { option('Google Drive').dispatchEvent(down) })
     assert.equal(down.defaultPrevented, true, 'pressing an option never takes focus from the box')
-    assert.equal(dom.window.document.activeElement, box)
+    same(dom.window.document.activeElement, box)
     await act(async () => { option('Google Drive').click(); option('GitHub').click() })
     assert.deepEqual(picked, ['Google Drive'])
     await act(async () => { root.unmount() })
@@ -159,13 +160,13 @@ test('Ask in chat: the agent\'s details give no focus back as they close, so the
     const box = doc.getElementById('box')
     box.focus()
     assert.equal(agentDetailsReturn(trigger), true)
-    assert.equal(doc.activeElement, trigger, 'Escape or a click outside: back to the trigger')
+    same(doc.activeElement, trigger, 'Escape or a click outside: back to the trigger')
     box.focus()
     trigger.remove()
     assert.equal(agentDetailsReturn(trigger), false)
-    assert.equal(doc.activeElement, box, 'a trigger that has gone takes nothing')
+    same(doc.activeElement, box, 'a trigger that has gone takes nothing')
     assert.equal(agentDetailsReturn(null), false)
-    assert.equal(doc.activeElement, box)
+    same(doc.activeElement, box)
   } finally {
     dom.window.close()
   }
