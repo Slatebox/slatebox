@@ -108,7 +108,18 @@ export async function keepWhile(sub, { slateId, projectId, projectIds, name, ask
 export async function keepSlateReadable(sub, slate, { architectureLink = false } = {}) {
   if (!slate?._id) return
   const userId = sub.userId || null
-  await keepWhile(sub, { slateId: slate._id, name: architectureLink ? 'reads the drawing' : 'reads', ask: (now) => canReadSlate(userId, now, { architectureLink }) })
+  if (!architectureLink) { await keepWhile(sub, { slateId: slate._id, name: 'reads', ask: (now) => canReadSlate(userId, now) }); return }
+  // in by its recipe's link alone: that rests on the recipe's own record, which marks no slate when it ends
+  await keepWhile(sub, {
+    slateId: slate._id,
+    name: 'reads the drawing',
+    async ask(now, unmarked) {
+      const without = await canReadSlate(userId, now)
+      const reads = without || await canReadSlate(userId, now, { architectureLink: true })
+      unmarked(reads && !without)
+      return reads
+    },
+  })
 }
 
 /** For what an editor is sent and a reader is not: sub stops when canEdit, as it was when it opened, is no longer so. */
@@ -153,10 +164,14 @@ export async function followViewer(sub, slate, tell) {
   if (!userId) return null
   // each has its own question: every one of them is told
   const name = `follows ${followed += 1}`
+  let asked = 0
   const { leave } = await keepWhile(sub, {
     slateId: slate._id, name, whole: true,
     async ask() {
-      tell(await Meteor.users.findOneAsync({ _id: userId }, { fields: VIEWER_FIELDS }) ?? null)
+      const mine = asked += 1
+      const viewer = await Meteor.users.findOneAsync({ _id: userId }, { fields: VIEWER_FIELDS }) ?? null
+      // one read that comes back after a later one says how it was, not how it is
+      if (mine === asked) tell(viewer)
       return true
     },
   })

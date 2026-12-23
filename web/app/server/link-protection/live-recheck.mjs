@@ -8,6 +8,15 @@ import { isGuarded } from './guard.mjs'
 // setTimeout holds at most about 24.8 days; a later end date is waited for a day at a time.
 export const RECHECK_MAX_DELAY_MS = 24 * 3600000
 
+// A question that cannot be read, or that never comes back, is not a no. What was open stays, is asked again this soon, and
+// ends when no whole answer has come in UNANSWERED_MS. Nothing is opened on it.
+export const ASK_AGAIN_MS = 2000
+export const UNANSWERED_MS = 30000
+// one read is waited for this long, then it counts as unanswered
+export const ANSWER_MS = 10000
+// and after this long the others who wait to be asked no longer wait for it
+export const HOLD_MS = 1000
+
 const endOf = (guard) => {
   const at = guard?.expiresAt instanceof Date ? guard.expiresAt.getTime() : guard?.expiresAt ? new Date(guard.expiresAt).getTime() : NaN
   return Number.isFinite(at) ? at : null
@@ -31,15 +40,17 @@ export function nextLinkEnd(rows, now = Date.now()) {
 //   mark   the slate's sharing was marked (sharingRevision) and nothing else about it changed, which does not say for whom:
 //          the first at once, then no more than once a second for each person (what a removal, a link or a slate made
 //          private changes is heard by itself beside it)
+//   retry  the last question went unanswered
 //   later  the project was marked, which it is for everyone let in too: what a removal changes is heard by itself, so this
 //          is only the net under it
 export const SOON_MS = 25
 export const MARK_REST_MS = 1000
 export const LATER_MS = 3000
-const LINE = { now: 0, join: 1, soon: 1, mark: 1, later: 2 }
+const LINE = { now: 0, join: 1, soon: 1, mark: 1, retry: 1, later: 2 }
+const WAIT = { now: 0, join: 0, soon: SOON_MS, retry: ASK_AGAIN_MS, later: LATER_MS }
 
 /** Watches shared by everyone who needs them: one of a kind and id, open while anyone listens. */
-function createShared(open) {
+function createShared(open, inTime) {
   const held = new Map()
   return {
     size: () => held.size,
@@ -47,10 +58,12 @@ function createShared(open) {
     listen(key, hear) {
       let one = held.get(key)
       if (!one) {
-        one = { hear: new Set(), handle: null }
-        one.ready = Promise.resolve().then(() => open(key, (said) => { for (const fn of [...one.hear]) fn(said) }))
-          .then((handle) => { one.handle = handle; if (!one.hear.size) handle.stop() })
-        one.ready.catch(() => { if (held.get(key) === one) held.delete(key) })
+        one = { hear: new Set(), handle: null, failed: false }
+        const opening = Promise.resolve().then(() => open(key, (said) => { for (const fn of [...one.hear]) fn(said) }))
+          .then((handle) => { if (one.hear.size && !one.failed) one.handle = handle; else handle.stop() })
+        one.ready = inTime(() => opening)
+        // one that comes after all is let go, and whoever needs it next opens another
+        one.ready.catch(() => { one.failed = true; if (held.get(key) === one) held.delete(key) })
         held.set(key, one)
       }
       const fn = (said) => hear(said)
@@ -82,10 +95,17 @@ function createShared(open) {
  *   and calls tell({ when: 'now'|'soon'|'mark'|'later', who? }); who: the one person it concerns.
  * readSlate(slateId), driveIdOf(projectId), teamOf(userId): read now. nextEnd(slateId) → the next link end date (ms) or null.
  * regular: regular-pass.mjs. atOnce: how many are asked at the same time.
+ * Every one of these may fail or never come back: ANSWER_MS is the limit of each, on its own.
  */
 export function createLiveRecheck({ open, readSlate, driveIdOf = async () => null, teamOf = async () => null, nextEnd = async () => null, regular = null, setTimer = setTimeout, clearTimer = clearTimeout, now = Date.now, atOnce = 8 }) {
+  // what a read answers, or a failure once it has not in ANSWER_MS
+  const inTime = (fn) => new Promise((resolve, reject) => {
+    const timer = setTimer(() => reject(new Error('no answer in time')), ANSWER_MS)
+    Promise.resolve().then(fn).finally(() => clearTimer(timer)).then(resolve, reject)
+  })
+  const slateOf = (slateId) => inTime(() => readSlate(slateId))
   const seats = new Map()
-  const watches = createShared(open)
+  const watches = createShared(open, inTime)
   const lines = [new Set(), new Set(), new Set()]
   let working = 0
 
@@ -102,7 +122,7 @@ export function createLiveRecheck({ open, readSlate, driveIdOf = async () => nul
     if (seat.over) return Promise.resolve()
     if (when !== 'join') doubt(seat)
     const line = LINE[when]
-    const at = when === 'mark' ? Math.max(now() + SOON_MS, seat.marked + MARK_REST_MS) : now() + { now: 0, join: 0, soon: SOON_MS, later: LATER_MS }[when]
+    const at = when === 'mark' ? Math.max(now() + SOON_MS, seat.marked + MARK_REST_MS) : now() + WAIT[when]
     let turn = seat.turn
     if (!turn) {
       turn = { line, at, timer: null, due: false, marked: when === 'mark' }
@@ -142,9 +162,12 @@ export function createLiveRecheck({ open, readSlate, driveIdOf = async () => nul
       seat.busy = true
       if (turn.marked) seat.marked = now()
       working += 1
+      let hold = null
+      const free = () => { if (hold === null) return; clearTimer(hold); hold = null; working -= 1 }
+      hold = setTimer(() => { free(); work() }, HOLD_MS)
       recheck(seat).catch(() => { for (const one of [...seat.members]) finish(one) }).then(() => {
         seat.busy = false
-        working -= 1
+        free()
         turn.done()
         if (seat.turn?.due) lines[seat.turn.line].add(seat)
         work()
@@ -156,27 +179,61 @@ export function createLiveRecheck({ open, readSlate, driveIdOf = async () => nul
     if (one.leave()) one.end()
   }
 
+  // Ends what has had no whole answer since it was asked, UNANSWERED_MS ago or more, whatever is still being waited for.
+  function overdue(seat) {
+    seat.limit = null
+    for (const one of [...seat.members]) if (one.since !== null && now() - one.since >= UNANSWERED_MS) finish(one)
+    limit(seat)
+  }
+
+  function limit(seat) {
+    clearTimer(seat.limit)
+    seat.limit = null
+    const since = Math.min(...[...seat.members].map((one) => one.since ?? Infinity))
+    if (!seat.over && since < Infinity) seat.limit = setTimer(() => overdue(seat), Math.max(since + UNANSWERED_MS - now(), 0))
+  }
+
   async function recheck(seat) {
     // what is asked for each is read after it came, and after everything its answer rests on is watched
     const { settled: quiet, heard } = seat
     const present = [...seat.members].filter((one) => !quiet || seat.known.get(one.name) !== one.want)
     if (!present.length) return
-    const subject = quiet ? await (seat.slateId && readSlate(seat.slateId)) : await seat.place(seat)
+    for (const one of present) one.since ??= now()
+    if (!seat.limit) limit(seat)
     const answers = new Map()
-    await Promise.all([...new Map(present.map((one) => [one.name, one.ask]))].map(async ([name, ask]) => {
-      try { answers.set(name, await ask(subject)) } catch { /* not known: no */ }
-    }))
-    if (seat.heard === heard) {
-      seat.settled = true
-      for (const [name, answer] of answers) seat.known.set(name, answer)
+    let whole = true
+    try {
+      const subject = quiet ? await (seat.slateId && slateOf(seat.slateId)) : await seat.place(seat)
+      await Promise.all([...new Map(present.map((one) => [one.name, one.ask]))].map(async ([name, ask]) => {
+        let late = false // what an answer says after its time counts for nothing: another was asked for since
+        const unmarked = (yes) => { if (late) return; if (yes) seat.unmarked.add(name); else seat.unmarked.delete(name) }
+        try { answers.set(name, await inTime(() => ask(subject, unmarked))) } catch { return } finally { late = true } // not known: asked again
+        // a no ends what it is about at once, whatever else is still being answered
+        for (const one of present) if (one.name === name && one.want !== answers.get(name)) finish(one)
+      }))
+      if (seat.heard === heard) {
+        seat.settled = true
+        for (const [name, answer] of answers) seat.known.set(name, answer)
+      }
+    } catch { whole = false }
+    if (whole && !quiet && !seat.over && seat.slateId) {
+      try {
+        const end = await inTime(() => nextEnd(seat.slateId))
+        if (seat.over) return
+        clearTimer(seat.timer)
+        // a moment after the end, so the rule sees it as ended
+        seat.timer = end === null ? null : setTimer(() => { again(seat, 'now') }, Math.min(Math.max(end - now() + 50, 50), RECHECK_MAX_DELAY_MS))
+      } catch { whole = false }
     }
-    for (const one of present) if ((answers.get(one.name) ?? false) !== one.want) finish(one)
-    if (quiet || seat.over || !seat.slateId) return
-    const end = await nextEnd(seat.slateId)
+    let retry = false
+    for (const one of present) {
+      if (whole && answers.has(one.name)) { one.since = null; one.open = true }
+      else if (!one.open) finish(one)
+      else retry = true
+    }
     if (seat.over) return
-    clearTimer(seat.timer)
-    // a moment after the end, so the rule sees it as ended
-    seat.timer = end === null ? null : setTimer(() => { again(seat, 'now') }, Math.min(Math.max(end - now() + 50, 50), RECHECK_MAX_DELAY_MS))
+    limit(seat)
+    if (retry) again(seat, 'retry')
   }
 
   /** Listens to these, and no longer to what is not among them. → whether any of them is new */
@@ -185,7 +242,10 @@ export function createLiveRecheck({ open, readSlate, driveIdOf = async () => nul
     const wanted = new Set(keys)
     const fresh = [...wanted].filter((key) => !seat.watches.has(key))
     for (const key of fresh) seat.watches.set(key, watches.listen(key, ({ when, who = null }) => { if (!who || who === seat.userId) again(seat, when) }))
-    await Promise.all([...seat.watches.values()].map((one) => one.ready))
+    // one that did not open is not among them any more: the next look asks for it afresh
+    const missing = (await Promise.all([...seat.watches].map(([key, one]) => one.ready.then(() => null, () => [key, one])))).filter(Boolean)
+    for (const [key, one] of missing) { one.stop(); if (seat.watches.get(key) === one) seat.watches.delete(key) }
+    if (missing.length) throw new Error('a watch did not open')
     for (const [key, one] of [...seat.watches]) if (!wanted.has(key)) { one.stop(); seat.watches.delete(key) }
     return fresh.length > 0
   }
@@ -202,13 +262,13 @@ export function createLiveRecheck({ open, readSlate, driveIdOf = async () => nul
   }
 
   async function projectKeys(projectId) {
-    const driveId = projectId ? await driveIdOf(projectId) : null
+    const driveId = projectId ? await inTime(() => driveIdOf(projectId)) : null
     return [...new Set([projectId, driveId])].filter(Boolean).map((id) => `project:${id}`).concat(driveId ? `grants:${driveId}` : [])
   }
 
   async function placeOfSlate(seat) {
     const slate = await settled(seat, async () => {
-      const subject = await readSlate(seat.slateId)
+      const subject = await slateOf(seat.slateId)
       const keys = [`slate:${seat.slateId}`]
       // the owner reads their own slate whatever its sharing and its project say
       const own = Boolean(seat.userId && subject?.userId === seat.userId) && ![...seat.members].some((one) => one.whole)
@@ -216,18 +276,13 @@ export function createLiveRecheck({ open, readSlate, driveIdOf = async () => nul
       seat.own = own
       return { keys, subject: subject ?? null }
     })
-    // on a school's slate, also asked again by this server's regular pass, in case the notice of a change was lost
-    const place = slate && !seat.own ? `${slate.projectId || ''} ${slate.userId || ''}` : null
-    if (regular && place !== seat.regularAt) {
-      seat.unwatch?.()
-      seat.unwatch = null
-      seat.regularAt = place
-      if (place !== null) {
-        regular.add({ slate, userId: seat.userId }, () => again(seat, 'soon')).then((stop) => {
-          if (seat.over || seat.regularAt !== place) stop()
-          else seat.unwatch = stop
-        }, () => {})
-      }
+    // also asked again by this server's regular pass once what its answers rest on has changed, in case the notice was lost
+    if (regular && slate && !seat.over && !seat.passed) {
+      seat.passed = true
+      regular.add({ slate, userId: seat.userId, every: () => [...seat.members].some((one) => seat.unmarked.has(one.name)) }, () => again(seat, 'soon')).then((stop) => {
+        if (seat.over) stop()
+        else seat.unwatch = stop
+      }, () => { seat.passed = false })
     }
     return slate
   }
@@ -235,7 +290,7 @@ export function createLiveRecheck({ open, readSlate, driveIdOf = async () => nul
   const placeOfProject = (seat) => settled(seat, async () => ({ keys: [`person:${seat.userId}`, ...await projectKeys(seat.projectId)] }))
 
   const placeOfPerson = (seat) => settled(seat, async () => {
-    const team = await teamOf(seat.userId)
+    const team = await inTime(() => teamOf(seat.userId))
     // what they are given and their team's are heard by name; what a roster gives them is heard as their projects' mark only
     const listed = [...seat.members].flatMap((one) => one.projectIds.map((id) => `project:${id}`))
     return { keys: [`person:${seat.userId}`, `given:${seat.userId}`, ...(team ? [`team:${team}`] : []), ...listed] }
@@ -245,11 +300,12 @@ export function createLiveRecheck({ open, readSlate, driveIdOf = async () => nul
     const key = JSON.stringify([userId, slateId, projectId])
     let seat = seats.get(key)
     if (!seat) {
-      seat = { userId, slateId, projectId, place: slateId ? placeOfSlate : projectId ? placeOfProject : placeOfPerson, members: new Set(), watches: new Map(), turn: null, busy: false, marked: -Infinity, timer: null, over: false, own: false, unwatch: null, regularAt: null, heard: 0, settled: false, known: new Map() }
+      seat = { userId, slateId, projectId, place: slateId ? placeOfSlate : projectId ? placeOfProject : placeOfPerson, members: new Set(), watches: new Map(), turn: null, busy: false, marked: -Infinity, timer: null, over: false, limit: null, own: false, unwatch: null, passed: false, heard: 0, settled: false, known: new Map(), unmarked: new Set() }
       seat.close = () => {
         seat.over = true
         seats.delete(key)
         clearTimer(seat.timer)
+        clearTimer(seat.limit)
         for (const one of seat.watches.values()) one.stop()
         seat.watches.clear()
         seat.unwatch?.()
@@ -264,9 +320,15 @@ export function createLiveRecheck({ open, readSlate, driveIdOf = async () => nul
     return seat
   }
 
+  // What is open of a project, or of a person's projects, has no print to compare (regular-pass.mjs): every pass asks it.
+  regular?.also?.(() => Promise.all([...seats.values()].filter((seat) => !seat.slateId).map((seat) => again(seat, 'soon'))))
+
   return {
     /**
-     * Keeps something open for userId (null: nobody signed in) honest: end() once ask answers anything but want.
+     * Keeps something open for userId (null: nobody signed in) honest: end() once ask answers anything but want, and
+     * at once when the first question gets no answer (one after that: UNANSWERED_MS).
+     * ask(subject, unmarked): unmarked(true) when what it answers rests on something that marks nothing when it ends: it is
+     * then asked at every regular pass, until unmarked(false).
      * slateId: ask(slate) with the slate as it is now (null: gone); or projectId; or neither: what they have of projects.
      * name: which question it is: the same name on the same place is asked once for all of them.
      * whole: the slate's owner is asked too (without it, they are in as long as the slate is theirs).
@@ -276,7 +338,7 @@ export function createLiveRecheck({ open, readSlate, driveIdOf = async () => nul
     keep({ slateId = null, projectId = null, userId = null, name, ask, want = true, whole = false, projectIds = [], end }) {
       const seat = seatOf({ slateId, projectId, userId })
       const one = {
-        name, ask, want, whole, projectIds, end,
+        name, ask, want, whole, projectIds, end, since: null, open: false,
         leave() {
           if (!seat.members.delete(one)) return false
           if (!seat.members.size) seat.close()
@@ -289,6 +351,7 @@ export function createLiveRecheck({ open, readSlate, driveIdOf = async () => nul
       // likewise a list with a project nothing open listed before
       if (projectIds.some((id) => !seat.watches.has(`project:${id}`))) doubt(seat)
       const answered = seat.settled && seat.known.get(name) === want
+      one.open = answered
       return { ready: answered ? Promise.resolve() : again(seat, 'join'), check: () => (seat.members.has(one) ? again(seat, 'now') : Promise.resolve()), leave: () => { one.leave() } }
     },
     /** What is open now (tests, and one line in the log when asked). */

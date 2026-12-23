@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import './meteor-stubs.mjs' // so that meteor-mutations.test.mjs can load the file under test with a part taken out
 
-const { createLiveRecheck, LATER_MS, MARK_REST_MS, RECHECK_MAX_DELAY_MS, SOON_MS } = await import('../web/app/server/link-protection/live-recheck.mjs')
+const { ANSWER_MS, ASK_AGAIN_MS, createLiveRecheck, HOLD_MS, LATER_MS, MARK_REST_MS, RECHECK_MAX_DELAY_MS, SOON_MS, UNANSWERED_MS } = await import('../web/app/server/link-protection/live-recheck.mjs')
 
 const settle = async () => { for (let i = 0; i < 30; i += 1) await new Promise((resolve) => { setImmediate(resolve) }) }
 
@@ -13,12 +13,13 @@ function world(options = {}) {
   let clock = 1_000_000
   const timers = new Set()
   const opened = [] // each watch opened, by key
+  const stopped = [] // and each let go
   const tells = new Map()
   const slates = new Map([['S', { _id: 'S', userId: 'own', projectId: 'F' }]])
   const drives = new Map([['F', 'D'], ['D', 'D'], ['G', 'E'], ['E', 'E']])
   const asked = []
   const w = {
-    slates, drives, opened, asked, may: new Set(['ana', 'ben', null]), end: null,
+    slates, drives, opened, stopped, asked, may: new Set(['ana', 'ben', null]), end: null,
     tell: (key, said) => tells.get(key)?.(said),
     listening: () => [...tells.keys()].sort(),
     async pass(ms) {
@@ -35,18 +36,19 @@ function world(options = {}) {
       clock = until
     },
   }
+  w.timer = (fn, ms) => { const one = { fn, at: clock + ms }; timers.add(one); return one }
   const live = createLiveRecheck({
     async open(key, tell) {
       opened.push(key)
       await w.opening?.(key)
-      tells.set(key, tell)
-      return { stop: () => tells.delete(key) }
+      if (!tells.has(key)) tells.set(key, tell)
+      return { stop: () => { stopped.push(key); if (tells.get(key) === tell) tells.delete(key) } }
     },
     readSlate: async (id) => slates.get(id) ?? null,
     driveIdOf: async (id) => drives.get(id) ?? null,
     teamOf: async () => 'T',
     nextEnd: async () => w.end,
-    setTimer: (fn, ms) => { const one = { fn, at: clock + ms }; timers.add(one); return one },
+    setTimer: w.timer,
     clearTimer: (one) => { timers.delete(one) },
     now: () => clock,
     ...options,
@@ -339,22 +341,33 @@ test('a link\'s end date: a moment after it, everyone there is asked; a far one 
   assert.equal(far.asked.length, 1)
 })
 
-test('not known is no: a question or a watch that fails ends what waits on it, and leaves nothing behind', async () => {
-  const w = world()
-  const ana = await w.open('ana')
-  w.asking = () => { throw new Error('the database is away') }
-  w.tell('grants:D', { when: 'soon' })
-  await w.pass(SOON_MS)
-  assert.equal(ana.ended, 1)
-  w.asking = null
-  w.opening = () => { throw new Error('the database is away') }
-  const again = w.keep('ana')
-  await w.pass(10)
-  assert.equal(again.ended, 1)
-  assert.deepEqual([w.size(), w.listening()], [{ seats: 0, watches: 0, waiting: 0, working: 0 }, []])
-  // and the next one opens as if nothing had happened
-  w.opening = null
-  assert.equal((await w.open('ana')).ended, 0)
+const away = () => { throw new Error('the database is away') }
+const silent = () => new Promise(() => {})
+
+test('nothing is opened on a question or a watch that fails, and nothing is left behind', async () => {
+  for (const broken of [away, silent]) {
+    const w = world()
+    w.asking = broken
+    const first = w.keep('ana')
+    // one that wants a no does not get one from a failure either
+    const other = w.keep('ana', 'edits', { want: false })
+    await w.pass(ANSWER_MS * 2)
+    assert.deepEqual([first.ended, other.ended], [1, 1])
+    w.asking = null
+    w.opening = broken
+    const again = w.keep('ana')
+    await w.pass(ANSWER_MS)
+    assert.equal(again.ended, 1)
+    assert.deepEqual([w.size(), w.listening()], [{ seats: 0, watches: 0, waiting: 0, working: 0 }, []])
+    // and the next one opens as if nothing had happened
+    w.opening = null
+    assert.equal((await w.open('ana')).ended, 0)
+    // one more, while its question cannot be read: that one only
+    w.asking = broken
+    const late = w.keep('ana', 'edits')
+    await w.pass(ANSWER_MS)
+    assert.deepEqual([late.ended, w.size().seats], [1, 1])
+  }
   // left while its watches are being set: they are let go
   const gone = world()
   let free = null
@@ -366,6 +379,133 @@ test('not known is no: a question or a watch that fails ends what waits on it, a
   free()
   await settle()
   assert.deepEqual([gone.size().seats, gone.size().watches, gone.listening()], [0, 0, []])
+})
+
+test('what is open stays while its question gets no answer for a moment, and ends when none comes in half a minute', async () => {
+  // whatever the answer needs, failing or never coming back
+  const parts = {
+    question: (w, broken) => { w.asking = broken },
+    slate: (w, broken) => { w.broken.readSlate = broken },
+    project: (w, broken) => { w.broken.driveIdOf = broken },
+    'end date': (w, broken) => { w.broken.nextEnd = broken },
+    watch: (w, broken) => { w.opening = broken; if (broken) w.slates.get('S').projectId = w.slates.get('S').projectId === 'F' ? 'G' : 'F' },
+  }
+  const withParts = () => {
+    const broken = {}
+    let w = null
+    const part = (name, or) => async (...args) => (broken[name] ? broken[name]() : or(...args))
+    w = world({
+      readSlate: part('readSlate', (id) => w.slates.get(id) ?? null),
+      driveIdOf: part('driveIdOf', (id) => w.drives.get(id) ?? null),
+      nextEnd: part('nextEnd', () => null),
+    })
+    return Object.assign(w, { broken })
+  }
+  for (const [name, breaks] of Object.entries(parts)) {
+    for (const broken of [away, silent]) {
+      const what = `${name}, ${broken === away ? 'failing' : 'silent'}`
+      const w = withParts()
+      const ana = await w.open('ana')
+      const { size } = w
+      breaks(w, broken)
+      w.tell('slate:S', { when: 'soon' })
+      await w.pass(500)
+      breaks(w, null)
+      await w.pass(ANSWER_MS + ASK_AGAIN_MS + 100)
+      assert.equal(ana.ended, 0, what)
+      w.asked.length = 0
+      await w.pass(UNANSWERED_MS * 2)
+      assert.deepEqual([ana.ended, w.asked], [0, []], `${what}: answered, and quiet after`)
+      // for good
+      breaks(w, broken)
+      w.tell('slate:S', { when: 'soon' })
+      await w.pass(UNANSWERED_MS - 100)
+      assert.equal(ana.ended, 0, what)
+      await w.pass(100 + SOON_MS)
+      assert.equal(ana.ended, 1, what)
+      await w.pass(ANSWER_MS)
+      assert.deepEqual([size(), w.listening()], [{ seats: 0, watches: 0, waiting: 0, working: 0 }, []], what)
+    }
+  }
+})
+
+test('answers that are slow, or that fail now and then, end nothing', async () => {
+  const w = world()
+  const ana = await w.open('ana')
+  let turn = 0
+  w.asking = () => { turn += 1; if (turn % 3) away() }
+  for (let i = 0; i < 30; i += 1) { w.tell('grants:D', { when: 'soon' }); await w.pass(UNANSWERED_MS / 6) }
+  assert.equal(ana.ended, 0)
+})
+
+test('reads that all answer, but take more than half a minute together: over at half a minute', async () => {
+  let slow = false
+  const pause = () => (slow ? new Promise((resolve) => { w.timer(resolve, ANSWER_MS - 1000) }) : null)
+  const w = world({ readSlate: async (id) => { await pause(); return w.slates.get(id) }, driveIdOf: async (id) => { await pause(); return w.drives.get(id) }, nextEnd: async () => { await pause(); return null } })
+  const ana = await w.open('ana')
+  slow = true
+  w.asking = pause
+  w.tell('grants:D', { when: 'now' })
+  await w.pass(UNANSWERED_MS - 100)
+  assert.equal(ana.ended, 0)
+  await w.pass(100)
+  assert.equal(ana.ended, 1)
+})
+
+test('a no ends what it is about at once, while another question of theirs gets no answer', async () => {
+  const w = world()
+  const reads = await w.open('ana')
+  let stuck = false
+  const edits = await w.open('ana', 'edits', { ask: async () => (stuck ? silent() : true) })
+  stuck = true
+  w.may.delete('ana')
+  w.tell('grants:D', { when: 'now', who: 'ana' })
+  await w.pass(0)
+  assert.deepEqual([reads.ended, edits.ended], [1, 0])
+  await w.pass(UNANSWERED_MS)
+  assert.equal(edits.ended, 1)
+})
+
+test('as many questions as are asked at a time get no answer: the next in line is asked all the same', async () => {
+  const w = world()
+  const many = Array.from({ length: 20 }, (_, i) => `p${i}`)
+  for (const who of many) w.may.add(who)
+  const opened = await Promise.all(many.map(async (who) => w.keep(who)))
+  const ana = w.keep('ana')
+  await w.pass(100)
+  w.asking = (who) => (who === 'ana' ? null : silent())
+  for (const who of many) w.tell(`person:${who}`, { when: 'now' })
+  await w.pass(0)
+  assert.deepEqual([w.size().working, w.size().waiting], [8, 12])
+  w.may.delete('ana')
+  w.tell('person:ana', { when: 'now' })
+  await w.pass(HOLD_MS * 3)
+  assert.equal(ana.ended, 1)
+  assert.equal(opened.filter((one) => one.ended).length, 0)
+  w.asking = null
+  await w.pass(ANSWER_MS + ASK_AGAIN_MS + 1000)
+  assert.deepEqual([opened.filter((one) => one.ended).length, w.size()], [0, { seats: 20, watches: 25, waiting: 0, working: 0 }])
+})
+
+test('a watch that opens after its time is let go, and the one asked for since is kept', async () => {
+  const w = world()
+  const ana = await w.open('ana')
+  const free = []
+  w.opening = (key) => (key === 'grants:E' ? new Promise((resolve) => { free.push(resolve) }) : null)
+  w.slates.get('S').projectId = 'G'
+  w.tell('slate:S', { when: 'soon' })
+  await w.pass(ANSWER_MS + 100)
+  w.opening = null
+  await w.pass(ASK_AGAIN_MS + 100)
+  assert.equal(w.opened.filter((key) => key === 'grants:E').length, 2)
+  const before = w.stopped.length
+  free[0]()
+  await settle()
+  assert.deepEqual(w.stopped.slice(before), ['grants:E'], 'the late one')
+  w.may.delete('ana')
+  w.tell('grants:E', { when: 'now', who: 'ana' })
+  await w.pass(0)
+  assert.equal(ana.ended, 1)
 })
 
 test('a deleted slate, a project and a person\'s projects', async () => {
@@ -410,22 +550,90 @@ test('a list of projects: the mark of each is heard, once in a while, and of a p
   assert.deepEqual(w.listening(), [])
 })
 
-test('the regular pass has one entry for each person and slate, where the slate is now, and none for its owner', async () => {
+test('the regular pass has one entry for each person and slate, its owner too, wherever the slate goes', async () => {
   const entries = new Set()
-  const w = world({ regular: { add: async ({ slate, userId }, check) => { const one = { at: slate.projectId, userId, check }; entries.add(one); return () => entries.delete(one) } } })
+  const regular = { add: async ({ slate, userId, every }, check) => { const one = { slate, userId, every, check }; entries.add(one); return () => entries.delete(one) } }
+  const w = world({ regular })
   const ana = await w.open('ana')
   await w.open('ana', 'edits')
-  await w.open('own')
-  assert.deepEqual([...entries].map((one) => `${one.userId} ${one.at}`), ['ana F'])
+  const own = await w.open('own')
+  assert.deepEqual([...entries].map((one) => `${one.userId} ${one.slate._id} ${one.every()}`), ['ana S false', 'own S false'])
   w.slates.get('S').projectId = 'G'
   w.tell('slate:S', { when: 'soon' })
   await w.pass(SOON_MS)
-  assert.deepEqual([...entries].map((one) => `${one.userId} ${one.at}`), ['ana G'])
-  // a change nobody was told of
+  assert.equal(entries.size, 2)
+  const [first, second] = entries
+  // changes nobody was told of
   w.may.delete('ana')
-  const [one] = entries
-  one.check()
+  first.check()
   await w.pass(SOON_MS)
-  assert.equal(ana.ended, 1)
+  assert.deepEqual([ana.ended, own.ended, entries.size], [1, 0, 1])
+  w.slates.get('S').userId = 'ben'
+  second.check()
+  await w.pass(SOON_MS)
+  assert.deepEqual([own.ended, entries.size], [1, 0])
+  // left before the pass has it
+  let there = null
+  const late = world({ regular: { add: (...args) => new Promise((resolve) => { there = () => resolve(regular.add(...args)) }) } })
+  const left = await late.open('ana')
+  left.leave()
+  there()
+  await settle()
   assert.equal(entries.size, 0)
+  // one that could not be added is added with the next question
+  let fails = true
+  const w2 = world({ regular: { add: async (...args) => { if (fails) away(); return regular.add(...args) } } })
+  await w2.open('ana')
+  fails = false
+  w2.tell('slate:S', { when: 'soon' })
+  await w2.pass(SOON_MS)
+  assert.equal(entries.size, 1)
+})
+
+test('in by something that marks nothing when it ends: every pass asks, for as long as that is so', async () => {
+  let entry = null
+  const w = world({ regular: { add: async (one, check) => { entry = { ...one, check }; return () => { entry = null } } } })
+  let byLink = true
+  const ask = async (slate, unmarked) => { unmarked(byLink); return true }
+  const first = await w.open('ana', 'draws', { ask })
+  assert.equal(entry.every(), true)
+  // the one that was asked goes, another with the same question stays
+  await w.open('ana', 'draws', { ask })
+  await w.open('ana')
+  first.leave()
+  assert.equal(entry.every(), true)
+  byLink = false
+  entry.check()
+  await w.pass(SOON_MS)
+  assert.equal(entry.every(), false)
+  // an answer that comes after its time says nothing any more
+  const slow = world({ regular: { add: async (one) => { entry = one; return () => {} } } })
+  let free = null
+  await slow.open('ana', 'draws', { ask: async (slate, unmarked) => { if (free === false) await new Promise((resolve) => { free = resolve }); unmarked(!free); return true } })
+  free = false
+  slow.tell('slate:S', { when: 'soon' })
+  await slow.pass(ANSWER_MS + SOON_MS)
+  free()
+  await settle()
+  assert.equal(entry.every(), true)
+})
+
+test('what is open of a project, and a list of projects, are asked at every regular pass', async () => {
+  let pass = null
+  const w = world({ regular: { add: async () => () => {}, also: (fn) => { pass = fn } } })
+  const roles = new Set(['ana'])
+  const ask = async () => { w.asked.push('project'); return roles.has('ana') }
+  const project = await w.open('ana', 'opens', { slateId: null, projectId: 'F', ask })
+  const list = await w.open('ana', 'list', { slateId: null, projectIds: ['D'], ask })
+  const slate = await w.open('ana')
+  w.asked.length = 0
+  let over = false
+  Promise.resolve(pass()).then(() => { over = true })
+  await w.pass(SOON_MS)
+  assert.deepEqual([w.asked, over], [['project', 'project'], true])
+  // taken out, and no notice of it came
+  roles.clear()
+  pass()
+  await w.pass(SOON_MS)
+  assert.deepEqual([project.ended, list.ended, slate.ended], [1, 1, 0])
 })
