@@ -127,6 +127,9 @@ const SAFE = {
   'every name is escaped; the sheet is written in the code': [
     'web/app/imports/ui/pages/Classes.jsx | markup | write | win.document.write(`<!doctype html><title>Sign-in cards</title><style>body{font-family:sys',
   ],
+  'an archived email, in a frame with no permissions and a policy that loads only our own pictures (plain-text-pages.test.mjs)': [
+    'web/app/imports/ui/pages/admin/AdminEmail.jsx | address | srcDoc | source',
+  ],
   'the router\'s own redirect, checked there': [
     'web/app/imports/ui/router.vendor.mjs | address | href | target',
   ],

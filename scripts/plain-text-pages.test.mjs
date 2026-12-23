@@ -26,6 +26,7 @@ const REVIEWED = {
   'web/app/imports/ui/components/library/LibraryView.jsx': [2, 'the library’s own loop pictures, static files of this repo'],
   'web/app/imports/ui/components/learn/coursePage/CourseHeroArt.jsx': [2, 'our illustration kit; a course’s palette goes in as #rrggbb only (kit paintTokens)'],
   'web/app/imports/ui/components/presentations/BasePresent.jsx': [2, 'the slate’s drawing, written again from an allowlist (slateDrawing.mjs)'],
+  'web/app/imports/ui/pages/admin/AdminEmail.jsx': [1, 'an archived email in a frame with no permissions and a policy that loads only our own pictures (tested below)'],
   'web/app/imports/ui/pages/Classes.jsx': [1, 'the sign-in cards’ print window: names go through esc()'],
 }
 
@@ -50,6 +51,18 @@ test('markup goes into a page only in the reviewed places', () => {
   }
   assert.deepEqual(found, Object.fromEntries(Object.entries(REVIEWED).map(([path, [count]]) => [path, count])),
     'A place that puts markup into a page was added or removed. Show words as React text; if markup is really needed, make sure nothing a person typed can reach it, and add it to REVIEWED with the reason.')
+})
+
+// The archive takes links out of an email's copy (email/outbox.mjs), not every way to load something: the frame's
+// policy is what keeps opening one from asking an outside address for anything.
+test('an archived email opens in a frame with no permissions, and loads nothing but our own pictures', () => {
+  const page = code(read('web/app/imports/ui/pages/admin/AdminEmail.jsx'))
+  assert.deepEqual(page.match(/<iframe[^>]*>/g)?.map((tag) => [/ sandbox=""/.test(tag), / referrerPolicy="no-referrer"/.test(tag), / srcDoc=\{source\}/.test(tag)]), [[true, true, true]])
+  const policy = page.match(/const policy = "([^"]*)"/)?.[1]
+  assert.deepEqual(policy?.split('; ').sort(), ["base-uri 'none'", "default-src 'none'", "form-action 'none'",
+    'img-src https://app.slatebox.com/tips/ https://app.slatebox.com/brand/', "style-src 'unsafe-inline'"])
+  // first in the document, so nothing in the email comes before it
+  assert.ok(page.includes(`const source = '<!doctype html><meta http-equiv="Content-Security-Policy" content="' + policy + '">' + (message.html || '')`))
 })
 
 test('the check sees each way of putting markup into a page', () => {

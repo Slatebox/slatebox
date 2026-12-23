@@ -134,7 +134,9 @@ export function installTips({ on, people, agentSlateRows, signupKeysOf, io }) {
   Meteor.startup(async () => {
     if (!on()) return
     await refresh()
+    // per-pod: each server's own copy of the campaign's settings
     Meteor.setInterval(() => refresh().catch(() => { config = {} }), 60000)
+    // per-pod: one server claims each email before it is sent (worker.mjs dispatch), so none goes out twice
     Meteor.setInterval(() => tips.tick().catch(() => console.warn('Slatebox tips scheduler unavailable')), 15 * 60000)
   })
   return { ...tips, live }
