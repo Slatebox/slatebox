@@ -3,9 +3,9 @@
 // that keeps fileStore.js's own rules for a key.
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { EventEmitter } from 'node:events'
 import { readFileSync } from 'node:fs'
 import { createServer, request } from 'node:http'
-import { connect } from 'node:net'
 import { createRequire } from 'node:module'
 import { createDesk, createStoredPhoto, MAX_PHOTO, PHOTO_DESK, PHOTO_RATE, photoType } from '../web/app/server/media/stored-photo.mjs'
 import { STORED_PHOTO_PATH, isStoredPhotoKey, storedPhotoAddress } from '../web/app/imports/api/common/stored-photo.mjs'
@@ -126,38 +126,37 @@ test('gone, too large, a store that fails or never answers', async (t) => {
   assert.ok(Date.now() - at < 350, 'the page is told, not kept waiting')
 })
 
-test('a class behind one school address: 30 people export a slate of 45 photos at once, and again, and all of it comes', async (t) => {
-  // 4 MB each: 5.4 GB in a round if they were all here together
+test('a class behind one school address: 30 people export a slate of 45 photos at once, and again, and all of it comes', async () => {
+  // 4 MB each: 5.4 GB in a round if they were all here together. The handler itself is asked, with no connections: what is
+  // tried here is its line and its room. A photo takes the largest size while it is read, then its own until its answer is over.
   const big = Buffer.concat([JPG, Buffer.alloc(4 * 1024 * 1024 - JPG.length)])
   let here = 0, most = 0
-  const { origin } = await serve(t, {
-    take: createAddressLimit(PHOTO_RATE),
-    read: async () => { here += 1; most = Math.max(most, here); await new Promise((done) => { setTimeout(done, 5) }); here -= 1; return big },
+  const takes = (bytes) => { here += bytes; most = Math.max(most, here) }
+  const pause = (ms) => new Promise((done) => { setTimeout(done, ms) })
+  const photo = createStoredPhoto({
+    keyOf, isUpload: isStoredPhotoKey, addressOf: (req) => req.from, take: createAddressLimit(PHOTO_RATE),
+    read: async () => { takes(MAX_PHOTO); await pause(5); takes(big.length - MAX_PHOTO); return big },
   })
-  // Connections first, a hundred at a time (this machine's own queue for new ones holds 128); then every request at once.
-  const open = () => new Promise((done, no) => { const socket = connect(Number(new URL(origin).port), '127.0.0.1', () => done(socket)); socket.once('error', no) })
-  const ask = (socket, from) => new Promise((done, no) => {
-    request(`${origin}${STORED_PHOTO_PATH}?of=${encodeURIComponent(`${BASE}/${key('jpg')}`)}`, { createConnection: () => socket, headers: { 'x-from': from, connection: 'close' } }, (res) => {
-      let size = 0
-      res.on('data', (part) => { size += part.length })
-      res.on('end', () => done(res.statusCode === 200 && size === big.length ? 'photo' : res.statusCode))
-    }).on('error', no).end()
+  const ask = (from) => new Promise((done, no) => {
+    const res = Object.assign(new EventEmitter(), {
+      statusCode: 200, destroyed: false, setHeader() {},
+      status(code) { res.statusCode = code; return res },
+      end(bytes) { setTimeout(() => { if (bytes) takes(-bytes.length); res.emit('close'); done(res.statusCode === 200 && bytes === big ? 'photo' : res.statusCode) }, 25) },
+    })
+    photo({ method: 'GET', from, headers: {}, query: { of: `${BASE}/${key('jpg')}` } }, res).catch(no)
   })
   const lesson = async () => {
-    const sockets = []
-    while (sockets.length < 30 * 45) sockets.push(...await Promise.all(Array.from({ length: 50 }, open)))
-    const elsewhere = await open()
-    const all = Promise.all(sockets.map((socket) => ask(socket, 'school')))
-    await new Promise((done) => { setTimeout(done, 100) })
-    const at = Date.now()
-    assert.equal(await ask(elsewhere, 'home'), 'photo')
-    assert.ok(Date.now() - at < 3000, `somebody elsewhere does not stand in the school's line (${Date.now() - at} ms)`)
-    assert.equal(await Promise.race([all.then(() => 'over'), 'still going']), 'still going')
+    let over = false
+    const all = Promise.all(Array.from({ length: 30 * 45 }, () => ask('school'))).then((answers) => { over = true; return answers })
+    await pause(20)
+    assert.equal(await ask('home'), 'photo')
+    assert.equal(over, false, "somebody elsewhere does not stand in the school's line")
     return [...new Set(await all)]
   }
   assert.deepEqual(await lesson(), ['photo'])
   assert.deepEqual(await lesson(), ['photo'])
-  assert.ok(most * MAX_PHOTO <= PHOTO_DESK.room, `${most} read at once`)
+  assert.equal(here, 0)
+  assert.ok(most <= PHOTO_DESK.room, `${most / 1024 / 1024} MB in memory at once`)
   assert.ok(PHOTO_DESK.room <= 256 * 1024 * 1024, 'however many addresses ask')
 })
 
