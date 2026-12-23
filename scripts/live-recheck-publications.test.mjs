@@ -1,0 +1,162 @@
+// The publications that sit inside a larger start-up (web/app/server/agents/meteor.js, server/projects/meteor.js and the
+// enterprise module's recipes, connectors and Live) end what is open once its person may no longer have it. Each is read out
+// of its file and run as it is, on the real sharing rules and the in-memory database (scripts/meteor-stubs.mjs).
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { beforeEach, test } from 'node:test'
+import { meteor } from './meteor-stubs.mjs'
+
+meteor.mock('sharp', { default: () => { throw new Error('sharp is not loaded in this test') } })
+const { presentationRights, resolvePresentationSlate } = await import('../web/app/server/methods/creative-slates.js')
+const recheck = await import('../web/app/server/link-protection/live-recheck-meteor.js')
+const { projectAccess } = await import('../web/app/server/projects/access-meteor.js')
+const { Projects, Organizations } = await import('../web/app/imports/api/common/models.js')
+const { createLiveGate, liveDriveIds } = await import('../enterprise/common/recipes/live-projects.mjs')
+const { listeningRow } = await import('../enterprise/live/listening.mjs')
+const ts = createRequire(new URL('../web/app/package.json', import.meta.url))('typescript')
+const { db, Meteor, Mongo } = meteor
+
+/** The function a file publishes under this name (as it is written there), with what it takes from around it. */
+function publish(file, name, around) {
+  const source = ts.createSourceFile(file, readFileSync(new URL(`../${file}`, import.meta.url), 'utf8'), ts.ScriptTarget.Latest, true)
+  let found = null
+  const look = (node) => {
+    if (ts.isCallExpression(node) && node.expression.getText() === 'Meteor.publish' && node.arguments[0].getText() === name) found = node.arguments[1].getText()
+    ts.forEachChild(node, look)
+  }
+  look(source)
+  assert.ok(found, `${file} publishes ${name}`)
+  meteor.publications.set(name, new Function(...Object.keys(around), `return (${found})`)(...Object.values(around))) // eslint-disable-line no-new-func
+}
+const collection = (name) => new Mongo.Collection(name)
+const collections = { recipeInstances: collection('recipeInstances'), recipeRuns: collection('recipeRuns'), recipeNotes: collection('recipeNotes') }
+const projects = {
+  roleFor: async (userId, projectId) => projectAccess.roleFor({ _id: userId }, projectId),
+  folders: async (driveId) => db.projects.find({ rootId: driveId, parentId: { $ne: null } }).toArray(),
+}
+const common = { Meteor, Projects, Organizations, ...recheck, presentationRights, resolvePresentationSlate, projects, collections, isUnlocked: () => true }
+const recipes = { ...common, on: async () => true, firstName: async () => 'Ana', store: { instances: db.recipeInstances }, createLiveGate, liveDriveIds, switches: { ownerPaused: async () => false, orgRecipesOff: async () => false } }
+for (const name of ["'recipes.forProject'", "'recipes.liveProjects'", "'recipes.runsFor'", "'recipes.notesOn'"]) publish('enterprise/server/recipes/meteor.js', name, recipes)
+publish('enterprise/server/meteor.js', "'connectors.forSlate'", {
+  ...common, McpConnections: collection('mcpConnections'), cardFor: () => null, retiredFor: () => null,
+  forUser: async (shareId, userId) => { const opened = await resolvePresentationSlate(shareId, userId); return opened?.slateBase ? { slate: opened.slateBase, canRead: Boolean(opened.accessLevel) } : null },
+})
+publish('enterprise/server/live/meteor.js', "'live.listening'", {
+  ...common, SHARE_ID: /^[A-Za-z0-9_-]{1,128}$/, sessions: collection('liveSessions'), person: async () => ({ user: null }), listeningRow, LISTENING_WITHIN_MS: 180000, LISTENING_SWEEP_MS: 30000, LISTENING_COLLECTION: 'liveListening',
+})
+publish('web/app/server/agents/meteor.js', "'agentTasks.forSlate'", {
+  ...common, AgentTasks: collection('agentTasks'), RECENT_MS: 86400000, OPEN_STATES: ['submitted'], publicTask: ({ _id, ...doc }) => ({ id: _id, ...doc }),
+})
+publish('web/app/server/projects/meteor.js', 'CONSTANTS.publications.projects', { ...common, projectAccess })
+
+const DRIVE = { _id: 'drive', rootId: 'drive', parentId: null, ownerId: 'lead', orgId: 'team1', name: 'Plans', sharingRevision: 0 }
+beforeEach(async () => {
+  meteor.resetDb()
+  await db.users.insertMany([{ _id: 'owner', orgId: 'team1' }, { _id: 'lead', orgId: 'team1' }, { _id: 'ana', orgId: 'team2' }, { _id: 'mate', orgId: 'team9' }])
+  await db.projects.insertMany([DRIVE, { ...DRIVE, _id: 'folder', parentId: 'drive' }, { ...DRIVE, _id: 'other', rootId: 'other' }])
+  await db.projectAccess.insertMany([
+    { _id: 'grant', projectId: 'drive', kind: 'user', userId: 'ana', role: 'editor', orgId: null },
+    { _id: 'too', projectId: 'other', kind: 'user', userId: 'ana', role: 'viewer', orgId: null },
+    { _id: 'team', projectId: 'drive', kind: 'team', orgId: 'team9', userId: null, role: 'editor' },
+  ])
+  await db.slates.insertOne({ _id: 'S', shareId: 'share', userId: 'owner', orgId: 'team1', projectId: 'folder', sharingRevision: 0, nodes: [], options: { name: 'Plan', isPrivate: true } })
+  await db.recipeInstances.insertMany([{ _id: 'r1', projectId: 'folder', state: 'active', ownerId: 'lead', orgId: 'team1', triggers: [] }, { _id: 'r2', projectId: 'other', state: 'active', ownerId: 'lead', orgId: 'team1', triggers: [] }])
+  await db.recipeRuns.insertOne({ _id: 'run', instanceId: 'r1', mode: 'run', created: 1 })
+  await db.recipeNotes.insertOne({ _id: 'note', slateId: 'S', owner: 'recipe', gone: false, pending: false })
+  await db.mcpConnections.insertOne({ _id: 'agent', slateId: 'S', ownerId: 'owner', name: 'Helper', status: 'on' })
+  await db.liveSessions.insertOne({ _id: 'call', slateId: 'S', userId: 'owner', state: 'open', source: 'zoom', startedAt: new Date(), lastTickAt: new Date() })
+  await db.agentTasks.insertOne({ _id: 'task', slateId: 'S', status: 'submitted', updatedAt: new Date() })
+})
+
+// what each sends somebody in the project, and whether it is for people who may edit only
+const OPEN = {
+  'recipes.forProject': [['folder'], ['r1']],
+  'recipes.liveProjects': [[['drive', 'other']], ['r1', 'r2']],
+  'recipes.runsFor': [['r1'], ['run']],
+  'recipes.notesOn': [['share'], ['note']],
+  'connectors.forSlate': [['share'], ['agent']],
+  'live.listening': [['share'], ['call']],
+  'agentTasks.forSlate': [['share'], ['task'], { editors: true }],
+  'CONSTANTS.publications.projects': [[], ['drive', 'folder', 'other']],
+}
+const taken = {
+  ana: () => db.projectAccess.deleteOne({ _id: 'grant' }),
+  mate: () => db.projectAccess.deleteOne({ _id: 'team' }),
+}
+for (const [name, [args, sent, { editors = false } = {}]] of Object.entries(OPEN)) {
+  test(`${name}: ends once its person has no role there, and is sent nothing when asked for again`, async () => {
+    const mark = name.includes("'") || name.startsWith('CONSTANTS') ? name : `'${name}'`
+    const open = () => meteor.subscribe(mark, { userId: 'ana' }, ...args)
+    const mates = await meteor.subscribe(mark, { userId: 'mate' }, ...args)
+    const one = await open()
+    await meteor.observed()
+    assert.deepEqual((await one.now()).map((row) => row._id).sort(), sent)
+    assert.equal(one.stopped(), false)
+    // somebody else is let in: nothing of theirs ends
+    await db.projectAccess.insertOne({ _id: 'new', projectId: 'drive', kind: 'user', userId: 'new', role: 'viewer', orgId: null })
+    await meteor.observed()
+    assert.equal(one.stopped(), false)
+    if (editors) {
+      await db.projectAccess.updateOne({ _id: 'grant' }, { $set: { role: 'viewer' } })
+      await meteor.observed()
+      assert.equal(one.stopped(), true, 'a reader is sent none of it')
+      one.stop()
+    } else {
+      await taken.ana()
+      await meteor.observed()
+      assert.equal(one.stopped(), true)
+    }
+    assert.equal(mates.stopped(), false)
+    const again = await open()
+    const left = (await again.now()).map((row) => row._id)
+    assert.ok(!left.some((id) => ['r1', 'run', 'note', 'agent', 'call', 'task', 'drive', 'folder'].includes(id)), left.join())
+    await meteor.observed()
+    assert.equal(again.stopped(), false, 'and is not ended again and again')
+    again.stop()
+    // a grant to their team
+    await taken.mate()
+    await meteor.observed()
+    assert.equal(mates.stopped(), true)
+    assert.equal(meteor.watches(), 0)
+  })
+}
+
+test('a team\'s admin who is one no longer: the lists and what is open of its projects end', async () => {
+  const { default: CONSTANTS } = await import('../web/app/imports/api/common/constants.js')
+  await db.users.insertOne({ _id: 'admin', orgId: 'team1' })
+  await db.permissions.insertOne({ _id: 'claim', userId: 'admin', orgId: 'team1', claimId: CONSTANTS.claims.admin._id })
+  const names = ["'recipes.forProject'", "'recipes.liveProjects'", "'recipes.runsFor'", "'recipes.notesOn'", "'connectors.forSlate'", "'live.listening'", 'CONSTANTS.publications.projects']
+  const open = await Promise.all(names.map((name) => meteor.subscribe(name, { userId: 'admin' }, ...OPEN[name.replaceAll("'", '')][0])))
+  await meteor.observed()
+  assert.deepEqual(open.map((one) => one.stopped()), names.map(() => false))
+  assert.ok((await Promise.all(open.map((one) => one.now()))).every((rows) => rows.length > 0))
+  await db.permissions.deleteOne({ _id: 'claim' })
+  await meteor.observed()
+  assert.deepEqual(open.map((one) => one.stopped()), names.map(() => true))
+  assert.equal(meteor.watches(), 0)
+})
+
+test('an invitation\'s link is asked about as it was opened with: its reader stays until it ends', async () => {
+  await db.slates.updateOne({ _id: 'S' }, { $set: { projectId: null, options: { name: 'Plan', isUnlisted: true } } })
+  await db.slateAccess.insertOne({ _id: 'S', slateId: 'S', type: 'unlisted', userId: null, owningUserId: 'owner', slateAccessPermissionId: 'EDIT', accessKey: 'linkkey' })
+  const names = ["'recipes.notesOn'", "'connectors.forSlate'", "'live.listening'", "'agentTasks.forSlate'"]
+  const open = await Promise.all(names.map((name) => meteor.subscribe(name, { userId: 'ana' }, 'linkkey')))
+  await meteor.observed()
+  assert.ok((await Promise.all(open.map((one) => one.now()))).every((rows) => rows.length === 1))
+  await db.slates.updateOne({ _id: 'S' }, { $set: { options: { name: 'Plan', isPrivate: true } }, $inc: { sharingRevision: 1 } })
+  await meteor.observed()
+  assert.deepEqual(open.map((one) => one.stopped()), names.map(() => true))
+})
+
+test('a creative slate\'s boards leave the page of someone its project no longer has', async () => {
+  await db.slates.updateOne({ _id: 'S' }, { $set: { creative: { revision: 0, model: { kind: 'moon-gallery', hung: [] } } } })
+  const open = await meteor.subscribe('creativeSlates.state', { userId: 'ana' }, 'share')
+  await meteor.observed()
+  assert.ok((await open.now()).length > 0)
+  await taken.ana()
+  // what taking a person out of a project marks (projects/core.mjs askAgainIn)
+  await db.slates.updateOne({ _id: 'S' }, { $inc: { sharingRevision: 1 } })
+  await meteor.observed()
+  assert.deepEqual(await open.now(), [])
+})

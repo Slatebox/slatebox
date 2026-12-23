@@ -130,8 +130,9 @@ without a confirmation: over MCP, exec, the API and the command line. An agent c
   save under its id or share id is refused (`trash.holds`), and a restore is refused (409 `share_id_taken`)
   if another slate has its share id. Deleting for good claims the row first (`purgingAt`, a 10-minute lease),
   so two servers never delete one slate twice, and a restore refuses a row being deleted (409 `being_deleted`).
-- `server/link-protection/live-recheck.mjs`: a slate's subscriptions ask the rule again when its
-  `sharingRevision` changes and when a link ends, and stop when the answer is no. The relay's room token
+- `server/link-protection/live-recheck.mjs`: what a person has open of a slate or a project asks the rule again when
+  something its answer rests on changes and when a link ends, and stops when the answer is no: one watch for each
+  person and slate, whatever they have open, and changes close together asked about once. The relay's room token
   ends no later than a protected link's end date (`linkEnd` in `slate-open-role.mjs`).
 - Activity log: `sharing.linkProtected`, `slate.deleted` (to the trash), `slate.restored`, `slate.purged`.
 - Tests: `scripts/link-protection.test.mjs` and `scripts/slate-trash.test.mjs` (in `npm run test:slate-operations`).

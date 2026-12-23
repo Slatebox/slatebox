@@ -3,7 +3,9 @@
 // about; and whoever may no longer read is out at once, whatever else waits. On a clock of its own.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createLiveRecheck, LATER_MS, MARK_REST_MS, RECHECK_MAX_DELAY_MS, SOON_MS } from '../web/app/server/link-protection/live-recheck.mjs'
+import './meteor-stubs.mjs' // so that meteor-mutations.test.mjs can load the file under test with a part taken out
+
+const { createLiveRecheck, LATER_MS, MARK_REST_MS, RECHECK_MAX_DELAY_MS, SOON_MS } = await import('../web/app/server/link-protection/live-recheck.mjs')
 
 const settle = async () => { for (let i = 0; i < 30; i += 1) await new Promise((resolve) => { setImmediate(resolve) }) }
 
