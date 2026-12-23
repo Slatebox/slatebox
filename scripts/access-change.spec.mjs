@@ -9,7 +9,7 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
-import { deleteDisposableAccounts } from './spec-cleanup.mjs'
+import { deleteAccountOn, deleteDisposableAccounts } from './spec-cleanup.mjs'
 import CONSTANTS from '../web/app/imports/api/common/constants.js'
 
 const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3911'
@@ -589,7 +589,13 @@ async function thread(browser, way) {
   await joined(ben.page)
   await ben.page.locator('[data-cookie-notice] button').first().click({ timeout: 2000 }).catch(() => {})
   await expect(drawer(ben.page)).toContainText('Before', { timeout: 20000 })
-  return { ana, ben, key, slateId, out, say, close: () => Promise.all([ana.context.close(), ben.context.close()]) }
+  const close = async () => {
+    // Ana's account goes with the team she made
+    const gone = await deleteAccountOn(ana.page)
+    if (/team/.test(way)) expect(gone, JSON.stringify(gone)).toMatchObject({ deleted: true })
+    await Promise.all([ana.context.close(), ben.context.close()])
+  }
+  return { ana, ben, key, slateId, out, say, close }
 }
 
 for (const way of ['removed from the project', 'removed from the team', 'left the team', 'no longer an admin of the team', 'taken out of the class']) {
