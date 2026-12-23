@@ -574,12 +574,16 @@ test('the narrowest phones\' bar gives "+ Add" and Ask Slatebox room beside a hu
   try {
     await act(async () => root.render(h(Provider, { store }, h(ThemeProvider, { theme }, h(CanvasBottomBar, { conversation: true, huddle: true, add: h('button', { className: 'sb-add' }, 'Add') })))))
     const bar = at.querySelector('.sb-canvas-bar')
-    const rules = [...win.document.styleSheets].flatMap((sheet) => [...sheet.cssRules]).filter((rule) => rule.media?.mediaText.includes('389.95px')).flatMap((rule) => [...rule.cssRules])
+    const upTo = (width) => [...win.document.styleSheets].flatMap((sheet) => [...sheet.cssRules]).filter((rule) => rule.media?.mediaText.includes(width)).flatMap((rule) => [...rule.cssRules])
       .filter((rule) => [...bar.classList].some((name) => rule.selectorText.startsWith(`.${name}`)))
-    const said = (part) => rules.filter((rule) => rule.selectorText.includes(part)).map((rule) => rule.cssText).join(' ')
+    const rules = upTo('389.95px')
+    const said = (part, among = rules) => among.filter((rule) => rule.selectorText.includes(part)).map((rule) => rule.cssText).join(' ')
     assert.match(said('.sb-add'), /padding-left: 10px/)
     assert.match(said('.MuiButton-endIcon'), /display: none/)
     assert.ok(rules.length && rules.every((rule) => rule.selectorText.includes(':has([data-huddle-on])')), 'a bar without a huddle stays as it is')
+    // all three with their words need about 500 px: up to there the pill is its icon and switch
+    assert.match(said('.sb-huddle-label', upTo('519.95px')), /clip: rect/)
+    assert.match(said('Huddle settings', upTo('519.95px')), /display: none/)
   } finally {
     await act(async () => root.unmount())
     at.remove()
