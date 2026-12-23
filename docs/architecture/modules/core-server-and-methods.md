@@ -13,17 +13,17 @@ Meteor server boot routines, core business logic methods, and primary server act
 ```mermaid
 flowchart LR
   subgraph ga_wbw7k6mtdy5v["Core server and methods"]
-    ga_65yqnd6r36cv["Main server code<br>Top-level server handlers and utilities"]
+    ga_2fj2smmqri6b["Tips<br>Personalized tips and campaigns"]
+    ga_65yqnd6r36cv["Server<br>Top level server routines"]
     ga_djsavcbrnuw3["+42 more folders"]
-    ga_ejcrmyjhmb4x["Dynamic import<br>Dynamic module loading support"]
+    ga_ejcrmyjhmb4x["Dynamic import<br>Dynamic module import handling"]
     ga_ftfk23lupnrw("First load<br>Initial page shell loading")
-    ga_hd7f5svoyckn["Growth<br>Growth analytics and adoption tracking"]
+    ga_hd7f5svoyckn["Growth<br>Growth analytics and signup tracking"]
     ga_mukiwp2qtj4t["Shared code<br>Shared server utilities and helpers"]
     ga_ohcxs42cvpdi("Indexes<br>Database index definitions")
-    ga_rtczbdlyzdxx["Repo map<br>Repository mapping from GitHub"]
-    ga_xezkghfutgyk["Teams<br>Team membership and role handling"]
+    ga_rtczbdlyzdxx["Repo map<br>GitHub repository map generation"]
     ga_yciwpmsgod5l[/"Methods<br>Core business logic methods"/]
-    ga_yqi4c4ad6gj3["Sharing<br>Sharing access and email invites"]
+    ga_yqi4c4ad6gj3["Sharing<br>Slate sharing and invitations"]
     ga_yzzmkkfehe3i["Actions<br>Primary server actions and routes"]
   end
   ga_65yqnd6r36cv -->|"uses"| ga_ftfk23lupnrw
@@ -32,12 +32,14 @@ flowchart LR
   ga_djsavcbrnuw3 -->|"uses"| ga_mukiwp2qtj4t
   ga_yciwpmsgod5l <-->|"uses / calls"| ga_djsavcbrnuw3
   ga_yciwpmsgod5l -->|"uses"| ga_mukiwp2qtj4t
-  ga_yciwpmsgod5l -->|"reads and writes"| ga_xezkghfutgyk
   ga_yciwpmsgod5l -->|"reads and writes"| ga_yqi4c4ad6gj3
   ga_yzzmkkfehe3i -->|"reads and writes"| ga_65yqnd6r36cv
-  ga_yzzmkkfehe3i -->|"uses"| ga_djsavcbrnuw3
+  ga_yzzmkkfehe3i -->|"uses / reads and writes"| ga_djsavcbrnuw3
   ga_yzzmkkfehe3i -->|"uses"| ga_mukiwp2qtj4t
   ga_yzzmkkfehe3i -->|"calls"| ga_yciwpmsgod5l
+
+  ga_2fj2smmqri6b ~~~ ga_ejcrmyjhmb4x
+  ga_hd7f5svoyckn ~~~ ga_ohcxs42cvpdi
 ```
 
 As of Slatebox/slatebox @ 0a7f0e8.
