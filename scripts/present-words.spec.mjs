@@ -2,10 +2,13 @@
 // presentation played as an empty ground with a few thin lines; the document held every word, the picture none).
 // Three styles from the library, two steps each. Reads public pages, writes nothing and signs nobody in.
 //
+// Each test launches its own browser (chromium or firefox), so it runs under scripts/playwright.config.mjs as-is
+// (one worker, no projects) — browserName can't be set per-describe there, it forces a new worker.
+//
 // Against a running app (a finished build, or a deployed one):
 //   SLATEBOX_ORIGIN=http://127.0.0.1:3911 npx playwright test -c scripts/playwright.config.mjs present-words.spec.mjs
 // SLATEBOX_PRESENTATIONS names other library items (slugs, with commas); SLATEBOX_SHOTS a folder for the pictures.
-import { expect, test } from '@playwright/test'
+import { chromium, firefox, expect, test } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -13,6 +16,7 @@ const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3911'
 const SHOTS = process.env.SLATEBOX_SHOTS || ''
 if (SHOTS) mkdirSync(SHOTS, { recursive: true })
 const ITEMS = (process.env.SLATEBOX_PRESENTATIONS || 'launch-war-room,checkout-postmortem,investor-update').split(',')
+const LAUNCHERS = { chromium, firefox }
 
 /** In the page: the words lit on this step, and where they are inside the stage. */
 function litWords() {
@@ -56,11 +60,12 @@ async function inkOf({ picture, words }) {
 }
 
 for (const browserName of ['chromium', 'firefox']) {
-  test.describe(browserName, () => {
-    test.use({ browserName, viewport: { width: 1440, height: 900 } })
-    test.setTimeout(180000)
-    for (const item of ITEMS) {
-      test(`${item} shows its words`, async ({ page }) => {
+  for (const item of ITEMS) {
+    test(`${browserName}: ${item} shows its words`, async () => {
+      test.setTimeout(180000)
+      const browser = await LAUNCHERS[browserName].launch()
+      try {
+        const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage()
         await page.goto(`${ORIGIN}/library/${item}/play`)
         const stage = page.locator('.sb-live-stage')
         await expect(stage.locator('.sbp-canvas svg g[data-node-id]').first()).toBeAttached({ timeout: 90000 })
@@ -73,11 +78,11 @@ for (const browserName of ['chromium', 'firefox']) {
             if (words.length < 2) return ['fewer than two lit words on the stage']
             read = await page.evaluate(inkOf, { picture: (await stage.screenshot()).toString('base64'), words })
             return read.filter((word) => word.ink <= 0.03).map((word) => word.says)
-          }, { timeout: 15000, message: `${item}, press ${step}: lit words missing from the picture` }).toEqual([])
+          }, { timeout: 15000, message: `${browserName} ${item}, press ${step}: lit words missing from the picture` }).toEqual([])
           if (SHOTS) await stage.screenshot({ path: join(SHOTS, `${browserName}-${item}-${step}.png`) })
           console.log(`${browserName} ${item}, press ${step}: ${read.length} lit words in the picture ("${read[0].says}")`)
         }
-      })
-    }
-  })
+      } finally { await browser.close() }
+    })
+  }
 }
