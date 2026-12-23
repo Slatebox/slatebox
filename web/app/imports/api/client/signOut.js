@@ -65,8 +65,8 @@ export async function signOut() {
 async function signOutNow() {
   leaving = true
   stopKeeping()
-  try { forgetPlace(window.sessionStorage) } catch { /* storage is blocked */ }
   forgetDrafts()
+  try { forgetPlace(window.sessionStorage) } catch { /* storage is blocked */ }
   // (first, and with no server: the names are gone even when this page is closed before the rest)
   forgetNames()
   let provider = null
