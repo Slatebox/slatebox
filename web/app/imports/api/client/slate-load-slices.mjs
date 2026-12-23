@@ -150,6 +150,22 @@ export function frameBeforeLoad(engine, slateJson) {
 }
 
 /**
+ * Holds what the live room says from the moment the canvas is made until the returned function is called, once its slate
+ * is loaded. The canvas joins the room by itself a moment after init(), and the page waits for more before it loads the
+ * slate (its faces: up to 3 s): a teammate's edit drawn meanwhile went under the older copy loaded over it, and stayed
+ * missing until a reload. Call it right after init(), before anything is awaited. A load that fails lets nothing in: the
+ * page says so, with Try again, and a teammate's edits aren't drawn on an empty canvas.
+ */
+export function holdRoom(slate) {
+  const engine = slate?.v2 ?? slate
+  if (typeof engine?.holdUntilLoaded !== 'function') return () => {}
+  let loaded
+  // `opening` waits however long the load takes; an engine without it gives up after 5 s of holdUntilLoaded
+  engine.opening = engine.holdUntilLoaded(new Promise((resolve) => { loaded = resolve }))
+  return () => { engine.opening = null; loaded() }
+}
+
+/**
  * Loads `slateJson` onto `slate` in pieces, giving the page the thread back between them (`pause`, e.g. scheduler.yield)
  * once `budget` ms have run. Resolves once the last piece is in and the load is settled.
  * @param {{ loadJSON: Function, v2?: object, settleLoad?: Function, holdUntilLoaded?: Function }} slate the app's canvas:

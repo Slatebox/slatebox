@@ -1262,7 +1262,7 @@ export default function Canvas() {
     setEnteredGroup(null)
 
     loadedRevision.current = Number.isInteger(sBase.revision) ? sBase.revision : 0
-    slate.current = await createSlate(
+    const draw = () => createSlate(
       sBase,
       events,
       isNew,
@@ -1270,6 +1270,9 @@ export default function Canvas() {
       currentAIContext,
       { offline }
     )
+    // Drawing that never ends is said too, with Try again (a slate just made here has its own, shorter limit: prep).
+    slate.current = wasMadeHere(id) ? await draw()
+      : await startWait('draw', draw, { limitMs: DATA_MS, recover: null, gone: () => settledWriter.current !== settled, onStalled: () => setOpenStalled(true) })
 
     slate.current.nativeConversationRevision = sBase.nativeConversationRevision ?? 0
     slate.current.creativeKind = sBase.creative?.model?.kind

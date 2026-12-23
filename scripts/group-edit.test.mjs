@@ -64,7 +64,7 @@ test('a slate opened in place (a drill link, the trail) starts outside any group
   const destroy = canvas.indexOf('slate.current?.destroy?.()\n    // The new slate starts outside any group')
   assert.ok(destroy > 0, 'the old slate is destroyed before the new one')
   const reset = canvas.indexOf('setEnteredGroup(null)', destroy)
-  assert.ok(reset > destroy && reset < canvas.indexOf('slate.current = await createSlate(', destroy), 'the chip clears before the new slate is made')
+  assert.ok(reset > destroy && reset < canvas.indexOf('createSlate(', destroy), 'the chip clears before the new slate is made')
 })
 
 test('the engine stylesheet does not crop the minimap on a narrow screen (its 768px clamp is undone at the map size)', () => {

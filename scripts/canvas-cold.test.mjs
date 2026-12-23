@@ -9,7 +9,7 @@ import { test } from 'node:test'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createRequire } from 'node:module'
 import { CANVAS_SHELL_FONT, CANVAS_SHELL_ID, CANVAS_SHELL_WORDS, PHONE_NOTICE, SHELL_NOTES, canvasShellHead, canvasShellHtml, canvasShellId, canvasShellTitle, linkOnlySlate, phoneNoticeLines } from '../web/app/server/first-load/canvas-shell.mjs'
-import { LOAD_SLICE, fitViewOf, frameBeforeLoad, loadPieces, loadSlateInSlices, mirrorLoadedOptions } from '../web/app/imports/api/client/slate-load-slices.mjs'
+import { LOAD_SLICE, fitViewOf, frameBeforeLoad, holdRoom, loadPieces, loadSlateInSlices, mirrorLoadedOptions } from '../web/app/imports/api/client/slate-load-slices.mjs'
 import { slateShareText } from '../web/app/server/common/share-image.mjs'
 import { KIT_BOARD_KINDS, SHELL_BOARD, SHELL_BOARD_FIELDS, canvasShellBoard, fontStack, shellFit, shellPhoneFit, textInset } from '../web/app/server/first-load/canvas-shell-board.mjs'
 import { slateViewModel } from '../web/app/server/mcp/slate-view.mjs'
@@ -336,9 +336,35 @@ test('the app\'s canvas is the engine\'s v1 facade: the pieces load on its v2 sl
   mirrorLoadedOptions({ options: { a: 1 } }, {})
 })
 
+test('holdRoom: one load for the room from the moment the canvas is made, until it is let go', async () => {
+  const held = []
+  const slate = { v2: { holdUntilLoaded: (load) => { held.push(load); return load } } }
+  const letIn = holdRoom(slate)
+  let open = false
+  held[0].then(() => { open = true })
+  await new Promise((resolve) => { setTimeout(resolve, 5) })
+  assert.deepEqual([held.length, open], [1, false])
+  assert.equal(slate.v2.opening, held[0])
+  letIn()
+  assert.equal(slate.v2.opening, null)
+  await held[0]
+  assert.equal(open, true)
+  holdRoom({ v2: {} })()
+  holdRoom(null)()
+})
+
+test('createSlate holds the room before it awaits anything, and lets it in once the slate is loaded', () => {
+  const create = read('imports/api/client/createSlate.js')
+  const [made, hold, load, letIn] = ['new Slatebox.slate(opts, events).init()', 'const letRoomIn = holdRoom(slate)', 'await loadSlateInSlices(', 'letRoomIn()'].map((words) => create.indexOf(words))
+  assert.ok(made > 0 && made < hold && hold < load && load < letIn)
+  assert.doesNotMatch(create.slice(made + 40, hold), /await /)
+  // one that never ends is said, with Try again
+  assert.match(read('imports/ui/pages/Canvas.jsx'), /await startWait\('draw', draw, \{ limitMs: DATA_MS, recover: null, gone: [^\n]*onStalled: \(\) => setOpenStalled\(true\) \}\)/)
+})
+
 test('createSlate draws the slate through the sliced load and gives the thread back after making the canvas', () => {
   const create = read('imports/api/client/createSlate.js')
-  assert.match(create, /const slate = await new Slatebox\.slate\(opts, events\)\.init\(\)\s*\/\/[^\n]*\n(\s*\/\/[^\n]*\n)*\s*const pause = typeof window !== 'undefined' \? browserPause\(window\) : null\s*if \(pause\) await pause\(\)/)
+  assert.match(create, /const slate = await new Slatebox\.slate\(opts, events\)\.init\(\)\s*\/\/[^\n]*\n(\s*\/\/[^\n]*\n)*\s*const letRoomIn = holdRoom\(slate\)\s*(\/\/[^\n]*\n\s*)*const pause = typeof window !== 'undefined' \? browserPause\(window\) : null\s*if \(pause\) await pause\(\)/)
   assert.match(create, /await loadSlateInSlices\(slate, loaded, \{ pause, now: \(\) => performance\.now\(\), fit: !framedBoard \}\)/)
   assert.doesNotMatch(create, /slate\.loadJSON\(JSON\.stringify\(loaded\)\)/)
 })

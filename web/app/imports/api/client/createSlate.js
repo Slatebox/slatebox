@@ -11,7 +11,7 @@ import { DEFAULT_PRESET_QUERY, defaultPreset as teamStyle } from '../common/bran
 import { loadSlateFaces } from '../../ui/components/presentations/slateFaces.mjs'
 import { backgroundColors, presetContainerStyle } from '../common/slateBackground.mjs'
 import { claimProjectForSave } from './pendingProject.mjs'
-import { loadSlateInSlices } from './slate-load-slices.mjs'
+import { holdRoom, loadSlateInSlices } from './slate-load-slices.mjs'
 import { browserPause } from './boot-slices.mjs'
 import * as workshopModel from 'slateboxjs/workshops/model'
 import { PHONE_VIEW, boardNeedsRules, isPhoneView, phoneBoardRegion } from '../common/workshop-phone-view.mjs'
@@ -191,6 +191,8 @@ async function createSlate(
   }
 
   const slate = await new Slatebox.slate(opts, events).init()
+  // the live room is joined from here on: what it says waits for the slate itself (slate-load-slices.mjs)
+  const letRoomIn = holdRoom(slate)
   // The page gets the main thread back between making the canvas and drawing the slate's notes, and between pieces of
   // the drawing (slate-load-slices.mjs): a cold /canvas ran all of it in one 0.59 s task of a phone's thread (4x).
   const pause = typeof window !== 'undefined' ? browserPause(window) : null
@@ -241,6 +243,7 @@ async function createSlate(
   await loadSlateFaces(loaded)
   await loadSlateInSlices(slate, loaded, { pause, now: () => performance.now(), fit: !framedBoard })
   framedBoard?.()
+  letRoomIn()
 
   // if (currentAIContext?.aid && !currentAIContext?.isConversation) {
   //   // set initial layout
