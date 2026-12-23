@@ -806,6 +806,16 @@ test('a review note of thousands of letters without a space is measured a few ti
   }
 })
 
+test('a PDF holds at most 5,000 paragraphs of one text, and says where the rest is', async () => {
+  const font = await (await PDFDocument.create()).embedFont(StandardFonts.Helvetica)
+  const most = pdfLines('a\n'.repeat(4999) + 'a', font, 11, 504)
+  assert.equal(most.length, 5000)
+  assert.ok(most.every((line) => line === 'a'))
+  const more = pdfLines('a\n'.repeat(20_000), font, 11, 504)
+  assert.equal(more.length, 5001)
+  assert.equal(more.at(-1), '(The rest is in the record itself.)')
+})
+
 test('the files of a signed-off version are always made: photos too large together are labelled boxes, and it says so', { timeout: 60_000 }, async () => {
   const sharp = createRequire(new URL('../web/app/package.json', import.meta.url))('sharp')
   // nine photos of 5 megapixels, each its own

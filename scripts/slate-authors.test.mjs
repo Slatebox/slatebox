@@ -54,6 +54,12 @@ test('guests, missing owners and blank names', async () => {
   assert.equal(none.calls.length, 0, 'an empty page looks nobody up')
 })
 
+test('a name is one line of at most a hundred letters a part', () => {
+  assert.equal(authorNameOf({ _id: 'x', profile: { firstName: 'Ana\n\n Maria', lastName: ' Lima\r\n' } }), 'Ana Maria Lima')
+  assert.equal(authorNameOf({ _id: 'x', profile: { firstName: 'a'.repeat(5000), lastName: '😀'.repeat(300) } }), `${'a'.repeat(100)} ${'😀'.repeat(100)}`)
+  assert.equal(authorNameOf({ _id: 'x', profile: { firstName: '\n'.repeat(200_000) } }), UNNAMED_AUTHOR)
+})
+
 test('the card shows the server name and never gives someone else’s slate the viewer’s name', () => {
   const own = () => 'Vera Viewer'
   assert.equal(slateAuthorLabel({ userId: 'owner', authorName: 'Olga Owner' }, 'viewer', own), 'Olga Owner')

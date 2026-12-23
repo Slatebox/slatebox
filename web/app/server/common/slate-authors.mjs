@@ -13,14 +13,15 @@ export const GUEST_AUTHOR = 'Guest'
 // What a lookup reads of each owner: enough for a name, nothing else.
 export const AUTHOR_FIELDS = Object.freeze({ _id: 1, isAnonymous: 1, 'profile.firstName': 1, 'profile.lastName': 1, emails: 1 })
 
-const part = (value) => (typeof value === 'string' ? value.trim() : '')
+// One line, however it was written, and no longer than an account's own page keeps it.
+const part = (value) => (typeof value === 'string' ? [...value.slice(0, 1000).replace(/\s+/g, ' ').trim()].slice(0, 100).join('') : '')
 
 /** The name shown for a slate's owner to the viewer (viewerId), by the rule above. */
 export function authorNameOf(user, viewerId = null) {
   if (!user || user.isAnonymous === true) return GUEST_AUTHOR
   const name = [part(user.profile?.firstName), part(user.profile?.lastName)].filter(Boolean).join(' ')
   if (name) return name
-  if (viewerId && user._id === viewerId) return part(user.emails?.[0]?.address).split('@')[0] || UNNAMED_AUTHOR
+  if (viewerId && user._id === viewerId) return String(user.emails?.[0]?.address || '').trim().split('@')[0] || UNNAMED_AUTHOR
   return UNNAMED_AUTHOR
 }
 
