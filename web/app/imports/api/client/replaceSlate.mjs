@@ -9,3 +9,12 @@ export async function replaceInOwnStep(engine, doc, action) {
   engine.broadcast?.('onSlateReplaced', { action, snapshot, removed })
   return snapshot
 }
+
+/**
+ * Whether a change from the room is an earlier version someone put back after this page asked for the slate (askedAt, 0 for
+ * a slate drawn from the copy on this device). The room keeps that change for days and hands it to every page that joins:
+ * one that opened later was drawn from the store as it was after it. By the two machines' clocks: one that is wrong by
+ * some minutes can only say it once more, or not, around the restore itself.
+ */
+export const restoredSince = (pkg, askedAt) =>
+  pkg?.type === 'onSlateReplaced' && pkg.data?.action === 'restored' && !(pkg.timestamp <= askedAt)

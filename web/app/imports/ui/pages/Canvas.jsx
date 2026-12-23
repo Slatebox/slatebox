@@ -215,6 +215,7 @@ import SlateWelcome from '../components/SlateWelcome'
 import SlateLoading from '../components/SlateLoading'
 import StartStalled from '../components/StartStalled'
 import { startWait, wasMadeHere } from '../../api/client/startWait'
+import { restoredSince } from '../../api/client/replaceSlate.mjs'
 import { DATA_MS } from '../../api/common/start-wait.mjs'
 import useMinimapWhenNeeded from '../common/useMinimapWhenNeeded'
 import usePhoneView from '../common/usePhoneView'
@@ -680,6 +681,8 @@ export default function Canvas() {
   const canvasRef = React.useRef(null)
   // The revision the canvas was drawn from: the agent runs it is sent are those saved after it.
   const loadedRevision = React.useRef(0)
+  // when this page asked for the slate it shows (0: drawn from the copy on this device, which may be older)
+  const askedAt = React.useRef(0)
   useCanvasTheme(canvasRef, () => (slate.current?.v2 ?? slate.current)?.options?.containerStyle)
   function openComments(node) {
     setCommentDrawer({
@@ -965,8 +968,8 @@ export default function Canvas() {
             // A collaborator's note added, deleted or given a picture reaches the slate panels too
             // (the settings panel's icon credits), as this page's own changes do. Not moves or typing.
             if (slate.current && /^onNodes?(Added|Deleted|ImageChanged)$/.test(String(pkg?.type ?? ''))) contextuallySetSlate(slate.current)
-            // An earlier version was restored on another page: whoever was writing in a note it doesn't have sees why the note is gone.
-            if (!asEmbed && pkg?.type === 'onSlateReplaced' && pkg.data?.action === 'restored') {
+            // An earlier version was restored on another page while this one was open: whoever was writing in a note it doesn't have sees why the note is gone.
+            if (!asEmbed && restoredSince(pkg, askedAt.current)) {
               setGlobalMessage({ visible: true, severity: 'info', autoHide: 8000, text: 'An earlier version of this slate was restored.' })
             }
             break
@@ -1479,6 +1482,7 @@ export default function Canvas() {
     async function prep() {
       let isNew = false
       let slateBase = null
+      askedAt.current = Date.now()
       let getSlate = await startWait('open', () => Meteor.callAsync(CONSTANTS.methods.slates.open, withProjectKey({
         shareId: id,
       })), opening)
@@ -1603,6 +1607,7 @@ export default function Canvas() {
       grantedReadOnly.current = kept.access === 'read'
       setCanManageSlate(false)
       setPlainCards(cardsPredateLook(kept.slateBase))
+      askedAt.current = 0
       await loadSlate(kept.slateBase, false, false, true)
       // Its next save sends what changed since the server last held it, not since this copy.
       if (active && slate.current) slate.current.saveBase = kept.saveBase

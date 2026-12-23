@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { versionOnto } from "../web/app/imports/api/client/slate-load-slices.mjs";
-import { replaceInOwnStep } from "../web/app/imports/api/client/replaceSlate.mjs";
+import { replaceInOwnStep, restoredSince } from "../web/app/imports/api/client/replaceSlate.mjs";
 import { protectedOptions } from "../web/app/imports/api/common/protected-options.mjs";
 import { protectedOptions as neverSaved } from "../web/app/server/methods/native-slate-save.mjs";
 
@@ -49,5 +49,23 @@ test("both lists of versions restore that way, one at a time, and say when a ver
   assert.match(read("components/slate/SignedOffVersions.jsx"), /if \(!await onRestore\(restorableSlate\(json\)\)\) return[\s\S]*attestations\.restoreSecurity/);
   // without returnServerResultPromise Meteor's applyAsync answers nothing at all
   assert.match(read("pages/Canvas.jsx"), /mayEdit=\{async \(\) => \(await Meteor\.applyAsync\([^{]*\{ shareId: id \}\)\],\s*\{ noRetry: true, returnServerResultPromise: true \}\)\)\?\.accessLevel ===/);
-  assert.match(read("pages/Canvas.jsx"), /pkg\.data\?\.action === 'restored'/, "the others are told");
+});
+
+test("who reads that an earlier version was restored: whoever had the slate open then, nobody who opens it later", () => {
+  const at = 1_000_000;
+  const restore = { type: "onSlateReplaced", data: { action: "restored" }, timestamp: at };
+  const told = (askedAt, pkg = restore) => restoredSince(pkg, askedAt);
+  assert.equal(told(at - 60_000), true, "a page open when it happened");
+  // Someone offline then, with changes of their own waiting, didn't have the message on their page before this rule either
+  // (seen in a browser). Where the room does hand them the restore on coming back, its time is after their asking.
+  assert.equal(told(0), true, "a page drawn from the copy on this device, which may be older than the restore");
+  assert.equal(told(at + 1), false, "a page opened after it, however long the room keeps the change");
+  assert.equal(told(at - 60_000, { ...restore, data: { action: "undo" } }), false, "somebody's undo");
+  assert.equal(told(at - 60_000, { type: "onNodeAdded", data: {}, timestamp: at }), false);
+  assert.equal(told(at, { ...restore, timestamp: undefined }), true, "a change without a time is told rather than left out");
+  const canvas = readFileSync(new URL("../web/app/imports/ui/pages/Canvas.jsx", import.meta.url), "utf8");
+  assert.match(canvas, /if \(!asEmbed && restoredSince\(pkg, askedAt\.current\)\) \{\s*setGlobalMessage\(/);
+  // asked for before the server answers, so a restore made while it answers is told too
+  assert.match(canvas, /askedAt\.current = Date\.now\(\)\s*let getSlate = await startWait\('open'/);
+  assert.match(canvas, /askedAt\.current = 0\s*await loadSlate\(kept\.slateBase, false, false, true\)/);
 });
