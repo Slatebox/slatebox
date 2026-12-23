@@ -226,6 +226,26 @@ test('on MongoDB: followed fields are heard by name alone, in a transaction too,
   } finally { await marks.stop(); await db.dropDatabase() }
 })
 
+test('on MongoDB: a page is told that the slate was only marked, moved to another project, written whole, or is gone', { skip }, async () => {
+  const db = mongo.client.db(`slate_marks_told_${process.pid}`)
+  const slates = db.collection('slates')
+  await slates.insertOne({ _id: 's1', projectId: 'a', sharingRevision: 1, options: { isPrivate: true }, boardSeq: 1 })
+  const marks = createSlateMarks({ collection: slates, clusterTime: async () => (await db.command({ ping: 1 })).operationTime, observe: async () => { throw new Error('no observer here') } })
+  const told = []
+  const until = async () => { for (let i = 0; !told.length && i < 200; i += 1) await new Promise((done) => { setTimeout(done, 25) }); await new Promise((done) => { setTimeout(done, 60) }); return told.splice(0) }
+  try {
+    await marks.follow('s1', ['sharingRevision', 'userId', 'projectId', 'options.isPrivate'], (said) => { told.push(said) })
+    await slates.updateOne({ _id: 's1' }, { $inc: { sharingRevision: 1, boardSeq: 1 } })
+    assert.deepEqual(await until(), [{ gone: false, names: ['sharingRevision'] }])
+    await slates.updateOne({ _id: 's1' }, { $set: { projectId: 'b' } })
+    assert.deepEqual(await until(), [{ gone: false, names: ['projectId'] }])
+    await slates.replaceOne({ _id: 's1' }, { projectId: 'c' })
+    assert.deepEqual(await until(), [{ gone: false, names: null }])
+    await slates.deleteOne({ _id: 's1' })
+    assert.deepEqual(await until(), [{ gone: true, names: null }])
+  } finally { await marks.stop(); await db.dropDatabase() }
+})
+
 test('after a lost stream, a few questions that never come back do not wedge everyone(): the rest are still asked', async () => {
   const { collection, errors, marks } = world({ within: 40 })
   const asked = []
