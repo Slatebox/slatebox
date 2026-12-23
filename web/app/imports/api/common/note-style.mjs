@@ -5,7 +5,10 @@
 import { offeredFont } from './offered-font.mjs'
 import { plainColor } from './svg-values.mjs'
 import { citeWithPicture, hasPictureCredit } from './picture-credit.mjs'
+import { isLineShape } from './drawn-line.mjs'
 import { isStickyShape, STICKY_CURL, STICKY_SHAPE } from './sticky-shape.mjs'
+
+export { isLineShape }
 
 // ── Text size ────────────────────────────────────────────────────────────────────────────────
 export const SIZES = [
@@ -269,14 +272,17 @@ export const isBorderless = (options = {}) => borderWidthKey(options.borderWidth
  * A border change for one note. On a note that shows no border, choosing a thickness, a line or a color brings one back
  * at once: it can be seen again (a sticky note's is hidden twice, no width and no opacity), thin unless a thickness was
  * chosen, in a color that stands off the note's fill unless a color was. "None" only takes the width away, so the
- * border's color and line are there when it comes back.
+ * border's color and line are there when it comes back. A line shape is drawn by its border alone: it keeps it.
  */
 export function borderChange(options = {}, change = {}) {
+  if (change.width === 'none' && isLineShape(options)) return []
   if (change.width === 'none' || !isBorderless(options)) return borderPackages(change)
   const colour = change.colour ?? (contrast(toHex(options.borderColor) ?? '#cccccc', fillOf(options).colour) >= 1.6 ? undefined : autoTextColour(fillOf(options).colour))
   const width = change.width ?? (borderWidthKey(options.borderWidth) === 'none' ? 'thin' : undefined)
   return borderPackages({ ...change, colour, width, opacity: change.opacity ?? 1 })
 }
+/** The thicknesses these notes are offered: no None where every one is a line shape. */
+export const borderWidthsFor = (nodes) => (nodes.length && nodes.every((n) => isLineShape(opts(n))) ? BORDER_WIDTHS.filter((w) => w.key !== 'none') : BORDER_WIDTHS)
 export const borderStyleKey = (s) => (s === '-' || s === '--.' ? 'dashed' : s === '.' ? 'dotted' : 'solid')
 
 /** Recent colours for a slate: newest first, no repeats, at most seven. */

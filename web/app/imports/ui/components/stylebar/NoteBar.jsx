@@ -42,7 +42,7 @@ import defaultShapes from '../node/defaultShapes'
 import noteOutline from '../node/noteOutline.mjs'
 import {
   SIZES, sizeChoice, sizePackage, selectionStyle, barControls, moreRows, panelsStillShown, fillPackages,
-  borderChange, textColourPackage, alignPackage, shapePackage, stickyShapePackages, customShapePackage, fontPackage, boldPackage, effectPackage, animationPackage,
+  borderChange, borderWidthsFor, textColourPackage, alignPackage, shapePackage, stickyShapePackages, customShapePackage, fontPackage, boldPackage, effectPackage, animationPackage,
   picturePackages, linkPackage, lockPackage, orderPackage, copyStyleOf, pasteStylePackages, recentColoursAfter,
   MIN_SIZE, MAX_SIZE, DEFAULT_SWATCHES,
 } from '../../../api/common/note-style.mjs'
@@ -448,7 +448,7 @@ export default function NoteBar({
         onRemove={() => { send([linkPackage(null, { remove: true }).pkg]); close(false) }} />}
       {moreView === 'order' && <OrderPanel onOrder={(where) => { send([orderPackage(where)]); close(false) }} />}
       {moreView === 'border' && <ColourPanel tab="border" onTab={() => {}} style={style} recent={recent} slateColours={slateColours}
-        show={{ border: true }} onFill={fill} onBorder={border} onText={text} onEffect={show.effect ? effect : null} onCustom={() => setCustom('border')} />}
+        show={{ border: true }} widths={borderWidthsFor(options)} onFill={fill} onBorder={border} onText={text} onEffect={show.effect ? effect : null} onCustom={() => setCustom('border')} />}
       {moreView === 'alignment' && <AlignPanel style={style} onAlign={(a) => forEach((o) => alignPackage(a, o))} />}
       {moreView === 'solid' && <React.Suspense fallback={<p className="sb-value">Loading…</p>}><SolidNotePanel slate={slate} nodes={nodes} /></React.Suspense>}
       {moreView === 'security' && <React.Suspense fallback={<p className="sb-value" role="status">Reading security properties…</p>}><SecurityPanel slate={slate} kind="note" id={nodes[0].id} /></React.Suspense>}
@@ -457,7 +457,7 @@ export default function NoteBar({
 
   const colourPanel = (
     <ColourPanel tab={colourTab} onTab={setColourTab} style={style} recent={recent} slateColours={slateColours}
-      show={{ fill: show.fill, border: show.border, text: show.textColour }}
+      show={{ fill: show.fill, border: show.border, text: show.textColour }} widths={borderWidthsFor(options)}
       onFill={fill} onBorder={border} onText={text} onEffect={show.effect ? effect : null} onCustom={() => setCustom(colourTab)} />
   )
   const customPanel = custom && (

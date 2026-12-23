@@ -63,9 +63,10 @@ export function CustomColour({ colour, opacity = 1, onUse, onCancel }) {
  * The colour panel: Fill, Border and Text tabs; recent colours first, then the slate's; "+"
  * for the full picker. Text starts on Auto (dark or white, whichever reads best on the fill).
  * Border leads with its thickness, None first: with None no color or line is chosen, and choosing one draws the border.
- * The note's shadow (its effect) is chosen there too, where the tab is offered `onEffect`.
+ * The note's shadow (its effect) is chosen there too, where the tab is offered `onEffect`. `widths` are the thicknesses
+ * offered (a line shape has no None: note-style borderWidthsFor).
  */
-export function ColourPanel({ tab, onTab, style, recent, slateColours, onFill, onBorder, onText, onEffect = null, onCustom, show }) {
+export function ColourPanel({ tab, onTab, style, recent, slateColours, onFill, onBorder, onText, onEffect = null, onCustom, show, widths = BORDER_WIDTHS }) {
   const tabs = [
     show.fill && { key: 'fill', name: 'Fill' },
     show.border && { key: 'border', name: 'Border' },
@@ -94,7 +95,7 @@ export function ColourPanel({ tab, onTab, style, recent, slateColours, onFill, o
         <>
           <div className="sb-label">Thickness</div>
           <Choices label="Border thickness" value={style.borderWidth.mixed ? null : style.borderWidth.value}
-            options={BORDER_WIDTHS.map((b) => ({ key: b.key, name: b.name, text: b.name }))}
+            options={widths.map((b) => ({ key: b.key, name: b.name, text: b.name }))}
             onPick={(key) => onBorder({ width: key })} />
           <div className="sb-label" style={{ marginTop: 10 }}>Line{undrawn('no border now: pick one to draw it')}</div>
           <Choices label={noBorder ? 'Border line. No border now: pick one to draw it' : 'Border line'} value={style.borderStyle.mixed ? null : style.borderStyle.value}
