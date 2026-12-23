@@ -44,6 +44,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
   still go missing on a slate that was changed in a page from before this release. (Ships together with slateboxjs 4.3.1,
   which has the other half.)
 - **Work done offline is not replaced by older words** when you change the same note again as soon as you are back.
+- Presentations show their notes and words in Firefox.
 - The card about the people you worked with no longer opens during a call, a presentation or listening. It shows
   once that ends, with anything you already did on it.
 

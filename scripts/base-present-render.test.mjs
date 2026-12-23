@@ -97,3 +97,13 @@ test('a swipe on the stage steps the deck: left is next, right is previous; shor
     assert.equal(deck.view(), 0, 'a drag that starts on the board is not a swipe')
   } finally { await deck.unmount() }
 })
+
+test('Firefox gets every svg flat, after the rule that gives them a 3D style: with it, it drew no note of a playing deck', async () => {
+  const deck = await mount(0)
+  try {
+    const sheet = [...document.querySelectorAll('style')].map((style) => style.textContent).find((text) => text.includes('sb-presentation-camera'))
+    const flat = sheet.search(/@supports \(-moz-appearance: none\) \{ svg \{ transform-style: flat; \} \}/)
+    assert.ok(flat > 0, 'the rule for Firefox is there')
+    assert.ok(flat > sheet.lastIndexOf('preserve-3d'), 'and it comes last, so it wins')
+  } finally { await deck.unmount() }
+})

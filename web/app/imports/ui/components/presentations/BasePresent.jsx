@@ -639,6 +639,8 @@ const BasePresent = forwardRef(
       }
     }, [showControls, curPresentation, initialTransform])
 
+    // (its last rule is for Firefox alone: with preserve-3d on the live stage's svg, which paints past its box, Firefox
+    // draws none of the notes, only the lines: 2026-12-23, scripts/present-words.spec.mjs)
     const styles = `
     .sb-presentation-camera {
       transition: transform 0.75s cubic-bezier(0.4, 0, 0.2, 1);
@@ -725,6 +727,8 @@ const BasePresent = forwardRef(
     svg image {
       image-rendering: optimizeQuality !important;
     }
+
+    @supports (-moz-appearance: none) { svg { transform-style: flat; } }
   `
 
     const narrative = curPresentation.viewpoints?.[curPresentation.currentView]?.narrative || ''
