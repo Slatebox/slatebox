@@ -28,7 +28,8 @@ function canvasProgress(slate) {
   return `${notes.length}:${drawn}:${lines}`
 }
 
-// projectKey: a project link's key this slate was opened with (?p=). onRun: told the ids of the notes a run brought in and took away.
+// projectKey: a project link's key this slate was opened with (?p=). onRun: told the ids of the notes a run brought in and took
+// away, and, for a run of this page's own person, the notes it reworded ({ id, was, now }).
 export default function SlateOperationListener({ slate, revision = 0, projectKey = null, onRun = null }) {
   // The runs saved after the revision this canvas loaded, by the server's numbering: one saved
   // between loading the slate and starting to listen is drawn, one already in what was loaded is
@@ -99,7 +100,11 @@ export default function SlateOperationListener({ slate, revision = 0, projectKey
             const drawn = after.filter((note) => before.get(note?.options?.id) !== JSON.stringify(note))
             const added = drawn.map((note) => note?.options?.id).filter((one) => one && !slate.saveBase.notes.has(one))
             foldIntoBase(slate.saveBase, drawn, removed)
-            onRun?.(added, removed)
+            const reworded = !own ? [] : drawn.flatMap(({ options: { id, text: now } }) => {
+              const was = before.has(id) ? JSON.parse(before.get(id)).options.text : now
+              return typeof now === 'string' && was !== now ? [{ id, was, now }] : []
+            })
+            onRun?.(added, removed, reworded)
           }
           if (settingsBefore && slate.saveBase) foldOptionsIntoBase(slate.saveBase, settingsBefore, exportForSave(slate).options || {}, settings)
         })

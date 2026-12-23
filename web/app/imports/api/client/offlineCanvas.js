@@ -14,7 +14,7 @@ import { Random } from 'meteor/random'
 import { Tracker } from 'meteor/tracker'
 import CONSTANTS from '../common/constants'
 import {
-  baseBefore, changedSince, changesContent, goneFrom, hadWords, keepsOffline, putBackOf, refusalOf, retryWait, stillMine, takenBy, waitingAsText, withWaiting,
+  baseBefore, changedSince, changesContent, goneFrom, hadWords, keepsOffline, putBackOf, refusalOf, retryWait, stillMine, stillOld, takenBy, waitingAsText, withWaiting,
 } from '../common/offline-slates.mjs'
 import { saveBaseOf } from '../common/slate-save-patch.mjs'
 import { copyOfWords, followEdits, notesWritten, ownOnly, screened } from '../common/own-words.mjs'
@@ -361,6 +361,17 @@ export const tookAway = (key, ids, slate) => {
   // everyone. (To the room alone: the server has it gone already. Who may only read writes nothing there.)
   const live = liveOf(slate)
   putBackOf(live?.collabMap?.entries?.() ?? [], ids, live?.getClientID?.()).forEach(id => live.writeToRoom({ type: 'onNodeDeleted', data: { id } }, `gone:${id}`))
+}
+/**
+ * The words a Keep of this page's person put on notes, for the room too, where it still says what they replaced (stillOld).
+ * To the room alone: the server has them, and every open page draws the run itself. Looked at and written in one step, and only
+ * while the room is in hand: without it, a teammate's newer words may be on their way.
+ */
+export const keptWords = (reworded, slate) => {
+  const live = liveOf(slate)
+  if (!reworded.length || !live?.synced || !live.collabMap) return
+  stillOld(live.collabMap, reworded, live.newestReplacement?.()?.pkg.data?.snapshot)
+    .forEach(({ id, now }) => live.writeToRoom({ type: 'onNodeTextChanged', data: { id, text: now } }, `node-text:${id}`))
 }
 
 /**

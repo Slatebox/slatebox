@@ -93,5 +93,5 @@ test("the listener asks for runs after the loaded revision, draws them in order,
   assert.match(source, /send: false/);
   assert.doesNotMatch(source, /send: Boolean/);
   const canvas = app("imports/ui/pages/Canvas.jsx");
-  assert.match(canvas, /<SlateOperationListener slate=\{slate\.current\} revision=\{loadedRevision\.current\} projectKey=\{projectKeyRef\.current\} onRun=\{\(added, removed\) => \{ storedNotes\.current\?\.ran\(added, removed\); tookAway\(id, removed, slate\.current\) \}\} \/>/);
+  assert.match(canvas, /<SlateOperationListener slate=\{slate\.current\} revision=\{loadedRevision\.current\} projectKey=\{projectKeyRef\.current\} onRun=\{\(added, removed, reworded\) => \{ storedNotes\.current\?\.ran\(added, removed\); tookAway\(id, removed, slate\.current\); keptWords\(reworded, slate\.current\) \}\} \/>/);
 });

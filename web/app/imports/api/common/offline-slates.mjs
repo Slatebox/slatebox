@@ -166,6 +166,28 @@ export const putBackOf = (entries, ids, clientID) => {
   return ids.filter(id => kept.has(`kept:${id}`) && !gone(id) && !added.has(id))
 }
 
+/**
+ * A run this page's person caused (a Keep) reworded notes: { id, was, now }, their words before and after. The server has the
+ * new ones; the live room still says the old where someone typed them, and lays them over the slate for whoever opens it next.
+ * Those of `reworded` that `room`, a Map-like of its entries, still has exactly as they were (`whole`: the latest whole slate
+ * in it, for a note it has no words of since). Other words there are someone's later ones, and stay.
+ */
+export const stillOld = (room, reworded, whole = null) => {
+  let notes = null
+  const inWhole = (id) => {
+    if (!notes) {
+      notes = new Map()
+      try { for (const { options } of JSON.parse(whole).nodes) notes.set(options.id, options.text) } catch { /* none to read */ }
+    }
+    return notes.get(id)
+  }
+  return reworded.filter(({ id, was }) => {
+    const said = room.get(`node-text:${id}`)
+    const words = said ? said.data?.text : inWhole(id)
+    return typeof words === 'string' && words === was
+  })
+}
+
 /** The notes these changes took away. */
 export const takenBy = entries => entries.flatMap((entry) => {
   const stays = new Set((entry.slate?.nodes ?? []).map(note => note?.options?.id))

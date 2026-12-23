@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  ACCESS, RECENT_LIMIT, UNCLAIMED_MS, accessOf, baseBefore, changedSince, goneFrom, hadWords, handedOver, keepsOffline, memoryBackend, offlineSlates, putBackOf, refusalOf, retryWait, stillMine, takenBy, waitingAsText, withWaiting,
+  ACCESS, RECENT_LIMIT, UNCLAIMED_MS, accessOf, baseBefore, changedSince, goneFrom, hadWords, handedOver, keepsOffline, memoryBackend, offlineSlates, putBackOf, refusalOf, retryWait, stillMine, stillOld, takenBy, waitingAsText, withWaiting,
 } from '../web/app/imports/api/common/offline-slates.mjs'
 import { applySavePatch, saveBaseOf, savePatch, validSavePatch } from '../web/app/imports/api/common/slate-save-patch.mjs'
 
@@ -87,6 +87,19 @@ test('of the notes a saved run took away, those this page put back into the room
   // someone added it there since, or took it away
   assert.deepEqual(putBackOf([...room, ['three', added('x', 8)]], ['x'], 7), [])
   assert.deepEqual(putBackOf([...room, ['gone:x', { type: 'onNodeDeleted', data: { id: 'x' } }]], ['x'], 7), [])
+})
+
+test('the notes the live room still has the words of from before a Keep', () => {
+  const said = (id, text) => [`node-text:${id}`, { type: 'onNodeTextChanged', data: { id, text } }]
+  const reworded = ['a', 'b', 'c', 'd'].map(id => ({ id, was: 'Before', now: 'Kept' }))
+  const room = new Map([said('a', 'Before'), said('b', 'A teammate since'), said('d', undefined)])
+  const ids = (...args) => stillOld(...args).map(one => one.id)
+  assert.deepEqual(ids(room, reworded), ['a'], 'c: the room says nothing of it')
+  const whole = JSON.stringify(slate(['a', 'b', 'c', 'd'].map(id => note(id, 'Before'))))
+  assert.deepEqual(ids(room, reworded, whole), ['a', 'c'], 'a whole slate in the room says it, where no words came since')
+  assert.deepEqual(ids(room, reworded, JSON.stringify(slate([note('c', 'Another')]))), ['a'])
+  assert.deepEqual(ids(room, reworded, '{'), ['a'])
+  assert.deepEqual(ids(room, [{ id: 'd', was: undefined, now: 'Kept' }, { id: 'e', was: undefined, now: 'Kept' }]), [], 'a note that had no words')
 })
 
 test('the notes changes made offline took away', () => {

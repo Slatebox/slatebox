@@ -31,7 +31,7 @@ import { useBarsClearOfLearnStrips } from '../components/learn/learnStripsClear.
 import { recalledLearning } from '../../api/client/learn'
 // Slates kept on this device: opened with no connection, edits kept until the server has them (docs/offline.md).
 import {
-  drawWaiting, editsOf, keepWhileOffline, keptForGone, openKept, placedHereNotice, rememberLoaded, rememberSaved, saveUnsaved, seatSays, sendKept, settleName,
+  drawWaiting, editsOf, keepWhileOffline, keptForGone, keptWords, openKept, placedHereNotice, rememberLoaded, rememberSaved, saveUnsaved, seatSays, sendKept, settleName,
   takenAway, tookAway, unsavedDrawn, unsavedFailed, unsavedNotice, waitsHere, wordsSeen,
 } from '../../api/client/offlineCanvas'
 import { handedOver, refusalOf } from '../../api/common/offline-slates.mjs'
@@ -2941,7 +2941,7 @@ export default function Canvas() {
           {/* The AI listening to a huddle's call is in the huddle (HuddleIsland): Daily loads with the first huddle. */}
         </>
       )}
-      {slate.current && <SlateOperationListener slate={slate.current} revision={loadedRevision.current} projectKey={projectKeyRef.current} onRun={(added, removed) => { storedNotes.current?.ran(added, removed); tookAway(id, removed, slate.current) }} />}
+      {slate.current && <SlateOperationListener slate={slate.current} revision={loadedRevision.current} projectKey={projectKeyRef.current} onRun={(added, removed, reworded) => { storedNotes.current?.ran(added, removed); tookAway(id, removed, slate.current); keptWords(reworded, slate.current) }} />}
       <Guarded what="Agents at work here" again={id}>
       {slate.current && <LaterPart load={loadPresence} part="AgentPresenceListener" slate={slate.current} canEdit={!viewOnly && !commentOnly} />}
       </Guarded>

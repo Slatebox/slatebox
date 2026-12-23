@@ -52,7 +52,8 @@ function open(...notes) {
   }
   slate.removed = []
   slate.brought = []
-  SlateOperationListener({ slate, revision: 1, onRun: (added, removed) => { slate.brought.push(...added); slate.removed.push(...removed) } })
+  slate.reworded = []
+  SlateOperationListener({ slate, revision: 1, onRun: (added, removed, reworded) => { slate.brought.push(...added); slate.removed.push(...removed); slate.reworded.push(...reworded) } })
   return slate
 }
 const run = (_id, ...operations) => page.observer.added({ _id, slateShareId: 'board', revision: 2, plan: { operations } })
@@ -80,6 +81,20 @@ test('the page hears which notes a run brought in and took away; one the run onl
   run('a2', { kind: 'update_nodes', target: { ids: ['plan'] } })
   await until(() => slate.saveBase.notes.get('plan')['options.text'] === '"Reworded"')
   assert.deepEqual([slate.brought, slate.removed], [['next', 'last'], ['ship']])
+})
+
+test('the page hears the words a Keep of its own person changed, as they were and as they are; of nobody else\'s run', async () => {
+  const slate = open(note('plan'), note('ship'), note('ink', { text: undefined }))
+  const reword = { kind: 'update_nodes', target: { ids: ['plan'] } }
+  page.draw = async ({ plan }) => { slate.notes = [...slate.notes.map((one) => (plan.words[one.options.id] ? note(one.options.id, { text: plan.words[one.options.id] }) : one)), ...(plan.more ?? [])] }
+  page.observer.added({ _id: 'w1', slateShareId: 'board', revision: 2, plan: { operations: [reword], words: { plan: 'By an agent' } } })
+  await until(() => slate.saveBase.notes.get('plan')['options.text'] === '"By an agent"')
+  assert.equal(slate.saveBase.notes.get('plan')['options.text'], '"By an agent"')
+  assert.deepEqual(slate.reworded, [])
+  await expectOwnRuns(slate, Promise.resolve(3))
+  page.observer.added({ _id: 'w2', slateShareId: 'board', revision: 3, plan: { operations: [reword], words: { plan: 'Kept' }, more: [note('new')] } })
+  await until(() => slate.saveBase.notes.has('new'))
+  assert.deepEqual(slate.reworded, [{ id: 'plan', was: 'By an agent', now: 'Kept' }])
 })
 
 test('a note the person took away while a run was drawn is still theirs to save', async () => {
