@@ -168,12 +168,23 @@ export function endSession() {
   forgetWorker()
 }
 
-// The accounts whose sessions the server ended here, until the server has said whether each is gone (askIfGone).
+// Whose account this browser asks about: everyone something is kept here for, but the person signed in now (their
+// session ended here, or they left the roster first and are deleted later). Asked when a session ends here, and again
+// when a page opens, at most once a day each, while anything of theirs is kept and the server says the account is
+// there. The note below holds when each was last asked (0: ask now); a person with nothing kept here is dropped from it.
 const ASK_GONE_KEY = 'slatebox:ask-gone'
-const ASK_GONE_MOST = 5
-const askList = () => { try { const ids = JSON.parse(window.localStorage.getItem(ASK_GONE_KEY) || '[]'); return Array.isArray(ids) ? ids.filter(id => typeof id === 'string') : [] } catch { return [] } }
-const setAskList = (ids) => { try { if (ids.length) window.localStorage.setItem(ASK_GONE_KEY, JSON.stringify(ids)); else window.localStorage.removeItem(ASK_GONE_KEY) } catch { /* Storage is blocked. */ } }
-const unask = (userId) => setAskList(askList().filter(id => id !== userId))
+export const ASK_GONE_EVERY_MS = 24 * 60 * 60 * 1000
+// (a page that leaves at once is waited for this long while it keeps its last words)
+const LAST_WORDS_MS = 3000
+const askNote = () => {
+  try {
+    const note = JSON.parse(window.localStorage.getItem(ASK_GONE_KEY) || '{}')
+    return note && typeof note === 'object' && !Array.isArray(note) ? Object.fromEntries(Object.entries(note).filter(([, at]) => typeof at === 'number')) : {}
+  } catch { return {} }
+}
+const setAskNote = (note) => { try { if (Object.keys(note).length) window.localStorage.setItem(ASK_GONE_KEY, JSON.stringify(note)); else window.localStorage.removeItem(ASK_GONE_KEY) } catch { /* Storage is blocked. */ } }
+const noteAsk = (userId, at) => setAskNote({ ...askNote(), [userId]: at })
+const unask = (userId) => { const { [userId]: _gone, ...rest } = askNote(); setAskNote(rest) }
 
 /** The account is gone (deleted, or its school is deleting it): everything this device keeps of it goes, waiting changes too. */
 async function forgetGoneAccount(userId) {
@@ -182,33 +193,48 @@ async function forgetGoneAccount(userId) {
 }
 
 let askingGone = false
-/** Asks the server about each account in the list, once something of it is kept here; one that is gone is forgotten. */
+let againAfter = false
+/** Asks the server about each account something is kept here for (not the one signed in now), when it is due; one that is gone is forgotten. */
 export async function settleGoneAsks() {
-  if (askingGone || !hasIndexedDB()) return
+  if (!hasIndexedDB()) return
+  // (a session that ends while this runs is asked about right after)
+  if (askingGone) { againAfter = true; return }
   askingGone = true
   try {
-    for (const userId of askList()) { // eslint-disable-line no-restricted-syntax
-      // nothing of it kept here: no question
-      const held = await deviceSlates.holds(userId).catch(() => true) // eslint-disable-line no-await-in-loop
-      let answer = { gone: false }
+    const kept = new Set(await deviceSlates.people().catch(() => []))
+    const note = askNote()
+    const here = Meteor.userId()
+    const ids = [...new Set([...Object.keys(note), ...kept])].filter(id => id !== here)
+    // nothing of it kept here: no question, and no note
+    ids.filter(id => !kept.has(id)).forEach(unask)
+    const due = ids.filter(id => kept.has(id) && Date.now() - (note[id] ?? 0) >= ASK_GONE_EVERY_MS)
+    for (const userId of due) { // eslint-disable-line no-restricted-syntax
+      let answer
       // (with no connection the call waits for one; a page that closes meanwhile leaves it to the next)
-      if (held) {
-        try { answer = await Meteor.callAsync(CONSTANTS.methods.offlineDevice.accountGone, { userId }) } catch { break } // eslint-disable-line no-await-in-loop
-      }
-      if (answer?.gone) await forgetGoneAccount(userId).catch(() => {}) // eslint-disable-line no-await-in-loop
-      unask(userId)
+      try { answer = await Meteor.callAsync(CONSTANTS.methods.offlineDevice.accountGone, { userId }) } catch { break } // eslint-disable-line no-await-in-loop
+      if (answer?.gone) {
+        await forgetGoneAccount(userId).catch(() => {}) // eslint-disable-line no-await-in-loop
+        unask(userId)
+      } else noteAsk(userId, Date.now())
     }
-  } finally { askingGone = false }
+  } finally {
+    askingGone = false
+    if (againAfter) { againAfter = false; settleGoneAsks() }
+  }
 }
 
 /**
  * The server ended this account's session here (it did not sign out): if the account is gone, this device forgets it all.
  * Noted at once, before the page may leave; asked when there is a connection, here or on the next page.
  */
-export function askIfGone(userId) {
+export async function askIfGone(userId) {
   if (!userId || !hasIndexedDB()) return
-  setAskList([userId, ...askList().filter(id => id !== userId)].slice(0, ASK_GONE_MOST))
-  settleGoneAsks()
+  noteAsk(userId, 0)
+  // the open page keeps its last words for this person first (offlineCanvas.js sessionEnded: one write, shared)
+  let timer
+  await Promise.race([Promise.resolve(openPage?.sessionEnded?.()).catch(() => {}), new Promise((resolve) => { timer = setTimeout(resolve, LAST_WORDS_MS) })])
+  clearTimeout(timer)
+  await settleGoneAsks()
 }
 
 /** This person is about to have their account deleted (true), or it was not (false): the next page forgets this device. */
@@ -271,8 +297,8 @@ export function registerOffline() {
   try { unfinished = window.localStorage.getItem(FORGET_KEY) === '1' } catch { /* Storage is blocked. */ }
   if (unfinished) forgetDevice()
   sweepCopies()
-  // a session the server ended on an earlier page, not yet asked about
-  if (askList().length) settleGoneAsks()
+  // a session the server ended on an earlier page, or one asked about more than a day ago with something still kept
+  settleGoneAsks()
   // Where offline use is off the worker's copies go too (removing a worker leaves them).
   if (!offlineOn()) forgetWorkerCopies().catch(() => {})
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return

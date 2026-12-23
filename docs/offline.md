@@ -153,8 +153,10 @@ with you from another team, embeds and links opened as a visitor are not kept fo
   leaves it to the next one. So does deleting the account.
 - When the server ends a session (it expired, the password was reset, or all other devices were signed
   out), the names and the copies go too, but a slate with edits still waiting stays, as below. When the account itself
-  is gone (deleted, or being deleted by its school), the browser asks the server once and then forgets everything it kept
-  of it, waiting edits included; a page closed first leaves the question to the next one. A deletion that stopped
+  is gone (deleted, or being deleted by its school), the browser forgets everything it kept of it, waiting edits
+  included. It asks the server when the session ends, after the open page has kept its last words, and again when a page
+  opens, at most once a day, for as long as it keeps anything of that account: a student who leaves the roster first and
+  is deleted later is found then. A page closed first leaves the question to the next one. A deletion that stopped
   partway and was taken back may already have been answered as gone in between.
 - When someone else signs in without a sign-out before, the last person's slates and names go. A slate with edits still
   waiting stays, so they are not lost: Slatebox opens it only for the person who made them, and saves them the next

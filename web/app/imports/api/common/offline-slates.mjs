@@ -497,6 +497,12 @@ export function offlineSlates({ backend, names = null, enabled = () => true, now
       if (!userId) return false
       return (await backend.all('pending')).some(entry => entry.userId === userId) || (await backend.all('slates')).some(entry => entry.userId === userId)
     },
+    /** Everyone something is kept here for (changes that wait, or a copy): their account ids. */
+    async people() {
+      const ids = new Set()
+      ;[...(await backend.all('pending')), ...(await backend.all('slates'))].forEach(entry => { if (typeof entry.userId === 'string' && entry.userId) ids.add(entry.userId) })
+      return [...ids]
+    },
     /** This person's account is gone (deleted, or being deleted by their school): everything of theirs goes, changes that wait included. */
     async forgetPerson(userId) {
       if (!userId) return

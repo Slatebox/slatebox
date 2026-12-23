@@ -617,7 +617,9 @@ export function saveUnsaved(key, { getSlate, save, look, mayWrite, tell, onLost 
   // a note open for writing too, and is saved when they sign in again. Their own Sign out asks first instead.
   // The tab loads again right after (ui/sso/sso.jsx), and waits for this.
   let person = null
-  async function sessionEnded() {
+  // one write for the session that ended: a second call (Sign out's page, askIfGone) waits for the same one
+  let ending = null
+  async function keepLastWords() {
     const userId = person
     person = null
     const slate = getSlate()
@@ -629,9 +631,13 @@ export function saveUnsaved(key, { getSlate, save, look, mayWrite, tell, onLost 
     const own = ownOnly(entry, editsOf(key).state)
     if (changesContent(own)) await quietly(deviceSlates.keepPending({ key, userId, slate: own.slate, saveBase: own.saveBase, page: PAGE, takes: takesOf(place), access: place.access, ...nameSave(slate, slate.exportJSON()) }))
   }
+  function sessionEnded() {
+    if (!ending) ending = keepLastWords()
+    return ending
+  }
   const session = Tracker.autorun(() => {
     const now = Meteor.userId()
-    if (now) person = now
+    if (now) { person = now; ending = null }
     else if (person && !Meteor.loggingIn()) Tracker.nonreactive(() => { sessionEnded() })
   })
   // After a disconnect, not all pages at once; a slate just drawn, as soon as its room is there (settle), unless the

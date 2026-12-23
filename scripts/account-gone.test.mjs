@@ -34,9 +34,10 @@ test('the server ending a session asks; Sign out does not need to; the next page
   assert.match(signOut, /if \(next\.clear\) \{ clearSession\(storage\(\)\); endSession\(\); askIfGone\(id\) \}/)
   const device = read('../web/app/imports/api/client/offlineDevice.js')
   // noted before anything waits, so a page that leaves at once still has it for the next
-  assert.match(device, /export function askIfGone\(userId\) \{\n {2}if \(!userId \|\| !hasIndexedDB\(\)\) return\n {2}setAskList\(/)
-  assert.match(device, /if \(askList\(\)\.length\) settleGoneAsks\(\)/)
-  assert.match(device, /if \(answer\?\.gone\) await forgetGoneAccount\(userId\)/)
+  assert.match(device, /export async function askIfGone\(userId\) \{\n {2}if \(!userId \|\| !hasIndexedDB\(\)\) return\n {2}noteAsk\(userId, 0\)\n/)
+  // every page asks what is due (how: account-gone-asks.test.mjs)
+  assert.match(device, /\n {2}settleGoneAsks\(\)\n {2}\/\/ Where offline use is off/)
+  assert.match(device, /if \(answer\?\.gone\) \{\n\s+await forgetGoneAccount\(userId\)/)
   const method = read('../web/app/server/offline-device/meteor.js')
   assert.match(method, /clientAddress: \(\) => true/, 'counted per address')
   assert.match(read('../web/app/server/main.js'), /import '\.\/offline-device\/meteor'/)
