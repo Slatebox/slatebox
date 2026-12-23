@@ -10,7 +10,8 @@ import { infographicsOn } from '../../imports/api/common/infographics/flag.mjs'
 import { SLATE_SOURCE_LIMITS } from '../learn/slate-source.mjs'
 import { CARDS, allowedAccount, featureInterest } from './series.mjs'
 import { makeTips } from './worker.mjs'
-import { renderTip } from './mail.mjs'
+import { unsubscribeHandler } from './unsubscribe.mjs'
+import { renderTip, sender } from './mail.mjs'
 import { mailReady, requireMailAdmin } from '../email/outbox-meteor'
 import { snapshot } from '../email/outbox.mjs'
 
@@ -26,7 +27,7 @@ export function installTips({ on, people, agentSlateRows, signupKeysOf, io }) {
   const live = () => Boolean(config.enabled && config.postalAddress && on() && mailReady())
   if (on()) Meteor.settings.public.personalizedTips = true
   const settings = () => ({
-    live: live(), address: config.postalAddress || '', ready: mailReady(), changedAt: config.changedAt,
+    sender, live: live(), address: config.postalAddress || '', ready: mailReady(), changedAt: config.changedAt,
     cards: Object.entries(CARDS).map(([key, card]) => ({
       key, label: card.label, held: !!card.preview || !available(key), trigger: card.trigger, goal: card.goal,
     })),
@@ -85,7 +86,7 @@ export function installTips({ on, people, agentSlateRows, signupKeysOf, io }) {
       const slate = await slates.findOne({ _id, userId }, { projection: { shareId: 1 } })
       return slate?.shareId
     },
-    send: (to, mail) => Email.sendAsync({ from: Meteor.settings.mailFrom || 'Slatebox <info@slatebox.com>', to, ...mail }),
+    send: (to, mail) => Email.sendAsync({ to, ...mail }),
   })
 
   Meteor.methods({
@@ -127,24 +128,8 @@ export function installTips({ on, people, agentSlateRows, signupKeysOf, io }) {
     DDPRateLimiter.addRule({ type: 'method', name, connectionId: () => true }, 15, 60000)
   }
 
-  // GET is safe for email security scanners. The form and one-click mail clients POST.
   const handlers = WebApp.handlers || WebApp.connectHandlers
-  handlers.use('/tips-off', async (req, res) => {
-    const code = /^\/([a-f0-9]{48})$/.exec(req.url)?.[1]
-    if (!code || !['GET', 'POST'].includes(req.method)) { res.statusCode = 404; return res.end() }
-    res.setHeader('Cache-Control', 'no-store')
-    res.setHeader('Referrer-Policy', 'no-referrer')
-    res.setHeader('Content-Type', 'text/html; charset=utf-8')
-    const post = req.method === 'POST'
-    if (post) {
-      try { await tips.unsubscribe(code) } catch { res.statusCode = 503; return res.end('Please try again.') }
-    }
-    return res.end(`<!doctype html><meta name="viewport" content="width=device-width"><title>Slatebox tips</title>
-      <main style="font:18px sans-serif;max-width:420px;margin:12vh auto;padding:24px;color:#174d40">
-      <h1>Slatebox tips</h1>${post ? 'You won’t receive further emails from this series.' :
-      '<form method="post"><button style="font:inherit;padding:12px">Unsubscribe from tips</button></form>'}
-      <p>Account and security emails stay on.</p></main>`)
-  })
+  handlers.use('/tips-off', unsubscribeHandler(tips.unsubscribe))
 
   Meteor.startup(async () => {
     if (!on()) return

@@ -146,3 +146,31 @@ test('each tip carries the Slatebox tagline as live text, including preview-only
     assert.equal(text.split('\n')[0], 'Slatebox · Visualize everything')
   }
 })
+
+test('footer click unsubscribes without a login or prompt. Unactivated checks cannot stop mail with a GET', async () => {
+  const { unsubscribeHandler } = await import('../web/app/server/tips/unsubscribe.mjs')
+  const code = 'a'.repeat(48)
+  const mail = renderTip({ key: 'course', address: 'Example test address', link: 'b'.repeat(48), remove: code })
+  assert.equal(mail.from, 'Tim at Slatebox <tips@slatebox.com>')
+  assert.equal(mail.replyTo, 'tips@slatebox.com')
+  assert(mail.html.includes('href="https://app.slatebox.com/tips-off/' + code + '"'))
+  assert(mail.html.includes('>Unsubscribe from tips</a>'))
+  assert(mail.text.includes('Unsubscribe from tips → https://app.slatebox.com/tips-off/' + code))
+  assert.equal(mail.headers['List-Unsubscribe-Post'], 'List-Unsubscribe=One-Click')
+  const stopped = []
+  const handle = unsubscribeHandler(async value => { stopped.push(value) })
+  const res = { setHeader() {}, end(html) { return html } }
+  const req = { method: 'GET', url: '/' + code }
+  const click = { 'sec-fetch-user': '?1', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' }
+  assert.match(await handle(req, res), /form.submit/)
+  await handle({ ...req, headers: { ...click, 'sec-purpose': 'prefetch' } }, res)
+  assert.deepEqual(stopped, [])
+  const done = await handle({ ...req, headers: click }, res)
+  assert.match(done, /You’re unsubscribed/)
+  assert(!done.includes('<form'))
+  assert.match(await handle({ ...req, method: 'POST' }, res), /You’re unsubscribed/)
+  assert.deepEqual(stopped, [code, code])
+  const unavailable = unsubscribeHandler(async () => { throw Error('down') })
+  assert.match(await unavailable({ ...req, headers: click }, res), /couldn’t unsubscribe/)
+  assert.equal(res.statusCode, 503)
+})

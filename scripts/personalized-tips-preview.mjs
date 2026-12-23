@@ -8,7 +8,7 @@ import { renderTip } from '../web/app/server/tips/mail.mjs'
 const media = (path, held = false) => 'data:image/' + (path.endsWith('.jpg') ? 'jpeg' : path.split('.').pop()) + ';base64,' +
   readFileSync(held ? join(process.argv[3], path) : new URL('../web/app/public/' + path, import.meta.url)).toString('base64')
 const cards = Object.entries(CARDS).filter(([, card]) => !card.preview || process.argv[3]).map(([key, card]) => {
-  const { html } = renderTip({ key, preview: true, address: 'Sender address pending', assets: '' })
+  const { html } = renderTip({ key, preview: true, address: process.env.SLATEBOX_PREVIEW_ADDRESS || 'Sender address pending', assets: '' })
   return { ...card, html: html.replace('/brand/email-logo.png', media('brand/email-logo.png')).replace('/tips/' + card.asset, card.preview ? media(card.asset, true) : media('tips/' + card.asset))
     .replaceAll('href="#preview"', 'aria-disabled="true"') }
 })
@@ -40,7 +40,7 @@ article p{margin:5px 0 0;font-size:14px}iframe{display:block;width:100%;height:7
 <b>Admin → Growth</b><p>Track accepted mail, errors, unsubscribes, signed-in returns and actions by tip.</p></aside>
 </div><section>
 <footer><b>Inbox preview</b><div><button id="wide" aria-pressed="true">Desktop</button><button id="phone" aria-pressed="false">Phone</button><button id="again">↻ Replay</button></div></footer>
-<article><strong id="subject"></strong><p id="when"></p></article>
+<article><p>Tim at Slatebox &lt;tips@slatebox.com&gt;</p><strong id="subject"></strong><p id="when"></p></article>
 <iframe sandbox="allow-same-origin" title="Email preview"></iframe></section></main>
 <script>
 const cards=${JSON.stringify(cards).replaceAll('<','\\u003c')};

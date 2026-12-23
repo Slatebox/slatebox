@@ -1,6 +1,7 @@
 import { CARDS } from './series.mjs'
 
 const escape = s => String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
+export const sender = 'Tim at Slatebox <tips@slatebox.com>'
 const tagline = 'Visualize everything'
 export const origin = 'https://app.slatebox.com'
 
@@ -10,7 +11,7 @@ export function renderTip({ key, link, remove, address, assets = origin, preview
   const url = preview ? '#preview' : origin + '/tips/' + link
   const stop = preview ? '#preview' : origin + '/tips-off/' + remove
   const caption = 'You chose personalized Slatebox tips.'
-  const text = ['Slatebox · ' + tagline, c.title, c.line, c.cta + ' → ' + url, caption, 'Unsubscribe ' + stop, 'Slatebox LLC · ' + address].join('\n\n')
+  const text = ['Slatebox · ' + tagline, c.title, c.line, c.cta + ' → ' + url, caption, 'Unsubscribe from tips → ' + stop, 'Slatebox LLC · ' + address].join('\n\n')
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(c.subject)}</title></head>
 <body style="margin:0;background:#f4f3ec;color:#143f36;font-family:Arial,sans-serif">
 <div style="display:none;max-height:0;overflow:hidden">${escape(c.line)}</div>
@@ -26,7 +27,9 @@ export function renderTip({ key, link, remove, address, assets = origin, preview
 <tr><td style="padding:0 16px"><a href="${url}"><img alt="${escape(c.alt)}" src="${assets}/tips/${c.asset}" width="530" style="display:block;width:100%;height:auto;border:0;border-radius:10px;color:#143f36"></a></td></tr>
 <tr><td align="center" style="padding:22px"><a href="${url}" style="display:inline-block;background:#174d40;border:14px solid #174d40;border-left-width:24px;border-right-width:24px;border-radius:26px;color:white;text-decoration:none;font:bold 16px Arial,sans-serif">${escape(c.cta)} &nbsp;→</a></td></tr>
 </table>
-<p style="font-size:12px;color:#54685f;line-height:1.65">${caption} <a href="${stop}" style="color:#174d40">Unsubscribe</a><br>Slatebox LLC · ${escape(address)}</p>
+<p style="margin:18px 0 0;color:#435e55;font:14px/20px Arial,sans-serif">${caption}</p>
+<a href="${stop}" style="display:inline-block;padding:12px 16px;color:#174d40;text-decoration:underline;font:bold 16px/22px Arial,sans-serif">Unsubscribe from tips</a>
+<p style="margin:2px 0 12px;color:#435e55;font:13px/20px Arial,sans-serif">Slatebox LLC<br>${escape(address)}</p>
 </td></tr></table></body></html>`
-  return { subject: c.subject, text, html, headers: { 'List-Unsubscribe': '<' + stop + '>', 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click', 'X-Mailgun-Track': 'no', 'X-Slatebox-Tip': key } }
+  return { from: sender, replyTo: 'tips@slatebox.com', subject: c.subject, text, html, headers: { 'List-Unsubscribe': '<' + stop + '>', 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click', 'X-Mailgun-Track': 'no', 'X-Slatebox-Tip': key } }
 }

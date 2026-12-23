@@ -2,7 +2,7 @@
 
 This is an opt-in Cloud campaign. It starts paused. No current account is enrolled automatically.
 The invitation appears on the new account survey and Profile for eligible verified members when enabled.
-Members can leave in Profile or from the email. Account, security and invitation emails are separate.
+Campaign mail comes from Tim at Slatebox (tips@slatebox.com). Members can leave in Profile or from the email. Account, security and invitation emails are separate.
 
 ## Review
 
@@ -26,7 +26,7 @@ Recheck the current account, verified address and slate ownership before sending
 
 Agent handoffs come first, then explicit course and infographic interest. Course suggestions require available builder and resource allowances and no current draft. Infographics respect the production switch. Neither link starts an AI request.
 
-An app link expires after 30 days, survives sign-in, and resolves to the current share ID only for the recipient who owns the slate. It grants no permission. No link shares, publishes or purchases anything. Email scanners fetching a URL cannot record a signed-in return or unsubscribe with a GET.
+An app link expires after 30 days, survives sign-in, and resolves to the current share ID only for the recipient who owns the slate. It grants no permission. No link shares, publishes or purchases anything. A single click on Unsubscribe from tips opens the success page without sign-in. The server accepts an activated browser navigation or a one-click POST. A plain scanner GET cannot unsubscribe on its own. A client without navigation metadata finishes with a form POST when the page becomes visible. An automated browser that actually follows links as a user can also unsubscribe.
 
 ## Measurement in Admin → Growth
 
