@@ -26,6 +26,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { CANVA_TARGETS, EXPORT_FORMATS, PNG_SCALES, THEME_FONTS } from '../../imports/api/common/infographics/contract.mjs'
 import { canvaHandoffSet, sendFileToCanva, setCanvaHandoff } from '../canva/send.mjs'
+import { stickyOutlineOf } from '../../imports/api/common/sticky-shape.mjs'
 import { slateToEditablePptx, INFOGRAPHIC_PPTX_MIME } from '../../imports/api/common/infographics/pptx-native.mjs'
 import { LOCAL_REF, loadsNothing, sheetLoadsNothing } from '../../imports/api/common/svg-values.mjs'
 import { findFontsDir, fontsDirCandidates, parseFontFaces, pickFace } from '../common/font-files.mjs'
@@ -290,6 +291,13 @@ export function pptxLinesOf(slateJSON) {
   return { lines: lineGeometry(picture), under: picture.nodes.filter((node) => node.under).map((node) => node.id) }
 }
 
+// The builder reads nothing from outside itself, so it knows no outline by the sticky note's name: a sticky note is
+// handed to it as its outline, with its post-it shadow said.
+const stickiesAsOutlines = (slate) => ({ ...slate, nodes: (slate?.nodes || []).map((node) => {
+  const outline = stickyOutlineOf(node?.options)
+  return outline ? { ...node, options: { ...node.options, vectorPath: outline, stickyShadow: node.options.filters?.vect === 'postItNote' } } : node
+}) })
+
 /**
  * The editable PPTX of an infographic slate. theme: the record's theme (themes.mjs themeById), for
  * the document's title only; every note already carries its own fonts and colors.
@@ -303,7 +311,7 @@ export async function buildInfographicPptx(slateJSON, record = recordOf(slateJSO
   const { pictures, warnings: pictureWarnings } = await picturesOf(slateJSON, frame, deps)
   const title = record?.content?.title || slateJSON?.options?.name || 'Infographic'
   const { lines, under } = pptxLinesOf(slateJSON)
-  const made = slateToEditablePptx(slateJSON, { frame, title, date: deps.date ?? null, pictures, lines, under })
+  const made = slateToEditablePptx(stickiesAsOutlines(slateJSON), { frame, title, date: deps.date ?? null, pictures, lines, under })
   return { ...made, warnings: [...pictureWarnings, ...made.warnings] }
 }
 

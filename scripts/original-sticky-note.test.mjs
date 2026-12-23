@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join, relative } from 'node:path'
+import { readZip } from '../web/app/server/diagram-import/zip.mjs'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import { createRequire } from 'node:module'
@@ -24,7 +25,8 @@ import { revealPlan } from '../web/app/imports/api/common/private-ideas.mjs'
 import { slateViewModel } from '../web/app/server/mcp/slate-view.mjs'
 import { slateSvg } from '../web/app/server/common/slate-export-svg.mjs'
 import { drawnSlate } from '../web/app/server/actions/slate-view.mjs'
-import { infographicPptxBuilder, slateToEditablePptx } from '../web/app/imports/api/common/infographics/pptx-native.mjs'
+import { buildInfographicPptx } from '../web/app/server/infographics/export.mjs'
+import { pictureOf } from '../web/app/imports/api/client/draw-page/picture.mjs'
 import { slateSvg as signedSvg } from '../web/app/server/attestations/render.mjs'
 import { presentationCard } from '../web/app/server/library/presentation-og.mjs'
 import { workshopCardLook } from '../web/app/imports/api/common/workshop-look.mjs'
@@ -32,7 +34,6 @@ import { workshopCardLook } from '../web/app/imports/api/common/workshop-look.mj
 const getBounds = createRequire(new URL('../web/app/package.json', import.meta.url))('svg-path-bounds')
 
 const root = fileURLToPath(new URL('../web/app/', import.meta.url))
-const source = (path) => readFileSync(join(root, path), 'utf8')
 const numbers = (d) => d.match(/-?\d+(?:\.\d+)?/g).map(Number)
 
 /** Points along a path of M, L and C, close enough together to compare two outlines. */
@@ -318,7 +319,7 @@ const slateOf = (options) => ({ options: { name: 'S' }, nodes: [
   { options: { id: 'n', text: 'Hello', xPos: 100, yPos: 100, ...options }, relationships: { associations: [{ id: 'l', parentId: 'n', childId: 'm' }] } },
   { options: { id: 'm', text: 'There', xPos: 600, yPos: 100, width: 100, height: 60, shape: 'rectangle' }, relationships: { associations: [] } },
 ] })
-const noteOptions = () => { const { x: _x, y: _y, ...rest } = noteAt(presetNoteStyle(null), { x: 0, y: 0 }); return rest }
+const noteOptions = () => { const { x: _x, y: _y, text: _text, ...rest } = noteAt(presetNoteStyle(null), { x: 0, y: 0 }); return rest }
 
 test('the server\'s picture, the exports made from it and the phone\'s view draw the outline, with the shadow', () => {
   const view = slateViewModel(slateOf(noteOptions()))
@@ -342,13 +343,20 @@ test('a line ends on the sticky note\'s own edge in the server\'s pictures', () 
   assert.ok(start[0] > 255 && start[0] < 262, `the line leaves from the right side (${start})`)
 })
 
-test('a PowerPoint export holds the note as its own shape, with its shadow', () => {
-  const { bytes } = slateToEditablePptx(slateOf(noteOptions()), { frame: { x: 0, y: 0, width: 800, height: 400 }, title: 'S', date: new Date(0) })
-  const text = Buffer.from(bytes).toString('latin1')
-  if (/<p:sp>/.test(text)) assert.match(text, /<a:outerShdw/)
-  const { geometryOf } = infographicPptxBuilder()
-  assert.equal(geometryOf({ vectorPath: stickyPath(160, 150) }, 160, 150).kind, 'path')
-  assert.match(source('imports/api/common/infographics/pptx-native.mjs'), /slateToEditablePptx\(withStickyOutlines\(slate\), opts\)/)
+test('a PowerPoint export holds the note as its own shape, with its shadow', async () => {
+  const { bytes } = await buildInfographicPptx(slateOf(noteOptions()), null, null, { frame: { x: 0, y: 0, width: 800, height: 400 }, date: new Date(0) })
+  const text = [...readZip(Buffer.from(bytes))].find(([name]) => name === 'ppt/slides/slide1.xml')[1]().toString()
+  const shape = text.split('<p:sp>').find((part) => part.includes('<a:t>Hello'))
+  assert.match(shape, /<a:custGeom>/)
+  assert.match(shape, /<a:outerShdw[^>]*dir="5400000"/)
+})
+
+test('the /draw page\'s picture draws it at its own size', () => {
+  const slate = slateOf(noteOptions())
+  for (const { options: o } of slate.nodes) { o.xPos ??= 0; o.yPos ??= 0 }
+  const [note] = pictureOf(slate).notes
+  assert.equal(note.d, stickyPath(160, 150))
+  assert.equal(note.shadow, 'postItNote')
 })
 
 test('a signed-off picture and a presentation\'s cover draw it too', () => {

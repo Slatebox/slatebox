@@ -8,6 +8,7 @@
 // link's slate starts to hold anything else, so a look the engine draws is never silently missing here.
 import { notePos } from 'slateboxjs/operations'
 import { lineNotesOf, slateLineLayout } from 'slateboxjs/lines'
+import { withStickyOutlines } from '../../common/sticky-shape.mjs'
 
 /** The note options a diagram link's slate holds: those this picture draws, and those that draw nothing in a still view. */
 export const NOTE_OPTIONS = Object.freeze({
@@ -50,7 +51,7 @@ function areas(o, w, h) {
  */
 export function pictureOf(slate, grown = {}) {
   // (own keys only: a link may call a step constructor)
-  const sized = slate.nodes.map((node) => (Object.hasOwn(grown, node.options.id) ? { ...node, options: { ...node.options, height: grown[node.options.id] } } : node))
+  const { nodes: sized } = withStickyOutlines({ nodes: slate.nodes.map((node) => (Object.hasOwn(grown, node.options.id) ? { ...node, options: { ...node.options, height: grown[node.options.id] } } : node)) })
   const layout = slateLineLayout({ nodes: sized.map((node) => ({ ...node, relationships: { associations: (node.relationships?.associations ?? []).map((line) => ({ lineCurviness: CURVINESS, ...line })) } })) })
   // (a note with a picture is a plain box to a line; its outline is still what the picture is cut to)
   const outlines = lineNotesOf({ nodes: sized.map(({ options }) => ({ options: { ...options, image: undefined } })) })

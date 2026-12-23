@@ -28,8 +28,6 @@
 // a worker thread from its own source. scripts/infographic-pptx.test.mjs evaluates the source on its
 // own and refuses any outside name. Given the same slate and date, the bytes are the same.
 
-import { stickyOutlineOf } from '../sticky-shape.mjs'
-
 export function infographicPptxBuilder() {
   const PPTX_MIME = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
   // One canvas unit (a CSS pixel at 1x) in EMU: 914,400 to the inch at 96 to the inch.
@@ -193,7 +191,7 @@ export function infographicPptxBuilder() {
       const dir = dist ? ((int((Math.atan2(wide.dy, wide.dx) * 180) / Math.PI) % 360) + 360) % 360 : 90
       parts.push(`<a:outerShdw blurRad="${emu(wide.blur)}" dist="${emu(dist)}" dir="${dir * 60000}" algn="t" rotWithShape="0">${srgb(shadow, strength)}</a:outerShdw>`)
     }
-    // The post-it shadow the canvas draws: 4 below, soft for 2, black at half strength.
+    // A sticky note's post-it shadow (server/infographics/export.mjs hands the note over as its outline), as the canvas draws it: 4 below, soft for 2, black at half strength.
     else if (o.stickyShadow) parts.push(`<a:outerShdw blurRad="${emu(4)}" dist="${emu(4)}" dir="5400000" algn="t" rotWithShape="0">${srgb({ hex: '000000', alpha: 1 }, 0.5)}</a:outerShdw>`)
     return parts.length ? `<a:effectLst>${parts.join('')}</a:effectLst>` : ''
   }
@@ -783,16 +781,6 @@ export function infographicPptxBuilder() {
   return { PPTX_MIME, ELEVATION_LAYERS, POLYGONS, colorOf, pathSegments, geometryOf, gradientOf, slateToEditablePptx }
 }
 
-// The builder knows no outline by the sticky note's name (it reads nothing from outside itself), so a sticky note is
-// handed to it as its outline, and its post-it shadow by name.
-function withStickyOutlines(slate) {
-  if (!Array.isArray(slate?.nodes)) return slate
-  return { ...slate, nodes: slate.nodes.map((node) => {
-    const outline = stickyOutlineOf(node?.options)
-    return outline ? { ...node, options: { ...node.options, vectorPath: outline, stickyShadow: node.options.filters?.vect === 'postItNote' } } : node
-  }) }
-}
-
 /** The editable PPTX of an infographic slate (see infographicPptxBuilder's slateToEditablePptx). */
-export const slateToEditablePptx = (slate, opts) => infographicPptxBuilder().slateToEditablePptx(withStickyOutlines(slate), opts)
+export const slateToEditablePptx = (slate, opts) => infographicPptxBuilder().slateToEditablePptx(slate, opts)
 export const INFOGRAPHIC_PPTX_MIME = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'

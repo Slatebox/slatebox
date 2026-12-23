@@ -19,7 +19,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { associationsOf, labelFontSizeOf, slateLineLayout } from 'slateboxjs/lines'
 import { TYPE_LIMITS } from 'slateboxjs/operations'
 import { isCustomShapeOptions, shapeTextBox } from 'slateboxjs/shapes'
-import { STICKY_CURL, stickyOutlineOf } from '../../imports/api/common/sticky-shape.mjs'
+import { stickyOutlineOf, withStickyOutlines } from '../../imports/api/common/sticky-shape.mjs'
 import { COURSE_APP, COURSE_VIEWER_URI, courseUiToolResult, courseViewerMeta } from './course-view.mjs'
 import { openaiAppDomain, openaiRedirect } from './openai-meta.mjs'
 
@@ -289,13 +289,6 @@ const pathOf = (line) => ({
   labelSize: line.labelSize,
 })
 
-// The engine here knows no outline by the sticky note's own name (sticky-shape.mjs), so its lines are given the path.
-function withStickyOutlines(slate) {
-  const curled = (o) => String(o?.vectorPath ?? '').toLowerCase() === STICKY_CURL
-  if (!Array.isArray(slate?.nodes) || !slate.nodes.some((node) => curled(node?.options))) return slate
-  return { ...slate, nodes: slate.nodes.map((node) => (curled(node?.options) ? { ...node, options: { ...node.options, vectorPath: stickyOutlineOf(node.options) } } : node)) }
-}
-
 /**
  * The canvas's own lines (slateboxjs/lines, the layout the canvas draws with): where the lines sit
  * among the notes and each line's path. Owner bug 2026-12-02: a picture drew its own lines, straight
@@ -314,6 +307,7 @@ const PART_MS = 10
 const LINE_EFFECTS = new Set(['dropShadow', 'postItNote', 'blur', 'pencil'])
 function* canvasLines(slate, first, own) {
   try {
+    // (the engine here knows no outline by the sticky note's own name)
     slate = withStickyOutlines(slate)
     if (!own) {
       const layout = slateLineLayout(slate)

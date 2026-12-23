@@ -118,6 +118,16 @@ export function stickyOutlineOf(options = {}, width = options?.width, height = o
   return name(options.vectorPath) === STICKY_CURL ? stickyPath(w, h) : stretchedPath(w, h)
 }
 
+/**
+ * A slate whose sticky notes carry their outline itself where they name it: for a reader that draws or measures notes
+ * with the engine but has no such name (the server's line layout, the /draw page's picture). The same slate when it has none.
+ */
+export function withStickyOutlines(slate) {
+  const curled = (node) => name(node?.options?.vectorPath) === STICKY_CURL
+  if (!Array.isArray(slate?.nodes) || !slate.nodes.some(curled)) return slate
+  return { ...slate, nodes: slate.nodes.map((node) => (curled(node) ? { ...node, options: { ...node.options, vectorPath: stickyOutlineOf(node.options) } } : node)) }
+}
+
 /** The shape as slateboxjs registers it (ShapeRegistry.registerShape): drawn again at every size. */
 export const STICKY_DEFINITION = Object.freeze({
   path: stickyPath(WIDTH, HEIGHT),
