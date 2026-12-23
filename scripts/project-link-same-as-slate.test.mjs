@@ -12,13 +12,14 @@ const { attestations } = await import('../web/app/server/attestations/meteor.js'
 meteor.db.slateEvents.aggregate = () => ({ toArray: async () => [] }) // who changed the slate since: nobody
 await meteor.startup()
 await import('../web/app/server/methods/slates.js')
+await import('../web/app/server/vendor-icon-credits.js')
 const { registry } = await import('../web/app/server/actions/mount.js')
 const { ddpMethodsFor } = await import('../web/app/server/actions/ddp.mjs')
 const { principalFromUser } = await import('../web/app/server/actions/principal.mjs')
 const { projectsCore } = await import('../web/app/server/projects/meteor.js')
 const { Meteor, db } = meteor
-const SCOPES = ['slates:read', 'slates:write', 'slates:delete']
-Meteor.methods(ddpMethodsFor(registry, registry.list().filter(({ id }) => /^(walkthroughs|learn|security|attestations)\.|^slates\.(copy|attest|importMermaid|importDiagram)$|^brand\.apply$/.test(id)), {
+const SCOPES = ['slates:read', 'slates:write', 'slates:delete', 'projects:read']
+Meteor.methods(ddpMethodsFor(registry, registry.list().filter(({ id }) => /^(walkthroughs|learn|security|attestations)\.|^slates\.(copy|attest|importMermaid|importDiagram|updateSettings)$|^brand\.apply$|^audit\.recordDownload$|^projects\.get$/.test(id)), {
   makeError: (code, reason, details) => new Meteor.Error(code, reason, details),
   loadUser: (userId) => Meteor.users.findOneAsync(userId, { fields: { _id: 1, isAnonymous: 1 } }),
   scopes: SCOPES,
@@ -44,6 +45,9 @@ const DOORS = [
   ['slates.importMermaid', { mermaid: 'flowchart LR\n  a[Ask] --> b[Answer]' }],
   ['slates.importDiagram', { text: 'digraph { a -> b }', format: 'dot' }],
   ['brand.apply', {}],
+  ['slates.updateSettings', { showGrid: true }],
+  ['iconCredits.get', {}],
+  ['iconCredits.set', { record: { created: true, deleted: false, sets: ['aws'] } }],
 ]
 const PERMISSION = { viewer: 'READ', commenter: 'COMMENT', editor: 'EDIT' }
 
@@ -102,11 +106,39 @@ for (const role of ['viewer', 'commenter', 'editor']) {
       }
     }
     const eve = principalFromUser(await Meteor.users.findOneAsync('eve'), SCOPES)
-    for (const [id, input] of DOORS) await assert.rejects(registry.run(eve, id, { shareId: 'share-inProject', ...input }), (error) => error.code === 'not_found', `without the page: ${id}`)
+    for (const [id, input] of DOORS.filter(([id]) => registry.get(id))) await assert.rejects(registry.run(eve, id, { shareId: 'share-inProject', ...input }), (error) => error.code === 'not_found', `without the page: ${id}`)
     await link('none')
     for (const who of ['eve', 'gus']) await closed(who)
   })
 }
+
+test('the project page alone: a slate in its list is copied by an edit link', async () => {
+  const copy = () => meteor.call('slates.copy', as('eve'), { shareId: 'share-inProject' })
+  const list = async (role) => {
+    const linkKey = await link(role)
+    await meteor.call('projects.get', as('eve'), { projectId: 'drive', linkKey })
+    const { slates } = await meteor.call('slates.open', as('eve'), { type: 'project', projectId: 'drive', linkKey })
+    assert.deepEqual(slates.map((one) => one.shareId), ['share-inProject'])
+  }
+  await assert.rejects(copy(), (error) => error.error === 'not_found')
+  await list('viewer')
+  await assert.rejects(copy(), (error) => error.error === 'not_found')
+  await list('editor')
+  const { shareId } = await copy()
+  assert.equal((await db.slates.findOne({ shareId })).userId, 'eve')
+})
+
+test('a download by someone here by the link is in the activity log like any other', async () => {
+  const note = async (who) => (await meteor.call('audit.recordDownload', as(who), { shareId: 'share-inProject', format: 'png' })).noted
+  const key = await link('viewer')
+  for (const who of ['eve', 'gus']) {
+    assert.equal(await note(who), false)
+    await meteor.call('slates.open', as(who), { shareId: 'share-inProject', projectKey: key })
+    assert.equal(await note(who), true)
+  }
+  await link('none')
+  assert.equal(await note('eve'), false)
+})
 
 test('a signed-off version, its files and Restore, by an editor link', async () => {
   const key = await link('editor')

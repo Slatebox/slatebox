@@ -93,6 +93,10 @@ const MUTATIONS = [
   ['project-link-same-as-slate', 'server/attestations/core.mjs', "${page ? '|page' : ''}", ''],
   ['project-link-same-as-slate', 'server/attestations/core.mjs', "id, { inPage: page === '1' })", 'id)'],
   ['project-link-same-as-slate', 'server/attestations/core.mjs', 'page: Boolean(by) && inPage === true', 'page: Boolean(by)'],
+  ['project-link-same-as-slate', 'server/actions/slate-update-settings.mjs', 'inPage: ctx.inPage === true', 'inPage: false'],
+  ['project-link-same-as-slate', 'server/actions/slate-update-settings.mjs', 'inPage: ctx.inPage === true', 'inPage: true'],
+  ['project-link-same-as-slate', 'server/actions/audit.mjs', ', { inPage: inPage === true }', ''],
+  ['project-link-same-as-slate', 'server/vendor-icon-credits.js', ', true, null, { inPage: true }', ''],
   // whoever talks or starts a call by a project's link pays for it themselves
   ['project-link-payer', 'server/voice/open.mjs', 'deps.tickets.mint({ userId: user._id,', 'deps.tickets.mint({ userId: slate?.userId ?? user._id,'],
   ['project-link-payer', 'server/methods/daily.js', "payer: { type: 'user', id: user._id } }\n  if (meterOn()) {", "payer: { type: 'user', id: user._id } }\n  user = await Meteor.users.findOneAsync('owner')\n  if (meterOn()) {"],

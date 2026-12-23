@@ -74,7 +74,7 @@ export default defineAction({
     const { deps } = ctx
     // A token is first held to the slates it may reach (the rule every token's slate action applies).
     if (principal.kind === 'agent') await loadSlate(true)(principal, input, ctx)
-    const found = await deps.resolveSlateForUser(input.shareId, principal.userId)
+    const found = await deps.resolveSlateForUser(input.shareId, principal.userId, { inPage: ctx.inPage === true })
     if (!found?.canEdit) throw problem(404, 'not_found', 'Slate not found or unavailable.')
     return found.slate
   },

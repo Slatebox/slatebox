@@ -72,6 +72,8 @@ export default function DisplaySlates({
   projectRole = null,
   // on a project page: they are here by its link alone (SlateMenu)
   linkOnly = false,
+  // the role the project's link gives them there
+  linkRole = null,
   // a project shared by its link: its slates open for anyone with the link, so none says "Private"
   projectSharedByLink = false,
   header = null,
@@ -513,7 +515,7 @@ export default function DisplaySlates({
           <EmptyState variant="empty" title={empty.title} body={empty.body} action={empty.action}
             secondary={empty.secondary} onClear={empty.clear ? clearFilter : undefined} />
         ) : type === 'project' && projectView?.view === 'list' ? (
-          <ProjectSlateTable narrow={!mdmq} slates={slates} linkKey={linkKey} projectRole={projectRole} linkOnly={linkOnly} projectSharedByLink={projectSharedByLink}
+          <ProjectSlateTable narrow={!mdmq} slates={slates} linkKey={linkKey} projectRole={projectRole} linkOnly={linkOnly} linkRole={linkRole} projectSharedByLink={projectSharedByLink}
             selectedIds={selectedIds || []} onSelect={onSelect} canSelect={canSelect && !phoneView} onDragSlates={onDragSlates}
             onMoveToFolder={onMoveToFolder} folderLabel={projectView?.nested ? folderLabel : null}
             onOpen={(slate) => { setMainDrawerOpen(false); history(slatePathInProject(slate.shareId, linkKey)) }} />
@@ -577,7 +579,7 @@ export default function DisplaySlates({
                       </Typography>
                     </Box>
                     {/* A phone views slates: no Delete, privacy or selection on its cards (phoneView.mjs). */}
-                    {!phoneView && <SlateMenu slate={slate} projectRole={projectRole} linkOnly={linkOnly} dragNote={mdmq} onMoveToFolder={selectable && onMoveToFolder ? () => onMoveToFolder(slate) : null} />}
+                    {!phoneView && <SlateMenu slate={slate} projectRole={projectRole} linkOnly={linkOnly} linkRole={linkRole} dragNote={mdmq} onMoveToFolder={selectable && onMoveToFolder ? () => onMoveToFolder(slate) : null} />}
                     {selectable && (
                       <Checkbox size="small" checked={picked} inputProps={{ 'aria-label': `Select ${name}` }}
                         onClick={(e) => { e.stopPropagation(); onSelect(slate.shareId, { shift: e.shiftKey }) }} />

@@ -38,10 +38,10 @@ import {
 // The menu on a slate in your own lists (My slates, Team slates, a project): make a copy, move it to a
 // project, delete it, make it public or private. projectRole: the person's own role on the project the list
 // shows (a manager moves any slate within it, and takes others' slates out). linkOnly: they are there by the project's link
-// alone, which opens its slates and gives nothing to copy or read elsewhere: only a public slate, or their own, has a menu.
+// alone, which opens its slates; an edit link (linkRole) also lets them copy each. The rest is for a public slate, or their own.
 // onMoveToFolder: on a project page, Move to folder… (another folder of the same project; the keyboard's
 // way to do what dragging a card does). dragNote: whether it also says a card can be dragged (not on a narrow screen).
-export default function SlateMenu({ slate, projectRole = null, linkOnly = false, onMoveToFolder = null, dragNote = true }) {
+export default function SlateMenu({ slate, projectRole = null, linkOnly = false, linkRole = null, onMoveToFolder = null, dragNote = true }) {
   const theme = useTheme()
   const navigate = useNavigate()
   const [, setRerender] = useAtom(slateRererender)
@@ -97,7 +97,8 @@ export default function SlateMenu({ slate, projectRole = null, linkOnly = false,
   const canMove = signedIn && (Meteor.userId() === slate.userId || (slate.projectId && (ROLE_RANK[projectRole] ?? 0) >= ROLE_RANK.manager))
 
   const reads = !linkOnly || Meteor.userId() === slate.userId || slate.options?.isPublic === true
-  const mayCopy = reads && (!linkOnly || Meteor.userId() === slate.userId || copyAllowed(slate.options))
+  const byEditLink = linkOnly && (ROLE_RANK[linkRole] ?? 0) >= ROLE_RANK.editor
+  const mayCopy = byEditLink || (reads && (!linkOnly || Meteor.userId() === slate.userId || copyAllowed(slate.options)))
   if (!mayCopy && !(reads && signedIn)) return null
 
   function showSlateMenu(e) {
@@ -180,7 +181,7 @@ export default function SlateMenu({ slate, projectRole = null, linkOnly = false,
               </MenuItem>
             )}
             {/* Make a course from this slate (team training): the course builder reads it; the slate is only read */}
-            {signedIn && slate.shareId && (
+            {reads && signedIn && slate.shareId && (
               <MenuItem
                 data-course-from-slate=""
                 onClick={(e) => {

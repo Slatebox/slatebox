@@ -24,10 +24,10 @@ export const iconCreditStore = {
   },
 }
 
-// The slate a person may edit, by its address.
+// The slate a person may edit, by its address: these are asked by the slate's page.
 async function editable(userId, shareId) {
   if (!userId || typeof shareId !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(shareId)) throw new Meteor.Error('unavailable')
-  const access = await resolvePresentationSlate(shareId, userId)
+  const access = await resolvePresentationSlate(shareId, userId, true, null, { inPage: true })
   if (!access?.canEdit) throw new Meteor.Error('unavailable', 'Open a slate you can edit.')
   return access.slateBase
 }

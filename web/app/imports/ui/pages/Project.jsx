@@ -339,7 +339,7 @@ export default function Project() {
     <>
       {tab === 'slates' ? (
         <Box role="tabpanel" id="project-panel-slates" aria-labelledby="project-tab-slates" sx={{ height: '100%' }} data-project-page={drive._id}>
-          <DisplaySlates key={`${listId}:${listKey}`} type="project" projectId={listId} linkKey={linkKey} projectRole={ownRole} linkOnly={Boolean(linkKey) && !ownRole} projectSharedByLink={Boolean(drive.sharedByLink)}
+          <DisplaySlates key={`${listId}:${listKey}`} type="project" projectId={listId} linkKey={linkKey} projectRole={ownRole} linkOnly={Boolean(linkKey) && !ownRole} linkRole={linkKey ? role : null} projectSharedByLink={Boolean(drive.sharedByLink)}
             projectView={view}
             selectedIds={selected}
             onSelect={onSelect}

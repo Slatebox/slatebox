@@ -177,7 +177,7 @@ export const auditRecordDownload = defineAction({
     additionalProperties: false,
   },
   output: { type: 'object', properties: { noted: { type: 'boolean' } }, required: ['noted'] },
-  handler: async (principal, input, { deps }) => ({ noted: await deps.auditDownloads.note(principal, input) }),
+  handler: async (principal, input, { deps, inPage }) => ({ noted: await deps.auditDownloads.note(principal, input, { inPage: inPage === true }) }),
 })
 
 export default [auditList, auditVerify, auditExport, auditScopes, auditRecordDownload]

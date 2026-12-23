@@ -144,13 +144,17 @@ for (const link of ['viewer', 'commenter', 'editor']) {
 
 test('by a link: a slate\'s menu has only what works for them', async () => {
   const slates = [slate('a'), slate('open', {}, { isPublic: true }), slate('kept', {}, { isPublic: true, allowCopy: false }), slate('mine', { userId: 'me' })]
-  const { menus } = await page({ slates })
+  const { menus } = await page({ slates, link: 'commenter' })
   assert.equal(menus.a, null, 'a private slate they can only open: no menu')
   assert.deepEqual(menus.open, ['Make a copy', 'Make a course from this slate'])
   assert.deepEqual(menus.kept, ['Make a course from this slate'])
   assert.deepEqual(menus.mine, ['Make a copy', 'Move to project…', 'Make a course from this slate', 'Delete', 'Make public'])
-  const guest = await page({ slates: [slate('a'), slate('open', {}, { isPublic: true }), slate('kept', {}, { isPublic: true, allowCopy: false })], guest: true })
+  const guest = await page({ slates: [slate('a'), slate('open', {}, { isPublic: true }), slate('kept', {}, { isPublic: true, allowCopy: false })], guest: true, link: 'viewer' })
   assert.deepEqual(guest.menus, { a: null, open: ['Make a copy'], kept: null })
+  // a link that lets them edit lets them copy, as a slate's own edit link does
+  const edits = await page({ slates, link: 'editor' })
+  assert.deepEqual(edits.menus, { a: ['Make a copy'], open: ['Make a copy', 'Make a course from this slate'], kept: ['Make a copy', 'Make a course from this slate'], mine: menus.mine })
+  assert.deepEqual((await page({ slates: [slate('a')], guest: true, link: 'editor' })).menus, { a: ['Make a copy'] })
 })
 
 test('by a link: the project\'s course is there to take, not to change', async () => {

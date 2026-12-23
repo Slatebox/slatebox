@@ -394,8 +394,8 @@ deps.infographics = createInfographicsService({ storePicture: deps.photos.store 
 // audit.* (server/audit): the activity log, and the downloads a browser makes itself.
 deps.audit = auditService
 deps.auditDownloads = {
-  async note(principal, { shareId, format }) {
-    const access = await deps.resolveSlateForUser(shareId, principal.userId)
+  async note(principal, { shareId, format }, { inPage = false } = {}) {
+    const access = await deps.resolveSlateForUser(shareId, principal.userId, { inPage })
     if (!access?.canRead) return false
     await audit.record({ action: 'export.download', target: { type: 'slate', id: shareId }, slateId: shareId, details: { format: format.toUpperCase(), reported: 'client' } }, { coalesce: true })
     return true
