@@ -8,26 +8,34 @@ import { privacySignalFromHeaders } from '../../imports/api/common/privacy-signa
 import { isStaff } from '../metering/staff.mjs'
 import { infographicsOn } from '../../imports/api/common/infographics/flag.mjs'
 import { SLATE_SOURCE_LIMITS } from '../learn/slate-source.mjs'
-import { allowedAccount, featureInterest } from './series.mjs'
+import { CARDS, allowedAccount, featureInterest } from './series.mjs'
 import { makeTips } from './worker.mjs'
-import { origin } from './mail.mjs'
+import { renderTip } from './mail.mjs'
+import { mailReady, requireMailAdmin } from '../email/outbox-meteor'
+import { snapshot } from '../email/outbox.mjs'
 
 const rows = new Mongo.Collection('personalizedTips').rawCollection()
 const slates = Slates.rawCollection()
-const config = Meteor.settings.personalizedTips || {}
+const controls = new Mongo.Collection('tipCampaignSettings').rawCollection()
 
 export function installTips({ on, people, agentSlateRows, signupKeysOf, io }) {
-  // Private configuration. A checkout, self-host or test deployment cannot enable this by accident.
-  const configured = config.enabled === true && typeof config.postalAddress === 'string' && config.postalAddress.trim() &&
-    signupKeysOf({ emails: [{ address: 'check@example.com' }] }).length
-  const live = () => !!(configured && on() &&
-    Meteor.absoluteUrl() === origin + '/' && (process.env.MAIL_URL || Meteor.settings.mailGun?.server))
-  if (on()) Meteor.settings.public.personalizedTips = live()
+  // Only an explicit administrator action can activate this campaign. No implicit
+  // enrollment of existing members or signups. Check the shared switch again before SMTP.
+  let config = {}
+  const refresh = async () => { config = await controls.findOne({ _id: 'visual-v1' }) || {} }
+  const live = () => Boolean(config.enabled && config.postalAddress && on() && mailReady())
+  if (on()) Meteor.settings.public.personalizedTips = true
+  const settings = () => ({
+    live: live(), address: config.postalAddress || '', ready: mailReady(), changedAt: config.changedAt,
+    cards: Object.entries(CARDS).map(([key, card]) => ({
+      key, label: card.label, held: !!card.preview || !available(key), trigger: card.trigger, goal: card.goal,
+    })),
+  })
 
   const available = key => key !== 'infographic' || infographicsOn(process.env, Meteor.settings)
   const tips = makeTips({
     available,
-    rows, live, address: config.postalAddress,
+    rows, live, refresh, address: () => config.postalAddress,
     async account(id) {
       const user = await Meteor.users.rawCollection().findOne({ _id: id }, { projection: {
         isAnonymous: 1, emails: 1, isDisabled: 1, 'classroom.student': 1, 'firstTouch.probe': 1,
@@ -81,9 +89,33 @@ export function installTips({ on, people, agentSlateRows, signupKeysOf, io }) {
   })
 
   Meteor.methods({
+    async 'admin.mail.settings'() {
+      await requireMailAdmin(this.userId)
+      await refresh()
+      return settings()
+    },
+    async 'admin.mail.preview'(key) {
+      await requireMailAdmin(this.userId)
+      if (typeof key !== 'string' || !Object.hasOwn(CARDS, key) || CARDS[key].preview) return null
+      await refresh()
+      const mail = renderTip({ key, address: config.postalAddress || 'Sender address pending', preview: true })
+      return { subject: mail.subject, ...snapshot(mail) }
+    },
+    async 'admin.mail.configure'(input) {
+      await requireMailAdmin(this.userId)
+      if (!on() || typeof input?.enabled !== 'boolean' || typeof input.address !== 'string' || input.address.length > 250 ||
+        /[\r\n]/.test(input.address) || (input.enabled && (!mailReady() || input.address.trim().length < 8 || input.confirm !== 'activate'))) {
+        throw new Meteor.Error('invalid', 'Check the sending configuration and postal address.')
+      }
+      const set = { enabled: input.enabled, postalAddress: input.address.trim(), changedAt: new Date(), changedBy: this.userId }
+      await controls.updateOne({ _id: 'visual-v1' }, { $set: set }, { upsert: true })
+      await refresh()
+      return settings()
+    },
     async 'tips.preference'(value) {
       if (!this.userId || !on() || (value !== undefined && typeof value !== 'boolean')) return null
       if (value !== false && privacySignalFromHeaders(this.connection?.httpHeaders)) return null
+      await refresh()
       return tips.preference(this.userId, value)
     },
     async 'tips.follow'(link, record) {
@@ -91,7 +123,7 @@ export function installTips({ on, people, agentSlateRows, signupKeysOf, io }) {
       return tips.follow(this.userId, link, record === true && !privacySignalFromHeaders(this.connection?.httpHeaders))
     },
   })
-  for (const name of ['tips.preference', 'tips.follow']) {
+  for (const name of ['tips.preference', 'tips.follow', 'admin.mail.settings', 'admin.mail.configure', 'admin.mail.preview']) {
     DDPRateLimiter.addRule({ type: 'method', name, connectionId: () => true }, 15, 60000)
   }
 
@@ -120,7 +152,9 @@ export function installTips({ on, people, agentSlateRows, signupKeysOf, io }) {
     await rows.createIndex({ remove: 1 }, { unique: true })
     await rows.createIndex({ start: 1 })
     await rows.createIndex({ due: 1 }, { sparse: true })
-    if (live()) Meteor.setInterval(() => tips.tick().catch(() => console.warn('Slatebox tips scheduler unavailable')), 15 * 60000)
+    await refresh()
+    Meteor.setInterval(() => refresh().catch(() => { config = {} }), 60000)
+    Meteor.setInterval(() => tips.tick().catch(() => console.warn('Slatebox tips scheduler unavailable')), 15 * 60000)
   })
   return { ...tips, live }
 }

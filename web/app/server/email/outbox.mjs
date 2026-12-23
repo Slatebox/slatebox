@@ -1,0 +1,146 @@
+// Application mail only. Never archive transport settings, envelope headers, attachments,
+// passwords or actionable links. Recipient and message snapshots are sealed separately so
+// listing 25 rows never reads or decrypts 25 message bodies.
+import { randomBytes } from 'node:crypto'
+import { seal, open } from '../metering/vault.mjs'
+import { createSignupKeys } from '../growth/signup-keys.mjs'
+
+const DAY = 86400000
+export const KEEP_DAYS = 90
+const uid = () => randomBytes(16).toString('hex')
+const validId = value => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value)
+const mailboxes = value => (Array.isArray(value) ? value.flatMap(mailboxes) : typeof value === 'object' && value
+  ? mailboxes(value.address) : (String(value || '').match(/[^\s<>,;@"()]+@[^\s<>,;@"()]+/g) || []).map(v => v.toLowerCase()))
+const unique = values => [...new Set(values)]
+const owner = (id, part) => ({ ownerType: 'email-audit', ownerId: id, provider: part })
+const asset = /^https:\/\/app\.slatebox\.com\/(?:brand\/email-logo\.png|tips\/[a-z0-9-]+\.(?:gif|jpg|png))$/
+const scrub = value => String(value ?? '').replace(/https?:\/\/[^\s<>"']+/gi, url => asset.test(url) ? url : '[link removed]')
+  .replace(/\b(?:sk-(?:proj-)?|sb_key_|Bearer\s+)[\w.-]{12,}/gi, '[secret removed]')
+const scrubHtml = value => scrub(value)
+  .replace(/\s(?:href|action|formaction|srcset|background|on[a-z]+)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+  .replace(/\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|[^\s>]+)/gi, (attr, a, b) => asset.test(a || b || '') ? attr : '')
+
+export function snapshot(mail) {
+  return { text: scrub(mail.text), html: scrubHtml(mail.html) }
+}
+
+export function createOutbox({ rows, reads, master, userOf, clock = Date.now, warn = () => {} }) {
+  const keys = createSignupKeys(master?.key)
+  const hash = address => keys({ emails: [{ address }] })[0]
+  const encrypt = (id, part, value) => seal({ master, owner: owner(id, part), plaintext: JSON.stringify(value) })
+  const decrypt = (row, part) => JSON.parse(open({ master, owner: owner(row._id, part), cipher: row[part] }))
+  const since = () => new Date(clock() - KEEP_DAYS * DAY)
+
+  async function begin(mail) {
+    const recipients = unique([mail.to, mail.cc, mail.bcc].flatMap(mailboxes))
+    const at = new Date(clock())
+    const kind = mail.headers?.['X-Slatebox-Tip'] ? 'tip' : 'service'
+    const message = String(mail.messageId || '').replace(/[<>]/g, '')
+    const body = snapshot(mail)
+    const docs = await Promise.all(recipients.map(async recipient => {
+      const id = uid()
+      const userId = await userOf(recipient)
+      return { _id: id, at, expires: new Date(+at + KEEP_DAYS * DAY), kind, message, status: 'pending',
+        userId: userId || null, recipientKey: hash(recipient),
+        summary: encrypt(id, 'summary', { recipient, from: scrub(mail.from?.address || mail.from), subject: scrub(mail.subject) }),
+        body: encrypt(id, 'body', body) }
+    }))
+    if (docs.length) await rows.insertMany(docs)
+    return docs
+  }
+
+  async function finish(docs, result, error) {
+    const accepted = mailboxes(result?.accepted)
+    const rejected = mailboxes(result?.rejected)
+    await Promise.all(docs.map(row => {
+      const { recipient } = decrypt(row, 'summary')
+      const status = error || rejected.includes(recipient) ? 'failed' :
+        accepted.includes(recipient) ? 'accepted' : result == null || accepted.length ? 'skipped' : 'unconfirmed'
+      return rows.updateOne({ _id: row._id, status: 'pending' }, { $set: { status, updated: new Date(clock()) } })
+    }))
+  }
+
+  // Use the same transport and all normal Meteor send hooks. Preserve the result or error.
+  // Never retry a send on an archive fault. Account recovery cannot depend on audit availability.
+  async function send(options, transport) {
+    const mail = options.mailComposer?.mail || options
+    const tip = !!mail.headers?.['X-Slatebox-Tip']
+    const outgoing = mail.messageId || options.mailComposer ? options : { ...options, messageId: '<' + uid() + '@slatebox.com>' }
+    const docs = await begin(outgoing.mailComposer?.mail || outgoing).catch(() => {
+      warn('email archive write unavailable')
+      return []
+    })
+    if (tip && !docs.length) throw new Error('Cannot archive campaign email')
+    let result
+    try {
+      result = await transport(outgoing)
+    } catch (error) {
+      await finish(docs, null, true).catch(() => warn('email archive status unavailable'))
+      throw error
+    }
+    await finish(docs, result, false).catch(() => warn('email archive status unavailable'))
+    if (tip && !mailboxes(result?.accepted).includes(mailboxes(mail.to)[0])) throw new Error('Campaign email not accepted')
+    return result
+  }
+
+  function describe(row) {
+    return { id: row._id, at: row.at, kind: row.kind, status: row.status, updated: row.updated, userId: row.userId,
+      ...decrypt(row, 'summary') }
+  }
+
+  async function list({ email = '', userId = '', kind = '', status = '', before = null } = {}) {
+    const filter = { at: { $gte: since() } }
+    if (email) {
+      if (typeof email !== 'string' || email.length > 320 || !/^[^\s@]+@[^\s@]+$/.test(email.trim())) throw new Error('Invalid email')
+      filter.recipientKey = hash(email.trim().toLowerCase())
+    }
+    if (userId) {
+      if (typeof userId !== 'string' || !/^[\w-]{1,100}$/.test(userId)) throw new Error('Invalid account')
+      filter.userId = userId
+    }
+    if (kind) {
+      if (!['service', 'tip'].includes(kind)) throw new Error('Invalid category')
+      filter.kind = kind
+    }
+    if (status) {
+      if (!['accepted','failed','pending','skipped','unconfirmed','delivered','bounced','complained','deferred'].includes(status)) throw new Error('Invalid status')
+      filter.status = status
+    }
+    if (before) {
+      if (!validId(before.id) || !Number.isSafeInteger(before.at)) throw new Error('Invalid cursor')
+      const at = new Date(before.at)
+      filter.$or = [{ at: { $lt: at } }, { at, _id: { $lt: before.id } }]
+    }
+    const found = await rows.find(filter, { projection: { body: 0 } }).sort({ at: -1, _id: -1 }).limit(26).toArray()
+    return { items: found.slice(0,25).map(describe), more: found.length > 25 }
+  }
+
+  async function detail(id, adminId) {
+    if (!validId(id) || !adminId) return null
+    const row = await rows.findOne({ _id: id, at: { $gte: since() } })
+    if (!row) return null
+    await reads.insertOne({ _id: uid(), adminId, mailId: id, at: new Date(clock()), expires: new Date(clock() + KEEP_DAYS * DAY) })
+    return { ...describe(row), ...decrypt(row, 'body'), message: row.message }
+  }
+
+  async function forget(userId) {
+    if (typeof userId === 'string' && userId) await rows.deleteMany({ userId })
+  }
+
+  async function indexes() {
+    for (const store of [rows, reads]) await store.createIndex({ expires: 1 }, { expireAfterSeconds: 0 })
+    for (const prefix of [{}, { userId: 1 }, { recipientKey: 1 }, { kind: 1 }, { status: 1 }]) {
+      await rows.createIndex({ ...prefix, at: -1, _id: -1 })
+    }
+    await rows.createIndex({ message: 1, recipientKey: 1 })
+  }
+
+  async function delivery({ message, recipient, status, at }) {
+    if (!['delivered','bounced','complained','deferred'].includes(status) || !message || !recipient || !Number.isFinite(at)) return
+    const prior = { deferred: ['pending','accepted','unconfirmed','deferred'], delivered: ['pending','accepted','unconfirmed','deferred'],
+      bounced: ['pending','accepted','unconfirmed','deferred'], complained: ['pending','accepted','unconfirmed','deferred','delivered'] }
+    await rows.updateOne({ message, recipientKey: hash(recipient), status: { $in: prior[status] }, at: { $gte: since() } },
+      { $set: { status, updated: new Date(at) } })
+  }
+  return { send, list, detail, forget, indexes, delivery }
+}

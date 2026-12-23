@@ -492,13 +492,13 @@ test('agent usage: Slatebox staff\'s agent use is its own line, never a top spen
 
 test('all admin pages share the same section links, even with a narrow workspace', () => {
   for (const page of ['AdminTools', 'LibraryReview', 'LibraryIntegrationReview', 'admin/AdminAudit', 'admin/AdminEducation',
-    'admin/CloudConnect', 'admin/Feedback', 'admin/Growth', 'admin/Installs', 'admin/Messages', 'admin/Phones',
+    'admin/CloudConnect', 'admin/Feedback', 'admin/AdminEmail', 'admin/Growth', 'admin/Installs', 'admin/Messages', 'admin/Phones',
     'admin/Registration', 'admin/SignInProviders', 'admin/ai/AIControl', 'admin/updates/Updates']) {
     assert.match(read('imports/ui/pages/' + page + '.jsx'), /navigation=\{<AdminNavigation /, page)
   }
   const cloud = adminSections({ public: { edition: 'cloud', payments: { cloud: true }, installStats: { on: true } } })
   const local = adminSections({ public: { env: 'selfhost' } })
-  assert.deepEqual(cloud.slice(ADMIN_SECTIONS.length).map(s => s.id), ['growth', 'education', 'installs'])
+  assert.deepEqual(cloud.slice(ADMIN_SECTIONS.length).map(s => s.id), ['growth', 'email', 'education', 'installs'])
   assert.deepEqual(local.slice(ADMIN_SECTIONS.length).map(s => s.id), ['updates', 'registration', 'phones', 'cloud-connect'])
   assert.ok(!adminSections({ public: { env: 'selfhost', selfhostUpgrade: false } }).some(s => s.id === 'cloud-connect'))
   for (const sections of [cloud, local]) {

@@ -37,9 +37,19 @@ Differences are in percentage points. At low volume, read the counts before the 
 
 For each tip count signed-in returns separately from completed actions. Each eligible action is credited only to the latest tip within seven days. An action may happen without a click. A provider accepting mail does not confirm delivery. No open pixel or third-party click tracker is needed. The report carries counts only. Account-linked records expire after 90 days or are removed by the growth forget path.
 
+## Admin → Email
+
+Send history covers mail submitted through the production Cloud app's Meteor email transport from archive activation onward. It excludes mail sent separately by the marketing site, Stripe or another service. Filter by exact address, category or status. Open a message for its sender, recipient, message ID, timestamps, desktop and phone layouts and plain text. Select **All mail for this account** to follow the account across address changes. An invite to a person without an account can be found by address.
+
+Only active Cloud instance administrators can read messages. The archive encrypts recipient details and snapshots with the existing server vault and keeps a keyed address index. It removes actionable URLs and excludes attachments and transport headers. The viewer disables scripts and forms. Opening a message records the admin, message ID and time. Messages and view records expire after 90 days. Account removal deletes messages linked to that account.
+
+**Accepted** means the SMTP server accepted the recipient. It does not indicate inbox placement. **Suppressed** means the send hook skipped the address. A pending or unconfirmed send must be reconciled with the provider before any manual retry. Archive failures do not prevent account recovery. Campaign sends require a stored record.
+
+For delivery, temporary and permanent failure and complaint events, provision Mailgun's HTTP webhook signing key as `MAILGUN_WEBHOOK_SIGNING_KEY` in the app's secret environment and configure those domain webhooks for `https://app.slatebox.com/_mailgun/events`. The endpoint is disabled without the key. It checks signatures, timestamp and replay tokens and matches message ID plus recipient. Verify a signed delivery against the archive before relying on delivery counts.
+
 ## Release boundary
 
-The private Cloud setting `personalizedTips.enabled` defaults off. Activation also needs a real, approved sender mailing address in `personalizedTips.postalAddress`, a configured mail server, the existing identity key and the production Cloud origin. The scheduler checks every 15 minutes. Unknown send results are never retried automatically. Turning off the switch stops new sends. Existing unsubscribe links keep working.
+In Admin → Email → Campaign, preview the messages, save an approved public sender mailing address, then select Start campaign and confirm. The shared switch defaults off. Activation also needs the Cloud growth feature, a configured mail server, the encrypted archive and the production Cloud origin. The scheduler checks every 15 minutes. Unknown send results are never retried automatically. Turning off the switch stops new sends. Existing unsubscribe links keep working.
 
 Before starting the campaign, verify the address and sender, check an authorized seed email in actual inboxes with images enabled and disabled, exercise sign-in, One-Click and the footer opt-out, and compare the aggregate counts with the mail provider. No external mail is sent by the tests or previews.
 

@@ -146,6 +146,7 @@ function TipSeries({ report, weeks }) {
   }
   return <Section title={report.live ? 'Personalized email tips' : 'Personalized email tips · Paused'}
     detail={`Last ${Math.min(weeks * 7, 90)} days of opt-ins · ${num(report.enrolled)} enrolled · ${num(report.accepted)} accepted by mail server · ${num(report.pending)} unconfirmed · ${num(report.failed)} send errors · ${num(report.stopped)} unsubscribed`}>
+    <Button href="/admin/email" variant="outlined" size="small" sx={{ mb: 2 }}>Email history and campaign settings</Button>
     <Box component="table" sx={tableSx} aria-label="Seven day email experiment">
       <thead><tr><th>First eligible tip</th><th>Accounts</th><th>Full 7 days</th><th>Edited</th><th>Shared</th><th>Course drafts</th><th>Infographics</th></tr></thead>
       <tbody>

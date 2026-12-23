@@ -43,6 +43,7 @@ import { slateOpenStores } from './methods/slates'
 import { publishedDeckOf } from './methods/presentations'
 import { LibraryItems, LibraryVersions } from '../imports/api/common/models'
 import setup from './email/setup'
+import { installOutbox } from './email/outbox-meteor'
 import { storedFileBase } from './common/fileStore'
 import { onCreateUser } from './common/accounts'
 import { ensureLibraryIndexes, migrateCommunitySlates, retireLibraryReplaced, seedLibraryBuiltins, seedLibraryCatalogDecks, seedLibraryInfographics, seedLibrarySecurity, seedLibraryShowcase, seedLibrarySlatePack, startBriefPublisher } from './library/meteor'
@@ -673,6 +674,7 @@ const mongoWatch = createMongoWatch({
 Meteor.startup(async () => {
   // setup mail
   await setup()
+  installOutbox()
 
   // Readiness (readiness.mjs): the event loop alive and not stopping (a rollout's SIGTERM, shutdown.mjs). The database
   // is watched on its own and alerted on, never a reason to take every pod out of the Service at once (speed P1-5).

@@ -29,7 +29,7 @@ globalThis.fetch = async (url, init) => {
 }
 
 // ---------------------------------------------------------------- load what server/main.js loads
-const ADMIN_CHECK = /\b(isUberMensch|isInstanceAdmin|isServerAdmin|isAIControlAdmin|requireAdmin)\b/
+const ADMIN_CHECK = /\b(isUberMensch|isInstanceAdmin|isServerAdmin|isAIControlAdmin|requireMailAdmin|requireAdmin)\b/
 // What cannot load outside Meteor, by its reason: none of these files names an administrator check (asserted below).
 const OUTSIDE_METEOR = [/Cannot find module 'run'/, /registerBoilerplateDataCallback is not a function/, /require is not defined in ES module scope/]
 const mainSource = readFileSync(join(server, 'main.js'), 'utf8')
@@ -50,6 +50,11 @@ for (const specifier of specifiers) {
 // expect: the error code its guard throws; 'nothing' for users.search, which answers null instead.
 const VICTIM = 'victim'
 const ADMIN_METHODS = {
+  'admin.mail.list': { args: [{}], expect: 'denied' },
+  'admin.mail.detail': { args: ['0'.repeat(32)], expect: 'denied' },
+  'admin.mail.settings': { args: [], expect: 'denied' },
+  'admin.mail.preview': { args: ['course'], expect: 'denied' },
+  'admin.mail.configure': { args: [{ enabled: true, confirm: 'activate', address: 'Example Street' }], expect: 'denied' },
   'admin.growth': { args: [{}], expect: 'denied' },
   'admin.orphanPhotos': { args: [{}], expect: 'denied' },
   'admin.installs': { args: [], expect: 'denied' },
@@ -94,7 +99,7 @@ beforeEach(async () => {
   meteor.resetDb()
   fetched.length = 0
   await db.users.insertMany([
-    { _id: ADMIN, profile: { firstName: 'Ada' }, emails: [{ address: 'ada@example.com' }] },
+    { _id: ADMIN, isAnonymous: false, profile: { firstName: 'Ada' }, emails: [{ address: 'ada@example.com' }] },
     { _id: 'member', profile: { firstName: 'Mo' }, emails: [{ address: 'mo@example.com' }] },
     { _id: VICTIM, profile: { firstName: 'Vic', lastName: 'Victim' }, emails: [{ address: 'victim@example.com' }], education: { status: 'verified', domain: 'school.edu' } },
   ])

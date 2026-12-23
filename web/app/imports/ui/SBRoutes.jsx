@@ -66,6 +66,7 @@ const AdminMessages = lazy(() => import('./pages/admin/Messages'))
 const SignInProviders = lazy(() => import('./pages/admin/SignInProviders'))
 // Admin › Slatebox Cloud Connect, on a self-hosted server with settings.public.selfhost.cloudConnect on
 const CloudConnect = lazy(() => import('./pages/admin/CloudConnect'))
+const AdminEmail = lazy(() => import('./pages/admin/AdminEmail'))
 const Growth = lazy(() => import('./pages/admin/Growth'))
 // Admin › Installs, on Slatebox Cloud only: self-host adoption from public download counts
 const Installs = lazy(() => import('./pages/admin/Installs'))
@@ -343,6 +344,7 @@ export default function SBRoutes() {
       {selfHostedServer(Meteor.settings) && <Route path="/admin/phones" element={<PrivateRoute><AdminRoute><AdminPhones /></AdminRoute></PrivateRoute>} />}
       {(installConnectOn(Meteor.settings) || upgradeOn(Meteor.settings)) && <Route path="/admin/cloud-connect" element={<PrivateRoute><AdminRoute><CloudConnect /></AdminRoute></PrivateRoute>} />}
       {growthOn(Meteor.settings) && <Route path="/admin/education" element={<PrivateRoute><AdminRoute><AdminEducation /></AdminRoute></PrivateRoute>} />}
+      {growthOn(Meteor.settings) && <Route path="/admin/email" element={<PrivateRoute><AdminRoute><AdminEmail /></AdminRoute></PrivateRoute>} />}
       {growthOn(Meteor.settings) && <Route path="/admin/growth" element={<PrivateRoute><AdminRoute><Growth /></AdminRoute></PrivateRoute>} />}
       {installStatsOn(Meteor.settings) && <Route path="/admin/installs" element={<PrivateRoute><AdminRoute><Installs /></AdminRoute></PrivateRoute>} />}
       {/* The recipe install wizard: every recipe and every way in (slatebox.com's Install this recipe and Build it in

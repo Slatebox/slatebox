@@ -8,7 +8,7 @@ const active = { stopped: { $exists: false } }
 
 // One bounded document per opt-in. The same atomic claim protects every replica and the
 // control arm. Never retry an ambiguous send (worker lost after SMTP accepted the message).
-export function makeTips({ rows, account, state, owned, send, address, live, available = () => true, clock = Date.now, arm = () => randomInt(5) ? 'mail' : 'control' }) {
+export function makeTips({ rows, account, state, owned, send, address, live, refresh = async () => {}, available = () => true, clock = Date.now, arm = () => randomInt(5) ? 'mail' : 'control' }) {
   async function stop(filter, reason) {
     await rows.updateOne({ ...filter, ...active }, { $set: { stopped: clock(), reason }, $unset: { due: '', identity: '' } })
   }
@@ -47,6 +47,7 @@ export function makeTips({ rows, account, state, owned, send, address, live, ava
     const schedule = slot + 1 >= LIMIT ? { $unset: { due: '' } } : { $set: { due: now + 2 * DAY } }
     const claim = await rows.updateOne(filter, { ...schedule, $push: { history: h } })
     if (!claim.modifiedCount || control) return
+    await refresh()
     const current = await account(row._id)
     const targetMissing = h.slate && !await owned(row._id, h.slate)
     if (targetMissing || !available(h.key) || !current || current.identity !== row.identity || !live() ||
@@ -56,7 +57,7 @@ export function makeTips({ rows, account, state, owned, send, address, live, ava
     }
     let status = 'accepted'
     try {
-      await send(current.to, renderTip({ key: h.key, link: h.link, remove: row.remove, address }))
+      await send(current.to, renderTip({ key: h.key, link: h.link, remove: row.remove, address: typeof address === 'function' ? address() : address }))
     } catch {
       status = 'failed'
     }
@@ -65,6 +66,7 @@ export function makeTips({ rows, account, state, owned, send, address, live, ava
   }
 
   async function tick() {
+    await refresh()
     if (!live()) return
     const due = rows.find({ due: { $lte: clock() }, ...active }).sort({ due: 1 }).limit(50)
     for await (const row of due) {

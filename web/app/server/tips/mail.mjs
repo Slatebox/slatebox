@@ -28,5 +28,5 @@ export function renderTip({ key, link, remove, address, assets = origin, preview
 </table>
 <p style="font-size:12px;color:#54685f;line-height:1.65">${caption} <a href="${stop}" style="color:#174d40">Unsubscribe</a><br>Slatebox LLC · ${escape(address)}</p>
 </td></tr></table></body></html>`
-  return { subject: c.subject, text, html, headers: { 'List-Unsubscribe': '<' + stop + '>', 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click', 'X-Mailgun-Track': 'no' } }
+  return { subject: c.subject, text, html, headers: { 'List-Unsubscribe': '<' + stop + '>', 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click', 'X-Mailgun-Track': 'no', 'X-Slatebox-Tip': key } }
 }
