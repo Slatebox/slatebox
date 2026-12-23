@@ -121,6 +121,20 @@ differs from what TEST proved (a new commit, the engine, a tool, a ship script, 
 the ship says what, and builds and tests everything itself as described above. After a fix on `main`,
 run `--test --prepare` again: no version number is skipped.
 
+**Reading a stack from a server's log.** The images carry no source maps of the server, so a log names
+lines of the built files (`app/app.js:350504:15`). The maps are in a stage of the same Dockerfile, so after a
+build they cost a second, with the old builder too. They belong beside the release (47 MB, 12 MB zipped):
+
+```sh
+docker build --target source-maps --tag source-maps:<version> web
+id=$(docker create source-maps:<version> none)
+docker cp "$id:/source-maps/." <folder> && gzip -r <folder>
+docker rm "$id" && docker image rm source-maps:<version>
+```
+
+`node scripts/translate-stack.mjs <folder> <log>` puts our own files and lines in place of the built ones.
+Another release's maps give wrong lines.
+
 Release commits and tags made by a ship that was killed (so its cleanup never ran) are caught at
 the start of the next ship: it refuses while `community/main..main` holds a `chore(release)`
 commit or a local release tag is not on GitHub, and prints the command that removes them.

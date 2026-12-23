@@ -124,6 +124,13 @@ RUN bash $SCRIPTS_FOLDER/build-meteor-bundle.sh
 # Brotli quality 11 beside every hashed JS and CSS file; server/precompressed-static.js serves them.
 RUN node $APP_SOURCE_FOLDER/scripts/precompress-static.mjs $APP_BUNDLE_FOLDER/bundle/programs
 
+# The server's own source maps leave the bundle too: with them it held 834 MB of heap at rest, without them 290.
+RUN node $APP_SOURCE_FOLDER/scripts/server-source-maps.mjs $APP_BUNDLE_FOLDER/bundle/programs/server --keep /source-maps
+
+# For whoever keeps them beside a release (docs/releasing.md, scripts/translate-stack.mjs). The image needs nothing from here.
+FROM scratch AS source-maps
+COPY --from=meteor-build /source-maps /source-maps
+
 # --- Runtime base: Ubuntu 24.04, the platform MongoDB 8.0 is built for --------
 # libatomic1: Node 26 on arm64 links libatomic.so.1, which ubuntu:24.04 does not carry.
 FROM ubuntu:24.04 AS base

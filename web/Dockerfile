@@ -22,7 +22,13 @@ RUN cd "$APP_SOURCE_FOLDER" && \
     echo "== npm ci" && meteor npm ci --no-audit --no-fund && \
     echo "== meteor build" && TOOL_NODE_FLAGS="--max-old-space-size=8192" bash $SCRIPTS_FOLDER/build-meteor-bundle.sh && \
     echo "== brotli" && node $APP_SOURCE_FOLDER/scripts/precompress-static.mjs $APP_BUNDLE_FOLDER/bundle/programs && \
+    echo "== server source maps" && node $APP_SOURCE_FOLDER/scripts/server-source-maps.mjs $APP_BUNDLE_FOLDER/bundle/programs/server --keep /source-maps && \
     rm -rf "$APP_SOURCE_FOLDER/node_modules" "$APP_SOURCE_FOLDER/.meteor/local" "$HOME/.npm/_cacache"
+
+# The server's source maps, which the image does without. A release keeps them beside its version, for scripts/translate-stack.mjs
+# (docs/releasing.md); a build that has no use for them needs no step more.
+FROM scratch AS source-maps
+COPY --from=meteor-build /source-maps /source-maps
 
 # Meteor 3.6.1 bundles against Node 26.13.1. Keep both runtime stages identical.
 FROM node:26.13.1-alpine AS server-dependencies
