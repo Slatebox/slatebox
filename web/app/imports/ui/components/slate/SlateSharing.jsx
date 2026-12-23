@@ -58,6 +58,7 @@ import { TEAM_SOURCE, TEAM_START_WORDS, readTeamRequest, teamStartDue } from '..
 import { growthOn, privacySignal } from '../../../api/common/growth.mjs'
 
 import { linkRoleLabel } from './link-roles.mjs'
+import { REACH_FAILED, privateWords } from '../../../api/common/private-words.mjs'
 import {
   isShareDialogOpen,
   shareDialogAsk,
@@ -168,6 +169,18 @@ export default function SlateSharing({ slate }) {
     return () => { current = false }
   }, [slateId, openShareDialog])
   const members = recipients || []
+  // who else opens the slate through its project (private-words.mjs): asked each time Share opens; undefined while it is asked
+  const [reach, setReach] = useState(undefined)
+  useEffect(() => {
+    let current = true
+    setReach(undefined)
+    if (openShareDialog && slateId) {
+      Meteor.callAsync(CONSTANTS.methods.slateAccess.projectReach, slateId)
+        .then(answer => { if (current) setReach(answer || null) })
+        .catch(() => { if (current) setReach(REACH_FAILED) })
+    }
+    return () => { current = false }
+  }, [slateId, openShareDialog])
   // Share to Google Classroom: open for a verified educator (known here at once), a school address, a
   // classroom team or classroom mode (the server says); behind More ways to share for everyone else
   const educatorHere = useTracker(() => educationActive(Meteor.user()?.education), [])
@@ -196,6 +209,15 @@ export default function SlateSharing({ slate }) {
   }))
 
   const { link, permission } = sharedLink({ rows: slateAccess, slateId, visibility })
+  const privateSaid = privateWords({
+    reach,
+    team: Boolean(Meteor.user()?.orgId),
+    added: slateAccess.some(row => row.type === 'private' && row.userId && row.userId !== Meteor.userId() && row.slateAccessPermissionId !== CONSTANTS.slateAccessPermissions.none.id),
+  })
+  const privateSays = <>
+    {privateSaid.who}
+    {privateSaid.link && <Box component="span" data-share-project-link="" sx={{ display: 'block', mt: .5 }}>{privateSaid.link}</Box>}
+  </>
   const [panel, setPanel] = useState(null)
   const expandedPanel = panel ?? visibility
   const panelPermission = link?.type === expandedPanel ? permission : CONSTANTS.slateAccessPermissions.read.id
@@ -423,7 +445,7 @@ export default function SlateSharing({ slate }) {
                   </ListItemIcon>
                   <ListItemText
                     primary={visibility === 'private' ? 'Only people you add (chosen)' : 'Only people you add'}
-                    secondary="Choose who on your team can open it"
+                    secondary={privateSays}
                   />
                 </ListItem>
               </List>
@@ -552,7 +574,7 @@ export default function SlateSharing({ slate }) {
                   </ListItemIcon>
                   <ListItemText
                     primary={visibility === 'private' ? 'Private (chosen)' : 'Private'}
-                    secondary="Keep this slate to yourself"
+                    secondary={privateSays}
                   />
                 </ListItem>
               </List>

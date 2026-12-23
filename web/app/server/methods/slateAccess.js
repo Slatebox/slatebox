@@ -3,17 +3,18 @@ import { growthStep } from '../growth/meteor'
 import { stepSource } from '../../imports/api/common/growth.mjs'
 // methods.js
 import CONSTANTS from '../../imports/api/common/constants'
-import { SlateAccess, Slates } from '../../imports/api/common/models'
+import { ProjectAccess, Projects, SlateAccess, Slates } from '../../imports/api/common/models'
 import { Random } from 'meteor/random'
 import { MongoInternals } from 'meteor/mongo'
 import { Meteor } from 'meteor/meteor'
 import { audit } from '../audit/recorder.mjs'
-import { slateInArchive } from '../projects/access-meteor'
+import { projectAccess, slateInArchive } from '../projects/access-meteor'
 import { SlateLinkSecrets } from '../link-protection/meteor'
 import { withMembers } from '../teams/memberships.mjs'
 import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
 import { linkOwnerFor } from '../sharing/link-owner'
 import { createShareRecipients } from '../sharing/share-recipients.mjs'
+import { createProjectReach } from '../sharing/project-reach.mjs'
 
 const method = {}
 
@@ -36,6 +37,18 @@ const shareRecipients = createShareRecipients({
 })
 method[CONSTANTS.methods.slateAccess.recipients] = async function (slateId) {
   return shareRecipients(this.userId, slateId)
+}
+
+// Who else opens the slate through its project, for the Share window's words: the slate's owner's only, never the link's key.
+const projectReach = createProjectReach({
+  slates: Slates.rawCollection(),
+  projects: Projects.rawCollection(),
+  projectAccess: ProjectAccess.rawCollection(),
+  driveOf: projectAccess.driveOf,
+  roleFor: projectAccess.roleFor,
+})
+method[CONSTANTS.methods.slateAccess.projectReach] = async function (slateId) {
+  return projectReach(this.userId, slateId)
 }
 
 // The activity log's entry for a sharing change, after it is saved: the slate by its share id.

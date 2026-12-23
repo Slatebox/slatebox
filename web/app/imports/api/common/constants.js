@@ -564,6 +564,8 @@ const CONSTANTS = {
       // whether people who only view a public slate may make their own copy (options.allowCopy; viewer-copy.mjs)
       setCopy: 'slateAccess.setCopy',
       recipients: 'slateAccess.recipients',
+      // who else opens a slate through its project, for its owner (server/sharing/project-reach.mjs)
+      projectReach: 'slateAccess.projectReach',
       // a protected invitation link: what stands at it, and entering its password (server/link-protection)
       linkGate: 'slateAccess.linkGate',
       unlockLink: 'slateAccess.unlockLink',
