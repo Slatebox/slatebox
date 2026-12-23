@@ -6,7 +6,7 @@
 // one more attribute, as a browser reads it (marker gives all three markers); text elements carry their words.
 //
 // MIT, runs without Meteor, on the server and in the browser (scripts/drawing-parts.test.mjs).
-import { drawnParts, drawsTooMuch } from './svg-parts.mjs'
+import { MOST_WORK, drawnParts, drawsTooMuch } from './svg-parts.mjs'
 
 // The most parts a drawing may have: its tags, attributes, declarations and sheet rules, about ten times the busiest
 // real drawing's (about 25,000). Counted roughly from its text before anything is read, and again, one by one, as its
@@ -103,9 +103,9 @@ export function* drawingTree(svg, most = MOST_PARTS) {
   return root
 }
 
-/** Whether a written drawing comes to more than a browser draws at once (one that is not a tree does too). */
-export function* drawsTooMuchOf(svg) {
+/** Whether a written drawing comes to more than a browser draws at once (one that is not a tree does too). work: what its count may do. */
+export function* drawsTooMuchOf(svg, work = { left: MOST_WORK }) {
   if (roughParts(svg) > MOST_PARTS) return true
   const root = yield* drawingTree(svg)
-  return !root || drawsTooMuch(drawnParts(root))
+  return !root || drawsTooMuch(drawnParts(root, undefined, work))
 }

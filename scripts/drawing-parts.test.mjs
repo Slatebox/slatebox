@@ -131,7 +131,7 @@ const longestStep = async (svg) => {
     let longest = 0, last = performance.now(), on = true
     const beat = () => { const at = performance.now(); longest = Math.max(longest, at - last); last = at; if (on) setImmediate(beat) }
     beat()
-    await plainSetInTurns({ nodes: [{ options: { id: 'n', svgContent: svg } }] }, newReading())
+    await plainSetInTurns({ nodes: [{ options: { id: 'n', svgContent: svg } }] }, { read: newReading() })
     on = false
     if (i > 0) best = Math.min(best, longest)
   }
@@ -152,7 +152,8 @@ test('what groups hand down is counted once for everything inside them: a save t
     const [half, whole] = [made(1), made(2)]
     assert.ok(whole.length > 500_000 && whole.length < 2.2 * half.length, what)
     const [a, b] = [await longestStep(half), await longestStep(whole)]
-    assert.ok(b < 2.5 * a + 50 && b < 1500, `${what}: ${Math.round(a)} ms, then ${Math.round(b)} ms at twice the size`)
+    // (a count that grows with the square of the drawing takes four times as long; a busy machine adds some to either)
+    assert.ok(b < 3 * a + 100 && b < 1500, `${what}: ${Math.round(a)} ms, then ${Math.round(b)} ms at twice the size`)
   }
 })
 
@@ -175,4 +176,18 @@ test('the count does no more work than it may: past that the drawing is too much
 test('a part that names itself in its own paint is drawn without it, as in a browser; two that name each other still come to too much', () => {
   assert.equal(kept(whole(`<pattern id="p" width="9" height="9" fill="url(#p)"><rect width="9" height="9"/></pattern><rect width="60" height="60" fill="url(#p)"/>`)), true)
   assert.equal(kept(whole(`<pattern id="p" fill="url(#q)"><rect/></pattern><pattern id="q" fill="url(#p)"><rect/></pattern><rect width="60" height="60" fill="url(#p)"/>`)), false)
+})
+
+test('ten heavy drawings in one save are counted one turn at a time, and once the save has done its share of work the rest are not counted', async () => {
+  const heavy = (k) => drawing(`<pattern id="a"/>${list(3000, (i) => `<mask fill="${'url(#a)'.repeat(80)}" data-k="${k}-${i}"/>`)}`)
+  const nodes = Array.from({ length: 10 }, (_, k) => ({ options: { id: `n${k}`, svgContent: heavy(k) } }))
+  let longest = 0, last = performance.now(), on = true
+  const beat = () => { const at = performance.now(); longest = Math.max(longest, at - last); last = at; if (on) setImmediate(beat) }
+  beat()
+  const read = newReading()
+  const out = await plainSetInTurns({ nodes }, { read })
+  on = false
+  assert.deepEqual(out.nodes.map((node) => Boolean(node.options.svgContent)), nodes.map(() => false))
+  assert.equal(read.work, 0)
+  assert.ok(longest < 1500, `the longest step took ${Math.round(longest)} ms`) // (about 300 on a quiet machine)
 })

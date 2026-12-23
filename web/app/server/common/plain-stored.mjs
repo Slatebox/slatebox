@@ -14,6 +14,7 @@
 // size, in turns that let other requests be answered (turns.mjs), and only then is the value walked.
 import { createHash } from 'node:crypto'
 import { MOST_PARTS, drawsTooMuchOf, roughParts } from '../../imports/api/common/drawing-parts.mjs'
+import { MOST_WORK } from '../../imports/api/common/svg-parts.mjs'
 import { finish } from '../../imports/api/common/steps.mjs'
 import { sheetLimits } from '../../imports/api/common/svg-sheet.mjs'
 import { SvgSanitizeError } from '../../imports/api/common/export-svg-sanitize.mjs'
@@ -67,12 +68,14 @@ const MAX_ADDED = 8e6
 const MAX_READING_MS = 30_000
 // The parts all the drawings of one save may have together (drawing-parts.mjs roughParts): four drawings at the most one may have.
 const MOST_SAVE_PARTS = 4 * MOST_PARTS
+// And the work their counts may do together (svg-parts.mjs): as much as four drawings at the most one may do.
+const MOST_SAVE_WORK = 4 * MOST_WORK
 
 /**
  * One save's reading, and what came of it. known: what each drawing read so far is stored as, by its exact text, or null
  * for one that can't be read; why: the reason, by the same text; left: the notes a drawing was not taken for.
  */
-export const newReading = ({ most = MAX_READING_MS } = {}) => ({ most, added: MAX_ADDED, parts: MOST_SAVE_PARTS, known: new Map(), why: new Map(), unstyled: new Set(), left: new Map() })
+export const newReading = ({ most = MAX_READING_MS } = {}) => ({ most, added: MAX_ADDED, parts: MOST_SAVE_PARTS, work: MOST_SAVE_WORK, known: new Map(), why: new Map(), unstyled: new Set(), left: new Map() })
 
 /** Reading took too long: nothing of the save is stored, and whoever waits for it goes on. */
 export class DrawingsTooSlow extends Error {
@@ -127,7 +130,11 @@ function* storedDrawing(svg, read) {
     if (unstyled) read.unstyled.add(svg)
     yield
     // (one that comes to more than a browser draws at once is not taken, as the canvas would not draw it)
-    if (yield* drawsTooMuchOf(clean)) throw new SvgSanitizeError(TOO_MUCH)
+    // (counted within what is left of the save's work, and the save's other drawings wait their turn)
+    const work = { left: Math.min(MOST_WORK, read.work) }
+    const tooMuch = yield* drawsTooMuchOf(clean, work)
+    read.work -= Math.min(MOST_WORK, read.work) - Math.max(0, work.left)
+    if (tooMuch) throw new SvgSanitizeError(TOO_MUCH)
     const kept = clean.replace(HEAD, '').trimEnd()
     const again = whole ? kept : kept.replace(/^<svg[^>]*>/, '').slice(0, -'</svg>'.length)
     yield
