@@ -249,7 +249,8 @@ test('nothing on the page moves when the app takes over: the box stays where it 
       window.__shifts = 0
       new PerformanceObserver((list) => { for (const entry of list.getEntries()) if (!entry.hadRecentInput) window.__shifts += entry.value }).observe({ type: 'layout-shift', buffered: true })
     })
-    const where = (sel) => page.evaluate((s) => { const r = [...document.querySelectorAll(s)].find((el) => el.offsetParent !== null)?.getBoundingClientRect(); return r && [Math.round(r.x), Math.round(r.y), Math.round(r.width)] }, sel)
+    // the box a person sees: the served input itself, and around the app's text area the field's box (its words sit inside its padding)
+    const where = (sel) => page.evaluate((s) => { const el = [...document.querySelectorAll(s)].find((one) => one.offsetParent !== null); const r = (el?.closest('.MuiInputBase-root') ?? el)?.getBoundingClientRect(); return r && [Math.round(r.x), Math.round(r.y), Math.round(r.width)] }, sel)
     const before = await where(shellInput)
     await press(page)
     await page.keyboard.type(SENTENCE, { delay: KEY_DELAY })
@@ -295,7 +296,10 @@ test('the app box takes the focus only from someone who was in the served one', 
   const left = await arrive(browser)
   await left.page.locator(shellInput).click({ timeout: ACT_MS })
   await left.page.keyboard.type('plan a fair', { delay: 30 })
-  await left.page.getByRole('heading', { level: 1 }).filter({ visible: true }).first().click({ timeout: ACT_MS })
+  // the heading of whichever page shows: the app can put its own in place of the served one while the click is under way
+  for (const until = Date.now() + ACT_MS; ;) {
+    try { await left.page.getByRole('heading', { level: 1 }).filter({ visible: true }).first().click({ timeout: 1500 }); break } catch (error) { if (Date.now() > until) throw error }
+  }
   await tookOver(left.page)
   const leftBox = await boxNow(left.page)
   expect(leftBox.value).toBe('plan a fair')

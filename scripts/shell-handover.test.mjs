@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import vm from 'node:vm'
 import { SHELL_SEND_WAIT_MS, newShellScript } from '../web/app/server/first-load/new-shell.mjs'
-import { keepWords, readShell, shellBox, takeOver } from '../web/app/imports/ui/pages/shellHandover.mjs'
+import { backInBox, keepWords, readShell, shellBox, takeOver } from '../web/app/imports/ui/pages/shellHandover.mjs'
 
 /** An element with attributes and listeners, enough for the shell's script and the takeover. */
 function element(extra = {}) {
@@ -104,9 +104,16 @@ test('words kept from before a reload go into an empty served box and are taken 
     return shellBox({ getElementById: (id) => (id === 'sb-new' ? shell : null) })
   }
   const empty = served('')
-  keepWords(empty, 'plan our launch')
+  assert.equal(keepWords(empty, 'plan our launch'), true, 'the words are back')
   assert.deepEqual([readShell(empty, {}).value, readShell(empty, {}).start], ['plan our launch', 'plan our launch'.length])
   const typed = served('typed again')
-  keepWords(typed, 'plan our launch')
+  assert.equal(keepWords(typed, 'plan our launch'), false, 'nothing put back')
   assert.equal(readShell(typed, {}).value, 'typed again')
+})
+
+test('after Try again the person is back in the box with the cursor at the end of their words; someone who typed again keeps their own place', () => {
+  const read = { value: 'plan our launch', start: 0, end: 0, direction: 'none', focused: false, composing: false, sent: false }
+  assert.deepEqual(backInBox(read, true), { ...read, start: 15, end: 15, direction: 'none', focused: true })
+  assert.equal(backInBox(read, false), read)
+  assert.equal(backInBox({ ...read, value: '' }, true).focused, false, 'no words: no one to put back')
 })

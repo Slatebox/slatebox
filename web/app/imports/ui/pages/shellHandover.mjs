@@ -10,9 +10,20 @@ export function shellBox(doc = globalThis.document) {
   return shell && input && !shell.hidden ? { shell, input } : null
 }
 
-/** Words kept from before a reload ("Try again") go into the served box when it is empty, so they are taken over like typed ones. */
+/**
+ * Words kept from before a reload ("Try again") go into the served box when it is empty, so they are taken over like typed
+ * ones. → whether they were put back.
+ */
 export function keepWords({ input }, words, most = 1200) {
-  if (!input.value && words) input.value = String(words).slice(0, most)
+  if (input.value || !words) return false
+  input.value = String(words).slice(0, most)
+  return true
+}
+
+/** Someone whose words came back after Try again was in the box when it stalled: they are again, the cursor at their end. */
+export function backInBox(read, kept) {
+  if (!kept || !read.value) return read
+  return { ...read, start: read.value.length, end: read.value.length, direction: 'none', focused: true }
 }
 
 /** What the served box holds, where its cursor is, and whether the person is in it, mid-word in an input method, or sent it. */
