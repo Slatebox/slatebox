@@ -3,30 +3,37 @@ import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import { useAtomValue } from 'jotai'
 import { useLocation } from '../router'
-import { collaborationUsers } from '../jotai/atoms'
+import { collaborationUsers, huddleEnabled, presentersOnScreen } from '../jotai/atoms'
 import CONSTANTS from '../../api/common/constants'
-import { ASK_EVERY_MS, guestAwayKey, shouldAsk } from '../../api/common/together-card.mjs'
+import { ASK_EVERY_MS, LISTEN_LOOK_MS, guestAwayKey, shouldAsk, togetherHeld } from '../../api/common/together-card.mjs'
+import { presentingPage } from '../../api/common/presenting.mjs'
 import { CornerDockItem, DOCK_ORDER } from './CanvasCornerDock'
 import TogetherTeamCard from './TogetherTeamCard'
 
 const read = (key) => { try { return localStorage.getItem(key) } catch { return null } }
 const write = (key, value) => { try { localStorage.setItem(key, value) } catch { /* private mode: this visit only */ } }
+// Slatebox Live listening here (its bar, or the badge when someone else's agent listens)
+const listeningNow = () => { try { return Boolean(document.querySelector('[data-live-bar],[data-live-badge]')) } catch { return false } }
 
 /**
  * The worked-together card on the canvas (Team from a shared slate). While someone else is on the slate (the relay's
  * presence: collaborationUsers), the page asks the server (team.togetherCard) at most once a minute. The server decides
  * from its own live presence: the slate's OWNER gets the one-time card; a guest invited from this slate gets "Join
  * <owner>'s team to keep working here". Dismiss on the owner's card is never again for that slate (the server keeps it);
- * a guest's Not now is kept on this device.
+ * a guest's close is kept on this device. While this person is in a call, at a presentation or Live is listening, the
+ * card waits off screen and shows once that ends (togetherHeld).
  */
 export default function TogetherCardDock() {
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
   const shareId = /^\/canvas\/([^/?#]+)/.exec(pathname)?.[1] ?? null
   const signedIn = useTracker(() => Boolean(Meteor.userId()), [])
   const others = useAtomValue(collaborationUsers)
   const [data, setData] = useState(null)
   const [, tick] = useState(0)
   const asked = useRef({ shareId: null, at: 0, done: false })
+  const huddle = useAtomValue(huddleEnabled)
+  const presenters = useAtomValue(presentersOnScreen)
+  const [listening, setListening] = useState(false)
 
   if (asked.current.shareId !== shareId) asked.current = { shareId, at: 0, done: false }
   useEffect(() => { setData(null) }, [shareId])
@@ -57,7 +64,17 @@ export default function TogetherCardDock() {
     return undefined
   })
 
+  // Live's bar is outside the atoms: looked at while a card is due
+  useEffect(() => {
+    if (!data) return undefined
+    const look = () => setListening(listeningNow())
+    look()
+    const timer = setInterval(look, LISTEN_LOOK_MS)
+    return () => clearInterval(timer)
+  }, [data])
+
   if (!shareId || !data) return null
+  if (togetherHeld({ huddle, presenting: presentingPage({ presenters, pathname, search }), listening })) return null
   const dismiss = () => {
     if (data.view === 'owner') Meteor.callAsync(CONSTANTS.methods.team.togetherCard, { shareId, step: 'dismiss' }).catch(() => {})
     else write(guestAwayKey(shareId), '1')

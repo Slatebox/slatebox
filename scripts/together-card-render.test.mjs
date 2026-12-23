@@ -1,6 +1,7 @@
 // The worked-together card, rendered (the app's own JSX, React and MUI, under jsdom): the owner's view lists who is
-// here now (a member's name; Guest with Ask them to sign up) and its buttons run team.fromSlate; Dismiss is the
-// canvas's own; a guest invited from the slate sees "Join Ana's team to keep working here" with Sign up to join, and
+// here now (a member's name; Guest with Ask them to sign up) and its buttons run team.fromSlate; its inline X is the
+// canvas's own and its only close (no second Dismiss, Not now or Done); the canvas dock holds it during a call, a talk or
+// listening and shows it once that ends; a guest invited from the slate sees "Join Ana's team to keep working here" with Sign up to join, and
 // once saved, Join the team runs teams.accept with their invitation. Ask Slatebox's card reads team.fromSlate in
 // mode preview first and saves nothing until a button is pressed.
 // Run: node --test scripts/together-card-render.test.mjs
@@ -52,7 +53,10 @@ const { act } = await import('app:react')
 const { Provider, createStore } = await import('app:jotai')
 const { default: TogetherTeamCard } = await import('../web/app/imports/ui/components/TogetherTeamCard.jsx')
 const { default: ChatIntentCard } = await import('../web/app/imports/ui/components/chat-cards/index.jsx')
-const { registrationDetails } = await import('../web/app/imports/ui/jotai/atoms.js')
+const { registrationDetails, collaborationUsers, huddleEnabled, presentersOnScreen } = await import('../web/app/imports/ui/jotai/atoms.js')
+const { default: TogetherCardDock } = await import('../web/app/imports/ui/components/TogetherCardDock.jsx')
+const { MemoryRouter } = await import('../web/app/imports/ui/router.js')
+const { togetherHeld, TOGETHER_COPY } = await import('../web/app/imports/api/common/together-card.mjs')
 const h = React.createElement
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
@@ -90,17 +94,18 @@ test('the owner\'s card: the words as asked, who is here now, and Add to my team
   assert.deepEqual(calls, [{ name: 'team.fromSlate', args: { shareId: 'share1', team: true, project: false } }])
   assert.match(host.textContent, /Invited 2 people to Ana's team\. They join when they accept\./)
   assert.match(host.textContent, /They join when they sign up and accept\./)
-  await click([...host.querySelectorAll('button')].find((b) => b.textContent === 'Done'))
+  assert.equal([...host.querySelectorAll('button')].some((b) => b.textContent === 'Done'), false, 'no Done: the X closes it')
+  await click(host.querySelector(`button[aria-label="${TOGETHER_COPY.dismiss}"]`))
   assert.equal(dismissed, 1)
   await done()
 })
 
-test('Start a project with this slate runs team.fromSlate with project; Dismiss is the canvas\'s own (no server call here)', async () => {
+test('Start a project with this slate runs team.fromSlate with project; the X is the canvas\'s own (no server call here)', async () => {
   calls.length = 0
   answers = { 'team.fromSlate': { shareId: 'share1', mode: 'save', count: 2, people: [], team: null, project: { projectId: 'p1', name: 'Launch plan', made: true } } }
   let dismissed = 0
   const { host, done } = await mount(h(TogetherTeamCard, { shareId: 'share1', data: OWNER, onDismiss: () => { dismissed++ } }))
-  await click(host.querySelector('[data-together-dismiss]'))
+  await click(host.querySelector(`button[aria-label="${TOGETHER_COPY.dismiss}"]`))
   assert.equal(dismissed, 1)
   assert.equal(calls.length, 0)
   await click(host.querySelector('[data-together-project]'))
@@ -176,4 +181,85 @@ test('addTeam false (one team per person here, or no invite permission): no Add 
   assert.doesNotMatch(host.textContent, /Add them to your team and keep it in a project\./)
   assert.equal(calls.length, 0)
   await done()
+})
+
+const closes = (host) => [...host.querySelectorAll('button')].filter((b) => b.getAttribute('aria-label') === TOGETHER_COPY.dismiss || /^(Dismiss|Not now|Done)$/.test(b.textContent.trim()))
+
+test('one close only: the inline X, on the owner\'s card, the guest\'s card and after a save', async () => {
+  calls.length = 0
+  answers = { 'team.fromSlate': { shareId: 'share1', mode: 'save', count: 2, people: [], team: null, project: { projectId: 'p1', name: 'Plan', made: true } } }
+  for (const data of [OWNER, { view: 'guest', owner: 'Ana', team: 'Ana\'s team', invitationId: 'inv1', saved: false }, { view: 'guest', owner: 'Ana', invitationId: 'inv1', saved: true }]) {
+    const { host, done } = await mount(h(TogetherTeamCard, { shareId: 'share1', data, onDismiss: () => {} }))
+    assert.deepEqual(closes(host).map((b) => b.getAttribute('aria-label') || b.textContent), [TOGETHER_COPY.dismiss], `${data.view}: the X alone`)
+    if (data.view === 'owner') {
+      await click(host.querySelector('[data-together-project]'))
+      assert.deepEqual(closes(host).map((b) => b.getAttribute('aria-label') || b.textContent), [TOGETHER_COPY.dismiss], 'after a save: the X alone')
+    }
+    await done()
+  }
+})
+
+test('the action buttons share one row when both fit, else each takes the full width (they grow, they never shrink)', async () => {
+  const { host, done } = await mount(h(TogetherTeamCard, { shareId: 'share1', data: OWNER, onDismiss: () => {} }))
+  const row = host.querySelector('[data-together-actions]')
+  assert.ok(row)
+  assert.equal(row.querySelectorAll('button').length, 2, 'two actions, no close among them')
+  const look = win.getComputedStyle(row)
+  assert.equal(look.display, 'flex')
+  assert.equal(look.flexWrap, 'wrap')
+  for (const b of row.querySelectorAll('button')) {
+    const own = win.getComputedStyle(b)
+    assert.match(own.flex || `${own.flexGrow} ${own.flexShrink} ${own.flexBasis}`, /^1 1 auto$/, 'each grows into its line')
+    assert.equal(own.whiteSpace, 'nowrap')
+  }
+  await done()
+})
+
+test('togetherHeld: waits during a call, a talk or listening, and only then', () => {
+  assert.equal(togetherHeld({}), false)
+  assert.equal(togetherHeld({ huddle: true }), true)
+  assert.equal(togetherHeld({ presenting: true }), true)
+  assert.equal(togetherHeld({ listening: true }), true)
+})
+
+test('the canvas dock: the card waits while this person is in a call or at a presentation, and shows once that ends', { timeout: 20000 }, async () => {
+  calls.length = 0
+  answers = { 'team.togetherCard': { view: 'owner', count: 2, people: [{ kind: 'member', name: 'Bo Lee' }] } }
+  const store = createStore()
+  store.set(collaborationUsers, [{ id: 'bo' }])
+  store.set(huddleEnabled, true)
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  await act(async () => { root.render(h(Provider, { store }, h(MemoryRouter, { initialEntries: ['/canvas/share1'] }, h(TogetherCardDock)))) })
+  try {
+    await settle()
+    assert.deepEqual(calls.map((c) => c.name), ['team.togetherCard'], 'asked as before')
+    assert.equal(Boolean(document.querySelector('[data-together-card]')), false, 'not over the call')
+    await act(async () => { store.set(huddleEnabled, false) })
+    await settle()
+    assert.equal(Boolean(document.querySelector('[data-together-card="owner"]')), true, 'shown once the call ends')
+    await act(async () => { store.set(presentersOnScreen, 1) })
+    await settle()
+    assert.equal(Boolean(document.querySelector('[data-together-card]')), false, 'not over a presentation')
+    await act(async () => { store.set(presentersOnScreen, 0) })
+    await settle()
+    assert.equal(Boolean(document.querySelector('[data-together-card="owner"]')), true, 'shown')
+    // Slatebox Live's bar on the page: looked at within a second
+    const bar = document.createElement('div')
+    bar.setAttribute('data-live-bar', '')
+    document.body.appendChild(bar)
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 1100)) })
+    await settle()
+    assert.equal(Boolean(document.querySelector('[data-together-card]')), false, 'not while Live is listening')
+    bar.remove()
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 1100)) })
+    await settle()
+    assert.equal(Boolean(document.querySelector('[data-together-card="owner"]')), true, 'shown')
+    assert.equal(calls.length, 1, 'held, never asked again')
+  } finally {
+    document.querySelectorAll('[data-live-bar]').forEach((el) => el.remove())
+    await act(async () => root.unmount())
+    host.remove()
+  }
 })

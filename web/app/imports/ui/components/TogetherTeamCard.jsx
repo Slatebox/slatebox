@@ -21,7 +21,9 @@ const errorWords = (error) => (typeof error?.reason === 'string' && error.reason
  * (TogetherCardDock.jsx) and Ask Slatebox (chat-cards: together-team).
  *   view 'owner': "2 people worked on this together. Add them to your team and keep it in a project.", who is live now
  *                 (a member's name; Guest with Ask them to sign up), Add to my team and Start a project with this slate:
- *                 both run team.fromSlate. onDismiss: the canvas's Dismiss (never again for that slate).
+ *                 both run team.fromSlate. onDismiss: the canvas card's inline X (never again for that slate), its
+ *                 only close: no second Dismiss, Not now or Done button. The buttons share a row when both fit, else
+ *                 each takes the full width.
  *   view 'guest': "Join <owner>'s team to keep working here": a guest signs up first, then accepts the invitation
  *                 (teams.accept). Never an automatic join.
  */
@@ -95,23 +97,18 @@ export default function TogetherTeamCard({ shareId, data, focus = 'team', onDism
       })}
     </Box>}
     {problem && <Typography variant="body2" color="error" role="alert" sx={{ mt: 1 }}>{problem}</Typography>}
-    {!done && <Box sx={{ display: 'flex', gap: 1, mt: 1.5, flexWrap: 'wrap' }}>
+    {!done && <Box data-together-actions="" sx={{ display: 'flex', gap: 1, mt: 1.5, flexWrap: 'wrap', '& > .MuiButton-root': { flex: '1 1 auto', whiteSpace: 'nowrap' } }}>
       {owner && <>
         {!alone && addTeam && <Button size="small" variant={projectFirst ? 'outlined' : 'contained'} disabled={busy} data-together-add="" sx={{ textTransform: 'none' }}
           onClick={() => run({ team: true, project: false })}>{TOGETHER_COPY.addTeam}</Button>}
         <Button size="small" variant={projectFirst || alone || !addTeam ? 'contained' : 'outlined'} disabled={busy} data-together-project="" sx={{ textTransform: 'none' }}
           onClick={() => run({ team: false, project: true })}>{TOGETHER_COPY.project}</Button>
-        {onDismiss && <Button size="small" disabled={busy} data-together-dismiss="" sx={{ textTransform: 'none' }} onClick={onDismiss}>{TOGETHER_COPY.dismiss}</Button>}
       </>}
-      {!owner && <>
-        {saved
-          ? <Button size="small" variant="contained" disabled={busy} data-together-join="" sx={{ textTransform: 'none' }} onClick={accept}>{TOGETHER_COPY.join}</Button>
-          : <Button size="small" variant="contained" disabled={busy} data-together-signup="" sx={{ textTransform: 'none' }}
-            onClick={() => saveYourWork({ message: TOGETHER_COPY.guestTitle(data.owner || 'the owner'), returnAfterSave: true })}>{TOGETHER_COPY.signUp}</Button>}
-        {onDismiss && <Button size="small" disabled={busy} data-together-later="" sx={{ textTransform: 'none' }} onClick={onDismiss}>{TOGETHER_COPY.notNow}</Button>}
-      </>}
+      {!owner && (saved
+        ? <Button size="small" variant="contained" disabled={busy} data-together-join="" sx={{ textTransform: 'none' }} onClick={accept}>{TOGETHER_COPY.join}</Button>
+        : <Button size="small" variant="contained" disabled={busy} data-together-signup="" sx={{ textTransform: 'none' }}
+          onClick={() => saveYourWork({ message: TOGETHER_COPY.guestTitle(data.owner || 'the owner'), returnAfterSave: true })}>{TOGETHER_COPY.signUp}</Button>)}
     </Box>}
-    {done && onDismiss && <Box sx={{ mt: 1 }}><Button size="small" sx={{ textTransform: 'none' }} onClick={onDismiss}>Done</Button></Box>}
   </>
   if (!framed) return <Box data-together-card={data.view}>{inner}</Box>
   return <Paper elevation={elevation} role="region" aria-label={title} data-together-card={data.view}

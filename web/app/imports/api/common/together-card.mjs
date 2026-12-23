@@ -20,7 +20,6 @@ export const TOGETHER_COPY = Object.freeze({
   guestBodyMember: 'Accept the invitation to join. You join only when you say so.',
   signUp: 'Sign up to join',
   join: 'Join the team',
-  notNow: 'Not now',
   projectAlone: 'Keep this slate in a project of its own. Add people to your team once someone joins.',
 })
 
@@ -57,3 +56,12 @@ export function shouldAsk({ signedIn = false, othersHere = 0, done = false, last
 }
 /** A guest's Not now on their card: kept per slate on this device. */
 export const guestAwayKey = (shareId) => `sb.together.guest.${shareId}`
+
+// Never over a call, a talk or listening (owner 2026-12-23: it opened mid-call above the faces). The page keeps asking
+// as before; the card waits off screen while one of these is on and shows once it ends.
+/** Whether the card waits now: this person is in a call (huddle on), presenting or watching a talk, or Live is listening. */
+export function togetherHeld({ huddle = false, presenting = false, listening = false } = {}) {
+  return Boolean(huddle || presenting || listening)
+}
+// how often the dock looks at Slatebox Live's bar (a part of the page outside the app's atoms) while a card waits or shows
+export const LISTEN_LOOK_MS = 1000
