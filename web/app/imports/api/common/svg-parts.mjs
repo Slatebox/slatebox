@@ -4,8 +4,8 @@
  *
  * Each part is counted once and then known, so it is linear in the drawing's length. What the markup leaves open counts as
  * more, never as less: a definition where it stands, and a group's paint for everything in the group. A part that names
- * itself is not drawn there, as in a browser; parts drawn with each other in a circle come to Infinity. A gradient costs
- * nothing. Pure.
+ * itself is not drawn there, as in a browser, nor is one that a group hands down to what it is drawn with; parts that name
+ * each other in a circle come to Infinity. A gradient costs nothing. Pure.
  */
 
 const PAINT = /^(fill|stroke|marker-.*)$/;
@@ -48,7 +48,8 @@ export function drawnParts(root         , missing              , work = { left: 
   const known = new Map                   ();
   // Every paint there is, for a marker that takes the paint of what it stands on.
   const any          = { name: "g", attrs: [], children: [] };
-  let taken        , endless = false;
+  // cut: something was left out where it is being counted: what is counted from then on holds for its place only.
+  let taken        , endless = false, cut = false;
   const spend = (n        ) => {
     if ((work.left -= n) < 0) throw work;
   };
@@ -68,7 +69,7 @@ export function drawnParts(root         , missing              , work = { left: 
       spend(1 + name.length + value.length / 16);
       if (name === "id" && !named.has(value)) named.set(value, part);
       if (PAINT.test(name) && /\(/.test(value)) {
-        chain = { up: chain, ids: ids(value), length: value.length + (chain?.length ?? 0) };
+        chain = { up: chain, ids: ids(value), kind: /^m/.test(name) ? Number(/mid/.test(name)) : 2, length: value.length + (chain?.length ?? 0) };
         if (!/^m/.test(name)) any.attrs.push([name, value]);
       }
       if (/context-/i.test(value)) taken = "marker";
@@ -77,7 +78,8 @@ export function drawnParts(root         , missing              , work = { left: 
     }
     for (const child of inside(part)) index(child, chain);
   };
-  // What a chain of paints draws, worked out once for each link and kept while it is a number.
+  // What a chain of paints draws, for each kind of them (markers at the ends, on every point, paints): worked out once for
+  // each link and kept while it is a number, and nothing was left out.
   const drawnBy = (chain     )           => {
     const links = [];
     let known = chain;
@@ -85,17 +87,20 @@ export function drawnParts(root         , missing              , work = { left: 
       spend(1);
       links.push(known);
     }
-    let sum = known?.sum ?? [0, 0, 0];
+    let sum = known?.sum ?? [[0, 0], [0, 0], [0]];
     for (const link of links.reverse()) {
-      sum = [...sum];
+      sum = sum.map((kind) => [...kind]);
       for (const [id, read] of link.ids) {
         spend(1);
         const target = named.get(read);
         if (!target) missing?.add(id);
-        else if (USED.test(target.name)) count(target).forEach((n, i) => (sum[i] += n));
+        else if (USED.test(target.name)) {
+          const more = count(target), kind = sum[link.kind];
+          for (const i of kind.keys()) kind[i] += more[i];
+        }
       }
-      if (!Number.isFinite(sum[0] + sum[1] + sum[2])) return sum;
-      link.sum = sum;
+      if (!sum.flat().every(Number.isFinite)) return null;
+      if (!cut) link.sum = sum;
     }
     return sum;
   };
@@ -108,29 +113,33 @@ export function drawnParts(root         , missing              , work = { left: 
     const sums = [1, /^text/.test(tag) ? 1 + (part.textContent?.length ?? 0) : 1, 1];
     const add = (more          , ...times          ) => times.forEach((n, i) => (sums[i] += n * more[i]));
     for (const child of inside(part)) add(count(child), 1, 1, 1);
-    // (what is handed down to it, on its points as well: a marker may be in it)
+    // (what is handed down to it: the markers in the one step, the paints in the other)
     const chain = USED.test(tag) ? around.get(part) : undefined;
-    const hand = (times          ) => {
+    const hand = (times            ) => {
       // (work.plain: each part walks what is handed to it, without what is shared; for tests)
-      const sum = work.plain ? [NaN] : drawnBy(chain);
-      if (Number.isFinite(sum[0])) return add(sum, ...times);
-      // (something it is in the middle of counting: itself, which a browser leaves out, or a circle)
+      const sum = work.plain ? null : drawnBy(chain);
+      if (sum) return times.forEach((on, kind) => on && add(sum[kind], ...on));
+      // (something it is in the middle of counting: itself, or what it is drawn with, which a browser leaves out)
       for (let link = chain; link; link = link.up) {
         spend(1);
-        for (const [, read] of link.ids) {
+        const on = times[link.kind];
+        for (const [, read] of on ? link.ids : []) {
           spend(1);
           const target = named.get(read);
-          if (target && target !== part && USED.test(target.name)) add(count(target), ...times);
+          if (!target || !USED.test(target.name)) continue;
+          if (known.get(target)?.[0] === Infinity) cut = true;
+          else add(count(target), ...on);
         }
       }
     };
     // The points and what a link shows first, then the markers on them, and last the paint of all that.
     [/^(d|points|.*href)$/, /^marker/, /^(?!d$|points|marker|style|.*href)/].forEach((step, k) => {
+      const [, each, points] = sums;
       for (const [name, value] of attrs) {
         spend(1);
         if (step.test(name)) {
           const link = /href/.test(name);
-          const on = sums[name === "marker-mid" ? 2 : 1];
+          const on = name === "marker-mid" ? points : each;
           if (/^(d|points)$/.test(name)) sums[2] += value.length / 2;
           else
             for (const [id, read] of ids(value, link)) {
@@ -142,12 +151,13 @@ export function drawnParts(root         , missing              , work = { left: 
             }
         }
       }
-      if (chain && k === 1) hand([sums[2], sums[2]]);
-      if (chain && k === 2) hand([sums[1]]);
+      if (chain && k === 1) hand([[each, each], [points, points]]);
+      if (chain && k === 2) hand([undefined, undefined, [each]]);
     });
     if (!Number.isFinite(sums[0])) endless = true;
     if (tag === taken) add(count(any), sums[1]);
-    known.set(part, sums);
+    if (cut) known.delete(part);
+    else known.set(part, sums);
     return sums;
   };
   try {

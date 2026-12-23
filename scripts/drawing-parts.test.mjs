@@ -179,6 +179,14 @@ test('a part that names itself in its own paint is drawn without it, as in a bro
   assert.equal(kept(whole(`<pattern id="p" fill="url(#q)"><rect/></pattern><pattern id="q" fill="url(#p)"><rect/></pattern><rect width="60" height="60" fill="url(#p)"/>`)), false)
 })
 
+test('a group hands its pattern and its marker down to each other when both stand inside it: that is left out, as in a browser', () => {
+  const group = (inside, more = 'end') => whole(`<g fill="url(#p)" marker-${more}="url(#k)">${inside}</g>`), line = '<path d="M9 9h40v40h-40"/>'
+  for (const more of ['start', 'mid', 'end']) for (const inside of [pattern(1) + marker('<path d="M0 0h9"/>'), `<defs>${pattern(8)}${marker('<path d="M0 0h9"/>')}</defs>`]) {
+    assert.equal(kept(group(inside + line.repeat(3), more)), true, `${more} ${inside}`)
+  }
+  assert.equal(kept(group(pattern(300) + marker(many(300)) + line.repeat(3))), false, 'one that is drawn too often is still too much')
+})
+
 test('ten heavy drawings in one save are counted one turn at a time, and once the save has done its share of work the rest are not counted', async () => {
   const heavy = (k) => drawing(`<pattern id="a"/>${list(3000, (i) => `<mask fill="${'url(#a)'.repeat(80)}" data-k="${k}-${i}"/>`)}`)
   const nodes = Array.from({ length: 10 }, (_, k) => ({ options: { id: `n${k}`, svgContent: heavy(k) } }))
