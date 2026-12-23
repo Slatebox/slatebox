@@ -35,21 +35,23 @@ export function mentionedIds(text) {
 
 // The most names the "@" list shows at once; typing more letters finds the rest.
 const SHOWN = 20
+// How long a mark stands before the list asks again: the slate may have been shared with them since.
+const MARKED = 5000
 
 /**
  * The "@" list's search, as react-mentions asks it: data(query, callback). It shows the names that match once it knows which
  * of them cannot open the slate (cannot: true), so they are marked before anyone is picked. ask(ids) → the ids that cannot;
- * when it fails the names come unmarked, and posting says who was not told.
+ * when it fails the names come unmarked, and posting says who was not told. A mark goes once the slate is shared with them.
  */
-export function mentionSearch(ask) {
-  const known = new Map() // id → cannot open the slate
+export function mentionSearch(ask, now = Date.now) {
+  const known = new Map() // id → until when they are marked as unable to open the slate (0: they can)
   return (members) => (query, callback) => {
     const wanted = String(query ?? '').toLowerCase()
     const found = members.filter((one) => one.display.toLowerCase().includes(wanted)).slice(0, SHOWN)
-    const show = () => callback(found.map((one) => ({ ...one, cannot: known.get(one.id) === true })))
-    const open = found.map((one) => one.id).filter((id) => !known.has(id))
+    const show = () => callback(found.map((one) => ({ ...one, cannot: known.get(one.id) > 0 })))
+    const open = found.map((one) => one.id).filter((id) => !known.has(id) || (known.get(id) && known.get(id) <= now()))
     if (!open.length) { show(); return }
-    ask(open).then((cannot) => { for (const id of open) known.set(id, cannot.includes(id)) }).catch(() => {}).finally(show)
+    ask(open).then((cannot) => { for (const id of open) known.set(id, cannot.includes(id) ? now() + MARKED : 0) }).catch(() => {}).finally(show)
   }
 }
 

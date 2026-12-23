@@ -164,7 +164,7 @@ export default function CommentDrawer({
     </>
   )
 
-  // Whom a mention would not tell, asked once a person while the drawer is on this slate.
+  // Whom a mention would not tell (comment-members.mjs).
   const search = useMemo(() => mentionSearch(async (ids) =>
     (await Meteor.callAsync(CONSTANTS.methods.messages.mentionAccess, { slateId, ids, ...(projectKey && { projectKey }) }))?.cannot ?? []), [slateId, projectKey])
 

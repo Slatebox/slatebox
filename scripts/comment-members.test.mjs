@@ -46,6 +46,21 @@ test('the "@" search: at most 20 names, asked about once each; when that fails t
   assert.deepEqual(await list('nobody'), [])
 })
 
+test('the "@" search: a name marked before the slate was shared with them loses its mark, with no reload', async () => {
+  let time = 1000
+  let cannot = ['b']
+  let asks = 0
+  const search = mentionSearch(async () => { asks += 1; return cannot }, () => time)
+  const list = () => new Promise((show) => { search([{ id: 'a', display: 'Ana' }, { id: 'b', display: 'Ann' }])('an', show) })
+  const marks = async () => (await list()).filter((one) => one.cannot).map((one) => one.id)
+  assert.deepEqual([await marks(), await marks(), asks], [['b'], ['b'], 1])
+  cannot = []
+  time += 6000
+  assert.deepEqual([await marks(), asks], [[], 2])
+  time += 60000
+  assert.deepEqual([await marks(), asks], [[], 2], 'who can open it is not asked about again')
+})
+
 test('the writer reads who was not told, by their whole name', () => {
   const users = [{ _id: 'b', profile: { firstName: 'Bartholomew', lastName: 'Kuma' } }]
   assert.equal(notToldWords(['b'], '', users), "Bartholomew Kuma can't open this slate, so they weren't told. Share it with them first.")
