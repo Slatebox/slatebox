@@ -44,10 +44,21 @@ Details for every kind of data are in the [privacy policy](https://slatebox.com/
   from the live service within 30 days. Our regular backups roll off within a further 30 days. Copies
   of the database that we made by hand, such as those from our server move in October 2026, are not on
   that schedule and do not roll off on their own. We confirm the deletion in writing on request.
-- A student or teacher can delete their own slates, and their whole account, in the app.
+- Some things stay after a student's account is deleted, because they are part of other people's work or of a
+  record:
+  - what the student added to slates that belong to someone else, their comments with their name included;
+  - the record of a version the student signed off, or changed before someone signed it off. It keeps their
+    name, for the slate's team only, for 24 months after the sign-off. Everyone else reads "A student", or
+    only how many people made changes. On a version signed off by a student whose account was deleted before
+    we added this, in December 2026, others may still see the name;
+  - course certificates the student earned, with the name on them;
+  - the team's activity log, which names who did what, for a year.
+- Anyone can delete their own slates in the app, except in a class from a past term, which is read-only.
+- Someone who is in no team and no class can delete their whole account in the app. For a student in
+  a class, the teacher or the school does it, or we do when the school asks.
 - When a school ends its use of Slatebox, we delete its students' accounts and data from the live
-  service within 30 days, unless the school asks for an export first. Backups and copies follow the
-  rule above.
+  service within 30 days, unless the school asks for an export first. The rules above on what stays,
+  and on backups and copies, hold then too.
 
 ## Security
 

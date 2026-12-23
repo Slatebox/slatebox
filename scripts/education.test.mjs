@@ -14,6 +14,8 @@ import { PROVIDERS } from '../web/app/imports/api/common/social-signin.mjs'
 import { googleAuthorizeUrl, microsoftConnectUrl } from '../web/app/imports/api/common/signin-methods.mjs'
 import { MICROSOFT_SCOPE } from '../web/app/imports/api/common/microsoft-signin.mjs'
 import { GOOGLE_SCOPES } from '../enterprise/server/google/google.mjs'
+import { MIN_RETENTION_DAYS } from '../web/app/server/attestations/core.mjs'
+import { retentionDays as auditDays } from '../web/app/server/audit/events.mjs'
 import { CATEGORIES, buildTiles, findTile, moreTiles, tabTiles } from '../enterprise/common/integrations-overview.mjs'
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
@@ -280,6 +282,26 @@ test('the school docs are there: student privacy, the DPA draft and the IT guide
     // nothing logs who looks at the data (2026-12-23), so neither page may say so
     assert.doesNotMatch(words, /limited and logged|logging of access|access (is|are) logged|access logs?\b/i)
   }
+  // what stays when a student's account is deleted (roster/student-removal.mjs, attestations/store.mjs, learn/meteor.js, audit/meteor.js
+  // personLabel), and who can delete one (methods/users.js: nobody who is in a team), 2026-12-23
+  for (const page of [privacy, dpa]) {
+    const words = page.replace(/\s+/g, ' ')
+    assert.match(words, /stay (in the live Service )?after a student's account is deleted/)
+    assert.match(words, /what the student added to slates that belong to someone else, their comments with their name included;/)
+    assert.match(words, /the record of a version the student signed off, or changed before someone signed it off/)
+    assert.match(words, /keeps their name(,)? for the slate's team( only,)? for 24 months after the sign-off/)
+    assert.match(words, /course certificates the student earned, with the name on them;/)
+    assert.match(words, /the team's activity log, which names who did what, for (a|one) year\./)
+  }
+  assert.match(dpa.replace(/\s+/g, ' '), /which names who did what, for one year\. \[Under review\.\]/)
+  assert.equal(MIN_RETENTION_DAYS, 730, 'the 24 months on both pages')
+  assert.equal(auditDays({ cloud: true }), 365, 'the year on both pages')
+  const plain = privacy.replace(/\s+/g, ' ')
+  assert.doesNotMatch(plain, /their whole account, in the app/)
+  // records of accounts deleted before byStudent (attestations/core.mjs) cannot be marked any more
+  assert.match(plain, /Everyone else reads "A student", or only how many people made changes\. On a version signed off by a student whose account was deleted before we added this, in December 2026, others may still see the name;/)
+  assert.match(plain, /Someone who is in no team and no class can delete their whole account in the app\. For a student in a class, the teacher or the school does it, or we do when the school asks\./)
+  assert.match(read('web/app/server/methods/users.js'), /if \(!user \|\| user\.orgId \|\| activeMemberships\(user\)\.length\) return false/)
   const it = read('docs/education/school-it-allowlist.md')
   for (const words of [/app\.slatebox\.com/, /collab\.slatebox\.com/, /files\.slatebox\.com/, /Manage Third-Party App Access/, /Trusted/, /under 18/i, /adminconsent/]) assert.match(it, words)
 })

@@ -64,7 +64,12 @@ correct or delete Student Data, within [30] days of the LEA's request.
 delete all Student Data from it within 30 days of the end of this agreement unless the LEA asks for an
 export first. Regular backups roll off within a further 30 days. As of December 2026 Provider also holds
 copies of the database that it made by hand, such as those from its server move in October 2026, which
-do not roll off on that schedule. [Under review.] Provider will confirm deletion in writing on request.
+do not roll off on that schedule. [Under review.] Some records stay in the live Service after a student's
+account is deleted: what the student added to slates that belong to someone else, their comments with their
+name included; the record of a version the student signed off, or changed before someone signed it off, which
+keeps their name for the slate's team for 24 months after the sign-off; course certificates the student earned,
+with the name on them; and the team's activity log, which names who did what, for one year. [Under review.]
+Provider will confirm deletion in writing on request.
 
 ## 5. Term
 
