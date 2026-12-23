@@ -501,7 +501,7 @@ export default function Canvas() {
   const [sharer, setSharer] = React.useState(null)
   const nativeProof = React.useRef(null)
   // the notes the server handed over as this page opened the slate, for the engine as it joins the room; none of a copy kept here
-  const storedNotes = useRef(null)
+  const storedNotes = React.useRef(null)
   // what this page sends the server where it acts as its visitor (onInitCollaboration): { guestCollaboratorId, guestSecret? }
   const visitor = React.useRef(null)
   function editProof(create = false) {
