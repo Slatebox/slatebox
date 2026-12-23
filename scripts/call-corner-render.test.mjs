@@ -69,6 +69,7 @@ const { default: ListenButton } = await import('../enterprise/client/live/Listen
 const { default: HuddleUp } = await import('../web/app/imports/ui/components/HuddleUp.jsx')
 const { default: SlateWelcome } = await import('../web/app/imports/ui/components/SlateWelcome.jsx')
 const { default: TogetherCardDock } = await import('../web/app/imports/ui/components/TogetherCardDock.jsx')
+const { default: CanvasBottomBar } = await import('../web/app/imports/ui/components/CanvasBottomBar.jsx')
 const { enterpriseSlots } = await import('../web/app/imports/api/client/enterprise-slots.mjs')
 const { collaborationUsers, currentSlate, huddleEnabled, slateHuddleType } = await import('../web/app/imports/ui/jotai/atoms.js')
 enterpriseSlots.api.fill('huddle.live', HuddleListen)
@@ -562,5 +563,25 @@ test('"2 people worked on this together" waits for the first note, with a call a
       delete win.slate
       globalThis.__paySheetTest.call = server
     }
+  }
+})
+
+test('the narrowest phones\' bar gives "+ Add" and Ask Slatebox room beside a huddle that is on, and only then', async () => {
+  const store = createStore()
+  store.set(huddleEnabled, true)
+  const at = win.document.body.appendChild(win.document.createElement('div'))
+  const root = createRoot(at)
+  try {
+    await act(async () => root.render(h(Provider, { store }, h(ThemeProvider, { theme }, h(CanvasBottomBar, { conversation: true, huddle: true, add: h('button', { className: 'sb-add' }, 'Add') })))))
+    const bar = at.querySelector('.sb-canvas-bar')
+    const rules = [...win.document.styleSheets].flatMap((sheet) => [...sheet.cssRules]).filter((rule) => rule.media?.mediaText.includes('389.95px')).flatMap((rule) => [...rule.cssRules])
+      .filter((rule) => [...bar.classList].some((name) => rule.selectorText.startsWith(`.${name}`)))
+    const said = (part) => rules.filter((rule) => rule.selectorText.includes(part)).map((rule) => rule.cssText).join(' ')
+    assert.match(said('.sb-add'), /padding-left: 10px/)
+    assert.match(said('.MuiButton-endIcon'), /display: none/)
+    assert.ok(rules.length && rules.every((rule) => rule.selectorText.includes(':has([data-huddle-on])')), 'a bar without a huddle stays as it is')
+  } finally {
+    await act(async () => root.unmount())
+    at.remove()
   }
 })

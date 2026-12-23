@@ -44,7 +44,14 @@ export default function CanvasBottomBar({ conversation, huddle, add = null, mode
         '& [data-conversation-toggle], & [data-view-comment]': { px: 0.5 },
         '& .sb-add': { px: 1.5 },
         '& [data-phone-mode]': { px: 1.25 },
-      } }) }}>
+      },
+      // The narrowest phones: with a huddle on, "+ Add", Ask Slatebox and the pill stand side by side only with less air
+      // around their words, and without the little arrow (the button still says whether the conversation is open).
+      '@media (max-width:389.95px)': { '&:has([data-huddle-on])': { px: 1,
+        '& .sb-add': { px: '10px', gap: '4px' },
+        '& [data-conversation-toggle]': { px: 0.5 },
+        '& [data-conversation-toggle] .MuiButton-endIcon': { display: 'none' },
+      } } }) }}>
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
       {add}
       {comment && <Button color="inherit" data-view-comment onClick={comment} startIcon={<ChatBubbleOutline />}
