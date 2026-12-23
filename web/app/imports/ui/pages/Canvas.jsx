@@ -20,7 +20,7 @@ import { joinOnNotePress } from '../components/workshop/joinOnPress.mjs'
 
 import omit from 'lodash.omit'
 import { useLocation, useNavigate, useParams, useSearchParams } from '../router'
-import { dailyCall } from '../components/huddle/daily-call.mjs'
+import { dailyCall, leavePageCall } from '../components/huddle/daily-call.mjs'
 import createSlate from '../../api/client/createSlate'
 import addMediaNote from '../../api/client/addMediaNote'
 import saveSlateLite, { DRAWING_LEFT, leaveKeyOf, leaveSaveOf, rememberSaveBase } from '../../api/client/saveSlateLite'
@@ -1660,6 +1660,9 @@ export default function Canvas() {
     // place in the trash): the slate is not theirs to open, and the page leaves it, as it would have on arrival (what they were told stays up).
     onLost: (now) => {
       if (now === null || now?.inTrash) {
+        // out of the slate's call first, before the page moves on (the server's minute check stays the one that counts)
+        setHuddleEnabled(false)
+        leavePageCall({ tell: (callId) => Meteor.callAsync(CONSTANTS.methods.daily.leave, { callId }), release: true })
         settleName(id, null)
         if (now) { history('/trash'); return }
         history(noAccessFor({ signedIn: Boolean(Meteor.userId() && !Meteor.user()?.isAnonymous), shareId: id }).place)

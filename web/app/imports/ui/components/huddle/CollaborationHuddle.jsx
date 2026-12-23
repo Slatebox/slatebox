@@ -40,6 +40,7 @@ import {
 
 import HuddleProperties from '../HuddleProperties'
 import EnterpriseSlot from '../../common/EnterpriseSlot'
+import { callTurn, leavePageCall, setJoinedCall } from './daily-call.mjs'
 
 
 const theme = createTheme()
@@ -47,6 +48,9 @@ const theme = createTheme()
 // The slate's huddle once this person has been in one: Daily's call, and its participants' tiles and
 // voices while it is on. Who is on the slate (people and agents) is the corner's presence pill
 // (CornerPresence): the tiles keep a row of their own above it, and whoever speaks gets a ring there. It loads with the first huddle (HuddleIsland), never with the page.
+// the server hears that this page left its call (it ends a call nobody is left in)
+const tellLeft = (callId) => Meteor.callAsync(CONSTANTS.methods.daily.leave, { callId }).catch(() => {})
+
 export default function CollaborationHuddle({ slate }) {
   const theme = useTheme()
   const [isHuddleEnabled, setHuddleEnabled] = useAtom(huddleEnabled)
@@ -138,13 +142,14 @@ export default function CollaborationHuddle({ slate }) {
     }
   }, [tiles])
 
-  function endHuddle() {
+  // release: off the slate (the canvas going), so the microphone and camera stop and the call object goes too
+  function endHuddle({ release = false } = {}) {
     setCanTranscribe(false)
     if (isListening) {
       callObject?.stopTranscription()
     }
-    callObject?.leave()
-    if (joined?.callId) Meteor.callAsync(CONSTANTS.methods.daily.leave, { callId: joined.callId }).catch(() => {})
+    // the call's id is the page's, not this render's: the leave on unmount below sees the one it is in
+    leavePageCall({ daily: callObject, tell: tellLeft, release })
     setJoined(null)
     // callObject?.destroy().then(() => {
     // setCallObject(null)
@@ -159,8 +164,13 @@ export default function CollaborationHuddle({ slate }) {
 
   async function provisionAndJoinRoom() {
     if (slate) {
+      // the page may leave (off the slate, the huddle off) while this is on its way: then it does not join after all
+      const mine = callTurn()
       const { url, token, canTranscribe, callId, starterNotice, starter, voiceFallback } = await Meteor.callAsync(CONSTANTS.methods.daily.join, { shareId: slate.shareId })
+      if (callTurn() !== mine) { tellLeft(callId); return }
+      setJoinedCall(callId)
       const joinResult = await callObject.join({ url, token })
+      if (callTurn() !== mine) { leavePageCall({ daily: callObject, tell: tellLeft }); return }
       setJoined({ callId, url, starter: Boolean(starter) })
       if (starterNotice) {
         setNotice(starterNotice)
@@ -265,10 +275,10 @@ export default function CollaborationHuddle({ slate }) {
   const cssClass =
     huddleType === 'audio' ? styles.liveAudioChat : styles.liveVideoChat
 
-  // always leave the huddle when CollaborationUsers is left
+  // always leave the huddle when CollaborationUsers is left, and let go of the camera and microphone
   useEffect(
     () => () => {
-      endHuddle()
+      endHuddle({ release: true })
     },
     []
   )

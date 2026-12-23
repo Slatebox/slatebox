@@ -4,7 +4,7 @@ import { DailyProvider } from '@daily-co/daily-react'
 import { useStore } from 'jotai'
 import CollaborationHuddle from './CollaborationHuddle'
 import AIAudioListener from '../ai/AIAudioListener'
-import { setDailyCall } from './daily-call.mjs'
+import { callReleasing, setDailyCall } from './daily-call.mjs'
 
 // Daily, loaded with the first huddle this page starts or joins (CollaborationUsers imports this lazily):
 // the page's one call object, its provider, the slate's people in the call, and the AI listening to the call
@@ -14,11 +14,22 @@ export default function HuddleIsland({ localCollaborator, slate, aiListening = f
   // people on the slate) live in: without it, DailyProvider makes a store of its own and the huddle under it
   // would read fresh atoms.
   const store = useStore()
-  const [callObject] = useState(() => DailyIframe.getCallInstance() ?? DailyIframe.createCallObject())
+  // the page's call object, or a new one once the last is let go of (leaving a slate destroys it: leavePageCall)
+  const fresh = () => (callReleasing() ? null : DailyIframe.getCallInstance() ?? DailyIframe.createCallObject())
+  const [callObject, setCallObject] = useState(fresh)
   useEffect(() => {
+    if (callObject) return undefined
+    let on = true
+    const wait = () => { const pending = callReleasing(); if (!pending) { if (on) setCallObject(fresh()); return } pending.then(() => { if (on) wait() }) }
+    wait()
+    return () => { on = false }
+  }, [callObject])
+  useEffect(() => {
+    if (!callObject) return undefined
     setDailyCall(callObject)
     return () => setDailyCall(null)
   }, [callObject])
+  if (!callObject) return null
   return (
     <DailyProvider callObject={callObject} jotaiStore={store}>
       <CollaborationHuddle localCollaborator={localCollaborator} slate={slate} />
