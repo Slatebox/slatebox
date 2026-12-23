@@ -102,7 +102,7 @@ export class DrawingUnreadable extends Error {
   }
 }
 
-/** What a reading left out, in words for whoever saved: { message, notes }, or null when it took everything. */
+/** What a reading left out, in words for whoever saved: { message, notes, whys (one for each note) }, or null when it took everything. */
 export function drawingsLeft(read) {
   const said = []
   if (read.left.size) {
@@ -111,7 +111,7 @@ export function drawingsLeft(read) {
   }
   const plain = read.unstyled.size
   if (plain) said.push(`${plain === 1 ? '1 drawing has a style sheet' : `${plain} drawings have style sheets`} too large to use, so ${plain === 1 ? 'it is' : 'they are'} kept without the sheet's colors.`)
-  return said.length ? { message: said.join(' '), notes: [...read.left.keys()] } : null
+  return said.length ? { message: said.join(' '), notes: [...read.left.keys()], whys: [...read.left.values()] } : null
 }
 
 const HEAD = /^<\?xml[^>]*\?>\s*/
@@ -323,8 +323,8 @@ export const plainDeck = (deck) => plainDeckOf(deck, slateOf(deck), newReading()
 
 // ─── In turns ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-// Every drawing a value holds, by the names plainStored reads them under. (pictures: the held pictures, likewise.)
-function drawingsIn(value, key = '', depth = 0, found = new Set(), pictures = null) {
+/** Every drawing a value holds, by the names plainStored reads them under. (pictures: the held pictures, likewise.) */
+export function drawingsIn(value, key = '', depth = 0, found = new Set(), pictures = null) {
   if (typeof value === 'string') {
     if (DRAWING.test(key)) found.add(value)
     else if (pictures && PICTURE.test(key) && HELD.test(value)) pictures.add(value)

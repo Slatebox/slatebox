@@ -19,7 +19,7 @@ import { runExpiry } from '../../imports/api/common/slate-operation-runs.mjs'
 import { choreography, publicAction, withOwnGhosts } from '../agents/suggestions.mjs'
 import { undoRecord } from './slate-undo-record.mjs'
 import { conflictWords, SlateSaveConflict } from '../slate-save-core.mjs'
-import { TOO_MUCH } from '../common/plain-stored.mjs'
+import { drawingsIn, TOO_MUCH } from '../common/plain-stored.mjs'
 import { normalizePlan } from 'slateboxjs/operations'
 import { forgivePlan, teachPlanError } from './plan-grammar.mjs'
 import { architecturePlan } from '../../imports/api/common/architecture-look.mjs'
@@ -233,7 +233,22 @@ function applyOrRefuseDeleted(apply, target, current, plan, expected) {
 }
 
 // What a save left out, in its words, with what a caller may do about a drawing that is more than a slate draws at once.
-const leftOutWords = ({ message }) => (message.includes(TOO_MUCH) ? `${message} Use fewer copies, patterns, masks or clips, or a smaller drawing.` : message)
+const USE_LESS = ' Use fewer copies, patterns, masks or clips, or a smaller drawing.'
+const leftOutWords = ({ message }) => message + (message.includes(TOO_MUCH) ? USE_LESS : '')
+
+// Refuses a suggestion for the drawings a save would leave out of the notes it adds, or whose drawing it changes: they are
+// not shown to anyone either. (One that waits already, in an earlier suggestion, is not this one's.)
+function refuseLeftOut(refused, base, after) {
+  if (!refused) return
+  const drawings = ({ nodes }, id) => [...drawingsIn((nodes || []).find((node) => node.options?.id === id))].sort().join('\n')
+  const whys = refused.whys.filter((_, i) => drawings(after, refused.notes[i]) !== drawings(base, refused.notes[i]))
+  if (!whys.length) return
+  const one = whys.length === 1, many = one ? '1 drawing' : `${whys.length} drawings`
+  const what = whys.every((why) => why === TOO_MUCH)
+    ? `${many} ${one ? 'is' : 'are'} more than a slate can draw at once.`
+    : `${many} can't be read. ${one ? '' : 'The first: '}${whys[0]}`
+  throw problem(400, 'invalid_operation_plan', `Nothing was suggested: ${what}${whys.includes(TOO_MUCH) ? USE_LESS : ''}`)
+}
 
 export const rebasedWords = (message, expected, revision) =>
   `${message ? `${message} ` : ''}Applied on top of newer changes: the slate was at revision ${revision}, not ${expected}, and none of those changes touched what this edit changes.`.trim()
@@ -384,8 +399,7 @@ export async function suggestToCanvas(principal, input, ctx, who) {
   try {
     applied = applyOrRefuseDeleted((target) => applyPlanTo(deps, target, plan, userMessage, true), base, slate, plan, expectedRevision)
     const checked = await deps.saveCore.check({ current: slate, set: { nodes: applied.slate.nodes }, expectedRevision })
-    // (a drawing a save would leave out is not shown to anyone either)
-    if (checked?.refused?.notes.length) throw problem(400, 'invalid_operation_plan', `Nothing was suggested: ${leftOutWords(checked.refused)}`)
+    refuseLeftOut(checked?.refused, base, applied.slate)
   } catch (error) {
     if (error?.code === 'slate_changed') throw problem(409, 'slate_changed', error.message, { details: error.details })
     throw error

@@ -37,6 +37,15 @@ test('a large ordinary slate is hosted whole, however many signs it is written w
   assert.ok(svg === sanitizeExportSvg(whole).svg)
 })
 
+test('one drawing among 4,000 notes is left out, and the other 3,999 are all there', async () => {
+  const card = (i) => `<g data-node-id="n${i}"><rect x="${i}" y="2" width="9" height="9" rx="3" fill="#fff" stroke="#333" style="stroke-linecap:round;opacity:.9"/>${i === 2000 ? OVER : ''}<text x="4" y="9">Plan ${i}</text></g>`
+  const { svg, left } = await hostedDrawing(slate(Array.from({ length: 4000 }, (_, i) => card(i)).join('')))
+  assert.match(left, /^1 drawing can't be read, so it is left out; everything else is kept\./)
+  const names = [...svg.matchAll(/data-node-id="n(\d+)"/g)].map(([, i]) => +i)
+  assert.deepEqual(names, Array.from({ length: 4000 }, (_, i) => i).filter((i) => i !== 2000))
+  assert.equal(svg.match(/Plan \d+/g).length, 3999)
+})
+
 test('what one note uses of another counts too: a picture that is too much as a whole is not made, and the answer says so', async () => {
   const [, words, uses] = /(<text[^]*<\/text>)([^]*)<\/svg>/.exec(OVER)
   const each = Array.from({ length: uses.split('<use').length - 1 }, () => '<g data-node-id="b"><use href="#s"/></g>')
@@ -58,7 +67,12 @@ test('a picture kept only as what a count reads counts the same', () => {
 
 test('source: the hosted link is made of it, and the page shows what was left out', () => {
   const read = (path) => readFileSync(new URL(`../web/app/${path}`, import.meta.url), 'utf8')
+  // the count comes before anything is stored: when it throws, the picture from before stays
+  const link = read('server/methods/cloudLinks.js')
+  const order = ['await hostedDrawing(', 'await storeExport(', 'await Slates.updateAsync('].map((step) => link.indexOf(step))
+  assert.ok(order[0] > 0 && order[0] < order[1] && order[1] < order[2])
   assert.match(read('server/methods/cloudLinks.js'), /const hosted = await hostedDrawing\(imgData\)\n\s+imgBuffer = hosted\.svg\n\s+left = hosted\.left/)
+  assert.match(link, /err\?\.code === 'too-much'\) throw new Meteor\.Error\(err\.code, err\.message\)/)
   assert.match(read('server/methods/cloudLinks.js'), /return \{ slateImageUrl, \.\.\.\(left && \{ left \}\) \}/)
   assert.match(read('imports/ui/components/slate/SlateExport.jsx'), /'Copied the hosted link\.', missingPicturesWords\(pictures\.missing\), urlDetails\.left\]/)
 })

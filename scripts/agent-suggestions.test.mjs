@@ -6,7 +6,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { createSuggestionStore, addNoteOps, diffItems, publicAction, summarize, choreography, keepMsOf, SUGGESTION_LIMITS, shownTo, visibleTo } from "../web/app/server/agents/suggestions.mjs";
+import { createSuggestionStore, addNoteOps, diffItems, publicAction, summarize, choreography, keepMsOf, SUGGESTION_LIMITS, shownTo, visibleTo, withOwnGhosts } from "../web/app/server/agents/suggestions.mjs";
+import { drawingsLeft, TOO_MUCH } from "../web/app/server/common/plain-stored.mjs";
 import { applyToCanvas } from "../web/app/server/actions/slate-operations.mjs";
 import { safeIconUrl } from "../web/app/server/presence/agentPresence.mjs";
 import { reportedClientName } from "../web/app/server/mcp/endpoint.mjs";
@@ -1075,6 +1076,37 @@ test("a caller whose artwork repeats its parts too many times is told what to do
   const said = await edit(w, agent, drawing).then(({ body }) => body.report.warnings.join(" "), (error) => error.message);
   assert.match(said, /Use fewer copies, patterns, masks or clips/);
   assert.ok(!w.slate("demo").nodes.some((node) => node.options.svgContent));
+});
+
+test("a suggestion is refused for its own drawings only: one that waits already blocks nothing, and the answer says why", async (t) => {
+  const w = world();
+  t.after(() => w.close());
+  const agent = await w.principalFor(["slates:read", "slates:write"]);
+  const { agentId } = (await edit(w, agent, [add("Plain")])).body.suggestion;
+  // two of its notes, suggested earlier, hold a drawing that a save leaves out
+  const again = `<svg viewBox="0 0 9 9"><g id="a">${'<rect width="9" height="9"/>'.repeat(300)}</g>${'<use href="#a"/>'.repeat(300)}</svg>`;
+  const slate = w.slate("demo"), base = withOwnGhosts(slate, await w.deps.suggestions.list(slate._id));
+  const waiting = ["w1", "w2"].map((id) => ({ ...structuredClone(base.nodes[0]), options: { ...structuredClone(base.nodes[0].options), id, text: "", svgContent: again }, relationships: { associations: [] } }));
+  await w.deps.suggestions.suggest(agent, slate, { base, after: { ...base, nodes: [...base.nodes, ...waiting] }, message: "Earlier", identity: { agentId, name: "Agent" } });
+  const checks = [], check = w.deps.saveCore.check;
+  w.deps.saveCore.check = async (asked) => { const said = await check(asked); checks.push(said?.refused?.notes ?? []); return said };
+  assert.equal((await edit(w, agent, [add("A plain note")])).status, 202);
+  assert.equal((await edit(w, agent, [{ kind: "update_nodes", target: { ids: ["w1"] }, changes: { text: "New words" } }])).status, 202);
+  assert.deepEqual(checks, [["w1", "w2"], ["w1", "w2"]]);
+  // what is this suggestion's own is refused, whole, and only that is said
+  const seen = (await list(w)).actions.length;
+  const left = (whys) => { w.deps.saveCore.check = async ({ set }) => { const mine = set.nodes.filter((node) => /^Mine/.test(node.options.text)).map((node) => node.options.id); return { refused: drawingsLeft({ left: new Map([["w1", TOO_MUCH], ...mine.map((id, i) => [id, whys[i]])]), unstyled: new Set() }) } } };
+  const drawn = (n) => Array.from({ length: n }, (_, i) => add(`Mine ${i}`, { style: { artwork: { svg: `<svg viewBox="0 0 9 9"><rect width="${i + 1}" height="9"/></svg>` } } }));
+  for (const [whys, message] of [
+    [[TOO_MUCH], "Nothing was suggested: 1 drawing is more than a slate can draw at once. Use fewer copies, patterns, masks or clips, or a smaller drawing."],
+    [[TOO_MUCH, TOO_MUCH], "Nothing was suggested: 2 drawings are more than a slate can draw at once. Use fewer copies, patterns, masks or clips, or a smaller drawing."],
+    [["Its SVG is too complex."], "Nothing was suggested: 1 drawing can't be read. Its SVG is too complex."],
+    [["Its SVG is too complex.", TOO_MUCH], "Nothing was suggested: 2 drawings can't be read. The first: Its SVG is too complex. Use fewer copies, patterns, masks or clips, or a smaller drawing."],
+  ]) {
+    left(whys);
+    await assert.rejects(edit(w, agent, [add("A plain note beside it"), ...drawn(whys.length)]), { status: 400, code: "invalid_operation_plan", message });
+  }
+  assert.equal((await list(w)).actions.length, seen);
 });
 
 test("Use this one (a person's propose) then Keep lands the infographic: every note, the record, nothing left waiting; Discard leaves the slate as it was", async (t) => {
