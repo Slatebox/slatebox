@@ -43,12 +43,23 @@ function* blocksOf(sheet) {
   let inner = 0 // open blocks inside this one
   let around = 0 // open rules around it (isMotion)
   let text = ''
+  let begins = '' // the first of text that is no blank, and whether a comment stands in it: text itself is not read again for each mark
+  let noted = false
+  const put = (piece) => {
+    text += piece
+    if (piece === COMMENT) noted = true
+    else begins ||= /[^\s\u0001]/.exec(piece)?.[0] ?? ''
+  }
+  const empty = () => {
+    text = begins = ''
+    noted = false
+  }
   let left = 0
   const marks = [] // the brackets open now, by what closes them
   const line = () => {
     const to = inner ? inner === 1 && block.steps?.[block.steps.length - 1] : block
     if (to && text.trim()) to.lines.push(text)
-    text = ''
+    empty()
   }
   let at = 0
   for (let k = 1; ; k += 1) {
@@ -59,15 +70,15 @@ function* blocksOf(sheet) {
     at = PIECE.lastIndex
     if (piece === '/*') {
       const end = sheet.indexOf('*/', at)
-      text += COMMENT
+      put(COMMENT)
       if (end === -1) break
       at = end + 2
     } else if (piece === '(' || piece === '[') {
       marks.push(piece === '(' ? ')' : ']')
-      text += piece
+      put(piece)
     } else if (marks.length) {
       if (piece === marks[marks.length - 1]) marks.pop()
-      text += piece
+      put(piece)
     } else if (piece === '{') {
       if (block) {
         inner += 1
@@ -78,7 +89,7 @@ function* blocksOf(sheet) {
         const moves = movesNamed(text)
         block = { head: text, lines: [], ...(moves && { moves, steps: [] }) }
       }
-      text = ''
+      empty()
     } else if (piece === '}' && block) {
       line()
       if (inner) inner -= 1
@@ -86,12 +97,12 @@ function* blocksOf(sheet) {
         blocks.push(block)
         block = null
       }
-    } else if (piece === '}' && around && !text.trim()) around -= 1
+    } else if (piece === '}' && around && !begins && !noted) around -= 1
     else if (piece === ';' && block) line()
-    else if (piece === ';' && /^[\s\u0001]*@/.test(text)) { // @import and the like
+    else if (piece === ';' && begins === '@') { // @import and the like
       left += 1
-      text = ''
-    } else text += piece
+      empty()
+    } else put(piece)
   }
   if (block) {
     line()
