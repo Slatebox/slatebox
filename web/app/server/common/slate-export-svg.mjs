@@ -149,6 +149,10 @@ function backdropFor(picture, box, over) {
   return { flat, glows: lit }
 }
 
+// The post-it shadow (the canvas's own is 4 px down, soft for 2, black at half strength): how far down, how much wider,
+// how strong each layer is.
+const STICKY_SHADOW = [[4, 6, 0.07], [4, 4, 0.09], [4, 2, 0.12], [3.5, 0, 0.18]]
+
 /** A note's fill and border as the canvas draws them; nothing for a note with neither to see. */
 function shapeFor(node) {
   const { x, y, w, h } = node
@@ -168,6 +172,15 @@ function shapeFor(node) {
     ? { stroke, 'stroke-width': width, 'stroke-opacity': faint(node.borderOpacity), 'stroke-dasharray': DASHES[node.dash]?.map((n) => f(n * width)).join(' ') ?? null }
     : null
   if (!seen(fill) && !border) return ''
+  // A sticky note: its outline is in its own box (sticky-shape.mjs), so it is only moved to its place. Its shadow is drawn
+  // as shapes, not as a filter: every program that opens the file shows it.
+  if (node.sticky && node.path) {
+    const at = (dx, dy) => `translate(${f(x + dx)} ${f(y + dy)})`
+    const shadow = node.shadow ? STICKY_SHADOW.map(([dy, wide, alpha]) =>
+      `<path${attrs({ d: node.path, transform: at(0, dy), fill: '#000000', stroke: '#000000', 'stroke-width': wide, 'stroke-linejoin': 'round', opacity: alpha })}/>`).join('') : ''
+    const out = `${shadow}<path${attrs({ d: node.path, transform: at(0, 0), fill, ...border })}/>`
+    return defs + (node.opacity === null || node.opacity === undefined || node.opacity === 1 ? out : `<g${attrs({ opacity: node.opacity })}>${out}</g>`)
+  }
 
   const own = node.shape === 'stickynote' ? STICKY : node.shape === 'custom' ? node.path : null
   const box = own ? outlineBounds(own) : null

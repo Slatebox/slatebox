@@ -10,6 +10,7 @@ import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
 import { slatePreview } from '../../imports/api/common/slate-preview.mjs'
 import { ownChangeWords, STATEMENT_NOTE, saversWords } from '../../imports/api/common/sign-off-words.mjs'
 import { slateLineLayout } from 'slateboxjs/lines'
+import { stickyOutlineOf } from '../../imports/api/common/sticky-shape.mjs'
 import { wrapWords } from '../common/note-words.mjs'
 
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
@@ -46,6 +47,8 @@ function boxOf(node) {
 }
 
 function shapePath(o, box) {
+  const sticky = stickyOutlineOf(o, box.width, box.height)
+  if (sticky) return { d: sticky, transform: `translate(${box.x} ${box.y})` }
   const named = String(o.vectorPath || o.shape || 'rectangle').toLowerCase()
   const spec = SHAPES[named] || (/^[a-z]+$/.test(named) ? SHAPES.rectangle : null)
   if (spec) {

@@ -19,6 +19,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { associationsOf, labelFontSizeOf, slateLineLayout } from 'slateboxjs/lines'
 import { TYPE_LIMITS } from 'slateboxjs/operations'
 import { isCustomShapeOptions, shapeTextBox } from 'slateboxjs/shapes'
+import { STICKY_CURL, stickyOutlineOf } from '../../imports/api/common/sticky-shape.mjs'
 import { COURSE_APP, COURSE_VIEWER_URI, courseUiToolResult, courseViewerMeta } from './course-view.mjs'
 import { openaiAppDomain, openaiRedirect } from './openai-meta.mjs'
 
@@ -288,6 +289,13 @@ const pathOf = (line) => ({
   labelSize: line.labelSize,
 })
 
+// The engine here knows no outline by the sticky note's own name (sticky-shape.mjs), so its lines are given the path.
+function withStickyOutlines(slate) {
+  const curled = (o) => String(o?.vectorPath ?? '').toLowerCase() === STICKY_CURL
+  if (!Array.isArray(slate?.nodes) || !slate.nodes.some((node) => curled(node?.options))) return slate
+  return { ...slate, nodes: slate.nodes.map((node) => (curled(node?.options) ? { ...node, options: { ...node.options, vectorPath: stickyOutlineOf(node.options) } } : node)) }
+}
+
 /**
  * The canvas's own lines (slateboxjs/lines, the layout the canvas draws with): where the lines sit
  * among the notes and each line's path. Owner bug 2026-12-02: a picture drew its own lines, straight
@@ -306,6 +314,7 @@ const PART_MS = 10
 const LINE_EFFECTS = new Set(['dropShadow', 'postItNote', 'blur', 'pencil'])
 function* canvasLines(slate, first, own) {
   try {
+    slate = withStickyOutlines(slate)
     if (!own) {
       const layout = slateLineLayout(slate)
       return { under: new Set(layout.under), paths: new Map(layout.lines.map((line) => [line.id, pathOf(line)])) }
@@ -402,8 +411,10 @@ export function* viewModelSteps(slate, { maxText = MAX_TEXT, measure = MAX_MEASU
     const id = text(o.id, 128)
     if (ids.has(id)) continue
     ids.add(id)
-    const shape = shapeOf(o, own)
-    const path = outlineOf(o, shape, left, own)
+    // A sticky note goes as its outline, which every view already draws, and says it is one (its shadow is drawn too).
+    const sticky = o.svgContent || o.svgString ? null : stickyOutlineOf(o, num(o.width, 160, 1, 20000), num(o.height, 80, 1, 20000))
+    const shape = sticky ? 'custom' : shapeOf(o, own)
+    const path = sticky ?? outlineOf(o, shape, left, own)
     // An outline that is not drawn: nothing stands in for it.
     const paint = path === false ? null : o
     nodes.push({
@@ -415,6 +426,7 @@ export function* viewModelSteps(slate, { maxText = MAX_TEXT, measure = MAX_MEASU
       text: text(o.text, maxText),
       shape,
       path: path || null,
+      ...(sticky && { sticky: true, ...(o.filters?.vect === 'postItNote' && num(o.opacity, 1) > 0 && { shadow: true }) }),
       fill: paint ? safeColor(o.backgroundColor) : 'none',
       stroke: paint ? safeColor(o.borderColor) : 'none',
       strokeWidth: !paint ? 0 : o.borderWidth === undefined ? null : num(o.borderWidth, 1, 0, 100),

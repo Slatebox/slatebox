@@ -193,6 +193,7 @@ export function drawnSlate(slate, limits, visible = () => true, hidden = waiting
       h: round(size.h),
       text: words,
       shape: note.shape,
+      ...(note.sticky && { outline: note.path, shadow: note.shadow === true }),
       fill: fillOf(o.backgroundColor) ?? NOTE_DEFAULTS.fill,
       stroke: note.stroke ?? NOTE_DEFAULTS.stroke,
       strokeWidth: note.borderOpacity === 0 ? 0 : note.strokeWidth ?? 1,
@@ -365,7 +366,11 @@ export function noteHtml(note) {
   if (note.rotate) box.push(`transform:rotate(${round(note.rotate)}deg)`)
   const polygon = POLYGONS[note.shape]
   const bg = [`background:${note.fill}`]
-  if (polygon) bg.push(`clip-path:polygon(${polygon.map(([x, y]) => `${x}% ${y}%`).join(',')})`)
+  // A sticky note's own outline (sticky-shape.mjs), its shadow on the box around it (a clipped shape casts none).
+  if (note.outline) {
+    bg.push(`clip-path:path('${note.outline}')`)
+    if (note.shadow) box.push('filter:drop-shadow(0 4px 2px rgba(0,0,0,.5))')
+  } else if (polygon) bg.push(`clip-path:polygon(${polygon.map(([x, y]) => `${x}% ${y}%`).join(',')})`)
   else {
     if (note.shape === 'ellipse' || note.shape === 'circle') bg.push('border-radius:50%')
     else if (note.shape === 'roundedrectangle') bg.push(`border-radius:${round(Math.min(12, note.w / 4, note.h / 4))}px`)

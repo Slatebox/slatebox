@@ -10,6 +10,7 @@
 // its first step shows drawn as they sit, and the same title band. Words are drawn as paths in the app's own faces
 // (course-og.mjs textPath), so the PNG renderer needs no font. Kept once per published version.
 import { notePos } from 'slateboxjs/operations'
+import { stickyOutlineOf } from '../../imports/api/common/sticky-shape.mjs'
 import { createHash } from 'node:crypto'
 import { OG_SIZE, firstLetters, loadFaces, measure, pictureDrawer, pictureKeeper, textPath, wrapTitle } from '../learn/course-og.mjs'
 
@@ -146,7 +147,7 @@ export function presentationCard(item, content) {
     const fill = hex(o.backgroundColor, null)
     const opacity = Number.isFinite(Number(o.opacity)) ? Math.max(0, Math.min(1, Number(o.opacity))) : 1
     if (!fill || opacity < 0.05 || fill.toLowerCase() === background.toLowerCase()) continue
-    const path = typeof o.vectorPath === 'string' && o.vectorPath.length <= LONGEST_OUTLINE && !PLAIN_SHAPES.has(o.vectorPath.toLowerCase()) ? o.vectorPath : null
+    const path = stickyOutlineOf(o, box.width, box.height) ?? (typeof o.vectorPath === 'string' && o.vectorPath.length <= LONGEST_OUTLINE && !PLAIN_SHAPES.has(o.vectorPath.toLowerCase()) ? o.vectorPath : null)
     shapes.push({ d: path && pathBox(path) ? path : null, round: /rounded/i.test(String(o.shapeHint || o.shape || '')), ellipse: /ellipse|circle/i.test(String(o.shapeHint || o.shape || '')), box, fill, opacity })
     if (shapes.length >= 24) break
   }
