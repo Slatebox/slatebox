@@ -2,7 +2,7 @@
 // 20 people, on a desktop and a phone, who is behind the "+12", and the one line about this person's own microphone.
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { barHeight, CONTROL, CORNER_FOOT, cornerHint, cornerLayout, maySend, personLabel, ringsOf, seatedPeople, shownPeople } from '../web/app/imports/api/common/call-corner.mjs'
+import { barHeight, callSaid, CONTROL, CORNER_FOOT, cornerHint, cornerLayout, maySend, personLabel, ringsOf, seatedPeople, shownPeople } from '../web/app/imports/api/common/call-corner.mjs'
 
 // how wide the row is: every circle, the gaps, the "+N" and the outer rings
 const width = ({ size, shown, more }) => { const { own, gap } = ringsOf(size); const places = shown + (more ? 1 : 0); return places * size + (places - 1) * gap + 2 * own }
@@ -41,6 +41,20 @@ test('where little canvas is left (a phone with the chat open) the circles are t
   assert.equal(at(224, true).size, 48, 'with the line over them, too')
   assert.equal(at(150, true).size, 0)
   assert.equal(at(100).size, 0)
+  // the line over the buttons, or, where the page's header would cover it, only for a screen reader
+  assert.deepEqual([at(600, true).line, at(150, true).line, at(100, true).line, at(600).line], [true, true, false, false])
+})
+
+test('a camera the browser blocks has a line of its own, before the microphone\'s; a broken server is never quoted', () => {
+  const both = { joined: true, micOff: true, micBlocked: true, camBlocked: true }
+  assert.equal(cornerHint({ ...both, micBlocked: false }).kind, 'camera')
+  assert.match(cornerHint({ ...both, micBlocked: false }).text, /blocking the camera\. Allow it/)
+  assert.match(cornerHint(both).text, /the camera and the microphone/)
+  assert.equal(cornerHint({ ...both, closed: ['camera'] }).kind, 'blocked')
+  assert.equal(cornerHint({ joined: true, canTalk: false, camBlocked: true }).kind, 'listener')
+  assert.equal(callSaid({ error: 500, reason: 'Internal server error' }, 'Try again.'), 'Try again.')
+  assert.equal(callSaid({ error: 'huddle-ended', reason: 'This call has ended.' }, 'Try again.'), 'This call has ended.')
+  assert.equal(callSaid(new Error('x'), 'Try again.'), 'Try again.')
 })
 
 test('one who speaks has room for both rings beside one who does not', () => {

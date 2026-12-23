@@ -16,6 +16,7 @@ import { PersonMark, pillColors } from '../presence/marks'
 import VideoParticipant from '../VideoParticipant'
 import CallControls, { CallHint } from './CallControls'
 
+const visuallyHidden = { position: 'absolute', width: '1px', height: '1px', p: 0, m: '-1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap', border: 0 }
 // The hint beside the buttons from this much room on; with less, it stands over the circles.
 const HINT_BESIDE = 800
 
@@ -43,13 +44,16 @@ function useCornerRoom(node) {
       const next = { width: Math.max(0, Math.round(window.innerWidth - 16 - right)), height: canvas ? Math.round(node.getBoundingClientRect().bottom - canvas.getBoundingClientRect().top) : null }
       setRoom((was) => (was.width === next.width && was.height === next.height ? was : next))
     }
+    // what it measures against (the zoom control, the canvas) can settle a moment after the window or the page has
+    let later = null
+    const again = () => { measure(); clearTimeout(later); later = setTimeout(measure, 350) }
     measure()
-    const watch = typeof MutationObserver === 'function' ? new MutationObserver(measure) : null
+    const watch = typeof MutationObserver === 'function' ? new MutationObserver(again) : null
     watch?.observe(root, { attributes: true, attributeFilter: ['style'] })
-    window.addEventListener('resize', measure)
+    window.addEventListener('resize', again)
     // The zoom control is drawn by the engine after the board loads.
-    const later = setTimeout(measure, 1500)
-    return () => { watch?.disconnect(); window.removeEventListener('resize', measure); clearTimeout(later) }
+    const drawn = setTimeout(measure, 1500)
+    return () => { watch?.disconnect(); window.removeEventListener('resize', again); clearTimeout(later); clearTimeout(drawn) }
   }, [node])
   return room
 }
@@ -88,11 +92,14 @@ export default function CallCorner({ people, speakingId = null, video = false, s
   const row = shownPeople({ people, shown: layout.shown, speaking: speaker?.key ?? null, kept: kept.current })
   useEffect(() => { kept.current = row.kept })
   const { own, gap } = ringsOf(layout.size)
-  const line = <CallHint hint={hint} colors={colors} phone={phone} onAction={me.onMic} onClose={me.onCloseHint} />
+  // The line goes with its press: with the keyboard, the focus goes on to the microphone's button (the first one), not to the page.
+  const buttons = useRef(null)
+  const lineGoes = (run) => (event) => { run(); if (event.detail === 0) buttons.current?.querySelector('[data-call-button]')?.focus() }
+  const line = <CallHint hint={hint} colors={colors} phone={phone} onAction={lineGoes(me.onMic)} onClose={lineGoes(me.onCloseHint)} />
   return (
     <Box data-call-corner={video ? 'video' : 'voice'}
       sx={{ width: 'max-content', maxWidth: room.width === null ? 'calc(100vw - 32px)' : `${room.width}px`, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: `${BETWEEN}px` }}>
-      {hint && !beside && line}
+      {hint && !beside && (layout.line ? line : <Box role="status" sx={visuallyHidden}>{hint.text}</Box>)}
       {layout.size > 0 && (
         <Box component="ul" data-call-people="" sx={{ listStyle: 'none', m: 0, p: 0, pt: `${2 * own}px`, pl: `${own}px`, ...(layout.names === 'none' && { pb: `${own}px` }), display: 'flex', alignItems: 'flex-end', gap: `${gap}px` }}>
           {row.shown.map((person) => (
@@ -111,7 +118,7 @@ export default function CallCorner({ people, speakingId = null, video = false, s
           )}
         </Box>
       )}
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, maxWidth: '100%' }}>
+      <Box ref={buttons} sx={{ display: 'flex', alignItems: 'center', gap: 1, maxWidth: '100%' }}>
         <CallControls {...me} colors={colors} phone={phone} count={people.length} onPeople={setList}
           listen={typeof listen === 'function' ? listen({ compact: phone }) : listen} />
         {hint && beside && line}

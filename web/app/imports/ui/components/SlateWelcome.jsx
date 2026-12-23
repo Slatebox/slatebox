@@ -12,6 +12,7 @@ import DashboardCustomizeOutlined from '@mui/icons-material/DashboardCustomizeOu
 import { TileLoader } from './SlateLoading'
 import { requestLibrary } from './library/libraryBus'
 import { addNoteInView } from '../common/newNote.mjs'
+import useCallRoom from '../common/useCallRoom'
 import { space } from '../common/AccountLayout' // the app's spacing scale
 import { Meteor } from 'meteor/meteor'
 import { Link as RouterLink } from '../router'
@@ -32,6 +33,8 @@ const arrive = keyframes`from { opacity: 0; transform: translateY(8px) scale(.98
 // Slatebox's sheet leaves above it, so a short canvas gets the compact card.
 const compact = '@container (max-height: 360px)'
 const tiny = '@container (max-height: 230px)'
+// hardly any canvas (the slate's call has its corner of it): the first button alone
+const bare = '@container (max-height: 150px)'
 
 /** Whether the slate holds nothing: no note in its data and none drawn (a board's lanes are drawn as notes). */
 function slateIsEmpty(slate, canvas) {
@@ -76,6 +79,8 @@ export default function SlateWelcome({ slate, canvasId, active, phone = false, a
   const door = active && designHere()
     ? <React.Suspense fallback={null}><DoorCanvas slate={slate} canvasId={canvasId} empty={empty} drawing={onCard} phone={phone} askOpen={askOpen} canPick={canPick} /></React.Suspense>
     : null
+  const [box, setBox] = useState(null)
+  const room = useCallRoom(box, { foot: phone ? 72 : 16 })
   if (!empty || (door && !onCard)) return <>{door}</>
   const undone = drawing?.state === 'nothing'
   const wayOn = undone ? drawingWayOn(drawing, payAction) : null
@@ -84,39 +89,40 @@ export default function SlateWelcome({ slate, canvasId, active, phone = false, a
   const where = phone ? 'below' : 'from Ask Slatebox'
   const lede = boardsInSight ? `Write a first note, or pick a board ${where}.` : 'Write a first note, or let Slatebox set up a board for the work in front of you.'
   // On a phone the zoom control floats at the canvas's foot: the card keeps clear of it.
-  return <>{door}<Box data-slate-welcome="" sx={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
+  return <>{door}<Box ref={setBox} data-slate-welcome="" sx={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
     // No stacking of its own: what floats over the canvas after it (a huddle's strip, the style bar) stays on top.
-    p: space.group, pb: phone ? 9 : space.group, pointerEvents: 'none', boxSizing: 'border-box', containerType: 'size' }}>
-    <Box component="section" aria-labelledby={titleId} data-slate-drawing={drawing?.state} sx={{
+    p: space.group, pb: phone ? 9 : space.group, ...(room && !room.hidden && { pt: `${room.top}px`, pb: `${room.bottom}px` }), pointerEvents: 'none', boxSizing: 'border-box', containerType: 'size' }}>
+    {!room?.hidden && <Box component="section" aria-labelledby={titleId} data-slate-drawing={drawing?.state} sx={{
       pointerEvents: 'auto', textAlign: 'center', maxWidth: 440, width: '100%', boxSizing: 'border-box',
       px: { xs: space.block, sm: space.section }, py: { xs: space.block, sm: space.section }, borderRadius: '20px', border: 1, borderColor: 'divider',
       bgcolor: 'background.paper', color: 'text.primary',
       boxShadow: theme => (theme.palette.mode === 'dark' ? '0 18px 48px rgb(0 0 0 / 45%)' : '0 18px 48px rgb(25 53 41 / 12%)'),
       animation: `${arrive} .35s ease-out both`, '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
       [compact]: { py: space.group, px: space.block, borderRadius: '16px' },
+      [bare]: { py: space.tight, px: space.tight, width: 'auto', borderRadius: '32px' },
     }}>
       <Box sx={{ display: 'flex', justifyContent: 'center', mb: space.group, [compact]: { display: 'none' } }}>
         <TileLoader key={drawing?.state ?? 'ready'} once={drawing?.state !== 'drawing'} size={phone ? 72 : 96} />
       </Box>
-      <Typography id={titleId} component="h2" variant={phone ? 'h6' : 'h5'} sx={{ fontWeight: 700, letterSpacing: '-.02em', lineHeight: 1.15, [compact]: { typography: 'h6', fontWeight: 700 } }}>
+      <Typography id={titleId} component="h2" variant={phone ? 'h6' : 'h5'} sx={{ fontWeight: 700, letterSpacing: '-.02em', lineHeight: 1.15, [compact]: { typography: 'h6', fontWeight: 700 }, [bare]: { display: 'none' } }}>
         {!drawing ? 'Your slate is ready' : !undone ? 'Drawing your slate' : drawing.answered ? 'The agent answered' : 'Nothing was drawn this time'}
       </Typography>
       <Typography variant="body1" sx={{ color: 'text.secondary', lineHeight: 1.5, mt: space.tight, mx: 'auto', maxWidth: 340,
         [compact]: { typography: 'body2', mt: space.hair }, [tiny]: { display: 'none' } }}>{drawing ? (undone ? drawing.text : 'It usually takes less than a minute.') : lede}</Typography>
       {drawing?.words && <Typography variant="body2" sx={{ fontStyle: 'italic', color: 'text.primary', mt: space.text, mx: 'auto', maxWidth: 340, overflow: 'hidden', overflowWrap: 'anywhere',
         display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 3, [compact]: { WebkitLineClamp: 1 } }}>“{drawing.words}”</Typography>}
-      <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: space.tight, mt: space.group, [compact]: { mt: space.text } }}>
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: space.tight, mt: space.group, [compact]: { mt: space.text }, [bare]: { mt: 0 } }}>
         {wayOn && <Button variant="contained" disableElevation size={phone ? 'medium' : 'large'} onClick={wayOn.run} sx={{ borderRadius: 6, px: space.block }}>{wayOn.label}</Button>}
         <Button variant={drawing ? 'outlined' : 'contained'} disableElevation size={phone ? 'medium' : 'large'} startIcon={<EditNoteIcon />} onClick={() => addNoteInView(slate, canvasId)}
           sx={{ borderRadius: 6, px: space.block }}>Add a note</Button>
         {canPick && !boardsInSight && !drawing && <Button variant="outlined" size={phone ? 'medium' : 'large'} startIcon={<DashboardCustomizeOutlined />}
           onClick={() => requestLibrary({ start: startGroup(Meteor.user()?.profile?.start) ? { group: startGroup(Meteor.user()?.profile?.start) } : {} })} sx={{ borderRadius: 6, px: space.block }}>Pick a board</Button>}
       </Box>
-      {!phone && !drawing && <Typography variant="caption" component="p" sx={{ color: 'text.secondary', mt: space.group, mb: 0, '@media (pointer: coarse)': { display: 'none' } }}>
+      {!phone && !drawing && <Typography variant="caption" component="p" sx={{ color: 'text.secondary', mt: space.group, mb: 0, '@media (pointer: coarse)': { display: 'none' }, [bare]: { display: 'none' } }}>
         Or double-click anywhere on the canvas.
       </Typography>}
       {/* The first run again: a working board for a job, set up from a one-click answer. */}
       {drawing?.state !== 'drawing' && <Button component={RouterLink} to="/new?again=1" size="small" data-start-from-job="" sx={{ mt: space.text, textTransform: 'none', color: 'text.secondary', [tiny]: { display: 'none' } }}>Start from a job</Button>}
-    </Box>
+    </Box>}
   </Box></>
 }

@@ -4,7 +4,7 @@ import { check, Match } from 'meteor/check'
 import CONSTANTS from '../../imports/api/common/constants'
 import { HuddleCalls } from '../../imports/api/common/models'
 import { huddleGrant } from './huddle-provider.mjs'
-import { CALL_COPY, CALL_LIMITS, admit, callRoomName, endCharge, roomRequest, seatOf, startCall, tokenRequest, transcriptionAllowed } from '../metering/calls.mjs'
+import { CALL_COPY, CALL_LIMITS, admit, callRoomName, endCharge, roomRequest, seatOf, startCall, tokenRequest, transcriptionAllowed, videoRoom } from '../metering/calls.mjs'
 import { callClient, credentialsFor, meterOn, recordCallMinutes, refusalError, routeFor, usageFor, meterSettings, settingsForUser, userFields } from '../metering/meteor'
 import { videoRefusal } from '../metering/refusal-pay.mjs'
 import { canReadComments, findSlate } from '../common/slate-access'
@@ -175,7 +175,12 @@ async function useVideo({ callId } = {}) {
   const roomName = callRoomName(call.shareId, call._id, '-video' + index)
   const ownKey = call.provider === 'own-key' ? (await credentialsFor(call.keyOwner, 'daily')).apiKey : null
   const client = await callClient(call, ownKey)
-  const roomUrl = await client.createRoom(call.provider === 'slatebox' ? roomRequest({ name: roomName, now }) : unmeteredRoom(roomName, now))
+  const { roomUrl, already, refused: noRoom } = await videoRoom({
+    create: () => client.createRoom(call.provider === 'slatebox' ? roomRequest({ name: roomName, now }) : unmeteredRoom(roomName, now)),
+    current: () => HuddleCalls.findOneAsync({ _id: callId, state: 'open' }),
+  })
+  if (already) return { mode: 'video' }
+  if (noRoom) throw new Meteor.Error('huddle-unavailable', CALL_COPY.noCamera)
   await HuddleCalls.updateAsync({ _id: call._id, state: 'open' }, { $set: { mode: 'video', roomName, roomUrl, roomExpAt: now + CALL_LIMITS.windowMinutes * 60_000, videoSwitches: index, previousRoomName: call.roomName } })
   client.deleteRoom(call.roomName).catch(() => {})
   return { mode: 'video' }

@@ -44,13 +44,15 @@ const fitting = (size, room) => {
  * height: the canvas above the corner's foot, in px (null: not measured). Where it is short (Ask Slatebox's sheet over a
  * phone), the circles are the smallest and go without names; where even those have no room over the buttons (and the
  * line, where it stands over them: `line`), the buttons stay alone. So the call never covers what is left of the slate.
- * → { size, shown, more, names: 'full' | 'first' | 'none' }
+ * line: whether the line has room there, too (where it has none, a screen reader still hears it).
+ * → { size, shown, more, names: 'full' | 'first' | 'none', line }
  */
 export function cornerLayout({ count = 0, video = false, phone = false, room = null, height = null, line = false } = {}) {
   const short = Number.isFinite(height) && height < SHORT
+  const fits = Boolean(line) && !(short && height < 2 * barHeight(phone) + BETWEEN)
   if (short) {
     const taken = (barHeight(phone) + BETWEEN) * (line ? 2 : 1)
-    if (height - taken < SMALLEST + 3 * ringsOf(SMALLEST).own) return { size: 0, shown: 0, more: 0, names: 'none' }
+    if (height - taken < SMALLEST + 3 * ringsOf(SMALLEST).own) return { size: 0, shown: 0, more: 0, names: 'none', line: fits }
   }
   const steps = short ? [[Infinity, SMALLEST]] : SIZES[phone ? 'phone' : 'wide'][video ? 'video' : 'voice']
   const width = Number.isFinite(room) ? room : Infinity
@@ -62,7 +64,7 @@ export function cornerLayout({ count = 0, video = false, phone = false, room = n
   const here = Math.min(places, fitting(size, width))
   // the "+N" takes a place of its own
   const shown = here >= count ? count : Math.max(1, here - 1)
-  return { size, shown, more: count - shown, names: short ? 'none' : size >= 90 ? 'full' : 'first' }
+  return { size, shown, more: count - shown, names: short ? 'none' : size >= 90 ? 'full' : 'first', line: fits }
 }
 
 /**
@@ -110,6 +112,8 @@ export const CORNER_WORDS = Object.freeze({
   turnOn: 'Turn on microphone',
   listener: 'You are listening. People who can comment or edit can also talk.',
   blocked: 'Your browser is blocking the microphone. Allow it for this page, then press the microphone.',
+  camera: 'Your browser is blocking the camera. Allow it for this page, then press the camera.',
+  both: 'Your browser is blocking the camera and the microphone. Allow them for this page, then press their buttons.',
   people: (count) => `Everyone in the call (${count})`,
   settings: 'Huddle settings',
   leave: 'Leave the call',
@@ -119,14 +123,22 @@ export const CORNER_WORDS = Object.freeze({
 /**
  * The one line beside the buttons, or null. A person who joined muted is told that others can't hear them, with one press
  * to change it; once their microphone has been on in this call (or they closed the line), it does not come back: whoever
- * mutes on purpose knows it. The microphone is never turned on for them.
+ * mutes on purpose knows it. The microphone is never turned on for them. A camera they asked for and the browser blocks
+ * (camBlocked) comes first: they are waiting for it.
  */
-export function cornerHint({ joined = false, canTalk = true, micOff = false, micBlocked = false, micWasOn = false, closed = [] } = {}) {
+export function cornerHint({ joined = false, canTalk = true, micOff = false, micBlocked = false, micWasOn = false, camBlocked = false, closed = [] } = {}) {
   if (!joined) return { kind: 'joining', text: CORNER_WORDS.joining }
   const kind = !canTalk ? 'listener' : micBlocked ? 'blocked' : micOff && !micWasOn ? 'unheard' : null
+  if (canTalk && camBlocked && !closed.includes('camera')) return { kind: 'camera', text: micBlocked ? CORNER_WORDS.both : CORNER_WORDS.camera }
   if (!kind || closed.includes(kind)) return null
   return { kind, text: CORNER_WORDS[kind], ...(kind === 'unheard' && { action: CORNER_WORDS.turnOn }) }
 }
+
+/**
+ * What went wrong with a call, in the server's own words where it chose some. A server that broke says "Internal server
+ * error", which tells nobody anything: `otherwise` is said then.
+ */
+export const callSaid = (error, otherwise) => (error?.reason && error.error !== 500 ? error.reason : otherwise)
 
 /** What a screen reader hears for one circle: "Ana Ruiz, microphone off", never announced by itself. */
 export function personLabel({ name, you = false, micOff = false, speaking = false, video = false }) {

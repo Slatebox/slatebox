@@ -9,14 +9,10 @@ import IconButton from '@mui/material/IconButton'
 import SettingsIcon from '@mui/icons-material/Settings'
 import RecordVoiceOverIcon from '@mui/icons-material/RecordVoiceOver'
 import VoiceOverOffIcon from '@mui/icons-material/VoiceOverOff'
-import MicIcon from '@mui/icons-material/Mic'
-import VideocamIcon from '@mui/icons-material/Videocam'
-import VideocamOffIcon from '@mui/icons-material/VideocamOff'
-import MicOffIcon from '@mui/icons-material/MicOff'
+import GroupsIcon from '@mui/icons-material/Groups'
 import { dailyCall } from './huddle/daily-call.mjs'
 import Pulse from '../common/Pulse'
 import {
-  slateHuddleType,
   huddleEnabled,
   isHuddlePropertiesOpen,
   currentSlate,
@@ -29,13 +25,9 @@ import CONSTANTS from '../../api/common/constants'
 export default function HuddleUp({ variant = 'header' }) {
   const slate = useAtomValue(currentSlate)
   const canTranscribe = useAtomValue(canManageHuddleTranscription)
-  const huddleType = useAtomValue(slateHuddleType)
   const [on, setOn] = useAtom(huddleEnabled)
   const isTranscribing = useTracker(() => Meteor.user()?.profile?.transcribeOnStart)
   const setHuddleProperties = useSetAtom(isHuddlePropertiesOpen)
-
-  const video = huddleType === 'video'
-  const Icon = video ? (on ? VideocamIcon : VideocamOffIcon) : (on ? MicIcon : MicOffIcon)
 
   const showHuddleProperties = () => setHuddleProperties({ open: true })
 
@@ -57,7 +49,8 @@ export default function HuddleUp({ variant = 'header' }) {
       <Box component="label" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, height: 36, pl: 1.25, pr: 0.25,
         border: 1, borderRadius: 18, cursor: 'pointer', whiteSpace: 'nowrap',
         fontWeight: 600, fontSize: 14, '& .MuiSvgIcon-root': { fontSize: 18 }, borderColor: 'shell.border' }}>
-        <Icon aria-hidden="true" />
+        {/* People, not a microphone or a camera: this switch joins and leaves the call, and says nothing of what others hear. */}
+        <GroupsIcon aria-hidden="true" />
         <span className="sb-huddle-label">Huddle</span>
         <Switch size="small" name="huddleEnabled" checked={Boolean(on)} onChange={toggle} color="secondary"
           slotProps={{ input: { role: 'switch', 'aria-label': 'Huddle' } }} />

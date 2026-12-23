@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { chromeFootInset, dockReserve, dockRightRoom, DOCK_BOTTOM, DOCK_MAX_WIDTH, DOCK_RIGHT_VAR, DOCK_MOVE, DOCK_ORDER, HUDDLE_TOP_VAR, UNDO_RISE_VAR } from '../web/app/imports/api/common/corner-dock.mjs'
+import { chromeFootInset, dockReserve, dockRightRoom, DOCK_BOTTOM, DOCK_MAX_WIDTH, DOCK_RIGHT_VAR, DOCK_MOVE, DOCK_ORDER, HUDDLE_TOP_VAR, startRoom, UNDO_RISE_VAR } from '../web/app/imports/api/common/corner-dock.mjs'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 
@@ -244,5 +244,36 @@ test('at most one growth card shows on any screen (guest save, then together, th
   for (const [file, kind] of [['GuestSaveNudge.jsx', 'guestSave'], ['TeammateNudge.jsx', 'teammate'], ['TogetherCardDock.jsx', 'together'], ['OwnSlateCard.jsx', 'ownSlate']]) {
     const source = readFileSync(new URL(`../web/app/imports/ui/components/${file}`, import.meta.url), 'utf8')
     assert.match(source, new RegExp(`<CornerDockItem order=\\{DOCK_ORDER\\.${kind}\\} growth="${kind}"`), `${file} is a growth card`)
+  }
+})
+
+// The start card of an empty slate and the slate's call (the check of 2026-12-23: "Add a note" lay under the call at
+// 390, 768 and 1024 px). The boxes are the ones measured there.
+test('the start card makes room for the call: over it, under it between the tools, or not at all', () => {
+  const b = (left, top, right, bottom) => ({ left, top, right, bottom })
+  assert.equal(startRoom({ box: b(0, 64, 1440, 900) }), null, 'no call')
+  // a phone, one person, their line, circle and buttons: the card stands over them
+  const phone = { box: b(0, 64, 390, 788), call: [b(16, 432, 322, 486), b(11, 497, 101, 612), b(16, 624, 262, 678)], tools: [b(12, 686, 54, 776), b(62, 738, 220, 776), b(336, 621, 378, 776)], foot: 72 }
+  assert.deepEqual(startRoom(phone), { top: 12, bottom: 788 - 432 + 12 })
+  // the chat open beside it at 1024, and under it at 768
+  assert.deepEqual(startRoom({ box: b(0, 64, 680, 768), call: [b(16, 413, 421, 463), b(16, 481, 425, 640), b(16, 651, 377, 701)] }), { top: 12, bottom: 367 })
+  assert.deepEqual(startRoom({ box: b(0, 64, 768, 610), call: [b(16, 254, 421, 304), b(16, 322, 425, 480), b(16, 492, 377, 542)] }), { top: 12, bottom: 368 })
+  // a phone with the chat open: no room over the call, but its button fits under it, between Undo and the zoom
+  const open = { box: b(0, 64, 390, 399), call: [b(16, 97, 322, 151), b(11, 164, 200, 224), b(16, 235, 262, 289)], tools: [b(12, 297, 54, 387), b(336, 231, 378, 387)], foot: 72 }
+  assert.deepEqual(startRoom(open), { top: 289 - 64 + 12, bottom: 12 })
+  // somebody's pill stands there: hidden, rather than under the call
+  assert.deepEqual(startRoom({ ...open, tools: [...open.tools, b(62, 349, 220, 387)] }), { hidden: true })
+  // a wide window: the call ends left of the card, or under it, and the card stays in the middle
+  assert.equal(startRoom({ box: b(0, 64, 1440, 900), call: [b(16, 618, 430, 770), b(16, 782, 377, 832)] }), null)
+  assert.equal(startRoom({ box: b(0, 64, 1440, 900), call: [b(16, 618, 430, 770), b(16, 782, 784, 832)] }), null)
+  // whatever the answer, the room it leaves never touches a part of the call under the card
+  for (let width = 320; width <= 1440; width += 40) for (let foot = 200; foot <= 900; foot += 50) for (const people of [1, 3, 9]) {
+    const box = b(0, 64, width, 64 + foot)
+    const call = [b(16, box.bottom - 118, Math.min(width - 60, 377), box.bottom - 68), b(16, box.bottom - 250, Math.min(width - 60, 16 + people * 138), box.bottom - 130)]
+    const room = startRoom({ box, call })
+    if (!room || room.hidden) continue
+    const [top, bottom] = [box.top + room.top, box.bottom - room.bottom]
+    assert.ok(bottom - top >= 60, `${width} x ${foot}`)
+    for (const one of call) if (one.right > width / 2 - 220) assert.ok(one.top >= bottom || one.bottom <= top, `${width} x ${foot}, ${people} people`)
   }
 })

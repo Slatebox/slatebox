@@ -117,3 +117,35 @@ export function chromeFootInset(boxes, canvas, margin = 8) {
   }
   return Number.isFinite(top) ? Math.max(0, Math.round(canvas.bottom - top + margin)) : 0
 }
+
+/** The start card with only its button: 60px, and the 12px it keeps from what is above and under it. */
+const CARD_GAP = 12
+const CARD_LEAST = 60 + 2 * CARD_GAP
+const CARD_WIDE = 440
+const CARD_TALL = 392
+const BUTTON_WIDE = 184
+
+/**
+ * Where an empty slate's start card ("Your slate is ready", SlateWelcome.jsx) stands while a call is on, so that no part
+ * of the call lies over its buttons. Boxes are { top, bottom, left, right } in viewport px. box: what the card is centered
+ * in; call: the call's line, circles and buttons; tools: the canvas's own (Undo and Redo, who's here, zoom); foot: what
+ * the card keeps clear at its foot without a call.
+ * → null: nothing is in its way, it stays where it is. { top, bottom }: the room to leave over and under it, in px: over
+ * the call, or, where little canvas is left there (a phone with Ask Slatebox open), under it, between the tools.
+ * { hidden: true }: no room for even its button; + Add and Ask Slatebox begin the slate then.
+ */
+export function startRoom({ box, call = [], tools = [], foot = 16 } = {}) {
+  if (!box || !(box.bottom > box.top)) return null
+  const middle = (box.left + box.right) / 2
+  const across = (half) => (one) => one.right > middle - half - CARD_GAP && one.left < middle + half + CARD_GAP && one.bottom > box.top && one.top < box.bottom
+  const under = call.filter(across(Math.min(CARD_WIDE, box.right - box.left - 32) / 2))
+  if (!under.length) return null
+  const top = Math.min(...under.map((one) => one.top))
+  // a tall canvas: the whole card, in its middle, can end above the call
+  const room = box.bottom - box.top - 16 - foot
+  if (room > CARD_TALL && box.top + 16 + (room + CARD_TALL) / 2 + CARD_GAP <= top) return null
+  if (top - box.top >= CARD_LEAST) return { top: CARD_GAP, bottom: Math.round(box.bottom - top + CARD_GAP) }
+  const bottom = Math.max(...under.map((one) => one.bottom))
+  if (box.bottom - bottom >= CARD_LEAST && !tools.some((one) => across(BUTTON_WIDE / 2)(one) && one.bottom > bottom)) return { top: Math.round(bottom - box.top + CARD_GAP), bottom: CARD_GAP }
+  return { hidden: true }
+}

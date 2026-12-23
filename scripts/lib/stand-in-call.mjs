@@ -3,7 +3,8 @@
 // uses nothing around it, so a browser test can hand its source to a page (addInitScript).
 //
 // options: { muted: the room starts this person muted (Daily's token), name, userId, permissions, track(kind, person) → a
-// MediaStreamTrack or null, backAfter: ms until the others follow into the next room }.
+// MediaStreamTrack or null, backAfter: ms until the others follow into the next room,
+// blocked, noCamera: the browser blocks the microphone, the camera }.
 export function standInCall(options = {}) {
   const asked = []
   const handlers = new Map()
@@ -21,10 +22,11 @@ export function standInCall(options = {}) {
     return { state: on ? 'playable' : 'off', subscribed: true, ...(on && person.kept[kind] && { persistentTrack: person.kept[kind], track: person.kept[kind] }), ...(!on && { off: { byUser: true } }) }
   }
   const person = (fields) => ({ kept: {}, audio: false, video: false, ...fields })
+  const BLOCKED = { state: 'blocked', blocked: { byPermissions: true }, subscribed: true }
   const seen = (one) => ({
     session_id: one.sid, user_id: one.userId, user_name: one.name, local: Boolean(one.local), owner: false, record: false, will_eject_at: null,
     audio: one.audio, video: one.video, screen: false, permissions: one.permissions ?? { hasPresence: true, canSend: true, canAdmin: false },
-    tracks: { audio: one.blocked ? { state: 'blocked', blocked: { byPermissions: true }, subscribed: true } : media(one, 'audio', one.audio), video: media(one, 'video', one.video), screenAudio: { state: 'off', subscribed: true }, screenVideo: { state: 'off', subscribed: true } },
+    tracks: { audio: one.blocked ? BLOCKED : media(one, 'audio', one.audio), video: one.noCamera ? BLOCKED : media(one, 'video', one.video), screenAudio: { state: 'off', subscribed: true }, screenVideo: { state: 'off', subscribed: true } },
   })
   const inside = () => others.filter((one) => one.sid)
   const changed = (one) => { if (state === 'joined-meeting' && one.sid) emit('participant-updated', { participant: seen(one) }) }
@@ -48,7 +50,7 @@ export function standInCall(options = {}) {
       state = 'joining-meeting'
       const before = me
       const audio = properties.startAudioOff === undefined ? !options.muted : !properties.startAudioOff
-      me = person({ sid: `s${room}-me`, userId: options.userId || 'me', name: options.name || 'Me', local: true, audio, blocked: options.blocked, permissions: options.permissions, kept: before?.kept || {} })
+      me = person({ sid: `s${room}-me`, userId: options.userId || 'me', name: options.name || 'Me', local: true, audio, blocked: options.blocked, noCamera: options.noCamera, permissions: options.permissions, kept: before?.kept || {} })
       await Promise.resolve()
       state = 'joined-meeting'
       if (room === 1) for (const one of others) one.sid = `s${room}-${++ids}`
@@ -79,6 +81,8 @@ export function standInCall(options = {}) {
       return call
     },
     // the room, as the test plays it
+    // the server closes the room: this page is put out of it
+    close() { state = 'left-meeting'; active = null; me = null; for (const one of others) one.sid = null; emit('left-meeting') },
     add(name, { userId = name, audio = false, video = false } = {}) { const one = person({ name, userId, audio, video }); others.push(one); if (state === 'joined-meeting') enter(one); return one },
     remove(name) { const one = find(name); if (!one) return; others.splice(others.indexOf(one), 1); if (one.sid) emit('participant-left', { participant: seen(one) }) },
     set(name, fields) { const one = find(name); Object.assign(one, fields); changed(one) },

@@ -16,6 +16,8 @@ registerHooks({ resolve: (spec, context, next) => {
   if (spec === './useCallListening') return stub('export default () => ({ state: { phase: "idle" }, carry: null, start() {} })')
   if (spec === './ListenDialog') return stub('export default ({ huddle }) => huddle ? "listen to the huddle" : "listen to a call"')
   if (spec === '../collections') return stub('export const LiveListening = { find: () => ({ fetch: () => globalThis.__listening, count: () => globalThis.__listening.length }) }')
+  // the start card's one link, without the app's router around it
+  if (spec === '../router' && context.parentURL?.endsWith('/SlateWelcome.jsx')) return stub('export const Link = "a"')
   if (/AuthManager$/.test(spec)) return stub('export default { userHasClaim: async () => false }')
   return spec.startsWith('/imports/') ? next('./' + spec.slice('/imports/'.length), { ...context, parentURL: pathToFileURL(imports + 'x.js').href }) : next(spec, context)
 } })
@@ -36,6 +38,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 let calls = []
 let watchers = new Set()
 let open = null
+let refuse = null // what the server answers a camera with, instead of the video room
 globalThis.__listening = []
 const say = () => { for (const run of watchers) run() }
 globalThis.__paySheetTest = {
@@ -45,6 +48,7 @@ globalThis.__paySheetTest = {
   call: async (name, args) => {
     calls.push([name, args])
     if (name === 'live.status') return { available: true, code: 'ok' }
+    if (/useVideo/.test(name) && refuse) throw refuse
     if (/useVideo/.test(name)) { open = { ...open, mode: 'video', roomName: 'room-2' }; setTimeout(say, 0); return { mode: 'video' } }
     if (/join/.test(name)) { open ||= { _id: 'call-1', shareId: 'a1', state: 'open', mode: 'voice', roomName: 'room-1', starterName: 'Me' }; setTimeout(say, 0); return { url: `https://x.daily.co/${open.roomName}`, token: 't', callId: 'call-1' } }
     return null
@@ -61,6 +65,8 @@ const { default: theme } = await import('../web/app/imports/ui/common/muiThemes.
 const { default: CollaborationHuddle } = await import('../web/app/imports/ui/components/huddle/CollaborationHuddle.jsx')
 const { default: HuddleListen } = await import('../enterprise/client/live/HuddleListen.jsx')
 const { default: ListenButton } = await import('../enterprise/client/live/ListenButton.jsx')
+const { default: HuddleUp } = await import('../web/app/imports/ui/components/HuddleUp.jsx')
+const { default: SlateWelcome } = await import('../web/app/imports/ui/components/SlateWelcome.jsx')
 const { enterpriseSlots } = await import('../web/app/imports/api/client/enterprise-slots.mjs')
 const { collaborationUsers, huddleEnabled, slateHuddleType } = await import('../web/app/imports/ui/jotai/atoms.js')
 enterpriseSlots.api.fill('huddle.live', HuddleListen)
@@ -75,6 +81,7 @@ async function inCall({ others = [], onPhone = false, dock = false, ...options }
   phone = onPhone
   calls = []
   open = null
+  refuse = null
   watchers = new Set()
   globalThis.__listening = []
   const call = standInCall({ muted: true, track: (kind) => new win.MediaStreamTrack(kind), ...options })
@@ -296,4 +303,191 @@ test('one listen button at a time: Listen to a call in the dock steps aside whil
   await wait(20)
   assert.deepEqual(shown(), ['Listen to a call'])
   await page.end()
+})
+
+// ---- the independent check of 2026-12-23: a yes to the camera is for one answer, and nobody's goes on by itself
+const toVideo = () => act(async () => { open = { ...open, mode: 'video', roomName: 'room-2' }; say() })
+const alerts = (page) => page.$$('[role="alert"]').map((one) => one.textContent)
+const lineOf = (page) => page.$('[data-call-hint]')?.dataset.callHint
+
+test('a camera that was refused stays off when somebody else turns the call to video later', async () => {
+  for (const error of [{ error: 'huddle-video', reason: 'Video is not available for this call. It carries on as voice.' }, { error: 500, reason: 'Internal server error' }]) {
+    const page = await inCall({ others: [['Ana Ruiz', {}]] })
+    await wait(50)
+    refuse = Object.assign(new Error('refused'), error)
+    await page.press('Turn camera on')
+    await page.press('Turn on camera')
+    await wait(50)
+    assert.match(alerts(page).join(), /^Video is not available for this call\./, 'said in plain words')
+    assert.doesNotMatch(alerts(page).join(), /Internal server error/)
+    await toVideo()
+    await wait(900)
+    assert.equal(page.call.askedFor('join').length, 2, 'in the video room with everybody')
+    assert.deepEqual(page.call.askedFor('setLocalVideo'), [])
+    assert.equal(page.button('Turn camera on') !== undefined, true)
+    await page.end()
+  }
+})
+
+test('a yes to the camera does not outlive its call: left before the answer, back later, still off', async () => {
+  const page = await inCall({ others: [['Ana Ruiz', {}]] })
+  await wait(50)
+  // the server answers yes, but the call has not moved yet
+  const { call: server } = globalThis.__paySheetTest
+  globalThis.__paySheetTest.call = async (name, args) => (/useVideo/.test(name) ? { mode: 'video' } : server(name, args))
+  await page.press('Turn camera on')
+  await page.press('Turn on camera')
+  globalThis.__paySheetTest.call = server
+  await page.press('Leave the call')
+  await wait(50)
+  await act(async () => page.store.set(huddleEnabled, true))
+  await wait(50)
+  await toVideo()
+  await wait(900)
+  assert.equal(page.call.askedFor('join').length, 3)
+  assert.deepEqual(page.call.askedFor('setLocalVideo').filter(([, on]) => on), [])
+  await page.end()
+})
+
+test('two people asked at once: the second yes turns their camera on in the video call the first one made', async () => {
+  const page = await inCall({ others: [['Ana Ruiz', {}]] })
+  await wait(50)
+  await page.press('Turn camera on')
+  assert.match(page.$('[role="dialog"]').textContent, /makes this a video call for everyone/)
+  await toVideo()
+  await wait(900)
+  assert.deepEqual(page.call.askedFor('setLocalVideo'), [], 'not before they say so')
+  assert.match(page.$('[role="dialog"]').textContent, /This is a video call now\. Everyone in it will see you\./)
+  await page.press('Turn on camera')
+  await wait(100)
+  assert.deepEqual(page.call.askedFor('setLocalVideo'), [['setLocalVideo', true]])
+  assert.ok(page.button('Turn camera off'))
+  assert.equal(calls.filter(([name]) => /useVideo/.test(name)).length, 0, 'the server has nothing left to do')
+  await page.end()
+})
+
+test('a yes while the call is on its way to the video room goes on once this person is in it', async () => {
+  const page = await inCall({ others: [['Ana Ruiz', {}]] })
+  await wait(50)
+  const leave = page.call.leave
+  let go = null
+  page.call.leave = () => new Promise((done) => { go = async () => { await leave(); done() } })
+  await page.press('Turn camera on')
+  await toVideo()
+  await wait(20)
+  await page.press('Turn on camera')
+  assert.deepEqual(page.call.askedFor('setLocalVideo'), [])
+  await act(async () => { await go() })
+  await wait(700)
+  page.call.leave = leave
+  assert.deepEqual(page.call.askedFor('setLocalVideo'), [['setLocalVideo', true]])
+  await page.end()
+})
+
+test('back in the same call after leaving it: muted again, and told so again', async () => {
+  const page = await inCall({ others: [['Ana Ruiz', { audio: true }]] })
+  await wait(1000)
+  await page.press('Turn on microphone')
+  await wait(150)
+  await page.press('Leave the call')
+  await wait(50)
+  await act(async () => page.store.set(huddleEnabled, true))
+  await wait(1100)
+  assert.equal(page.call.localAudio(), false)
+  assert.equal(lineOf(page), 'unheard')
+  await page.end()
+})
+
+test('the old room closes before the page hears of the new one: the microphone stays on and nobody loses their circle', async () => {
+  const page = await inCall({ others: [['Ana Ruiz', { audio: true }], ['Ben Ott', {}]], backAfter: 60 })
+  await wait(1000)
+  await page.press('Turn on microphone')
+  await wait(50)
+  const seen = new Set()
+  const look = () => seen.add(page.$$('[data-call-person]').map((one) => `${one.dataset.callPerson}${one.querySelector('[data-call-muted]') ? ' muted' : ''}`).join())
+  await act(async () => page.call.close())
+  for (let i = 0; i < 4; i += 1) { await wait(25); look() }
+  await toVideo()
+  for (let i = 0; i < 40; i += 1) { await wait(25); look() }
+  assert.deepEqual([...seen], ['you,Ana Ruiz,Ben Ott muted'])
+  assert.equal(page.call.askedFor('join')[1][1].startAudioOff, false)
+  assert.equal(page.call.localAudio(), true)
+  assert.ok(!page.$('[data-call-hint]'))
+  await page.end()
+})
+
+test('with the keyboard, the focus goes from the line that leaves to the microphone\'s button', async () => {
+  for (const name of ['Turn on microphone', 'Close this line']) {
+    const page = await inCall({})
+    await wait(1000)
+    page.button(name).focus()
+    await page.press(name) // a click without a pointer (detail 0), as Enter makes it
+    await wait(50)
+    assert.ok(!page.$('[data-call-hint]'))
+    assert.match(win.document.activeElement.getAttribute('aria-label') || win.document.activeElement.tagName, /mute microphone/i)
+    await page.end()
+  }
+})
+
+test('a camera the browser blocks says so, once this person asked for it, and again at the next press', async () => {
+  const page = await inCall({ noCamera: true, blocked: true })
+  await wait(1000)
+  assert.equal(lineOf(page), 'blocked', 'the microphone\'s line')
+  await page.press('Turn camera on')
+  await page.press('Turn on camera')
+  await wait(900)
+  assert.equal(lineOf(page), 'camera')
+  assert.match(page.$('[data-call-hint]').textContent, /blocking the camera and the microphone/)
+  await page.press('Close this line')
+  assert.notEqual(lineOf(page), 'camera')
+  await page.press('Turn camera on')
+  await wait(50)
+  assert.equal(lineOf(page), 'camera')
+  await page.end()
+})
+
+test('the Huddle switch shows people, never a microphone or a camera that could be read as this person\'s own', async () => {
+  for (const on of [false, true]) for (const type of ['audio', 'video']) {
+    const store = createStore()
+    store.set(huddleEnabled, on)
+    store.set(slateHuddleType, type)
+    const at = win.document.body.appendChild(win.document.createElement('div'))
+    const root = createRoot(at)
+    await act(async () => root.render(h(Provider, { store }, h(ThemeProvider, { theme }, h(HuddleUp, { variant: 'bar' })))))
+    assert.deepEqual([...at.querySelectorAll('label svg')].map((one) => one.dataset.testid), ['GroupsIcon'])
+    await act(async () => root.unmount())
+    at.remove()
+  }
+})
+
+test('a new slate\'s start card makes room for the call: its buttons are never under it', async () => {
+  const at = win.document.body.appendChild(win.document.createElement('div'))
+  at.innerHTML = '<div id="paper"></div><div data-call-controls=""></div><div id="card"></div>'
+  const bar = at.querySelector('[data-call-controls]')
+  const rects = new Map()
+  const { getBoundingClientRect, getClientRects } = win.Element.prototype
+  const box = (left, top, right, bottom) => ({ left, top, right, bottom, width: right - left, height: bottom - top })
+  win.Element.prototype.getBoundingClientRect = function rect() { return this.matches('[data-slate-welcome]') ? box(0, 64, 390, 788) : rects.get(this) ?? box(0, 0, 0, 0) }
+  win.Element.prototype.getClientRects = function list() { return rects.has(this) ? [rects.get(this)] : [] }
+  const root = createRoot(at.querySelector('#card'))
+  try {
+    await act(async () => root.render(h(ThemeProvider, { theme }, h(SlateWelcome, { slate: { v2: { getAllNodes: () => [] } }, canvasId: 'paper', active: true, phone: true }))))
+    await wait(600)
+    const card = () => at.querySelector('[data-slate-welcome]')
+    const padding = () => { const { paddingTop, paddingBottom } = css(card()); return [paddingTop, paddingBottom] }
+    assert.equal(padding()[1], '72px', 'no call: where it always is')
+    const call = async (rect) => { rects.set(bar, rect); await act(async () => { win.dispatchEvent(new win.Event('sb-corner-dock-move')) }) }
+    await call(box(16, 432, 322, 678))
+    assert.deepEqual(padding(), ['12px', '368px'], 'over the call')
+    assert.ok(at.querySelector('[data-slate-welcome] button'))
+    await call(box(16, 70, 322, 780))
+    assert.ok(!at.querySelector('[data-slate-welcome] button'), 'no room for it at all')
+    rects.delete(bar)
+    await act(async () => { win.dispatchEvent(new win.Event('sb-corner-dock-move')) })
+    assert.equal(padding()[1], '72px', 'the call is over: back in the middle')
+  } finally {
+    Object.assign(win.Element.prototype, { getBoundingClientRect, getClientRects })
+    await act(async () => root.unmount())
+    at.remove()
+  }
 })

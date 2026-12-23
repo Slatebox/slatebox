@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  CALL_LIMITS, OVERRUN_BOUND_MICROS, callRoomName, roomRequest, tokenRequest, seatOf, takeOut, admit, startCall, tick, minutesLeftFor,
+  CALL_LIMITS, OVERRUN_BOUND_MICROS, callRoomName, roomRequest, tokenRequest, seatOf, takeOut, admit, startCall, tick, minutesLeftFor, videoRoom, CALL_COPY,
 } from '../web/app/server/metering/calls.mjs'
 import { route, DEFAULT_METERING } from '../web/app/server/metering/policy.mjs'
 import { dailyClient } from '../web/app/server/methods/huddle-provider.mjs'
@@ -241,4 +241,20 @@ test('joining gives each person their seat, and every tick asks before it counts
   const tickCall = (await read('metering/meteor.js')).split('export async function tickCall(')[1].split('\n}\n')[0]
   assert.match(tickCall, /takeOut\(\{\s*call,\s*mayRead: \(userId\) => canReadComments\(userId, slate, \{ inPage: true \}\)/)
   assert.ok(tickCall.indexOf('takeOut(') < tickCall.indexOf('client.presence('))
+})
+
+test('two people say yes to a camera at once: one room is made, and both are answered; a provider that fails is said in plain words', async () => {
+  let call = { mode: 'voice' }
+  const waited = []
+  const wait = async () => { waited.push(1); if (waited.length === 2) call = { mode: 'video' } }
+  assert.deepEqual(await videoRoom({ create: async () => 'https://x.daily.co/r', current: async () => call, wait }), { roomUrl: 'https://x.daily.co/r' })
+  const taken = async () => { throw new Error('Huddle room unavailable') }
+  assert.deepEqual(await videoRoom({ create: taken, current: async () => call, wait }), { already: true }, 'the other one made it a moment later')
+  assert.deepEqual(await videoRoom({ create: taken, current: async () => ({ mode: 'voice' }), wait: async () => {} }), { refused: true })
+  assert.deepEqual(await videoRoom({ create: taken, current: async () => null, wait: async () => {} }), { refused: true }, 'the call ended')
+  assert.match(CALL_COPY.noCamera, /^Your camera could not be turned on\. The call carries on as voice\./)
+  const { readFileSync } = await import('node:fs')
+  const method = readFileSync(new URL('../web/app/server/methods/daily.js', import.meta.url), 'utf8')
+  assert.match(method, /if \(noRoom\) throw new Meteor\.Error\('huddle-unavailable', CALL_COPY\.noCamera\)/)
+  assert.doesNotMatch(method, /const roomUrl = await client\.createRoom/)
 })

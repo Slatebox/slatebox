@@ -16,9 +16,29 @@ export const CALL_COPY = Object.freeze({
   full: 'This call is full (20 people).',
   movedToVoice: 'Video for this month is used up, so the call carries on as voice.',
   endingAllowance: (starter, pro = false) => `This call ends in 2 minutes. ${starter}'s ${pro ? 'Pro credits for calls' : 'free calls'} for this month are used up.`,
+  noCamera: 'Your camera could not be turned on. The call carries on as voice. Please try again in a moment.',
   endingAlone: 'This call ends in 2 minutes because nobody else is here.',
   starterNotice: (hours, pro = false) => `This call uses your ${pro ? 'Pro credits' : 'free calls'}: about ${hours} hours of four-person voice left this month.`,
 })
+
+/**
+ * The video room a voice call moves to, once. create: makes the room → its URL. current: the call as it is now, or null.
+ * Two people who say yes in the same moment ask for the same room, and Daily makes it for one of them: the other one's yes
+ * is answered too, as soon as the call has moved. → { roomUrl } | { already: true } | { refused: true }
+ */
+export async function videoRoom({ create, current, wait = ms => new Promise(done => { setTimeout(done, ms) }), tries = 6 }) {
+  try {
+    return { roomUrl: await create() }
+  } catch {
+    for (let i = 0; i < tries; i += 1) {
+      const call = await current()
+      if (!call) break
+      if (call.mode === 'video') return { already: true }
+      await wait(150)
+    }
+    return { refused: true }
+  }
+}
 
 // Transcription runs on Slatebox's Deepgram key and is not priced in the meter, so it is only
 // offered on unmetered calls the operator runs on their own keys (self-host, dev). A call on a

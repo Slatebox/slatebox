@@ -25,7 +25,7 @@ import {
 } from '@daily-co/daily-react'
 import CONSTANTS from '../../../api/common/constants'
 import { DOCK_MOVE, HUDDLE_TOP_VAR } from '../../../api/common/corner-dock.mjs'
-import { CORNER_FOOT, cornerHint, maySend, seatedPeople } from '../../../api/common/call-corner.mjs'
+import { callSaid, CORNER_FOOT, cornerHint, maySend, seatedPeople } from '../../../api/common/call-corner.mjs'
 
 import {
   slateHuddleType,
@@ -62,20 +62,46 @@ export default function CollaborationHuddle({ slate, localCollaborator = null })
   const [noticeAction, setNoticeAction] = useState(null)
   const payAction = usePayAction()
   const [cameraAsk, setCameraAsk] = useState(false)
+  // This person said yes to their camera, and the call has yet to turn to video: it goes on once they are in that room.
+  // One yes is for one answer: a refusal, an error or leaving takes it back, so nobody's camera goes on later by itself.
   const wantsCamera = useRef(false)
-  // after a top-up from the voice fallback: the camera on again in the same call
-  function videoOnAgain(callId) {
-    wantsCamera.current = true
-    Meteor.callAsync(CONSTANTS.methods.daily.useVideo, { callId }).catch(error => setNotice(error.reason || 'Video is not available for this call.'))
-  }
-  const [joined, setJoined] = useState(null) // { callId, roomName }
+  const [cameraPressed, setCameraPressed] = useState(false) // they asked for their camera in this call
+  const [joined, setJoined] = useState(null) // { callId, url, starter }
   const slateHuddle = useAtomValue(slateHuddleType)
+  const [moving, setMoving] = useState(null) // { micOff } while the call goes from one room to the next
+  const [still, setStill] = useState([]) // who was in the call when it moved, until they are back
   // The open call on this slate: its mode, room and notices. Who pays is never sent here.
   const call = useTracker(() => {
     if (!slate?.shareId) return null
     Meteor.subscribe('meter.calls', slate.shareId)
     return HuddleCalls.findOne({ shareId: slate.shareId, state: 'open' })
   }, [slate?.shareId])
+  // the call and this page's place in it as they are now, for what answers later than the render that asked
+  const callNow = useRef({})
+  callNow.current = { call, joined }
+  const isVideoNow = (callId) => callNow.current.call?._id === callId && callNow.current.call.mode === 'video'
+  const inVideoRoom = () => {
+    const { call: now, joined: here } = callNow.current
+    return Boolean(here) && isVideoNow(here.callId) && Boolean(here.url?.endsWith('/' + now.roomName))
+  }
+  /** This person's camera, after their yes: at once in a video call, else as soon as the call has turned to one. */
+  async function cameraOn(callId, refused) {
+    setCameraPressed(true)
+    // somebody else turned the call to video while the question stood open
+    if (inVideoRoom()) { callObject.setLocalVideo(true); return }
+    wantsCamera.current = true
+    if (isVideoNow(callId)) return // on its way there: the move turns the camera on
+    try {
+      await Meteor.callAsync(CONSTANTS.methods.daily.useVideo, { callId })
+    } catch (error) {
+      // two said yes at once and the other one's answer won: the call is video, which is what this person asked for
+      if (isVideoNow(callId) && error.error !== 'huddle-forbidden') return
+      wantsCamera.current = false
+      refused(error)
+    }
+  }
+  // after a top-up from the voice fallback: the camera on again in the same call
+  const videoOnAgain = (callId) => cameraOn(callId, (error) => setNotice(callSaid(error, 'Video is not available for this call.')))
   const huddleType = call ? (call.mode === 'video' ? 'video' : 'audio') : slateHuddle
   const currentCollaborators = useAtomValue(collaborationUsers)
   const callObject = useDaily() // Meteor.callObject // useDaily() //useAtom(callObj)
@@ -98,7 +124,7 @@ export default function CollaborationHuddle({ slate, localCollaborator = null })
     let last = ''
     const place = () => {
       const box = tiles.getBoundingClientRect()
-      const at = `${Math.round(box.top)}/${window.innerHeight}`
+      const at = `${Math.round(box.top)}/${Math.round(box.right)}/${window.innerHeight}`
       if (at === last) return
       last = at
       root.style.setProperty(HUDDLE_TOP_VAR, `${Math.max(0, Math.round(window.innerHeight - box.top))}px`)
@@ -123,6 +149,7 @@ export default function CollaborationHuddle({ slate, localCollaborator = null })
   // release: off the slate (the canvas going), so the microphone and camera stop and the call object goes too
   function endHuddle({ release = false } = {}) {
     setCanTranscribe(false)
+    wantsCamera.current = false
     if (isListening) {
       callObject?.stopTranscription()
     }
@@ -189,7 +216,7 @@ export default function CollaborationHuddle({ slate, localCollaborator = null })
       setJoinError('')
       provisionAndJoinRoom().catch((error) => {
         setHuddleEnabled(false)
-        setJoinError(error.reason || 'The call could not be opened.')
+        setJoinError(callSaid(error, 'The call could not be opened.'))
         // no Pro, calls used up, a low balance: the pay sheet in place, then join again
         setJoinAction(payAction(error, { from: 'call', retry: () => setHuddleEnabled(true) }))
       })
@@ -199,16 +226,47 @@ export default function CollaborationHuddle({ slate, localCollaborator = null })
     }
   }, [isHuddleEnabled, callObject])
 
+  // What every microphone was in the last room this page was in: the old room can close before the page hears of the new
+  // one, and then the call object knows nobody any more. Until the new room is known everybody keeps their circle as it was.
+  const micsHeard = useRef(new Map()) // session id → the microphone is off
+  const myMic = useRef(false)
+  const here = useRef({})
+  here.current = { on: isHuddleEnabled, joined, moving }
+  useEffect(() => {
+    if (!callObject) return undefined
+    const hear = ({ participant }) => {
+      if (!participant) return
+      micsHeard.current.set(participant.session_id, micIsOff(participant))
+      if (participant.local) myMic.current = !micIsOff(participant)
+    }
+    const hearAll = () => { micsHeard.current.clear(); Object.values(callObject.participants()).forEach((participant) => hear({ participant })) }
+    let wait = null
+    const roomGone = () => {
+      if (!here.current.on || !here.current.joined || here.current.moving) return
+      const held = { micOff: !myMic.current }
+      const as = peopleNow.current.map((person) => ({ ...person, micOff: person.you ? held.micOff : micsHeard.current.get(person.id) ?? person.micOff }))
+      setMoving(held)
+      setStill(as)
+      // no new room after all
+      wait = setTimeout(() => { setMoving((was) => (was === held ? null : was)); setStill((was) => (was === as ? [] : was)) }, BACK_WITHIN)
+    }
+    const events = [['joined-meeting', hearAll], ['participant-joined', hear], ['participant-updated', hear], ['left-meeting', roomGone]]
+    for (const [name, run] of events) callObject.on(name, run)
+    return () => { clearTimeout(wait); for (const [name, run] of events) callObject.off(name, run) }
+  }, [callObject])
+
   // The call moved rooms (video ran out, or someone turned a camera on): follow it.
   useEffect(() => {
     if (!isHuddleEnabled || !callObject || !joined || !call || call._id !== joined.callId) return
     if (!call.roomName || joined.url?.endsWith('/' + call.roomName)) return
     const toVoice = call.mode === 'voice'
-    const micOn = Boolean(callObject.localAudio())
-    // everybody keeps their circle and their place while the room changes
+    const inRoom = callObject.meetingState() === 'joined-meeting'
+    const micOn = inRoom ? Boolean(callObject.localAudio()) : myMic.current
+    // everybody keeps their circle and their place while the room changes (already so where the old room closed first: roomGone)
     setMoving({ micOff: !micOn })
+    here.current.moving = true
     const there = Object.values(callObject.participants())
-    setStill(peopleNow.current.map((person) => ({ ...person, micOff: micIsOff(there.find((one) => one.session_id === person.id)) })))
+    if (inRoom) setStill(peopleNow.current.map((person) => ({ ...person, micOff: micIsOff(there.find((one) => one.session_id === person.id)) })))
     ;(async () => {
       const mine = callTurn()
       await callObject.leave()
@@ -223,7 +281,7 @@ export default function CollaborationHuddle({ slate, localCollaborator = null })
       }
       else if (wantsCamera.current) callObject.setLocalVideo(true)
       wantsCamera.current = false
-    })().catch(error => { setMoving(null); setJoinError(error.reason || 'The call could not be opened.') })
+    })().catch(error => { wantsCamera.current = false; setMoving(null); setJoinError(callSaid(error, 'The call could not be opened.')) })
   }, [call?.roomName, joined?.url])
 
   // The call is about to end: say why, once.
@@ -243,14 +301,13 @@ export default function CollaborationHuddle({ slate, localCollaborator = null })
 
   const turnOnCamera = async () => {
     setCameraAsk(false)
-    wantsCamera.current = true
-    try {
-      await Meteor.callAsync(CONSTANTS.methods.daily.useVideo, { callId: joined.callId })
-    } catch (error) {
-      setNotice(error.reason || 'Video is not available for this call.')
+    const callId = callNow.current.joined?.callId
+    if (!callId) return
+    await cameraOn(callId, (error) => {
+      setNotice(callSaid(error, 'Video is not available for this call.'))
       // the starter's refusal (no Pro, video used up, a low balance): top up, then video on again
       setNoticeAction(payAction(error, { from: 'call', retry: () => turnOnCamera() }))
-    }
+    })
   }
 
   const handlePlayFailed = useCallback((e) => {
@@ -265,8 +322,6 @@ export default function CollaborationHuddle({ slate, localCollaborator = null })
 
   // The people of the call, in a steady order: this person first (before the call has let them in, too).
   const localId = useLocalSessionId()
-  const [moving, setMoving] = useState(null) // { micOff } while the call goes from one room to the next
-  const [still, setStill] = useState([]) // who was in the call when it moved, until they are back
   const order = useRef([])
   // the color they have on this slate: by their seat in the call, else by their name
   const colorOf = useCallback((id, name) => (currentCollaborators.find((person) => person.callIds?.includes(id)) ?? currentCollaborators.find((person) => person.userName === name))?.color, [currentCollaborators])
@@ -293,8 +348,8 @@ export default function CollaborationHuddle({ slate, localCollaborator = null })
     const back = setTimeout(() => setStill([]), BACK_WITHIN)
     return () => clearTimeout(back)
   }, [moving, still])
-  // a new call: a new row
-  useEffect(() => { if (!isHuddleEnabled) { order.current = []; setStill([]); setMoving(null) } }, [isHuddleEnabled])
+  // a new call: a new row, and no question left from the last one
+  useEffect(() => { if (!isHuddleEnabled) { order.current = []; setStill([]); setMoving(null); setCameraAsk(false) } }, [isHuddleEnabled])
 
   // This person's own microphone and camera, and the one line about them.
   const local = useLocalParticipant()
@@ -306,7 +361,10 @@ export default function CollaborationHuddle({ slate, localCollaborator = null })
   const talk = maySend(local?.permissions, 'audio')
   const [micWasOn, setMicWasOn] = useState(null) // the call this person's microphone has been on in
   const [closedHints, setClosedHints] = useState([])
-  useEffect(() => { if (joined && !micOff) setMicWasOn(joined.callId) }, [joined, micOff])
+  // who leaves and comes back joins muted again, and is told again
+  useEffect(() => {
+    if (!joined) { setMicWasOn(null); setCameraPressed(false) } else if (!micOff) setMicWasOn(joined.callId)
+  }, [joined, micOff])
   // the first moment in a call says nothing yet about a microphone that is just starting
   const [settled, setSettled] = useState(false)
   useEffect(() => {
@@ -315,12 +373,17 @@ export default function CollaborationHuddle({ slate, localCollaborator = null })
     return () => clearTimeout(later)
   }, [joined?.callId])
   useEffect(() => { setClosedHints([]) }, [joined?.callId])
-  const hint = Boolean(joined) && !settled ? null : cornerHint({ joined: Boolean(joined), canTalk: talk, micOff, micBlocked: !moving && audio.state === 'blocked', micWasOn: Boolean(joined) && micWasOn === joined.callId, closed: closedHints })
+  const hint = Boolean(joined) && !settled ? null : cornerHint({ joined: Boolean(joined), canTalk: talk, micOff, micBlocked: !moving && audio.state === 'blocked', micWasOn: Boolean(joined) && micWasOn === joined.callId, camBlocked: !moving && video && cameraPressed && videoTrack.state === 'blocked', closed: closedHints })
   const pressCamera = () => {
     if (moving) return
     // one camera makes a voice call a video call for everybody: asked first (CameraWarning)
-    if (!video) setCameraAsk(true)
-    else callObject.setLocalVideo(camOff)
+    if (!video) { setCameraAsk(true); return }
+    if (camOff) {
+      setCameraPressed(true)
+      // a camera the browser still blocks says so at every press, also after its line was closed
+      setClosedHints((was) => was.filter((kind) => kind !== 'camera'))
+    }
+    callObject.setLocalVideo(camOff)
   }
 
   // Whoever speaks gets a ring on their avatar in the corner's people group.
@@ -346,7 +409,7 @@ export default function CollaborationHuddle({ slate, localCollaborator = null })
         <Alert severity="info" onClose={() => { setNotice(''); setNoticeAction(null) }}
           action={noticeAction && <Button color="inherit" size="small" onClick={() => { setNotice(''); setNoticeAction(null); noticeAction.run() }}>{noticeAction.label}</Button>}>{notice}</Alert>
       </Snackbar>
-      <CameraWarning open={cameraAsk} starterName={call?.starterName} metered={Boolean(Meteor.settings.public.metered)} onConfirm={turnOnCamera} onCancel={() => setCameraAsk(false)} />
+      <CameraWarning open={cameraAsk} already={video} starterName={call?.starterName} metered={Boolean(Meteor.settings.public.metered)} onConfirm={turnOnCamera} onCancel={() => setCameraAsk(false)} />
       <Snackbar open={Boolean(joinError)} autoHideDuration={joinAction ? 30000 : 10000} onClose={() => { setJoinError(''); setJoinAction(null) }}
         anchorOrigin={{ vertical: 'top', horizontal: 'center' }}>
         <Alert severity="warning" onClose={() => { setJoinError(''); setJoinAction(null) }}
