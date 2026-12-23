@@ -10,6 +10,9 @@ import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
+import { useSetAtom } from 'jotai'
+import { globalMessage } from '../jotai/atoms'
+import { leftOutNotice } from '../../api/common/left-out.mjs'
 import AppPage from '../common/AppPage'
 import libraryApi from '../../api/client/library'
 import LibrarySyncCard from '../components/library/packages/LibrarySyncCard'
@@ -23,6 +26,7 @@ import { CLOUD_SIGN_IN_HOW, KIND_WORDS, PACKAGE_UI_KINDS, copyPath, hereLine, im
  */
 export default function LibraryMore() {
   const navigate = useNavigate()
+  const notify = useSetAtom(globalMessage)
   const signedIn = useTracker(() => Boolean(Meteor.userId()) && !Meteor.user()?.isAnonymous)
   const [kind, setKind] = useState('')
   const [q, setQ] = useState('')
@@ -56,6 +60,8 @@ export default function LibraryMore() {
     setProblem('')
     try {
       const made = await libraryApi.importPackage({ remote: { itemId: entry.id }, copy: true })
+      const left = leftOutNotice(made)
+      if (left) notify(left)
       navigate(copyPath(made))
     } catch (error) {
       setProblem(importErrorText(error))

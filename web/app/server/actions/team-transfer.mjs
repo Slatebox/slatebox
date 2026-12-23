@@ -58,6 +58,7 @@ const report = {
     ai: { type: 'object' },
     tokens: { type: 'array', items: { type: 'object' } },
     skipped: { type: 'array', items: { type: 'object' } },
+    warnings: { type: 'array', items: { type: 'string' }, description: 'Said when pictures or drawings of the archive could not be kept.' },
   },
 }
 const summarize = (record) => ({

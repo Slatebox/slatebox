@@ -41,6 +41,9 @@ test("both lists of versions restore that way, one at a time, and say when a ver
   const read = (path) => readFileSync(new URL("../web/app/imports/ui/" + path, import.meta.url), "utf8");
   const panel = read("components/slate/SlateSnapshots.jsx");
   assert.match(panel, /if \(restoring\.current\) return false[\s\S]*await mayEdit\(\)[\s\S]*if \(!may\) throw[\s\S]*replaceInOwnStep\(slate\.v2, versionOnto\(slate, json\), 'restored'\)[\s\S]*finally/);
+  // its save says what could not be kept: marked only once the version is drawn, so a restore that fails marks nothing
+  assert.match(panel, /await replaceInOwnStep\(.*\)\n\s*slate\.restored = true/);
+  assert.equal(panel.split('slate.restored = true').length, 2);
   assert.match(panel, /onRestore=\{restore\}/);
   assert.match(panel, /restoreRecent\(ssnap\.snapshot\)/);
   // the version's security properties are written only once it is drawn

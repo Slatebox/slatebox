@@ -8,6 +8,7 @@
 // id, team, owner, sharing and visibility (as the canvas's versionOnto does), saves through the
 // save core (one revision, one activity entry, every open canvas shows it) and is never offered on
 // a workshop slate, whose history is its workshop's revisions.
+import { leftOutOf } from '../../imports/api/common/left-out.mjs'
 import { hasWorkshop } from '../../imports/api/common/workshop-notes.mjs'
 import { protectedOptions } from '../../imports/api/common/protected-options.mjs'
 import { sharedSaveConditions, validOptionKey } from '../methods/native-slate-save.mjs'
@@ -102,7 +103,8 @@ export function createSlateVersions({ snapshots, projectRoleOf, projectCan, save
           return { set: { nodes: version.nodes, ...fields } }
         },
       })
-      return { ok: true, shareId: slate.shareId, versionId: row._id, revision: saved.revision, notes: version.nodes.length }
+      const left = leftOutOf(saved.refused)
+      return { ok: true, shareId: slate.shareId, versionId: row._id, revision: saved.revision, notes: version.nodes.length, ...(left && { warnings: [left] }) }
     } catch (error) {
       if (error?.code === 'save_refused') throw fail(404, 'not_found', VERSION_WORDS.notFound)
       throw error

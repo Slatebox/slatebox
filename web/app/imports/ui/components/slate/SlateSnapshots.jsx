@@ -144,6 +144,7 @@ export default function SlateSnapshots({
       if (may === null) throw new Error('You are offline. Restore this version once you are back online.')
       if (!may) throw new Error('You can no longer edit this slate, so the version was not restored.')
       await replaceInOwnStep(slate.v2, versionOnto(slate, json), 'restored')
+      slate.restored = true // (once it is drawn: its save, a moment later, says what could not be kept: saveSlateLite.js)
       mirrorLoadedOptions(slate, slate.v2)
       onRestored()
       return true

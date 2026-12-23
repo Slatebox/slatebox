@@ -21,6 +21,7 @@ import { mountTeamTransfer } from '../web/app/server/team-export/routes.mjs'
 import { createPlaceholderInvite } from '../web/app/server/team-export/invite.mjs'
 import { classifyUpload } from '../web/app/server/common/upload-kinds.mjs'
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
+import { LEFT_OUT } from '../web/app/imports/api/common/left-out.mjs'
 
 const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
 appRequire('slateboxjs/workshops/behaviour')
@@ -993,4 +994,24 @@ test('a classes team stays one through an export and import: by its roster mark,
   const world = seed()
   const { bytes } = await exportBytes(world, world.A)
   assert.equal((await lines(bytes)).records.find((line) => line.s === 'team').d.classes, undefined)
+})
+
+test('the report says, once, when drawings of the archive could not be kept', async () => {
+  const cut = `<g id="g">${'<rect width="9" height="9"/>'.repeat(520)}</g>${'<use href="#g"/>'.repeat(520)}`
+  const slate = (svgContent) => ({ options: { name: 'Z' }, nodes: [{ options: { id: 'a', text: 'Kept', svgContent } }] })
+  const report = async (version, refused) => {
+    const world = seed()
+    const bytes = await craft([
+      { t: 'doc', s: 'team', d: { _id: 'teamZ', name: 'Zed' } },
+      { t: 'doc', s: 'members', d: { _id: 'z1', email: 'z@zed.test', firstName: 'Zoe', roles: ['admin'], owner: true } },
+      { t: 'doc', s: 'index', d: { slates: [{ id: 'slateZ1', shareId: 'zzzz000001' }] } },
+      { t: 'doc', s: 'slates', d: { _id: 'slateZ1', shareId: 'zzzz000001', userId: 'z1', orgId: 'teamZ', options: { name: 'Z' }, nodes: [] } },
+      { t: 'doc', s: 'versions', d: { _id: 'vz', slateId: 'slateZ1', userId: 'z1', snapshot: JSON.stringify(slate(version)), created: '2026-11-01T00:00:00Z' } },
+    ])
+    const createSlate = async (row) => { await world.db.slates.insertOne({ ...row, revision: 1 }); return { created: true, ...(refused && { refused }) } }
+    return (await importerFor(world, { createSlate }).importArchive(readArchive(from(bytes)), { actorUserId: world.root })).report
+  }
+  assert.equal((await report('<path d="M0 0h9"/>')).warnings, undefined)
+  assert.deepEqual((await report(cut)).warnings, [LEFT_OUT], 'a version')
+  assert.deepEqual((await report(cut, { message: 'x', notes: ['a'] })).warnings, [LEFT_OUT], 'a slate and a version: said once')
 })

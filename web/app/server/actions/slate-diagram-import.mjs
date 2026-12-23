@@ -121,7 +121,7 @@ async function drawOnto(principal, input, model, source, { deps, mode, now, idem
       applyAll(deps, slate, drawn.plans, USER_MESSAGE)
       return { status: 200, body: { ...told(drawn), mode, shareId: slate.shareId, url, revision: slate.revision ?? 0 } }
     }
-    const saved = await saveIntoSlate(principal, slate, drawn.plans, { deps, now, idempotencyKey, source: 'import-diagram', userMessage: USER_MESSAGE })
+    const saved = await saveIntoSlate(principal, slate, drawn.plans, { deps, now, idempotencyKey, source: 'import-diagram', userMessage: USER_MESSAGE, warnings: drawn.warnings })
     return { status: 201, body: { ...told(drawn), mode, shareId: slate.shareId, url, revision: saved.revision } }
   }
   const drawn = plansFor({ origin: IMPORT_ORIGIN, preset })
@@ -136,7 +136,7 @@ async function drawOnto(principal, input, model, source, { deps, mode, now, idem
   }
   if (mode === 'preview') return { status: 200, body: { ...told(drawn), mode, shareId: null, url: null, revision: 0 } }
   const importedFrom = { format: source.label, ...(source.fileName && { fileName: String(source.fileName).slice(0, 200) }), ...(source.sha256 && { sha256: source.sha256 }), ...(originalUrl(source.sourceUrl) && { sourceUrl: originalUrl(source.sourceUrl) }), at: new Date(now()) }
-  const made = await createImportedSlate(principal, user, content, { deps, now, projectId: input.projectId, source: 'import-diagram', extra: { importedFrom } })
+  const made = await createImportedSlate(principal, user, content, { deps, now, projectId: input.projectId, source: 'import-diagram', extra: { importedFrom }, warnings: drawn.warnings })
   return { status: 201, body: { ...told(drawn), mode, ...made } }
 }
 

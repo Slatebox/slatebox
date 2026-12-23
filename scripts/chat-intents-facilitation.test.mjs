@@ -1,6 +1,7 @@
 // Ask Slatebox's facilitation rows (conversational parity unit 5): every phrasing resolves to its intent and
 // registry action, drawing requests and look-alikes fall through to the drawing model, every row names its MCP
 // tool, and destructive actions never run without the person's Confirm.
+import { LEFT_OUT } from "../web/app/imports/api/common/left-out.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { FACILITATION_ROUTER_ROWS as CHAT_INTENT_ROWS, matchFacilitationIntent as matchChatIntent } from "../web/app/imports/api/common/chat-intents/facilitation-match.mjs";
@@ -375,4 +376,14 @@ test("a slate with no recipes anywhere still says so", async () => {
   const ctx = { shareId: "s9", typed: true, slate: { projectId: "p9" }, call: async (id, input) => { calls.push([id, input]); if (id === "recipes.list") return { recipes: [] }; if (id === "recipes.syncedOn") return { synced: [] }; if (id === "recipes.notesOn") return { recipes: [] }; return {}; } };
   const out = await startIntent(matchChatIntent("show the github sync status for diagram as code"), ctx);
   assert.equal(out.reply, 'This slate\'s project has no recipes yet. Say "make a recipe" to set one up.');
+});
+
+test("a restore confirmed in chat says when something of the version could not be kept", async () => {
+  const press = async (answer) => {
+    const ctx = { shareId: "s1", now: () => new Date("2026-12-04T12:00:00Z"), slate: { name: "Plan", nodes: [] }, call: async (id) => (id === "versions.list" ? { versions: [{ versionId: "v1", created: "2026-12-03T10:00:00Z", notes: 1 }] } : answer) };
+    return (await pressCard((await startIntent(matchChatIntent("restore yesterday's version"), ctx)).card, { button: "confirm" }, ctx)).reply;
+  };
+  const plain = await press({ ok: true });
+  assert.match(plain, /^Restored the version from /);
+  assert.equal(await press({ ok: true, warnings: [LEFT_OUT] }), `${plain} ${LEFT_OUT}`);
 });

@@ -106,7 +106,7 @@ async function importInto(principal, input, model, { deps, mode, now, idempotenc
     applyAll(deps, slate, drawn.plans)
     return { status: 200, body: { ...told(drawn), shareId: slate.shareId, url, revision: slate.revision ?? 0 } }
   }
-  const saved = await saveIntoSlate(principal, slate, drawn.plans, { deps, now, idempotencyKey, source: 'mermaid', userMessage: USER_MESSAGE })
+  const saved = await saveIntoSlate(principal, slate, drawn.plans, { deps, now, idempotencyKey, source: 'mermaid', userMessage: USER_MESSAGE, warnings: drawn.warnings })
   return { status: 201, body: { ...told(drawn), shareId: slate.shareId, url, revision: saved.revision } }
 }
 
@@ -119,7 +119,7 @@ async function importNew(principal, input, model, { deps, mode, now }) {
     const workshop = checkedBoard(drawn.board)
     if (mode === 'preview') return { status: 200, body: { ...summary(drawn), shareId: null, url: null, revision: 0 } }
     const { content, extra } = boardSlateContent(workshop, name)
-    const made = await createImportedSlate(principal, user, content, { deps, now, projectId: input.projectId, source: 'mermaid', extra })
+    const made = await createImportedSlate(principal, user, content, { deps, now, projectId: input.projectId, source: 'mermaid', extra, warnings: drawn.warnings })
     const body = summary(drawn)
     return { status: 201, body: { ...body, board: { ...body.board, boardId: 'main' }, ...made } }
   }
@@ -127,7 +127,7 @@ async function importNew(principal, input, model, { deps, mode, now }) {
   const { slate: content } = applyAll(deps, start, drawn.plans)
   const outline = { outline: input.outline !== undefined }
   if (mode === 'preview') return { status: 200, body: { ...summary(drawn, outline), shareId: null, url: null, revision: 0 } }
-  const made = await createImportedSlate(principal, user, content, { deps, now, projectId: input.projectId, source: 'mermaid' })
+  const made = await createImportedSlate(principal, user, content, { deps, now, projectId: input.projectId, source: 'mermaid', warnings: drawn.warnings })
   return { status: 201, body: { ...summary(drawn, outline), ...made } }
 }
 

@@ -90,6 +90,7 @@ export const libraryImportPackage = defineAction({
       itemId: { type: 'string' }, slug: { type: 'string' }, kind: { type: 'string' }, status: { type: 'string' },
       signature: { type: 'string', enum: ['verified', 'unsigned', 'unknown_signer'] }, repeated: { type: 'boolean' }, upstream: { type: ['object', 'null'] },
       copy: { type: 'object', properties: { shareId: { type: ['string', 'null'] }, projectId: { type: 'string' } } },
+      warnings: { type: 'array', items: { type: 'string' }, description: 'Said when pictures or drawings of the package could not be kept.' },
     },
     required: ['itemId', 'kind', 'status'],
   },

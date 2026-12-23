@@ -11,6 +11,7 @@ import { cleanEntry, createCourseImporter, createCourseSource } from '../web/app
 import { coursePackContent } from '../web/app/server/learn/course-pack.mjs'
 import { buildPackage, canonicalDigest } from '../web/app/server/library/package.mjs'
 import { packageOpenToAnyone } from '../web/app/server/library/package-import.mjs'
+import { LEFT_OUT } from '../web/app/imports/api/common/left-out.mjs'
 import { LIBRARY_LIMITS } from '../web/app/imports/api/common/library-model.mjs'
 import { libraryCollection, makeLibrary } from './library-test-stores.mjs'
 import { learnWorld } from './learn-build-world.mjs'
@@ -313,4 +314,21 @@ test("what a package brings is kept as plain values: every slate and deck, not o
     }
     assert.equal(Boolean(draft.deck), kind === "presentation");
   }
+});
+
+test("bringing a package in says, once, when pictures or drawings in it could not be kept", async () => {
+  const here = await server({ users: { ana: { name: "Ana" } } });
+  const cut = `<g id="g">${'<rect width="9" height="9"/>'.repeat(520)}</g>${'<use href="#g"/>'.repeat(520)}`;
+  const slate = (svgContent) => ({ options: { name: "Map" }, nodes: [{ options: { id: "a", text: "Kept", svgContent } }, { options: { id: "b", text: "Too", svgContent } }] });
+  const large = `data:image/svg+xml;base64,${Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg">${cut}</svg>`).toString("base64")}`;
+  const board = (src) => ({ version: 1, title: "Board", lanes: [{ id: "l", label: "To do" }, { id: "m", label: "Done" }], cards: [{ id: "one", label: "One", laneId: "l", asNote: { text: "One", image: { src, width: 90, height: 90 } } }] });
+  const bring = (id, kind, content) => here.lib.library.importPackage(here.t.person("ana"), { package: buildPackage({ item: { _id: id, kind, slug: id, title: "Map", summary: "Who does what", authorName: "Ben", license: "CC-BY-4.0" }, version: { n: 1, content }, origin: "https://app.slatebox.test" }) });
+  assert.deepEqual((await bring("p-cut", "slate", { kind: "slate", slate: slate(cut) })).warnings, [LEFT_OUT]);
+  const plain = '<path d="M0 0h9"/>';
+  assert.deepEqual((await bring("p-deck", "presentation", { kind: "presentation", slate: slate(plain), deck: { name: "Deck", viewpoints: [], slateJSON: JSON.stringify(slate(cut)) } })).warnings, [LEFT_OUT], "the deck's own copy counts");
+  assert.equal((await bring("p-whole", "slate", { kind: "slate", slate: slate(plain) })).warnings, undefined);
+  const made = await bring("p-board", "component", { kind: "component", workshop: board(large) });
+  assert.deepEqual(made.warnings, [LEFT_OUT]);
+  const { draft } = await here.lib.items.findOne({ _id: made.itemId });
+  assert.deepEqual(draft.workshop.cards.map((card) => [card.label, card.asNote?.text, card.asNote?.image]), [["One", "One", undefined]], "the card stays");
 });

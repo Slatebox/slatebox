@@ -4,7 +4,10 @@
 // never in the main bundle, and no Mermaid renderer is ever loaded.
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
+import { useSetAtom } from 'jotai'
 import { useNavigate } from '../../router'
+import { globalMessage } from '../../jotai/atoms'
+import { leftOutNotice } from '../../../api/common/left-out.mjs'
 import {
   Alert, Box, Button, Dialog, DialogContent, DialogTitle, FormControlLabel, IconButton, MenuItem,
   Switch, Tab, Tabs, TextField, Typography, useMediaQuery,
@@ -49,6 +52,7 @@ function storedSlate(slate, row) {
 export default function MermaidDialog({ open, onClose, slate, row, canEdit, initialTab = 'export' }) {
   const narrow = useMediaQuery('(max-width:599.98px)')
   const navigate = useNavigate()
+  const notify = useSetAtom(globalMessage)
   const [tab, setTab] = useState(initialTab)
   const [format, setFormat] = useState('auto')
   const [styles, setStyles] = useState(false)
@@ -131,6 +135,8 @@ export default function MermaidDialog({ open, onClose, slate, row, canEdit, init
       // Drawn into the open slate, notes and lines are one step its person can undo. A board (a
       // kanban or quadrant chart) is added as the library adds one, with no step to undo: remove it from the slate.
       const result = await (here && slate ? expectOwnRuns(slate, asked, (answer) => answer?.revision) : asked)
+      const left = leftOutNotice(result)
+      if (left) notify(left)
       if (!here) {
         onClose()
         navigate(`/canvas/${result.shareId}`)

@@ -3,6 +3,7 @@
 // its way while the connection dropped), and a canvas edit waits 500 ms before its save. Every unanswered write goes
 // once more over HTTP (keepalive) as the page is hidden; the server runs the same method for the same person.
 import { meteor } from './meteor-stubs.mjs'
+import { LEFT_OUT } from '../web/app/imports/api/common/left-out.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
@@ -450,6 +451,20 @@ test('saveSlateLite: the leave save is the slate as the page holds it now, as a 
   answer(Date.now())
   await second
   assert.equal(leaveSaveOf({ slate }), null)
+  // what a save left out is said; the save after a version was put back says it as every restore does, once
+  const said = []
+  const before = globalThis.window
+  globalThis.window = { dispatchEvent: (event) => said.push(event.detail) }
+  try {
+    for (const [restored, refused] of [[false, '1 drawing is left out.'], [true, '1 drawing is left out.'], [undefined, '1 drawing is left out.'], [true, 'Kept without its colors.'], [true, undefined], [undefined, 'Left out: left out.']]) {
+      if (restored !== undefined) slate.restored = restored
+      const saving = saveSlateLite({ slate })
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      answer({ savedAt: Date.now(), ...(refused && { refused }) })
+      await saving
+    }
+  } finally { globalThis.window = before }
+  assert.deepEqual(said, ['1 drawing is left out.', LEFT_OUT, '1 drawing is left out.', 'Kept without its colors.', 'Left out: left out.'])
 })
 
 // ---------------------------------------------------------------- the wiring

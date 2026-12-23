@@ -502,3 +502,13 @@ test('setReadable(true) leaves a student owner\'s course slates private; everyon
   const doc = docOf(w, olga.rootSlateId)
   assert.equal(resolveSlateRole(doc, null, false, grantsOf(w, doc), undefined, null), 'READ')
 })
+
+test('publishing says when pictures or drawings on a course slate were not kept, and nothing when all were', async () => {
+  const input = { compiled: compiledAI('era'), itemId: 'course-left', version: 1, owner: { userId: 'olga' } }
+  const whole = studentPublishWorld().w
+  assert.equal('left' in (await whole.publisher.publish(input)), false)
+  const { w } = studentPublishWorld()
+  const { create } = w.saveCore
+  w.saveCore.create = async (made) => ({ ...(await create(made)), refused: { message: 'x', notes: ['a'] } })
+  assert.equal((await w.publisher.publish(input)).left, true)
+})

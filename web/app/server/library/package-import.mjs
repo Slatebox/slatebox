@@ -17,7 +17,8 @@ import { sanitizeArtwork } from 'slateboxjs/operations'
 import { isIndexable, isPublicCourse } from '../../imports/api/common/learn/public-course-model.mjs'
 import { publicSources } from '../../imports/api/common/infographics/public-sources.mjs'
 import { PACKAGE_KINDS, buildPackage, inlineAssets, rehostAssets, signPackage, verifyPackage, licenseOf } from './package.mjs'
-import { DrawingUnreadable, plainDeckInTurns, plainSetInTurns } from '../common/plain-stored.mjs'
+import { DrawingUnreadable, drawingsLeft, newReading, plainDeckInTurns, plainSetInTurns } from '../common/plain-stored.mjs'
+import { LEFT_OUT, leftOutOf } from '../../imports/api/common/left-out.mjs'
 import { checkSize, contentHash, snapshotDeck, snapshotSlate, snapshotWorkshop } from './snapshot.mjs'
 import { checkAllowance, spendAllowance } from './uses.mjs'
 import { validateWorkshop } from 'slateboxjs/workshops/model'
@@ -189,30 +190,38 @@ export function createLibraryPackages(deps) {
 
   // ---------- library.importPackage ----------
   // The content as this server would keep a version of its own: stripped and checked again, whatever the package says.
+  // → { content, left: whether pictures or drawings of it were not kept }
   async function cleanContent(kind, content, format = null) {
+    const read = newReading()
     if (kind === 'component') {
       let workshop
       try { workshop = validateWorkshop(structuredClone(content.workshop)) } catch (error) { throw fail(400, 'invalid_package', `This smart component's board does not check: ${error?.message || 'unreadable'}.`) }
-      return { kind, workshop: snapshotWorkshop(workshop) }
+      // (the pictures on its cards and tiles, as the slate it is put on would keep them)
+      const plain = await plainSetInTurns({ creative: { model: { workshop: snapshotWorkshop(workshop) } } }, { read })
+      return { content: { kind, workshop: plain.creative.model.workshop }, left: Boolean(leftOutOf(drawingsLeft(read))) }
     }
     if (!content.slate || typeof content.slate !== 'object') throw fail(400, 'invalid_package', 'This package holds no slate.')
     let slate = snapshotSlate(content.slate)
-    const deck = content.deck ? await plainDeckInTurns(snapshotDeck(content.deck)).catch((error) => {
+    const deck = content.deck ? await plainDeckInTurns(snapshotDeck(content.deck), read).catch((error) => {
       throw error instanceof DrawingUnreadable ? fail(400, 'invalid_package', `This package's presentation can't be read. ${error.message}`) : error
     }) : null
+    const left = [drawingsLeft(read)]
     if (kind === 'presentation' && !deck) throw fail(400, 'invalid_package', 'This presentation package holds no presentation.')
-    if (format === 'infographic') cleanInfographic(slate)
+    const dropped = format === 'infographic' && cleanInfographic(slate)
     // styles and drawings as plain values, as a save keeps them (common/plain-stored.mjs)
-    slate = await plainSetInTurns(slate)
+    const reading = newReading()
+    slate = await plainSetInTurns(slate, { read: reading })
+    left.push(drawingsLeft(reading))
     // an infographic slate's sources are read again from its own provenance (never taken from the package as written)
     const sources = format === 'infographic' ? publicSources(slate.options?.infographic) : null
-    return { kind, slate, ...(deck && { deck }), ...(sources && sources.length && { sources }) }
+    return { content: { kind, slate, ...(deck && { deck }), ...(sources && sources.length && { sources }) }, left: dropped || left.some(leftOutOf) }
   }
 
   // An infographic package: its slate must hold a record that checks (model.mjs), and every artwork note's SVG is written
   // again by the engine's sanitizer (a package is untrusted; infographics lean on inline art). Art that does not pass
-  // is dropped from its note (the note stays, as a plain shape); nothing else of the slate changes.
+  // is dropped from its note (the note stays, as a plain shape); nothing else of the slate changes. → whether any was
   function cleanInfographic(slate) {
+    let dropped = false
     const record = readRecord(slate)
     if (!record || !checkRecord(record).ok) throw fail(400, 'invalid_package', 'This infographic package holds no infographic provenance that checks.')
     for (const node of Array.isArray(slate.nodes) ? slate.nodes : []) {
@@ -223,8 +232,10 @@ export function createLibraryPackages(deps) {
       else {
         delete options.svgContent
         delete options.artwork
+        dropped = true
       }
     }
+    return dropped
   }
 
   async function bringIn(principal, input) {
@@ -279,13 +290,15 @@ export function createLibraryPackages(deps) {
       versionCount: 0, counts: { copies: 0, adds: 0, branches: 0 }, popularity: 0, createdAt: at(), updatedAt: at(),
     }
     let content
+    let left = false
     if (kind === 'course') {
       // compiled again here, with this server's compiler; its answers checked against its boards; its slates the importer's
       const made = await h.importCourse(principal, { entry: pkg.course.entry, itemId: id, title: meta.title, compilerVersion: pkg.course.compilerVersion, readable: publish })
       content = made.content
+      left = made.left === true
       Object.assign(item, { versionCount: made.version, preview: previewOf(made.content), ...(publish ? { publishedVersion: made.version, publishedAt: at(), publishedCount: 1 } : { pendingVersion: made.version }) })
     } else {
-      content = await cleanContent(kind, pkg.content, format)
+      ;({ content, left } = await cleanContent(kind, pkg.content, format))
       // too large is refused before a picture is stored: a refused import leaves nothing behind (and spends no allowance)
       checkSize(content)
       if (h.storeAsset && Object.keys(pkg.assets || {}).length) content = await rehostAssets(content, pkg.assets, { store: (asset) => h.storeAsset(principal, asset) })
@@ -303,7 +316,7 @@ export function createLibraryPackages(deps) {
     if (counters) await spendAllowance({ counters, userId: principal.userId, action: 'importPackage', now })
     await items.insertOne(item)
     await events.insertOne({ _id: newId(), itemId: id, at: at(), actor: { kind: 'author', userId: principal.userId, name: user.name || '' }, type: 'imported', message: `Brought in from ${upstream.origin} (version ${upstream.version}).`, ...(publish && { version: item.publishedVersion }) })
-    return answer(principal, item, input, { signature })
+    return answer(principal, item, input, { signature, left })
   }
 
   // An imported draft published to everyone here (an administrator's own, asked for again with publish true): a course's
@@ -333,8 +346,8 @@ export function createLibraryPackages(deps) {
     return { ...rest, ...set }
   }
 
-  async function answer(principal, item, input, { signature, repeated = false }) {
-    const out = { itemId: item._id, slug: item.slug, kind: item.kind, status: item.status, signature, ...(repeated && { repeated: true }), upstream: item.provenance?.upstream || null }
+  async function answer(principal, item, input, { signature, repeated = false, left = false }) {
+    const out = { itemId: item._id, slug: item.slug, kind: item.kind, status: item.status, signature, ...(repeated && { repeated: true }), upstream: item.provenance?.upstream || null, ...(left && { warnings: [LEFT_OUT] }) }
     if (input.copy === true) {
       const made = await fork(principal, { itemId: item._id, ...(input.name && { name: input.name }) })
       out.copy = { shareId: made.shareId ?? null, ...(made.projectId && { projectId: made.projectId }) }

@@ -312,7 +312,9 @@ function slateOf(deck) {
 function plainDeckOf(deck, slate, read) {
   const svg = plainDeckDrawing(deck?.svg, read)
   const plain = plainStored(svg === deck?.svg ? deck : { ...deck, svg }, '', '', 0, read)
+  const left = [...read.left]
   const next = slate && plainStoredSet(slate, undefined, read)
+  for (const [place, why] of left) read.left.set(place, why)
   return next === slate ? plain : { ...plain, slateJSON: JSON.stringify(next) }
 }
 

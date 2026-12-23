@@ -55,6 +55,7 @@ function Report({ report }) {
         {report.source?.exportedAt ? `, exported ${report.source.exportedAt}` : ''}
       </Typography>
       <FinePrint>{signedBy(report.source)}</FinePrint>
+      {report.warnings?.map((warning) => <Typography key={warning} variant="body2">{warning}</Typography>)}
       <Box component="ul" sx={{ m: 0, pl: 3 }}>
         {Object.entries(report.sections || {}).map(([section, count]) => (
           <li key={section}>

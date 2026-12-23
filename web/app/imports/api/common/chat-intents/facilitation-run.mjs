@@ -18,6 +18,7 @@
 //    agent, a brief) never run anything by themselves: whatever would save at once waits on a Confirm card.
 
 import { pressFactCard, startFact, startRelayout } from './infographic-facts.mjs'
+import { leftOutNotice } from '../left-out.mjs'
 import { unconfirmedNotice } from '../sign-off-words.mjs'
 import { KEEPER_RECIPE, namesKeeper } from '../sync-words.mjs'
 
@@ -734,9 +735,10 @@ export async function pressCard(card, press, ctx) {
         }
         // Only the destructive actions this file asks about (a stored card names nothing else).
         if (!CONFIRM_ACTIONS.has(card.action?.actionId) || card.action?.input?.shareId !== ctx.shareId) return { reply: 'That is not something I can do here.', card: null, closed: true }
-        await ctx.call(card.action.actionId, card.action.input)
+        const out = await ctx.call(card.action.actionId, card.action.input)
         if (card.after === 'deleted') ctx.local?.leaveSlate?.()
-        return { reply: card.done, card: card.next ?? null, closed: true }
+        const left = leftOutNotice(out)?.text
+        return { reply: left ? `${card.done} ${left}` : card.done, card: card.next ?? null, closed: true }
       }
       case 'vote-timer': {
         if (button === 'start') {

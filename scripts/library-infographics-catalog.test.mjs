@@ -4,6 +4,7 @@
 // the library's Infographics tab; an item page has a share picture, structured data with its sources, and lists them;
 // infographics travel as library packages to a self-hosted server and copy there; agents search, read, fetch and bring
 // them in over the same actions; and Slatebox's own infographics are seeded on previews, held from production.
+import { LEFT_OUT } from '../web/app/imports/api/common/left-out.mjs'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -268,6 +269,7 @@ test('an infographic package is checked: it must hold a record that checks, and 
   assert.deepEqual([byId('a').svgContent, byId('a').artwork], [undefined, undefined], 'art the sanitizer refuses is dropped; the note stays')
   assert.equal(byId('b').svgContent, sanitizeArtwork(ART).svg)
   assert.equal(byId('c').svgContent, undefined, 'markup that is not artwork never comes in')
+  assert.deepEqual(made.warnings, [LEFT_OUT], 'and the import says so')
   // no record, or one that does not check: refused
   const bare = buildPackage({ item: { ...item, _id: 'up2' }, version: { n: 1, content: { kind: 'slate', slate: { options: { name: 'x' }, nodes: [] } } }, origin: 'https://cloud.example' })
   await assert.rejects(here.run(here.person('ana'), 'packages.import', { package: bare }), { status: 400, code: 'invalid_package' })

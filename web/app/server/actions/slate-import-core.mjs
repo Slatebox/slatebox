@@ -7,6 +7,7 @@ import { sharedSaveConditions } from '../methods/native-slate-save.mjs'
 import { privateSlateDocument } from '../private-slate-document.mjs'
 import { slatePreview } from '../../imports/api/common/slate-preview.mjs'
 import { importOrigin, lastNoteLook } from '../../imports/api/common/mermaid/index.mjs'
+import { leftOutOf } from '../../imports/api/common/left-out.mjs'
 import { runExpiry } from '../../imports/api/common/slate-operation-runs.mjs'
 
 // The slate the caller may add to. A token is checked as every token write is (slate-access.mjs);
@@ -66,9 +67,9 @@ export function refuseOwnDrawing(slate, what) {
 
 /**
  * The plans saved onto a slate, and one run per plan, in order: open canvases draw each
- * (SlateOperationListener) as an agent's edit. → { revision }
+ * (SlateOperationListener) as an agent's edit. warnings: the import's own, which also say what could not be kept. → { revision }
  */
-export async function saveIntoSlate(principal, slate, plans, { deps, now, idempotencyKey, source, userMessage }) {
+export async function saveIntoSlate(principal, slate, plans, { deps, now, idempotencyKey, source, userMessage, warnings = [] }) {
   let result
   let saved
   try {
@@ -89,6 +90,8 @@ export async function saveIntoSlate(principal, slate, plans, { deps, now, idempo
       throw problem(409, 'slate_changed', 'The slate changed while the import was being drawn. Retry.')
     throw error
   }
+  const left = leftOutOf(saved.refused)
+  if (left) warnings.push(left)
   const at = now()
   for (const [index, { materializedPlan, report }] of result.applied.entries()) {
     await deps.operationRuns.insertAsync({
@@ -110,9 +113,9 @@ export async function saveIntoSlate(principal, slate, plans, { deps, now, idempo
 
 /**
  * A new private slate of the caller's holding content, in a project when projectId is given (they
- * must be an editor of it). extra: fields set on the row (importedFrom). → { shareId, url, revision }
+ * must be an editor of it). extra: fields set on the row (importedFrom); warnings: as saveIntoSlate's. → { shareId, url, revision }
  */
-export async function createImportedSlate(principal, user, content, { deps, now, projectId, source, extra = {}, prepare = null }) {
+export async function createImportedSlate(principal, user, content, { deps, now, projectId, source, extra = {}, prepare = null, warnings = [] }) {
   const placement = projectId !== undefined ? await deps.placeSlate(user, projectId, { token: principal.kind === 'agent' }) : null
   const shareId = await deps.generateShareId()
   // prepare: the content once its address is known (an infographic's credit links to its own canvas), in the same edit
@@ -121,5 +124,7 @@ export async function createImportedSlate(principal, user, content, { deps, now,
   if (placement?.projectId) row.projectId = placement.projectId
   Object.assign(row, extra)
   const made = await deps.saveCore.create({ row, actor: principal, source })
+  const left = leftOutOf(made?.refused)
+  if (left) warnings.push(left)
   return { shareId, url: new URL('/canvas/' + shareId, deps.appOrigin()).href, revision: made?.revision ?? 0 }
 }

@@ -21,6 +21,7 @@
 import { createHash } from 'node:crypto'
 import { COMPILE_VERSION, slateOperations } from '../../imports/api/common/learn/course-compile.mjs'
 import { cleanBeats } from '../../imports/api/common/learn/course-journey.mjs'
+import { leftOutOf } from '../../imports/api/common/left-out.mjs'
 import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
 
 export const COURSE_SLATE_SOURCE = 'learn-publish'
@@ -186,6 +187,7 @@ export function createCoursePublisher({ saveCore, slates, access, presentations,
     const ordered = [...compiled.slates].sort((a, b) => (a.up ? 1 : 0) - (b.up ? 1 : 0))
     const made = {}
     const fresh = []
+    let left = false
     try {
       // every slate's ids first (an existing one keeps its share id), so a door can link to a slate made after it
       for (const slate of ordered) {
@@ -205,6 +207,7 @@ export function createCoursePublisher({ saveCore, slates, access, presentations,
             ids, up: slate.up ? made[slate.up] : null, links, itemId, version, courseId: compiled.courseId || '', owner, readable, now: at, applyPlan, validate, compiledVersion: compiled.v ?? null,
           })
           const out = await saveCore.create({ row, actor: owner?.userId ? { kind: 'person', userId: owner.userId } : SYSTEM_ACTOR, source: COURSE_SLATE_SOURCE })
+          if (leftOutOf(out?.refused)) left = true
           if (out?.created) fresh.push(ids.slateId)
           else {
             // Another publisher (another server at start) made this slate after we looked. Its share id, not the one we
@@ -260,6 +263,7 @@ export function createCoursePublisher({ saveCore, slates, access, presentations,
         root: root.shareId,
         rootSlateId: root.slateId,
         presentationId,
+        ...(left && { left }),
         slates: Object.fromEntries(Object.entries(made).map(([key, { slateId, shareId, up }]) => [key, { slateId, shareId, up }])),
       }
     } catch (error) {

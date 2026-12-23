@@ -42,7 +42,8 @@ import { encodeUseKeys } from '../methods/ai/connection-store.mjs'
 import { USE_KEYS } from '../methods/ai/connections.mjs'
 import { LIMITS, MAY_HOLD_STUDENTS, OPTION_FLAGS, SECTIONS, SLATE_FLAGS, UPDATE_THIS_SERVER, contentHash, eachObject, matchesContentHash, mapStrings, mayBeStudent, replaceUrls } from './format.mjs'
 import { SETTING_TYPES, plainSetting } from '../../imports/api/common/team-style.mjs'
-import { DrawingUnreadable, plainDeckInTurns, plainSetInTurns, plainValueInTurns } from '../common/plain-stored.mjs'
+import { DrawingUnreadable, drawingsLeft, newReading, plainDeckInTurns, plainSetInTurns, plainValueInTurns } from '../common/plain-stored.mjs'
+import { LEFT_OUT, leftOutOf } from '../../imports/api/common/left-out.mjs'
 import { LIBRARY_LICENSE, slugify, transition } from '../../imports/api/common/library-model.mjs'
 import { contentHash as libraryContentHash } from '../library/snapshot.mjs'
 import { shownName } from '../../imports/api/common/person-name.mjs'
@@ -197,6 +198,15 @@ export function createTeamImporter({
       tokens: [],
       library: [],
       skipped: [],
+    }
+    // Said once, however many pictures or drawings of the archive could not be kept.
+    const tell = (refused) => { if (leftOutOf(refused)) report.warnings = [LEFT_OUT] }
+    // A value read by one of plain-stored.mjs's readers, and what it left out told.
+    const reading = async (reader) => {
+      const read = newReading()
+      const plain = await reader(read)
+      tell(drawingsLeft(read))
+      return plain
     }
     const count = (section, outcome = 'created', n = 1) => {
       if (!report.sections[section]) report.sections[section] = { created: 0, skipped: 0 }
@@ -392,7 +402,7 @@ export function createTeamImporter({
         }
         delete slate.revision
         delete slate.recentTouches
-        await createSlate(slate, { kind: 'person', userId: owner })
+        tell((await createSlate(slate, { kind: 'person', userId: owner }))?.refused)
         await remember('slates', d._id, id)
         report.rulesSwitchedOff += off
         if (report.slates.length < 2000) report.slates.push({ name: shortText(options.name, 200), shareId, contentHash: record.h ?? null, rulesSwitchedOff: off })
@@ -418,7 +428,7 @@ export function createTeamImporter({
         content = rewrite(content ?? null)
         if (isPlain(content)) {
           if (unsafeKeyPath(content)) return skip('versions', d._id, 'unsafe_keys')
-          content = await plainSetInTurns(content)
+          content = await reading((read) => plainSetInTurns(content, { read }))
           if (isPlain(content.options)) content.options.id = slateId
           if ('shareId' in content) content.shareId = slateShares.get(d.slateId) ?? null
         }
@@ -456,7 +466,7 @@ export function createTeamImporter({
         const reason = checkDoc('presentations', d)
         if (reason) return skip('presentations', d?._id, reason)
         if (!shareIds.has(d.slateShareId)) return skip('presentations', d._id, 'slate_missing')
-        const deck = await readable(plainDeckInTurns(rewrite({ ...d })))
+        const deck = await readable(reading((read) => plainDeckInTurns(rewrite({ ...d }), read)))
         if (!deck) return skip('presentations', d._id, 'drawing_unreadable')
         const row = owned(deck)
         delete row.isFeatured
@@ -500,7 +510,7 @@ export function createTeamImporter({
         const reason = checkDoc('settings', d)
         if (reason) return skip('settings', d?._id, reason)
         const known = SETTING_TYPES.includes(d.type)
-        const row = owned(await plainValueInTurns(rewrite({ ...d })))
+        const row = owned(await reading((read) => plainValueInTurns(rewrite({ ...d }), read)))
         if (known && row.value !== undefined && row.value !== null) row.value = plainSetting(row.type, row.value)
         // a logo is a picture this archive brought, never an address elsewhere
         if (row.type === 'logo' && row.value?.url && ![...fileUrls.values()].includes(row.value.url)) return skip('settings', d._id, 'logo_elsewhere')
@@ -589,8 +599,8 @@ export function createTeamImporter({
             if (isPlain(item.behaviour) && Array.isArray(item.behaviour.rules)) for (const rule of item.behaviour.rules) if (isPlain(rule)) rule.on = false
           })
         }
-        if (isPlain(content.slate)) content.slate = await plainSetInTurns(content.slate)
-        if (isPlain(content.deck)) content.deck = await readable(plainDeckInTurns(content.deck))
+        if (isPlain(content.slate)) content.slate = await reading((read) => plainSetInTurns(content.slate, { read }))
+        if (isPlain(content.deck)) content.deck = await readable(reading((read) => plainDeckInTurns(content.deck, read)))
         if (content.deck === null && isPlain(d.content.deck)) return skip('library', d._id, 'drawing_unreadable')
         const id = newId()
         const author = (isId(d.authorId) && members.get(d.authorId)) || null

@@ -29539,6 +29539,13 @@
                           "type": "string"
                         }
                       }
+                    },
+                    "warnings": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Said when pictures or drawings of the package could not be kept."
                     }
                   },
                   "required": [
@@ -29599,6 +29606,13 @@
                           "type": "string"
                         }
                       }
+                    },
+                    "warnings": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Said when pictures or drawings of the package could not be kept."
                     }
                   },
                   "required": [
@@ -72630,6 +72644,13 @@
                       "type": "integer",
                       "minimum": 0,
                       "description": "How many notes the slate has now."
+                    },
+                    "warnings": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Said when pictures or drawings of the version could not be kept."
                     }
                   },
                   "required": [
@@ -72668,6 +72689,13 @@
                       "type": "integer",
                       "minimum": 0,
                       "description": "How many notes the slate has now."
+                    },
+                    "warnings": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Said when pictures or drawings of the version could not be kept."
                     }
                   },
                   "required": [
@@ -75598,6 +75626,13 @@
                           "items": {
                             "type": "object"
                           }
+                        },
+                        "warnings": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "Said when pictures or drawings of the archive could not be kept."
                         }
                       }
                     }
@@ -76509,6 +76544,13 @@
                           "items": {
                             "type": "object"
                           }
+                        },
+                        "warnings": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "Said when pictures or drawings of the archive could not be kept."
                         }
                       }
                     }

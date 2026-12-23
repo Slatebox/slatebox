@@ -10,6 +10,8 @@ import test from 'node:test'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { LEFT_OUT, leftOutNotice } from '../web/app/imports/api/common/left-out.mjs'
+import { importOutcome } from '../web/app/imports/api/common/chat-intents/import-flow.mjs'
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 import { DiagramImportError, formatOf, IMPORT_EXTENSIONS, importFile, importPlans, readDiagram } from '../web/app/server/diagram-import/index.mjs'
 import { color, plainText, safeLink } from '../web/app/server/diagram-import/common.mjs'
@@ -340,7 +342,8 @@ test('limits and damage: refused in plain words before anything is drawn; nothin
 
 // ------------------------------------------------------------------ the action
 
-function world() {
+// refused: what the save core left out of what it stored (plain-stored.mjs drawingsLeft)
+function world({ refused } = {}) {
   const made = []
   const saves = []
   const runs = []
@@ -352,8 +355,8 @@ function world() {
     newId: () => 'slateid',
     appOrigin: () => 'https://app.example',
     saveCore: {
-      create: async ({ row, source }) => { made.push({ row, source }); return { revision: 1 } },
-      save: async ({ build, source }) => { const { set } = build(structuredClone(slate)); saves.push({ set, source }); return { revision: slate.revision + 1 } },
+      create: async ({ row, source }) => { made.push({ row, source }); return { revision: 1, ...(refused && { refused }) } },
+      save: async ({ build, source }) => { const { set } = build(structuredClone(slate)); saves.push({ set, source }); return { revision: slate.revision + 1, ...(refused && { refused }) } },
     },
     resolveSlateForUser: async (shareId, userId) => (shareId === 'board' ? { slate, canEdit: userId === 'ana' } : null),
     operationRuns: { insertAsync: async (doc) => runs.push(doc) },
@@ -417,4 +420,19 @@ test('slates.importDiagram is one route, one tool and one Meteor method for peop
   assert.equal(action.tool.name, 'import_diagram')
   assert.deepEqual(action.principals, ['person', 'agent'])
   assert.ok(action.mounts.ddp)
+})
+
+test('an import says, once, when pictures or drawings could not be kept: a new slate or an open one, a diagram or Mermaid', async () => {
+  const file = { fileName: 'services.dot', data: fixture('services.dot').toString('base64') }
+  const mermaid = { mermaid: 'flowchart LR\n  a[One] --> b[Two]' }
+  for (const [action, input] of [['slates.importDiagram', file], ['slates.importMermaid', mermaid]]) for (const onto of [{}, { shareId: 'board' }]) {
+    const run = async (made) => (await world(made).registry.run(ana, action, { ...input, ...onto })).body
+    const whole = await run()
+    const cut = await run({ refused: { message: 'x', notes: ['a', 'b'] } })
+    assert.deepEqual(cut.warnings, [...whole.warnings, LEFT_OUT], action)
+    assert.equal(whole.warnings.includes(LEFT_OUT), false)
+    assert.equal(importOutcome(cut, onto).reply, `${whole.message} ${LEFT_OUT}`, 'Ask Slatebox says it too')
+    assert.equal(leftOutNotice(cut).text, LEFT_OUT)
+    assert.equal(leftOutNotice(whole), null)
+  }
 })

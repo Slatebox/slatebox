@@ -127,6 +127,7 @@ export const slatesVersionsRestore = defineAction({
       versionId: { type: 'string' },
       revision: { type: 'integer', minimum: 0, description: 'The slate revision after the restore.' },
       notes: { type: 'integer', minimum: 0, description: 'How many notes the slate has now.' },
+      warnings: { type: 'array', items: { type: 'string' }, description: 'Said when pictures or drawings of the version could not be kept.' },
     },
     required: ['ok', 'shareId', 'versionId', 'revision', 'notes'],
   },

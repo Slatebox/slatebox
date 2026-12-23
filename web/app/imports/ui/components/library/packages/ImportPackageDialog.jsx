@@ -6,6 +6,9 @@ import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
 import DialogTitle from '@mui/material/DialogTitle'
 import Typography from '@mui/material/Typography'
+import { useSetAtom } from 'jotai'
+import { globalMessage } from '../../../jotai/atoms'
+import { leftOutNotice } from '../../../../api/common/left-out.mjs'
 import libraryApi from '../../../../api/client/library'
 import { importErrorText, readPackageFile } from './packageCopy.mjs'
 
@@ -15,6 +18,7 @@ import { importErrorText, readPackageFile } from './packageCopy.mjs'
  */
 export default function ImportPackageDialog({ open, onClose, onDone }) {
   const [read, setRead] = useState(null)
+  const notify = useSetAtom(globalMessage)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
   const reset = () => { setRead(null); setProblem(''); setBusy(false) }
@@ -34,6 +38,8 @@ export default function ImportPackageDialog({ open, onClose, onDone }) {
     try {
       const made = await libraryApi.importPackage({ package: read.pkg, copy: true })
       reset()
+      const left = leftOutNotice(made)
+      if (left) notify(left)
       onDone(made)
     } catch (error) {
       setProblem(importErrorText(error))

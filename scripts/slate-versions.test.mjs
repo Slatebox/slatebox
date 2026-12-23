@@ -14,6 +14,7 @@ import { API_TOKEN_SCOPES } from "../web/app/server/api-token-core.mjs";
 import { buildContract } from "../web/app/server/actions/contract.mjs";
 import { createAppRegistry } from "../web/app/server/actions/index.mjs";
 import { AUDIT_ACTIONS } from "../web/app/server/audit/events.mjs";
+import { LEFT_OUT } from "../web/app/imports/api/common/left-out.mjs";
 import { createSlateVersions, VERSION_WORDS } from "../web/app/server/slate-versions/core.mjs";
 
 const note = (id, text) => ({ options: { id, text, xPos: 0, yPos: 0, width: 100, height: 60 }, relationships: { associations: [] } });
@@ -189,4 +190,15 @@ test("an agent restores by the rules its edits meet: not while people paused age
   assert.equal((await owner("versions.list", { shareId: "demo" })).count, 3);
   mode.mode = "direct";
   assert.equal((await owner("versions.restore", { shareId: "demo", versionId: "v2" })).notes, 1);
+});
+
+test("a restore says, once, when drawings of the version could not be kept; the rest of it is back", async (t) => {
+  const w = await makeWorld(t);
+  const cut = (id) => { const made = note(id, "Kept"); made.options.svgContent = `<g id="g">${'<rect width="9" height="9"/>'.repeat(520)}</g>${'<use href="#g"/>'.repeat(520)}`; return made; };
+  w.rows.push({ _id: "vcut", slateId: "slate-1", userId: "owner", snapshot: JSON.stringify({ ...OLD, nodes: [cut("c1"), cut("c2"), note("c3", "Plain")] }), created: new Date("2026-11-27T10:00:00Z") });
+  const owner = await w.as("owner");
+  const back = await owner("versions.restore", { shareId: "demo", versionId: "vcut" });
+  assert.deepEqual(back.warnings, [LEFT_OUT]);
+  assert.deepEqual(w.world.slate("demo").nodes.map((n) => [n.options.text, n.options.svgContent]), [["Kept", undefined], ["Kept", undefined], ["Plain", undefined]]);
+  assert.equal("warnings" in (await owner("versions.restore", { shareId: "demo", versionId: "v1" })), false, "nothing left out, nothing said");
 });

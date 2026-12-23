@@ -4,6 +4,7 @@ import { Meteor } from 'meteor/meteor'
 import CONSTANTS from '../common/constants'
 import promisify from './promisify'
 import { newSaveName, saveBaseOf, savePatch } from '../common/slate-save-patch.mjs'
+import { LEFT_OUT } from '../common/left-out.mjs'
 import { trackSave } from './connectionWatch'
 import { letInAgain } from './letInAgain'
 
@@ -161,13 +162,16 @@ const send = async (options) => {
   const engine = slate.v2 ?? slate
   await engine.whenHeldSettled?.()
   const madeAt = Date.now()
+  const { restored } = slate
   const { exportedSlate, request } = saveRequest(options)
   const result = await Meteor.callAsync(CONSTANTS.methods.slates.update, request)
     .catch((error) => onceLetIn(error, request))
   rememberSaveBase(slate, exportedSlate)
   answered(slate, request)
   // A drawing the server can't read was left out: the page says so (Canvas.jsx).
-  if (result?.refused) window.dispatchEvent(new CustomEvent(DRAWING_LEFT, { detail: result.refused }))
+  // (of a version put back, in the words a restore says everywhere: left-out.mjs)
+  if (result?.refused) window.dispatchEvent(new CustomEvent(DRAWING_LEFT, { detail: restored && /left out/.test(result.refused) ? LEFT_OUT : result.refused }))
+  if (restored) slate.restored = false
   // The slate as this save stored it: the copy kept on this device follows it (offlineCanvas.js).
   Object.assign(slate, { savedExport: exportedSlate })
   // ...as it was then: a save can wait through a whole disconnect, and changes made meanwhile are not in it.

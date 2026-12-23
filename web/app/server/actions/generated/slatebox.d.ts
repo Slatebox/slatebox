@@ -9158,6 +9158,8 @@ declare namespace slatebox.packages {
       projectId?: string;
       [key: string]: unknown;
     };
+    /** Said when pictures or drawings of the package could not be kept. */
+    warnings?: string[];
     [key: string]: unknown;
   }) & { mode: "save" }>;
   export { import_ as import };
@@ -12804,6 +12806,8 @@ declare namespace slatebox.teamImports {
       ai?: Record<string, unknown>;
       tokens?: Array<Record<string, unknown>>;
       skipped?: Array<Record<string, unknown>>;
+      /** Said when pictures or drawings of the archive could not be kept. */
+      warnings?: string[];
       [key: string]: unknown;
     };
     [key: string]: unknown;
@@ -13098,6 +13102,8 @@ declare namespace slatebox.versions {
     revision: number;
     /** How many notes the slate has now. (at least 0) */
     notes: number;
+    /** Said when pictures or drawings of the version could not be kept. */
+    warnings?: string[];
     [key: string]: unknown;
   }) & { mode: "save" }>;
 }

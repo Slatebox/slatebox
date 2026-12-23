@@ -18,6 +18,8 @@
 //   connect / unset  the tool is not connected, or not set up here: handed to the Connect card
 //   error       { reply }, in plain words
 
+import { leftOutNotice } from '../left-out.mjs'
+
 const CONNECT_CODES = new Set(['not_connected', 'not-connected', 'needs_sign_in', 'tools_changed', 'needs_connect', 'tool_off', 'unavailable'])
 const AGAIN_CODES = new Set(['needs_sign_in', 'tools_changed'])
 const UNSET_CODES = new Set(['not_configured', 'disabled', 'vault_off', 'import-off', 'feature_off', 'not_available'])
@@ -104,7 +106,8 @@ export function importOutcome(result, { shareId = null, title = '', name = '' } 
     const refused = readRefusal(result, { name })
     return { kind: refused.kind, reply: refused.message || 'That did not work. Try again.', again: refused.again }
   }
-  const said = text(result.message, 400)
+  const left = leftOutNotice(result)?.text
+  const said = [text(result.message, 400), left].filter(Boolean).join(' ')
   // a suggestion: an import's (suggestions[0].actionId) or Google's (actions[0])
   let actionId = null
   if (result.outcome === 'suggested' && Array.isArray(result.suggestions)) actionId = result.suggestions[0]?.actionId

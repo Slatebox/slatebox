@@ -293,6 +293,7 @@ function reportLines(report = {}, into) {
   if (scores) lines.push(`  Quiz results:  ${scores} came. Each person sees their own once they accept their invitation`)
   else if (report.results === 'needs_passphrase') lines.push('  Quiz results:  left out, because the file has no passphrase')
   else if (report.results === 'update_command') lines.push('  Quiz results:  left out, because an older slatebox command made the file. Export again with this one to bring them along')
+  for (const warning of report.warnings || []) lines.push(`  ${warning}`)
   const skipped = (report.skipped || []).length
   if (skipped) lines.push(`  Left out:      ${skipped} (see --json for each and why)`)
   return lines

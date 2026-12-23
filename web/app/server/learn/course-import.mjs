@@ -71,7 +71,7 @@ export function createCourseSource({ secrets, drafts = null, courses = [...LIBRA
  * Bring a course in: its entry compiled again here, its version 1 written with its compiled boards (what a learner
  * answers), its answers and the entry in the course packs' store, its slates published as its importer's.
  * deps: versions, secrets, publisher (course-publish.mjs), now. → (principal, { entry, itemId, title, compilerVersion,
- * readable }) → { version: 1, content }
+ * readable }) → { version: 1, content, left: whether pictures or drawings on its slates were not kept }
  */
 export function createCourseImporter({ versions, secrets, publisher, now = Date.now }) {
   const at = () => new Date(now())
@@ -101,7 +101,7 @@ export function createCourseImporter({ versions, secrets, publisher, now = Date.
       meta: { title: course.title, summary: course.summary || '', description: course.description || '', synonyms: [] },
       content, contentHash: hash, sizeBytes, ...(published && { compiled: compiledRecord(compiled, published) }),
     })
-    return { version: n, content }
+    return { version: n, content, left: published?.left === true }
   }
 }
 
