@@ -14,7 +14,7 @@
 // exporter cannot carry over is listed. A public repository with slates only a team can see waits for
 // the person to confirm it (config.confirmedPublic).
 import { slateToMermaid } from '/imports/api/common/mermaid/index.mjs'
-import { guardedMermaid } from '/server/common/mermaid-guard.mjs'
+import { guardedMermaid } from '/imports/api/common/diagram-export/mermaid-size.mjs'
 import { boardToMarkdown, lineText } from '/imports/api/common/markdown/board-md.mjs'
 import { outlineOfSlate, outlineToMarkdown } from '/imports/api/common/markdown/outline-md.mjs'
 import { secretIn } from '/imports/api/common/recipe-spec.mjs'

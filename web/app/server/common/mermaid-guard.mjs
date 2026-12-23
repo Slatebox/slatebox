@@ -1,42 +1,16 @@
-// What the server writes as Mermaid has a size. Writing a slate compares its notes with one another and walks each
-// line through the frames it sits in (imports/api/common/mermaid/export.mjs, shared with the /draw page and left as it
-// is), so the work grows with the notes, the lines, and the two together. Past these limits, or for a slate nested too
-// deep to walk (a stack overflow), every server caller gives the same plain answer instead. The browser's own export
-// is not limited here.
+// The server's side of writing slates as Mermaid: the size limits (imports/api/common/diagram-export/mermaid-size.mjs,
+// shared with the recipes) as the API's own error, and answers kept for a short time.
 import { problem } from '../actions/errors.mjs'
+import { guardedMermaid as sized, TOO_MANY_FOR_MERMAID } from '../../imports/api/common/diagram-export/mermaid-size.mjs'
 
-export const MERMAID_LIMITS = Object.freeze({
-  notes: 2000,
-  lines: 10_000,
-  // notes times lines: the lines between many nested frames
-  both: 3_000_000,
-})
-export const TOO_MANY_FOR_MERMAID =
-  `This slate is too large to write as Mermaid: more than ${MERMAID_LIMITS.notes.toLocaleString('en-US')} notes or ${MERMAID_LIMITS.lines.toLocaleString('en-US')} lines, too many of both at once, or nested too deeply.`
-
-const tooMany = () => problem(422, 'too_many_notes', TOO_MANY_FOR_MERMAID)
-const overflowed = (error) => error instanceof RangeError && /call stack/i.test(error.message)
-
-/** A slate's notes and its lines (each line once, however many of its notes keep it). */
-export function mermaidSize(slate) {
-  const nodes = Array.isArray(slate?.nodes) ? slate.nodes : []
-  const lines = new Set()
-  for (const node of nodes) {
-    const kept = node?.relationships?.associations
-    if (!Array.isArray(kept)) continue
-    for (const a of kept) if (a) lines.add(a.id ?? `${a.parentId}>${a.childId}`)
-  }
-  return { notes: nodes.length, lines: lines.size }
-}
+export { MERMAID_LIMITS, mermaidSize, TOO_MANY_FOR_MERMAID } from '../../imports/api/common/diagram-export/mermaid-size.mjs'
 
 /** write() (slateToMermaid, or slateToDiagram as Mermaid) for the slate, or 422 too_many_notes. */
 export function guardedMermaid(slate, write) {
-  const { notes, lines } = mermaidSize(slate)
-  if (notes > MERMAID_LIMITS.notes || lines > MERMAID_LIMITS.lines || notes * lines > MERMAID_LIMITS.both) throw tooMany()
   try {
-    return write()
+    return sized(slate, write)
   } catch (error) {
-    throw overflowed(error) ? tooMany() : error
+    throw error?.code === 'too_many_notes' ? problem(422, 'too_many_notes', TOO_MANY_FOR_MERMAID) : error
   }
 }
 
