@@ -34,6 +34,7 @@ import { applyPlanToJSON } from 'slateboxjs/operations'
 import { bodyHashOf, canonicalFromModel, canonicalGraph, extractMermaid, parseMermaid, readCanonicalHeader, slateToMermaid, syncPlans } from '/imports/api/common/mermaid/index.mjs'
 import { sha1Hex } from '/imports/api/common/mermaid/canonical.mjs'
 import { DIAGRAM_LABEL, slateToDiagram } from '/imports/api/common/diagram-export/index.mjs'
+import { guardedMermaid } from '/server/common/mermaid-guard.mjs'
 import { graphChanges, mergeGraphs } from './merge.mjs'
 import { renderPage } from './pages.mjs'
 import { nestedSiblings, publicHeldSources, retiredToOffer, runSources, secretLike, siblingSection, sourceDiagramMaps, sourcePaths, sourcesOf } from './sources.mjs'
@@ -63,7 +64,7 @@ function drawingOf(slate, kind, exclude) {
   const skip = new Set((exclude || []).map(String))
   const nodes = (slate.nodes || []).filter((node) => !skip.has(`${node?.options?.id}`))
   try {
-    return slateToDiagram({ ...slate, nodes }, kind)
+    return kind === 'mermaid' ? guardedMermaid({ nodes }, () => slateToDiagram({ ...slate, nodes }, kind)) : slateToDiagram({ ...slate, nodes }, kind)
   } catch (error) {
     if (error?.code === 'diagram_empty') return null
     throw error
@@ -329,7 +330,7 @@ export default async function run(ctx) {
     }
 
     // Slate → repo.
-    const made = slateToMermaid(after, { canonical: true, direction: config.direction, shareId: map.shareId, revision, exclude, comments })
+    const made = guardedMermaid(after, () => slateToMermaid(after, { canonical: true, direction: config.direction, shareId: map.shareId, revision, exclude, comments }))
     // The body the last proposal carried goes out with that proposal's header: the slate's revision
     // moves with every note a recipe keeps on it (this one's "Synced with" too), and a header that
     // only names a newer revision would be a commit that changes nothing (Run now on an open pull

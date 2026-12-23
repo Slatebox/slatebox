@@ -75,7 +75,7 @@ import { QUIZ_LIMITS } from '../../imports/api/common/learn/quiz.mjs'
 import { componentsOf, gradeComponent, readComponentAnswer, releaseFor } from './component-answers.mjs'
 import { GO_PHRASES, isGoNow, sharedIn } from '../../imports/api/common/learn/course-builder-ui.mjs'
 import { ATTEST_VERSION, ATTEST_WORDS, resourceUpgradeWords } from '../../imports/api/common/learn/public-course-caps.mjs'
-import { slateCourseSource, drillTargets } from './slate-source.mjs'
+import { slateCourseSource, drillTargets, tooManyNotes, TOO_MANY_FOR_A_COURSE } from './slate-source.mjs'
 import { RESOURCE_BUILD, plainResourceText, basedOnOf, creditsOutlook, anyProvided, normalizeByline, providedSources, readPlan, resourceDefaults, resourceMessages, talkRequest } from './resource-course.mjs'
 
 export const PUBLIC_FEATURE = 'course-public-build'
@@ -3024,6 +3024,8 @@ export function createPublicCourseBuilder({
     else {
       const slate = readSlate ? await readSlate(principal, String(input.slateId)) : null
       if (!slate) throw problem(404, 'not_found', 'Slate not found or unavailable.')
+      // the note count first: a slate past it is answered before anything else is read or worked out
+      if (tooManyNotes(slate.nodes)) return { resourceId: null, readable: false, reason: 'too_many_notes', message: TOO_MANY_FOR_A_COURSE }
       const { source, othersChildren } = await slateSource(principal, String(input.slateId), slate)
       // the slates its drill links open come along: one that is not theirs makes the whole resource someone else's
       // (attest before it is built from, as with any slate that is not theirs)

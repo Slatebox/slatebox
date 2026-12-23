@@ -30,7 +30,15 @@ export const SLATE_SOURCE_LIMITS = Object.freeze({
   modules: 12,
   // notes within this many pixels of each other read as one row
   row: 40,
+  // a slate with more notes than this is not read as a course's source at all (the count is checked before any other
+  // work; a linked slate past it is left out): more than any course needs, and a bound on the work a call can ask for
+  slateNotes: 20_000,
 })
+
+/** The plain answer for a slate past SLATE_SOURCE_LIMITS.slateNotes. */
+export const TOO_MANY_FOR_A_COURSE = `This slate has more than ${SLATE_SOURCE_LIMITS.slateNotes.toLocaleString('en-US')} notes, too many to make a course from. Make one from a smaller slate, or from part of this one copied to a new slate.`
+/** Whether a slate's notes are past SLATE_SOURCE_LIMITS.slateNotes. */
+export const tooManyNotes = (nodes) => Array.isArray(nodes) && nodes.length > SLATE_SOURCE_LIMITS.slateNotes
 
 // Notes that are the paper under others (group-edit.mjs UNPLUGGED_ROLES): a frame or a card names a module; the rest
 // are decoration and are never read.
@@ -105,6 +113,31 @@ const boxOf = (node) => {
 }
 const centerOf = (box) => ({ x: box.x + box.w / 2, y: box.y + box.h / 2 })
 const inside = (point, box) => point.x > box.x && point.x < box.x + box.w && point.y > box.y && point.y < box.y + box.h
+/**
+ * The notes' centers on a grid, so the notes whose center lies inside a box are found by looking only in the cells the
+ * box covers, not by comparing every note with every other. visit(i) is called
+ * for each item whose center is inside the box (the same test as inside) until it answers true.
+ */
+function centerGrid(items) {
+  const at = items.map((n) => centerOf(n.box))
+  const ok = (p) => Number.isFinite(p.x) && Number.isFinite(p.y)
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+  for (const p of at) if (ok(p)) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y) }
+  const side = Math.max(1, Math.ceil(Math.sqrt(items.length / 2)))
+  const cw = (x1 - x0) / side || 1
+  const ch = (y1 - y0) / side || 1
+  const cells = Array.from({ length: side * side }, () => [])
+  const cell = (v, v0, size) => Math.min(side - 1, Math.max(0, Math.floor((v - v0) / size)))
+  at.forEach((p, i) => { if (ok(p)) cells[cell(p.x, x0, cw) * side + cell(p.y, y0, ch)].push(i) })
+  return (box, visit) => {
+    if (!(box.w > 0 && box.h > 0) || !Number.isFinite(box.x) || !Number.isFinite(box.y) || x0 > x1) return
+    if (box.x + box.w <= x0 || box.x >= x1 + cw || box.y + box.h <= y0 || box.y >= y1 + ch) return
+    const [a, b, c, d] = [cell(box.x, x0, cw), cell(box.x + box.w, x0, cw), cell(box.y, y0, ch), cell(box.y + box.h, y0, ch)]
+    for (let ix = a; ix <= b; ix += 1) for (let iy = c; iy <= d; iy += 1) {
+      for (const i of cells[ix * side + iy]) if (inside(at[i], box) && visit(i)) return
+    }
+  }
+}
 const readingOrder = (a, b) => (Math.abs(a.box.y - b.box.y) > SLATE_SOURCE_LIMITS.row ? a.box.y - b.box.y : a.box.x - b.box.x)
 
 /**
@@ -118,16 +151,26 @@ export function slateModules({ title = '', nodes = [], viewerId = null, origin =
   const seen = list(nodes).filter((n) => typeof n?.options?.id === 'string' && n.options.id && noteVisible(n, viewerId))
   const all = seen.map((n) => ({ id: n.options.id, raw: String(n.options.text ?? ''), text: oneLine(n.options.text, SLATE_SOURCE_LIMITS.noteChars), box: boxOf(n), role: n.options.sbRole || '', groupId: n.options.groupId || null, drill: drillShareIdOf(n, origin) }))
   // frames: by role, or a box that holds two or more other notes' centers
-  const holds = (f) => all.filter((n) => n !== f && f.box.w > 0 && f.box.h > 0 && inside(centerOf(n.box), f.box) && n.box.w * n.box.h < f.box.w * f.box.h).length
-  const frames = all.filter((n) => FRAME_ROLES.has(n.role) || holds(n) >= 2).sort((a, b) => a.box.w * a.box.h - b.box.w * b.box.h)
+  const near = centerGrid(all)
+  const area = (n) => n.box.w * n.box.h
+  const holdsTwo = (f) => {
+    let count = 0
+    near(f.box, (i) => all[i] !== f && area(all[i]) < area(f) && ++count >= 2)
+    return count >= 2
+  }
+  const frames = all.filter((n) => FRAME_ROLES.has(n.role) || holdsTwo(n)).sort((a, b) => area(a) - area(b))
   const frameIds = new Set(frames.map((f) => f.id))
   const home = new Map()
-  for (const n of all) {
-    if (frameIds.has(n.id)) continue
-    const frame = frames.find((f) => inside(centerOf(n.box), f.box))
-    if (frame) home.set(n.id, `frame:${frame.id}`)
+  // each note goes to the smallest frame holding its center: the frames from the smallest up, each taking the notes not
+  // yet taken
+  const loose = all.filter((n) => !frameIds.has(n.id))
+  const frameOf = new Array(loose.length).fill(null)
+  const looseNear = centerGrid(loose)
+  for (const f of frames) looseNear(f.box, (i) => { frameOf[i] ??= f })
+  loose.forEach((n, i) => {
+    if (frameOf[i]) home.set(n.id, `frame:${frameOf[i].id}`)
     else if (n.groupId) home.set(n.id, `group:${n.groupId}`)
-  }
+  })
   // a frame inside a bigger frame still names its own module; a frame's own words are its module's title
   const modules = new Map()
   const open = (key, moduleTitle, box) => {
@@ -177,6 +220,7 @@ export function slateModules({ title = '', nodes = [], viewerId = null, origin =
 export function slateCourseSource({ slate, children = [], viewerId = null, origin = '' } = {}) {
   const shareId = SHARE_ID.test(String(slate?.shareId || '')) ? slate.shareId : null
   if (!shareId) return { ok: false, reason: 'not_found' }
+  if (tooManyNotes(slate.nodes)) return { ok: false, reason: 'too_many_notes' }
   const caps = SLATE_SOURCE_LIMITS
   const title = oneLine(slate.title, 200) || 'Your slate'
   const address = `${String(origin || '').replace(/\/+$/, '')}/canvas/${shareId}`
@@ -188,6 +232,8 @@ export function slateCourseSource({ slate, children = [], viewerId = null, origi
   ]
   const lines = [...head]
   const notes = []
+  // the notes read, by slate and id (`${shareId}\n${id}`)
+  const read = new Set()
   const modulesOut = []
   const skipped = { children: 0, notes: 0 }
   let used = head.join('\n').length
@@ -203,6 +249,15 @@ export function slateCourseSource({ slate, children = [], viewerId = null, origi
   const readOne = ({ shareId: sid, title: slateTitle, nodes }, { prefix = '', cap = left } = {}) => {
     const { modules, lines: links } = slateModules({ title: slateTitle, nodes, viewerId, origin })
     const textOf = new Map(modules.flatMap((m) => m.notes.map((n) => [n.id, n.raw || n.text])))
+    // the lines by the note they start and end at (each module asks only for its own), in the order they were drawn
+    const byEnd = (end) => {
+      const index = new Map()
+      links.forEach((l, i) => { if (!index.has(l[end])) index.set(l[end], []); index.get(l[end]).push(i) })
+      return (ids) => [...ids].flatMap((id) => index.get(id) || []).sort((a, b) => a - b).map((i) => links[i])
+    }
+    const from = byEnd('from')
+    const to = byEnd('to')
+    const bothRead = (l) => read.has(`${sid}\n${l.from}`) && read.has(`${sid}\n${l.to}`)
     const drills = []
     let taken = 0
     for (const m of modules) {
@@ -217,14 +272,15 @@ export function slateCourseSource({ slate, children = [], viewerId = null, origi
         if (!push(`[${link}] ${n.text}`)) { skipped.notes += 1; continue }
         record.noteIds.push(n.id)
         notes.push({ id: n.id, shareId: sid, link, module: record.title })
+        read.add(`${sid}\n${n.id}`)
         taken += 1
         left -= 1
         if (n.drill) drills.push({ shareId: n.drill, from: n.id, text: n.raw || n.text })
       }
       const mine = new Set(m.notes.map((n) => n.id))
-      const said = links.filter((l) => mine.has(l.from) && notes.some((x) => x.shareId === sid && x.id === l.from) && notes.some((x) => x.shareId === sid && x.id === l.to)).slice(0, caps.lines)
+      const said = from(mine).filter(bothRead).slice(0, caps.lines)
       // a line to a note in a later module is listed once both ends are read: with the later module
-      const later = links.filter((l) => mine.has(l.to) && !mine.has(l.from) && notes.some((x) => x.shareId === sid && x.id === l.from) && notes.some((x) => x.shareId === sid && x.id === l.to)).slice(0, caps.lines)
+      const later = to(mine).filter((l) => !mine.has(l.from) && bothRead(l)).slice(0, caps.lines)
       const both = [...said, ...later.filter((l) => !said.includes(l))].slice(0, caps.lines)
       if (both.length) {
         push('How these connect:')
@@ -237,7 +293,7 @@ export function slateCourseSource({ slate, children = [], viewerId = null, origi
   }
   const drills = readOne({ shareId, title, nodes: slate.nodes })
   // the child slates its drill links open: one level down, only those the caller passed (the person may open them)
-  const byId = new Map(list(children).filter((c) => SHARE_ID.test(String(c?.shareId || '')) && c.shareId !== shareId).map((c) => [c.shareId, c]))
+  const byId = new Map(list(children).filter((c) => SHARE_ID.test(String(c?.shareId || '')) && c.shareId !== shareId && !tooManyNotes(c.nodes)).map((c) => [c.shareId, c]))
   const childrenOut = []
   const wanted = [...new Map(drills.map((d) => [d.shareId, d])).values()]
   for (const d of wanted) {
@@ -268,13 +324,16 @@ export function slateCourseSource({ slate, children = [], viewerId = null, origi
 
 /** The drill targets of a slate's notes the person may see (for the caller to check and read). → [shareId] */
 export function drillTargets({ nodes = [], viewerId = null, origin = '' } = {}) {
-  const out = []
+  const out = new Set()
+  const most = SLATE_SOURCE_LIMITS.children * 2
+  if (tooManyNotes(nodes)) return []
   for (const n of list(nodes)) {
+    if (out.size >= most) break
     if (!noteVisible(n, viewerId)) continue
     const id = drillShareIdOf(n, origin)
-    if (id && !out.includes(id)) out.push(id)
+    if (id) out.add(id)
   }
-  return out.slice(0, SLATE_SOURCE_LIMITS.children * 2)
+  return [...out]
 }
 
 /**

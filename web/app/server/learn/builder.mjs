@@ -34,7 +34,7 @@
 //   request, run   the model call (feature course-build) and the meter
 //   publisher      course-publish.mjs createCoursePublisher (learn.build.slates); without one, slates is not available
 import { problem } from '../actions/errors.mjs'
-import { citeNoteFacts } from './slate-source.mjs'
+import { citeNoteFacts, TOO_MANY_FOR_A_COURSE } from './slate-source.mjs'
 import { atLeast } from '../../imports/api/common/project-roles.mjs'
 import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
 import { isArchiveDrive } from '../projects/project-access.mjs'
@@ -354,6 +354,7 @@ export function createCourseBuilder({
       await signedIn(principal)
       slate = await readSlateSource(principal, slateId)
       if (!slate) throw problem(404, 'not_found', 'Slate not found or unavailable.')
+      if (slate.reason === 'too_many_notes') throw problem(422, 'too_many_notes', TOO_MANY_FOR_A_COURSE)
       if (!slate.ok) throw problem(422, 'slate_empty', 'That slate has no notes to teach from yet.')
     }
     let driveId = null

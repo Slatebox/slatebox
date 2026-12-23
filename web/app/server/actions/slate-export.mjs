@@ -20,6 +20,7 @@ import { ExportRoomError, exportFileUrl } from './export-files.mjs'
 import { exportFileName, LAYOUTS, PAPER_IDS, PNG_SCALES } from '../../imports/api/common/export-layout.mjs'
 import { DIAGRAM_FORMATS, DiagramExportError, slateToDiagram } from '../../imports/api/common/diagram-export/index.mjs'
 import { MermaidError } from '../../imports/api/common/mermaid/index.mjs'
+import { guardedMermaid } from '../common/mermaid-guard.mjs'
 
 export const EXPORT_TOOLSET = 'exports'
 // Every format export_slate writes: the pictures, then the diagram files.
@@ -114,7 +115,7 @@ const savedDate = (slate) => (Number.isFinite(slate?.lastSaved) ? new Date(slate
  * is drawn as its lanes and cards (as the PDF draws it); Mermaid writes a board's lanes as subgraphs itself.
  */
 export function diagramFile(slate, format) {
-  const out = slateToDiagram(format === 'mermaid' ? slate : drawnSlate(slate), format)
+  const out = format === 'mermaid' ? guardedMermaid(slate, () => slateToDiagram(slate, format)) : slateToDiagram(drawnSlate(slate), format)
   const bytes = Buffer.from(out.content, 'utf8')
   return {
     bytes,

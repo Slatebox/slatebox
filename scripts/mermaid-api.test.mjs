@@ -13,6 +13,8 @@ import { buildContract } from '../web/app/server/actions/contract.mjs'
 import { createIdempotencyStore } from '../web/app/server/actions/idempotency.mjs'
 import { principalFromToken, principalFromUser } from '../web/app/server/actions/principal.mjs'
 import { mountMermaidFiles } from '../web/app/server/actions/mermaid-file.mjs'
+import { diagramFile } from '../web/app/server/actions/slate-export.mjs'
+import { guardedMermaid, KEEP, keptMermaid, mermaidSize, rememberedMermaid, slateVersion, TOO_MANY_FOR_MERMAID } from '../web/app/server/common/mermaid-guard.mjs'
 import { API_TOKEN_SCOPES } from '../web/app/server/api-token-core.mjs'
 import { memoryDriverCollection, memoryMeteorCollection, serve } from './action-test-stores.mjs'
 import { mermaidAccepts, mermaidStructure } from './mermaid-oracle.mjs'
@@ -226,6 +228,92 @@ test('a public slate has a stable plain-text address: /slates/<id>.mmd and .md',
   }
   // Anything else under /slates is the app's own page.
   assert.equal((await get('/slates/open')).status, 404)
+})
+
+test('a slate past the Mermaid limits is answered in plain words on every door', async (t) => {
+  const many = (n, linesEach = 0) => Array.from({ length: n }, (_, i) => ({
+    ...note(`n${i}`, `Note ${i}`, (i % 100) * 200, Math.floor(i / 100) * 100),
+    relationships: { associations: Array.from({ length: linesEach }, (_, k) => ({ id: `l${i}-${k}`, parentId: `n${i}`, childId: `n${(i + k + 1) % n}` })) },
+  }))
+  const big = world.byShareId('open')
+  big.nodes = many(2001)
+  const call = await serve(t, world.build(), world.authenticate)
+  const api = await call('/api/v1/slates/open/mermaid')
+  assert.equal(api.status, 422)
+  assert.equal(api.body.error.code, 'too_many_notes')
+  assert.equal(api.body.error.message, TOO_MANY_FOR_MERMAID)
+  assert.equal(TOO_MANY_FOR_MERMAID, 'This slate is too large to write as Mermaid: more than 2,000 notes or 10,000 lines, too many of both at once, or nested too deeply.')
+  const get = await serveFiles(t, world.build())
+  for (const path of ['/slates/open.mmd', '/slates/open.md', '/slates/open.mmd?format=mindmap']) {
+    const file = await get(path)
+    assert.equal(file.status, 422)
+    assert.equal(file.text, `${TOO_MANY_FOR_MERMAID}\n`)
+  }
+  // A file export as Mermaid says the same.
+  assert.throws(() => diagramFile(big, 'mermaid'), (error) => error.status === 422 && error.code === 'too_many_notes')
+  // Lines count too: past 10,000 of them, or notes times lines past 3,000,000; a line kept by both its notes counts once.
+  const refused = (nodes) => { try { guardedMermaid({ nodes }, () => 'written'); return false } catch (error) { return error.code === 'too_many_notes' } }
+  assert.equal(refused(many(100, 101)), true)
+  assert.equal(refused(many(100, 100)), false)
+  assert.equal(refused(many(1000, 4)), true)
+  assert.equal(refused(many(1000, 3)), false)
+  const twice = many(2, 1)
+  twice[1].relationships.associations.push({ ...twice[0].relationships.associations[0] })
+  assert.deepEqual(mermaidSize({ nodes: twice }), { notes: 2, lines: 2 })
+  // A stack overflow while writing ends as the same answer, never a server error; other errors are as they were.
+  assert.throws(() => guardedMermaid({ nodes: [] }, () => { const deep = () => deep(); deep() }), (error) => error.code === 'too_many_notes' && error.message === TOO_MANY_FOR_MERMAID)
+  assert.throws(() => guardedMermaid({ nodes: [] }, () => { throw new Error('other') }), /other/)
+  // 2,000 notes are still written.
+  big.nodes = many(2000)
+  big.revision = 1
+  const fine = await call('/api/v1/slates/open/mermaid')
+  assert.equal(fine.status, 200)
+  assert.equal(fine.body.notes, 2000)
+})
+
+test('Mermaid answers are kept briefly, within a size, and each caller gets its own copy', () => {
+  let writes = 0
+  const make = () => ({ mermaid: `flowchart LR ${(writes += 1)}`, warnings: [] })
+  assert.equal(rememberedMermaid('v1|a', make, 1000).mermaid, 'flowchart LR 1')
+  const again = rememberedMermaid('v1|a', make, 20_000)
+  assert.equal(again.mermaid, 'flowchart LR 1')
+  again.warnings.push('changed by a caller')
+  again.mermaid = 'changed'
+  assert.deepEqual(rememberedMermaid('v1|a', make, 20_001), { mermaid: 'flowchart LR 1', warnings: [] })
+  assert.equal(rememberedMermaid('v2|a', make, 20_000).mermaid, 'flowchart LR 2')
+  assert.equal(rememberedMermaid('v1|a', make, 31_001).mermaid, 'flowchart LR 3')
+  // a refusal is kept too; any other failure is not
+  let refusals = 0
+  const refuse = () => { refusals += 1; throw Object.assign(new Error('too many'), { code: 'too_many_notes' }) }
+  assert.throws(() => rememberedMermaid('v3', refuse, 31_002), /too many/)
+  assert.throws(() => rememberedMermaid('v3', refuse, 31_003), /too many/)
+  assert.equal(refusals, 1)
+  let failures = 0
+  const fail = () => { failures += 1; throw new Error('boom') }
+  assert.throws(() => rememberedMermaid('v4', fail, 31_004), /boom/)
+  assert.throws(() => rememberedMermaid('v4', fail, 31_005), /boom/)
+  assert.equal(failures, 2)
+  // an answer past KEEP.one is never kept; all of them together stay within KEEP.all, the oldest out first
+  let large = 0
+  const huge = () => ({ mermaid: 'x'.repeat(KEEP.one + 1), n: (large += 1) })
+  rememberedMermaid('huge', huge, 40_000)
+  rememberedMermaid('huge', huge, 40_001)
+  assert.equal(large, 2)
+  const half = (i) => () => ({ mermaid: `${i}`.padEnd(KEEP.one - 10, '.') })
+  for (let i = 0; i < 40; i += 1) rememberedMermaid(`part${i}`, half(i), 50_000 + i)
+  const { size, entries } = keptMermaid()
+  assert.ok(size <= KEEP.all, `${size} kept`)
+  assert.ok(entries <= Math.floor(KEEP.all / (KEEP.one - 10)))
+  let remade = 0
+  rememberedMermaid('part0', () => { remade += 1; return { mermaid: 'again' } }, 50_100)
+  assert.equal(remade, 1, 'the oldest left first')
+  // expired answers leave when another is kept
+  rememberedMermaid('late', () => ({ mermaid: 'late' }), 50_000 + KEEP.ms + 200)
+  assert.equal(keptMermaid().entries, 1)
+  // a slate's version: its id and address, revision, last save and note count
+  const v = slateVersion({ _id: 's', shareId: 'one', revision: 3, lastSaved: 9, nodes: [{}, {}] })
+  assert.equal(v, 's|one|3|9|2')
+  assert.notEqual(slateVersion({ shareId: 'two', revision: 3, lastSaved: 9, nodes: [{}, {}] }), slateVersion({ shareId: 'one', revision: 3, lastSaved: 9, nodes: [{}, {}] }))
 })
 
 // ─── Import ────────────────────────────────────────────────────────────

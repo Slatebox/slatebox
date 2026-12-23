@@ -14,6 +14,7 @@
 // exporter cannot carry over is listed. A public repository with slates only a team can see waits for
 // the person to confirm it (config.confirmedPublic).
 import { slateToMermaid } from '/imports/api/common/mermaid/index.mjs'
+import { guardedMermaid } from '/server/common/mermaid-guard.mjs'
 import { boardToMarkdown, lineText } from '/imports/api/common/markdown/board-md.mjs'
 import { outlineOfSlate, outlineToMarkdown } from '/imports/api/common/markdown/outline-md.mjs'
 import { secretIn } from '/imports/api/common/recipe-spec.mjs'
@@ -195,7 +196,7 @@ export async function runSources(io) {
         if (f.kind === 'board') wrote = offer(f.file, boardToMarkdown(got.slate, { title: name, header: header(name) }), `- \`${f.file}\`: the board as Markdown`)
         else if (f.kind === 'document' || f.kind === 'status') wrote = offer(f.file, outlineToMarkdown(outlineOfSlate(got.slate), { header: header(name) }), `- \`${f.file}\`: the slate as Markdown`)
         else {
-          const made = slateToMermaid(got.slate, { format: f.kind })
+          const made = guardedMermaid(got.slate, () => slateToMermaid(got.slate, { format: f.kind }))
           const mermaid = `%% ${OURS} from the slate "${`${name}`.replace(/[\r\n]/g, ' ').slice(0, 100)}". Edit the slate, not this file.\n${made.mermaid ?? made}`
           if (/\.(mmd)$/.test(f.file)) wrote = offer(f.file, mermaid.endsWith('\n') ? mermaid : `${mermaid}\n`, `- \`${f.file}\`: the slate as a Mermaid ${f.kind === 'gantt' ? 'Gantt chart' : 'mind map'}`)
           if (f.page) offer(f.page, renderPage({ text: `${header(name)}\n\n# ${lineText(name, 120) || 'Diagram'}\n\n${DIAGRAM_LINE}\n` }, made.mermaid ?? made), `- \`${f.page}\`: the page for \`${f.file.split('/').pop()}\``)

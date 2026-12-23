@@ -2,7 +2,7 @@
 // resolvePresentationSlate), and the child slates its drill links open that they may open too, as the course builder's
 // source (slate-source.mjs slateCourseSource). Read only: a recipe-kept slate is read, never changed.
 import { Meteor } from 'meteor/meteor'
-import { drillTargets, slateCourseSource } from './slate-source.mjs'
+import { drillTargets, slateCourseSource, tooManyNotes } from './slate-source.mjs'
 
 const SHARE_ID = /^[A-Za-z0-9_-]{1,64}$/
 
@@ -19,6 +19,8 @@ export async function readSlateSource(principal, shareId) {
   const userId = principal?.userId || null
   const slate = await openable(shareId, userId)
   if (!slate) return null
+  // the note count first: nothing else is read or worked out for a slate past it
+  if (tooManyNotes(slate.nodes)) return { ok: false, reason: 'too_many_notes' }
   const origin = Meteor.settings.public?.baseUrl || Meteor.absoluteUrl().replace(/\/$/, '')
   const children = []
   for (const childId of drillTargets({ nodes: slate.nodes || [], viewerId: userId, origin })) {

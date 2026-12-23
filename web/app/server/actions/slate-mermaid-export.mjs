@@ -5,6 +5,7 @@ import { audit } from '../audit/recorder.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { slateVisibility } from '../methods/slate-role.mjs'
 import { MermaidError, MERMAID_FORMATS, slateToMermaid } from '../../imports/api/common/mermaid/index.mjs'
+import { guardedMermaid, rememberedMermaid, slateVersion } from '../common/mermaid-guard.mjs'
 
 export const mermaidProblem = (error) =>
   error instanceof MermaidError ? problem(error.status, error.code, error.message, error.details ? { details: error.details } : {}) : error
@@ -70,10 +71,13 @@ export default defineAction({
   tool: { name: 'export_mermaid', title: 'Read a slate as Mermaid', description: 'Read a slate as Mermaid text, to put a diagram in docs or code: a mind map as mindmap, a project plan as a Gantt chart, anything else as a flowchart, or (format class, state or er) as a class, state or ER diagram.' },
   handler(principal, input, { deps, resource: slate }) {
     let out
+    // Past the Mermaid limits, the plain answer (server/common/mermaid-guard.mjs); the same slate version and options
+    // asked again soon after are answered from what was written.
+    const key = [input.shareId, slateVersion(slate), input.canonical === true, input.direction, input.format, input.styles === true, input.start].join('|')
     try {
-      out = input.canonical
+      out = rememberedMermaid(key, () => guardedMermaid(slate, () => input.canonical
         ? slateToMermaid(slate, { canonical: true, direction: input.direction, shareId: slate.shareId, revision: slate.revision ?? 0 })
-        : slateToMermaid(slate, { format: input.format, styles: input.styles, start: input.start })
+        : slateToMermaid(slate, { format: input.format, styles: input.styles, start: input.start })))
     } catch (error) {
       throw mermaidProblem(error)
     }
