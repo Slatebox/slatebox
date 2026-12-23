@@ -4,7 +4,7 @@
 // no key at all; a build without the code still runs, without them.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { test } from 'node:test'
@@ -434,4 +434,21 @@ test('licenses: MIT except enterprise/', () => {
   assert.equal(JSON.parse(read('package.json')).license, 'SEE LICENSE IN LICENSING.md')
   assert.equal(JSON.parse(read('web/app/package.json')).license, 'MIT')
   assert.equal(JSON.parse(read('packages/slatebox-mcp/package.json')).license, 'MIT')
+})
+
+// 2026-12-23: a Cloud release was built without enterprise code. The staging script was started through a link, took itself
+// for an import, did nothing and said 0.
+test('the staging script works when it is started through a link, and says so when the code is missing', () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'enterprise-link-')))
+  try {
+    symlinkSync(root, join(dir, 'repo'), 'dir')
+    mkdirSync(join(dir, 'app'))
+    const run = (...args) => execFileSync(process.execPath, [join(dir, 'repo/scripts/enterprise-stage.mjs'), ...args], { encoding: 'utf8', stdio: 'pipe' })
+    assert.throws(() => run('check-present', join(dir, 'app')), /There is no enterprise code/)
+    assert.match(run('copy', join(dir, 'app')), /copied enterprise\/ to/)
+    assert.match(run('check-present', join(dir, 'app')), /enterprise code is at/)
+    assert.ok(checkPresent(join(dir, 'app')))
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

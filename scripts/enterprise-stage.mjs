@@ -12,7 +12,7 @@
 //   node scripts/enterprise-stage.mjs check-absent <dir>   fails when anything from enterprise/ is under <dir>
 //
 // web/app/enterprise is git-ignored, so `git archive HEAD:web` never contains it: builds add it.
-import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -113,7 +113,9 @@ export function checkPresent(dir) {
   return slot
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+// By real path: started through a link (/tmp is one on macOS) the two differ, and the script did nothing and said 0. A
+// Cloud release was built without enterprise code that way (2026-12-23).
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const [command, dir] = process.argv.slice(2)
   try {
     if (command === 'link') console.log(`linked ${link()}`)

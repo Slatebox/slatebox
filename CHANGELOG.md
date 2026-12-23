@@ -20,6 +20,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Recipes, integrations and Slatebox Live are back on Slatebox Cloud.** 2.70.10 was put on Slatebox Cloud without them. Self-hosted servers had them all along.
+
 ## [2.70.10] - 2026-12-23
 
 ### Highlights
