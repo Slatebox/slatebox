@@ -171,7 +171,7 @@ export async function keepSlateEditing(sub, slate, canEdit, { projectKey = null,
   allKnown(strange)
   if (!slate?._id || !sub.userId) return
   const came = { projectKey, inPage }
-  const ask = throughTrash(sub, slate._id, (now) => canEditSlate(sub.userId, now, came), canEdit)
+  const ask = throughTrash(sub, slate._id, (now) => canEditSlate(sub.userId, now, { projectKey, inPage }), canEdit)
   // the same question as keepSlateReadable's may: canEditSlate; a reader's is their own, as the trash answers it otherwise
   await keepWhile(sub, { slateId: slate._id, name: canEdit ? nameOf(canEditSlate, came) : nameOf('edits not', came), ask, want: canEdit })
 }

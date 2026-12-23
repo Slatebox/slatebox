@@ -164,7 +164,7 @@ const MUTATIONS = [
   ['meteor-publications', 'server/link-protection/live-recheck-meteor.js', 'async () => Boolean(await linkOwnerFor(slateId, userId))', 'async () => true'],
   // open subscriptions hear of every change their person's right rests on, in the project their slate is in now
   ['meteor-publications', 'server/link-protection/live-recheck-meteor.js', 'ask: (fresh, unmarked) => slateStillReadable({', 'ask: async () => true, still: () => slateStillReadable({'],
-  ['meteor-publications', 'server/link-protection/live-recheck-meteor.js', '(now) => canEditSlate(sub.userId, now, came), canEdit)', '() => canEdit, canEdit)'],
+  ['meteor-publications', 'server/link-protection/live-recheck-meteor.js', '(now) => canEditSlate(sub.userId, now, { projectKey, inPage }), canEdit)', '() => canEdit, canEdit)'],
   ['meteor-publications', 'server/link-protection/live-recheck.mjs', '...await projectKeys(subject.projectId)', ''],
   ['meteor-publications', 'server/link-protection/live-recheck-meteor.js', 'ProjectAccess.find({ projectId: driveId }', "ProjectAccess.find({ projectId: 'none' }"],
   ['meteor-publications', 'server/link-protection/live-recheck-meteor.js', ", 'options.isPublic', 'options.isUnlisted', 'options.isPrivate'], (", '], ('],

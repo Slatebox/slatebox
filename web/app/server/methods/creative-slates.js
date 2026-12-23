@@ -62,14 +62,15 @@ const validKey = value => typeof value === 'string' && /^[A-Za-z0-9]{1,40}$/.tes
 const readBoardId = value => value === undefined || value === null ? MAIN_BOARD : typeof value === 'string' && boardIdPattern.test(value) ? value : null
 const edit = CONSTANTS.slateAccessPermissions.edit.id
 
-const mayEdit = async (user, accessLevel, slate, shareId, how) => Boolean(user && accessLevel === edit && await canEditNativeSlate({
+// projectKey, inPage: how the person came (resolvePresentationSlate, below)
+const mayEdit = async (user, accessLevel, slate, shareId, { projectKey: key, inPage }) => Boolean(user && accessLevel === edit && await canEditNativeSlate({
   access: SlateAccess.rawCollection(),
   // a team admin's right on the slate, the one way every door works it out (roster/staff-reach.mjs)
   slateAdmin,
   projectRoleOf: slateProjectRoleOf,
   inArchive: slateInArchive,
   isLinkUnlocked,
-}, user, slate, undefined, shareId, how))
+}, user, slate, undefined, shareId, { projectKey: key, inPage }))
 
 /**
  * What resolvePresentationSlate answers of a person's rights, without the slate's notes: for what is open and asks again
