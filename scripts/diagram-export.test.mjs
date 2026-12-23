@@ -172,6 +172,22 @@ test('a text-only note is text in both files, where it was and its size, and a l
   }
 })
 
+test('a note without a border gets none in either file (each tool draws its own dark one otherwise), and reads back without one', () => {
+  const note = (id, options) => ({ options: { id, text: id, xPos: 0, yPos: 0, width: 160, height: 150, backgroundColor: '#fdeea6', borderColor: '#cccccc', ...options }, relationships: { associations: [] } })
+  const slate = { options: { name: 'Borders' }, nodes: [note('none', { borderWidth: 0, borderOpacity: 0 }), note('hidden', { xPos: 300, borderWidth: 3, borderOpacity: 0 }), note('drawn', { xPos: 600, borderWidth: 3 }), note('older', { xPos: 900 })] }
+  const cells = slateToDrawio(slate).content
+  const strokeOf = (id) => /strokeColor=([^;]+);/.exec(new RegExp(`id="n-${id}"[^>]*style="([^"]*)"`).exec(cells)[1])?.[1]
+  assert.deepEqual(['none', 'hidden', 'drawn', 'older'].map(strokeOf), ['none', 'none', '#cccccc', '#cccccc'])
+  const scene = JSON.parse(slateToExcalidraw(slate).content)
+  const shape = (id) => scene.elements.find((el) => el.id === `n-${id}`)
+  assert.deepEqual(['none', 'hidden', 'drawn', 'older'].map((id) => shape(id).strokeColor), ['transparent', 'transparent', '#cccccc', '#cccccc'])
+  assert.equal(shape('none').backgroundColor, '#fdeea6')
+  for (const format of ['drawio', 'excalidraw']) {
+    const read = readDiagram(format, Buffer.from(writers[format](slate).content))
+    assert.deepEqual(read.notes.map((n) => Boolean(n.noBorder)), [true, true, false, false], format)
+  }
+})
+
 test('any words survive: quotes, markup, entities, control characters, Unicode and line breaks', () => {
   const words = ['say "hi" & <wave/>', "it's &amp; ok", 'line one\nline two\n\nline four', 'tab\there\u0001\u0007', '東京 — Émile 🎉 ‮', '<script>alert(1)</script>', ']]>', '%3C &#xa; &lt;']
   const slate = {

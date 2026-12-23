@@ -125,7 +125,7 @@ export function slateToExcalidraw(slate) {
     const type = SHAPES[note.shape] || 'rectangle'
     if (!SHAPES[note.shape]) reshaped += 1
     const shape = element(type, id, note.box, {
-      strokeColor: note.look.stroke || INK,
+      strokeColor: note.noBorder ? 'transparent' : note.look.stroke || INK,
       backgroundColor: note.look.fill || 'transparent',
       roundness: note.shape === 'roundedrectangle' ? { type: 3 } : type === 'rectangle' ? null : { type: 2 },
       boundElements: [],

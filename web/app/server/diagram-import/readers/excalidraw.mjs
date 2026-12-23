@@ -54,6 +54,7 @@ export function readExcalidraw(input) {
         x, y, width, height,
         fill: background ?? '#ffffff',
         stroke,
+        ...(el.strokeColor === 'transparent' && { noBorder: true }),
         color: background ? textOn(background) : stroke && stroke !== '#1e1e1e' ? stroke : '#1e1e1e',
         ...(safeLink(el.link) && { link: safeLink(el.link) }),
       })

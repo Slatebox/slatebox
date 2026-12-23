@@ -46,7 +46,9 @@ function noteStyle(note) {
   if (note.textOnly && !note.frame) return `text;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=none;strokeColor=none;${note.look.color ? `fontColor=${note.look.color};` : ''}`
   const parts = [SHAPES[note.shape] || SHAPES.rectangle, 'whiteSpace=wrap;html=1;']
   if (note.look.fill) parts.push(`fillColor=${note.look.fill};`)
-  if (note.look.stroke) parts.push(`strokeColor=${note.look.stroke};`)
+  // (with no strokeColor at all draw.io draws its own dark line)
+  if (note.noBorder) parts.push('strokeColor=none;')
+  else if (note.look.stroke) parts.push(`strokeColor=${note.look.stroke};`)
   if (note.look.color) parts.push(`fontColor=${note.look.color};`)
   // A note that holds others: its words at the top, out from under what it holds.
   if (note.frame) parts.push('container=1;collapsible=0;verticalAlign=top;')

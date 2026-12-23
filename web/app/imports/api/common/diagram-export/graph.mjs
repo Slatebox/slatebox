@@ -1,9 +1,10 @@
 // The slate as the diagram files are written from: the Mermaid exporter's graph (slateGraph: notes
 // with their boxes, shapes, colors and links; lines with their words, arrow ends and dashes; frames
 // as the notes that hold others), plus what a drawing tool keeps and Mermaid has no words for: a
-// text-only note, a dotted line apart from a dashed one, a note with a picture. Positions start at
+// text-only note, a note with no border, a dotted line apart from a dashed one, a note with a picture. Positions start at
 // (40, 40), so a file opens with the diagram at its top left. Pure: no Meteor, no DOM.
 import { slateGraph } from '../mermaid/export.mjs'
+import { isBorderless } from '../note-style.mjs'
 
 export const MARGIN = 40
 
@@ -11,7 +12,7 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 
 /**
  * { notes, lines, parent, warnings, name }: notes in drawing order, each with `box` moved to the
- * margin, `textOnly`, `picture` and `depth` (how many frames hold it); lines with `dotted`.
+ * margin, `textOnly`, `noBorder`, `picture` and `depth` (how many frames hold it); lines with `dotted`.
  */
 export function diagramOf(slate) {
   const graph = slateGraph(slate)
@@ -38,6 +39,7 @@ export function diagramOf(slate) {
       ...note,
       box: { x: Math.round(note.box.x - minX + MARGIN), y: Math.round(note.box.y - minY + MARGIN), width: Math.max(1, Math.round(note.box.width)), height: Math.max(1, Math.round(note.box.height)) },
       textOnly: o.opacity === 0 || o.opacity === '0',
+      noBorder: isBorderless(o),
       picture,
       frame: graph.frames.members.has(note.id),
       depth: depthOf(note.id),
