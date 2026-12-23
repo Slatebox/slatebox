@@ -1,0 +1,342 @@
+// The original sticky note (owner, 2026-12-23): "not a rounded rect, but looks like a sticky ... that should be found
+// and restored - and when a user starts a new slate, that shape should be what is used by default ... it should be
+// possible to deselect or not have a border at all". Its outline (common/sticky-shape.mjs), where it is used, a border's
+// "None", and the same note in every picture of a slate.
+//   node --import ./scripts/one-engine.mjs --test scripts/original-sticky-note.test.mjs
+import assert from 'node:assert/strict'
+import { readFileSync, readdirSync } from 'node:fs'
+import { join, relative } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import test from 'node:test'
+import getBounds from 'svg-path-bounds'
+import { applyPlanToJSON } from 'slateboxjs/operations'
+import { STICKY_CURL, STICKY_OUTLINE, STICKY_SHAPE, isStickyShape, stickyOutlineOf, stickyPath, stickySize, stickySizeFor } from '../web/app/imports/api/common/sticky-shape.mjs'
+import { stickyApply, stickyCanvas, stickyPackages, stickyPlan } from '../web/app/imports/api/common/sticky-plan.mjs'
+import { lookRequest } from '../web/app/imports/api/common/look-requests.mjs'
+import { plainRequest } from '../web/app/imports/api/common/plain-requests.mjs'
+import { BORDER_WIDTHS, NOTE_SHADOWS, borderChange, isBorderless, moreRows, selectionStyle, stickyShapePackages } from '../web/app/imports/api/common/note-style.mjs'
+import { noteAt, presetNoteStyle } from '../web/app/imports/ui/common/noteStyle.mjs'
+import { wearNoteStyle } from '../web/app/imports/ui/common/newNote.mjs'
+import { nativeBriefPlans, nativeBriefGraph, nativeSlateFromBrief } from '../web/app/imports/api/common/native-diagram-brief.mjs'
+import { diagramPlans, parseMermaid } from '../web/app/imports/api/common/mermaid/index.mjs'
+import { slateToMermaid } from '../web/app/imports/api/common/mermaid/export.mjs'
+import { revealPlan } from '../web/app/imports/api/common/private-ideas.mjs'
+import { slateViewModel } from '../web/app/server/mcp/slate-view.mjs'
+import { drawnSlate, slateSvg } from '../web/app/server/common/slate-export-svg.mjs'
+import { infographicPptxBuilder, slateToEditablePptx } from '../web/app/imports/api/common/infographics/pptx-native.mjs'
+import { slateSvg as signedSvg } from '../web/app/server/attestations/render.mjs'
+import { presentationCard } from '../web/app/server/library/presentation-og.mjs'
+import { workshopCardLook } from '../web/app/imports/api/common/workshop-look.mjs'
+
+const root = fileURLToPath(new URL('../web/app/', import.meta.url))
+const source = (path) => readFileSync(join(root, path), 'utf8')
+const numbers = (d) => d.match(/-?\d+(?:\.\d+)?/g).map(Number)
+
+/** Points along a path of M, L and C, close enough together to compare two outlines. */
+function points(d) {
+  const out = []
+  let at = null
+  for (const [, c, rest] of d.matchAll(/([MLC])([^MLCZ]*)/g)) {
+    const n = numbers(rest)
+    if (c === 'M') { at = n; out.push(at); continue }
+    const [a, b, p] = c === 'L' ? [at, n, n] : [n.slice(0, 2), n.slice(2, 4), n.slice(4, 6)]
+    for (let k = 1; k <= 60; k += 1) {
+      const t = k / 60
+      const m = 1 - t
+      out.push([0, 1].map((i) => m ** 3 * at[i] + 3 * m * m * t * a[i] + 3 * m * t * t * b[i] + t ** 3 * p[i]))
+    }
+    at = p
+  }
+  return out
+}
+
+/** How far the lower left corner stands off the note's bottom, and how far along the bottom the curl reaches. */
+function curl(width, height) {
+  const d = stickyPath(width, height)
+  const corner = numbers(d.split('C')[2]).slice(4, 6)
+  const low = numbers(d.split('C')[1]).slice(4, 6)
+  return { lift: height - corner[1], reach: low[0] }
+}
+
+// ── The shape ────────────────────────────────────────────────────────────────────────────────
+
+test('the outline is the original sticky note: the same points, at the size of a new note', () => {
+  // As the old templates store it (200 wide), fitted to a new note's box.
+  const old = 'M 2.0 0.0 C 2.0 0.0 200.0 0.9 200.0 0.9 C 200.0 0.9 199.2 196.0 199.2 196.0 C 199.2 196.0 28.3 200.0 4.9 185.3 C 0.0 160.6 2.0 0.0 2.0 0.0 C 2.0 0.0 2.0 0.0 2.0 0.0'
+  const [l, t, r, b] = getBounds(old)
+  const was = points(old).map(([x, y]) => [((x - l) / (r - l)) * 160, ((y - t) / (b - t)) * 150])
+  const { width, height } = stickySize(18)
+  assert.deepEqual([width, height], [160, 150])
+  for (const [x, y] of points(stickyPath(width, height))) {
+    const off = Math.min(...was.map(([a, c]) => Math.hypot(a - x, c - y)))
+    assert.ok(off < 2.2, `(${x.toFixed(1)}, ${y.toFixed(1)}) is ${off.toFixed(2)} from the original outline`)
+  }
+})
+
+test('at every size it fills the note\'s box, and its curl keeps about its size: never stretched', () => {
+  const usual = curl(160, 150)
+  assert.ok(usual.lift > 6 && usual.lift < 12)
+  for (const [w, h] of [[160, 150], [640, 150], [160, 700], [900, 600], [60, 56], [24, 24], [400, 60]]) {
+    const [x0, y0, x1, y1] = getBounds(stickyPath(w, h))
+    for (const [got, want] of [[x0, 0], [y0, 0], [x1, w], [y1, h]]) assert.ok(Math.abs(got - want) <= 0.7, `${w}x${h}: ${got} is not ${want}`)
+    assert.ok(curl(w, h).lift <= h * 0.17 + 0.01, `${w}x${h}: the curl fits a small note`)
+  }
+  // Four times as wide or as tall: the curl is the same one.
+  assert.deepEqual([curl(640, 150).lift, curl(640, 150).reach], [usual.lift, usual.reach])
+  assert.deepEqual([curl(160, 700).lift, curl(160, 700).reach], [usual.lift, usual.reach])
+  assert.ok(curl(900, 600).lift < usual.lift * 2, 'and a large note\'s is only a little larger')
+})
+
+test('a reader that has no such name still finds a shape it knows', () => {
+  assert.deepEqual(STICKY_OUTLINE, { shape: 'stickynote', vectorPath: 'stickynote-curl', shapeHint: 'stickynote' })
+  assert.equal(isStickyShape(STICKY_OUTLINE), true)
+  assert.equal(isStickyShape({ shape: 'stickynote', vectorPath: 'stickynote' }), true)
+  assert.equal(isStickyShape({ shape: 'roundedrectangle', vectorPath: 'roundedrectangle' }), false)
+  assert.equal(isStickyShape({ shape: 'stickynote', vectorPath: 'M0 0L5 5Z' }), false, 'a note with a drawing of its own')
+  // A note saved with the stretched outline keeps it.
+  const wide = { shape: 'stickynote', vectorPath: 'stickynote', width: 640, height: 150 }
+  assert.notEqual(stickyOutlineOf(wide), stickyPath(640, 150))
+  assert.equal(stickyOutlineOf({ ...wide, vectorPath: STICKY_CURL }), stickyPath(640, 150))
+  assert.equal(stickyOutlineOf({ shape: 'ellipse' }), null)
+})
+
+test('every page that opens a slate knows the outline (the engine is told once, never on the server)', () => {
+  const files = []
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.isDirectory()) walk(join(dir, entry.name))
+      else if (/\.(m?js|jsx)$/.test(entry.name)) files.push(join(dir, entry.name))
+    }
+  }
+  walk(join(root, 'imports'))
+  const makes = files.filter((file) => /new Slate\(|new slateboxjs\.Slate\(|new [\w.]*\bSlate\(/.test(readFileSync(file, 'utf8')) && /slateboxjs/.test(readFileSync(file, 'utf8')))
+  assert.ok(makes.length >= 8, `only ${makes.length} files open a slate?`)
+  for (const file of makes) assert.match(readFileSync(file, 'utf8'), /api\/client\/stickyShape'|'\.\/stickyShape'/, relative(root, file))
+  const server = []
+  files.length = 0
+  walk(join(root, 'server'))
+  for (const file of files) if (/client\/stickyShape|registerShape\(/.test(readFileSync(file, 'utf8'))) server.push(relative(root, file))
+  assert.deepEqual(server, [], 'the server\'s shape names are what agents are told')
+})
+
+// ── What makes it ────────────────────────────────────────────────────────────────────────────
+
+test('a new slate\'s note is the sticky note: its outline, no border, the post-it shadow; a team\'s own fill stays a rounded note', () => {
+  const note = noteAt(presetNoteStyle(null), { x: 0, y: 0 })
+  assert.deepEqual([note.shape, note.vectorPath, note.shapeHint], [STICKY_SHAPE, STICKY_CURL, STICKY_SHAPE])
+  assert.deepEqual([note.width, note.height, note.borderWidth, note.borderOpacity], [160, 150, 0, 0])
+  assert.deepEqual(note.filters, { vect: 'postItNote' })
+  const team = noteAt(presetNoteStyle({ categoryStyles: [{ backgroundColor: '#123456' }] }), { x: 0, y: 0 })
+  assert.deepEqual([team.shape, team.width, team.height, team.filters], ['roundedrectangle', 160, 68, undefined])
+})
+
+test('a note the engine makes by itself (a line dropped on empty canvas) is the slate\'s note; one with a look is not touched', () => {
+  const made = []
+  const slate = { noteStyle: presetNoteStyle(null), v2: { addNode: (options) => { made.push(options); return options } } }
+  wearNoteStyle(slate)
+  slate.v2.addNode({ x: 100, y: 100, width: 160, height: 80, text: '' })
+  assert.equal(made[0].vectorPath, STICKY_CURL)
+  assert.deepEqual([made[0].x + made[0].width / 2, made[0].y + made[0].height / 2], [180, 140], 'centred where the line ended')
+  const card = { x: 0, y: 0, width: 160, height: 80, text: '', shape: 'ellipse' }
+  slate.v2.addNode(card)
+  slate.v2.addNode({ ...card, shape: undefined, text: 'Hello' })
+  assert.equal(made[1], card)
+  assert.equal(made[2].vectorPath, undefined)
+})
+
+const sticky = (over = {}) => ({ kind: 'add_nodes', count: 1, ids: ['a'], text: 'Buy milk', x: 0, y: 0, ...over })
+const planOf = (...operations) => ({ message: 'm', operations })
+
+test('an agent\'s sticky note is that note, in either of its two names; anything it says itself is kept', () => {
+  for (const op of [sticky({ preset: 'sticky' }), sticky({ shape: 'stickynote' })]) {
+    const [made] = stickyPlan(planOf(op)).operations
+    assert.deepEqual([made.shape, made.width, made.height], ['stickynote', 160, 150])
+    assert.deepEqual(made.style, { backgroundColor: '#fdeea6', foregroundColor: '#1b1f1d', fontFamily: 'Manrope', fontSize: 18, effect: 'postItNote', borderWidth: 0, borderOpacity: 0 })
+  }
+  const asked = stickyPlan(planOf(sticky({ preset: 'sticky', width: 320, style: { backgroundColor: '#cfe3d6', borderWidth: 3, effect: null } }))).operations[0]
+  assert.deepEqual([asked.width, asked.height], [320, 301])
+  assert.deepEqual([asked.style.backgroundColor, asked.style.foregroundColor, asked.style.borderWidth, asked.style.borderOpacity, asked.style.effect], ['#cfe3d6', undefined, 3, undefined, null])
+})
+
+test('a card, a step, a connected copy and a plan with none are left as they are', () => {
+  const plan = planOf(sticky(), sticky({ shape: 'roundedrectangle' }), sticky({ preset: 'text' }), sticky({ preset: 'sticky', shape: 'ellipse' }),
+    sticky({ preset: 'sticky', placement: { direction: 'right', connect: true } }), { kind: 'update_nodes', target: { ids: ['a'] }, changes: { text: 'x' } })
+  assert.equal(stickyPlan(plan), plan)
+})
+
+test('what is stored and drawn keeps its curl at its size; a note that was there keeps its own outline', () => {
+  const board = { options: {}, nodes: [{ options: { id: 'old', shape: 'stickynote', vectorPath: 'stickynote', xPos: 500, yPos: 0, width: 300, height: 90, text: 'Old' }, relationships: { associations: [] } },
+    { options: { id: 'box', shape: 'rectangle', vectorPath: 'rectangle', xPos: 900, yPos: 0, width: 300, height: 90, text: 'Box' }, relationships: { associations: [] } }] }
+  const plan = stickyPlan(planOf(sticky({ preset: 'sticky' }), { kind: 'update_nodes', target: { ids: ['box'] }, changes: { shape: 'stickynote' } }))
+  const { slate } = stickyApply(applyPlanToJSON)(board, plan, { requireMatches: true })
+  const outline = Object.fromEntries(slate.nodes.map((n) => [n.options.id, [n.options.shape, n.options.vectorPath]]))
+  assert.deepEqual(outline, { old: ['stickynote', 'stickynote'], a: ['stickynote', STICKY_CURL], box: ['stickynote', STICKY_CURL] })
+  const made = slate.nodes.find((n) => n.options.id === 'a').options
+  assert.deepEqual([made.borderWidth, made.borderOpacity, made.filters?.vect, made.backgroundColor], [0, 0, 'postItNote', '#fdeea6'])
+  // The same for an open canvas, which is sent packages.
+  const sent = []
+  const canvas = stickyCanvas({ id: 's', collab: { invoke: (p) => sent.push(p), send: (p) => sent.push(p) } })
+  assert.equal(canvas.id, 's')
+  canvas.collab.invoke({ type: 'onNodeAdded', data: { nodeOptions: { id: 'a', shape: 'stickynote', vectorPath: 'stickynote' } } })
+  canvas.collab.send([{ type: 'onNodeShapeChanged', data: { id: 'a', shape: 'stickynote', vectorPath: 'stickynote' } }, { type: 'onNodeMoved', data: { id: 'a' } }])
+  assert.equal(sent[0].data.nodeOptions.vectorPath, STICKY_CURL)
+  assert.equal(sent[1][0].data.vectorPath, STICKY_CURL)
+  assert.deepEqual(sent[1][1], { type: 'onNodeMoved', data: { id: 'a' } })
+  const other = { type: 'onNodeAdded', data: { nodeOptions: { id: 'b', shape: 'ellipse', vectorPath: 'ellipse' } } }
+  assert.deepEqual(stickyPackages(other), other)
+})
+
+test('a list becomes sticky notes side by side, each large enough for the longest; steps with arrows stay cards', () => {
+  const list = nativeSlateFromBrief('Book the venue\nInvite speakers\nOrder lunch for everyone who said they are coming on the day').nodes.map((n) => n.options)
+  assert.equal(list.length, 3)
+  for (const o of list) {
+    assert.deepEqual([o.shape, o.vectorPath, o.borderWidth, o.filters?.vect, o.backgroundColor], [STICKY_SHAPE, STICKY_CURL, 0, 'postItNote', '#fdeea6'])
+    assert.deepEqual([o.width, o.height], [list[0].width, list[0].height])
+  }
+  for (const [i, a] of list.entries()) for (const b of list.slice(i + 1))
+    assert.ok(a.xPos + a.width < b.xPos || b.xPos + b.width < a.xPos || a.yPos + a.height < b.yPos || b.yPos + b.height < a.yPos, 'no two touch')
+  const steps = nativeSlateFromBrief('Book the venue -> Invite speakers -> Order lunch').nodes.map((n) => n.options)
+  assert.equal(steps.some((o) => isStickyShape(o)), false)
+  assert.equal(typeof nativeBriefPlans(nativeBriefGraph('One\nTwo')).plans[0].message, 'string')
+  assert.ok(stickySizeFor('word '.repeat(60)).height > 200)
+})
+
+test('a mind map\'s ideas are the sticky note and are written back as the plain ideas they were; a rounded idea stays rounded', () => {
+  const text = 'mindmap\n  Root\n    Alpha\n    (Beta)'
+  const plans = diagramPlans(parseMermaid(text)).plans
+  const slate = plans.reduce((s, plan) => stickyApply(applyPlanToJSON)(s, plan, { requireMatches: true }).slate, { options: { mindMapMode: true }, nodes: [] })
+  const by = Object.fromEntries(slate.nodes.map((n) => [n.options.text, n.options]))
+  assert.equal(by.Alpha.vectorPath, STICKY_CURL)
+  assert.equal(isStickyShape(by.Beta), false)
+  const back = slateToMermaid(slate)
+  assert.doesNotMatch(String(back.mermaid ?? back.text ?? back), /stickynote/i)
+})
+
+test('private ideas are revealed as sticky notes', () => {
+  const { operations } = revealPlan({ id: 'r', anonymous: true, ideas: [{ id: 'i1', by: 'u', text: 'Shorter meetings' }] }, { nodes: [] })
+  assert.equal(operations[0].shape, 'stickynote')
+  assert.deepEqual([operations[0].style.effect, operations[0].style.borderWidth, operations[0].style.borderOpacity], ['postItNote', 0, 0])
+})
+
+test('a board beside a sticky note keeps its rounded cards', () => {
+  const look = workshopCardLook([{ options: { ...noteAt(presetNoteStyle(null), { x: 0, y: 0 }), text: 'Hi' } }])
+  assert.ok(look.cornerRadius > 0)
+})
+
+// ── No border, no shadow ─────────────────────────────────────────────────────────────────────
+
+test('a border\'s thickness starts with None, and None is what a note without one shows, hidden either way', () => {
+  assert.deepEqual(BORDER_WIDTHS.map((w) => w.name), ['None', 'Thin', 'Medium', 'Thick'])
+  for (const options of [{ borderWidth: 0 }, { borderWidth: 3, borderOpacity: 0 }, { borderWidth: 0, borderOpacity: 0 }]) {
+    const style = selectionStyle([{ borderColor: '#333333', borderStyle: '-', ...options }])
+    assert.equal(style.borderWidth.value, 'none')
+    assert.deepEqual([style.border.value, style.borderStyle.value], [null, null], 'no line or color is drawn, and none is shown as chosen')
+    assert.equal(isBorderless(options), true)
+  }
+  const drawn = selectionStyle([{ borderWidth: 3, borderColor: '#333333' }])
+  assert.deepEqual([drawn.borderWidth.value, drawn.border.value, drawn.borderStyle.value], ['medium', '#333333', 'solid'])
+  assert.equal(moreRows([{ borderWidth: 0 }], { phone: true }).find((r) => r.key === 'border').value, 'None')
+})
+
+const applied = (options, packages) => packages.reduce((o, p) => (p.type === 'onNodeBorderPropertiesChanged' ? { ...o, [p.data.prop]: p.data.val } : o), options)
+
+test('one press brings a visible border back to a sticky note, whichever is pressed: thickness, line or color', () => {
+  const note = { borderWidth: 0, borderOpacity: 0, borderColor: '#cccccc', backgroundColor: '#fdeea6' }
+  for (const change of [{ width: 'thin' }, { width: 'thick' }, { style: 'dashed' }, { colour: '#4477aa' }]) {
+    const next = applied(note, borderChange(note, change))
+    assert.equal(isBorderless(next), false, JSON.stringify(change))
+    assert.equal(next.borderOpacity, 1)
+    assert.notEqual(next.borderColor, '#cccccc', 'a color that is seen on the note')
+  }
+  assert.equal(applied(note, borderChange(note, { colour: '#4477aa' })).borderColor, '#4477aa')
+  assert.equal(applied(note, borderChange(note, { width: 'thick' })).borderWidth, 6)
+  // A hidden border of a thickness comes back at that thickness, and None takes one away with nothing else changed.
+  assert.equal(applied({ borderWidth: 3, borderOpacity: 0 }, borderChange({ borderWidth: 3, borderOpacity: 0 }, { style: 'dotted' })).borderWidth, 3)
+  const had = { borderWidth: 3, borderColor: '#4477aa', borderStyle: '-', borderOpacity: 1 }
+  assert.deepEqual(applied(had, borderChange(had, { width: 'none' })), { ...had, borderWidth: 0 })
+})
+
+test('the shadow can be taken off where the border is, and the sticky shape puts the shadow on a note that has none', () => {
+  assert.deepEqual(NOTE_SHADOWS.map((s) => s.key), ['', 'postItNote', 'dropShadow'])
+  assert.equal(selectionStyle([{ filters: { vect: 'postItNote' } }]).effect.value, 'postItNote')
+  assert.equal(selectionStyle([{}]).effect.value, '')
+  const types = (options) => stickyShapePackages(options).map((p) => p.type)
+  assert.deepEqual(types({ width: 200, height: 100 }), ['onNodeShapeChanged', 'onNodeEffectChanged'])
+  assert.deepEqual(types({ width: 200, height: 100, filters: { vect: 'blur' } }), ['onNodeShapeChanged'], 'an effect it wears stays')
+  const { data } = stickyShapePackages({ width: 200, height: 100 })[0]
+  assert.deepEqual([data.shape, data.vectorPath, data.width, data.height], [STICKY_SHAPE, STICKY_CURL, 200, 100])
+})
+
+const boardOf = (...ids) => ({ options: {}, nodes: ids.map((id) => ({ options: { id, text: id, borderWidth: 3 }, relationships: { associations: [] } })) })
+const changesOf = (asked) => asked.plan.operations.map((op) => [op.target.ids, op.changes])
+
+test('in the chat: no border, no shadow, for the selected notes, the only note or all of them', () => {
+  const one = boardOf('a')
+  const two = boardOf('a', 'b')
+  for (const words of ['no border', 'Remove the border', 'please take the border off', 'without a border', 'get rid of its border.', 'make it without a border', 'can you remove the outline please'])
+    assert.deepEqual(changesOf(lookRequest(one, words)), [[['a'], { borderWidth: 0 }]], words)
+  for (const words of ['take the shadow off', 'no shadow', 'remove the sticky note effect', 'turn off the shadow', 'remove the drop shadow'])
+    assert.deepEqual(changesOf(lookRequest(one, words)), [[['a'], { effect: null }]], words)
+  assert.deepEqual(changesOf(lookRequest(two, 'remove the border and the shadow', { kind: 'notes', ids: ['b'] })), [[['b'], { borderWidth: 0, effect: null }]])
+  assert.deepEqual(changesOf(lookRequest(two, 'remove the borders')), [[['a', 'b'], { borderWidth: 0 }]])
+  assert.deepEqual(changesOf(lookRequest(two, 'take the border off all the notes', { kind: 'notes', ids: ['b'] })), [[['a', 'b'], { borderWidth: 0 }]])
+  assert.match(lookRequest(two, 'remove the border').problem, /Select the note first/)
+  assert.match(lookRequest(boardOf(), 'no border').problem, /no notes/)
+  const { slate } = applyPlanToJSON(one, lookRequest(one, 'no border').plan, { requireMatches: true })
+  assert.equal(slate.nodes[0].options.borderWidth, 0)
+})
+
+test('in the chat: words about something else are not taken for it, and a line request is still read first', () => {
+  const two = boardOf('a', 'b')
+  for (const words of ['draw a map with no border', 'Remove the border crossing step', 'add a note about shadow IT', 'why is there no border?', 'open borders', 'No border disputes in 2027', 'edge cases'])
+    assert.equal(lookRequest(two, words), null, words)
+  assert.equal(plainRequest(two, 'hello there'), null)
+  assert.ok(plainRequest(two, 'connect a to b').plan.operations.some((op) => op.kind !== 'update_nodes'))
+  assert.ok(plainRequest(two, 'remove the borders').plan)
+})
+
+// ── The same note in every picture ───────────────────────────────────────────────────────────
+
+const slateOf = (options) => ({ options: { name: 'S' }, nodes: [
+  { options: { id: 'n', text: 'Hello', xPos: 100, yPos: 100, ...options }, relationships: { associations: [{ id: 'l', parentId: 'n', childId: 'm' }] } },
+  { options: { id: 'm', text: 'There', xPos: 600, yPos: 100, width: 100, height: 60, shape: 'rectangle' }, relationships: { associations: [] } },
+] })
+const noteOptions = () => { const { x: _x, y: _y, ...rest } = noteAt(presetNoteStyle(null), { x: 0, y: 0 }); return rest }
+
+test('the server\'s picture, the exports made from it and the phone\'s view draw the outline, with the shadow', () => {
+  const view = slateViewModel(slateOf(noteOptions()))
+  const note = view.nodes.find((n) => n.id === 'n')
+  assert.deepEqual([note.shape, note.path, note.sticky, note.shadow], ['custom', stickyPath(160, 150), true, true])
+  const picture = slateViewModel(drawnSlate(slateOf(noteOptions())))
+  const svg = slateSvg(picture)
+  assert.ok(svg.includes(`d="${stickyPath(160, 150)}"`))
+  assert.match(svg, /fill="#000000"[^>]*opacity="0\.\d+"/, 'its shadow')
+  assert.doesNotMatch(svg, /<filter|filter=/, 'drawn as shapes, which every program shows')
+  const bare = slateSvg(slateViewModel(drawnSlate(slateOf({ ...noteOptions(), filters: undefined }))))
+  assert.doesNotMatch(bare, /fill="#000000"[^>]*opacity="0\.\d+"/)
+  // Any other note is as it was: no mark, no shadow.
+  const plain = slateViewModel(slateOf({ width: 160, height: 68, shape: 'roundedrectangle', filters: { vect: 'postItNote' } })).nodes[0]
+  assert.deepEqual([plain.shape, 'sticky' in plain, 'shadow' in plain], ['roundedrectangle', false, false])
+})
+
+test('a line ends on the sticky note\'s own edge in the server\'s pictures', () => {
+  const { lines } = slateViewModel(slateOf(noteOptions()))
+  const start = numbers(lines[0].path.d).slice(0, 2)
+  assert.ok(start[0] > 255 && start[0] < 262, `the line leaves from the right side (${start})`)
+})
+
+test('a PowerPoint export holds the note as its own shape, with its shadow', () => {
+  const { bytes } = slateToEditablePptx(slateOf(noteOptions()), { frame: { x: 0, y: 0, width: 800, height: 400 }, title: 'S', date: new Date(0) })
+  const text = Buffer.from(bytes).toString('latin1')
+  if (/<p:sp>/.test(text)) assert.match(text, /<a:outerShdw/)
+  const { geometryOf } = infographicPptxBuilder()
+  assert.equal(geometryOf({ vectorPath: stickyPath(160, 150) }, 160, 150).kind, 'path')
+  assert.match(source('imports/api/common/infographics/pptx-native.mjs'), /slateToEditablePptx\(withStickyOutlines\(slate\), opts\)/)
+})
+
+test('a signed-off picture and a presentation\'s cover draw it too', () => {
+  const { svg } = signedSvg(slateOf(noteOptions()))
+  assert.ok(svg.includes(`d="${stickyPath(160, 150)}"`))
+  const card = presentationCard({ title: 'T' }, { slate: slateOf(noteOptions()), deck: { deck: { steps: [] } } })
+  assert.equal(card.shapes[0].d, stickyPath(160, 150))
+})
