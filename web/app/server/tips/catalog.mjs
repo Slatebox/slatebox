@@ -1,3 +1,4 @@
+import { sceneFor } from './scenes.mjs'
 import { WORKFLOWS, relatedDemo } from './workflows.mjs'
 import { FEATURES, SETS } from './features.mjs'
 
@@ -27,10 +28,7 @@ export function catalog({ methods, cards, destinations }) {
     list.push({ kind, id, group, name, detail, gate, demo: demo || null, related: demo ? null : relatedDemo(kind,id) || null })
   }
   for (const [id, c] of Object.entries(FEATURES)) {
-    add('Email demos',id, SETS[id] ? 'Lead' : 'Companion',c.label,c.line,c.weight ? 'Campaign' : 'On hold',id)
-  }
-  for (const [id,c] of Object.entries(WORKFLOWS)) {
-    list.push({kind:'Workflow demos', id, group:'Example', name:c.label, detail:c.line, gate:'Preview only', related:id, demo:null})
+    add(WORKFLOWS[id] ? 'Workflow demos' : 'Email demos',id, SETS[id] ? 'Lead' : 'Companion',c.label,c.line,c.weight ? 'Campaign' : 'On hold',id)
   }
   for (const [group,src,value,names] of families) for (const name of names.split('|')) {
     const gate = /Native Zoom|Past Zoom/.test(name) ? 'Zoom rollout' : name.includes('Cloud Connect') ? 'Pilot' :
@@ -43,6 +41,11 @@ export function catalog({ methods, cards, destinations }) {
   }
   for (const d of destinations) add('Compliance',d.id,'Evidence',d.name,'Send a signed-off version for review.','Requires setup')
   for (const m of methods) add('Agent actions',m.name,m.name.split('.')[0],m.title,String(m.summary||m.title).slice(0,320),m.kind)
+  const index = new Map(methods.map(m=>[m.name,m]))
+  for (const row of list) {
+    const scene = sceneFor(row,index.get(row.id))
+    if (scene) row.scene = scene
+  }
   return list
 }
 

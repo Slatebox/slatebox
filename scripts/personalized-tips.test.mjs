@@ -289,7 +289,7 @@ test('the feature library covers all UI features and core actions without making
 })
 
 test('library sorts the full filtered list both ways, unscored entries last, and separates shared demos',async()=>{
-  const {libraryRows,isDemo,status,priority}=await import('../web/app/imports/ui/pages/admin/emailLibraryRows.mjs')
+  const {libraryRows,isDemo,status,priority}=await import('../web/app/imports/api/common/emailLibraryRows.mjs')
   const {catalog,decorate}=await import('../web/app/server/tips/catalog.mjs')
   const items=decorate(catalog({methods:[],cards:[],destinations:[]}),{weights:{github:2}},()=>true)
   const sorted=(opts={})=>libraryRows(items,{query:'',column:'priority',desc:true,...opts})
@@ -298,11 +298,50 @@ test('library sorts the full filtered list both ways, unscored entries last, and
   assert.equal(priority(sorted({desc:false}).at(-1)),null)
   assert.equal(status(sorted({kind:'demos',use:'Held'})[0]),'Held')
   assert(sorted({kind:'demos'}).every(isDemo))
-  assert.equal(sorted({kind:'demos',use:'Ready'}).length,19)
-  assert(sorted({kind:'Features',query:'recap',use:'Related'}).some(r=>r.name==='Live recap'))
+  assert.equal(sorted({kind:'demos',use:'Ready'}).length,52)
+  assert(sorted({kind:'Features',query:'recap',use:'Reference'}).some(r=>r.name==='Live recap'))
   for(const column of ['name','demo','status']){
     const desc=sorted({column}),asc=sorted({column,desc:false})
     assert.notEqual(asc[0].id,desc[0].id)
     assert.equal(asc.length,items.length)
   }
+})
+
+test('all 33 workflow companions are reachable from default policy, gated for fit, and render with their exact GIF', async()=>{
+  const {WORKFLOWS}=await import('../web/app/server/tips/workflows.mjs')
+  const {FEATURES}=await import('../web/app/server/tips/features.mjs')
+  const {mixFor}=await import('../web/app/server/tips/mix.mjs')
+  const {libraryPage}=await import('../web/app/imports/api/common/emailLibraryRows.mjs')
+  const {catalog,decorate}=await import('../web/app/server/tips/catalog.mjs')
+  const items=decorate(catalog({cards:[],destinations:[],methods:[]}),{},()=>true)
+  const all=libraryPage({items},{kind:'demos',column:'priority',desc:false})
+  assert.equal(all.counts.Ready,52)
+  assert.equal(all.counts.Held,6)
+  assert.equal(all.items.length,15)
+  assert.equal(all.items[0].priority,65)
+  const last=libraryPage({items},{kind:'demos',column:'priority',desc:false,page:3})
+  assert.equal(last.items.length,13)
+  assert.equal(last.items.filter(x=>!x.asset).length,6)
+  const focused=libraryPage({items},{query:'Slate style',kind:'Features'})
+  assert.equal(focused.items[0].scene.mode,'color')
+  const seen=new Set()
+  const eligible={educator:true,developer:true,tools:['linear'],shared:true,calls:true}
+  for(const key of ['start','edit','together','present','course','infographic']){
+    for(let i=0;i<100;i++){
+      const roll=i%2?.99:.01
+      const ordinary=mixFor(key,{},[],{},roll,i/1000)
+      assert(!ordinary.ids.some(id=>['classroom','listen','followup','architecture','hosting','evidence','tracker','approvals'].includes(id)))
+      for(const state of [eligible,{}]){
+        const {ids}=mixFor(key,state,[],{},roll,i/1000)
+        for(const id of ids)if(WORKFLOWS[id]){
+          const mail=renderTip({key,ids,address:'Test',remove:'c'.repeat(48),link:'b'.repeat(48)})
+          assert(mail.html.includes('/tips/'+WORKFLOWS[id].asset))
+          assert(mail.text.includes(FEATURES[id].line))
+          seen.add(id)
+        }
+      }
+    }
+  }
+  assert.deepEqual([...seen].sort(),Object.keys(WORKFLOWS).sort())
+  assert.equal(seen.size,33)
 })

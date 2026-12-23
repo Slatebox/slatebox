@@ -3,11 +3,20 @@
 // second item, candidate pair, behavior and ranking revision. Later emails are descriptive.
 import { FEATURES, SETS, trio } from './features.mjs'
 const WEEK = 7 * 86400000
-export const EDITION = 'duet1'
+export const EDITION = 'duet2'
 const vendor = { github: 'github', linear: 'linear', slides: 'googledrive', notion: 'notion', zoom: 'zoom' }
 const relative = (at, start) => at >= start && at < start + WEEK
 const labels = ids => ids.map(id => FEATURES[id].label)
-export function mixFor(key, state, history, policy = {}, roll = 0) {
+export function fitsAccount(id, state) {
+  if (id === 'classroom') return !!state.educator
+  if (id === 'listen' || id === 'followup') return !!state.calls
+  if (id === 'architecture' || id === 'hosting') return !!state.developer
+  if (id === 'evidence') return !!state.shared
+  if (id === 'tracker' || id === 'approvals') return !!state.tools?.length
+  return true
+}
+
+export function mixFor(key, state, history, policy = {}, roll = 0, explore = 1) {
   const [lead, ...options] = SETS[key]
   if (!FEATURES[lead].weight) throw Error('Unreleased feature')
   const used = new Set(history.flatMap(h => h.mix?.ids || [h.key]))
@@ -26,14 +35,24 @@ export function mixFor(key, state, history, policy = {}, roll = 0) {
     if (state.graphicInterest && ['compare','export'].includes(id)) n += 19
     if (state.developer && ['github','linear','plan'].includes(id)) n += 32
     if (state.opened && id === 'account') n -= 30
+    if (state.educator && id==='classroom') n += 49
+    if (state.developer && ['architecture','hosting'].includes(id)) n += 30
+    if (state.calls && ['listen','followup'].includes(id)) n += 36
+    if (state.shared && ['evidence','permissions','workshop'].includes(id)) n += 19
+    if (state.tools?.length && ['approvals','tracker','workspace','recipes'].includes(id)) n += 17
+    if (state.graphicInterest && ['pipeline','admin','style','design'].includes(id)) n += 14
     return n
   }
-  const ranked = options.filter(id => FEATURES[id].weight && !used.has(id) &&
+  const ranked = options.filter(id => FEATURES[id].weight && fitsAccount(id,state) && !used.has(id) &&
     !(id === 'huddle' && state.huddled) && !(id === 'account' && state.hasAgent) &&
     !(vendor[id] && state.unavailable?.includes(vendor[id])))
     .sort((a,b) => score(b) - score(a))
   if (ranked.length < 2) return null
-  const [second, a, b] = ranked
+  // In one in ten first emails include a different qualified challenger. Pick
+  // the pair before assignment, so review still compares like with like.
+  const [second, a] = ranked
+  const b = !history.length && ranked.length > 3 && explore < .1
+    ? ranked[3 + Math.floor(explore * 10 * (ranked.length-3))] : ranked[2]
   const revision = policy.revision || 0
   const cell = [EDITION,revision,context,lead,second,a,b || '-'].join(':')
   const win = policy.preferred?.[cell]

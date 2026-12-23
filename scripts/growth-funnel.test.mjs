@@ -957,3 +957,13 @@ test('the Meteor glue: OAuth calls the agent door when a connection is made, and
   assert.match(growthMeteor, /if \(ownerId\) growth\.catchUp\(ownerId\)/)
   assert.match(read('web/app/server/slate-save.js'), /growthAgentSlateMade\(\{[^}]*ownerId: actor\?\.userId/)
 })
+
+test('new Pro reports exclude keys, comp access, staff and accounts later identified as probes',async()=>{
+  const {proSummary}=await import('../web/app/server/growth/pro-summary.mjs')
+  const pro={status:'active',subscriptionId:'sub-example'}
+  const collection=docs=>({find:()=>({toArray:async()=>docs})})
+  const users=collection([{_id:'new',pro},{_id:'key'},{_id:'comp',pro:{...pro,source:'comp'}},
+    {_id:'internal',pro,emails:[{address:'staff@slatebox.com'}]},{_id:'probe',pro},{_id:'trial',pro:{...pro,status:'trialing'}}])
+  const people=collection([{_id:'new',source:'chatgpt.com'},{_id:'probe',source:'existing',probe:true}])
+  assert.deepEqual(await proSummary({users,people,since:'2026-12-01',now:Date.now(),staff:()=>false}),[{source:'chatgpt.com',count:1}])
+})

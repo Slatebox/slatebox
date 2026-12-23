@@ -11,6 +11,7 @@ import { SLATE_SOURCE_LIMITS } from '../learn/slate-source.mjs'
 import { CARDS, allowedAccount, featureInterest } from './series.mjs'
 import { FEATURES } from './features.mjs'
 import { catalog, decorate } from './catalog.mjs'
+import { libraryPage } from '../../imports/api/common/emailLibraryRows.mjs'
 import { onDeckSaved } from './deck.mjs'
 import { makeTips } from './worker.mjs'
 import { unsubscribeHandler } from './unsubscribe.mjs'
@@ -43,7 +44,7 @@ export function installTips({ on, people, agentSlateRows, signupKeysOf, io }) {
   async function inventory(rebuild) {
     await refresh()
     let doc = await library.findOne({ _id: 'catalog-v3' })
-    if (rebuild || doc?.schema !== 4 || Date.now() - doc.updatedAt > 86400000) {
+    if (rebuild || doc?.schema !== 6 || Date.now() - doc.updatedAt > 86400000) {
       const [{ registry }, { buildClientManifest }, tools, compliance] = await Promise.all([
         import('../actions/mount'), import('../actions/client-render.mjs'),
         Meteor.callAsync('integrations.connectables', {}).catch(() => null),
@@ -55,12 +56,25 @@ export function installTips({ on, people, agentSlateRows, signupKeysOf, io }) {
       if (partial) return { partial, updatedAt: doc?.updatedAt, revision: config.revision || 0,
         items: decorate(doc?.items || items, config, available) }
       const unavailable = tools.cards.filter(c => c.ready === false).map(c => c.id)
-      doc = { items, schema: 4, updatedAt: Date.now() }
+      doc = { items, schema: 6, updatedAt: Date.now() }
       await library.updateOne({ _id: 'catalog-v3' }, { $set: doc }, { upsert: true })
       await controls.updateOne({ _id: 'visual-v1' }, { $set: { unavailable } }, { upsert: true })
       await refresh()
     }
     return { updatedAt: doc.updatedAt, revision: config.revision || 0, items: decorate(doc.items,config,available) }
+  }
+  // Keep unreleased artwork out of public URLs, campaign assets and the public
+  // repository. Only return thumbnails for held demos on the current admin page.
+  async function page(rebuild, view) {
+    const data = await inventory(rebuild)
+    if (!view) return data // previously deployed admin tabs
+    const result = libraryPage(data,view)
+    const held = result.items.filter(r=>r.demo && !r.asset)
+    if (held.length) {
+      const assets=await library.find({_id:{$in:held.map(f=>'held-art-v1-'+f.demo)}},{projection:{still:1}}).toArray()
+      for(const item of held) item.still=assets.find(a=>a._id==='held-art-v1-'+item.demo)?.still
+    }
+    return result
   }
   async function review(evaluate) {
     const now = Date.now()
@@ -92,11 +106,12 @@ export function installTips({ on, people, agentSlateRows, signupKeysOf, io }) {
       return person && identity ? { identity, to: user.emails[0].address } : null
     },
     async state(userId) {
-      const [state, boards, deck] = await Promise.all([
+      const [state, boards, deck, educator] = await Promise.all([
         io.state(userId),
         slates.find({ userId, 'nodes.0': { $exists: true }, shareId: { $type: 'string' } },
           { projection: { _id: 1 } }).sort({ created: -1 }).limit(20).toArray(),
         SlatePresentations.rawCollection().findOne({ userId }, { projection: { _id: 1 } }),
+        Meteor.users.rawCollection().findOne({ _id:userId, 'education.verifiedAt':{$ne:null} }, {projection:{_id:1}}),
       ])
       const ids = boards.map(b => b._id)
       const agents = await agentSlateRows.find({ _id: { $in: ids }, made: { $exists: true } },
@@ -128,7 +143,7 @@ export function installTips({ on, people, agentSlateRows, signupKeysOf, io }) {
           }
         }
       }
-      return { ...interest, tools: connections.map(c => c.galleryId), unavailable: config.unavailable,
+      return { ...interest, educator:!!educator, tools: connections.map(c => c.galleryId), unavailable: config.unavailable,
         hasAgent: !!opened, courseSlate, canMakeGraphic, unopened, opened, slate: opened || ids[0], edited: state?.activated, shared: state?.share, presented: !!deck }
     },
     async owned(userId, _id) {
@@ -141,11 +156,17 @@ export function installTips({ on, people, agentSlateRows, signupKeysOf, io }) {
   onDeckSaved((id, slate) => tips.action(id, 'Deck', slate).catch(() => {}))
 
   Meteor.methods({
-    async 'admin.mail.library'(rebuild = false) {
+    async 'admin.mail.library'(rebuild = false, view) {
       await requireMailAdmin(this.userId)
-      return inventory(rebuild === true)
+      return page(rebuild === true, view)
     },
-    async 'admin.mail.priority'(input) {
+    async 'admin.mail.heldArt'(id) {
+      await requireMailAdmin(this.userId)
+      if (typeof id!=='string' || !Object.hasOwn(FEATURES,id) || FEATURES[id].weight!==0) return null
+      const doc=await library.findOne({_id:'held-art-v1-'+id},{projection:{gif:1}})
+      return doc?.gif || null
+    },
+    async 'admin.mail.priority'(input,view) {
       await requireMailAdmin(this.userId)
       await refresh()
       const { id, value, revision } = input || {}
@@ -157,7 +178,7 @@ export function installTips({ on, people, agentSlateRows, signupKeysOf, io }) {
         { $inc: { revision: 1 }, $set: { ['weights.' + id]: value, changedAt: new Date(), changedBy: this.userId,
           preferred: {}, decisions: [], nextReview: 0, reviewedAt: null } })
       if (!result.modifiedCount) throw new Meteor.Error('stale', 'Priorities changed. Refresh the library and try again.')
-      return inventory(false)
+      return page(false,view)
     },
     async 'admin.mail.settings'() {
       await requireMailAdmin(this.userId)
@@ -193,7 +214,8 @@ export function installTips({ on, people, agentSlateRows, signupKeysOf, io }) {
       return tips.follow(this.userId, link, record === true && !privacySignalFromHeaders(this.connection?.httpHeaders))
     },
   })
-  for (const name of ['tips.preference', 'tips.follow', 'admin.mail.library', 'admin.mail.priority', 'admin.mail.settings', 'admin.mail.configure', 'admin.mail.preview']) {
+  DDPRateLimiter.addRule({type:'method',name:'admin.mail.library',connectionId:()=>true},120,60000)
+  for (const name of ['tips.preference', 'tips.follow', 'admin.mail.heldArt', 'admin.mail.priority', 'admin.mail.settings', 'admin.mail.configure', 'admin.mail.preview']) {
     DDPRateLimiter.addRule({ type: 'method', name, connectionId: () => true }, 15, 60000)
   }
 

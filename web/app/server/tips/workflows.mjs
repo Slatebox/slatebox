@@ -1,4 +1,4 @@
-// These illustrated workflows have no weight or send rule. A catalog link explains
+// Campaign weights and destinations live in features.mjs. A catalog link explains
 // a related task, not permission to run an operation or advertise a particular vendor.
 const examples = {
   diagram: ['Flowcharts', 'Where does an order get stuck?',
@@ -56,7 +56,7 @@ const examples = {
     'Start with a lesson you and your agent built together. Choose the class project, check the roster and give the group its first activity.',
     'A teacher checks the class list and assigns a lesson on pollination.'],
   progress: ['Learning progress', 'Find the question worth revisiting.',
-    'Check where learners paused or missed a question. Ask your agent for a new example and test it yourself before updating the lesson.',
+    'When you have results from a lesson, check which question needs work. Ask your agent for a new example and test it before updating your course.',
     'A teacher spots a difficult question and reviews a new example from the agent.'],
   imports: ['Diagram import', 'Keep working on an existing diagram.',
     'Bring in a supported diagram file. Ask the agent to explain one branch and check the connections before you rearrange the map.',
@@ -94,11 +94,11 @@ const examples = {
   usage: ['Usage and budgets', 'Check what the next draft will cost.',
     'Review recent usage and the limits set for your team. Start with a small agent task and check the change before planning a larger batch.',
     'You check a sample usage chart alongside the agent’s next task.'],
-  admin: ['Admin reporting', 'See what happens after the first draft.',
-    'Look at the work people return to after an agent creates a slate. Use those outcomes to decide which tip to try next.',
-    'An admin compares the number of slates created, opened and edited.'],
+  admin: ['Progress charts', 'See what happens after the first draft.',
+    'Give an agent your own project counts. Try “93 drafts, 68 opened, 41 edited.” Turn the handoff into a chart and check where people drop off.',
+    'You check the drop from 93 drafts to 41 edits on a chart your agent made.'],
   updates: ['Messages and preferences', 'Choose which tips reach your inbox.',
-    'Keep the tips that help you work with agents. You can leave the series from the footer of any tip, even when you are signed out.',
+    'Open Profile to check your email preferences. If the tips have done their job, the link in the footer stops the series in one click.',
     'You open an agent collaboration tip and choose to unsubscribe from future tips.'],
 }
 export const WORKFLOWS = Object.fromEntries(Object.entries(examples).map(([id,[label,title,line,alt]]) =>

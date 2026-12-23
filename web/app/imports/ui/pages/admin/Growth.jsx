@@ -33,7 +33,7 @@ const tableSx = {
   '& thead th': { color: 'text.secondary', fontWeight: 600 },
   '& tbody tr': { borderTop: '1px solid', borderColor: 'divider' },
 }
-const SHORT = { landing: 'Tagged', visit: 'Visits', slate: 'Slate', signup: 'Signup', share: 'Share', return: 'Return', invite: 'Invite', paid: 'Paid' }
+const SHORT = { landing: 'Tagged', visit: 'Visits', slate: 'Slate', signup: 'Signup', share: 'Share', return: 'Return', invite: 'Invite', paid: 'Plan or key' }
 const num = (n) => (Number(n) || 0).toLocaleString('en-US')
 const pct = (value) => (value === null ? '–' : `${value}%`)
 const weekLabel = (day) => new Date(`${day}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
@@ -56,7 +56,7 @@ function Funnel({ totals }) {
       <Box sx={{ display: 'grid', gap: 1.25 }} data-growth-funnel="">
         {rows.map((row) => (
           <Box key={row.step} sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr) auto 56px', md: 'minmax(150px, 220px) 1fr 90px 64px' }, columnGap: 1.5, rowGap: 0.5, alignItems: 'center' }}>
-            <Typography variant="body2">{row.label}</Typography>
+            <Typography variant="body2">{row.step === 'paid' ? 'Plan, credits or own key' : row.label}</Typography>
             <Box sx={{ gridColumn: { xs: '1 / -1', md: 'auto' }, gridRow: { xs: 2, md: 'auto' }, height: 8, borderRadius: 5, bgcolor: 'action.hover', overflow: 'hidden' }} aria-hidden>
               <Box sx={{ height: '100%', width: `${Math.round((100 * row.n) / top)}%`, bgcolor: 'success.main', borderRadius: 5 }} />
             </Box>
@@ -69,17 +69,24 @@ function Funnel({ totals }) {
   )
 }
 
-function BySource({ rows }) {
+function BySource({ rows, subscriptions }) {
+  const columns = STEPS.filter(step=>step!=='paid')
+  const counts = new Map(subscriptions?.map(({source,count})=>[source,count]))
+  const named = new Set(rows.filter(r=>!r.rolledUp).map(r=>r.source))
+  const other = (subscriptions||[]).reduce((n,r)=>n+(named.has(r.source)?0:r.count),0)
   return (
-    <Section title="By source" detail="The ref or utm_source of the link that first brought a browser, else the site it came from. 'direct': no link, no referring site. 'shared-link': a shared slate or presentation opened straight. 'existing': accounts from before counting began (only their payments count).">
+    <Section title="By source" detail="First visit attribution. New Pro counts active customer subscriptions started in this period. Staff, probes and complimentary grants are excluded. Own key counts a person adding an AI key.">
+      <Typography variant="body2" sx={{mb:1}}>{subscriptions ? 'New active Pro subscriptions · '+num(subscriptions.reduce((n,r)=>n+r.count,0)) : 'Subscription counts unavailable'}</Typography>
       <Box component="table" sx={{ ...tableSx, '& tr > :nth-child(2)': { textAlign: 'center', px: 1 } }} data-growth-sources="">
-        <thead><tr><th scope="col">Source</th>{STEPS.map((s) => <th scope="col" key={s}>{SHORT[s]}</th>)}<th scope="col">Visit to signup</th></tr></thead>
+        <thead><tr><th scope="col">Source</th>{columns.map((s) => <th scope="col" key={s}>{SHORT[s]}</th>)}<th scope="col">New Pro</th><th scope="col">Own key</th><th scope="col">Visit to signup</th></tr></thead>
         <tbody>
-          {rows.length === 0 && <tr><td colSpan={STEPS.length + 2}>Nothing counted yet.</td></tr>}
+          {rows.length === 0 && <tr><td colSpan={columns.length + 4}>Nothing counted yet.</td></tr>}
           {rows.map((row) => (
             <tr key={row.source}>
               <th scope="row" style={{ fontWeight: 600, fontStyle: row.rolledUp ? 'italic' : 'normal' }}>{row.source}</th>
-              {STEPS.map((s) => <td key={s}>{num(row.steps[s])}</td>)}
+              {columns.map((s) => <td key={s}>{num(row.steps[s])}</td>)}
+              <td>{subscriptions ? num(row.rolledUp ? other : counts.get(row.source)) : '–'}</td>
+              <td>{num(row.paid.ownkey)}</td>
               <td>{pct(rate(row.steps.signup, row.steps.visit))}</td>
             </tr>
           ))}
@@ -107,17 +114,17 @@ function ByWeek({ rows }) {
 function Paid({ totals, bySource, byWeek }) {
   const sources = bySource.filter((row) => PAID_KINDS.some((k) => row.paid[k]))
   return (
-    <Section title="Paid conversions" detail="First payment of each kind per account: Slatebox Business bought by a team's owner, Slatebox Pro, a top-up, or an own AI key added.">
+    <Section title="Plan, credit and key activity" detail="Historical first-use counts include internal accounts, complimentary access and personal AI keys. Use New Pro above for customer subscriptions. These counts cannot establish payment.">
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, 1fr)', sm: 'repeat(5, 1fr)' }, gap: 2, mb: 2 }} data-growth-paid="">
-        <Box><Typography sx={{ fontSize: 26, fontWeight: 750 }}>{num(totals.steps.paid)}</Typography><Typography variant="body2" color="text.secondary">Accounts that paid</Typography></Box>
+        <Box><Typography sx={{ fontSize: 26, fontWeight: 750 }}>{num(totals.steps.paid)}</Typography><Typography variant="body2" color="text.secondary">Accounts with activity</Typography></Box>
         {PAID_KINDS.map((k) => (
           <Box key={k}><Typography sx={{ fontSize: 26, fontWeight: 750 }}>{num(totals.paid[k])}</Typography><Typography variant="body2" color="text.secondary">{PAID_LABELS[k]}</Typography></Box>
         ))}
       </Box>
       <Box component="table" sx={tableSx}>
-        <thead><tr><th scope="col">Source</th>{PAID_KINDS.map((k) => <th scope="col" key={k}>{PAID_LABELS[k]}</th>)}<th scope="col">Signup to paid</th></tr></thead>
+        <thead><tr><th scope="col">Source</th>{PAID_KINDS.map((k) => <th scope="col" key={k}>{PAID_LABELS[k]}</th>)}<th scope="col">Activity / signups</th></tr></thead>
         <tbody>
-          {sources.length === 0 && <tr><td colSpan={PAID_KINDS.length + 2}>No payments counted yet.</td></tr>}
+          {sources.length === 0 && <tr><td colSpan={PAID_KINDS.length + 2}>No activity counted yet.</td></tr>}
           {sources.map((row) => (
             <tr key={row.source}><th scope="row" style={{ fontWeight: 600 }}>{row.source}</th>{PAID_KINDS.map((k) => <td key={k}>{num(row.paid[k])}</td>)}<td>{pct(rate(row.steps.paid, row.steps.signup))}</td></tr>
           ))}
@@ -200,7 +207,7 @@ function Campaigns({ rows }) {
   return (
     <Section title="Campaigns" detail="Links with utm_campaign, by source.">
       <Box component="table" sx={{ ...tableSx, minWidth: 420 }}>
-        <thead><tr><th scope="col">Source / campaign</th><th scope="col">Tagged</th><th scope="col">Signup</th><th scope="col">Paid</th></tr></thead>
+        <thead><tr><th scope="col">Source / campaign</th><th scope="col">Tagged</th><th scope="col">Signup</th><th scope="col">Plan or key</th></tr></thead>
         <tbody>
           {rows.map((row) => (
             <tr key={`${row.source}|${row.campaign}`}><th scope="row" style={{ fontWeight: 600 }}>{row.source} / {row.campaign}</th><td>{num(row.landing)}</td><td>{num(row.signup)}</td><td>{num(row.paid)}</td></tr>
@@ -222,7 +229,7 @@ function FreeAgent({ totals, byWeek }) {
           <Box key={k}><Typography sx={{ fontSize: 26, fontWeight: 750 }}>{num(agent[k])}</Typography><Typography variant="body2" color="text.secondary">{AGENT_STEP_LABELS[k]}</Typography></Box>
         ))}
         <Box><Typography sx={{ fontSize: 26, fontWeight: 750 }}>{pct(rate(totals.steps.signup, agent.agent))}</Typography><Typography variant="body2" color="text.secondary">Signups as a share of free askers</Typography></Box>
-        <Box><Typography sx={{ fontSize: 26, fontWeight: 750 }}>{pct(rate(totals.steps.paid, agent['agent-limit']))}</Typography><Typography variant="body2" color="text.secondary">Paid as a share of used-up accounts</Typography></Box>
+        <Box><Typography sx={{ fontSize: 26, fontWeight: 750 }}>{pct(rate(totals.steps.paid, agent['agent-limit']))}</Typography><Typography variant="body2" color="text.secondary">Plan, credit or key activity relative to accounts at their limit</Typography></Box>
       </Box>
       <Box component="table" sx={{ ...tableSx, minWidth: 420 }}>
         <thead><tr><th scope="col">Week of</th>{AGENT_STEPS.map((k) => <th scope="col" key={k}>{AGENT_STEP_LABELS[k]}</th>)}</tr></thead>
@@ -413,7 +420,7 @@ export default function Growth() {
           <Funnel totals={data.totals} />
           <TipSeries report={data.emails} weeks={weeks} />
           {data.live && <Live live={data.live} />}
-          <BySource rows={data.bySource} />
+          <BySource subscriptions={data.subscriptions} rows={data.bySource} />
           <FoundUs totals={data.totals} rows={data.foundUsBySource} />
           <ByWeek rows={data.byWeek} />
           <FreeAgent totals={data.totals} byWeek={data.byWeek} />

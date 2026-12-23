@@ -13,10 +13,10 @@ export function renderTip({ key, ids, link, remove, address, assets = origin, pr
   const stop = preview ? '#preview' : origin + '/tips-off/' + remove
   const caption = 'You chose personalized Slatebox tips.'
   const blocks = trio(key, ids)
-  const destination = b => preview ? '#preview' : b.connect ? origin + '/integrations?open=' + b.connect : url
+  const destination = b => preview ? '#preview' : b.path ? (b.path.startsWith('/') ? origin + b.path : b.path) : b.connect ? origin + '/integrations?open=' + b.connect : url
   const text = ['Slatebox · ' + tagline, c.title, c.line,
     ...blocks.flatMap((b,i) => [(i+1)+'. '+b.title, b.line,
-      ...(b.connect ? ['Explore ' + b.label + ' → ' + destination(b)] : []),
+      ...(b.connect || b.path ? ['Explore ' + b.label + ' → ' + destination(b)] : []),
       ...(!preview ? ['Watch this demo → ' + origin + '/tips/' + b.asset] : [])]),
     c.cta + ' → ' + url, caption, 'Unsubscribe from tips → ' + stop, 'Slatebox LLC · ' + address].join('\n\n')
   const sections = blocks.map((b,i) => {
@@ -28,7 +28,7 @@ export function renderTip({ key, ids, link, remove, address, assets = origin, pr
       <p style="margin:0;font:16px/1.48 Arial,sans-serif;color:#2f4842">${escape(b.line)}</p></td></tr>
       <tr><td style="padding:0 14px"><a href="${destination(b)}"><img alt="${escape(b.alt)}" src="${assets}/tips/${b.asset}" width="572" style="display:block;width:100%;max-width:572px;height:auto;border:0;border-radius:12px;background:#e8efe6;color:#143f36;font:16px/1.45 Arial,sans-serif"></a></td></tr>
       <tr><td style="padding:11px 22px 20px;border-bottom:1px solid #e0e6d8;font:14px/1.65 Arial,sans-serif">
-      ${b.connect || i===0 ? '<a href="'+destination(b)+'" style="color:#11594b;font-weight:bold">'+escape(b.connect?'Explore '+b.label:c.cta)+' →</a> &nbsp; ' : ''}
+      ${b.connect || b.path || i===0 ? '<a href="'+destination(b)+'" style="color:#11594b;font-weight:bold">'+escape(b.connect || b.path?'Explore '+b.label:c.cta)+' →</a> &nbsp; ' : ''}
       <a href="${watch}" style="color:#416459">Watch demo in browser</a></td></tr>`
   }).join('')
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(c.subject)}</title></head>

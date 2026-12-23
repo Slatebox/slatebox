@@ -94,7 +94,7 @@ test('email route and all admin mail methods require server authorization and a 
   const read = path => readFileSync(new URL('../web/app/' + path, import.meta.url),'utf8')
   const server = read('server/email/outbox-meteor.js') + read('server/tips/meteor.js')
   const methods = [...server.matchAll(/async 'admin\.mail\.(\w+)'\(.*?\) \{\s*await requireMailAdmin\(this.userId\)/g)]
-  assert.deepEqual(methods.map(m=>m[1]).sort(),['configure','detail','library','list','preview','priority','settings'])
+  assert.deepEqual(methods.map(m=>m[1]).sort(),['configure','detail','heldArt','library','list','preview','priority','settings'])
   assert.match(server, /await isInstanceAdmin\(userId\)/)
   assert.match(read('imports/ui/SBRoutes.jsx'), /path="\/admin\/email" element=\{<PrivateRoute><AdminRoute><AdminEmail/)
   assert.match(read('imports/ui/pages/admin/AdminEmail.jsx'), /sandbox="" referrerPolicy="no-referrer"/)

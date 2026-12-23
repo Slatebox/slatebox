@@ -56,7 +56,12 @@ export function createAuditService(deps) {
     if (scope === person.orgId && person.isAdmin) staff = false
     else if (serverAdmin) staff = deps.cloud
     else throw problem(403, 'forbidden', AUDIT_WORDS.notAdmin)
-    if (scope !== 'server' && !(await deps.securityOn(scope))) throw problem(403, 'plan_required', AUDIT_WORDS.gated)
+    // The instance administrator's own signed-in session can inspect every existing
+    // log. A team subscription still gates ordinary readers and delegated credentials.
+    if (scope !== 'server' && !(await deps.securityOn(scope))) {
+      if (!serverAdmin || principal.kind !== 'person' || principal.tokenId) throw problem(403, 'plan_required', AUDIT_WORDS.gated)
+      staff = deps.cloud
+    }
     // Slatebox staff opening a team's log: an entry in that log, once an hour.
     if (staff) {
       await deps.record({ scope, orgId: scope === 'server' ? undefined : scope, action: 'audit.viewedByStaff', actor: { kind: 'staff', userId: principal.userId }, target: { type: 'log' } }, { coalesce: true })

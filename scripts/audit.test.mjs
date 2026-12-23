@@ -398,3 +398,18 @@ test('the switch: Business on Cloud today; a business-only Cloud needs Business;
   assert.equal(teamSecurityOn({ settings: cloudSettings, org: { business: { status: 'active', until: 1 } }, plan: 'business', now: 2 }), false)
   assert.equal(teamSecurityOn({ settings: { public: { edition: 'self-host' } }, org: {}, plan: 'business' }), true)
 })
+
+test('an instance admin can inspect any team on a plan without logs in person, with a visible staff entry', async () => {
+  const {svc,calls}=service({serverAdmin:true,securityOn:false})
+  for (const team of ['team1','team9']) {
+    await svc.list(person,{team})
+    assert.equal(calls.list.at(-1).scope,team)
+    assert.equal(calls.recorded.at(-1)[0].scope,team)
+    assert.equal(calls.recorded.at(-1)[0].action,'audit.viewedByStaff')
+    for (const principal of [{...person,kind:'agent'},{...person,tokenId:'delegated'}]) {
+      await assert.rejects(svc.list(principal,{team}),/plan does not include/)
+    }
+  }
+  assert.equal(calls.list.length,2)
+  assert.equal(calls.recorded.length,2)
+})

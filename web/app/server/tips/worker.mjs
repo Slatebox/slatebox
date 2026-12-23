@@ -42,7 +42,7 @@ export function makeTips({ rows, account, state, owned, send, address, live, ref
     if (!user || user.identity !== row.identity) return stop(filter, 'ineligible')
     const signals = await state(row._id)
     const next = pick(row, signals, now, policy().weights)
-    const mix = next && mixFor(next.key, signals, row.history, policy(), draw())
+    const mix = next && mixFor(next.key, signals, row.history, policy(), draw(), draw())
     if (!mix) return rows.updateOne(filter, { $set: { due: now + 3 * HOUR } })
     const slot = row.history.length
     const control = row.arm === 'control'

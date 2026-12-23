@@ -1,3 +1,4 @@
+import { WORKFLOWS } from './workflows.mjs'
 // Each block stands alone, including when images are disabled. Illustrations use invented examples.
 // Weights are editorial starting points within a relevant audience, never conversion estimates.
 const block = (weight, label, title, line, alt, connect) => ({ weight, label, title, line, alt, connect })
@@ -68,6 +69,28 @@ export const FEATURES = {
 }
 for (const [id, feature] of Object.entries(FEATURES)) feature.asset = 'duet-' + id + '.gif'
 
+// Only reviewed topic groups and destinations can enter the sender. A workflow is
+// always a companion. It inherits the lead's seven-day goal and owned-slate URL
+// unless a separate, non-mutating destination is listed here.
+const offers = {
+  diagram:[83,'start edit present'], style:[80,'edit present infographic'], boards:[82,'edit together'],
+  history:[73,'edit'], client:[78,'start edit','/profile'], delegation:[86,'edit together'],
+  approvals:[75,'edit together','/integrations'], controls:[71,'edit','/profile'], context:[72,'edit','/profile'],
+  projects:[79,'together present','/projects'], permissions:[86,'together'], workshop:[85,'together present'],
+  comments:[82,'together edit'], listen:[84,'together present'], followup:[83,'together present'],
+  formats:[85,'present edit'], library:[81,'start course infographic','/library'],
+  classroom:[84,'course','/classes'], progress:[71,'course','/courses/mine'],
+  imports:[79,'start edit'], workspace:[80,'course edit','/integrations'],
+  design:[87,'infographic present'], architecture:[82,'edit present'], recipes:[74,'edit together','/projects'],
+  research:[79,'course infographic','/integrations'], pipeline:[82,'infographic present'],
+  tracker:[81,'together edit','/integrations'], evidence:[72,'together present'],
+  access:[74,'together','/profile'], hosting:[68,'edit','https://github.com/Slatebox/slatebox#self-host-in-one-command'],
+  usage:[71,'edit','/credits'], admin:[79,'infographic'], updates:[65,'edit','/profile'],
+}
+for (const [id,[weight,topics,path]] of Object.entries(offers)) {
+  FEATURES[id] = {...WORKFLOWS[id],weight,path,topics:topics.split(' ')}
+}
+
 // First ID is the primary outcome. The next two are the editorial defaults for previews.
 export const SETS = {
   start: ['start','map','plan','account','compare','export'],
@@ -78,6 +101,8 @@ export const SETS = {
   infographic: ['infographic','compare','export','map','slides','plan','account'],
   studio: ['studio','palette','sizes'], depth: ['depth','branch','space'],
 }
+for (const [id,f] of Object.entries(FEATURES)) for (const topic of f.topics || []) SETS[topic].push(id)
+
 export function trio(key, ids = SETS[key]?.slice(0,3)) {
   if (!Array.isArray(ids) || ids.length !== 3 || ids[0] !== key || new Set(ids).size !== 3 ||
     !ids.every(id => SETS[key]?.includes(id))) throw Error('Invalid email combination')
