@@ -93,5 +93,5 @@ test("the listener asks for runs after the loaded revision, draws them in order,
   assert.match(source, /send: false/);
   assert.doesNotMatch(source, /send: Boolean/);
   const canvas = app("imports/ui/pages/Canvas.jsx");
-  assert.match(canvas, /<SlateOperationListener slate=\{slate\.current\} revision=\{loadedRevision\.current\} projectKey=\{projectKeyRef\.current\} \/>/);
+  assert.match(canvas, /<SlateOperationListener slate=\{slate\.current\} revision=\{loadedRevision\.current\} projectKey=\{projectKeyRef\.current\} onRemoved=\{ids => tookAway\(id, ids, slate\.current\)\} \/>/);
 });

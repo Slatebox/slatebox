@@ -26,6 +26,7 @@ function relay() {
       this.awareness = new Awareness(pageDoc)
       this.listeners = {}
       this.connected = false
+      this.synced = false
       pageDoc.on('update', (update, origin) => {
         if (origin !== hub && this.connected) Y.applyUpdate(doc, update, this)
       })
@@ -42,11 +43,21 @@ function relay() {
       Y.applyUpdate(doc, Y.encodeStateAsUpdate(this.doc, Y.encodeStateVector(doc)), this)
       Y.applyUpdate(this.doc, Y.encodeStateAsUpdate(doc, Y.encodeStateVector(this.doc)), hub)
       this.emit('status', { status: 'connected' })
+      // as y-websocket says it, once the first exchange is done: the engine writes nothing to the room before
+      this.setSynced(true)
+    }
+
+    setSynced(state) {
+      if (this.synced === state) return
+      this.synced = state
+      this.emit('synced', state)
+      this.emit('sync', state)
     }
 
     disconnect() {
       if (!this.connected) return
       this.connected = false
+      this.setSynced(false)
       this.emit('status', { status: 'disconnected' })
     }
 
