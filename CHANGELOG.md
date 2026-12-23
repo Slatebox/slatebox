@@ -20,9 +20,17 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Security
+## [2.70.9] - 2026-12-23
+
+### Highlights
+
+#### Security
 
 - Security fixes: update as soon as you can.
+
+### Changed
+
+- **library:** each check reads a text once ([d5cc4bdd](https://github.com/Slatebox/slatebox/commit/d5cc4bdda59db598fa846f3ff390744219d067aa))
 
 ## [2.70.8] - 2026-12-22
 
@@ -5293,7 +5301,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.70.8...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.70.9...HEAD
+[2.70.9]: https://github.com/Slatebox/slatebox/compare/v2.70.8...v2.70.9
 [2.70.8]: https://github.com/Slatebox/slatebox/compare/v2.70.7...v2.70.8
 [2.70.7]: https://github.com/Slatebox/slatebox/compare/v2.70.6...v2.70.7
 [2.70.6]: https://github.com/Slatebox/slatebox/compare/v2.70.5...v2.70.6
