@@ -680,7 +680,7 @@ export function createSuggestionStore({
     // (otherwise one token, or a prompt-injected client, could save another agent's work unreviewed).
     if (principal.kind === 'agent')
       throw problem(403, 'people_only', 'Only a person on the slate keeps what agents suggest (or lets an agent edit directly).')
-    if (!picked.length) return { kept: [], refused: [], revision: slate.revision ?? 0 }
+    if (!picked.length) return { kept: [], refused: [], revision: slate.revision ?? 0, revisions: [] }
     // new notes largest first: a frame is added (and drawn) before the notes it holds
     const area = ({ item }) => {
       const b = item.kind === 'add' ? boxOf(item.node) : null
@@ -700,6 +700,9 @@ export function createSuggestionStore({
       } else landing.push(entry)
     }
     let revision = slate.revision ?? 0
+    // Every revision this Keep was stored at: the page that asked draws each of them as its person's own step, and
+    // any between them (a teammate's save) as someone else's.
+    const revisions = []
     const by = await decider(principal)
     // What this Keep saved before a later save of it failed: still settled below, then the error is thrown.
     let failed = null
@@ -752,6 +755,7 @@ export function createSuggestionStore({
             agentId: first.agentId, label: first.label, origin: first.origin, via: first.via, invitedBy: first.invitedBy, kept: true,
           })
           revision = saved.revision
+          revisions.push(revision)
         } catch (error) {
           failed = error
           break
@@ -773,6 +777,7 @@ export function createSuggestionStore({
             agentId: action.agentId, label: action.label, origin: action.origin, via: action.via, invitedBy: action.invitedBy, kept: true,
           })
           revision = saved.revision
+          revisions.push(revision)
         } catch (error) {
           await collection.updateOne({ _id: action._id }, { $set: { settingsApplied: false, updatedAt: at() }, $inc: { rev: 1 } })
           action.rev += 1
@@ -797,8 +802,10 @@ export function createSuggestionStore({
       if (mine && item.state === 'pending') return { ...item, ...pickDecision(mine) }
       return item
     }, after)
+    // What was saved before the failure is this person's own all the same: the error names it too.
+    if (failed && revisions.length) failed.details = { ...failed.details, revisions }
     if (failed) throw failed
-    return { kept: savedLanding.map(({ action, item }) => ({ actionId: action._id, itemId: item.id })), refused: refused.map(({ action, item }) => ({ actionId: action._id, itemId: item.id, reason: item.reason })), revision }
+    return { kept: savedLanding.map(({ action, item }) => ({ actionId: action._id, itemId: item.id })), refused: refused.map(({ action, item }) => ({ actionId: action._id, itemId: item.id, reason: item.reason })), revision, revisions }
   }
 
   const pickDecision = (item) => Object.fromEntries(['state', 'reason', 'decidedAt', 'decidedBy', 'revision', 'undo', 'undoneBy'].filter((key) => item[key] !== undefined).map((key) => [key, item[key]]))

@@ -109,7 +109,7 @@ const keepers = new Map()
 const decide = (shareId, input) => {
   const asked = Meteor.callAsync('suggestions.decide', { shareId, ...input })
   const slate = input.decision === 'keep' ? keepers.get(shareId) : null
-  return slate ? expectOwnRuns(slate, asked, (out) => (out?.kept?.length ? out.revision : null)) : asked
+  return slate ? expectOwnRuns(slate, asked, (out) => (out?.kept?.length ? out.revisions ?? out.revision : null)) : asked
 }
 /** Keep or Discard from outside the canvas (the conversation's SuggestionChoice): the same decision as the frame's buttons. */
 export const decideSuggestions = decide

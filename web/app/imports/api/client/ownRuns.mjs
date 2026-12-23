@@ -18,10 +18,9 @@ function of(slate) {
 export function expectOwnRuns(slate, answer, revisionsOf = (value) => value) {
   if (!slate || !answer || typeof answer.then !== 'function') return answer
   const own = of(slate)
-  const settled = Promise.resolve(answer).then((value) => {
-    const found = revisionsOf(value)
-    for (const revision of [].concat(found ?? [])) if (Number.isInteger(revision)) own.revisions.add(revision)
-  }, () => {})
+  const add = (found) => { for (const revision of [].concat(found ?? [])) if (Number.isInteger(revision)) own.revisions.add(revision) }
+  // A large Keep is saved in parts: one that failed after some of them names those in its error.
+  const settled = Promise.resolve(answer).then((value) => add(revisionsOf(value)), (error) => add(error?.details?.details?.revisions))
   own.pending.add(settled)
   settled.finally(() => own.pending.delete(settled))
   return answer

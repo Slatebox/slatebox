@@ -12639,6 +12639,8 @@ declare namespace slatebox.suggestions {
     ok: boolean;
     shareId: string;
     revision?: number;
+    /** keep: every revision it was saved at (a large answer is saved in parts); revision is the last. */
+    revisions?: number[];
     kept?: Array<Record<string, unknown>>;
     discarded?: Array<Record<string, unknown>>;
     refused?: Array<Record<string, unknown>>;

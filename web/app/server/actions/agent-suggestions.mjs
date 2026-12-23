@@ -171,6 +171,7 @@ const decide = defineAction({
       ok: { type: 'boolean' },
       shareId: { type: 'string' },
       revision: { type: 'integer' },
+      revisions: { type: 'array', items: { type: 'integer' }, description: 'keep: every revision it was saved at (a large answer is saved in parts); revision is the last.' },
       kept: { type: 'array', items: { type: 'object' } },
       discarded: { type: 'array', items: { type: 'object' } },
       refused: { type: 'array', items: { type: 'object' } },

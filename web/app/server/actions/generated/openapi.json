@@ -71277,6 +71277,13 @@
                     "revision": {
                       "type": "integer"
                     },
+                    "revisions": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer"
+                      },
+                      "description": "keep: every revision it was saved at (a large answer is saved in parts); revision is the last."
+                    },
                     "kept": {
                       "type": "array",
                       "items": {
@@ -71340,6 +71347,13 @@
                     },
                     "revision": {
                       "type": "integer"
+                    },
+                    "revisions": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer"
+                      },
+                      "description": "keep: every revision it was saved at (a large answer is saved in parts); revision is the last."
                     },
                     "kept": {
                       "type": "array",

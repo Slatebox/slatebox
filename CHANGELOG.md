@@ -44,6 +44,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Renaming a folder starts in its name.** Choosing Rename puts the cursor in the name field, so you can type at once.
 - **A slate's menu shows Delete only to people who can delete it:** the slate's owner and, on a project's page, the project's owner.
 - **What you type on the start page while it loads arrives whole,** in order, with the cursor where it was. If the page stalls, Try again brings your words back.
+- One Undo takes back everything you kept with Keep all, also when an agent added a lot at once.
 
 ### Security
 

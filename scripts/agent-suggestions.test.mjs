@@ -488,7 +488,7 @@ test("the roster: people, then agents as their own group; an agent with suggesti
   // A person's Keep is a step of their own undo history: the run it saves is expected as this page's own
   // (drawn with ownStep), only when something was kept; Discard and an agent action's Undo are not.
   assert.match(listener, /input\.decision === 'keep' \? keepers\.get\(shareId\) : null/);
-  assert.match(listener, /expectOwnRuns\(slate, asked, \(out\) => \(out\?\.kept\?\.length \? out\.revision : null\)\)/);
+  assert.match(listener, /expectOwnRuns\(slate, asked, \(out\) => \(out\?\.kept\?\.length \? out\.revisions \?\? out\.revision : null\)\)/);
   assert.match(listener, /keepers\.set\(shareId, slate\)/);
   const canvas = await readFile(new URL("../web/app/imports/ui/pages/Canvas.jsx", import.meta.url), "utf8");
   // viewOnly and commentOnly are the sharing's read and comment levels, with a phone viewing only (phone-view.test.mjs).
@@ -843,6 +843,43 @@ test("Keep all on a large answer (a recipe's first diagram: more than the engine
   const [after] = await collection.find({ _id: "big" }).toArray();
   assert.ok(after.items.every((i) => i.state === "kept"), "nothing left waiting");
 });
+
+// One Keep of more than 50 changes is stored in parts, and the page was told the last one only: it drew the others as
+// someone else's change, so one Undo took back the last part alone. The answer names every part, and only those.
+for (const [changes, parts] of [[50, 1], [51, 2], [101, 3]])
+  test(`a Keep of ${changes} changes names each of its ${parts} saves, never a teammate's between them; one that fails names what it saved`, async () => {
+    const note = (id) => ({ options: { id, text: id, xPos: 0, yPos: 0, width: 100, height: 60 }, relationships: { associations: [] } });
+    const run = async ({ failAt = 0 } = {}) => {
+      const collection = memoryCollection();
+      const store = createSuggestionStore({ collection, controls: memoryCollection(), identify: async () => ({ agentId: "ag" }), applyPlan: async () => ({ revision: 2 }), findName: async () => "Ada", newId: () => "x" });
+      const items = Array.from({ length: changes }, (_, i) => ({ id: `r${i}`, kind: "remove", state: "pending", nodeId: `node${i}` }));
+      await collection.insertOne({ _id: "big", slateId: "slate", agentId: "ag", label: "Agent", createdAt: new Date(), items });
+      let stored = 7, calls = 0;
+      const mine = [];
+      const apply = async () => {
+        calls += 1;
+        if (calls === failAt) throw Object.assign(new Error("The slate changed."), { status: 409, code: "slate_changed", details: { ids: ["node50"] } });
+        if (calls > 1) stored += 1; // a teammate saved something else meanwhile
+        stored += 1;
+        mine.push(stored);
+        return { revision: stored };
+      };
+      const slate = { _id: "slate", shareId: "demo", revision: 7, nodes: items.map((i) => note(i.nodeId)) };
+      const out = await store.keep(person("ada"), slate, { actionId: "big" }, apply).catch((error) => ({ error }));
+      return { out, mine };
+    };
+    const { out, mine } = await run();
+    assert.equal(mine.length, parts);
+    assert.equal(out.kept.length, changes);
+    assert.deepEqual(out.revisions, mine);
+    assert.equal(out.revision, mine.at(-1), "revision is the last, as it always was");
+    if (parts < 2) return;
+    const half = await run({ failAt: 2 });
+    assert.deepEqual(half.out.error?.details, { ids: ["node50"], revisions: half.mine });
+    assert.equal(half.mine.length, 1);
+    const none = await run({ failAt: 1 });
+    assert.deepEqual(none.out.error?.details, { ids: ["node50"] }, "nothing saved, nothing named");
+  });
 
 // 2026-12-01, Living architecture proof on test: an agent's architecture view (cylinders, gateways,
 // folded notes: custom outlines) was suggested, and Keep refused every such note ("shape must be one
