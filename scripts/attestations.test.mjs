@@ -1381,6 +1381,49 @@ test('a student who signed off is never named outside the team, on the public pa
   for (const seen of await outside()) assert.equal(seen.reviewer.name, 'A student')
 })
 
+test('who saved, outside the team: how many people, never who, with the same doubt; and what a student\'s sign-off says of itself stays', async () => {
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
+  const names = /Ana|Lima|Slatebox user|quiet|guest/i
+  for (const [saves, label, text] of [
+    [[ANA, { kind: 'guest', userId: null }, { kind: 'person', userId: 'noname' }], 'Saved since the last sign-off by', '3 people. Others may have made changes too.'],
+    [[ANA], 'Saved since the last sign-off by', '1 person. Others may have made changes too.'],
+    [[ANAS_AGENT], 'Changed since the last sign-off by', '1 person'],
+  ]) {
+    const { w, attest } = await nextSignOff(saves)
+    w.deps.pdf = (record) => attestationPdf(record, { png, width: 1, height: 1 })
+    const { attestation } = await attest()
+    // cy is in another team: the list (Versions), the record (agents, the API) and the files
+    const [listed] = (await w.core.list(person('cy'), { shareId: 'plan' })).attestations
+    const got = await w.core.get(person('cy'), { attestationId: attestation.attestationId })
+    for (const seen of [listed, got]) {
+      assert.deepEqual(saversWords(seen), { label, text })
+      assert.equal(seen.ownChange, attestation.ownChange)
+    }
+    const parts = readZip((await w.core.bundleFor(person('cy'), attestation.attestationId)).bytes)
+    const report = (await pdfWords(parts.get('report.pdf')())).join(' ')
+    assert.ok(report.includes(label) && report.includes(text), report)
+    assert.doesNotMatch(report + parts.get('README.txt')().toString() + parts.get('record.json')().toString() + parts.get('review-history.json')().toString(), names)
+    // the team reads the names in all of them
+    const [ours] = (await w.core.list(person('ana'), { shareId: 'plan' })).attestations
+    assert.match(saversWords(ours).text, /Ana Lima/)
+    assert.match((await pdfWords(readZip((await w.core.bundleFor(person('ana'), attestation.attestationId)).bytes).get('report.pdf')())).join(' '), /Ana Lima/)
+  }
+  assert.deepEqual(saversWords({ ownChange: 'unconfirmed', seq: 1, changedByCount: 2 }), { label: 'Saved by', text: '2 people. Others may have made changes too.' })
+  assert.deepEqual(saversWords({ seq: 2, changedByCount: 2 }), { label: 'Changed since the last sign-off by', text: '2 people' }, 'a record from before ownChange')
+  assert.equal(saversWords({ ownChange: 'no', seq: 2, changedByCount: 0 }), null)
+
+  // a student who signs off is "A student" outside the team: the answer about their own changes and their statement stay
+  const w = makeWorld()
+  w.access.plan.stu = 'edit'
+  w.users.set('stu', { _id: 'stu', orgId: 'org', classroom: { student: true }, profile: { firstName: 'Stella', lastName: 'Pupilson' } })
+  const id = (await w.core.attest(person('stu'), { shareId: 'plan', note: 'I read it.', noChanges: true })).attestation.attestationId
+  for (const seen of [(await w.core.list(person('cy'), { shareId: 'plan' })).attestations[0], await w.core.get(person('cy'), { attestationId: id }), await w.core.get(null, { attestationId: id })]) {
+    assert.deepEqual([seen.reviewer, seen.ownChange, seen.statement], [{ name: 'A student' }, 'unconfirmed', NO_CHANGES_FIRST])
+    assert.doesNotMatch(JSON.stringify(seen), /Stella|Pupilson|stu"/)
+  }
+  assert.match(verifyPage(await w.core.get(null, { attestationId: id }), { nonce: 'n' }), /Could not be confirmed/)
+})
+
 test('the report says how many people changed the slate when it does not name them', async () => {
   const record = { name: 'Plan', reviewer: { name: 'Ana Lima' }, reviewedAt: '2026-11-30T10:00:00.000Z', note: 'Checked.', revision: 3, seq: 1, contentHash: 'a'.repeat(64), verifyUrl: 'https://app.example/verify/x' }
   const picture = { png: (await renderSvgToPng('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"><rect width="40" height="30" fill="#eee"/></svg>', { density: 72 })).png, width: 40, height: 30 }

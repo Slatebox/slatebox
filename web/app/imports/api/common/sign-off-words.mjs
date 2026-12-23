@@ -53,11 +53,15 @@ export function unconfirmedNotice(attestation) {
   return `The record says it could not be confirmed whether you changed what is on this slate.${attestation.statement ? ` It also holds your statement: "${attestation.statement}"` : ''}`
 }
 
-/** Who saved since the last sign-off: { label, text } or null. A record with ownChange says so when others may be missing. */
+/**
+ * Who saved since the last sign-off: { label, text } or null. A record with ownChange says so when others may be missing.
+ * A reader outside the slate's team is told how many, never who (changedByCount: server/attestations/core.mjs shownRows).
+ */
 export function saversWords(attestation) {
   const names = (attestation?.changedBy || []).map((p) => (p.agent ? `${p.name}'s agent` : p.name))
-  if (!names.length) return null
-  const list = names.join(', ')
+  const count = attestation?.changedByCount
+  const list = names.join(', ') || (count > 0 ? howManyPeople(count) : '')
+  if (!list) return null
   if (!attestation.ownChange) return { label: 'Changed since the last sign-off by', text: list }
   const first = attestation.seq === 1
   if (attestation.ownChange === 'no') return { label: first ? 'Changed by' : 'Changed since the last sign-off by', text: list }

@@ -252,7 +252,8 @@ export function createAttestations(deps) {
   /**
    * The rows as this person may see them; the stored rows stay as they are (their hashes cover the names). The slate's
    * owner and its team see them whole. Anyone else sees who signed off, for that is what the record is for, but of the
-   * people who changed the slate only how many there were (changedByCount), and never a student's name.
+   * people who changed the slate only how many there were (changedByCount), and never a student's name; what the record says
+   * of the reviewer's own changes, and their statement, stay.
    */
   async function shownRows(rows, userId, slate = null) {
     if (!rows.length) return rows
@@ -264,7 +265,7 @@ export function createAttestations(deps) {
     const student = (id) => (accounts.has(id) ? isStudentAccount(accounts.get(id)) : found?.studentTouched === true)
     return rows.map(({ changedBy, ...row }) => ({
       ...row,
-      ...(row.reviewer && { reviewer: student(row.reviewer.userId) ? { name: 'A student' } : row.reviewer }),
+      ...(row.reviewer && { reviewer: student(row.reviewer.userId) ? { ...row.reviewer, userId: undefined, name: 'A student' } : row.reviewer }),
       changedByCount: (changedBy || []).length,
     }))
   }

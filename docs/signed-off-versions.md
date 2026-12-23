@@ -30,7 +30,8 @@ either: a sign-off is a person's review.
 - the date and time;
 - the review note and the source links;
 - the slate's revision, and the SHA-256 hash of the version's canonical JSON;
-- who saved the slate since its last sign-off;
+- who saved the slate since its last sign-off (someone outside the slate's team reads how many people,
+  not who);
 - **Own change**: whether the reviewer also changed the slate since its last sign-off (see below);
 - the reviewer's own statement that they made no changes, when they made one;
 - for an imported diagram, the file's name and its SHA-256 hash.
@@ -63,8 +64,9 @@ it: changing only the sharing settings is not an own change.
   a change another person just made. The same goes for copies, imports and library items, a shape from
   the shape library, the team's brand kit, an agent's undo or redo, workshops, revealed private ideas
   and Join by phone answers, the course's text in a group exercise, synced cards, Slatebox Live,
-  recipes, connectors and @Slatebox tasks, which can bring in other people's work, for a save that is missing from the log, and for a slate that sits in a trail (or did
-  at its last sign-off), because its place there is part of the record but not of the save log.
+  recipes, connectors and @Slatebox tasks, which can bring in other people's work, for a save that is
+  missing from the log, and for a slate that sits in a trail (or did at its last sign-off), because its
+  place there is part of the record but not of the save log.
 
 Where it could not be confirmed, the reviewer can add a statement: "I made no changes since the last
 sign-off." The record shows it as their own statement, which Slatebox did not check. It never turns
