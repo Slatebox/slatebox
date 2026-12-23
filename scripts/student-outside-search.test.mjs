@@ -2,7 +2,7 @@
 // never carry a student account's words, nor those of a class's member or a guest on a class's slate: one test for each door, each run as the server runs it with
 // the outside service counted, so a refusal that comes after the request would show. Built-in icons stay for everyone.
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { beforeEach, test } from 'node:test'
 import { meteor } from './meteor-stubs.mjs'
 import CONSTANTS from '../web/app/imports/api/common/constants.js'
@@ -14,15 +14,18 @@ import { makeExecWorld } from './exec-test-world.mjs'
 
 const asked = { pictures: [], icons: [], made: [] }
 const PICTURE = { link: 'https://example.org/a.jpg', title: 'A', displayLink: 'example.org', image: { width: 200, height: 100, thumbnailLink: 'https://example.org/t.jpg', contextLink: 'https://example.org' } }
-meteor.mock('node-fetch', { default: async (url) => { if (String(url).includes('stability')) { asked.made.push(String(url)); return { json: async () => ({ artifacts: [{ base64: 'iVBORw0KGgo=' }] }) } } asked.pictures.push(String(url)); return { ok: true, json: async () => ({ items: [PICTURE], queries: {} }) } } })
+meteor.mock('node-fetch', { default: async (url) => { if (String(url).includes('stability')) { asked.made.push(String(url)); return { ok: true, json: async () => ({ artifacts: [{ base64: 'iVBORw0KGgo=' }] }) } } asked.pictures.push(String(url)); return { ok: true, json: async () => ({ items: [PICTURE], queries: {} }) } } })
 meteor.mock('oauth', { default: { OAuth: class { get(url, a, b, done) { asked.icons.push(String(url)); done(null, JSON.stringify({ icons: [] })) } } } })
 meteor.mock('sharp', { default: () => { throw new Error('sharp is not loaded in this test') } })
 meteor.mock('server/common/s3Utils', { putS3Object: async () => {}, deleteS3Object() {}, listS3Keys() {}, readS3Object() {}, s3ObjectExists() {}, createCloudFrontInvalidation() {} })
 const answers = []
+let routes = 0 // how often a connection to a model was looked up
+meteor.mock('server/ai-control', { snapshotHolder: { current: () => null } })
+meteor.mock('server/common/photo-clean', { cleanPhoto: async (bytes) => ({ bytes, type: 'image/png', ext: 'png', width: 10, height: 10 }) })
 meteor.mock('server/methods/ai/req', { default: async () => answers.shift() ?? { abort: true, abortMessage: 'no more answers' } })
 meteor.mock('server/methods/ai/ai-settings', {
   auxCredential: async (kind) => ({ 'google-cse': { apiKey: 'test', model: 'test' }, 'noun-project': { apiKey: 'test', apiSecret: 'test' }, stability: { apiKey: 'test' } })[kind] ?? null,
-  resolveRequestConnection: async () => null, surfaceOffFor: async () => null, guardedFetch: () => fetch,
+  resolveRequestConnection: async () => { routes += 1; return null }, surfaceOffFor: async () => null, guardedFetch: () => fetch,
 })
 meteor.Meteor.settings = { public: { env: 'dev' }, aws: { imageBucket: 'pictures', cloudUrl: 'https://files.example' }, nounProject: { key: 'test', secret: 'test' }, googleImageSearch: { apiKey: 'test', engineKey: 'test' } }
 await import('../web/app/server/methods/images.js')
@@ -31,6 +34,9 @@ await import('../web/app/server/methods/presentations.js')
 await import('../web/app/server/methods/stabilityai.js')
 await import('../web/app/server/methods/slates.js')
 const { outsideSearchRefusal } = await import('../web/app/server/classroom/outside-search-meteor.js')
+const { createInfographicsService } = await import('../web/app/server/infographics/meteor.js')
+const { makeHero } = await import('../web/app/server/infographics/pipeline.mjs')
+const { installMeter } = await import('../web/app/server/metering/context.mjs')
 const { default: processConversation } = await import('../web/app/server/methods/ai/processConversation.js')
 meteor.Meteor.methods({ 'test.chat': (opts) => processConversation(opts) })
 const { db } = meteor
@@ -233,4 +239,51 @@ test('door 8, the picture maker (a note\'s Make a picture, a presentation\'s): r
   assert.equal(asked.made.length, 2)
   const deck = readFileSync(new URL('../web/app/server/methods/presentations.js', import.meta.url), 'utf8')
   assert.match(deck, /generateImagesFor\(user, \{[^}]*, slateShareId \}\)/)
+})
+
+test('door 9, an infographic\'s hero picture: refused before a connection is looked up or anything is metered, and the use goes back', async (t) => {
+  // the school lets kim make infographics: the infographic stays, its made picture does not
+  await db.users.updateOne({ _id: 'kim' }, { $set: { 'classroom.agents': ['infographic', 'generation'] } })
+  let begun = 0
+  installMeter({ enabled: () => true, begin: async () => { begun += 1; return { hold: {} } }, record: async () => ({ costMicros: 0 }), finish: async () => {} })
+  t.after(() => installMeter(null))
+  const uses = { taken: 0, given: 0 }
+  const service = {
+    ...createInfographicsService({ storePicture: async () => ({ url: '/p.png', key: 'k' }) }), newId: () => 'n',
+    heroUses: { take: async () => { uses.taken += 1; return 1 }, give: async () => { uses.given += 1 } },
+  }
+  const record = { content: { title: 'Bees', sections: [], facts: [] }, styleId: 'x', layout: 'x', frame: { preset: 'portrait', noteId: 'f', x: 0, y: 0, width: 800, height: 1200 } }
+  const hero = (userId, shareId) => quiet(() => makeHero({ principal: { userId }, deps: service, config: { ...service.config(), heroOn: true } }, { slate: { shareId, nodes: [] }, record }))
+  routes = 0
+  for (const [userId, shareId, words] of [
+    ['kim', 'plain', STUDENT_LOCKS.makePictures], ['sam', 'in-class', STUDENT_LOCKS.makePictures],
+    ['joy', 'in-class', CLASS_SLATE_MAKING_WORDS], ['gus', 'in-class', CLASS_SLATE_MAKING_WORDS],
+  ]) assert.deepEqual(await hero(userId, shareId), { refused: 'policy', status: 403, message: words }, `${userId} on ${shareId}`)
+  assert.deepEqual([asked.made.length, routes, begun, uses], [0, 0, 0, { taken: 4, given: 4 }])
+  for (const [userId, shareId] of [['tess', 'in-class'], ['tess', 'plain'], ['joy', 'members-own'], ['gus', 'plain']]) {
+    const made = await hero(userId, shareId)
+    assert.equal(made.refused, undefined, `${userId} on ${shareId}: ${made.message}`)
+  }
+  assert.deepEqual([asked.made.length, begun, uses], [4, 4, { taken: 8, given: 4 }])
+})
+
+test('every place that has a picture made asks the rule first: a new one fails here until it does', () => {
+  const root = new URL('../', import.meta.url)
+  const files = ['web/app/server/', 'enterprise/'].flatMap((dir) => readdirSync(new URL(dir, root), { recursive: true })
+    .filter((name) => /\.(m?js|cjs)$/.test(name) && !/(^|\/)(node_modules|generated)\//.test(name)).map((name) => dir + name))
+  // what makes a picture, or is asked on the way to one: a call to it, or the built-in service's address
+  const MAKERS = /(?<!function )\b(?:generateImages|stabilityPicture|imagePolicyRefusal)\(|stabilityai\.endpoint|auxCredential\('stability'\)/g
+  const found = {}
+  for (const file of files) {
+    const count = [...readFileSync(new URL(file, root), 'utf8').matchAll(MAKERS)].length
+    if (count) found[file] = count
+  }
+  const ADVICE = 'a new way to a made picture: ask classroom/outside-search-meteor.js first (making: true, with the slate), add its door above, then list it here'
+  assert.deepEqual(found, { 'web/app/server/infographics/meteor.js': 5, 'web/app/server/methods/stabilityai.js': 4 }, ADVICE)
+  const source = (file) => readFileSync(new URL(file, root), 'utf8')
+  const from = (text, start) => { assert.ok(text.includes(start), start); return text.slice(text.indexOf(start)) }
+  const before = (text, rule, ...later) => { for (const word of later) assert.ok(text.indexOf(rule) > 0 && text.indexOf(rule) < text.indexOf(word), `${rule} comes before ${word}`) }
+  before(from(source('web/app/server/methods/stabilityai.js'), 'async function imagesFromChoice('), 'await refuseOutsideSearch({', 'resolveRequestConnection(', 'imagePolicyRefusal(', 'imagesFromConnection(')
+  before(from(source('web/app/server/methods/stabilityai.js'), 'export async function generateImagesFor('), 'imagesFromChoice(', "auxCredential('stability')", 'stabilityai.endpoint')
+  before(from(source('web/app/server/infographics/meteor.js'), 'async function makePictureWith('), 'await outsideSearchRefusal({', 'resolveRequestConnection(', "auxCredential('stability')", 'imagePolicyRefusal(', 'runAIAction(', 'generateImages(', 'stabilityPicture(')
 })

@@ -25,6 +25,7 @@ import { generateImages } from '../methods/ai/image-connection.mjs'
 import { cleanPhoto } from '../common/photo-clean.mjs'
 import { surfaceFor } from '../methods/ai/connections.mjs'
 import { imagePolicyRefusal } from '../agent-policy/images.mjs'
+import { outsideSearchRefusal } from '../classroom/outside-search-meteor.js'
 import { METER_FEATURES, REQUEST_FEATURES } from '../../imports/api/common/infographics/contract.mjs'
 import { compile, compileVariants, plansOf, relayout } from '../../imports/api/common/infographics/compile.mjs'
 import { checkContent } from '../../imports/api/common/infographics/model.mjs'
@@ -91,11 +92,14 @@ async function render(operations) {
 
 /**
  * The hero picture, from the connection bound to images.accent (or what it follows), as one metered agent request
- * (infographic-hero: the free agent allowance first), stored as a photo is. → { url, width, height, model, key }
- * | { refused, message, status? }
+ * (infographic-hero: the free agent allowance first), stored as a photo is. shareId: the slate it is for.
+ * → { url, width, height, model, key } | { refused, message, status? }
  */
-async function makePictureWith(storePicture, principal, { prompt, width, height }) {
+async function makePictureWith(storePicture, principal, { prompt, width, height, shareId }) {
   const userId = principal.userId
+  // first of all: no student's words go out for a picture, also where the school lets them make infographics
+  const student = await outsideSearchRefusal({ userId, shareId, making: true })
+  if (student) return { refused: 'policy', status: 403, message: student }
   const chosen = await resolveRequestConnection({ feature: REQUEST_FEATURES.hero, userId })
   if (chosen?.disabled) return { refused: 'off', message: chosen.message || HERO_WORDS.off }
   if (chosen?.gap || chosen?.error) return { refused: 'off', message: HERO_WORDS.off }

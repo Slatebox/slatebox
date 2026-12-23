@@ -1,6 +1,6 @@
 // Who may search outside Slatebox: pictures and icons (The Noun Project), and who may have a picture made. The words typed
 // go to another company, so students' do not. The one rule every door asks (the style bar, a slate's background, the chat's
-// notes, a presentation's pictures, the agents' icon search, the picture maker):
+// notes, a presentation's pictures, the agents' icon search, the picture maker, an infographic's hero picture):
 //   1. a student account (Slatebox Classes) never does
 //   2. a person who joined a class with an account of their own does not on a class's slate; on their other slates they do
 //   3. nor does a guest (no name, no account) on a class's slate: there a guest may be a student who is not signed in

@@ -344,7 +344,7 @@ export async function makeHero(context, input) {
   const box = heroBox(record)
   let made
   try {
-    made = await deps.makePicture(principal, { prompt: heroPrompt(record.content, theme), width: Math.round(box.w), height: Math.round(box.h) })
+    made = await deps.makePicture(principal, { prompt: heroPrompt(record.content, theme), width: Math.round(box.w), height: Math.round(box.h), shareId: slate?.shareId })
   } catch (error) {
     await giveBack()
     throw error
