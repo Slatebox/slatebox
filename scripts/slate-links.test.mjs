@@ -193,8 +193,8 @@ test('parentAllowed: another slate the caller can open, never a loop', async () 
 })
 
 test('the app: the server keeps up and level (a page\'s save never sets them), and the canvas follows slate links in place', () => {
-  const save = readFileSync(new URL('../web/app/server/methods/native-slate-save.mjs', import.meta.url), 'utf8')
-  assert.match(save, /'up', 'level'/)
+  const kept = readFileSync(new URL('../web/app/imports/api/common/protected-options.mjs', import.meta.url), 'utf8')
+  assert.match(kept, /'up', 'level'/)
   const canvas = readFileSync(new URL('../web/app/imports/ui/pages/Canvas.jsx', import.meta.url), 'utf8')
   for (const hook of ['onFollowLink', 'linkGlyph', 'linkLabel', 'linkHitRadius']) assert.ok(canvas.includes(`${hook}:`), hook)
   assert.match(canvas, /<SlateTrail /)

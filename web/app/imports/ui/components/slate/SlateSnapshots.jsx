@@ -16,7 +16,7 @@ import Box from '@mui/material/Box'
 import IconButton from '@mui/material/IconButton'
 import DialogContent from '@mui/material/DialogContent'
 import Dialog from '@mui/material/Dialog'
-import { Skeleton, Tab, Tabs } from '@mui/material'
+import { Alert, Skeleton, Tab, Tabs } from '@mui/material'
 import { useAtomValue, useSetAtom } from 'jotai'
 import SignedOffVersions from './SignedOffVersions'
 import { signOffCount, signOffDialog } from '../../jotai/atoms'
@@ -31,6 +31,7 @@ export default function SlateSnapshots({
   slate,
   onDialogClosed,
   onRestored,
+  mayEdit,
   manage = false,
   canReview = false,
 }) {
@@ -44,6 +45,8 @@ export default function SlateSnapshots({
   const [snapshots, setSnapshots] = React.useState([])
   const [totalSnaps, setTotalSnaps] = React.useState(0)
   const [snapPage, setSnapPage] = React.useState(0)
+  const [failed, setFailed] = React.useState('')
+  const restoring = React.useRef(false)
 
   async function get() {
     if (open && manage) {
@@ -67,6 +70,7 @@ export default function SlateSnapshots({
 
   useEffect(() => {
     setLoading(true)
+    setFailed('')
   }, [open])
 
   useEffect(() => {
@@ -129,10 +133,31 @@ export default function SlateSnapshots({
   }
 
   // One step of this person's own, as a style is: here, in the room for everyone who has the slate open, and in the next save.
+  // One at a time: true once it is drawn, false for a click while another is under way. The server is asked first whether they
+  // may still edit the slate: a version drawn without that would stand on this page alone.
   const restore = async (json) => {
-    await replaceInOwnStep(slate.v2, versionOnto(slate, json), 'restored')
-    mirrorLoadedOptions(slate, slate.v2)
-    onRestored()
+    if (restoring.current) return false
+    restoring.current = true
+    try {
+      // (asked once: a connection lost meanwhile is an answer too, never a version drawn minutes later)
+      const may = Meteor.status().connected ? await mayEdit().catch((error) => { if (error?.error !== 'invocation-failed') throw error; return null }) : null
+      if (may === null) throw new Error('You are offline. Restore this version once you are back online.')
+      if (!may) throw new Error('You can no longer edit this slate, so the version was not restored.')
+      await replaceInOwnStep(slate.v2, versionOnto(slate, json), 'restored')
+      mirrorLoadedOptions(slate, slate.v2)
+      onRestored()
+      return true
+    } finally {
+      restoring.current = false
+    }
+  }
+  const restoreRecent = async (json) => {
+    setFailed('')
+    try {
+      await restore(json)
+    } catch (error) {
+      setFailed(error.reason || error.message || 'This version could not be restored. Reload the page and try again.')
+    }
   }
 
   const closeSlateSnapshots = () => {
@@ -210,6 +235,7 @@ export default function SlateSnapshots({
         )}
         {tab === 'recent' && manage && (
         <Container component="main" sx={{ margin: '5px' }}>
+          {failed && <Alert severity="error" sx={{ mb: 2 }}>{failed}</Alert>}
           {!isLoading && snapshots.length === 0 ? (
             <Box p={2} m={2}>
               No recent versions yet
@@ -239,7 +265,7 @@ export default function SlateSnapshots({
                       <SlateSnap
                         slateSnapshot={ssnap.snapshot}
                         onSlateClicked={() => {
-                          restore(ssnap.snapshot)
+                          restoreRecent(ssnap.snapshot)
                         }}
                       />
                       <ImageListItemBar

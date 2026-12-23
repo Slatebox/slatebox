@@ -965,6 +965,10 @@ export default function Canvas() {
             // A collaborator's note added, deleted or given a picture reaches the slate panels too
             // (the settings panel's icon credits), as this page's own changes do. Not moves or typing.
             if (slate.current && /^onNodes?(Added|Deleted|ImageChanged)$/.test(String(pkg?.type ?? ''))) contextuallySetSlate(slate.current)
+            // An earlier version was restored on another page: whoever was writing in a note it doesn't have sees why the note is gone.
+            if (!asEmbed && pkg?.type === 'onSlateReplaced' && pkg.data?.action === 'restored') {
+              setGlobalMessage({ visible: true, severity: 'info', autoHide: 8000, text: 'An earlier version of this slate was restored.' })
+            }
             break
           }
         }
@@ -2840,6 +2844,8 @@ export default function Canvas() {
             onDialogClosed={(e) => {
               setSnapshotOpen(false)
             }}
+            mayEdit={async () => (await Meteor.applyAsync(CONSTANTS.methods.slates.open, [withProjectKey({ shareId: id })],
+              { noRetry: true, returnServerResultPromise: true }))?.accessLevel === CONSTANTS.slateAccessPermissions.edit.id}
             onRestored={() => {
               contextuallySetSlate(slate.current)
               setSnapshotOpen(false)

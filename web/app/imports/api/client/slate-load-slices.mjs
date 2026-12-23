@@ -13,6 +13,7 @@
 // MIT, no Meteor, no React (scripts/canvas-cold.test.mjs).
 
 import { notePos } from 'slateboxjs/operations'
+import { protectedOptions } from '../common/protected-options.mjs'
 
 /**
  * Notes made per piece, notes whose lines are drawn per piece, and how long a slice runs before the page gets the
@@ -166,12 +167,13 @@ export function holdRoom(slate) {
 }
 
 /**
- * A version is the whole slate as it was; it never names another slate. The open slate keeps its own id and share id (a
- * version made elsewhere, such as one brought in by a team import, could name a different slate), and its marker.
+ * A version is the whole slate as it was, but never which slate it is, who sees it or who may copy it (protectedOptions):
+ * those names are left out, so each page that draws the version keeps its own of each, as the server does. The open slate's
+ * marker stays too.
  */
 export function versionOnto(slate, json) {
   const version = JSON.parse(json)
-  const { collabBaseline: _then, ...options } = version.options ?? {}
+  const options = Object.fromEntries(Object.entries(version.options ?? {}).filter(([key]) => !protectedOptions.has(key) && key !== 'collabBaseline'))
   return { ...version, options: { ...options, id: slate.options?.id }, shareId: slate.shareId }
 }
 

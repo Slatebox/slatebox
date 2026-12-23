@@ -5,26 +5,9 @@ import { hasWorkshop, workshopNamesSlate } from '../../imports/api/common/worksh
 import { holdsManyBoards, slateBoards } from '../../imports/api/common/slate-boards.mjs'
 import { applySavePatch, validSavePatch } from '../../imports/api/common/slate-save-patch.mjs'
 import { SAVE_NAMES } from '../slate-save-core.mjs'
+import { protectedOptions, retiredFlags } from '../../imports/api/common/protected-options.mjs'
 
-// Flags of the retired template gallery, community list and featured presentations: the shared
-// library replaced them (server/library). A browser save never writes them, new slate or not.
-const retiredFlags = ['isTemplate', 'templateApproved', 'isCommunity', 'isFeatured']
-
-// Visibility, tenant and identity change through their own workflows. Canvas
-// autosaves update content without replacing the persisted options document.
-export const protectedOptions = new Set([
-  'id', 'shareId', 'userId', 'orgId', 'isPrivate', 'isUnlisted', 'isPublic',
-  'allowCollaboration', 'isSharing', 'accessKey', 'url_name', ...retiredFlags,
-  // whether viewers may copy it (slateAccess.setCopy): the owner's sharing choice, never a page's save
-  'allowCopy',
-  // the start conversation's state and plan (server/start): the server keeps them, never a page's save
-  'startTalk',
-  // the slate above this one and its level (nested-slate navigation): set by trail.setParent and
-  // Living architecture, never by a page's save
-  'up', 'level',
-  // the published course a slate is part of: set by the course publisher (learn/course-publish.mjs), never by a page's save
-  'learn',
-])
+export { protectedOptions }
 
 // A first save stores neither: a slate's custom address and its course are never the page's to say.
 const notOnFirstSave = ['url_name', 'learn']

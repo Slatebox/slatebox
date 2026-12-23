@@ -4,7 +4,7 @@
 // bundle; Send to compliance tool where enterprise code fills attestation.sendEvidence). Free for
 // everyone. Restore loads a signed-off version onto the canvas, with its security properties
 // (attestations.restoreSecurity).
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { Alert, Box, Button, Chip, CircularProgress, Link, Stack, Tooltip, Typography } from '@mui/material'
 import VerifiedOutlined from '@mui/icons-material/VerifiedOutlined'
@@ -25,6 +25,7 @@ export function restorableSlate(json) {
 export default function SignedOffVersions({ shareId, open, canRestore, onRestore, onMarkReviewed, reloadKey }) {
   const [state, setState] = useState({ loading: true })
   const [copied, setCopied] = useState('')
+  const restoring = useRef(false)
 
   useEffect(() => {
     if (!open || !shareId) return undefined
@@ -37,13 +38,17 @@ export default function SignedOffVersions({ shareId, open, canRestore, onRestore
   }, [open, shareId, reloadKey])
 
   async function restore(id) {
+    if (restoring.current) return
+    restoring.current = true
     try {
       const { json } = await Meteor.callAsync('attestations.content', { attestationId: id })
-      onRestore(restorableSlate(json))
+      if (!await onRestore(restorableSlate(json))) return
       // The canvas holds the notes and lines; the version's security properties are written on the server.
       await Meteor.callAsync('attestations.restoreSecurity', { attestationId: id })
     } catch (error) {
       setState((s) => ({ ...s, error: error.reason || error.message }))
+    } finally {
+      restoring.current = false
     }
   }
 

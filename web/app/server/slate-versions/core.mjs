@@ -5,11 +5,12 @@
 // exactly what its person may: their own versions of a slate they manage, never another's.
 //
 // A version is the whole slate as it was. Putting one back keeps the open slate's own id, share
-// id, team, owner, sharing and visibility (as the canvas's applySnapshot does), saves through the
+// id, team, owner, sharing and visibility (as the canvas's versionOnto does), saves through the
 // save core (one revision, one activity entry, every open canvas shows it) and is never offered on
 // a workshop slate, whose history is its workshop's revisions.
 import { hasWorkshop } from '../../imports/api/common/workshop-notes.mjs'
-import { protectedOptions, sharedSaveConditions, validOptionKey } from '../methods/native-slate-save.mjs'
+import { protectedOptions } from '../../imports/api/common/protected-options.mjs'
+import { sharedSaveConditions, validOptionKey } from '../methods/native-slate-save.mjs'
 
 export const VERSION_LIMITS = Object.freeze({ page: 50 })
 export const VERSION_WORDS = Object.freeze({

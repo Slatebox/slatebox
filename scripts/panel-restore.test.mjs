@@ -5,6 +5,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { versionOnto } from "../web/app/imports/api/client/slate-load-slices.mjs";
 import { replaceInOwnStep } from "../web/app/imports/api/client/replaceSlate.mjs";
+import { protectedOptions } from "../web/app/imports/api/common/protected-options.mjs";
+import { protectedOptions as neverSaved } from "../web/app/server/methods/native-slate-save.mjs";
 
 const note = (id, text) => ({ options: { id, text } });
 
@@ -26,9 +28,24 @@ test("the whole slate is drawn as one own step, and the room is told, with the n
   assert.deepEqual(did, ["step", ["drawn", 1], ["onSlateReplaced", "restored", ["c"]]]);
 });
 
-test("both lists of versions restore that way", () => {
-  const panel = readFileSync(new URL("../web/app/imports/ui/components/slate/SlateSnapshots.jsx", import.meta.url), "utf8");
-  assert.match(panel, /replaceInOwnStep\(slate\.v2, versionOnto\(slate, json\), 'restored'\)/);
+test("a version never says who sees the slate or who may copy it: each page keeps its own of every setting a save leaves alone", () => {
+  assert.equal(protectedOptions, neverSaved, "one list");
+  const then = Object.fromEntries([...protectedOptions].map((name) => [name, "then"]));
+  const open = { options: { id: "s1", isPrivate: true }, shareId: "demo" };
+  const drawn = versionOnto(open, JSON.stringify({ options: { ...then, name: "Then", containerStyle: { backgroundColor: "#fff" } }, nodes: [] }));
+  assert.deepEqual(drawn.options, { id: "s1", name: "Then", containerStyle: { backgroundColor: "#fff" } });
+  assert.deepEqual(versionOnto(open, JSON.stringify({ nodes: [] })).options, { id: "s1" });
+});
+
+test("both lists of versions restore that way, one at a time, and say when a version can't be restored", () => {
+  const read = (path) => readFileSync(new URL("../web/app/imports/ui/" + path, import.meta.url), "utf8");
+  const panel = read("components/slate/SlateSnapshots.jsx");
+  assert.match(panel, /if \(restoring\.current\) return false[\s\S]*await mayEdit\(\)[\s\S]*if \(!may\) throw[\s\S]*replaceInOwnStep\(slate\.v2, versionOnto\(slate, json\), 'restored'\)[\s\S]*finally/);
   assert.match(panel, /onRestore=\{restore\}/);
-  assert.match(panel, /restore\(ssnap\.snapshot\)/);
+  assert.match(panel, /restoreRecent\(ssnap\.snapshot\)/);
+  // the version's security properties are written only once it is drawn
+  assert.match(read("components/slate/SignedOffVersions.jsx"), /if \(!await onRestore\(restorableSlate\(json\)\)\) return[\s\S]*attestations\.restoreSecurity/);
+  // without returnServerResultPromise Meteor's applyAsync answers nothing at all
+  assert.match(read("pages/Canvas.jsx"), /mayEdit=\{async \(\) => \(await Meteor\.applyAsync\([^{]*\{ shareId: id \}\)\],\s*\{ noRetry: true, returnServerResultPromise: true \}\)\)\?\.accessLevel ===/);
+  assert.match(read("pages/Canvas.jsx"), /pkg\.data\?\.action === 'restored'/, "the others are told");
 });
