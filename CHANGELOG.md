@@ -39,6 +39,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - The student privacy page and the draft school agreement now say exactly which data is encrypted and which is not, how
   long regular backups are kept, and who stores them. They no longer say that access on our side is logged: it is limited,
   but there is no log of it.
+- Once this version is installed, the name of a student who signed off is no longer shown outside the slate's team, also
+  after their account is deleted. The student privacy page and the draft school agreement now also say what stays when a
+  student's account is deleted, and who can delete it.
 - **The list of people after "@" in a comment can be read again.**
 
 ### Security
@@ -60,9 +63,6 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Publishing a presentation again never leaves its link empty.** The new version goes up before the one before comes down, and
   the link plays the version published last.
 - **A publish that is refused always says so,** and the version before stays up.
-- Once this version is installed, the name of a student who signed off is no longer shown outside the slate's team, also
-  after their account is deleted. The student privacy page and the draft school agreement now also say what stays when a
-  student's account is deleted, and who can delete it.
 - **Leaving a slate also leaves its call** and turns off the microphone and camera.
 - **What teammates write while a slate is still opening isn't lost.** It appears once the slate has loaded.
 
