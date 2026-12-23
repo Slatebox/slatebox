@@ -1,5 +1,5 @@
 // What is written about a slate reaches those who may open it, in the running app:
-//   1. a teammate who cannot open the slate is marked in the "@" list; naming them says they were not told, and their bell
+//   1. a teammate who cannot read a slate's comments is marked in the "@" list; naming them says they were not told, and their bell
 //      stays empty. Once the slate is shared with them the mark goes with no reload, and the next mention tells them.
 //   2. someone who came by a project's edit link goes on at the slate's own address, without the key: they write and comment
 //      there. Once the link is off, neither the page nor the server takes more.
@@ -81,7 +81,7 @@ async function slateOf(ada) {
   return { projectId, shareId, thread }
 }
 
-test('a mention tells who can open the slate, and the writer sees who was not told', async ({ browser }) => {
+test('a mention tells who can read the comments, and the writer sees who was not told', async ({ browser }) => {
   const ada = await person(browser, 'Ada')
   const ben = await person(browser, 'Ben')
   if (!(await ada.page.evaluate(() => window.Meteor.settings?.public?.teams?.multi === true))) throw new Error(`Multiple teams are off on ${ORIGIN}: set SLATEBOX_MULTI_TEAM=1 on the app first.`)
@@ -119,7 +119,7 @@ test('a mention tells who can open the slate, and the writer sees who was not to
     await go(ada.page)
     await expect.poll(async () => (await listed(ada.page))[0], { timeout: 15000 }).toBe(`@Ben Note ${words}`)
   }
-  const notTold = ada.page.getByText("Ben Note can't open this slate, so they weren't told. Share it with them first.")
+  const notTold = ada.page.getByText("Ben Note can't see the comments on this slate, so they weren't told. Share the slate with them first.")
   // what Ben's page has been sent for the bell
   const bell = () => ben.page.evaluate(() => window.Meteor.connection._mongo_livedata_collections.messages?.find({ commentId: { $exists: true } }).fetch().map((m) => m.text) ?? [])
   await ben.page.goto(`${ORIGIN}/slates`)

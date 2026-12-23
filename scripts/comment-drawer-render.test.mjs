@@ -216,7 +216,7 @@ test('opened through a project link: every call carries the key, beside the inpu
   await type('Again @[Ana Diaz](ana)')
   await press(button('Go'))
   world.missed = undefined
-  assert.equal(store.get(globalMessage).text, "Ana Diaz can't open this slate, so they weren't told. Share it with them first.")
+  assert.equal(store.get(globalMessage).text, "Ana Diaz can't see the comments on this slate, so they weren't told. Share the slate with them first.")
 })
 
 test('the "@" list marks who cannot open the slate before anyone is picked, asked once a person', async () => {
@@ -230,7 +230,7 @@ test('the "@" list marks who cannot open the slate before anyone is picked, aske
   assert.deepEqual(world.calls, [{ name: 'messages.mentionAccess', args: { slateId: 's9', ids: ['max', 'zed'], projectKey: KEY } }])
   const { renderToStaticMarkup } = await import('app:react-dom/server')
   const row = (cannot) => renderToStaticMarkup(globalThis.__paySheetTest.mention.renderSuggestion({ id: 'max', cannot }, '', 'Max Lee', 0, false)).replace(/<style.*?<\/style>|<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
-  assert.equal(row(true).replace('&#x27;', "'"), "Max Lee Can't open this slate")
+  assert.equal(row(true).replace('&#x27;', "'"), "Max Lee Can't see the comments here")
   assert.equal(row(false), 'Max Lee')
 })
 

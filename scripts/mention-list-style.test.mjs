@@ -34,7 +34,7 @@ for (const mode of ['light', 'dark']) {
 
 test('the mark is in the row, in the list\'s own ink', () => {
   const drawer = readFileSync(new URL('../web/app/imports/ui/components/CommentDrawer.jsx', import.meta.url), 'utf8')
-  assert.match(drawer, /entry\.cannot \? <Typography variant="caption" component="div" data-mention-cannot>Can't open this slate</)
+  assert.match(drawer, /entry\.cannot \? <Typography variant="caption" component="div" data-mention-cannot>Can't see the comments here</)
   assert.match(drawer, /MuiTypography-caption': \{ opacity: 0\.8 \}/)
 })
 

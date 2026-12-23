@@ -20,6 +20,7 @@ await import('../web/app/server/permissions.js')
 await import('../web/app/server/publications.js')
 await import('../web/app/server/methods/comments.js')
 await import('../web/app/server/methods/presentationStepSlate.js')
+await import('../web/app/server/methods/messages.js')
 const { Comments } = await import('../web/app/imports/api/common/models.js')
 const { requireEditableSlate } = await import('../web/app/server/common/slate-access.js')
 const { relayAccess } = await import('../web/app/server/common/relay-access.mjs')
@@ -349,4 +350,32 @@ test('by an editor link a diagram file comes in; what the agent reads asks for a
   for (const what of read) await assert.rejects(meteor.call('slates.importDiagram', as('eve'), { shareId: 'share-inProject', ...what }), (error) => error.error === 'own_right_required' && /shared with by name/.test(error.reason), JSON.stringify(what))
   await projectsCore.share(owner, 'drive', { userId: 'eve', role: 'editor' })
   await assert.rejects(meteor.call('slates.importDiagram', as('eve'), { shareId: 'share-inProject', data: png, fileName: 'board.png' }), (error) => error.error !== 'own_right_required')
+})
+
+test('a mention of someone on a viewing link: they open the slate, are marked, and are not told', async () => {
+  await db.users.insertOne({ _id: 'ben', orgId: 'A', isAnonymous: false, teams: [{ orgId: 'A', via: 'invite' }], emails: [{ address: 'ben@x.example', verified: true }], profile: { firstName: 'Ben' } })
+  const open = (who, projectKey) => meteor.call('slates.open', as(who), { shareId: 'share-inProject', ...(projectKey && { projectKey }) })
+  const marked = async () => (await meteor.call('messages.mentionAccess', as('owner'), { slateId: 'inProject', ids: ['ben', 'eve'] })).cannot.sort()
+  const mention = async (text) => {
+    const { commentId } = await meteor.call('comments.add', as('owner'), { shareId: 'share-inProject', noteId: 'n1', text })
+    // whom it names, as the drawer writes it on the person's own comment
+    await db.comments.updateOne({ _id: commentId }, { $set: { mentionedTeamMembers: ['ben', 'eve'] } })
+    const { missed } = await meteor.call('messages.recreateMessagesForComment', as('owner'), { commentId, text })
+    return { missed: missed.sort(), told: (await db.messages.find({ commentId }).toArray()).map((row) => row.userId).sort() }
+  }
+  const both = '@[Ben](ben) @[Eve](eve) look'
+  // ben is on the team; eve is not, and wrote here once
+  const key = await link('commenter')
+  await open('ben', key)
+  await open('eve', key)
+  await meteor.call('comments.add', as('eve'), { shareId: 'share-inProject', noteId: 'n1', text: 'Hi' })
+  assert.deepEqual(await marked(), [])
+  assert.deepEqual(await mention(both), { missed: [], told: ['ben', 'eve'] })
+  await link('viewer')
+  for (const who of ['ben', 'eve']) {
+    const got = await open(who)
+    assert.deepEqual([got.accessLevel, got.commentsHidden], ['READ', true], who)
+  }
+  assert.deepEqual(await marked(), ['ben', 'eve'])
+  assert.deepEqual(await mention(both), { missed: ['ben', 'eve'], told: [] })
 })

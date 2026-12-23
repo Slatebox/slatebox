@@ -40,11 +40,11 @@ const MARKED = 5000
 
 /**
  * The "@" list's search, as react-mentions asks it: data(query, callback). It shows the names that match once it knows which
- * of them cannot open the slate (cannot: true), so they are marked before anyone is picked. ask(ids) → the ids that cannot;
+ * of them cannot read its comments (cannot: true), so they are marked before anyone is picked. ask(ids) → the ids that cannot;
  * when it fails the names come unmarked, and posting says who was not told. A mark goes once the slate is shared with them.
  */
 export function mentionSearch(ask, now = Date.now) {
-  const known = new Map() // id → until when they are marked as unable to open the slate (0: they can)
+  const known = new Map() // id → until when they are marked as unable to read its comments (0: they can)
   return (members) => (query, callback) => {
     const wanted = String(query ?? '').toLowerCase()
     const found = members.filter((one) => one.display.toLowerCase().includes(wanted)).slice(0, SHOWN)
@@ -63,5 +63,5 @@ export function notToldWords(ids, text, users) {
     return shownName(user) || written.get(id) || shortName(user)
   })
   const who = names.length < 2 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
-  return `${who} can't open this slate, so they weren't told. Share it with them first.`
+  return `${who} can't see the comments on this slate, so they weren't told. Share the slate with them first.`
 }

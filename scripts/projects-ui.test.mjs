@@ -337,8 +337,9 @@ test('a slate’s menu offers Delete to its owner and the project’s owner, as 
   }
   assert.equal(mayDeleteSlate({ userId: 'ben', slate, linkOnly: true }), false)
   assert.equal(mayDeleteSlate({ userId: 'ana', slate, linkOnly: true }), true)
-  // a list that does not know the role leaves it to the server; a slate in no project is its owner's alone
-  assert.equal(mayDeleteSlate({ userId: 'ben', slate }), true)
+  // a list that does not know the role (Team slates), and a slate in no project: its owner's alone
+  assert.equal(mayDeleteSlate({ userId: 'ben', slate }), false)
+  assert.equal(mayDeleteSlate({ userId: 'ana', slate }), true)
   assert.equal(mayDeleteSlate({ userId: 'ben', slate: { userId: 'ana' } }), false)
   assert.equal(mayDeleteSlate({ userId: null, slate: {} }), false)
   assert.match(ui('components/SlateMenu.jsx'), /\{mayDeleteSlate\(\{ userId: Meteor\.userId\(\), slate, projectRole, linkOnly \}\) && \(/)

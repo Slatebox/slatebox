@@ -63,8 +63,8 @@ test('the "@" search: a name marked before the slate was shared with them loses 
 
 test('the writer reads who was not told, by their whole name', () => {
   const users = [{ _id: 'b', profile: { firstName: 'Bartholomew', lastName: 'Kuma' } }]
-  assert.equal(notToldWords(['b'], '', users), "Bartholomew Kuma can't open this slate, so they weren't told. Share it with them first.")
-  assert.equal(notToldWords(['b', 'x', 'y'], '@[Xi](x) @[Yan](y)', users), "Bartholomew Kuma, Xi and Yan can't open this slate, so they weren't told. Share it with them first.")
+  assert.equal(notToldWords(['b'], '', users), "Bartholomew Kuma can't see the comments on this slate, so they weren't told. Share the slate with them first.")
+  assert.equal(notToldWords(['b', 'x', 'y'], '@[Xi](x) @[Yan](y)', users), "Bartholomew Kuma, Xi and Yan can't see the comments on this slate, so they weren't told. Share the slate with them first.")
 })
 
 test('who asks for the slate\'s people: a visitor, a guest account or another team\'s member; not a teammate', () => {

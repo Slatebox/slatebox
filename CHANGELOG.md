@@ -37,7 +37,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A project's link does on each slate what the same link on a single slate does.** With a link for commenting, people comment,
   chat and join the call. With a link for editing, they also change the slate, lead a talk and make a copy. Once opened, the
   slates stay open at their own addresses, for up to 30 days or until the link is switched off.
-- **The "@" list in comments marks who can't open the slate.** If you mention them anyway, you read that they weren't told.
+- **The "@" list marks people who can't see a slate's comments.** If you mention them anyway, you read that they weren't told.
 
 #### Fixed
 
@@ -56,7 +56,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
   width. Back closes the open list first.
 - **Renaming a folder starts in its name.** Choosing Rename puts the cursor in the name field, so you can type at once.
 - **The list of people after "@" in a comment can be read again.**
-- **A slate's menu shows Delete only to people who can delete it:** the slate's owner, and the owner of the project it is in.
+- **A slate's menu shows Delete only to people who can delete it:** the slate's owner and, on a project's page, the project's owner.
 
 #### Security
 

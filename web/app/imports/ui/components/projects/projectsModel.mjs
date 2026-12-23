@@ -10,12 +10,13 @@
 export const ROLE_RANK = Object.freeze({ none: 0, viewer: 1, commenter: 2, editor: 3, manager: 4, owner: 5 })
 /**
  * Whether a slate's menu offers Delete, as the server decides it (actions/slate-delete.mjs): its owner, or the owner of the
- * project it is in. projectRole: the person's own role there, null in a list that does not know it (the server then answers).
+ * project it is in. projectRole: the person's own role there, null in a list that does not know it: there only their own
+ * slates have it, and a project's owner deletes the others on the project's page.
  * linkOnly: they are there by the project's link alone, which deletes nothing.
  */
 export function mayDeleteSlate({ userId, slate, projectRole = null, linkOnly = false }) {
   if (userId && userId === slate.userId) return true
-  return Boolean(userId) && !linkOnly && (projectRole ? projectRole === 'owner' : Boolean(slate.projectId))
+  return Boolean(userId) && !linkOnly && projectRole === 'owner'
 }
 
 export const ROLE_WORDS = Object.freeze({

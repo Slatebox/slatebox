@@ -160,7 +160,7 @@ export default function CommentDrawer({
   const renderUserSuggestion = (entry, search, highlightedDisplay) => (
     <>
       <Typography variant="body2">{highlightedDisplay}</Typography>
-      {entry.cannot ? <Typography variant="caption" component="div" data-mention-cannot>Can't open this slate</Typography> : null}
+      {entry.cannot ? <Typography variant="caption" component="div" data-mention-cannot>Can't see the comments here</Typography> : null}
     </>
   )
 
