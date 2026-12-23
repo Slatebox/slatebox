@@ -20,12 +20,16 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Changed
+## [2.70.10] - 2026-12-23
+
+### Highlights
+
+#### Changed
 
 - **Copy link gives the slate's own address.** When that opens only for invited people, one line says so, and on a slate
   opened through a project's link it offers **Copy the project's link** beside it.
 
-### Fixed
+#### Fixed
 
 - **Pictures and files an agent makes of a slate show every note's words.** Text without a box around it was left out, so an
   infographic came out as an empty page. A slate or a course shown in a conversation has it too.
@@ -33,9 +37,26 @@ shipped early. The next release is 2.0.0, which is above both lines.
   file still leaves something out, such as a drawing, your agent is told and gets the slate's link to pass on.
 - Slates open more reliably.
 
-### Security
+#### Security
 
 - Security fixes: update as soon as you can.
+
+### Fixed
+
+- **slatebox:** install the signed 2.70.9 image ([46a5efa2](https://github.com/Slatebox/slatebox/commit/46a5efa2d549d8fe1113f354eaf517291e31046c))
+- **drawings:** slates open more reliably ([f42216aa](https://github.com/Slatebox/slatebox/commit/f42216aa28a830e79bfdbfb6534a06ca9301fb77))
+- **present:** a presentation plays reliably, and a publish that is not taken leaves the one before ([d1596f90](https://github.com/Slatebox/slatebox/commit/d1596f909d5989e4cc528bfa602d9d78e3223625))
+- **present:** a screen reader reads out what publishing a presentation answers ([1f77596e](https://github.com/Slatebox/slatebox/commit/1f77596e928d004cb0d58eafefb3ce59f8b74b52))
+- **export:** pictures and files an agent makes of a slate show every note's words ([a180d304](https://github.com/Slatebox/slatebox/commit/a180d304c8ad3e1a105dff817e071c24e65e0dd8))
+- **export:** titles that nearly fit are drawn a little smaller, and an agent is told what a file leaves out ([66d8e9c9](https://github.com/Slatebox/slatebox/commit/66d8e9c91d63d07b7f37ccbdb635bdd93d1e42a6))
+- **drawings:** a style sheet with many comments is read once through ([6245f40e](https://github.com/Slatebox/slatebox/commit/6245f40edb7d6c28241b92d9041e3e309c8a19c4))
+- **drawings:** a drawing is counted within a set number of parts, and each reading keeps its own place ([8f2f50ae](https://github.com/Slatebox/slatebox/commit/8f2f50aebb1d58cd9430944c6b0f962cf51daecb))
+- **drawings:** what a browser draws anew for each element is counted for each, and a style is read with its comments ([4929621a](https://github.com/Slatebox/slatebox/commit/4929621a82d422dd6a9beba26f60e68357bab661))
+- **drawings:** what a group hands down is read once for all the parts inside it ([106470fc](https://github.com/Slatebox/slatebox/commit/106470fcfe4b70fc3342f6c0079e71c66c7e7cdc))
+- **drawings:** the count reads each paint once and does a set amount of work at most ([0a875126](https://github.com/Slatebox/slatebox/commit/0a8751264e4d4fb894fbf5cdbd9fcf59bae3c637))
+- **drawings:** one save's drawings are counted within a total of work together ([fffbbd85](https://github.com/Slatebox/slatebox/commit/fffbbd8576f40fb77bd21edf6811fd126cdc1571))
+- **drawings:** what a group hands down counts for every part in it, pictures cost little to count, and large drawings are read one at a time ([ea656661](https://github.com/Slatebox/slatebox/commit/ea656661682049f97c1fc94c38e4b464cce5f8d2))
+- **drawings:** a count does half as much work at most ([0259e599](https://github.com/Slatebox/slatebox/commit/0259e5990f5de41eb036363b2d850d8d8c5c9d01))
 
 ## [2.70.9] - 2026-12-23
 
@@ -5318,7 +5339,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.70.9...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.70.10...HEAD
+[2.70.10]: https://github.com/Slatebox/slatebox/compare/v2.70.9...v2.70.10
 [2.70.9]: https://github.com/Slatebox/slatebox/compare/v2.70.8...v2.70.9
 [2.70.8]: https://github.com/Slatebox/slatebox/compare/v2.70.7...v2.70.8
 [2.70.7]: https://github.com/Slatebox/slatebox/compare/v2.70.6...v2.70.7
