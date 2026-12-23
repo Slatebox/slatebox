@@ -1,7 +1,9 @@
 import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
+import { Email } from 'meteor/email'
 import { Organizations } from '../../imports/api/common/models'
 import { enrollAccount, firstNameOf, logoUrlFor, resetPassword, verifyEmail } from './templates.mjs'
+import { screenEmail } from './no-test-addresses.mjs'
 
 /**
  * The logo's address for this instance's emails: settings.email.logoUrl when set (a self-hosted
@@ -16,6 +18,19 @@ export const emailLogoUrl = () => {
 export default async function setup() {
   // eslint-disable-next-line no-undef
   if (Meteor.settings.mailGun?.server) process.env.MAIL_URL = Meteor.settings.mailGun.server
+  // Never hand a reserved, undeliverable address (our walks' .invalid/.test sign-ups) to the mail
+  // service: it only bounces and hurts real delivery. One screen for every send (no-test-addresses.mjs);
+  // a mail with real recipients too still goes to them, and the caller sees no error. setup() runs once
+  // at startup (server/startup.js), so the hook is registered once.
+  Email.hookSend((email) => {
+    const { deliver, dropped } = screenEmail(email)
+    if (dropped) console.log(`[mail] skipped ${dropped} reserved, undeliverable recipient(s)`) // eslint-disable-line no-console
+    if (!deliver) {
+      console.log('[mail] nothing sent: every recipient had a reserved, undeliverable address') // eslint-disable-line no-console
+      return false
+    }
+    return true
+  })
   Accounts.emailTemplates.siteName = 'Slatebox'
   // A self-hosted instance sends from its operator's own address (mailFrom),
   // one its mail service accepts.
