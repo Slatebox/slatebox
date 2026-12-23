@@ -7,6 +7,16 @@ export const REACH_FAILED = 'failed'
 
 const CAN = Object.freeze({ READ: 'view', COMMENT: 'comment on', EDIT: 'edit' })
 
+const projectOf = (reach) => (reach.name ? `the project ${reach.name}` : 'its project')
+const linkWords = (reach) => (CAN[reach?.link] ? `Anyone with the project's link can ${CAN[reach.link]} this slate.` : '')
+
+/** Copy link's step on a private slate: who its own address opens for, and the project's link where it is on. '' while not known. */
+export function addressWords(reach) {
+  if (reach === undefined || reach === REACH_FAILED) return ''
+  const who = reach?.people ? `you, the people you added, and people in ${projectOf(reach)}` : 'you and the people you added'
+  return [`Its address opens only for ${who}.`, linkWords(reach)].filter(Boolean).join(' ')
+}
+
 /**
  * @param {object} asked
  * @param {object|null|undefined|'failed'} asked.reach  slateAccess.projectReach's answer; undefined while it is asked
@@ -17,9 +27,8 @@ const CAN = Object.freeze({ READ: 'view', COMMENT: 'comment on', EDIT: 'edit' })
 export function privateWords({ reach, added = false, team = false } = {}) {
   if (reach === undefined) return { who: '', link: '' }
   if (reach === REACH_FAILED) return { who: 'Could not check who can open this slate. Close Share and open it again.', link: '' }
-  const can = CAN[reach?.link]
-  const link = can ? `Anyone with the project's link can ${can} this slate.` : ''
-  if (reach?.people) return { who: `Only you, people you add, and people in ${reach.name ? `the project ${reach.name}` : 'its project'}.`, link }
+  const link = linkWords(reach)
+  if (reach?.people) return { who: `Only you, people you add, and people in ${projectOf(reach)}.`, link }
   if (team) return { who: 'Choose who on your team can open it', link }
   return { who: added || link ? 'Only you and people you add.' : 'Keep this slate to yourself', link }
 }

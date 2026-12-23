@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { createProjectAccess } from '../web/app/server/projects/project-access.mjs'
 import { createProjectReach } from '../web/app/server/sharing/project-reach.mjs'
-import { REACH_FAILED, privateWords } from '../web/app/imports/api/common/private-words.mjs'
+import { REACH_FAILED, addressWords, privateWords } from '../web/app/imports/api/common/private-words.mjs'
 import { libraryCollection } from './library-test-stores.mjs'
 
 const KEY = 'k'.repeat(24)
@@ -88,11 +88,25 @@ test('the words', () => {
   assert.deepEqual(words(REACH_FAILED), { who: 'Could not check who can open this slate. Close Share and open it again.', link: '' })
 })
 
+test("Copy link's step: who the slate's own address opens for", () => {
+  const plain = 'Its address opens only for you and the people you added.'
+  assert.equal(addressWords(null), plain)
+  assert.equal(addressWords({ name: 'Field school', people: false, link: null }), plain)
+  assert.equal(addressWords({ name: 'Field school', people: true, link: null }), 'Its address opens only for you, the people you added, and people in the project Field school.')
+  assert.equal(addressWords({ name: null, people: true, link: null }), 'Its address opens only for you, the people you added, and people in its project.')
+  // the project's link opens the slate as well: said after it, with its right
+  assert.equal(addressWords({ name: 'Field school', people: false, link: 'EDIT' }), `${plain} Anyone with the project's link can edit this slate.`)
+  // not known: nothing is claimed
+  assert.equal(addressWords(undefined), '')
+  assert.equal(addressWords(REACH_FAILED), '')
+})
+
 test('the window asks each time it opens, and says it in both forms of the private choice', () => {
   const read = (path) => readFileSync(new URL(`../web/app/${path}`, import.meta.url), 'utf8')
   const window = read('imports/ui/components/slate/SlateSharing.jsx')
   assert.match(window, /methods\.slateAccess\.projectReach, slateId/)
   assert.equal(window.split('secondary={privateSays}').length - 1, 2)
   assert.doesNotMatch(window, /Keep this slate to yourself/)
+  assert.match(window, /\{addressWords\(reach\)\} \{COPY_LINK_WORDS\.body\}/)
   assert.match(read('server/methods/slateAccess.js'), /method\[CONSTANTS\.methods\.slateAccess\.projectReach\] = async function \(slateId\) \{\s+return projectReach\(this\.userId, slateId\)/)
 })

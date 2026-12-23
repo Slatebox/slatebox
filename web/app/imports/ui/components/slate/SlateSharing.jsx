@@ -58,7 +58,7 @@ import { TEAM_SOURCE, TEAM_START_WORDS, readTeamRequest, teamStartDue } from '..
 import { growthOn, privacySignal } from '../../../api/common/growth.mjs'
 
 import { linkRoleLabel } from './link-roles.mjs'
-import { REACH_FAILED, privateWords } from '../../../api/common/private-words.mjs'
+import { REACH_FAILED, addressWords, privateWords } from '../../../api/common/private-words.mjs'
 import {
   isShareDialogOpen,
   shareDialogAsk,
@@ -410,7 +410,7 @@ export default function SlateSharing({ slate }) {
         {copyAsked && (copied || visibility === 'private') && <Box sx={{ mb: 2 }} data-share-copy-step={copied ? 'copied' : ''}>
           {!copied ? <>
             <Typography component="h3" sx={{ fontWeight: 700, mb: .5 }}>{COPY_LINK_WORDS.heading}</Typography>
-            <Typography sx={{ mb: 1 }}>{COPY_LINK_WORDS.body}</Typography>
+            <Typography sx={{ mb: 1 }}>{addressWords(reach)} {COPY_LINK_WORDS.body}</Typography>
             <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
               <Button variant="contained" disabled={savingLink || !accessReady} data-share-copy-edit="" onClick={() => copyNewLink('EDIT')}>{COPY_LINK_WORDS.edit}</Button>
               <Button variant="outlined" disabled={savingLink || !accessReady} data-share-copy-view="" onClick={() => copyNewLink('READ')}>{COPY_LINK_WORDS.view}</Button>

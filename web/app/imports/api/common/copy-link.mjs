@@ -24,7 +24,8 @@ export const COPY_LINK_WORDS = Object.freeze({
   projectChoice: "Copy the project's link",
   projectLinkCopied: "The project's link is copied. It opens every slate in the project.",
   heading: 'This slate is private',
-  body: 'Its address opens only for you and the people you added. Copy a link that opens for anyone you send it to. The slate becomes unlisted: anyone with the link can open it.',
+  // (after who the slate's own address opens for: private-words.mjs addressWords)
+  body: 'Copy a link that opens for anyone you send it to. The slate becomes unlisted: anyone with the link can open it.',
   edit: 'Copy edit link',
   view: 'Copy view link',
   selectToCopy: 'Select the link and copy it.',
