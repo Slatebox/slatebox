@@ -48,8 +48,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **What you type on the start page while it loads arrives whole,** in order, with the cursor where it was. If the page stalls, Try again brings your words back.
 - One Undo takes back everything you kept with Keep all, also when an agent added a lot at once.
 - **Undo after you keep an agent's change also brings back the slate's name for good.**
-- **What you change right after a slate opens stays.** On a slow connection, a change made before the page had its live connection
-  could miss your teammates, or be gone after someone's Undo. (Ships together with slateboxjs 4.3.1, which has the other half.)
+- **What you change right after a slate opens is kept more often.** On a slow connection, a change made before the page had its
+  live connection could miss your teammates, or be gone after someone's Undo. This is now rarer. A note added that early can
+  still go missing on a slate that was changed in a page from before this release. (Ships together with slateboxjs 4.3.1,
+  which has the other half.)
 - **Work done offline is not replaced by older words** when you change the same note again as soon as you are back.
 - The card about the people you worked with no longer opens during a call, a presentation or listening. It shows
   once that ends, with anything you already did on it.
