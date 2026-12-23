@@ -204,6 +204,72 @@ test('orgUsersForGuest: someone in the slate\'s team, with another team open, st
   assert.deepEqual(Object.keys(await peopleOf('two', 'slate-t')).sort(), ['cot', 'cot2', 'off', 'olu', 'pia', 'quiet', 'sam', 'two', 'wes'])
 })
 
+test('a page left open follows its person: out of the team the list goes at once, back in it returns, and nothing comes after the end', async () => {
+  const { publishPeopleByRight } = await import('../web/app/server/common/slate-people.mjs')
+  const { publishPeople } = await import('../web/app/server/common/publish-people.mjs')
+  const inTeam9 = { _id: 'two', orgId: 'team2', teams: [{ orgId: 'team2' }, { orgId: 'team9' }] }
+  const gone = { ...inTeam9, teams: [{ orgId: 'team2' }] }
+  const open = async (first) => {
+    const page = new Map(), log = [], lists = []
+    let tell, stop, readies = 0, watching = true
+    const sub = { userId: 'two', added: (_c, id, fields) => { assert.ok(!page.has(id), `${id} sent twice`); page.set(id, fields); log.push(`+${id}`) }, changed: (_c, id, fields) => page.set(id, { ...page.get(id), ...fields }),
+      removed: (_c, id) => { assert.ok(page.delete(id), `${id} was not there`); log.push(`-${id}`) }, ready: () => { readies += 1 }, onStop: (fn) => { stop = fn } }
+    let hold = null
+    await publishPeopleByRight(sub, {
+      orgId: 'team9',
+      watchViewer: async (changed) => { tell = changed; changed(first); return { stop() { watching = false } } },
+      team: (part) => publishPeople(part, { observeChangesAsync: async (callbacks) => { lists.push(callbacks); if (hold) await hold; for (const id of ['olu', 'pia', 'quiet']) callbacks.added(id, named(id, 'Team')); return { stop() { log.push('team off') } } } }),
+      others: async (part) => { part.added('users', 'olu', named('Olu', 'Owner')); part.onStop(() => log.push('others off')) },
+    })
+    return { page, log, lists, tell: (viewer) => tell(viewer), stop: () => stop(), readies: () => readies, watching: () => watching, wait: (promise) => { hold = promise } }
+  }
+  const tick = () => new Promise((resolve) => { setImmediate(resolve) })
+  const seen = (p) => [...p.page.keys()].sort()
+
+  const p = await open(inTeam9)
+  assert.deepEqual(seen(p), ['olu', 'pia', 'quiet'])
+  p.tell({ ...inTeam9, orgId: 'team9' }) // another team opened: the same right, nothing is sent again
+  await tick()
+  assert.equal(p.log.length, 3)
+  p.log.splice(0)
+  p.tell(gone)
+  assert.deepEqual(p.log.splice(0).slice(0, 4), ['team off', '-olu', '-pia', '-quiet'], 'gone before anything else is read')
+  await tick()
+  assert.deepEqual(seen(p), ['olu'])
+  // the old list says nothing more
+  p.lists[0].added('new', named('New', 'Pupil'))
+  p.lists[0].changed('olu', named('Olu', 'Changed'))
+  p.lists[0].removed('olu')
+  assert.deepEqual([seen(p), p.page.get('olu').profile.lastName], [['olu'], 'Owner'])
+  // turned off, or a co-teacher of one class, is no list either; a member again is
+  for (const viewer of [{ ...inTeam9, isDisabled: true }, { ...inTeam9, teams: [{ orgId: 'team9', role: 'coteacher' }] }, null]) { p.tell(viewer); await tick(); assert.deepEqual(seen(p), ['olu']) }
+  p.tell(inTeam9)
+  await tick()
+  assert.deepEqual(seen(p), ['olu', 'pia', 'quiet'])
+  // out while the team's list is still being read: none of it arrives
+  p.tell(gone); await tick()
+  let go
+  p.wait(new Promise((resolve) => { go = resolve }))
+  p.tell(inTeam9); p.tell(gone); go()
+  await tick(); await tick()
+  assert.deepEqual(seen(p), ['olu'])
+  // out and in again meanwhile: the list is read anew, not left out
+  p.wait(new Promise((resolve) => { go = resolve }))
+  p.tell(inTeam9); p.tell(gone); p.tell(inTeam9); go()
+  await tick(); await tick()
+  assert.deepEqual(seen(p), ['olu', 'pia', 'quiet'])
+  p.tell(gone); await tick()
+  assert.equal(p.readies(), 1, 'ready once')
+  p.stop()
+  assert.equal(p.watching(), false)
+  p.log.splice(0)
+  p.tell(inTeam9); await tick()
+  assert.deepEqual(p.log, [])
+
+  assert.deepEqual(seen(await open(gone)), ['olu'])
+  assert.deepEqual(seen(await open(null)), ['olu'])
+})
+
 test('the people of a slate follow its comments: a new author appears, and one with no comment left goes', async () => {
   const { publishSlatePeople } = await import('../web/app/server/common/slate-people.mjs')
   const people = { olu: named('Olu', 'Owner'), wes: named('Wes', 'Wrote'), uma: named('Uma', 'New') }

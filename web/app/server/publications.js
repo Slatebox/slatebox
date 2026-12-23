@@ -38,7 +38,7 @@ import { publicationLimit } from './publication-limits.mjs'
 import { publishPeople } from './common/publish-people.mjs'
 import { publishShownComments, SAVED_EDIT } from './common/outside-names.mjs'
 import { commentsReader, readsAsTeam } from './common/outside-names-meteor'
-import { publishSlatePeople, seesTeamList, SHOWN_FIELDS, VIEWER_FIELDS } from './common/slate-people.mjs'
+import { publishPeopleByRight, publishSlatePeople, SHOWN_FIELDS, VIEWER_FIELDS } from './common/slate-people.mjs'
 
 // Every .find( here has a limit, finds by _id, or says on its line why it is bounded ("// bounded: <why>"), and
 // every selector has an index (server/indexes): scripts/publication-bounds.test.mjs and
@@ -335,19 +335,22 @@ Meteor.publish(CONSTANTS.publications.orgUsersForGuest, async function (opts) {
   // An unlisted slate behind a link password or end date: only for whoever it is open to.
   if (slate?.orgId && (slate.options?.isPublic || (slate.options?.isUnlisted && await canReadSlate(this.userId, slate)))) {
     await keepSlateReadable(this, slate)
-    const viewer = this.userId ? await Meteor.users.findOneAsync({ _id: this.userId }, { fields: VIEWER_FIELDS }) : null
-    if (!seesTeamList(viewer, slate.orgId)) {
-      return publishSlatePeople(this, {
+    return publishPeopleByRight(this, {
+      orgId: slate.orgId,
+      // their own account only: a page left open follows them out of the team, or in
+      watchViewer: async (changed) => (this.userId ? Meteor.users.find({ _id: this.userId }, { fields: VIEWER_FIELDS })
+        .observeAsync({ added: changed, changed, removed: () => changed(null) }) : null),
+      team: (part) => publishPeople(part, Meteor.users.find( // bounded: one team's people, names only
+        memberSelector(slate.orgId),
+        { fields: { 'profile.firstName': 1, 'profile.lastName': 1, isAnonymous: 1 } }
+      )),
+      others: (part) => publishSlatePeople(part, {
         ownerId: slate.userId,
         // the comments this person is sent (publications.comments)
         comments: Comments.find({ slateId: slate._id }, { fields: { createdByUserId: 1 }, sort: { timestamp: -1 }, limit: publicationLimit('comments') }),
         findUser: (id) => Meteor.users.findOneAsync({ _id: id }, { fields: SHOWN_FIELDS }),
-      })
-    }
-    return publishPeople(this, Meteor.users.find( // bounded: one team's people, names only
-      memberSelector(slate.orgId),
-      { fields: { 'profile.firstName': 1, 'profile.lastName': 1, isAnonymous: 1 } }
-    ))
+      }),
+    })
   }
   this.ready()
   return null

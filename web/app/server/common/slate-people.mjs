@@ -29,6 +29,70 @@ export function outsidersView(user) {
 }
 
 /**
+ * Publishes a slate's people as this person may have them, kept up with their own account: the team's list while seesTeamList
+ * says so, else the slate's own people. Someone who leaves the team, or is turned off in it, while the page is open loses the
+ * list there and then, before anything new is sent; someone who joins gets it.
+ *   sub                    the publication's `this`
+ *   orgId                  the slate's team
+ *   watchViewer(changed)   follows the person's account: changed(account with VIEWER_FIELDS, or null) at once and at each
+ *                          change → a handle to stop; null for someone with no account
+ *   team(part), others(part)   publish the one list or the other to part, which stands in for `this`
+ */
+export async function publishPeopleByRight(sub, { orgId, watchViewer, team, others }) {
+  let right = null // which list the page has: true the team's, false the slate's own people, null none
+  let wanted = false
+  let part = null
+  let stopped = false
+  let running = null
+  let watch = null
+  const startPart = () => {
+    const rows = new Set()
+    const ends = []
+    let over = false
+    return {
+      userId: sub.userId,
+      added: (name, id, fields) => { if (!over) { rows.add(id); sub.added(name, id, fields) } },
+      changed: (name, id, fields) => { if (!over && rows.has(id)) sub.changed(name, id, fields) },
+      removed: (name, id) => { if (!over && rows.delete(id)) sub.removed(name, id) },
+      ready: () => {},
+      onStop: (fn) => { if (over) fn(); else ends.push(fn) },
+      // takeBack: the page forgets the rows (at the subscription's own end Meteor does that)
+      end(takeBack) {
+        if (over) return
+        over = true
+        for (const fn of ends) fn()
+        if (takeBack) for (const id of rows) sub.removed('users', id)
+      },
+    }
+  }
+  const follow = () => {
+    // the list they no longer have goes at once, whatever is still being read
+    if (part && right !== wanted) { part.end(true); part = null; right = null }
+    if (running || right === wanted) return running
+    running = (async () => {
+      try {
+        while (!stopped && right !== wanted) {
+          right = wanted
+          part = startPart()
+          await (right ? team : others)(part) // eslint-disable-line no-await-in-loop
+        }
+      } finally { running = null }
+    })()
+    return running
+  }
+  sub.onStop(() => { stopped = true; watch?.stop(); part?.end(false) })
+  let started = false
+  watch = await watchViewer((viewer) => {
+    wanted = seesTeamList(viewer, orgId)
+    if (started && !stopped) follow()?.catch((error) => console.error('[slate people]', error?.message))
+  })
+  if (stopped) { watch?.stop(); return }
+  started = true
+  await follow()
+  if (!stopped) sub.ready()
+}
+
+/**
  * Publishes the slate's people to someone outside its team, kept up as comments come and go.
  *   sub                the publication's `this`
  *   ownerId            the slate's owner
