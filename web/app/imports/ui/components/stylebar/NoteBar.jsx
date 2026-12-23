@@ -687,7 +687,7 @@ export default function NoteBar({
         {!locked && show.border && (
           <BarButton ref={anchorOf('colour-border')} label={show.effect ? 'Border and shadow' : 'Border'} caret expanded={open === 'colour' && colourTab === 'border'} controls="sb-pop-colour"
             onClick={() => { setColourTab('border'); setOpen((c) => (c === 'colour' && colourTab === 'border' ? null : 'colour')); setCustom(null); anchors.current.colour = anchors.current['colour-border'] }}>
-            <CropSquareIcon aria-hidden style={{ color: style.border.mixed ? undefined : style.border.value || undefined }} />
+            <CropSquareIcon aria-hidden style={style.borderWidth.value === 'none' && !style.borderWidth.mixed ? { opacity: 0.35 } : { color: style.border.mixed ? undefined : style.border.value || undefined }} />
           </BarButton>
         )}
         {!locked && show.textColour && (
