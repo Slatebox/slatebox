@@ -45,10 +45,11 @@ terms at least as protective as this agreement. Provider will tell the LEA at le
 adding a subprocessor that receives Student Data. [Notice period under review.]
 
 3.5 **Security.** Provider will keep administrative, technical and physical safeguards suited to the
-data: encryption in transit (HTTPS and secure WebSocket), encrypted backups, passwords stored only as
-hashes, encryption of saved keys, access limited to personnel who need it, logging of access, and
-security fixes applied promptly. As of December 2026 the disk that holds the Service's live database is
-not encrypted, and Provider does not promise under this agreement that it is.
+data: encryption in transit (HTTPS and secure WebSocket), regular backups encrypted by the company that
+stores them, passwords stored only as hashes, encryption of saved keys, access limited to personnel who
+need it, logging of access, and security fixes applied promptly. As of December 2026 the disk that holds
+the Service's live database is not encrypted, and some copies of the database that Provider made by hand
+are not encrypted either. Provider does not promise under this agreement that they are.
 
 3.6 **Breach notice.** Provider will tell the LEA of an unauthorized disclosure of Student Data without
 undue delay and within [72 hours / the period state law requires] of confirming it, with what is
@@ -59,9 +60,11 @@ known, and will work with the LEA on notices to families.
 4.1 Provider will help the LEA answer requests from parents, guardians and eligible students to see,
 correct or delete Student Data, within [30] days of the LEA's request.
 
-4.2 Provider will delete a student's data within 30 days when the LEA asks, and delete all Student
-Data within 30 days of the end of this agreement unless the LEA asks for an export first. Backups
-roll off within a further 30 days. Provider will confirm deletion in writing on request.
+4.2 Provider will delete a student's data from the live Service within 30 days when the LEA asks, and
+delete all Student Data from it within 30 days of the end of this agreement unless the LEA asks for an
+export first. Regular backups roll off within a further 30 days. As of December 2026 Provider also holds
+copies of the database that it made by hand, such as those from its server move in October 2026, which
+do not roll off on that schedule. [Under review.] Provider will confirm deletion in writing on request.
 
 ## 5. Term
 

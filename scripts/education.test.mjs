@@ -262,6 +262,12 @@ test('the school docs are there: student privacy, the DPA draft and the IT guide
     const words = page.replace(/\s+/g, ' ')
     assert.match(words, /disk that holds (our|the Service's) live database is not encrypted/)
     assert.doesNotMatch(words, /data is encrypted at rest|transit and at rest/)
+    // the storage company encrypts the regular backups, which roll off; copies made by hand are not on that schedule, and some are not encrypted
+    assert.match(words, /regular backups (are )?encrypted by the company that stores them/)
+    assert.match(words, /some copies of the database that (we|Provider) made by hand are not encrypted either/)
+    assert.match(words, /regular backups roll off within a further 30 days/i)
+    assert.match(words, /made by hand, such as those from (our|its) server move in October 2026, (are not on that schedule|which do not roll off on that schedule)/)
+    assert.doesNotMatch(words, /[Bb]ackups are encrypted\.|encrypted backups|(?<![Rr]egular )backups roll off/)
   }
   const it = read('docs/education/school-it-allowlist.md')
   for (const words of [/app\.slatebox\.com/, /collab\.slatebox\.com/, /files\.slatebox\.com/, /Manage Third-Party App Access/, /Trusted/, /under 18/i, /adminconsent/]) assert.match(it, words)

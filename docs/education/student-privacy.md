@@ -40,18 +40,21 @@ Details for every kind of data are in the [privacy policy](https://slatebox.com/
 ## Deletion
 
 - A school, a teacher or a parent (through the school) can ask us to delete a student's data:
-  email tim@slatebox.com from the school's domain. We confirm the request with the school, delete
-  from the live service within 30 days, and backups roll off within a further 30 days. We confirm the
-  deletion in writing on request.
+  email tim@slatebox.com from the school's domain. We confirm the request with the school and delete
+  from the live service within 30 days. Our regular backups roll off within a further 30 days. Copies
+  of the database that we made by hand, such as those from our server move in October 2026, are not on
+  that schedule and do not roll off on their own. We confirm the deletion in writing on request.
 - A student or teacher can delete their own slates, and their whole account, in the app.
-- When a school ends its use of Slatebox, we delete its students' accounts and data within 30 days,
-  unless the school asks for an export first.
+- When a school ends its use of Slatebox, we delete its students' accounts and data from the live
+  service within 30 days, unless the school asks for an export first. Backups and copies follow the
+  rule above.
 
 ## Security
 
-Traffic is encrypted in transit (HTTPS and secure WebSocket). Backups are encrypted. Passwords are
-stored only as hashes and saved keys are encrypted. The disk that holds our live database is not
-encrypted. Access on our side is limited and logged. If a breach affects student data, we tell the
+Traffic is encrypted in transit (HTTPS and secure WebSocket). Passwords are stored only as hashes and
+saved keys are encrypted. Our regular backups are encrypted by the company that stores them. The disk
+that holds our live database is not encrypted, and some copies of the database that we made by hand are
+not encrypted either. Access on our side is limited and logged. If a breach affects student data, we tell the
 school without undue delay and within the time the law where the school is requires.
 
 ## Subprocessors

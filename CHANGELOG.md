@@ -97,8 +97,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
   file still leaves something out, such as a drawing, your agent is told and gets the slate's link to pass on.
 - Slates open more reliably.
 - The student privacy page and the draft school agreement said that data on Slatebox Cloud is encrypted at rest. They now
-  say what is true: traffic, backups and saved keys are encrypted, passwords are kept only as hashes, and the live
-  database's disk is not encrypted.
+  say what is true: traffic and saved keys are encrypted, passwords are kept only as hashes, and regular backups are
+  encrypted by the company that stores them. The live database's disk is not encrypted, and some copies of the
+  database that we made by hand are not either. Those copies also don't roll off with the regular backups.
 
 #### Security
 
