@@ -6,22 +6,28 @@ export const sender = 'Tim at Slatebox <tips@slatebox.com>'
 const tagline = 'Visualize everything'
 export const origin = 'https://app.slatebox.com'
 
-export function renderTip({ key, ids, link, remove, address, assets = origin, preview = false }) {
+export const targetOf = (b, fallback) => b.path ? (b.path.startsWith('/') ? origin+b.path : b.path) :
+  b.connect ? origin+'/integrations?open='+b.connect : fallback
+
+export function renderTip({ key, ids, link, metric, remove, address, assets = origin, preview = false }) {
   const c = CARDS[key]
   if (!c || (!preview && (c.preview || !address?.trim() || !/^[a-f0-9]{48}$/.test(link) || !/^[a-f0-9]{48}$/.test(remove)))) throw new Error('Incomplete tip')
-  const url = preview ? '#preview' : origin + '/tips/' + link
+  const track = !preview && /^[a-f0-9]{48}$/.test(metric) ? origin+'/tip-events/'+metric+'/' : ''
+  const url = preview ? '#preview' : track ? track+'main' : origin + '/tips/' + link
+  const browse = preview ? '#preview' : track ? track+'browse' : origin+'/integrations?tab=browse'
   const stop = preview ? '#preview' : origin + '/tips-off/' + remove
   const caption = 'You chose personalized Slatebox tips.'
   const blocks = trio(key, ids)
-  const destination = b => preview ? '#preview' : b.path ? (b.path.startsWith('/') ? origin + b.path : b.path) : b.connect ? origin + '/integrations?open=' + b.connect : url
+  const destination = b => preview ? '#preview' : track ? track+'card'+blocks.indexOf(b) : targetOf(b,url)
+  const demo = b => preview ? '#preview' : track ? track+'demo'+blocks.indexOf(b) : origin+'/tips/'+b.asset
   const text = ['Slatebox · ' + tagline, c.title, c.line,
     ...blocks.flatMap((b,i) => [(i+1)+'. '+b.title, b.line,
       ...(b.connect || b.path ? ['Explore ' + b.label + ' → ' + destination(b)] : []),
-      ...(!preview ? ['Watch this demo → ' + origin + '/tips/' + b.asset] : [])]),
+      ...(!preview ? ['Watch this demo → ' + demo(b)] : [])]),
     c.cta + ' → ' + url, caption, 'Unsubscribe from tips → ' + stop, 'Slatebox LLC · ' + address].join('\n\n')
   const sections = blocks.map((b,i) => {
     const accent = ['#ffcf54','#9ceac8','#d8cbff'][i]
-    const watch = preview ? '#preview' : origin + '/tips/' + b.asset
+    const watch = demo(b)
     return `<tr><td style="padding:24px 22px 14px">
       <span style="background:${accent};color:#182e29;padding:5px 9px;border-radius:5px;font:bold 12px/24px Arial,sans-serif;letter-spacing:1px">0${i+1} &nbsp; ${escape(b.label.toUpperCase())}</span>
       <h2 style="margin:12px 0 7px;font:700 24px/1.16 Arial,sans-serif;letter-spacing:-.7px;color:#123f35">${escape(b.title)}</h2>
@@ -45,11 +51,12 @@ export function renderTip({ key, ids, link, remove, address, assets = origin, pr
 <p style="margin:0;font:17px/1.45 Arial,sans-serif;color:#d7f7e4">${escape(c.line)}</p></td></tr>
 ${sections}
 <tr><td align="center" style="padding:24px 12px 20px"><a href="${url}" style="display:inline-block;background:#174d40;border:14px solid #174d40;border-left-width:24px;border-right-width:24px;border-radius:26px;color:white;text-decoration:none;font:bold 16px Arial,sans-serif">${escape(c.cta)} &nbsp;→</a>
-<p style="margin:16px 0 0;font:13px/1.6 Arial,sans-serif;color:#425d55"><a href="${preview?'#preview':origin+'/integrations?tab=browse'}" style="color:#174d40">Browse all integrations</a> &nbsp; · &nbsp; Reply to Tim with a question</p></td></tr>
+<p style="margin:16px 0 0;font:13px/1.6 Arial,sans-serif;color:#425d55"><a href="${browse}" style="color:#174d40">Browse all integrations</a> &nbsp; · &nbsp; Reply to Tim with a question</p></td></tr>
 </table>
 <p style="margin:18px 0 0;color:#435e55;font:14px/20px Arial,sans-serif">${caption}</p>
 <a href="${stop}" style="display:inline-block;padding:12px 16px;color:#174d40;text-decoration:underline;font:bold 16px/22px Arial,sans-serif">Unsubscribe from tips</a>
 <p style="margin:2px 0 12px;color:#435e55;font:13px/20px Arial,sans-serif">Slatebox LLC<br>${escape(address)}</p>
+${track ? '<img width="1" height="1" alt="" src="'+track+'open.png">' : ''}
 </td></tr></table></body></html>`
   return { from: sender, replyTo: 'tips@slatebox.com', subject: c.subject, text, html, headers: { 'List-Unsubscribe': '<' + stop + '>', 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click', 'X-Mailgun-Track': 'no', 'X-Slatebox-Tip': key } }
 }

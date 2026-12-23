@@ -6,6 +6,8 @@ import { renderTip } from './mail.mjs'
 const token = () => randomBytes(24).toString('hex')
 const valid = s => typeof s === 'string' && /^[a-f0-9]{48}$/.test(s)
 const active = { stopped: { $exists: false } }
+// Default preferences are not evidence of permission to send marketing via Mailgun.
+const permitted = { ...active, basis:'explicit', consent:'personalized-tips-v1', consentAt:{ $type:'number' } }
 
 // One bounded document per enrollment. The same atomic claim protects every replica and the
 // control arm. Never retry an ambiguous send (worker lost after SMTP accepted the message).
@@ -19,8 +21,8 @@ export function makeTips({ rows, account, state, owned, send, address, live, col
     if (value === false) await stop({ _id: id }, 'unsubscribe')
     const old = await rows.findOne({ _id: id })
     if (old?.stopped || (old && (clock() >= old.start + RUN || old.history.length >= LIMIT))) return 'finished'
-    if (old && !old.regionPending) return 'joined'
-    if (old?.regionPending && value === undefined) return 'held'
+    if (old && old.basis !== 'default') return 'joined'
+    if (old && value === undefined) return 'held'
     if (!collect() || value === false) return null
     const user = await account(id, { request: source === 'signup' })
     if (!user || (defaultIdentity && user.identity !== defaultIdentity)) return null
@@ -28,9 +30,9 @@ export function makeTips({ rows, account, state, owned, send, address, live, col
     const start = clock()
     const choice = defaultIdentity ? { basis:'default', policy:'us-signup-v1', noticeAt:start } :
       { basis:'explicit', consent:'personalized-tips-v1', consentAt:start }
-    const enrollment = { ...choice, start, due:start+HOUR, expires:new Date(start+90*DAY), identity:user.identity }
+    const enrollment = { ...choice, start, ...(defaultIdentity ? {} : {due:start+HOUR}), expires:new Date(start+90*DAY), identity:user.identity }
     if (old) {
-      const saved = await rows.updateOne({ _id:id, regionPending:true, ...active, start:old.start },
+      const saved = await rows.updateOne({ _id:id, basis:'default', ...active, start:old.start },
         { $set:{ ...enrollment, source:defaultIdentity ? old.source : source }, $unset:{ regionPending:'' } })
       return saved.modifiedCount ? 'joined' : preference(id)
     }
@@ -45,8 +47,9 @@ export function makeTips({ rows, account, state, owned, send, address, live, col
 
   async function dispatch(row) {
     const now = clock()
-    if (row.regionPending) return
-    const filter = { _id: row._id, due: row.due, ...active }
+    if (row.regionPending || row.basis !== 'explicit' || row.consent !== permitted.consent ||
+        !Number.isFinite(row.consentAt) || row.consentAt > now) return
+    const filter = { _id: row._id, due: row.due, ...permitted }
     if (now >= row.start + RUN) return rows.updateOne(filter, { $unset: { due: '' } })
     const user = await account(row._id, { request: row.source === 'signup' || row.basis === 'default' })
     if (!user || user.identity !== row.identity) return stop(filter, 'ineligible')
@@ -58,7 +61,7 @@ export function makeTips({ rows, account, state, owned, send, address, live, col
     if (!mix) return rows.updateOne(filter, { $set: { due: now + 3 * HOUR } })
     const slot = row.history.length
     const control = row.arm === 'control'
-    const h = { ...next, mix, at: now, status: control ? 'withheld' : 'pending', ...(!control && { link: token() }) }
+    const h = { ...next, mix, at: now, status: control ? 'withheld' : 'pending', ...(!control && { link: token(), metric: token() }) }
     const schedule = slot + 1 >= LIMIT ? { $unset: { due: '' } } : { $set: { due: now + 2 * DAY } }
     const claim = await rows.updateOne(filter, { ...schedule, $push: { history: h } })
     if (!claim.modifiedCount || control) return
@@ -66,13 +69,13 @@ export function makeTips({ rows, account, state, owned, send, address, live, col
     const current = await account(row._id)
     const targetMissing = h.slate && !await owned(row._id, h.slate)
     if (targetMissing || !mix.ids.every(available) || !current || current.unverified || current.identity !== row.identity || !live() ||
-      !await rows.findOne({ _id: row._id, ...active, 'history.link': h.link })) {
+      !await rows.findOne({ _id: row._id, ...permitted, 'history.link': h.link })) {
       await rows.updateOne({ _id: row._id }, { $set: { [`history.${slot}.status`]: 'cancelled' } })
       return stop({ _id: row._id }, 'ineligible')
     }
     let status = 'accepted'
     try {
-      await send(current.to, renderTip({ key: h.key, ids: mix.ids, link: h.link, remove: row.remove, address: typeof address === 'function' ? address() : address }))
+      await send(current.to, renderTip({ key: h.key, ids: mix.ids, link: h.link, metric: h.metric, remove: row.remove, address: typeof address === 'function' ? address() : address }))
     } catch {
       status = 'failed'
     }
@@ -84,7 +87,7 @@ export function makeTips({ rows, account, state, owned, send, address, live, col
     await refresh()
     if (!live()) return
     if (review) await review(async revision => reviewTrials(await records(13), clock(), revision)).catch(() => console.warn('Email trial review unavailable'))
-    const due = rows.find({ due: { $lte: clock() }, regionPending:{ $ne:true }, ...active }).sort({ due: 1 }).limit(50)
+    const due = rows.find({ due: { $lte: clock() }, regionPending:{ $ne:true }, ...permitted }).sort({ due: 1 }).limit(50)
     for await (const row of due) {
       try { await dispatch(row) } catch { console.warn('Slatebox tips could not process an enrollment') }
     }
@@ -126,7 +129,7 @@ export function makeTips({ rows, account, state, owned, send, address, live, col
     const now = clock()
     return rows.find({ start: { $gte: now - Math.min(weeks * 7, 90) * DAY } },
         { projection: { _id: 0, arm: 1, source: 1, basis: 1, regionPending: 1, start:1, reason: 1, stopped: 1, firstGoalAt: 1, deckAt: 1, editAt: 1, shareAt: 1, courseAt: 1, graphicAt: 1,
-          'history.mix': 1, 'history.key': 1, 'history.status': 1, 'history.at': 1, 'history.returnAt': 1, 'history.goalAt': 1 } }).toArray()
+          'history.mix': 1, 'history.key': 1, 'history.status': 1, 'history.at': 1, 'history.openAt': 1, 'history.clickAt': 1, 'history.returnAt': 1, 'history.goalAt': 1 } }).toArray()
   }
 
   return {

@@ -1,17 +1,15 @@
 # Personalized Slatebox tips
 
-Cloud collects preferences while sending is paused. The first eligible tab after signup receives a one-time invitation. A US country header from the edge and a matching first-signup identity allow default enrollment. The notice has an immediate No thanks option. Other and unknown locations require an affirmative choice. Ignore staff, probes, guests, students and privacy signals. A region inferred from a connection does not establish residence.
+Cloud collects preferences while sending is paused. A default preference is distinct from permission to deliver. The first eligible tab presents the email choice. U.S. signups may have a default preference. December 2026 members can confirm from any location, without waiting for a country lookup. Profile offers the same choice. Guests, students, staff, probes, prior stops and privacy signals remain excluded.
 
-Default enrollment does not document affirmative permission. Admin → Growth reports it separately from explicit requests. Mailgun requires express permission for non-transactional mail under its [acceptable use policy](https://www.mailgun.com/legal/aup/). Review the provider and campaign audience before enabling delivery.
-
-The December 2026 cohort has no country information. These rows have no due time until a returning eligible member gets the notice on a US connection or explicitly asks for tips. They expire from consideration after 14 days on hold. The 14-day delivery window starts when enrollment becomes eligible, including paused time. Only the verified address tied to enrollment can receive mail. Profile and the unsubscribe link work while paused.
+The scheduler selects only explicit confirmations, rechecks before sending and waits for the same verified address. A request records the consent version, time and source. Unconfirmed defaults have no due time. The 14-day delivery window starts with confirmation. Profile and the footer unsubscribe work while paused. Mailgun requires express permission for promotional mail under its [acceptable use policy](https://www.mailgun.com/legal/aup/).
 Campaign mail comes from Tim at Slatebox (tips@slatebox.com). Members can leave in Profile or from the email. Account, security and invitation emails are separate.
 
 ## Review
 
 Run `node scripts/personalized-tips-preview.mjs /tmp/slatebox-tips.html` to render the six current emails offline.
 An optional second path to a private folder with the six held duet GIFs includes the two concept emails.
-The eight offline previews use illustrated examples with fictional data. Each has three sections with live text, descriptive alt text and an animated demonstration. Public campaign assets use stable HTTPS URLs without per-recipient image tracking. Check the first frames, text-only version and links as well as the animation. Image loading and playback depend on the recipient’s client and settings.
+The eight offline previews use illustrated examples with fictional data. Each has three sections with live text, descriptive alt text and an animated demonstration. The three demos use stable HTTPS URLs. Each sent message includes a separate first-party image request to estimate opens. Previews and archived copies omit active tracking URLs. Check the first frames, text-only version and links as well as the animation. Image loading and playback depend on the recipient’s client and settings.
 
 ## Admin → Email → Feature library
 
@@ -53,7 +51,7 @@ Assignment is random per enrollment, with 20% receiving no email. Each arm start
 Count people with a full seven days in both arms, including failures in the email arm.
 Differences are in percentage points. At low volume, read the counts before the percentages. A difference alone does not establish a reliable effect.
 
-For each tip count signed-in returns separately from completed actions. Each eligible action is credited only to the latest tip within seven days. An action may happen without a click. A provider accepting mail does not confirm delivery. No open pixel or third-party click tracker is needed. The report carries counts only. Account-linked records expire after 90 days or are removed by the growth forget path.
+The app measures first image load and first click within seven days per message via /tip-events. The random event identifier is separate from the sign-in return and unsubscribe links. Clicks resolve only to destinations selected by the server. Unsubscribes stay direct. Requests with privacy or prefetch signals do not count. Mail proxies and scanners can inflate estimates. The SMTP header disables duplicate provider tracking and HTTP redirects. The app reports first-party counts in Growth for each tip and combination. Count signed-in returns separately from completed actions. Each eligible action is credited only to the latest tip within seven days. An action may happen without a click. A provider accepting mail does not confirm delivery. No open pixel or third-party click tracker is needed. The report carries counts only. Account-linked records expire after 90 days or are removed by the growth forget path.
 
 ## Admin → Email
 

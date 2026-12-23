@@ -122,9 +122,11 @@ export function combinations(rows, now) {
     const period = week.toISOString().slice(0,10)
     const key = [period, m.edition, m.revision, m.context, i, m.mode, ...m.ids].join(':')
     if (!groups.has(key)) groups.set(key,{ key, period, labels: labels(m.ids), context: m.context, slot: i+1, mode: m.mode,
-      revision: m.revision, accepted:0, returns:0, mature:0, goals:0, stops:0 })
+      revision: m.revision, accepted:0, opens:0, clicks:0, returns:0, mature:0, goals:0, stops:0 })
     const g = groups.get(key)
     g.accepted++
+    if (relative(h.openAt,h.at)) g.opens++
+    if (relative(h.clickAt,h.at)) g.clicks++
     if (relative(h.returnAt,h.at)) g.returns++
     if (row.reason === 'unsubscribe' && relative(row.stopped,h.at) && i === row.history.length-1) g.stops++
     if (now >= h.at + WEEK) { g.mature++; if (relative(h.goalAt,h.at)) g.goals++ }

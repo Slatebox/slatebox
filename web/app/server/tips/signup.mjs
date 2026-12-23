@@ -8,16 +8,17 @@ export function signupInvitations({ people, rows, signups, account, tips, on, cl
   const windowMs = 5 * 60000
   async function offer(id, welcome) {
     if (!on() || !id) return null
-    const old = await rows.findOne({ _id: id }, { projection: { stopped:1, regionPending:1, start:1 } })
-    if (old ? !old.regionPending || old.stopped || old.start + RUN <= clock() : !welcome) return null
+    const old = await rows.findOne({ _id: id }, { projection: { stopped:1, basis:1, start:1 } })
+    if (old ? old.basis !== 'default' || old.stopped || old.start + RUN <= clock() : !welcome) return null
     const user = await account(id, { request:true })
     if (!user) return null
     const now = clock()
-    const ticket = randomBytes(24).toString('hex')
+    // Returning December members can confirm immediately, without a country lookup.
+    const ticket = old ? null : randomBytes(24).toString('hex')
     const recent = old ? {} : { 'steps.signup': { $gte: new Date(now - DAY).toISOString().slice(0,10) } }
     const claim = await people.updateOne({ _id:id, ...recent, probe:{ $ne:true }, tipsOfferedAt:{ $exists:false } },
-      { $set:{ tipsOfferedAt:new Date(now), tipsTicket:ticket } })
-    return claim.modifiedCount ? ticket : null
+      { $set:{ tipsOfferedAt:new Date(now), ...(ticket && { tipsTicket:ticket }) } })
+    return claim.modifiedCount ? ticket || 'confirm' : null
   }
 
   // A repeat signup, missing identity proof or a non-US location requires a choice.

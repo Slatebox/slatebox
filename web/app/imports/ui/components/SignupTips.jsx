@@ -39,6 +39,7 @@ function Invitation({ id, due, welcome, children }) {
         const ticket = await Meteor.callAsync('tips.preference', welcome ? 'offer' : 'return', 'signup')
         if (!current) return
         if (!ticket || Meteor.userId() !== id || privacySignal()) return setPhase('done')
+        if (ticket === 'confirm') return setPhase('ask')
         const response = await fetch('/tips-signup', { method:'POST', cache:'no-store', redirect:'error',
           headers:{ 'X-Slatebox-Member':id, 'X-Slatebox-Offer':ticket } })
         if (!response.ok) throw Error('Unavailable')
@@ -51,8 +52,8 @@ function Invitation({ id, due, welcome, children }) {
         // The response could be lost after the server recorded the default.
         const status = await Meteor.callAsync('tips.preference').catch(() => null)
         if (!current) return
-        setAutomatic(status === 'joined')
-        setPhase(status === 'joined' || status === 'held' ? 'ask' : 'done')
+        setAutomatic(false)
+        setPhase(status === 'held' ? 'ask' : 'done')
       }
     }, 1200)
     return () => { current = false; clearTimeout(timer) }
@@ -87,11 +88,11 @@ function Invitation({ id, due, welcome, children }) {
     {phase === 'off' ? <Typography variant="body2" role="status">You won’t receive Slatebox tips.</Typography> : phase === 'saved' ? <Typography variant="body2" role="status">
       You’re signed up. Tips go to your verified email. You can unsubscribe in Profile.
     </Typography> : <>
-      <Typography variant="subtitle2" component="h2" sx={{fontWeight:700}}>{automatic ? 'Slatebox tips are on' : 'Want a few tips for your first slates?'}</Typography>
-      <Typography variant="body2" sx={{mt:0.5}}>{automatic ? 'You’re signed up for' : 'Get'} up to 3 emails in 2 weeks with demos based on how you use Slatebox. Unsubscribe anytime.</Typography>
+      <Typography variant="subtitle2" component="h2" sx={{fontWeight:700}}>{automatic ? 'Confirm your Slatebox tips' : 'Want a few tips for your first slates?'}</Typography>
+      <Typography variant="body2" sx={{mt:0.5}}>Get up to 3 emails in 2 weeks with demos based on how you use Slatebox. We measure opens, clicks and in-app results. Unsubscribe anytime.</Typography>
       {phase === 'error' && <Typography variant="body2" role="alert">Couldn’t confirm your choice. Try again or check Profile.</Typography>}
       <Box sx={{display:'flex', flexWrap:'wrap', gap:1, mt:1.5}}>
-        <Button variant="contained" size="small" disabled={busy} onClick={automatic ? () => setPhase('done') : join}>{busy ? 'Saving…' : automatic ? 'Got it' : 'Yes, email me tips'}</Button>
+        <Button variant="contained" size="small" disabled={busy} onClick={join}>{busy ? 'Saving…' : 'Yes, email me tips'}</Button>
         <Button size="small" disabled={busy} onClick={decline}>No thanks</Button>
       </Box>
     </>}

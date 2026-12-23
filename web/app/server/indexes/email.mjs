@@ -12,5 +12,6 @@ export default [
   ['personalizedTips', { expires: 1 }, { expireAfterSeconds: 0 }],
   ['personalizedTips', { remove: 1 }, { unique: true }],
   ['personalizedTips', { start: 1 }],
+  ['personalizedTips', { 'history.metric': 1 }, { sparse:true }],
   ['personalizedTips', { due: 1 }, { sparse: true }],
 ]

@@ -136,15 +136,15 @@ export function firstGraphic({ slate, set, actor }) {
 }
 
 export function report(rows, now, live) {
-  const totals = { live, enrolled: rows.length, signupOptIns: 0, defaults: 0, held: 0, stopped: 0, accepted: 0, failed: 0, pending: 0, returns: 0, mature: 0, goals: 0 }
+  const totals = { live, enrolled: rows.length, signupOptIns: 0, defaults: 0, held: 0, stopped: 0, accepted: 0, failed: 0, pending: 0, opens: 0, clicks: 0, returns: 0, mature: 0, goals: 0 }
   const cards = Object.entries(CARDS).map(([key, c]) => ({ key, label: c.label, goal: c.goal, preview: !!c.preview,
-    accepted: 0, returns: 0, failed: 0, mature: 0, goals: 0 }))
+    accepted: 0, opens: 0, clicks: 0, returns: 0, failed: 0, mature: 0, goals: 0 }))
   const group = () => ({ assigned: 0, mature: 0, decks: 0, edits: 0, shares: 0, courses: 0, graphics: 0 })
   const groups = { mail: group(), control: group() }
   for (const r of rows) {
     if (r.basis === 'default') totals.defaults++
     else if (r.source === 'signup') totals.signupOptIns++
-    if (r.regionPending && !r.stopped && now < r.start + RUN) totals.held++
+    if (r.basis === 'default' && !r.stopped && now < r.start + RUN) totals.held++
     if (r.reason === 'unsubscribe') totals.stopped++
     if (!r.history.length) continue
     const g = groups[r.arm]
@@ -164,6 +164,8 @@ export function report(rows, now, live) {
       if (h.status !== 'accepted') { totals.failed++; c.failed++; continue }
       totals.accepted++
       c.accepted++
+      if (h.openAt >= h.at && h.openAt < h.at + WINDOW) { totals.opens++; c.opens++ }
+      if (h.clickAt >= h.at && h.clickAt < h.at + WINDOW) { totals.clicks++; c.clicks++ }
       if (h.returnAt && h.returnAt < h.at + WINDOW) { totals.returns++; c.returns++ }
       if (now - h.at >= WINDOW) {
         totals.mature++

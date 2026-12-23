@@ -19,20 +19,20 @@ export default function TipPreference() {
     return () => { current = false }
   }, [id])
   if (!state) return null
-  const joined = state === 'joined' || state === 'held'
-  async function change() {
+  const joined = state === 'joined'
+  async function change(value) {
     setBusy(true)
     setError(false)
-    try { setState(await Meteor.callAsync('tips.preference', !joined)) }
+    try { setState(await Meteor.callAsync('tips.preference', value)) }
     catch { setError(true) }
     finally { setBusy(false) }
   }
   return <div style={{ marginTop: 12 }} aria-live="polite">
     <Typography variant="body2">{state === 'finished' ? 'Your Slatebox email series has ended.' :
-      state === 'held' ? 'Your personalized email tips are on hold. You can unsubscribe now.' :
       (joined ? 'You’re signed up for personalized Slatebox tips.' :
-        'Get up to 3 visual tips by email over 2 weeks, based on how you use Slatebox. Unsubscribe anytime.')}</Typography>
-    {state !== 'finished' && <Button size="small" disabled={busy} onClick={change}>{joined ? 'Unsubscribe' : 'Email me personalized tips'}</Button>}
+        'Get up to 3 visual tips by email over 2 weeks, based on how you use Slatebox. We measure opens, clicks and in-app results. Unsubscribe anytime.')}</Typography>
+    {state !== 'finished' && <Button size="small" disabled={busy} onClick={() => change(!joined)}>{joined ? 'Unsubscribe' : 'Email me personalized tips'}</Button>}
+    {state === 'held' && <Button size="small" disabled={busy} onClick={() => change(false)}>No thanks</Button>}
     {error && <Typography variant="body2" role="alert">Couldn’t save that. Try again.</Typography>}
   </div>
 }

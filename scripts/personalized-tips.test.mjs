@@ -450,12 +450,20 @@ test('regional defaults use one signed-in offer, a matching first signup and an 
     const s=scenario({held})
     if(!held) assert.equal(await s.offer(id,false),null)
     const ticket=await s.offer(id,!held)
+    if (held) {
+      assert.equal(ticket,'confirm')
+      assert.equal(s.read().due,undefined)
+      assert.equal(await s.tips.preference(id,true,'signup'),'joined')
+      assert(s.read().due && s.read().consent && !s.read().regionPending)
+      continue
+    }
     assert.match(ticket,/^[a-f0-9]{48}$/)
     assert.equal(await s.offer(id,true),null)
     assert.equal(await s.resolve(id,'0'.repeat(48),headers),null)
     assert.equal(await s.resolve(id,ticket,headers),'default')
     assert.equal(await s.resolve(id,ticket,headers),null)
-    assert(!s.read().regionPending && s.read().due && !s.read().consent)
+    assert(!s.read().regionPending && !s.read().due && !s.read().consent)
+    assert.equal(await s.tips.preference(id),'held')
     assert.equal(s.read().basis,'default')
     assert.equal(report([s.read()],Date.now(),false).defaults,1)
     assert.equal(await s.tips.preference(id,false),'finished')
@@ -492,4 +500,69 @@ test('library image targets are local campaign GIFs or bounded inline PNGs', asy
   const still='iVBORw0KGgoAAA=='
   assert.equal(poster({still}),'data:image/png;base64,'+still)
   for(const bad of ['https://example.org',still+'<','iVBORw0KGgo'+'A'.repeat(200000),{}])assert.equal(poster({still:bad}),null)
+})
+
+test('campaign-only tracking uses first-party HTTPS targets and deduplicates opens and clicks separately', async () => {
+  const { engagementHandler } = await import('../web/app/server/tips/engagement.mjs')
+  const { snapshot } = await import('../web/app/server/email/outbox.mjs')
+  const metric='e'.repeat(48),link='b'.repeat(48),remove='c'.repeat(48)
+  const key='start', ids=['start','account','map']
+  const mail=renderTip({key,ids,link,remove,metric,address:'Test'})
+  const base='/tip-events/'+metric+'/'
+  assert(mail.html.includes(base+'open.png') && mail.text.includes(base+'main'))
+  assert(mail.html.includes('/tips-off/'+remove))
+  assert(!JSON.stringify(snapshot(mail)).includes(metric))
+  assert(!renderTip({key,preview:true,metric}).html.includes(base))
+  const h={key,metric,link,at:DAY,status:'accepted',mix:{ids}}
+  const row={_id:'user',history:[h]}
+  let now=DAY+5
+  const handler=engagementHandler({
+    findOne:async q=>q['history.metric']===metric ? row : null,
+    updateOne:async(q,op)=>{
+      assert.equal(q.history.$elemMatch.metric,metric)
+      const fields=Object.keys(op.$set)
+      const k=fields[0].split('.').at(-1)
+      assert.equal(q.history.$elemMatch[k].$exists,false)
+      if (!h[k]) for (const field of fields) h[field.split('.').at(-1)]=op.$set[field]
+    }
+  },()=>now++)
+  async function request(action,headers={},method='GET'){
+    const res={setHeader(key,v){this[key]=v},end(body){this.body=body}}
+    await handler({url:'/'+metric+'/'+action,method,headers},res)
+    return res
+  }
+  assert.equal((await request('open.png',{dnt:'1'})).statusCode,200)
+  assert.equal((await request('main',{'sec-gpc':'1'})).Location,'https://app.slatebox.com/tips/'+link)
+  await request('main',{},'HEAD')
+  await request('card0',{purpose:'prefetch'})
+  assert(!h.clickAt && !h.openAt)
+  assert.equal((await request('open.png')).body[1],80)
+  const opened=h.openAt
+  await request('open.png')
+  assert.equal(h.openAt,opened)
+  assert.equal((await request('card0')).Location,'https://app.slatebox.com/tips/'+link)
+  assert.equal((await request('demo2')).Location,'https://app.slatebox.com/tips/'+trio(key,ids)[2].asset)
+  assert.equal((await request('browse')).Location,'https://app.slatebox.com/integrations?tab=browse')
+  assert.equal((await request('https://other.example')).statusCode,404)
+  assert.equal(h.firstClick,'card0')
+  const totals=report([{arm:'mail',history:[h]}],now,true)
+  assert.equal(totals.opens,1)
+  assert.equal(totals.clicks,1)
+  assert.equal(totals.returns,0)
+  now+=31*DAY
+  assert.equal((await request('main')).statusCode,404)
+})
+
+test('no default can be dispatched even after removal of a region hold or a stale scheduler result', async()=>{
+  const { makeTips }=await import('../web/app/server/tips/worker.mjs')
+  let lookups=0
+  const worker=makeTips({live:()=>true,clock:()=>2*DAY,account:async()=>{lookups++},rows:{
+    find(filter){
+      assert.equal(filter.basis,'explicit')
+      assert.equal(filter.consent,'personalized-tips-v1')
+      return { sort:()=>({limit:()=>[{basis:'default',start:DAY,due:DAY},{basis:'explicit',start:DAY,due:DAY}]}) }
+    },
+  }})
+  await worker.tick()
+  assert.equal(lookups,0)
 })

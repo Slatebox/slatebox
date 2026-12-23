@@ -12,7 +12,7 @@ import { createOutbox, KEEP_DAYS } from './outbox.mjs'
 import { mailgunEvent } from './mailgun-event.mjs'
 
 const master = loadMasterKey()
-const signedKey = process.env.MAILGUN_WEBHOOK_SIGNING_KEY
+const signedKey = process.env.MAILGUN_WEBHOOK_SIGNING_KEY || Meteor.settings.mailGun?.webhookSigningKey
 const enabled = () => cloudOn() && Meteor.absoluteUrl() === 'https://app.slatebox.com/'
 const rows = new Mongo.Collection('outboundMail').rawCollection()
 const reads = new Mongo.Collection('outboundMailViews').rawCollection()

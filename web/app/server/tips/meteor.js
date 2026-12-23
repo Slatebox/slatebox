@@ -8,6 +8,7 @@ import { privacySignalFromHeaders } from '../../imports/api/common/privacy-signa
 import { isStaff } from '../metering/staff.mjs'
 import { infographicsOn } from '../../imports/api/common/infographics/flag.mjs'
 import { SLATE_SOURCE_LIMITS } from '../learn/slate-source.mjs'
+import { engagementHandler } from './engagement.mjs'
 import { signupInvitations } from './signup.mjs'
 import { CARDS, allowedAccount, canRequestTips, featureInterest } from './series.mjs'
 import { FEATURES } from './features.mjs'
@@ -227,6 +228,7 @@ export function installTips({ on, people, signups, agentSlateRows, signupKeysOf,
 
   const handlers = WebApp.handlers || WebApp.connectHandlers
   handlers.use('/tips-signup', invitations.handler)
+  if (on()) handlers.use('/tip-events', engagementHandler(rows))
   handlers.use('/tips-off', unsubscribeHandler(tips.unsubscribe))
 
   Meteor.startup(async () => {
