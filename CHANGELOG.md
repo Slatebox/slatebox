@@ -81,6 +81,13 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 - **Copy link gives the slate's own address.** When that opens only for invited people, one line says so, and on a slate
   opened through a project's link it offers **Copy the project's link** beside it.
+- **Sign-offs say whether the reviewer also changed the slate: yes, no, or could not be confirmed.** "No" appears only
+  when the save log leaves no doubt. When it can't be confirmed, the reviewer can add their own statement that they made
+  no changes, and the record shows it as their statement, not as something Slatebox checked. The PDF, the check page and
+  the evidence bundle say the same.
+- On sign-offs made before this release, "Own change" and "Changed by" come from a save log that could miss a change, or
+  credit it to the wrong person, when people edited together. If a record doesn't show "Reviewed own change", that doesn't
+  prove the reviewer made no changes.
 
 #### Fixed
 
@@ -89,6 +96,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A file your agent makes no longer cuts the end off titles that nearly fit.** They are drawn a little smaller instead. When a
   file still leaves something out, such as a drawing, your agent is told and gets the slate's link to pass on.
 - Slates open more reliably.
+- The student privacy page and the draft school agreement said that data on Slatebox Cloud is encrypted at rest. They now
+  say what is true: traffic, backups and saved keys are encrypted, passwords are kept only as hashes, and the live
+  database's disk is not encrypted.
 
 #### Security
 

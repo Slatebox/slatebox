@@ -49,10 +49,10 @@ Details for every kind of data are in the [privacy policy](https://slatebox.com/
 
 ## Security
 
-Traffic is encrypted in transit (HTTPS and secure WebSocket) and data is encrypted at rest by our
-hosting providers. Passwords are stored only as hashes and saved keys are encrypted. Access on our
-side is limited and logged. If a breach affects student data, we tell the school without undue delay
-and within the time the law where the school is requires.
+Traffic is encrypted in transit (HTTPS and secure WebSocket). Backups are encrypted. Passwords are
+stored only as hashes and saved keys are encrypted. The disk that holds our live database is not
+encrypted. Access on our side is limited and logged. If a breach affects student data, we tell the
+school without undue delay and within the time the law where the school is requires.
 
 ## Subprocessors
 

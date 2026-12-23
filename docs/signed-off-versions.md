@@ -70,6 +70,11 @@ Where it could not be confirmed, the reviewer can add a statement: "I made no ch
 sign-off." The record shows it as their own statement, which Slatebox did not check. It never turns
 the answer into No. Where the log names the reviewer, no statement is offered.
 
+Sign-offs made before the record gave these three answers show only **Reviewed own change**, or
+nothing. On those, "Own change" and "Changed by" come from a save log that could miss a change, or
+credit it to the wrong person, when people edited together. If such a record doesn't show **Reviewed
+own change**, that doesn't prove the reviewer made no changes.
+
 The API and agents read the same answers: `ownChange` is `yes`, `no` or `unconfirmed`, and
 `statement` holds the reviewer's words. `selfReview` is true only for `yes`; false does not mean no.
 The PDF, the check page and the evidence bundle say the same.

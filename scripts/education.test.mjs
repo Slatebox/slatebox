@@ -257,6 +257,12 @@ test('the school docs are there: student privacy, the DPA draft and the IT guide
   for (const words of [/No ads/i, /never sell/i, /train/i, /buy anything|purchases/i, /Subprocessors/i, /Deepgram/, /delet/i]) assert.match(privacy, words)
   const dpa = read('docs/education/dpa-template.md')
   assert.match(dpa, /Draft, under legal review/)
+  // only what is true: the live database's disk is not encrypted, so neither page may promise encryption at rest (2026-12-23)
+  for (const page of [privacy, dpa]) {
+    const words = page.replace(/\s+/g, ' ')
+    assert.match(words, /disk that holds (our|the Service's) live database is not encrypted/)
+    assert.doesNotMatch(words, /data is encrypted at rest|transit and at rest/)
+  }
   const it = read('docs/education/school-it-allowlist.md')
   for (const words of [/app\.slatebox\.com/, /collab\.slatebox\.com/, /files\.slatebox\.com/, /Manage Third-Party App Access/, /Trusted/, /under 18/i, /adminconsent/]) assert.match(it, words)
 })

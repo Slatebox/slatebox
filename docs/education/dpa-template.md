@@ -45,8 +45,10 @@ terms at least as protective as this agreement. Provider will tell the LEA at le
 adding a subprocessor that receives Student Data. [Notice period under review.]
 
 3.5 **Security.** Provider will keep administrative, technical and physical safeguards suited to the
-data: encryption in transit and at rest, access limited to personnel who need it, logging of access,
-and security fixes applied promptly.
+data: encryption in transit (HTTPS and secure WebSocket), encrypted backups, passwords stored only as
+hashes, encryption of saved keys, access limited to personnel who need it, logging of access, and
+security fixes applied promptly. As of December 2026 the disk that holds the Service's live database is
+not encrypted, and Provider does not promise under this agreement that it is.
 
 3.6 **Breach notice.** Provider will tell the LEA of an unauthorized disclosure of Student Data without
 undue delay and within [72 hours / the period state law requires] of confirming it, with what is
