@@ -10,7 +10,7 @@ import { renderTip } from '../web/app/server/tips/mail.mjs'
 const address = 'sample@example.org'
 const secret = 'sensitive_account_token'
 const url = 'https://app.slatebox.com/login-link/' + secret
-const msg = { from: 'Slatebox <info@slatebox.com>', to: address, ...loginLink({ firstName: 'Sam', url }) }
+const msg = { from: 'Slatebox <info@slatebox.com>', to: address, ...loginLink({ firstName: 'Sam-Archive-Test', url }) }
 function setup() {
   const docs = [], views = []
   const rows = {
@@ -26,7 +26,7 @@ function setup() {
 
 test('only inert copies of account and campaign links survive, with the animated asset', () => {
   for (const render of [verifyEmail, loginLink, resetPassword, enrollAccount]) {
-    const body = snapshot(render({ firstName: 'Sam', url }))
+    const body = snapshot(render({ firstName: 'Sam-Archive-Test', url }))
     assert(!JSON.stringify(body).includes(secret))
     assert(!body.html.includes('href='))
     assert(body.text.includes('[link removed]'))
@@ -49,10 +49,11 @@ test('outgoing email is unchanged, one encrypted entry per address, detail views
   assert.equal(docs.length, 2)
   assert.equal(docs[0].status, 'accepted')
   assert.equal(docs[1].status, 'failed')
-  for (const value of [secret, address, msg.subject, 'Sam']) assert(!JSON.stringify(docs).includes(value))
+  for (const value of [secret, address, msg.subject, 'Sam-Archive-Test']) assert(!JSON.stringify(docs).includes(value))
   const detail = await service.detail(docs[0]._id, 'admin')
   assert.equal(detail.recipient, address)
   assert.equal(detail.userId, 'member')
+  assert(detail.text.includes('Sam-Archive-Test'))
   assert(!detail.text.includes(secret))
   assert.equal(views[0].adminId, 'admin')
   assert(!JSON.stringify(views).includes(address))

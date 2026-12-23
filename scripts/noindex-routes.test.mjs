@@ -12,7 +12,7 @@ test("route table: non-content pages say noindex in a header, content pages say 
   const indexableSlate = async (id) => publicSlates.has(id);
   const indexableDeck = async (id) => id === "deck123";
   const robots = (path) => pageRobots(path, { indexableSlate, indexableDeck });
-  for (const path of ["/canvas/abc", "/canvas/abc/n1", "/canvas/new", "/recipes/install/builtin-recipe-slack-concepts", "/profile", "/teach", "/recipes/new", "/courses/new", "/library/mine", "/trash", "/team/settings", "/admin/ai", "/projects/p1", "/oauth/consent", "/device", "/sso/done", "/lti/pick/l1", "/recover", "/team-move/join", "/c/ABC123", "/p/key1", "/classes", "/classes/signed-in", "/education/verify", "/schools/sign-in", "/integrations", "/integrations/slack/installed", "/zoom/panel", "/ai/my%20prompt",
+  for (const path of ["/canvas/abc", "/canvas/abc/n1", "/canvas/new", "/recipes/install/builtin-recipe-slack-concepts", "/profile", "/teach", "/recipes/new", "/courses/new", "/library/mine", "/trash", "/team/settings", "/admin/ai", "/admin/email", "/tips/abc", "/projects/p1", "/oauth/consent", "/device", "/sso/done", "/lti/pick/l1", "/recover", "/team-move/join", "/c/ABC123", "/p/key1", "/classes", "/classes/signed-in", "/education/verify", "/schools/sign-in", "/integrations", "/integrations/slack/installed", "/zoom/panel", "/ai/my%20prompt",
     // search indexing 2026-12-21: pages with no words of their own (they lead elsewhere, or make a new slate), a deck's results
     // and a deck nobody published to everyone
     "/new/presentation", "/new/workshop", "/workshops", "/classroom", "/pro", "/business", "/library/more", "/library/raci-chart/results", "/present/abc", "/present/abc/"]) {

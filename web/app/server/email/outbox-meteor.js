@@ -41,8 +41,6 @@ export function installOutbox() {
   const audited = options => enabled() ? outbox.send(options, original) : original(options)
   audited.slateboxAudit = true
   Email.sendAsync = audited
-  outbox.indexes().catch(() => console.warn('Email archive index unavailable'))
-  receipts.createIndex({ expires: 1 }, { expireAfterSeconds: 0 }).catch(() => console.warn('Mail receipt index unavailable'))
 }
 
 addRemovalHooks({ accountRemoved: userId => outbox.forget(userId) })

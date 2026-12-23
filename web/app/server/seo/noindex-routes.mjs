@@ -29,10 +29,10 @@ export const KNOWN_ROUTES = Object.freeze([
   '/account-review',
   // client/main.jsx
   '/workshops', '/present/:slateShareId', '/library/:slug/play', '/start', '/canvas/new', '/new/:creativeKind', '/new', '/draw',
-  '/login/:email?', '/oauth/consent', '/device', '/team-move/join', '/sso/done', '/lti/done', '/lti/rejoin', '/lti/pick/:launchId',
+  '/tips/:link', '/login/:email?', '/oauth/consent', '/device', '/team-move/join', '/sso/done', '/lti/done', '/lti/rejoin', '/lti/pick/:launchId',
   '/lti/class/:classId', '/c/*', '/c', '/classes/signed-in', '/schools/sign-in',
   // imports/ui/SBRoutes.jsx
-  '/', '/admin', '/admin/ai', '/admin/audit', '/admin/cloud-connect', '/admin/education', '/admin/feedback',
+  '/', '/admin', '/admin/ai', '/admin/audit', '/admin/cloud-connect', '/admin/education', '/admin/email', '/admin/feedback',
   '/admin/growth', '/admin/installs', '/admin/library', '/admin/library/review/:itemId', '/admin/messages', '/admin/phones',
   '/admin/registration', '/admin/sign-in', '/admin/updates', '/ai/:prompt?', '/business',
   '/canvas/:id?/:nodeId?/:asEmbed?', '/classes', '/classroom', '/courses', '/courses/mine', '/courses/new', '/credits',
@@ -83,7 +83,7 @@ export const isKnownAppPath = (path) => {
 export const NOINDEX_PREFIXES = Object.freeze([
   '/recipes/install', '/recipes/new', '/profile', '/settings', '/teach', '/courses/new', '/courses/mine', '/library/mine',
   '/admin', '/team', '/trash', '/projects', '/credits', '/link', '/login-link', '/reset-password', '/verify-email', '/account-review',
-  '/enroll-account', '/simulate', '/canvas/new',
+  '/tips', '/enroll-account', '/simulate', '/canvas/new',
   // a diagram carried in its link: the page has no content of its own
   '/draw',
   // sign-in and consent steps, invite and access-key links (a class code, a project's key), a person's own pages and

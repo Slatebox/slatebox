@@ -127,14 +127,6 @@ export function createOutbox({ rows, reads, master, userOf, clock = Date.now, wa
     if (typeof userId === 'string' && userId) await rows.deleteMany({ userId })
   }
 
-  async function indexes() {
-    for (const store of [rows, reads]) await store.createIndex({ expires: 1 }, { expireAfterSeconds: 0 })
-    for (const prefix of [{}, { userId: 1 }, { recipientKey: 1 }, { kind: 1 }, { status: 1 }]) {
-      await rows.createIndex({ ...prefix, at: -1, _id: -1 })
-    }
-    await rows.createIndex({ message: 1, recipientKey: 1 })
-  }
-
   async function delivery({ message, recipient, status, at }) {
     if (!['delivered','bounced','complained','deferred'].includes(status) || !message || !recipient || !Number.isFinite(at)) return
     const prior = { deferred: ['pending','accepted','unconfirmed','deferred'], delivered: ['pending','accepted','unconfirmed','deferred'],
@@ -142,5 +134,5 @@ export function createOutbox({ rows, reads, master, userOf, clock = Date.now, wa
     await rows.updateOne({ message, recipientKey: hash(recipient), status: { $in: prior[status] }, at: { $gte: since() } },
       { $set: { status, updated: new Date(at) } })
   }
-  return { send, list, detail, forget, indexes, delivery }
+  return { send, list, detail, forget, delivery }
 }

@@ -148,10 +148,6 @@ export function installTips({ on, people, agentSlateRows, signupKeysOf, io }) {
 
   Meteor.startup(async () => {
     if (!on()) return
-    await rows.createIndex({ expires: 1 }, { expireAfterSeconds: 0 })
-    await rows.createIndex({ remove: 1 }, { unique: true })
-    await rows.createIndex({ start: 1 })
-    await rows.createIndex({ due: 1 }, { sparse: true })
     await refresh()
     Meteor.setInterval(() => refresh().catch(() => { config = {} }), 60000)
     Meteor.setInterval(() => tips.tick().catch(() => console.warn('Slatebox tips scheduler unavailable')), 15 * 60000)
