@@ -356,3 +356,15 @@ test('a restyle (or another picture) of a published version gives it a new share
   // Published with no card yet: a card, replacing nothing.
   assert.equal(shareCardChange({ ...row, imageUrl: undefined }, change, 'g2').replaces, null)
 })
+
+test('a deck keeps its pictures by web address: an SVG written into the address is neither kept nor drawn', () => {
+  const layout = { nodes: [{ nodeId: 'a', text: 'A', childrenNodes: [] }, { nodeId: 'b', text: 'B', childrenNodes: [] }] }
+  const held = 'data:image/svg+xml,%3Csvg%3E%3C/svg%3E', web = 'https://pictures.test/a.png'
+  for (const [url, times] of [[held, 0], [web, 4]]) {
+    const image = { query: 'q', why: 'w', url }
+    const raw = { title: 'T', cover: image, steps: [{ nodeIds: ['a'], image, images: [image] }, { nodeIds: ['b'], image }] }
+    assert.equal(JSON.stringify(normalizeDirection(raw, layout, { name: 'N' })).split(url).length - 1, times, `published: ${url}`)
+    assert.equal(JSON.stringify(sanitizeDirectionShape(raw)).split(url).length - 1, times, `from a browser: ${url}`)
+    assert.equal(JSON.stringify(composeDeck(layout, raw, { style: 'editorial' })).includes(url), Boolean(times), `drawn: ${url}`)
+  }
+})

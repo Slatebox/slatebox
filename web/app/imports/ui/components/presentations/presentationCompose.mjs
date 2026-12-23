@@ -568,13 +568,15 @@ function capSteps(steps) {
 const SAFE_IMAGE_URL = /^(https:\/\/[^\s"'<>]+|data:image\/svg\+xml[;,][^"<>]*)$/i
 /** A picture link a deck may show: https, or the style's own drawn art (an SVG data URI). */
 export const safeImageUrl = (url) => (typeof url === 'string' && url.length <= 200_000 && SAFE_IMAGE_URL.test(url) ? url : null)
+/** A picture a deck's cover or step keeps: a web address. (The style's own art is drawn where the deck is shown.) */
+export const stepImageUrl = (url) => (/^https:/i.test(url) ? safeImageUrl(url) : null)
 
 const cleanImage = (image) => {
   if (!image || typeof image !== 'object') return null
   const query = short(image.query, 120)
   const prompt = short(image.prompt, 300)
   const why = short(image.why, 140)
-  const url = safeImageUrl(image.url)
+  const url = stepImageUrl(image.url)
   const mask = P.MASK_NAMES.includes(image.mask) ? image.mask : null
   const role = ['backdrop', 'hero', 'icon'].includes(image.role) ? image.role : 'hero'
   const source = ['search', 'generated', 'upload'].includes(image.source) ? image.source : 'search'
@@ -1007,7 +1009,7 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
     return id
   }
   const textNote = (text, font, size, color, extra = {}) => ({ text, fontFamily: font, fontSize: size, fontColor: color, backgroundColor: 'transparent', borderWidth: 0, textXAlign: 'left', ...extra })
-  const imageSrc = (image, seed) => safeImageUrl(image?.url) || artImage({ kind: style.art, palette: style.palette, bg: style.bg, seedText: image?.query || seed })
+  const imageSrc = (image, seed) => stepImageUrl(image?.url) || artImage({ kind: style.art, palette: style.palette, bg: style.bg, seedText: image?.query || seed })
   const maskOf = (image, index) => P.MASKS[image?.mask] || P.MASKS[style.masks[index % style.masks.length]] || P.MASKS.rect
   const fontWeight = (k) => (k.weight ? { fontWeight: k.weight } : {})
 

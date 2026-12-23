@@ -4,7 +4,7 @@
 // composes the same direction again: no AI is asked. Pure: what it needs is passed in.
 import { cleanBeats } from '../../imports/api/common/learn/course-journey.mjs'
 import {
-  STEP_LAYOUTS, composeDeck, deckFor, deckQuality, deckRecord, pictureSlots, remixDirection, safeImageUrl, withLanes,
+  STEP_LAYOUTS, composeDeck, deckFor, deckQuality, deckRecord, pictureSlots, remixDirection, safeImageUrl, stepImageUrl, withLanes,
 } from '../../imports/ui/components/presentations/presentationCompose.mjs'
 import { cleanStyleRef, resolveStyle } from '../../imports/ui/components/presentations/presentationStyles.mjs'
 import { stampQuality } from '../../imports/api/common/presentation-quality.mjs'
@@ -351,7 +351,7 @@ export function sanitizeDirectionShape(raw) {
   const str = (value, n) => (typeof value === 'string' ? value.slice(0, n) : undefined)
   const image = (value) => {
     if (!value || typeof value !== 'object') return undefined
-    const url = safeImageUrl(value.url)
+    const url = stepImageUrl(value.url)
     return { query: str(value.query, 120), prompt: str(value.prompt, 300), why: str(value.why, 140), mask: str(value.mask, 20), role: str(value.role, 12), ...(url ? { url, source: str(value.source, 12) } : {}), ...(value.art ? { art: true } : {}) }
   }
   return {
@@ -479,7 +479,7 @@ export function ogCardSvg({ direction, style: styleRef = null, drawText = null, 
   // The title keeps clear of the picture (x 66 to 720): a wide face is set smaller.
   const widest = measureText ? Math.max(...title.map((line) => measureText({ text: line, size: 100, family: kit.title.font, weight: kit.title.weight || 'bold' }))) : 0
   const size = Math.min(title.length > 2 ? 72 : 92, widest ? Math.floor((654 / widest) * 100) : 92)
-  const art = cover || safeImageUrl(direction?.cover?.url) || artImage({ kind: style.art, palette: style.palette, bg: style.bg, seedText: direction?.title || '', width: 800, height: 800 })
+  const art = cover || stepImageUrl(direction?.cover?.url) || artImage({ kind: style.art, palette: style.palette, bg: style.bg, seedText: direction?.title || '', width: 800, height: 800 })
   const accent = style.chrome.accent
   const text = drawText || (({ text: t, x, y, size: z, family, weight = 'normal', fill, opacity = 1 }) => `<text x="${x}" y="${y}" font-family="${esc(family)}, sans-serif" font-weight="${weight}" font-size="${z}" fill="${esc(fill)}" opacity="${opacity}">${esc(t)}</text>`)
   const pathFor = (d, x, y, w, h, fill, extra = '') => `<svg x="${x}" y="${y}" width="${w}" height="${h}" viewBox="0 0 100 ${/V60|H0 V|,60/.test(d) ? 60 : 100}" preserveAspectRatio="none"><path d="${d}" fill="${fill}" ${extra}/></svg>`
@@ -513,7 +513,7 @@ export function liveDeckLook(input) {
  */
 export async function ogCardReady({ direction, style, fetchImage = null }) {
   let cover = null
-  const url = safeImageUrl(direction?.cover?.url)
+  const url = stepImageUrl(direction?.cover?.url)
   if (url?.startsWith('https://') && fetchImage) {
     const image = await fetchImage(url).catch(() => null)
     if (image?.bytes) cover = `data:${image.contentType};base64,${Buffer.from(image.bytes).toString('base64')}`
