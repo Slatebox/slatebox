@@ -24,7 +24,7 @@ export function snapshot(mail) {
   return { text: scrub(mail.text), html: scrubHtml(mail.html) }
 }
 
-export function createOutbox({ rows, reads, master, userOf, clock = Date.now, warn = () => {} }) {
+export function createOutbox({ rows, reads, master, userOf, addressesOf = async () => [], clock = Date.now, warn = () => {} }) {
   const keys = createSignupKeys(master?.key)
   const hash = address => keys({ emails: [{ address }] })[0]
   const encrypt = (id, part, value) => seal({ master, owner: owner(id, part), plaintext: JSON.stringify(value) })
@@ -123,8 +123,13 @@ export function createOutbox({ rows, reads, master, userOf, clock = Date.now, wa
     return { ...describe(row), ...decrypt(row, 'body'), message: row.message }
   }
 
+  // An account goes: the copies linked to it, then those sent to its addresses before there was an account there (an
+  // invitation). Called while the account can still be read. A copy linked to another account is never touched.
   async function forget(userId) {
-    if (typeof userId === 'string' && userId) await rows.deleteMany({ userId })
+    if (typeof userId !== 'string' || !userId) return
+    await rows.deleteMany({ userId })
+    const recipientKeys = unique((await addressesOf(userId)).flatMap(mailboxes)).map(hash).filter(Boolean)
+    if (recipientKeys.length) await rows.deleteMany({ userId: null, recipientKey: { $in: recipientKeys } })
   }
 
   async function delivery({ message, recipient, status, at }) {

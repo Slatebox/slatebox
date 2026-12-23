@@ -294,8 +294,8 @@ test('the school docs are there: student privacy, the DPA draft and the IT guide
     assert.match(words, /course certificates the student earned, with the name on them;/)
     assert.match(words, /training reports made for a course, which name everyone in the team, also those who did not take it, and reports on a group exercise, which name who took part;/)
     assert.match(words, /notices to other people that name the student, such as "Sam P joined your slate";/)
-    // email/outbox.mjs: a copy goes with the account it is linked to; one sent before there was an account has no link
-    assert.match(words, /copies of emails (we|that Provider) sent to the student's address before it had an account, or to other people that name the student, for 90 days/)
+    // email/outbox.mjs: every copy sent to an address of theirs goes with the account (account-goes-with-mail.test.mjs)
+    assert.match(words, /copies of emails (we|that Provider) sent to other people that name the student, for 90 days/)
     assert.match(words, /address, subject and text (are )?stored encrypted;/)
     assert.match(words, /the team's activity log, which names who did what, for (a|one) year\./)
   }

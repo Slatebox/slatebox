@@ -70,9 +70,8 @@ name included; the record of a version the student signed off, or changed before
 keeps their name for the slate's team for 24 months after the sign-off; course certificates the student earned,
 with the name on them; training reports made for a course, which name everyone in the team, also those who
 did not take it, and reports on a group exercise, which name who took part; notices to other people that name
-the student, such as "Sam P joined your slate"; copies of emails that Provider sent to the student's address
-before it had an account, or to other people that name the student, for 90 days, with the address, subject and
-text stored encrypted; and the team's activity log, which names who did what, for one year. [Under review.]
+the student, such as "Sam P joined your slate"; copies of emails that Provider sent to other people that
+name the student, for 90 days, with the address, subject and text stored encrypted; and the team's activity log, which names who did what, for one year. [Under review.]
 Provider will confirm deletion in writing on request.
 
 ## 5. Term

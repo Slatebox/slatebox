@@ -32,6 +32,7 @@ import { removePersonalData } from '../profile/meteor'
 import { audit } from '../audit/recorder.mjs'
 import { removeIntegrationsOfAccount } from '../integrations/meteor'
 import { removeAccountRows } from './account-rows'
+import { forgetGrowthOf } from '../growth/meteor'
 import { releaseUploadsOfSlates, removeUploadsOfAccount } from '../upload-removal'
 import { removeSuggestionsOfSlates } from '../agents/suggestions-removal'
 import { removalHooks } from '../removal-hooks.mjs'
@@ -221,6 +222,8 @@ method[CONSTANTS.methods.organizations.delete] = async function deleteOrganizati
       await removePersonalData(user._id)
       // their tokens, presentations, AI keys and choices and passkeys, as users.delete does
       await removeAccountRows(user._id)
+      // what the growth funnel and the tips kept for the account, while it can still be read
+      await forgetGrowthOf(user._id)
 
       // As users.delete does: Meteor Accounts closes every connection watching a removed login
       // token, so the result never reached Team settings. Release only this connection's

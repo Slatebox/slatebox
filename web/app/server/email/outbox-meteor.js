@@ -20,6 +20,7 @@ const receipts = new Mongo.Collection('outboundMailEvents').rawCollection()
 const outbox = createOutbox({
   rows, reads, master,
   userOf: async address => (await Accounts.findUserByEmail(address, { fields: { _id: 1 } }))?._id,
+  addressesOf: async userId => ((await Meteor.users.findOneAsync({ _id: userId }, { fields: { emails: 1 } }))?.emails || []).map(e => e.address),
   warn: message => console.warn(message),
 })
 

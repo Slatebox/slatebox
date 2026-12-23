@@ -14,6 +14,7 @@ import { audit } from '../audit/recorder.mjs'
 import { personLabel } from '../audit/meteor'
 import { removeIntegrationsOfAccount } from '../integrations/meteor'
 import { removeAccountRows } from './account-rows'
+import { forgetGrowthOf } from '../growth/meteor'
 import { releaseUploadsOfSlates, removeUploadsOfAccount } from '../upload-removal'
 import { removeSuggestionsOfSlates } from '../agents/suggestions-removal'
 import { projectsCore } from '../projects/meteor'
@@ -149,6 +150,8 @@ Meteor.methods({
     // their tokens, presentations, AI keys and choices and passkeys, as users.delete does; the chat lines they wrote on
     // others' slates stay, and so do the ones they wrote as a guest before they signed in (account-data/meteor.js)
     await removeAccountRows(memberId, { chatStays: true })
+    // what the growth funnel and the tips kept for the account, while it can still be read
+    await forgetGrowthOf(memberId)
     // in this team only (a member in other teams too kept their account above)
     // (their current team may be another, or none, when this team turned their membership off)
     await Meteor.users.removeAsync({ _id: memberId, $or: [{ orgId }, { 'teams.orgId': orgId }] })
