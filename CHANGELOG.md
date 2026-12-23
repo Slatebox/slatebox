@@ -35,6 +35,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
   Slatebox, and their tips, now goes as well when a team's admin removes the account or when it goes with its team.
 - **The unsubscribe link in a tip stops every tip to that address.** It also works after the account the tip was for is
   gone, and stops the tips of a newer account with the same address.
+- Restoring or importing a slate now says when some pictures or drawings couldn't be kept.
 
 ### Fixed
 
