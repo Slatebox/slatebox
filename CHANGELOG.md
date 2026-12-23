@@ -20,9 +20,18 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Fixed
+## [2.70.11] - 2026-12-23
+
+### Highlights
+
+#### Fixed
 
 - **Recipes, integrations and Slatebox Live are back on Slatebox Cloud.** 2.70.10 was put on Slatebox Cloud without them. Self-hosted servers had them all along.
+
+### Fixed
+
+- **slatebox:** install the signed 2.70.10 image ([de0168b0](https://github.com/Slatebox/slatebox/commit/de0168b0a11ae3c632748f4cf60a46ba7646e3d8))
+- **build:** the enterprise staging script works when it is started through a link ([0c3f6378](https://github.com/Slatebox/slatebox/commit/0c3f6378f4aa308711e9966bfa4088516d45f284))
 
 ## [2.70.10] - 2026-12-23
 
@@ -5343,7 +5352,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.70.10...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.70.11...HEAD
+[2.70.11]: https://github.com/Slatebox/slatebox/compare/v2.70.10...v2.70.11
 [2.70.10]: https://github.com/Slatebox/slatebox/compare/v2.70.9...v2.70.10
 [2.70.9]: https://github.com/Slatebox/slatebox/compare/v2.70.8...v2.70.9
 [2.70.8]: https://github.com/Slatebox/slatebox/compare/v2.70.7...v2.70.8
