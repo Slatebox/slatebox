@@ -238,8 +238,8 @@ function plainBoard(value, key, read, was, place, depth = 0) {
     if (next === undefined && !Array.isArray(value)) delete copy[name]
     else copy[name] = next ?? ''
   }
-  // (a card's picture is its address: without one there is no picture, only a tile's words for it)
-  if (copy && 'src' in value && !('src' in copy) && !('alt' in copy)) return undefined
+  // (a card's image is its address: without one there is no image, only a tile's words for it. The card itself stays.)
+  if (copy && key === 'image' && 'src' in value && !('src' in copy) && !('alt' in copy)) return undefined
   return copy ?? value
 }
 

@@ -308,6 +308,8 @@ test("a board's pictures are read where the slate keeps its boards, and the boar
     assert.equal(await plainSetInTurns(moved, { read: again, stored: { holds: () => false, was: () => wrap(sent) } }), moved, 'what each card holds already stays, wherever it moved')
     assert.equal(drawingsLeft(again), null)
   }
+  const items = { creative: { model: { items: [{ id: 'a', words: 'Kept', src: many }, { id: 'b' }] } } }
+  assert.deepEqual((await plainSetInTurns(items, { read: newReading() })).creative.model.items, [{ id: 'a', words: 'Kept' }, { id: 'b' }], 'only the picture goes, never what it is on')
 })
 
 test('pictures the slate holds that are too much do not keep a new one out', async () => {
