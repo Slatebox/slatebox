@@ -96,3 +96,15 @@ test('someone in the team sees a teammate without a name as the team calls them;
   assert.equal(nameTeammates([{ clientID: 1, key: 'constructor', userName: 'Teammate' }], {})[0].userName, 'Teammate')
   assert.equal(nameTeammates([{ clientID: 1, key: 'k1', userName: 'Teammate' }], undefined)[0].userName, 'Teammate')
 })
+
+test('someone in the slate\'s call carries their id in the room, so the call can show them in their color; nobody else gains a field', () => {
+  const [ana, ben, cy] = presentPeople([
+    { clientID: 1, key: 'a', userName: 'Ana', color: '#7a2f55', videoParticipantId: 's1' },
+    { clientID: 2, key: 'a', userName: 'Ana', color: '#7a2f55', videoParticipantId: 's2' },
+    { clientID: 3, key: 'b', userName: 'Ben', color: '#1f4f5a', videoParticipantId: null },
+    { clientID: 4, key: 'c', userName: 'Cy', color: '#45601f', videoParticipantId: { not: 'an id' } },
+  ])
+  assert.deepEqual(ana.callIds, ['s1', 's2'])
+  assert.equal('callIds' in ben, false)
+  assert.equal('callIds' in cy, false)
+})
