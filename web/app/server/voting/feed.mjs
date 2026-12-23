@@ -38,7 +38,7 @@ export function createVoteFeed({ userId, access, readVotes, readNotes, send, now
         if (doc?.round?.status !== 'revealed') notes = null
         if (stopped) return
         const at = now()
-        send({ ...voteView(doc, userId, { now: at, nodes: notes || [] }), canVote: who.canVote, canRun: who.canRun, serverNow: at })
+        send({ ...voteView(doc, userId, { now: at, nodes: notes || [] }), canVote: who.canVote, canRun: who.canRun, ...(who.canRun && who.canAsk === false && { canAsk: false }), serverNow: at })
       } while (again && !stopped)
     } catch (error) {
       onError(error)

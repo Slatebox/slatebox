@@ -16,7 +16,7 @@
 // server/ideas/meteor.js.
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
-import { loadSlate } from './slate-access.mjs'
+import { loadSlate, ownRightRequired } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { slateTarget } from '../audit/action-specs.mjs'
 import { applyToCanvas } from './slate-operations.mjs'
@@ -41,6 +41,7 @@ const loadFor = (need, { byProjectLink = true } = {}) => async (principal, input
     // a page opened by a project's link: at the link's role, but for what asks the Slatebox agent
     const how = { inPage: byProjectLink && ctx.inPage === true }
     const found = await ctx.deps.resolveSlateForUser(input.shareId, principal.userId, how)
+    if (!found?.canEdit && ctx.inPage === true && !byProjectLink && (await ctx.deps.resolveSlateForUser(input.shareId, principal.userId, { inPage: true }))?.canEdit) throw ownRightRequired()
     if (!found?.slate || !found.canRead) throw problem(404, 'not_found', 'Slate not found or unavailable.')
     slate = found.slate
     canEdit = Boolean(found.canEdit)

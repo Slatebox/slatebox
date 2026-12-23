@@ -34,6 +34,7 @@ test('an open round: your own ideas, the turnout, and the controls your role has
   const shown = ideasModel(open({ canRun: true, round: { ...open().round, status: 'revealed', mine: [], left: 0 } }))
   assert.deepEqual([shown.round.title, shown.round.canReveal, shown.round.canCluster, shown.round.turnout], ['Ideas revealed', false, true, '7 ideas from 3 people, on the slate as notes.'])
   assert.equal(ideasModel(open({ canRun: true, round: { ...open().round, status: 'revealed', clusterTaskId: 't' } })).round.canCluster, false)
+  assert.equal(ideasModel(open({ canRun: true, canAsk: false, round: { ...open().round, status: 'revealed', mine: [], left: 0 } })).round.canCluster, false, "by a project's link alone")
   assert.equal(ideaText('  <b>hi</b>  there '), 'hi there')
   assert.deepEqual(startInput({ prompt: '  ', anonymous: true }), { anonymous: true })
   assert.deepEqual(startInput({ prompt: 'Why?', anonymous: false }), { prompt: 'Why?', anonymous: false })

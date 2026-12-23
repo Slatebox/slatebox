@@ -43,7 +43,8 @@ export function barModel(view, { selectedIds = [], selectedLabel = '', now = Dat
   const canRun = Boolean(view?.canRun)
   const canVote = Boolean(view?.canVote)
   const show = Boolean(round || timer || (setup && canRun))
-  const out = { show, timer, canRun, canVote, setup: Boolean(setup && canRun), round: null, note: null, results: [] }
+  // canAsk false: they run the vote by a project's link, and asking the Slatebox agent takes a right of their own
+  const out = { show, timer, canRun, canVote, canAsk: canRun && view?.canAsk !== false, setup: Boolean(setup && canRun), round: null, note: null, results: [] }
   if (!round) return out
   const status = round.status
   out.round = {

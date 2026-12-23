@@ -58,6 +58,8 @@ test('after the reveal: the top results, the dots per note and its words', () =>
   assert.equal(model.note, null, 'no voting once revealed')
   const all = barModel(openView({ canRun: true, round: { ...openView().round, status: 'revealed', results } }), { allResults: true })
   assert.deepEqual([all.results.length, all.moreResults], [7, 0])
+  // by a project's link alone someone may run the vote, not ask the Slatebox agent
+  assert.deepEqual([all.canAsk, barModel(openView({ canRun: true, canAsk: false })).canAsk, barModel(openView({ canRun: false })).canAsk], [true, false, false])
 })
 
 test('the timer counts down on the server\'s time, then says time is up', () => {
@@ -145,7 +147,7 @@ test('removing everyone\'s dots asks first: "Clear vote", and a new vote over th
   assert.match(view, /replacing \? setAsking\(true\) : onCall\('votes\.start', setupInput\(\{ budget, perNote, minutes \}\)\)/)
   assert.match(view, /replacing=\{Boolean\(round\)\}/)
   // One summary per vote: the button goes once it was asked for.
-  assert.match(view, /results\.length > 0 && !model\.summaryTaskId/)
+  assert.match(view, /results\.length > 0 && model\.canAsk && !model\.summaryTaskId/)
 })
 
 test('no two app files differ only in case: an import without its extension must name one file on every disk', () => {

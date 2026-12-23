@@ -16,6 +16,9 @@ export const loadSlateForCaller = (write, { byProjectLink = false } = {}) => asy
   return found.slate
 }
 
+// What asks the Slatebox agent, asked by someone who has the slate open by a project's link and no right of their own on it.
+export const ownRightRequired = () => problem(403, 'own_right_required', 'Only people this project is shared with by name can ask Slatebox for this.')
+
 export const loadSlate = (write) => async (principal, input, ctx) => {
   const { slate, authorized, access } = await ctx.deps.authorizeTokenForSlate(
     tokenLike(principal),

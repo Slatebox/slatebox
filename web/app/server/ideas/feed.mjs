@@ -29,7 +29,7 @@ export function createIdeasFeed({ userId, access, readIdeas, send, timing = IDEA
         if (!who) { send(null); continue }
         const doc = await readIdeas(who.slateId)
         if (stopped) return
-        send({ ...ideasView(doc, userId), canWrite: who.canWrite, canRun: who.canRun })
+        send({ ...ideasView(doc, userId), canWrite: who.canWrite, canRun: who.canRun, ...(who.canRun && who.canAsk === false && { canAsk: false }) })
       } while (again && !stopped)
     } catch (error) {
       onError(error)

@@ -27,7 +27,7 @@ export function ideasModel(view, { setup = false } = {}) {
     canAdd: status === 'open' && canWrite && round.left > 0,
     revealing: status === 'revealing',
     canReveal: canRun && status === 'open',
-    canCluster: canRun && status === 'revealed' && round.ideas > 0 && !round.clusterTaskId,
+    canCluster: canRun && view?.canAsk !== false && status === 'revealed' && round.ideas > 0 && !round.clusterTaskId,
     clusterAsked: Boolean(round.clusterTaskId),
   }
   return out

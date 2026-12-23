@@ -110,8 +110,9 @@ test('starting, revealing and clearing with an edit link; what asks the Slatebox
   await does('eve', 'votes.cast', { noteId: 'n1' })
   await does('eve', 'ideas.add', { text: 'an idea' })
   for (const id of ['votes.reveal', 'ideas.reveal']) assert.equal(await does('eve', id), 'ok', id)
-  for (const id of ['votes.summarize', 'ideas.cluster']) assert.equal(await does('eve', id), 'not_found', id)
-  assert.equal(await db.slateAgentTasks?.countDocuments?.({}) ?? 0, 0)
+  for (const id of ['votes.summarize', 'ideas.cluster']) assert.equal(await does('eve', id), 'own_right_required', id)
+  // and the page is told, so its buttons aren't there; whoever has the right themselves is told nothing new
+  for (const name of ['votes.forSlate', 'ideas.forSlate']) assert.deepEqual([(await shows('eve', name)).canAsk, 'canAsk' in (await shows('owner', name))], [false, false], name)
   for (const id of ['votes.clear', 'ideas.clear']) assert.equal(await does('eve', id), 'ok', id)
   assert.equal(await does('eve', 'votes.start'), 'ok')
 })

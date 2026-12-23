@@ -127,7 +127,7 @@ export default function VotingBarView({ model, onCall, onCloseSetup, onSetup, on
           {canRun && (
             <Box sx={{ ...row, mt: 0.75 }}>
               {round.status === 'open' && <Button size="small" variant="contained" onClick={call('votes.reveal')} disabled={busy} data-vote-reveal="">Reveal results</Button>}
-              {round.status === 'revealed' && results.length > 0 && !model.summaryTaskId && (
+              {round.status === 'revealed' && results.length > 0 && model.canAsk && !model.summaryTaskId && (
                 <Button size="small" variant="contained" onClick={call('votes.summarize')} disabled={busy} data-vote-summarize="">Summarize votes</Button>
               )}
               <Button size="small" color="inherit" onClick={() => setClearing(true)} disabled={busy || clearing} data-vote-clear="">Clear vote</Button>

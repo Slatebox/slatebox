@@ -42,7 +42,9 @@ async function accessOf(shareId, userId) {
   if (!slate?._id) return null
   const canRun = Boolean(access.canEdit)
   const canVote = Boolean(userId && (canRun || (await canCommentSlate(userId, slate, { inPage: true }))))
-  return { slateId: slate._id, canVote, canRun }
+  // asking the Slatebox agent takes a right of one's own: by a project's link alone the page doesn't offer it
+  const canAsk = canRun && Boolean((await resolvePresentationSlate(shareId, userId))?.canEdit)
+  return { slateId: slate._id, canVote, canRun, canAsk }
 }
 
 // The notes' ids and words, and the board cards, only (after the reveal): never the whole slate.
