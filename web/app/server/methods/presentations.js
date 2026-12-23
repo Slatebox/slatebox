@@ -439,9 +439,9 @@ method[CONSTANTS.methods.presentations.publish] = async ({
 
   // The drawing is read before anything changes: one that is not taken leaves the version published before as it is.
   const drawing = await plainDeckDrawingInTurns(svg).catch(async (error) => {
-    if (error.why === TOO_MUCH) {
+    if (error.code === 'drawing_unreadable') {
       const before = await SlatePresentations.findOneAsync({ slateShareId, isPublished: true, ...deck }, { fields: { _id: 1 } })
-      error.message = `This presentation was not published: its drawing is too large to show.${before ? ' The version published before stays published.' : ''}`
+      error.message = `This presentation was not published: its drawing ${error.why === TOO_MUCH ? 'is too large to show' : 'can\'t be read'}.${before ? ' The version published before stays published.' : ''}`
     }
     throw error.code ? new Meteor.Error(error.code.replaceAll('_', '-'), error.message) : error
   })

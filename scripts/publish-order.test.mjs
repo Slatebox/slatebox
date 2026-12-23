@@ -19,6 +19,7 @@ const LAYOUT = { nodes: [{ nodeId: 'a', description: 'First', metrics: { bbox: {
 const drawing = (color) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 40"><rect width="100" height="40" fill="${color}"/></svg>`
 const COLOR = { 1: '#111111', 2: '#222222', 3: '#333333' }
 const LARGE = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 40"><defs><pattern id="p" width="10" height="10" patternUnits="userSpaceOnUse">${'<rect width="1" height="1"/>'.repeat(200)}</pattern></defs>${'<rect fill="url(#p)" width="9" height="9"/>'.repeat(300)}</svg>`
+const UNREADABLE = '<svg xmlns="http://www.w3.org/2000/svg"><g><rect'
 const deck = (_id, userId, version, over = {}) => ({ _id, slateShareId: 'planShare', userId, orgId: 'A', author: userId, version, updated: 10, timestamp: 10, presentationData: LAYOUT, viewpoints: [{ nodeIds: ['a'], narrative: `old ${version}` }], ...over })
 
 const methods = ['updateOne', 'findOneAndUpdate']
@@ -87,12 +88,14 @@ test('a refused publish writes nothing', async () => {
   onWrite(async () => { writes += 1 })
   await assert.rejects(publish(7), { error: 'presentation-not-found' })
   await assert.rejects(publish(2, { svg: LARGE }), /too large to show\. The version published before stays published\./)
+  await assert.rejects(publish(2, { svg: UNREADABLE }), { reason: 'This presentation was not published: its drawing can\'t be read. The version published before stays published.' })
   assert.equal(writes, 0)
   whole(await visit(), 1)
 })
 
 test('a first publish that is refused does not speak of a version before', async () => {
   await assert.rejects(publish(1, { svg: LARGE }), (error) => /too large to show\.$/.test(error.reason))
+  await assert.rejects(publish(1, { svg: UNREADABLE }), { reason: 'This presentation was not published: its drawing can\'t be read.' })
   assert.equal(await visit(), null)
 })
 
