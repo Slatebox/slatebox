@@ -109,6 +109,9 @@ services:
       PORT: 3000
       MONGO_URL: mongodb://app:${APP_PASSWORD}@mongo:27017/slatebox?replicaSet=rs0
       MONGO_OPLOG_URL: mongodb://app:${APP_PASSWORD}@mongo:27017/local?authSource=slatebox&replicaSet=rs0
+      # Encrypts every key and client secret saved on this server. ./run init makes it; a server without one starts,
+      # and its log says what doesn't work (COMPOSE-KIT.md says how to add it).
+      SLATEBOX_KEY_ENCRYPTION_KEY: ${SLATEBOX_KEY_ENCRYPTION_KEY:-}
       API_KEY_DEEP_INFRA: ${API_KEY_DEEP_INFRA:-}
       # Optional provider keys, read only by a settings.json connection that names one in apiKeyEnv
       # (self-host/README.md). Add any other variable a connection names here and in instance.env.

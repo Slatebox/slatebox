@@ -215,6 +215,8 @@ import './social-signin/meteor'
 // the one look at what was on an account already, and confirming an address (server/account-review, server/confirm-address)
 import './account-review/meteor'
 import './confirm-address/meteor'
+// one line in the log when this server has no key to encrypt saved keys with
+import './metering/key-notice'
 // the per-server session recheck, hung off the regular pass's timer. Last, after the methods and enterprise/audit, so it
 // does not pull their files in ahead of them (it needs only regularPass, which exists by the time startup runs).
 import './common/session-recheck-meteor'

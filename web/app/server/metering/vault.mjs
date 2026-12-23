@@ -15,6 +15,14 @@ export function loadMasterKey(env = process.env) {
   return { key, keyId: createHash('sha256').update(key).digest('hex').slice(0, 8) }
 }
 
+/** One line for the server's log when it has no usable master key, or null. The value is never part of it. */
+export function masterKeyNotice(env = process.env) {
+  if (loadMasterKey(env)) return null
+  const why = env.SLATEBOX_KEY_ENCRYPTION_KEY ? 'is not 32 bytes in base64' : 'is not set'
+  return `SLATEBOX_KEY_ENCRYPTION_KEY ${why}: agent keys and sign-in secrets can't be saved on this server, and an agent's change may not stay when a slate is opened again. ` +
+    'Set it to the output of: openssl rand -base64 32'
+}
+
 const aad = ({ ownerType, ownerId, provider }) => Buffer.from(`${ownerType}:${ownerId}:${provider}`)
 
 export function seal({ master, owner, plaintext }) {

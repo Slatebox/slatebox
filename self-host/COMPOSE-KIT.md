@@ -43,6 +43,12 @@ Open `https://boards.example.com/start`. Keep the Compose project name and its `
 
 The init command creates `.state/instance.env` and `.state/settings.json` with private file permissions. Protect these files and your Mongo volume in backups. Running init against an existing directory stops before changing credentials. For an update, change the two image tags in `instance.env`, make a database backup, and run `./run up -d`. The Mongo initialization service also runs on restart and reuses the original database users. It also brings their roles up to date, for example granting the app user the `slateboxChangeStreams` role (one cluster action, `getDefaultRWConcern`, that live updates need) on an instance made before the role existed.
 
+Init also makes `SLATEBOX_KEY_ENCRYPTION_KEY`, which encrypts the agent keys and sign-in secrets saved on the server, and keeps it in `instance.env`. Keep the same key for the life of the server. An instance made before this has none: it starts, and the app's log says what doesn't work. Add a key once with this line, which leaves an existing one alone, then run `./run up -d`:
+
+```sh
+grep -Eq "^[[:space:]]*(export[[:space:]]+)?SLATEBOX_KEY_ENCRYPTION_KEY[[:space:]]*=[[:space:]]*['\"]?[A-Za-z0-9+/_-]" .state/instance.env || printf "\nSLATEBOX_KEY_ENCRYPTION_KEY='%s'\n" "$(openssl rand -base64 32)" >> .state/instance.env
+```
+
 ### Keep a pilot’s boards when you add team hostnames
 
 Have guest owners save their accounts before changing the address. Browser guest sessions belong to the original origin. Back up the installation, point the two DNS names at this Docker host, and allow the proxy to accept HTTP and HTTPS. From the running pilot’s `self-host/` directory, keep its existing Compose project name. Generate a separate settings directory, then use it to start the HTTPS proxy. A team logo uploaded under the old address is hidden from people outside the team until an admin uploads it again.

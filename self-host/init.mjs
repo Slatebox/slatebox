@@ -24,6 +24,12 @@ const root = origin(process.env.ROOT_URL || `http://localhost:${appPort}`, ['htt
 const wsUrl = origin(process.env.WS_URL || `ws://localhost:${collabPort}`, ['ws:', 'wss:'])
 if (root.startsWith('https:') && !wsUrl.startsWith('wss:')) throw Error('HTTPS sites require a secure wss:// origin')
 const publicKey = hex(), secretKey = hex()
+// The key every saved key and client secret is encrypted with (the app's vault.mjs): the one given, for a
+// server whose data comes with it, or a new one. Never printed, and an existing instance.env is never written again (mkdir below).
+const given = process.env.SLATEBOX_KEY_ENCRYPTION_KEY
+if (given && !(/^[A-Za-z0-9+/_-]+={0,2}$/.test(given) && Buffer.from(given, 'base64').length === 32)) {
+  throw Error('SLATEBOX_KEY_ENCRYPTION_KEY must be 32 random bytes in base64, for example the output of openssl rand -base64 32')
+}
 const settings = {
   public: { env: 'selfhost', edition: 'self-host', baseUrl: root, wsUrl, chatWoot: { enabled: false } },
   mailGun: { server: '' },
@@ -42,6 +48,7 @@ const env = {
   COLLAB_IMAGE: process.env.COLLAB_IMAGE,
   MONGO_ROOT_PASSWORD: hex(), APP_PASSWORD: hex(), RELAY_PASSWORD: hex(), REPLICA_KEY: hex(),
   API_GEN_KEY: randomBytes(32).toString('base64'), API_KEYS: JSON.stringify([{ name: 'slatebox', publicKey, secretKey }]),
+  SLATEBOX_KEY_ENCRYPTION_KEY: given || randomBytes(32).toString('base64'),
 }
 if (!env.APP_IMAGE || !env.COLLAB_IMAGE) throw Error('Set APP_IMAGE and COLLAB_IMAGE to the supplied release images or tags from build-images.sh')
 if (process.env.SLATEBOX_HTTPS === '1') {
