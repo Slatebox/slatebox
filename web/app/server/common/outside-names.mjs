@@ -185,9 +185,12 @@ export function createOutsideChat({ slate, viewerId = null, findUsers }) {
  *   shown(rows)      instead of follow, one reading for good
  *   fieldsOf(row, reader)   what is sent of a row; left out, the row itself as reader([row]) gives it
  *   cleared          fields a page forgets when fieldsOf no longer gives them
+ *   mayShow(row)     whether this person may be sent the row at all, asked each time it would be; one they no longer may is
+ *                    taken off the page at its next change
  */
-export async function publishShownComments(sub, { name, cursor, shown = null, follow = null, fieldsOf = null, cleared = {} }) {
+export async function publishShownComments(sub, { name, cursor, shown = null, follow = null, fieldsOf = null, cleared = {}, mayShow = null }) {
   const rows = new Map()
+  const sent = new Set()
   let stopped = false
   let handle = null
   let names = null
@@ -198,29 +201,36 @@ export async function publishShownComments(sub, { name, cursor, shown = null, fo
     return last
   }
   const rowsAsRead = (list) => names.read((reader) => (reader ? reader(list) : list))
-  const tell = (id, send) => names.read(async (reader) => {
+  // what the page is told of a row now: all of it, or only the fields that changed (keys)
+  const tell = (id, keys = null) => names.read(async (reader) => {
     const row = { _id: id, ...rows.get(id) }
+    if (mayShow && !(await mayShow(row))) return null
     if (fieldsOf) return fieldsOf(row, reader)
     const [{ _id, ...fields }] = reader ? await reader([row]) : [row]
     return fields
-  }, send)
-  const whole = (id) => (rows.has(id) ? tell(id, (now) => sub.changed(name, id, { ...cleared, ...now })) : undefined)
+  }, (now) => {
+    if (!now) { if (sent.delete(id)) sub.removed(name, id) }
+    else if (!sent.has(id)) { sent.add(id); sub.added(name, id, now) }
+    else sub.changed(name, id, keys ? Object.fromEntries(keys.map((key) => [key, now[key]])) : { ...cleared, ...now })
+  })
   const again = () => {
     if (!fieldsOf) inOrder(() => rowsAsRead([...rows].map(([_id, fields]) => ({ _id, ...fields })))) // everyone in them looked up at once
-    for (const id of rows.keys()) inOrder(() => whole(id))
+    for (const id of rows.keys()) inOrder(() => (rows.has(id) ? tell(id) : undefined))
   }
   names = follow ? await follow(again) : { team: () => false, read: async (work, send = (answer) => answer) => send(await work(shown)) }
   if (stopped) return
-  if (!fieldsOf && !names.team()) await rowsAsRead(await cursor.fetchAsync()) // everyone in it looked up at once
+  if (!fieldsOf && !names.team()) { // everyone in it looked up at once
+    const all = await cursor.fetchAsync()
+    await Promise.all([rowsAsRead(all), ...(mayShow ? all.map(mayShow) : [])])
+  }
   if (stopped) return
   handle = await cursor.observeChangesAsync({
-    added: (id, fields) => inOrder(() => { rows.set(id, fields); return tell(id, (now) => sub.added(name, id, now)) }),
+    added: (id, fields) => inOrder(() => { rows.set(id, fields); return tell(id) }),
     changed: (id, fields) => inOrder(() => {
       rows.set(id, { ...rows.get(id), ...fields })
-      if (fieldsOf) return whole(id)
-      return tell(id, (now) => sub.changed(name, id, Object.fromEntries(Object.keys(fields).map((key) => [key, now[key]]))))
+      return tell(id, fieldsOf ? null : Object.keys(fields))
     }),
-    removed: (id) => inOrder(() => { rows.delete(id); sub.removed(name, id) }),
+    removed: (id) => inOrder(() => { rows.delete(id); if (sent.delete(id)) sub.removed(name, id) }),
   }, { nonMutatingCallbacks: true }) // every open page holds the same rows, none a copy of its own: nothing here changes one
   if (stopped) { handle.stop(); return }
   await last

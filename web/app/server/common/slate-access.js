@@ -143,9 +143,9 @@ async function editRight(userId, slate, rule = {}, { projectKey = null, inPage =
   }, user, placed, undefined, undefined, { projectKey, inPage }))
 }
 
-export async function requireEditableSlate(userId, query) {
+export async function requireEditableSlate(userId, query, { inPage = false } = {}) {
   const slate = await findSlate(query)
-  if (!slate || !await canEditSlate(userId, slate)) {
+  if (!slate || !await canEditSlate(userId, slate, { inPage })) {
     throw new Meteor.Error('slate-denied', 'You do not have permission to change this slate.')
   }
   return slate

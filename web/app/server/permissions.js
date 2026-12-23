@@ -85,10 +85,10 @@ Comments.allow({
   // Their own comment: its text while they may comment on the slate, and gone while they may read it.
   async update(userId, doc, fieldNames) {
     return signedIn(userId) && doc.createdByUserId === userId && onlyFields(fieldNames, ['text', 'resolved', 'mentionedTeamMembers']) &&
-      canCommentSlate(userId, await findSlate({ slateId: doc.slateId }))
+      canCommentSlate(userId, await findSlate({ slateId: doc.slateId }), { inPage: true })
   },
   async remove(userId, doc) {
-    return signedIn(userId) && doc.createdByUserId === userId && canReadSlate(userId, await findSlate({ slateId: doc.slateId }))
+    return signedIn(userId) && doc.createdByUserId === userId && canReadSlate(userId, await findSlate({ slateId: doc.slateId }), { inPage: true })
   },
 })
 

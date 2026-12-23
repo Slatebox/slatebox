@@ -12,13 +12,13 @@ const COMMENT_LENGTH = 4000
 
 // Posting, resolving and removing one comment are the registry's comments.* actions
 // (server/actions/comments.mjs). projectKey: the project link's key the page was opened with, checked
-// at each call like theirs.
+// at each call like theirs; without one, the link they came by before counts (projects/arrivals.mjs).
 
 // The drawer's save of the writer's own comment: its words, and whom it names. Their right to comment is asked again.
 method[CONSTANTS.methods.comments.saveOwn] = async function saveOwn(opts) {
   check(opts, { commentId: String, text: Match.Maybe(String), mentionedTeamMembers: Match.Maybe([String]), projectKey: Match.Maybe(String) })
   const comment = this.userId && await Comments.findOneAsync({ _id: opts.commentId, createdByUserId: this.userId })
-  if (!comment || !await canCommentSlate(this.userId, await findSlate({ slateId: comment.slateId }), { projectKey: cleanProjectKey(opts.projectKey) }))
+  if (!comment || !await canCommentSlate(this.userId, await findSlate({ slateId: comment.slateId }), { projectKey: cleanProjectKey(opts.projectKey), inPage: true }))
     throw new Meteor.Error(403, 'You can no longer comment on this slate, so the comment was not changed.')
   const text = opts.text?.trim()
   if (opts.text !== undefined && opts.text !== null && !text) throw new Meteor.Error(400, 'Write the comment.')
@@ -33,7 +33,7 @@ method[CONSTANTS.methods.comments.saveOwn] = async function saveOwn(opts) {
 // that note's comments and their notifications.
 method[CONSTANTS.methods.comments.removeForDeletedNote] = async function removeForDeletedNote(opts) {
   check(opts, { slateId: String, nodeId: String, projectKey: Match.Maybe(String) })
-  if (!this.userId || !await canEditSlate(this.userId, await findSlate({ slateId: opts.slateId }), { projectKey: cleanProjectKey(opts.projectKey) }))
+  if (!this.userId || !await canEditSlate(this.userId, await findSlate({ slateId: opts.slateId }), { projectKey: cleanProjectKey(opts.projectKey), inPage: true }))
     throw new Meteor.Error(403, 'Only someone who may edit this slate can remove its comments.')
   const removeComments = await Comments.removeAsync({ slateId: opts.slateId, nodeId: opts.nodeId })
   const removeMessages = await Messages.removeAsync({ slateId: opts.slateId, nodeId: opts.nodeId })

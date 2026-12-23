@@ -15,16 +15,24 @@ process.env.SLATEBOX_ROOMS = '1'
 const { rooms } = await import('../web/app/server/rooms/meteor.js')
 await import('../web/app/server/methods/slates.js')
 await import('../web/app/server/vendor-icon-credits.js')
+const { acceptChatLine } = await import('../web/app/server/common/chat-line.js')
+await import('../web/app/server/permissions.js')
+await import('../web/app/server/publications.js')
+await import('../web/app/server/methods/comments.js')
+await import('../web/app/server/methods/presentationStepSlate.js')
+const { Comments } = await import('../web/app/imports/api/common/models.js')
+const { requireEditableSlate } = await import('../web/app/server/common/slate-access.js')
 const { relayAccess } = await import('../web/app/server/common/relay-access.mjs')
 const { relayStores } = await import('../web/app/server/common/relay-seats-meteor.js')
 await import('../web/app/server/methods/presentations.js')
-const { registry } = await import('../web/app/server/actions/mount.js')
+const { suggestions: suggestionStore } = await import('../web/app/server/agents/suggestions-meteor.js')
+const { registry, deps } = await import('../web/app/server/actions/mount.js')
 const { ddpMethodsFor } = await import('../web/app/server/actions/ddp.mjs')
 const { principalFromUser } = await import('../web/app/server/actions/principal.mjs')
 const { projectsCore } = await import('../web/app/server/projects/meteor.js')
 const { Meteor, db } = meteor
 const SCOPES = ['slates:read', 'slates:write', 'slates:delete', 'projects:read']
-Meteor.methods(ddpMethodsFor(registry, registry.list().filter(({ id }) => /^(walkthroughs|learn|security|attestations)\.|^slates\.(copy|attest|importMermaid|importDiagram|updateSettings)$|^brand\.apply$|^audit\.recordDownload$|^projects\.get$|^rooms\.|^trail\.|^presentations\.notes\.set$/.test(id)), {
+Meteor.methods(ddpMethodsFor(registry, registry.list().filter(({ id }) => /^(walkthroughs|learn|security|attestations)\.|^slates\.(copy|attest|importMermaid|importDiagram|updateSettings)$|^brand\.apply$|^audit\.recordDownload$|^projects\.get$|^rooms\.|^trail\.|^pendingCards\.list$|^comments\.|^suggestions\.|^agents\.control$|^presentations\.notes\.set$/.test(id)), {
   makeError: (code, reason, details) => new Meteor.Error(code, reason, details),
   loadUser: (userId) => Meteor.users.findOneAsync(userId, { fields: { _id: 1, isAnonymous: 1 } }),
   scopes: SCOPES,
@@ -52,6 +60,10 @@ const DOORS = [
   ['brand.apply', {}],
   ['slates.updateSettings', { showGrid: true }],
   ['trail.setParent', { parent: null }],
+  ['suggestions.list', {}],
+  ['agents.control', { paused: true }],
+  ['pendingCards.list', {}],
+  ['comments.add', { noteId: 'n1', text: 'Good' }],
   ['iconCredits.get', {}],
   ['iconCredits.set', { record: { created: true, deleted: false, sets: ['aws'] } }],
 ]
@@ -210,6 +222,94 @@ test('Present by an editor link: the plan is theirs to make, and nothing is publ
   await projectsCore.share(owner, 'drive', { userId: 'eve', role: 'editor' })
   await assert.rejects(publish('eve'), (error) => error.error !== 'own_right_required' && error.error !== 'slate-denied')
   assert.equal(await offered('eve'), true)
+})
+
+test('what an agent suggests is seen by a comment link, and kept or discarded by an editor link', async () => {
+  const agent = { kind: 'agent', userId: 'owner', tokenId: 'tok', tokenName: 'Claude', scopes: SCOPES }
+  const suggest = async () => {
+    const board = await db.slates.findOne({ _id: 'inProject' })
+    const more = { options: { id: `n${Math.random()}`.replace('.', ''), text: 'More', xPos: 300, yPos: 0, width: 100, height: 60 }, relationships: { associations: [] } }
+    await suggestionStore.suggest(agent, board, { base: board, after: { ...board, nodes: [...board.nodes, more] }, message: 'Add a note', identity: { agentId: 'ag', label: 'Claude' } })
+    return (await db.agentSuggestions.find({ slateId: 'inProject' }).toArray()).at(-1)._id
+  }
+  const seen = async () => (await meteor.call('suggestions.list', as('eve'), { shareId: 'share-inProject' })).actions.length
+  const decide = (decision, actionId) => meteor.call('suggestions.decide', as('eve'), { shareId: 'share-inProject', decision, actionId })
+  const first = await suggest()
+  await assert.rejects(seen(), (error) => error.error === 'not_found')
+  await meteor.call('slates.open', as('eve'), { shareId: 'share-inProject', projectKey: await link('commenter') })
+  assert.equal(await seen(), 1)
+  await assert.rejects(decide('keep', first), (error) => error.error === 'edit_role_required')
+  await link('editor')
+  assert.equal((await decide('keep', first)).kept.length, 1)
+  assert.equal((await db.slates.findOne({ _id: 'inProject' })).nodes.length, 2)
+  assert.equal((await decide('discard', await suggest())).discarded.length, 1)
+  await link('none')
+  await assert.rejects(decide('undo', first), (error) => error.error === 'not_found')
+})
+
+test('a card on a board is moved and the board saved by an editor link', async () => {
+  const workshop = { version: 1, title: 'Kickoff', lanes: [{ id: 'todo', label: 'To do' }, { id: 'done', label: 'Done' }], cards: [{ id: 'c1', label: 'One', laneId: 'todo' }] }
+  await db.slates.updateOne({ _id: 'inProject' }, { $set: { shareId: 'board1', nodes: [], creative: { revision: 0, model: { kind: 'workshop', version: 1, workshop } } } })
+  const board = async () => (await db.slates.findOne({ _id: 'inProject' })).creative
+  const rename = (title) => meteor.call('creativeSlates.play', as('eve'), 'board1', [{ rename: { title } }], null)
+  const save = async (title) => { const { model, revision } = await board(); return meteor.call('creativeSlates.save', as('eve'), 'board1', revision, { ...model, workshop: { ...model.workshop, title } }, null) }
+  const refused = async () => { for (const door of [rename, save]) await assert.rejects(door('No'), (error) => error.error === 'unavailable') }
+  await refused()
+  await meteor.call('slates.open', as('eve'), { shareId: 'board1', projectKey: await link('commenter') })
+  await refused()
+  await link('editor')
+  await rename('Renamed')
+  assert.equal((await board()).model.workshop.title, 'Renamed')
+  await save('Saved')
+  assert.equal((await board()).model.workshop.title, 'Saved')
+  await link('none')
+  await refused()
+})
+
+test('what a page writes itself: a line in the chat, their own comment, the slate\'s preview picture, a talk\'s next slate', async () => {
+  const placed = { slateId: 'inProject', createdByUserId: 'eve' }
+  const said = async () => ({
+    chat: await acceptChatLine('eve', { userId: 'eve', slateShareId: 'share-inProject' }),
+    edit: await Comments.allowed.update('eve', placed, ['text']),
+    remove: await Comments.allowed.remove('eve', placed),
+    step: await meteor.call('presentations.stepSlate', as('eve'), { shareId: 'share-inProject' }).then(Boolean, () => false),
+    picture: await requireEditableSlate('eve', { slateId: 'inProject' }, { inPage: true }).then(Boolean, () => false),
+  })
+  const nothing = { chat: false, edit: false, remove: false, step: false, picture: false }
+  assert.deepEqual(await said(), nothing)
+  await meteor.call('slates.open', as('eve'), { shareId: 'share-inProject', projectKey: await link('viewer') })
+  assert.deepEqual(await said(), { ...nothing, remove: true, step: true })
+  await link('commenter')
+  assert.deepEqual(await said(), { chat: true, edit: true, remove: true, step: true, picture: false })
+  await link('editor')
+  assert.deepEqual(await said(), { chat: true, edit: true, remove: true, step: true, picture: true })
+  await link('none')
+  assert.deepEqual(await said(), nothing)
+})
+
+test('someone else\'s request to the agent is read by a comment link, never by a view link', async () => {
+  await db.aiContent.insertOne({ _id: 'r1', aid: 'ask1', userId: 'owner', slateShareId: 'share-inProject', content: 'Draw the launch' })
+  const read = async () => (await meteor.subscribe('aiContent', as('eve'), 'ask1')).docs.length
+  assert.equal(await read(), 0)
+  await meteor.call('slates.open', as('eve'), { shareId: 'share-inProject', projectKey: await link('viewer') })
+  assert.equal(await read(), 0)
+  await link('commenter')
+  assert.equal(await read(), 1)
+})
+
+test('comments without the key in the address: read and written as the link says now', async () => {
+  const add = () => meteor.call('comments.add', as('eve'), { shareId: 'share-inProject', noteId: 'n1', text: '@Slatebox draw more' })
+  const list = () => meteor.call('comments.list', as('eve'), { shareId: 'share-inProject' })
+  await meteor.call('slates.open', as('eve'), { shareId: 'share-inProject', projectKey: await link('viewer') })
+  for (const door of [add, list]) await assert.rejects(door(), (error) => error.error === 'comment_role_required')
+  await link('editor')
+  deps.agentTasks = { store: { create: () => assert.fail('the agent was asked') }, labelOf: async () => 'Eve' }
+  const { commentId, agentNote } = await add()
+  delete deps.agentTasks
+  assert.match(agentNote ?? '', /does not work through a project's link yet/)
+  assert.equal((await list()).comments.length, 1)
+  assert.equal(await meteor.call('comments.saveOwn', as('eve'), { commentId, text: 'Better' }), 1)
+  assert.deepEqual(await meteor.call('comments.removeForDeletedNote', as('eve'), { slateId: 'inProject', nodeId: 'n1' }), { removeComments: 1, removeMessages: 0 })
 })
 
 test('a signed-off version, its files and Restore, by an editor link', async () => {

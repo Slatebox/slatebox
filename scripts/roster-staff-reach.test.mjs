@@ -107,6 +107,7 @@ const NOT_A_SLATE = {
   'server/projects/meteor.js': 'passes hasClaim to projects/core.mjs',
   'server/projects/project-role.mjs': 'the drive rule, given teamAdmin by project-access.mjs (driveRight)',
   'server/publications.js': 'the team\'s member list',
+  'server/methods/messages.js': 'whether the writer is offered the team\'s member list; the slate is asked through common/slate-access.js',
   'server/roster/departed-meteor.js': 'the roster gate itself',
   'server/roster/departed.mjs': 'the roster gate itself',
   'server/roster/meteor.js': 'the roster\'s own pages',

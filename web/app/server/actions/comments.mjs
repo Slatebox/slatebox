@@ -51,7 +51,7 @@ const noCommentRole = () =>
 // drawer) by the session's rule (deps.canComment, or the edit right where that is not given).
 const loadCommenter = async (principal, input, ctx) => {
   if (principal.kind === 'person') {
-    const byLink = { projectKey: ctx.projectKey }
+    const byLink = { projectKey: ctx.projectKey, inPage: ctx.inPage === true }
     const found = await ctx.deps.resolveSlateForUser(input.shareId, principal.userId, byLink)
     if (!found?.slate || !found.canRead) throw problem(404, 'not_found', 'Slate not found or unavailable.')
     const may = found.canEdit || (ctx.deps.canComment ? await ctx.deps.canComment(found.slate, principal.userId, byLink) : false)
@@ -66,13 +66,13 @@ const loadCommenter = async (principal, input, ctx) => {
 
 // "@Slatebox ..." asks the Slatebox agent, as the commenter, when they may edit the slate (the agent
 // works with the asker's rights). The comment is kept either way; agentNote says why no task.
-async function askFromComment({ principal, deps, slate, canEdit, projectKey, text, nodeId, commentId }) {
+async function askFromComment({ principal, deps, slate, canEdit, byLink, text, nodeId, commentId }) {
   const request = slateboxRequest(text)
   const tasks = deps.agentTasks
   if (!request || !tasks?.store) return {}
   if (!canEdit) return { agentNote: 'The Slatebox agent works only for people who can edit this slate, so it was not asked.' }
   // It works as the asker, without the page's project link: where only that link lets them edit, it could do nothing.
-  if (projectKey && !(await deps.resolveSlateForUser(slate.shareId, principal.userId))?.canEdit)
+  if (byLink && !(await deps.resolveSlateForUser(slate.shareId, principal.userId))?.canEdit)
     return { agentNote: 'Your comment is posted. The Slatebox agent does not work through a project\'s link yet: ask for an invitation to the project to use it here.' }
   try {
     const label = await tasks.labelOf(principal, slate)
@@ -87,7 +87,7 @@ async function askFromComment({ principal, deps, slate, canEdit, projectKey, tex
 // The slate, for reading its comments: a project's link for viewing opens the slate and not these.
 const loadForReading = async (principal, input, ctx) => {
   const slate = await loadSlateForCaller(false, { byProjectLink: true })(principal, input, ctx)
-  if (principal.kind === 'person' && ctx.projectKey && !(await ctx.deps.canReadComments(slate, principal.userId, { projectKey: ctx.projectKey })))
+  if (principal.kind === 'person' && (ctx.projectKey || ctx.inPage === true) && !(await ctx.deps.canReadComments(slate, principal.userId, { projectKey: ctx.projectKey, inPage: ctx.inPage === true })))
     throw problem(403, 'comment_role_required', 'This project link does not show comments. Ask for a link for commenting, or an invitation to the project.')
   return slate
 }
@@ -157,7 +157,7 @@ export const commentsAdd = defineAction({
   // stays false: the call only adds a comment and deletes or overwrites nothing (the agent run it
   // may start is its own task, under its own holds); remove_comment, the removal, is destructive.
   tool: { name: 'add_comment', title: 'Comment on a note', description: 'Leave a comment on a note of a shared slate, under the person\'s name, where the team sees it live.', annotations: { openWorldHint: true } },
-  async handler(principal, input, { deps, now, resource: slate, access, projectKey }) {
+  async handler(principal, input, { deps, now, resource: slate, access, projectKey, inPage }) {
     if (!hasNote(slate, input.noteId)) throw noNote()
     const text = input.text.trim()
     if (!text) throw problem(400, 'invalid_request', 'Write the comment.')
@@ -174,7 +174,7 @@ export const commentsAdd = defineAction({
       resolved: false,
     }
     const id = await deps.comments.add(row)
-    const asked = await askFromComment({ principal, deps, slate, canEdit: Boolean(access?.canEdit), projectKey, text, nodeId: input.noteId, commentId: id })
+    const asked = await askFromComment({ principal, deps, slate, canEdit: Boolean(access?.canEdit), byLink: principal.kind === 'person' && Boolean(projectKey || inPage === true), text, nodeId: input.noteId, commentId: id })
     return { ...commentEntry({ ...row, _id: id }, principal.userId), ...asked }
   },
 })

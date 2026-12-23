@@ -11,6 +11,8 @@ meteor.mock('server/exec/meteor', { createMeteorExec: () => ({}), ensureExecColl
 
 await import('../web/app/server/methods/comments.js')
 await import('../web/app/server/methods/messages.js')
+await import('../web/app/server/methods/users.js')
+await import('../web/app/server/methods/slates.js')
 await import('../web/app/server/publications.js')
 const { registry, deps } = await import('../web/app/server/actions/mount.js')
 const { ddpMethodsFor } = await import('../web/app/server/actions/ddp.mjs')
@@ -234,12 +236,13 @@ test('a comment note deleted by someone editing by the link takes its comments a
   assert.equal((await cascade('eve', key)).ok?.removeComments, 1)
 })
 
-test('mentions by the link reach only people who can open the slate themselves; the message holds no key', async () => {
+test('mentions reach only people who may read the slate\'s comments, also from someone with a right of their own; the message holds no key', async () => {
   const key = await link('commenter')
   const { commentId } = await post('eve', key)
   const named = async (ids) => {
     await meteor.call('comments.saveOwn', as('eve'), { commentId, mentionedTeamMembers: ids, projectKey: key })
-    await meteor.call('messages.recreateMessagesForComment', as('eve'), { commentId, text: 'Look', projectKey: key })
+    const { missed } = await meteor.call('messages.recreateMessagesForComment', as('eve'), { commentId, text: 'Look', projectKey: key })
+    assert.deepEqual(missed, [], 'she may see no list of a team here')
     return (await db.messages.find({ commentId }).toArray()).map((m) => m.userId).sort()
   }
   // bob is on eve's team but cannot open the slate: its name and the words are not sent to him
@@ -248,9 +251,21 @@ test('mentions by the link reach only people who can open the slate themselves; 
   assert.doesNotMatch(JSON.stringify(await db.messages.find({}).toArray()), new RegExp(key))
   // the team's own names stay the team's: they are not published to someone here by the link
   assert.deepEqual((await meteor.subscribe('orgUsersForGuest', as('eve'), { slateId: 's1', orgId: 'A', projectKey: key })).docs, [])
-  // on a slate shared with her by name, a teammate she names is told as before
+  // on a slate shared with her by name too: a teammate who cannot open it is not told, and she reads so
   await projectsCore.share(owner, 'drive', { userId: 'eve', role: 'commenter' })
-  assert.deepEqual(await named(['bob', 'owner']), ['bob', 'owner'])
+  assert.deepEqual(await named(['bob', 'owner']), ['owner'])
+  await db.permissions.insertOne({ _id: 'p2', userId: 'eve', orgId: 'B', claimId: 'canViewUsers' })
+  const tell = () => meteor.call('messages.recreateMessagesForComment', as('eve'), { commentId, text: 'Look' })
+  assert.deepEqual(await tell(), { missed: ['bob'] })
+  // bob opened it by the project's link: with a link for commenting he is told, with one for viewing he is not
+  await meteor.call('slates.open', as('bob'), { shareId: 'share-s1', projectKey: key })
+  assert.deepEqual(await tell(), { missed: [] })
+  const bell = async () => (await meteor.subscribe('messages', as('bob'), { types: ['system'] })).docs.map((m) => m.text)
+  assert.deepEqual(await bell(), ['[Plan s1] from eve: Look'])
+  assert.equal(await meteor.call('users.getSlateAccessUrl', as('bob'), { slateId: 's1' }), '/canvas/share-s1', 'the bell opens it, and hands out no key')
+  await link('viewer')
+  assert.deepEqual(await bell(), [], 'read later: not once he may no longer read the comments')
+  assert.deepEqual(await tell(), { missed: ['bob'] })
 })
 
 test('the Slatebox agent is not asked by the link alone: the comment stays and says so', async () => {

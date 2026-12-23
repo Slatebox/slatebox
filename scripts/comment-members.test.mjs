@@ -2,7 +2,7 @@
 // (short-name.mjs). The drawer rendered: comment-drawer-render.test.mjs.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { mentionMembers, needsGuestNames } from '../web/app/imports/ui/components/comment-members.mjs'
+import { mentionMembers, mentionSearch, needsGuestNames, notToldWords } from '../web/app/imports/ui/components/comment-members.mjs'
 import { shortName } from '../web/app/imports/api/common/short-name.mjs'
 
 test('a short name: first and last, else the email\'s first part, else Guest; cut at 10 characters', () => {
@@ -27,6 +27,29 @@ test('the mention list: everyone on the page but the writer and guest accounts, 
   assert.ok(Array.isArray(list))
   assert.deepEqual(list, [{ id: 'a', display: 'Ada King' }, { id: 'b', display: 'Zoe Park' }])
   assert.deepEqual(mentionMembers(undefined, 'me'), [])
+})
+
+test('the "@" search: at most 20 names, asked about once each; when that fails they are offered unmarked and asked again', async () => {
+  const people = Array.from({ length: 30 }, (_, i) => ({ id: `p${i}`, display: `Pat ${i}` }))
+  const asked = []
+  let answer = async (ids) => ids.filter((id) => id === 'p3')
+  const search = mentionSearch((ids) => { asked.push(ids); return answer(ids) })
+  const list = (letters) => new Promise((show) => { search(people)(letters, show) })
+  const first = await list('pat')
+  assert.deepEqual([first.length, first.filter((one) => one.cannot).map((one) => one.id), asked[0].length], [20, ['p3'], 20])
+  assert.deepEqual((await list('pat 3')).map((one) => [one.id, one.cannot]), [['p3', true]])
+  assert.equal(asked.length, 1)
+  answer = async () => { throw new Error('offline') }
+  assert.deepEqual(await list('pat 29'), [{ id: 'p29', display: 'Pat 29', cannot: false }])
+  answer = async (ids) => ids
+  assert.equal((await list('pat 29'))[0].cannot, true)
+  assert.deepEqual(await list('nobody'), [])
+})
+
+test('the writer reads who was not told, by their whole name', () => {
+  const users = [{ _id: 'b', profile: { firstName: 'Bartholomew', lastName: 'Kuma' } }]
+  assert.equal(notToldWords(['b'], '', users), "Bartholomew Kuma can't open this slate, so they weren't told. Share it with them first.")
+  assert.equal(notToldWords(['b', 'x', 'y'], '@[Xi](x) @[Yan](y)', users), "Bartholomew Kuma, Xi and Yan can't open this slate, so they weren't told. Share it with them first.")
 })
 
 test('who asks for the slate\'s people: a visitor, a guest account or another team\'s member; not a teammate', () => {

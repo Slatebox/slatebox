@@ -322,7 +322,7 @@ test('users.search: an administrator finds people; anyone else gets nothing back
 })
 
 // ---------------------------------------------------------------- messages.recreateMessagesForComment
-test('messages.recreateMessagesForComment: a mention tells the named people on the author\'s or the slate\'s team, never anyone else', async () => {
+test('messages.recreateMessagesForComment: a mention tells the named people on the author\'s or the slate\'s team who may read the slate\'s comments, never anyone else', async () => {
   // someone named on team1's slate, and switched to another of their teams, comments on it and names its owner, a team1 member, a teammate,
   // someone from nowhere and themselves
   await db.users.insertMany([
@@ -335,18 +335,23 @@ test('messages.recreateMessagesForComment: a mention tells the named people on t
   ])
   await db.slates.insertOne({ _id: 's-team1', shareId: 'sh-team1', userId: 'owner1', orgId: 'team1', options: { name: 'Plan' } })
   await db.slateAccess.insertOne({ _id: 'visitor-comments', slateId: 's-team1', type: 'private', userId: 'visitor', slateAccessPermissionId: 'COMMENT' })
+  await db.slateAccess.insertOne({ _id: 'pal-reads', slateId: 's-team1', type: 'private', userId: 'pal1', slateAccessPermissionId: 'READ' })
   const named = ['owner1', 'pal1', 'gone1', 'mate', 'eve', 'visitor']
   await db.comments.insertMany([
     { _id: 'c1', slateId: 's-team1', createdByUserId: 'visitor', text: 'hi', mentionedTeamMembers: named },
     { _id: 'c-other', slateId: 's-team1', createdByUserId: 'eve', text: 'hi', mentionedTeamMembers: ['owner1'] },
   ])
-  assert.equal(await call('messages.recreateMessagesForComment', 'visitor', { commentId: 'c1', text: 'Look @Olu' }), true)
+  // eve, who wrote here once, can no longer open it: said. mate, a teammate, cannot either: said only to someone who may see that team's list
+  const tell = () => call('messages.recreateMessagesForComment', 'visitor', { commentId: 'c1', text: 'Look @Olu' })
+  assert.deepEqual(await tell(), { missed: ['eve'] })
+  await db.permissions.insertOne({ _id: 'sees', userId: 'visitor', orgId: 'team2', claimId: 'canViewUsers' })
+  assert.deepEqual(await tell(), { missed: ['mate', 'eve'] })
   const rows = await db.messages.find({ commentId: 'c1' }).toArray()
-  assert.deepEqual(rows.map((row) => row.userId).sort(), ['mate', 'owner1', 'pal1'])
+  assert.deepEqual(rows.map((row) => row.userId).sort(), ['owner1', 'pal1'])
   for (const row of rows) assert.equal(row.text, '[Plan] from Val: Look @Olu')
   // again (an edit): the old messages go, the same people are told once
   await call('messages.recreateMessagesForComment', 'visitor', { commentId: 'c1', text: 'Look again' })
-  assert.equal(await db.messages.countDocuments({ commentId: 'c1' }), 3)
+  assert.equal(await db.messages.countDocuments({ commentId: 'c1' }), 2)
   // someone else's comment tells no one
   const before = meteor.snapshot()
   assert.equal(await call('messages.recreateMessagesForComment', 'visitor', { commentId: 'c-other' }), null)
@@ -376,7 +381,7 @@ test('messages.recreateMessagesForComment: from outside the team a mention reach
       await db.comments.deleteMany({ _id: comment })
       await db.messages.deleteMany({})
       await db.comments.insertOne({ _id: comment, slateId: 's-team1', createdByUserId: author, text: 'hi', mentionedTeamMembers: [named] })
-      assert.equal(await call('messages.recreateMessagesForComment', author, { commentId: comment, text: 'hi' }), true, `${author} names ${named}`)
+      assert.deepEqual(await call('messages.recreateMessagesForComment', author, { commentId: comment, text: 'hi' }), { missed: [] }, `${author} names ${named}`)
       told[named] = (await db.messages.find({ commentId: comment }).toArray()).map((row) => row.userId)
     }
     assert.deepEqual(told, { pal1: [], 'no-such-person': [], owner1: ['owner1'], wrote1: ['wrote1'], guest1: [] }, author)
@@ -501,6 +506,35 @@ test('chatWoot.identifyUser: the caller\'s own id signed with the support chat\'
   }
 })
 
+test('a name nobody offered is answered like no one at all: an outsider and a co-teacher, for a team member who cannot open the slate', async () => {
+  await db.users.insertMany([
+    { _id: 'outsider', orgId: 'team2', profile: { firstName: 'Out' } },
+    // on the outsider's team, whose list the outsider may not see, and on the slate's
+    { _id: 'both', orgId: 'team2', teams: [{ orgId: 'team2' }, { orgId: 'team1' }], profile: { firstName: 'Bo' } },
+    { _id: 'coteacher', orgId: 'team1', profile: { firstName: 'Cato' }, teams: [{ orgId: 'team1', role: 'coteacher' }] },
+    { _id: 'pal1', orgId: 'team1', profile: { firstName: 'Pal' } },
+    { _id: 'wrote1', orgId: 'team1', profile: { firstName: 'Wes' } },
+  ])
+  await db.slates.insertOne({ _id: 's-team1', shareId: 'sh-team1', userId: 'stranger', orgId: 'team1', projectId: 'drive', options: { name: 'Plan', isPrivate: true } })
+  await db.projects.insertOne({ _id: 'drive', rootId: 'drive', parentId: null, ownerId: 'stranger', orgId: 'team1', name: 'Launch' })
+  await db.permissions.insertOne({ _id: 'sees', userId: 'coteacher', orgId: 'team1', claimId: 'canViewUsers' })
+  for (const who of ['outsider', 'coteacher']) await db.projectAccess.insertOne({ _id: `g-${who}`, projectId: 'drive', kind: 'user', userId: who, role: 'commenter' })
+  await db.comments.insertOne({ _id: 'w1', slateId: 's-team1', createdByUserId: 'wrote1', text: 'first' })
+  for (const author of ['outsider', 'coteacher']) {
+    const ask = (id) => call('messages.mentionAccess', author, { slateId: 's-team1', ids: [id] })
+    assert.deepEqual(await ask('pal1'), await ask('no-such-person'), author)
+    assert.deepEqual(await ask('pal1'), { cannot: [] })
+    assert.deepEqual(await ask('both'), { cannot: [] })
+    assert.deepEqual(await ask('wrote1'), { cannot: ['wrote1'] }, 'who commented here is offered by name')
+    await db.comments.insertOne({ _id: `c-${author}`, slateId: 's-team1', createdByUserId: author, text: 'hi', mentionedTeamMembers: ['pal1', 'no-such-person', 'wrote1'] })
+    assert.deepEqual(await call('messages.recreateMessagesForComment', author, { commentId: `c-${author}`, text: 'hi' }), { missed: ['wrote1'] })
+  }
+  assert.equal(await db.messages.countDocuments({}), 0)
+  // who may not comment there, and more than the list asks about at once
+  assert.deepEqual(await call('messages.mentionAccess', 'pal1', { slateId: 's-team1', ids: ['wrote1'] }), { cannot: [] })
+  await assert.rejects(call('messages.mentionAccess', 'outsider', { slateId: 's-team1', ids: Array(21).fill('a') }))
+})
+
 test('messages.recreateMessagesForComment: a person without a name is "Teammate" in what someone outside the team is told', async () => {
   await db.users.insertMany([
     { _id: 'hush', orgId: 'team1', emails: [{ address: 'hush.hush@example.com' }] },
@@ -514,13 +548,13 @@ test('messages.recreateMessagesForComment: a person without a name is "Teammate"
     { _id: 'w1', slateId: 's-team1', createdByUserId: 'outsider', text: 'first' },
     { _id: 'h1', slateId: 's-team1', createdByUserId: 'hush', createdByUserName: 'hush.hush', text, mentionedTeamMembers: ['outsider', 'pal1'] },
   ])
-  assert.equal(await call('messages.recreateMessagesForComment', 'hush', { commentId: 'h1', text: 'Look @Out and @hush.hush' }), true)
+  assert.deepEqual(await call('messages.recreateMessagesForComment', 'hush', { commentId: 'h1', text: 'Look @Out and @hush.hush' }), { missed: [] })
   const told = Object.fromEntries((await db.messages.find({ commentId: 'h1' }).toArray()).map((row) => [row.userId, row.text]))
   assert.deepEqual(told, { outsider: '[Plan] from Teammate: Look @Out and @Teammate', pal1: '[Plan] from hush.hush: Look @Out and @hush.hush' })
   // someone outside writes ids of their own choosing: the note names nobody the slate does not show
   await db.users.insertOne({ _id: 'stranger', orgId: 'team3', profile: { firstName: 'Stray' } })
   await db.users.insertOne({ _id: 'silent', orgId: 'team1', profile: { firstName: 'Silent' } })
   await db.comments.insertOne({ _id: 'x1', slateId: 's-team1', createdByUserId: 'stranger', createdByUserName: 'Stray', text: '@[?](silent) @[?](nobody) @[?](outsider) @[?](pal1)', mentionedTeamMembers: ['outsider'] })
-  assert.equal(await call('messages.recreateMessagesForComment', 'stranger', { commentId: 'x1', text: 'hi' }), true)
+  assert.deepEqual(await call('messages.recreateMessagesForComment', 'stranger', { commentId: 'x1', text: 'hi' }), { missed: [] })
   assert.deepEqual((await db.messages.find({ commentId: 'x1' }).toArray()).map((row) => [row.userId, row.text]), [['outsider', '[Plan] from Stray: @Someone @Someone @Out @Pal']])
 })

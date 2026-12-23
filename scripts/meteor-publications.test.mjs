@@ -599,6 +599,30 @@ test('who invited an agent and who made a presentation: outside the team only a 
   assert.equal(await withShownAuthor(null, TEAM_SLATES[0], null), null)
 })
 
+test('the bell: a row its reader may no longer have is not sent, goes at its next change, and comes back with their right', async () => {
+  const { publishShownComments } = await import('../web/app/server/common/outside-names.mjs')
+  const log = []
+  let watch
+  let may = false
+  await publishShownComments({
+    added: (_n, id, fields) => log.push(`+ ${id} ${fields.text}`), changed: (_n, id, fields) => log.push(`~ ${id} ${JSON.stringify(fields)}`),
+    removed: (_n, id) => log.push(`- ${id}`), ready: () => log.push('ready'), onStop() {},
+  }, {
+    name: 'messages', shown: async (rows) => rows.map((row) => (may || !row.commentId ? row : null)),
+    cursor: { fetchAsync: async () => [], observeChangesAsync: async (callbacks) => { watch = callbacks; callbacks.added('m1', { text: 'plain' }); callbacks.added('m2', { commentId: 'c1', text: 'words' }); return { stop() {} } } },
+  })
+  assert.deepEqual(log.splice(0), ['+ m1 plain', 'ready'])
+  await watch.changed('m2', { read: true })
+  assert.deepEqual(log.splice(0), [])
+  may = true
+  await watch.changed('m2', { read: false })
+  assert.deepEqual(log.splice(0), ['+ m2 words'])
+  may = false
+  await watch.changed('m2', { read: true })
+  await watch.removed('m2')
+  assert.deepEqual(log, ['- m2'])
+})
+
 test('comments: what is shown outside the team follows new, changed and removed comments, in order', async () => {
   const { createOutsideComments, publishShownComments } = await import('../web/app/server/common/outside-names.mjs')
   const log = []

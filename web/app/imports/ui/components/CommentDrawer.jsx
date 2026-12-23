@@ -1,5 +1,5 @@
 /* eslint-disable no-underscore-dangle */
-import React, { useState, useEffect } from 'react'
+import React, { useMemo, useState, useEffect } from 'react'
 import cloneDeep from 'lodash.clonedeep'
 import { Meteor } from 'meteor/meteor'
 import { createTheme, styled, useTheme } from '@mui/material/styles'
@@ -28,7 +28,7 @@ import Box from '@mui/material/Box'
 import Grid from '@mui/material/Grid2'
 import Container from '@mui/material/Container'
 import Divider from '@mui/material/Divider'
-import { commentDisplayText, mentionedIds, mentionMembers, needsGuestNames } from './comment-members.mjs'
+import { commentDisplayText, mentionedIds, mentionMembers, mentionSearch, needsGuestNames, notToldWords } from './comment-members.mjs'
 import AuthManager from '../../api/common/AuthManager'
 import CONSTANTS from '../../api/common/constants'
 import { Comments } from '../../api/common/models'
@@ -158,8 +158,15 @@ export default function CommentDrawer({
   }
 
   const renderUserSuggestion = (entry, search, highlightedDisplay) => (
-    <Typography variant="body2">{highlightedDisplay}</Typography>
+    <>
+      <Typography variant="body2">{highlightedDisplay}</Typography>
+      {entry.cannot ? <Typography variant="caption" component="div" data-mention-cannot>Can't open this slate</Typography> : null}
+    </>
   )
+
+  // Whom a mention would not tell, asked once a person while the drawer is on this slate.
+  const search = useMemo(() => mentionSearch(async (ids) =>
+    (await Meteor.callAsync(CONSTANTS.methods.messages.mentionAccess, { slateId, ids, ...(projectKey && { projectKey }) }))?.cannot ?? []), [slateId, projectKey])
 
   // Synchronous: a tracker must give back the list itself (comment-members.mjs).
   const members = useTracker(() => {
@@ -194,11 +201,10 @@ export default function CommentDrawer({
 
   // Tells the people a saved comment names, on the server (messages.recreateMessagesForComment: mention-recipients.mjs).
   const tellNamed = async (commentId, text, mentioned) => {
-    const told = await Meteor.callAsync(CONSTANTS.methods.messages.recreateMessagesForComment, { commentId, text: commentDisplayText(text), ...byLink })
+    const answer = await Meteor.callAsync(CONSTANTS.methods.messages.recreateMessagesForComment, { commentId, text: commentDisplayText(text), ...byLink })
     if (!mentioned.length) return
-    if (!Array.isArray(told)) throw new Error('not told')
-    if (told.length < mentioned.length)
-      setMessage({ visible: true, text: 'The comment is saved. Some of the people it names cannot open this slate, so they were not told.', severity: 'info' })
+    if (!answer) throw new Error('not told')
+    if (answer.missed?.length) setMessage({ visible: true, text: notToldWords(answer.missed, text, Meteor.users.find({}).fetch()), severity: 'info' })
   }
 
   const sendComment = async () => {
@@ -344,7 +350,7 @@ export default function CommentDrawer({
                 <Mention
                   {...MENTION_DEFAULTS}
                   trigger="@"
-                  data={members}
+                  data={search(members)}
                   renderSuggestion={renderUserSuggestion}
                 />
               </StyledMentionsInput>
@@ -409,7 +415,7 @@ export default function CommentDrawer({
                         <Mention
                           {...MENTION_DEFAULTS}
                           trigger="@"
-                          data={members}
+                          data={search(members)}
                           style={{
                             backgroundColor: theme.palette.secondary.main,
                           }}

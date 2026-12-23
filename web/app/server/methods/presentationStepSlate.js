@@ -23,7 +23,7 @@ Meteor.methods({
     try {
       return await readStepSlate({
         findSlate: (id) => Slates.findOneAsync({ shareId: id }, { fields: FIELDS }),
-        canRead: (userId, slate) => canReadSlate(userId, slate),
+        canRead: (userId, slate) => canReadSlate(userId, slate, { inPage: true }),
       }, { userId: this.userId, shareId, ...(parts != null && { part: part ?? 0, parts }) })
     } catch (error) {
       if (error?.code === 'invalid' || error?.code === 'not_found') throw new Meteor.Error(error.code, error.message)

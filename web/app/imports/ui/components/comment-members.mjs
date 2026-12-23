@@ -3,6 +3,7 @@
 // synchronously from the client's users, so the drawer's tracker gives back the list itself (an async
 // tracker only ever gave back a promise, and the mention list stayed empty).
 
+import { shownName } from '../../api/common/person-name.mjs'
 import { shortName } from '../../api/common/short-name.mjs'
 
 /** The mention list: [{ id, display }] for everyone but the writer and guest accounts, by name. */
@@ -30,4 +31,35 @@ export function commentDisplayText(text) {
 /** The ids a comment names, once each. */
 export function mentionedIds(text) {
   return [...new Set([...String(text ?? '').matchAll(MENTION)].map((m) => m[2]).filter(Boolean))]
+}
+
+// The most names the "@" list shows at once; typing more letters finds the rest.
+const SHOWN = 20
+
+/**
+ * The "@" list's search, as react-mentions asks it: data(query, callback). It shows the names that match once it knows which
+ * of them cannot open the slate (cannot: true), so they are marked before anyone is picked. ask(ids) → the ids that cannot;
+ * when it fails the names come unmarked, and posting says who was not told.
+ */
+export function mentionSearch(ask) {
+  const known = new Map() // id → cannot open the slate
+  return (members) => (query, callback) => {
+    const wanted = String(query ?? '').toLowerCase()
+    const found = members.filter((one) => one.display.toLowerCase().includes(wanted)).slice(0, SHOWN)
+    const show = () => callback(found.map((one) => ({ ...one, cannot: known.get(one.id) === true })))
+    const open = found.map((one) => one.id).filter((id) => !known.has(id))
+    if (!open.length) { show(); return }
+    ask(open).then((cannot) => { for (const id of open) known.set(id, cannot.includes(id)) }).catch(() => {}).finally(show)
+  }
+}
+
+/** What the writer reads when people they named were not told. ids: whom; names as the page has them, else as the comment does. */
+export function notToldWords(ids, text, users) {
+  const written = new Map([...String(text ?? '').matchAll(MENTION)].map((m) => [m[2], m[1]]))
+  const names = ids.map((id) => {
+    const user = (users || []).find((one) => one._id === id)
+    return shownName(user) || written.get(id) || shortName(user)
+  })
+  const who = names.length < 2 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
+  return `${who} can't open this slate, so they weren't told. Share it with them first.`
 }

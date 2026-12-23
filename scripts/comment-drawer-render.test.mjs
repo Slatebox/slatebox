@@ -43,7 +43,7 @@ export const Meteor = { get settings() { return h().settings }, userId: () => h(
         source: `import React from 'react'
 export const MentionsInput = ({ value, onChange, placeholder, children, className }) => React.createElement('div', { className },
   React.createElement('textarea', { value, placeholder, onChange: (e) => onChange({ target: { value: e.target.value } }) }), children)
-export const Mention = ({ data }) => React.createElement('output', { 'data-mention-list': Array.isArray(data) ? JSON.stringify(data) : 'not a list: ' + Object.prototype.toString.call(data) })`,
+export const Mention = ({ data, renderSuggestion }) => { globalThis.__paySheetTest.mention = { data, renderSuggestion }; return null }`,
       }
     }
     return next(url, context)
@@ -81,7 +81,7 @@ globalThis.__paySheetTest = {
   call: async (name, args, options) => {
     world.calls.push({ name, args, ...(options && { options }) })
     if (world.refuse?.[name]) throw Object.assign(new Error('refused'), { reason: world.refuse[name] })
-    return { 'comments.resolve': { resolved: 2 }, 'comments.add': { commentId: 'k9' }, 'comments.saveOwn': 1, 'messages.recreateMessagesForComment': world.told ?? ['m1'] }[name] ?? false
+    return { 'comments.resolve': { resolved: 2 }, 'comments.add': { commentId: 'k9' }, 'comments.saveOwn': 1, 'messages.recreateMessagesForComment': { missed: world.missed ?? [] }, 'messages.mentionAccess': { cannot: world.cannot ?? [] } }[name] ?? false
   },
   collections: { comments: () => COMMENTS.slice().sort((a, b) => b.timestamp - a.timestamp) },
 }
@@ -107,15 +107,15 @@ async function draw(extra = {}) {
   await act(async () => root.render(React.createElement(Provider, { store }, React.createElement(CommentDrawer, { ...props, ...extra }))))
   await wait(30)
 }
-const mentionList = () => document.querySelector('[data-mention-list]')?.getAttribute('data-mention-list')
+// the "@" list as the input asks for it: what comes back for these letters
+const mentionList = (letters = '') => new Promise((show) => { globalThis.__paySheetTest.mention.data(letters, show) })
 
 test('a teammate: "@" offers the team by name (a list, not a promise), never the writer or a guest; comments newest first', async () => {
   world.me = { ...PEOPLE[0], orgId: 'org1' }
   world.subs = []
   await draw()
-  const list = mentionList()
-  assert.ok(list && !list.startsWith('not a list'), `the drawer gives its mention input a list (got ${list})`)
-  assert.deepEqual(JSON.parse(list), [{ id: 'max', display: 'Max Lee' }, { id: 'zed', display: 'zed' }])
+  assert.deepEqual(await mentionList(), [{ id: 'max', display: 'Max Lee', cannot: false }, { id: 'zed', display: 'zed', cannot: false }])
+  assert.deepEqual((await mentionList('LE')).map((one) => one.id), ['max'])
   assert.deepEqual(world.subs.filter((s) => s.name === 'orgUsersForGuest'), [], 'a teammate has the team already')
   const text = document.body.textContent
   assert.ok(text.indexOf('A later one') > -1 && text.indexOf('A later one') < text.indexOf('First thought'), 'newest first')
@@ -154,7 +154,7 @@ test('a member of another team on a shared slate: the drawer asks for the slate\
   world.subs = []
   await draw()
   assert.deepEqual(world.subs.filter((s) => s.name === 'orgUsersForGuest').at(-1)?.args, { orgId: 'org1', slateId: 's1' })
-  assert.deepEqual(JSON.parse(mentionList()).map((m) => m.id), ['ana', 'max', 'zed'])
+  assert.deepEqual((await mentionList()).map((m) => m.id), ['ana', 'max', 'zed'])
   assert.match(document.body.textContent, /A later one.*First thought/)
 })
 
@@ -211,11 +211,27 @@ test('opened through a project link: every call carries the key, beside the inpu
     { name: 'messages.recreateMessagesForComment', args: { commentId: 'k9', text: 'Hello @Ana Diaz', projectKey: KEY } },
   ])
   assert.equal(box().value, '', 'posted: the box is empty')
-  world.told = []
+  assert.equal(store.get(globalMessage).text?.includes('told') ?? false, false, 'told: nothing is said')
+  world.missed = ['ana']
   await type('Again @[Ana Diaz](ana)')
   await press(button('Go'))
-  world.told = undefined
-  assert.match(store.get(globalMessage).text, /cannot open this slate, so they were not told/)
+  world.missed = undefined
+  assert.equal(store.get(globalMessage).text, "Ana Diaz can't open this slate, so they weren't told. Share it with them first.")
+})
+
+test('the "@" list marks who cannot open the slate before anyone is picked, asked once a person', async () => {
+  world.me = { ...PEOPLE[0], orgId: 'org1' }
+  world.calls = []
+  world.cannot = ['max']
+  await draw({ projectKey: KEY, slateId: 's9' })
+  assert.deepEqual((await mentionList()).map((one) => [one.id, one.cannot]), [['max', true], ['zed', false]])
+  await mentionList('m')
+  world.cannot = undefined
+  assert.deepEqual(world.calls, [{ name: 'messages.mentionAccess', args: { slateId: 's9', ids: ['max', 'zed'], projectKey: KEY } }])
+  const { renderToStaticMarkup } = await import('app:react-dom/server')
+  const row = (cannot) => renderToStaticMarkup(globalThis.__paySheetTest.mention.renderSuggestion({ id: 'max', cannot }, '', 'Max Lee', 0, false)).replace(/<style.*?<\/style>|<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+  assert.equal(row(true).replace('&#x27;', "'"), "Max Lee Can't open this slate")
+  assert.equal(row(false), 'Max Lee')
 })
 
 test('typed words are never lost: refused, on another note, after a reload, and when commenting is taken back', async () => {

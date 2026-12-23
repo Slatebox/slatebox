@@ -6,60 +6,82 @@ import { Accounts } from 'meteor/accounts-base'
 import { check, Match } from 'meteor/check'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import { Random } from 'meteor/random'
+import AuthManager from '../../imports/api/common/AuthManager'
 import CONSTANTS from '../../imports/api/common/constants'
-import { Audit, Comments, Messages, Organizations, Slates } from '../../imports/api/common/models'
+import { Audit, Comments, Messages, Organizations } from '../../imports/api/common/models'
 import { priorityMessageOf } from '../../imports/api/common/priority-messages.mjs'
 import { audienceLabel, audienceOf, sentRow } from '../../imports/api/common/priority-messages-admin.mjs'
 import { withMembers } from '../teams/memberships.mjs'
 import { mentionRecipients } from './mention-recipients.mjs'
-import { inSlateTeam, seesTeamList, VIEWER_FIELDS } from '../common/slate-people.mjs'
+import { inSlateTeam, outsidersView, seesTeamList, SHOWN_FIELDS, VIEWER_FIELDS } from '../common/slate-people.mjs'
 import { mentionWords } from '../common/outside-names.mjs'
 import { outsideComments } from '../common/outside-names-meteor'
 import { isStudentAccount } from '../../imports/api/common/classroom.mjs'
 import { isInstanceAdmin } from '../permissions'
 import { cleanProjectKey } from '../../imports/api/common/project-link-key.mjs'
-import { canCommentSlate, canReadSlate, findSlate } from '../common/slate-access'
+import { canCommentSlate, canReadComments, findSlate } from '../common/slate-access'
 import { shownName } from '../../imports/api/common/person-name.mjs'
 
 const method = {}
 // How many recipients are written to the database at once; how many sends the sent list shows.
 const SEND_BATCH = 500
 const SENT_LIST_MAX = 50
+// How many people the drawer's "@" list asks about at once.
+const MENTIONS_ASKED = 20
 
-// After its author posts or edits a comment, the mention messages are made again from the stored comment:
-// while they may comment on the slate, the recipients are the people it names whom its author may name (mention-recipients.mjs), the
-// text is its text. Answers true, whoever was told and however many: the answer is never a way to ask who is in a team.
+// Whom this author's mention of `named` tells on this slate, and whom of the people they were offered after "@" it does not:
+// the slate's name and the comment's words go only to someone who may read the slate's comments now, a teammate too.
+// → { told, missed }. missed holds only people this author was offered; any other id gets the same answer whether or not
+// there is such a person.
+async function mentionsOf(author, slate, named) {
+  const membersOf = async (orgId, ids) => (await Meteor.users.find(withMembers(orgId, { _id: { $in: ids } }), { fields: { _id: 1 } }).fetchAsync()).map((u) => u._id)
+  const commentersOf = async (ids) => {
+    const wrote = (await Comments.find({ slateId: slate._id, createdByUserId: { $in: ids } }, { fields: { createdByUserId: 1 } }).fetchAsync()).map((c) => c.createdByUserId)
+    // a guest is offered to nobody and has no bell to read
+    return wrote.length ? (await Meteor.users.find({ _id: { $in: [...new Set(wrote)] }, isAnonymous: { $ne: true } }, { fields: { _id: 1 } }).fetchAsync()).map((u) => u._id) : []
+  }
+  const among = (ids, teams) => mentionRecipients({ authorId: author._id, teams, named: ids, slate, membersOf, commentersOf })
+  const recipients = await among(named, isStudentAccount(author) ? [] : [author.orgId, ...(seesTeamList(author, slate.orgId) ? [slate.orgId] : [])])
+  const reads = await Promise.all(recipients.map((id) => canReadComments(id, slate, { inPage: true })))
+  const told = recipients.filter((_, i) => reads[i])
+  const kept = recipients.filter((_, i) => !reads[i])
+  if (!kept.length) return { told, missed: [] }
+  // offered: the list of a team they may see, or as one of the slate's own people, by name (slate-people.mjs)
+  const lists = []
+  if (seesTeamList(author, author.orgId) && await AuthManager.userHasClaim(author._id, [CONSTANTS.claims.canViewUsers._id])) lists.push(author.orgId)
+  if (slate.orgId !== author.orgId && seesTeamList(author, slate.orgId)) lists.push(slate.orgId)
+  const offered = new Set((await Promise.all(lists.map((orgId) => membersOf(orgId, kept)))).flat())
+  const here = await among(kept.filter((id) => !offered.has(id)), [])
+  if (here.length) for (const one of await Meteor.users.find({ _id: { $in: here } }, { fields: SHOWN_FIELDS }).fetchAsync()) if (outsidersView(one)) offered.add(one._id)
+  return { told, missed: kept.filter((id) => offered.has(id)) }
+}
+
+const AUTHOR_FIELDS = { ...VIEWER_FIELDS, profile: 1, emails: 1 }
+
+// The drawer's "@" list, before anyone is picked: which of these people cannot read this slate's comments, so a mention would
+// not tell them. Only someone who may comment there asks, and only about people they were offered. → { cannot: [ids] }
+method[CONSTANTS.methods.messages.mentionAccess] = async function mentionAccess(opts) {
+  check(opts, { slateId: String, ids: Match.Where((ids) => Match.test(ids, [String]) && ids.length <= MENTIONS_ASKED), projectKey: Match.Maybe(String) })
+  const author = this.userId && await Meteor.users.findOneAsync(this.userId, { fields: AUTHOR_FIELDS })
+  const slate = author && await findSlate({ slateId: opts.slateId })
+  if (!slate || !await canCommentSlate(author._id, slate, { projectKey: cleanProjectKey(opts.projectKey), inPage: true })) return { cannot: [] }
+  return { cannot: (await mentionsOf(author, slate, opts.ids)).missed }
+}
+
+// After its author posts or edits a comment, the mention messages are made again from the stored comment, while they may
+// comment on the slate (mentionsOf). → { missed: [ids] }: the people they were offered who were not told, for the page to say
+// so; who else was told, or whether an id is anyone at all, is never in the answer.
 method[CONSTANTS.methods.messages.recreateMessagesForComment] = async function recreateMessagesForComment(opts) {
   check(opts, Match.ObjectIncluding({ commentId: String, text: Match.Maybe(String), projectKey: Match.Maybe(String) }))
-  const author = this.userId && await Meteor.users.findOneAsync(this.userId, { fields: { ...VIEWER_FIELDS, profile: 1, emails: 1 } })
+  const author = this.userId && await Meteor.users.findOneAsync(this.userId, { fields: AUTHOR_FIELDS })
   if (!author) return null
   const comment = await Comments.findOneAsync({ _id: opts.commentId, createdByUserId: author._id })
-  const placed = comment && await findSlate({ slateId: comment.slateId })
-  const ownRight = Boolean(placed) && await canCommentSlate(author._id, placed)
-  if (!ownRight && !(placed && await canCommentSlate(author._id, placed, { projectKey: cleanProjectKey(opts.projectKey) }))) return null
+  const slate = comment && await findSlate({ slateId: comment.slateId })
+  if (!slate || !await canCommentSlate(author._id, slate, { projectKey: cleanProjectKey(opts.projectKey), inPage: true })) return null
   await Messages.removeAsync({ commentId: comment._id })
-  const slate = await Slates.findOneAsync({ _id: comment.slateId }, { fields: { 'options.name': 1, orgId: 1, userId: 1 } })
-  const recipients = await mentionRecipients({
-    authorId: author._id,
-    teams: isStudentAccount(author) ? [] : [author.orgId, ...(seesTeamList(author, slate?.orgId) ? [slate.orgId] : [])],
-    named: comment.mentionedTeamMembers,
-    slate,
-    membersOf: async (orgId, ids) => (await Meteor.users.find(withMembers(orgId, { _id: { $in: ids } }), { fields: { _id: 1 } }).fetchAsync()).map((u) => u._id),
-    commentersOf: async (ids) => {
-      const wrote = (await Comments.find({ slateId: comment.slateId, createdByUserId: { $in: ids } }, { fields: { createdByUserId: 1 } }).fetchAsync()).map((c) => c.createdByUserId)
-      // a guest is offered to nobody and has no bell to read; someone the slate is no longer shared with reads none of it
-      const people = wrote.length ? await Meteor.users.find({ _id: { $in: [...new Set(wrote)] }, isAnonymous: { $ne: true } }, { fields: { _id: 1 } }).fetchAsync() : []
-      const told = []
-      for (const { _id } of people) if (await canReadSlate(_id, placed)) told.push(_id)
-      return told
-    },
-  })
-  // Someone who comments by a project's link alone tells only people who can open the slate themselves: the message holds
-  // the slate's name and the comment's words, and never the link.
-  const told = []
-  for (const userId of recipients) if (ownRight || await canReadSlate(userId, placed)) told.push(userId)
+  const { told, missed } = await mentionsOf(author, slate, comment.mentionedTeamMembers)
   const userName = shownName(author) || author.emails?.[0]?.address?.split('@')[0] || 'Someone'
-  const slateName = slate?.options?.name || 'a slate'
+  const slateName = slate.options?.name || 'a slate'
   const text = typeof opts.text === 'string' ? opts.text.slice(0, 5000) : comment.text
   const note = `[${slateName}] from ${userName}: ${text}`
   // to someone outside the slate's team, with the names they see there (common/outside-names.mjs)
@@ -91,7 +113,7 @@ method[CONSTANTS.methods.messages.recreateMessagesForComment] = async function r
       },
     })
   }
-  return true
+  return { missed }
 }
 
 // The bell's "Mark all as read": the caller's own unread notifications (system messages, the set
@@ -253,6 +275,7 @@ method[CONSTANTS.methods.messages.priority.sent] = async function sentPriority()
   return rows
 }
 
+DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.messages.mentionAccess, userId: (userId) => Boolean(userId) }, 60, 60000)
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.messages.sendPriority, userId: (userId) => Boolean(userId) }, 30, 60000)
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.messages.priority.send, userId: (userId) => Boolean(userId) }, 10, 60000)
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.messages.priority.sent, userId: (userId) => Boolean(userId) }, 30, 60000)

@@ -5,7 +5,8 @@
 // (Slatebox Classes) reaches only the slate's own people. Never the author. No Meteor.
 //   teams                      the teams whose people this author may name
 //   membersOf(orgId, ids)      → those of ids in that team
-//   commentersOf(ids)          → those of ids who commented on the slate and may still read it
+//   commentersOf(ids)          → those of ids who commented on the slate
+// Whether each of them may read the slate's comments is asked after this (messages.js mentionsOf).
 export async function mentionRecipients({ authorId, teams, named, slate, membersOf, commentersOf }) {
   const ids = [...new Set((Array.isArray(named) ? named : []).filter((id) => typeof id === 'string' && id && id !== authorId))]
   if (!ids.length) return []

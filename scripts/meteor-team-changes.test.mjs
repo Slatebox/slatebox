@@ -172,9 +172,10 @@ test('your old comment is yours to edit while you may comment on the slate, and 
 
 test('a comment tells the people it names while its author may comment on the slate', async () => {
   await db.comments.insertOne(comment)
+  await db.slateAccess.insertOne({ ...grant('READ'), _id: 'g2', userId: 'pat', accessKey: 'k2' })
   const tell = () => call('lee', 'messages.recreateMessagesForComment', { commentId: 'c1', text: 'Hi @pat' })
-  // the answer never says whether anyone was told (messages.js)
-  assert.equal(await tell(), true)
+  // the answer says whom of the people offered it did not tell, nothing else (messages.js)
+  assert.deepEqual(await tell(), { missed: [] })
   assert.deepEqual((await db.messages.find({ commentId: 'c1' }).toArray()).map((row) => row.userId), ['pat'])
   await loseAccess()
   await db.messages.deleteMany({})

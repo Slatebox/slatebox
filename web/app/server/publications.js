@@ -95,7 +95,7 @@ Meteor.publish(
       const readable = []
       for (const shareId of new Set(others.map(row => row.slateShareId).filter(id => typeof id === 'string' && id))) {
         const slate = await findSlate({ shareId })
-        if (slate && await canReadSlate(this.userId, slate)) readable.push(shareId)
+        if (slate && await canReadComments(this.userId, slate, { inPage: true })) readable.push(shareId)
       }
       const query = {
         aid,
@@ -204,6 +204,24 @@ Meteor.publish(CONSTANTS.publications.shareableSlate, async (slateId) => {
   return null
 })
 
+// Whether this person may be sent a row of their bell: a comment's words and its slate's name only while they may read that slate's comments, asked
+// when the row is sent, not only when it was written. One slate is asked once in a while of ten seconds.
+const bellReader = (userId) => {
+  const asked = new Map()
+  const mayRead = (slateId) => {
+    const known = asked.get(slateId)
+    if (known && Date.now() - known.at < 10_000) return known.answer
+    const answer = findSlate({ slateId }).then((slate) => canReadComments(userId, slate, { inPage: true })).catch((error) => {
+      console.error('[messages] publication', error?.message)
+      asked.delete(slateId)
+      return false
+    })
+    asked.set(slateId, { at: Date.now(), answer })
+    return answer
+  }
+  return async (row) => !row.commentId || mayRead(row.slateId)
+}
+
 // System and AI messages are the subscriber's own; chat is one slate's, and only for a slate the
 // subscriber can read. The newest first, up to publicationLimit (opts.limit asks for more).
 Meteor.publish(CONSTANTS.publications.messages, async function (opts) {
@@ -230,7 +248,7 @@ Meteor.publish(CONSTANTS.publications.messages, async function (opts) {
     msearch.userId = this.userId
   }
   const cursor = Messages.find(msearch, { sort: { timestamp: -1 }, limit: publicationLimit(kind, opts.limit) })
-  return follow ? publishShownComments(this, { name: 'messages', cursor, follow }) : cursor
+  return publishShownComments(this, { name: 'messages', cursor, ...(follow ? { follow } : { mayShow: bellReader(this.userId) }) })
 })
 
 // Comments of one slate (optionally one note), for whoever may read them (canReadComments: anyone who can read that slate,

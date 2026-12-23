@@ -149,7 +149,7 @@ method[CONSTANTS.methods.users.getSlateAccessUrl] = async function getSlateAcces
   // still not its link: an unlisted slate's general link role is not handed to whoever knows its id,
   // only to the owner, a team admin, a person the sharing names, the slate's project's people, or
   // anyone for a public slate.
-  const projectRole = await slateProjectRoleOf(slate, user)
+  const projectRole = await slateProjectRoleOf(slate, user, { inPage: true })
   const named = grants.some((g) => g.userId === user._id)
   if (slate.userId !== user._id && !isAdmin && !named && !projectRole && !slate.options?.isPublic) return null
   if (!resolveSlateRole(slate, user, isAdmin, grants, undefined, projectRole)) return null

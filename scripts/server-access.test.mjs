@@ -246,7 +246,7 @@ test('the signed hooks and the relay credential are separate, and a one-off AI r
   const ai = read('server/methods/openai.js')
   assert.match(ai, /if \(opts\.processImmediately\) opts = \{ \.\.\.opts, aid: undefined \}/)
   const prompt = ai.slice(ai.indexOf('methods.openai.fetchOriginalPrompt]'))
-  assert.match(prompt.slice(0, 300), /check\(shareId, String\)[\s\S]*canReadSlate\(/)
+  assert.match(prompt.slice(0, 300), /check\(shareId, String\)[\s\S]*canReadComments\(user\._id, /)
   const welcome = ai.slice(ai.indexOf('methods.openai.welcome]'))
   assert.match(welcome.slice(0, 900), /checkConversationTarget\(user, \{ shareId, aid: slateAid \}\)/)
 })

@@ -106,7 +106,7 @@ export const pendingCardsList = defineAction({
     properties: { cards: { type: 'array', items: { type: 'object', properties: { cardId: { type: 'string' }, kind: { type: 'string' }, by: { type: 'string' }, fields: { type: 'object' }, createdAt: { type: 'string' } }, required: ['cardId', 'kind'] } } },
     required: ['cards'],
   },
-  load: loadSlateForCaller(false),
+  load: loadSlateForCaller(false, { byProjectLink: true }),
   async handler(principal, _input, { deps, resource: slate }) {
     return { cards: await storeOf(deps).list({ slate, userId: principal.userId }) }
   },

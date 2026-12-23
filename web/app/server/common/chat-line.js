@@ -10,7 +10,7 @@ const AGENT = 'Slatebox AI'
 /** → whether it may be stored. The validator is given the row that is then stored (allow-deny), so its author is set on it. */
 export async function acceptChatLine(userId, doc) {
   if (doc.userId !== userId && doc.userId !== 'ai') return false
-  if (!await canCommentSlate(userId, await findSlate({ shareId: doc.slateShareId }))) return false
+  if (!await canCommentSlate(userId, await findSlate({ shareId: doc.slateShareId }), { inPage: true })) return false
   doc.author = doc.userId === 'ai' ? AGENT // eslint-disable-line no-param-reassign
     : shortName(await Meteor.users.findOneAsync(userId, { fields: { isAnonymous: 1, profile: 1, emails: 1 } }))
   return true

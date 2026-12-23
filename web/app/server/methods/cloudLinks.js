@@ -89,7 +89,7 @@ method[CONSTANTS.methods.utils.getCloudLink] = async (
   const user = await Meteor.userAsync()
   if (user) {
     // Only someone who may edit the slate sets its preview images.
-    await requireEditableSlate(user._id, { slateId })
+    await requireEditableSlate(user._id, { slateId }, { inPage: true })
     if (imgData.length > 30 * 1024 * 1024) throw new Meteor.Error('too-large', 'That image is too large.')
     try {
       let imgBuffer = ''

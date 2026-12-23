@@ -287,7 +287,7 @@ class Collection {
   async createIndexAsync() {}
   async ensureIndexAsync() {}
   createIndex() {}
-  allow() {}
+  allow(rules) { this.allowed = rules } // (a test asks these itself)
   deny() {}
   attachSchema() {}
 }

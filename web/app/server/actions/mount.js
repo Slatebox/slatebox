@@ -192,7 +192,7 @@ export const deps = {
     operationRuns: SlateOperationRuns,
     // The session rule the canvas uses: what this account may open and edit.
     // The drawer's comment rule (comments.add for a signed-in page): the sharing comment role.
-    canReadComments: (slate, userId, { projectKey = null } = {}) => canReadComments(userId, slate, { projectKey }),
+    canReadComments: (slate, userId, { projectKey = null, inPage = false } = {}) => canReadComments(userId, slate, { projectKey, inPage }),
     canComment: (slate, userId, { projectKey = null, inPage = false } = {}) => canCommentSlate(userId, slate, { projectKey, inPage }),
     async resolveSlateForUser(shareId, userId, { projectKey = null, inPage = false } = {}) {
       const access = await resolvePresentationSlate(shareId, userId, true, projectKey, { inPage })

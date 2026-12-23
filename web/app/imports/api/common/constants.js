@@ -682,6 +682,8 @@ const CONSTANTS = {
     },
     messages: {
       recreateMessagesForComment: 'messages.recreateMessagesForComment',
+      // The comment drawer's "@" list: who in it cannot read this slate's comments
+      mentionAccess: 'messages.mentionAccess',
       // The bell's "Mark all as read": every unread notification of the caller's, in one write
       markAllRead: 'messages.markAllRead',
       // A server administrator sends one person a priority message: a dialog they see once (priority-messages.mjs)

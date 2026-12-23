@@ -212,7 +212,7 @@ test('workshop rooms: who may see and move is canReadSlate and canEditSlate', ()
 
 test('door 5: getSlateAccessUrl asks the rule with the project role instead of its own copy', () => {
   const text = between(source('server/methods/users.js'), 'getSlateAccessUrl(opts)', '// Server-only')
-  assert.match(text, /const projectRole = await slateProjectRoleOf\(slate, user\)/)
+  assert.match(text, /const projectRole = await slateProjectRoleOf\(slate, user, \{ inPage: true \}\)/)
   assert.match(text, /resolveSlateRole\(slate, user, isAdmin, grants, undefined, projectRole\)/)
   assert.match(text, /!projectRole/)
 })

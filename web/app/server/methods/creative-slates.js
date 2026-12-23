@@ -91,7 +91,7 @@ export async function resolvePresentationSlate(shareId, userId, includeNative = 
   return { ...access, canEdit, canJoin }
 }
 
-export const resolveCreativeSlate = (shareId, userId) => resolvePresentationSlate(shareId, userId, false)
+export const resolveCreativeSlate = (shareId, userId, { inPage = false } = {}) => resolvePresentationSlate(shareId, userId, false, null, { inPage })
 
 // Led from the slate's page: an edit link of the slate's project lets them lead, as an edit link of the slate does.
 const liveSession = (principal, shareId, command, args) => commandLiveSession({
@@ -170,7 +170,7 @@ Meteor.methods({
   async 'creativeSlates.save'(shareId, revision, draft, boardId) {
     const board = readBoardId(boardId)
     if (!this.userId || !validKey(shareId) || !Number.isSafeInteger(revision) || revision < 0 || !board) throw unavailable()
-    const access = await resolveCreativeSlate(shareId, this.userId)
+    const access = await resolveCreativeSlate(shareId, this.userId, { inPage: true })
     if (!access?.canEdit) throw unavailable()
     // The slate as this board sees it: creative is the board's own record. Another creative kind (a moon
     // gallery, a listening room…) is the slate's one record (slateAsCreative), never a board.
@@ -218,7 +218,7 @@ Meteor.methods({
 
   // The board reshaped in place, kept from its chat's preview (reshapeSave).
   'creativeSlates.reshape'(shareId, revision, input, boardId) {
-    return reshapeSave({ userId: this.userId, shareId, boardId, revision, input })
+    return reshapeSave({ userId: this.userId, shareId, boardId, revision, input, inPage: true })
   },
 
   // A workshop played on its canvas: moves and renames, made here on the workshop as it stands
@@ -253,7 +253,7 @@ Meteor.methods({
     // Someone else's save can land between reading the workshop and writing it. Then the changes
     // are made again on what they saved.
     for (let attempt = 0; attempt < 5; attempt++) {
-      const access = await resolveCreativeSlate(shareId, this.userId)
+      const access = await resolveCreativeSlate(shareId, this.userId, { inPage: true })
       if (!access?.canEdit) throw unavailable()
       const slate = slateAsBoard(access.slateBase, boardKey)
       if (!slate) throw unavailable()
@@ -326,13 +326,13 @@ const reshapedBetween = (a, b) => (a?.kind ?? null) !== (b?.kind ?? null) || (a?
  * makes, so it is stored as it is, with the board before it recorded as this person's Undo (and Redo: see save). A
  * first-run board's "How this board works" note is written again for the new board. → { revision, model, note? }
  */
-export async function reshapeSave({ userId, shareId, boardId, revision, input }) {
+export async function reshapeSave({ userId, shareId, boardId, revision, input, inPage = false }) {
   const boardKey = readBoardId(boardId)
   if (!userId || !validKey(shareId) || !Number.isSafeInteger(revision) || revision < 0 || !boardKey) throw unavailable()
   const commands = input?.commands ?? []
   if (!input || typeof input !== 'object' || !input.spec || !Array.isArray(commands) || commands.length > 12 ||
       commands.some(command => typeof command !== 'string' || !command.trim() || command.length > 1000)) throw new Meteor.Error('invalid-model', 'That change could not be saved.')
-  const access = await resolveCreativeSlate(shareId, userId)
+  const access = await resolveCreativeSlate(shareId, userId, { inPage })
   if (!access?.canEdit) throw unavailable()
   const slate = slateAsBoard(access.slateBase, boardKey)
   if (!slate || slate.creative?.model?.kind !== 'workshop') throw unavailable()

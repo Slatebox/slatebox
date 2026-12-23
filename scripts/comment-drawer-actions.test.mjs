@@ -82,7 +82,7 @@ test("the old messages.toggleResolve and messages.remove methods are gone; the d
   assert.equal((methods.match(/^method\[/gm) || []).length, 2);
   assert.match(methods, /createdByUserId: this\.userId \}\)\n\s+if \(!comment \|\| !await canCommentSlate\(this\.userId, /);
   assert.match(methods, /method\[CONSTANTS\.methods\.comments\.removeForDeletedNote\]/);
-  assert.match(methods, /!this\.userId \|\| !await canEditSlate\(this\.userId, await findSlate\(\{ slateId: opts\.slateId \}\), \{ projectKey: cleanProjectKey\(opts\.projectKey\) \}\)\)\s*throw new Meteor\.Error\(403/);
+  assert.match(methods, /!this\.userId \|\| !await canEditSlate\(this\.userId, await findSlate\(\{ slateId: opts\.slateId \}\), \{ projectKey: cleanProjectKey\(opts\.projectKey\), inPage: true \}\)\)\s*throw new Meteor\.Error\(403/);
   assert.match(methods, /check\(opts, \{ slateId: String, nodeId: String, projectKey: Match\.Maybe\(String\) \}\)/);
   const canvas = app("imports/ui/pages/Canvas.jsx");
   assert.match(canvas, /CONSTANTS\.methods\.comments\.removeForDeletedNote, \{\s*nodeId: pkg\.data\.id,/);

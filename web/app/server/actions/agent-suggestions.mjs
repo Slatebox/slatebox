@@ -31,7 +31,7 @@ const storeOf = (deps) => {
 // rule on the slate (authorizeTokenForSlate). write: the edit right is needed.
 const loadFor = (write) => async (principal, input, ctx) => {
   if (principal.kind === 'person' || principal.kind === 'guest') {
-    const found = await ctx.deps.resolveSlateForUser(input.shareId, principal.userId)
+    const found = await ctx.deps.resolveSlateForUser(input.shareId, principal.userId, { inPage: ctx.inPage === true })
     if (!found?.slate || !found.canRead) throw problem(404, 'not_found', 'Slate not found or unavailable.')
     if (write && !found.canEdit)
       throw problem(403, 'edit_role_required', 'Only people who can edit this slate keep, discard or undo what agents do on it.')
