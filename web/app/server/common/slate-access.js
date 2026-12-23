@@ -99,6 +99,13 @@ export async function canEditSlate(userId, slate) {
   return editRight(userId, slate)
 }
 
+// A slate's talk (its chat and its meeting transcripts) is for whoever may comment or edit there: a right to view alone,
+// a public slate or a view link never brings it. In a read-only archive, where nobody comments, its owner still reads it.
+export async function canReadTalk(userId, slate) {
+  if (!slate) return false
+  return Boolean(userId && slate.userId === userId) || canCommentSlate(userId, slate)
+}
+
 /**
  * Whether a deck its author published stays up on the slate's link: they may edit the slate, or could but for having left its
  * team (methods/slate-role.mjs deckAuthorRole). Only a published deck asks; it is never a reason to let someone in.

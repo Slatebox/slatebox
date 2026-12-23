@@ -158,7 +158,8 @@ Meteor.publish('agentTasks.forSlate', async function (shareId) {
   if (typeof shareId !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(shareId)) return this.ready()
   const access = await resolvePresentationSlate(shareId, this.userId)
   if (!this.userId || !access?.canEdit || !access.slateBase?._id) return this.ready()
-  await keepSlateReadable(this, access.slateBase)
+  // (and stops for someone who may no longer edit it)
+  await keepSlateReadable(this, access.slateBase, { may: async (userId) => Boolean((await resolvePresentationSlate(shareId, userId))?.canEdit) })
   const callerKey = this.userId ? 'user:' + this.userId : null
   const since = new Date(Date.now() - RECENT_MS)
   const asRead = await tasksReader(access.slateBase, this.userId)

@@ -265,6 +265,8 @@ test("every task answer goes through the reader's own names; in the team nothing
   assert.match(server, /reader: tasksReader,/);
   assert.match(live, /const asRead = await tasksReader\(access\.slateBase, this\.userId\)/);
   assert.equal(live.match(/publicTask\(/g).length, 1);
+  // the live list ends for someone who may no longer edit the slate, not only when they may no longer read it
+  assert.match(live, /keepSlateReadable\(this, access\.slateBase, \{ may: async \(userId\) => Boolean\(\(await resolvePresentationSlate\(shareId, userId\)\)\?\.canEdit\) \}\)/);
 });
 
 test("exec, typed tools and the CLI all carry the three task actions", async (t) => {

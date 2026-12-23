@@ -2,7 +2,7 @@
 /* eslint-disable func-names */
 import { Meteor } from 'meteor/meteor'
 import { Match } from 'meteor/check'
-import { canEditSlate, canReadSlate, findSlate } from './common/slate-access'
+import { canEditSlate, canReadSlate, canReadTalk, findSlate } from './common/slate-access'
 // a slate's subscriptions stop when its sharing no longer lets this person read it (link end dates too)
 import { keepSlateReadable } from './link-protection/live-recheck-meteor'
 import { namedAccess, PERSON_FIELDS } from './sharing/named-access-meteor'
@@ -214,10 +214,10 @@ Meteor.publish(CONSTANTS.publications.messages, async function (opts) {
   } else if (opts.types.includes(CONSTANTS.messageTypes.chat)) {
     // Chat is scoped to one canvas; without a slate nothing is published.
     const slate = opts.slateShareId ? await findSlate({ shareId: opts.slateShareId }) : null
-    if (!slate || !await canReadSlate(this.userId, slate)) {
+    if (!slate || !await canReadTalk(this.userId, slate)) {
       return this.ready()
     }
-    await keepSlateReadable(this, slate)
+    await keepSlateReadable(this, slate, { may: canReadTalk })
     msearch.slateShareId = opts.slateShareId
     kind = 'messages.chat'
     shown = await chatReader(slate, this.userId)
@@ -396,8 +396,8 @@ Meteor.publish(CONSTANTS.publications.transcripts, async function (opts) {
   const slateShareId = opts?.slateShareId
   const asked = Number.isInteger(opts?.limit) ? opts.limit : undefined
   const slate = this.userId && typeof slateShareId === 'string' ? await findSlate({ shareId: slateShareId }) : null
-  if (slate && await canReadSlate(this.userId, slate)) {
-    await keepSlateReadable(this, slate)
+  if (slate && await canReadTalk(this.userId, slate)) {
+    await keepSlateReadable(this, slate, { may: canReadTalk })
     return Transcripts.find({ slateShareId }, { sort: { timestamp: -1 }, limit: publicationLimit('transcripts', asked) })
   }
   this.ready()

@@ -20,11 +20,13 @@ beforeEach(async () => {
   await db.users.insertMany([
     { _id: 'owner', orgId: 'team1' },
     { _id: 'reader', orgId: 'team1' },
+    { _id: 'commenter', orgId: 'team1' },
     { _id: 'stranger', orgId: 'team2' },
   ])
   await db.slates.insertMany([PRIVATE, OPEN])
   await db.slateAccess.insertMany([
     { _id: 'private_reader', slateId: 'slate-p', type: 'private', userId: 'reader', owningUserId: 'owner', slateAccessPermissionId: 'READ', accessKey: 'k-r' },
+    { _id: 'private_commenter', slateId: 'slate-p', type: 'private', userId: 'commenter', owningUserId: 'owner', slateAccessPermissionId: 'COMMENT', accessKey: 'k-c' },
     { _id: 'other_grant', slateId: 'slate-x', type: 'private', userId: 'someone', owningUserId: 'someone-else', slateAccessPermissionId: 'EDIT', accessKey: 'k-x' },
   ])
   await db.comments.insertMany([
@@ -64,10 +66,11 @@ test('comments: a stranger and a visitor get none of a private slate\'s; the own
   assert.deepEqual(ids(await sub('comments', null, { slateId: 'slate-o' })), ['c2'])
 })
 
-test('messages: chat is one slate\'s, for whoever may read it; system and agent messages are the subscriber\'s own', async () => {
+test('messages: chat is one slate\'s, for whoever may comment on it; system and agent messages are the subscriber\'s own', async () => {
   assert.deepEqual(ids(await sub('messages', 'stranger', { types: ['chat'], slateShareId: 'share-p' })), [])
   assert.deepEqual(ids(await sub('messages', 'owner', { types: ['chat'], slateShareId: 'share-p' })), ['m1'])
-  assert.deepEqual(ids(await sub('messages', 'reader', { types: ['chat'], slateShareId: 'share-p' })), ['m1'])
+  assert.deepEqual(ids(await sub('messages', 'commenter', { types: ['chat'], slateShareId: 'share-p' })), ['m1'])
+  assert.deepEqual(ids(await sub('messages', 'reader', { types: ['chat'], slateShareId: 'share-p' })), [], 'a right to view alone brings no chat')
   // without a slate no chat at all
   assert.deepEqual(ids(await sub('messages', 'owner', { types: ['chat'] })), [])
   assert.deepEqual(ids(await sub('messages', 'stranger', { types: ['system', 'ai'] })), [])
@@ -94,16 +97,17 @@ test('slateOperationRuns: none for a stranger; a reader is sent the edits, never
   assert.equal(visiting.docs[0].userMessage, undefined)
 })
 
-test('transcripts: a private slate\'s meeting transcript is for whom the slate is shared with', async () => {
+test('transcripts: a private slate\'s meeting transcript is for whoever may comment on it', async () => {
   assert.deepEqual(ids(await sub('transcripts,', 'stranger', { slateShareId: 'share-p' })), [])
   assert.deepEqual(ids(await sub('transcripts,', null, { slateShareId: 'share-p' })), [])
-  assert.deepEqual(ids(await sub('transcripts,', 'reader', { slateShareId: 'share-p' })), ['t1'])
+  assert.deepEqual(ids(await sub('transcripts,', 'reader', { slateShareId: 'share-p' })), [])
+  for (const who of ['owner', 'commenter']) assert.deepEqual(ids(await sub('transcripts,', who, { slateShareId: 'share-p' })), ['t1'], who)
 })
 
 test('slateAccess: a person is sent only the grants they hold or gave', async () => {
   assert.deepEqual(ids(await sub('slateAccess', 'stranger')), [])
   assert.deepEqual(ids(await sub('slateAccess', 'reader')), ['private_reader'])
-  assert.deepEqual(ids(await sub('slateAccess', 'owner')), ['private_reader'])
+  assert.deepEqual(ids(await sub('slateAccess', 'owner')), ['private_commenter', 'private_reader'])
   assert.deepEqual(ids(await sub('slateAccess', null)), [])
 })
 
@@ -391,8 +395,61 @@ test('suggestions: outside the team an agent goes by the name its person gave, a
   for (const who of ['olu', 'wes', 'two', 'hush']) assert.equal(await suggestionsReader(TEAM_SLATES[0], who), null, who)
 })
 
+// The slate's one link and what it lets people do.
+const linkOn = async (slateId, slateAccessPermissionId) => {
+  await db.slateAccess.deleteMany({ _id: `link-${slateId}` })
+  const { options } = TEAM_SLATES.find((slate) => slate._id === slateId)
+  await db.slateAccess.insertOne({ _id: `link-${slateId}`, slateId, type: options.isPublic ? 'public' : 'unlisted', userId: null, owningUserId: 'olu', slateAccessPermissionId, accessKey: `key-${slateId}` })
+}
+
+test('a slate\'s talk is for whoever may comment or edit there; a view right never brings it, and losing the right ends it', async () => {
+  const { acceptChatLine } = await import('../web/app/server/common/chat-line.js')
+  const { keepSlateReadable } = await import('../web/app/server/link-protection/live-recheck-meteor.js')
+  const { canReadTalk } = await import('../web/app/server/common/slate-access.js')
+  const { Slates } = await import('../web/app/imports/api/common/models.js')
+  await wrote()
+  for (const [slateId, slateShareId] of [['slate-t', 'share-t'], ['slate-l', 'share-l']]) {
+    await db.messages.insertOne({ _id: `talk-${slateId}`, type: 'chat', slateShareId, userId: 'wes', author: 'Wes Wrote', text: 'hi', timestamp: 1 })
+    await db.transcripts.insertOne({ _id: `said-${slateId}`, slateShareId, text: 'said', timestamp: 1 })
+    const all = async (who) => [
+      (await sub('messages', who, { types: ['chat'], slateShareId })).docs.length,
+      (await sub('transcripts,', who, { slateShareId })).docs.length,
+      await acceptChatLine(who, { type: 'chat', slateShareId, userId: who, text: 'hi' }),
+      await acceptChatLine(who, { type: 'chat', slateShareId, userId: 'ai', text: 'hi' }),
+    ]
+    await linkOn(slateId, 'READ')
+    for (const who of ['out', 'anon', 'left', 'sam', 'wes']) assert.deepEqual(await all(who), [0, 0, false, false], `${who} on a view link of ${slateId}`)
+    assert.deepEqual(await all('olu'), [1, 1, true, true], 'the owner')
+    for (const right of ['COMMENT', 'EDIT']) {
+      await linkOn(slateId, right)
+      for (const who of ['out', 'wes', 'olu']) assert.deepEqual(await all(who), [1, 1, true, true], `${who} on a ${right} link of ${slateId}`)
+      assert.deepEqual((await all(null)).slice(0, 2), [0, 0], 'no account')
+    }
+    // left open while the link goes from comment to view: it stops then, though the slate can still be read
+    const find = Slates.find
+    const ended = []
+    let changed
+    Slates.find = function watched(query, options) { return options?.fields?.sharingRevision && Object.keys(options.fields).length === 1 ? { observeChangesAsync: async (on) => { changed = on.changed; return { stop() {} } } } : find.call(this, query, options) }
+    try {
+      const slate = TEAM_SLATES.find((row) => row._id === slateId)
+      const hold = (name, options) => keepSlateReadable({ userId: 'out', stop: () => ended.push(name), onStop() {} }, slate, options)
+      await linkOn(slateId, 'COMMENT')
+      await hold('talk', { may: canReadTalk })
+      const talk = changed
+      await hold('comments')
+      const settle = () => new Promise((resolve) => setTimeout(resolve, 30))
+      talk(); changed(); await settle()
+      assert.deepEqual(ended, [], 'while they may comment')
+      await linkOn(slateId, 'READ')
+      talk(); changed(); await settle()
+      assert.deepEqual(ended, ['talk'], 'only the talk ends')
+    } finally { Slates.find = find }
+  }
+})
+
 test('chat: outside the team a line goes by the name its person has now; their own lines, the agent\'s and the team\'s stay as they are', async () => {
   await wrote()
+  await linkOn('slate-t', 'COMMENT')
   const { shareId } = TEAM_SLATES[0]
   const line = (who, author, timestamp) => ({ _id: `chat-${who}`, type: 'chat', slateShareId: shareId, userId: who, author, text: `by ${who}`, timestamp })
   const stored = { hush: 'hush.hush', sam: 'Sam Silent', wes: 'Not Wes', gone: 'old.start', nameless: 'secret.name', ai: 'Slatebox AI', slatebox: 'Slatebox' }
@@ -417,6 +474,7 @@ test('chat: outside the team a line goes by the name its person has now; their o
 test('chat: a line a browser posts is stored under its account\'s name, whatever name it sends', async () => {
   const { acceptChatLine } = await import('../web/app/server/common/chat-line.js')
   await wrote()
+  await linkOn('slate-t', 'COMMENT')
   const { shareId } = TEAM_SLATES[0]
   const post = async (who, more = {}) => { const doc = { type: 'chat', slateShareId: shareId, userId: who, author: 'Olu Owner', text: 'hi', ...more }; return [await acceptChatLine(who, doc), doc.author] }
   assert.deepEqual(await post('wes'), [true, 'Wes Wrote'])

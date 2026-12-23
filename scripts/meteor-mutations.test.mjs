@@ -60,11 +60,11 @@ const MUTATIONS = [
   ['relay-seats', 'server/common/relay-seats-meteor.js', 'if (!held?.n || held.role !== next.role) return', ''],
   // publications.js
   ['meteor-publications', 'server/publications.js', 'if (!await canReadSlate(this.userId, slate)) return this.ready()', 'if (!slate) return this.ready()'],
-  ['meteor-publications', 'server/publications.js', 'if (!slate || !await canReadSlate(this.userId, slate)) {', 'if (!slate) {'],
+  ['meteor-publications', 'server/publications.js', 'if (!slate || !await canReadTalk(this.userId, slate)) {', 'if (!slate) {'],
   ['meteor-publications', 'server/publications.js', 'if (!await canReadSlate(this.userId, slate, { architectureLink: true })) continue', ''],
   ['meteor-publications', 'server/publications.js', 'if (!canEdit && !await canReadSlate(this.userId, slate, { architectureLink: true })) {', 'if (!slate) {'],
   ['meteor-publications', 'server/publications.js', '{ fields: runFields(canEdit) }', '{ fields: runFields(true) }'],
-  ['meteor-publications', 'server/publications.js', 'if (slate && await canReadSlate(this.userId, slate)) {', 'if (slate) {'],
+  ['meteor-publications', 'server/publications.js', 'if (slate && await canReadTalk(this.userId, slate)) {', 'if (slate) {'],
   ['meteor-publications', 'server/sharing/access-publication.mjs', '$or: [', '$or: [{},'],
   // the managed slate's rows only for someone who may manage it (sharing/link-owner.js)
   ['meteor-publications', 'server/publications.js', 'slateId && await linkOwnerFor(slateId, this.userId) ? slateId : null', 'slateId'],

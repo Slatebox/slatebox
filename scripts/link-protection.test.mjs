@@ -375,14 +375,16 @@ test('an open subscription stops when the sharing changes so this person may not
   assert.equal(far[0], RECHECK_MAX_DELAY_MS)
   // the slate's subscriptions ask again: comments, chat, agent runs, transcripts, the names beside comments, live edits
   const pubs = await readFile(new URL('../web/app/server/publications.js', import.meta.url), 'utf8')
-  assert.equal(pubs.match(/await keepSlateReadable\(this, slate(, \{ architectureLink: true \})?\)/g).length, 6)
+  assert.equal(pubs.match(/await keepSlateReadable\(this, slate(, \{ (architectureLink: true|may: canReadTalk) \})?\)/g).length, 6)
+  // chat and transcripts ask for the right to comment, before and while they are open
+  assert.equal(pubs.match(/canReadTalk\(this\.userId, slate\)\) \{[^}]*?(return this\.ready\(\)\s+\}\s+)?await keepSlateReadable\(this, slate, \{ may: canReadTalk \}\)/g).length, 2)
   // agent runs and live edits ask with the Living architecture link the publication let in; the team's own parts never do
   assert.equal(pubs.match(/await keepSlateReadable\(this, slate, \{ architectureLink: true \}\)/g).length, 2)
   const wiring = await readFile(new URL('../web/app/server/link-protection/live-recheck-meteor.js', import.meta.url), 'utf8')
   assert.match(wiring, /Slates\.find\(\{ _id: slateId \}, \{ fields: \{ sharingRevision: 1 \} \}\)/)
   assert.match(wiring, /observeChangesAsync\(\{ changed: onChange, removed: onChange \}\)/)
-  assert.match(wiring, /mayRead: async \(\) => canReadSlate\(sub\.userId, await findSlate\(\{ slateId \}\), \{ architectureLink \}\)/)
-  assert.match(wiring, /export async function keepSlateReadable\(sub, slate, \{ architectureLink = false \} = \{\}\)/)
+  assert.match(wiring, /mayRead: async \(\) => \(may \? may\(sub\.userId, await findSlate\(\{ slateId \}\)\) : canReadSlate\(sub\.userId, await findSlate\(\{ slateId \}\), \{ architectureLink \}\)\)/)
+  assert.match(wiring, /export async function keepSlateReadable\(sub, slate, \{ architectureLink = false, may = null \} = \{\}\)/)
 })
 
 test('a visitor on an edit link with an end date keeps their edits and is offered to join until it ends', async () => {
