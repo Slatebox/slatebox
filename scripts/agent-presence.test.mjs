@@ -379,3 +379,19 @@ test("a label cannot pass for someone else: look-alike letters, blank symbols an
   const labels = Object.fromEntries([...collection.docs.values()].map((doc) => [doc.runId, doc.label]));
   assert.deepEqual(labels, { s: "Ada B.'s agent", b: "Ben's agent", a: "Ada's agent" });
 });
+
+test("an agent of someone without a name is a teammate's agent to people outside the slate's team", async () => {
+  const collection = memoryCollection();
+  const people = { hush: { _id: "hush", emails: [{ address: "hush.hush@example.com" }] }, ana: { _id: "ana", profile: { firstName: "Ana" }, emails: [{ address: "x.y@example.com" }] } };
+  const presence = createAgentPresence({ collection, secret: "s", findUser: async (id) => people[id] ?? null, findToken: async () => ({ lastClient: "Claude" }), now: () => 1000 });
+  const slate = { _id: "s1", userId: "ana", nodes: [] };
+  for (const userId of ["hush", "ana"]) await presence.saved({ kind: "agent", tokenId: `t-${userId}`, userId }, slate, []);
+  const read = createPresenceReader({ resolve: async () => slate, list: async () => collection.find({ slateId: "s1" }).toArray(), inTeam: async (_slate, userId) => userId === "ana", now: () => 1000 });
+  const labels = async (userId) => (await read("share", userId)).records.map((r) => `${r.label} ${r.initial}`).sort();
+  assert.deepEqual(await labels("ana"), ["Ana's agent · Claude A", "Hush's agent · Claude H"]);
+  for (const who of [null, "stranger"]) {
+    assert.deepEqual(await labels(who), ["Ana's agent · Claude A", "Teammate's agent · Claude T"]);
+    assert.doesNotMatch(JSON.stringify(await read("share", who)), /hush/i);
+  }
+  assert.equal("outside" in (await read("share", "ana")).records[0], false);
+});

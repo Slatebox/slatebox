@@ -492,3 +492,26 @@ test('chatWoot.identifyUser: the caller\'s own id signed with the support chat\'
     settings.public.chatWoot = before.public
   }
 })
+
+test('messages.recreateMessagesForComment: a person without a name is "Teammate" in what someone outside the team is told', async () => {
+  await db.users.insertMany([
+    { _id: 'hush', orgId: 'team1', emails: [{ address: 'hush.hush@example.com' }] },
+    { _id: 'pal1', orgId: 'team1', profile: { firstName: 'Pal' } },
+    { _id: 'outsider', orgId: 'team2', profile: { firstName: 'Out' } },
+  ])
+  await db.slates.insertOne({ _id: 's-team1', shareId: 'sh-team1', userId: 'pal1', orgId: 'team1', options: { name: 'Plan', isPublic: true } })
+  const text = 'Look @[Out](outsider) and @[hush.hush](hush)'
+  await db.comments.insertMany([
+    { _id: 'w1', slateId: 's-team1', createdByUserId: 'outsider', text: 'first' },
+    { _id: 'h1', slateId: 's-team1', createdByUserId: 'hush', createdByUserName: 'hush.hush', text, mentionedTeamMembers: ['outsider', 'pal1'] },
+  ])
+  assert.equal(await call('messages.recreateMessagesForComment', 'hush', { commentId: 'h1', text: 'Look @Out and @hush.hush' }), true)
+  const told = Object.fromEntries((await db.messages.find({ commentId: 'h1' }).toArray()).map((row) => [row.userId, row.text]))
+  assert.deepEqual(told, { outsider: '[Plan] from Teammate: Look @Out and @Teammate', pal1: '[Plan] from hush.hush: Look @Out and @hush.hush' })
+  // someone outside writes ids of their own choosing: the note names nobody the slate does not show
+  await db.users.insertOne({ _id: 'stranger', orgId: 'team3', profile: { firstName: 'Stray' } })
+  await db.users.insertOne({ _id: 'silent', orgId: 'team1', profile: { firstName: 'Silent' } })
+  await db.comments.insertOne({ _id: 'x1', slateId: 's-team1', createdByUserId: 'stranger', createdByUserName: 'Stray', text: '@[?](silent) @[?](nobody) @[?](outsider) @[?](pal1)', mentionedTeamMembers: ['outsider'] })
+  assert.equal(await call('messages.recreateMessagesForComment', 'stranger', { commentId: 'x1', text: 'hi' }), true)
+  assert.deepEqual((await db.messages.find({ commentId: 'x1' }).toArray()).map((row) => [row.userId, row.text]), [['outsider', '[Plan] from Stray: @Someone @Someone @Out @Pal']])
+})

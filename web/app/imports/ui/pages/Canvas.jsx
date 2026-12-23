@@ -208,7 +208,7 @@ const loadComments = loadOnce(() => import('../components/CommentDrawer'))
 import CanvasCornerDock from '../components/CanvasCornerDock'
 import EnterpriseSlot from '../common/EnterpriseSlot'
 import { CreativeStates, livePresentationTicket, NativePresentationStates } from '../../api/client/creativeSlateStates'
-import { presentPeople } from '../../api/common/presence.mjs'
+import { nameTeammates, presentPeople } from '../../api/common/presence.mjs'
 import { sidePanels } from '../../api/common/side-panels.mjs'
 import SlateOutputDialog from '../components/slate/SlateOutputDialog'
 import SlateWelcome from '../components/SlateWelcome'
@@ -945,10 +945,10 @@ export default function Canvas() {
         }
       },
       onCollaborationUsersChanged: (users) => {
-        setCurrentCollaborators(presentPeople(users, collaborator.current?.personKey))
+        setCurrentCollaborators(presentPeople(nameTeammates(users, collaborator.current?.teamNames), collaborator.current?.personKey))
       },
       onCollaborationUsersRemoved: (users) => {
-        setCurrentCollaborators(presentPeople(users, collaborator.current?.personKey))
+        setCurrentCollaborators(presentPeople(nameTeammates(users, collaborator.current?.teamNames), collaborator.current?.personKey))
       },
       onCollaboration: async (pkg) => {
         if (!asEmbed && !viewEvents.has(pkg?.type)) editsOf(id).theirs(pkg)
@@ -1029,6 +1029,7 @@ export default function Canvas() {
           userName: collaboratorDetails.userName,
           color: collaboratorDetails.color,
           personKey: collaboratorDetails.personKey,
+          teamNames: collaboratorDetails.teamNames,
         }
 
         // if user doesn't exist here, we should log them as a guest -- they're viewing

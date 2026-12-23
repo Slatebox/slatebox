@@ -61,6 +61,8 @@ const finitePoint = (point) =>
 
 import { agentLabel, cleanStepText, firstNameOf, initialOf, sameName, sanitizeClientName } from '../../imports/api/common/agent-label.mjs'
 
+import { namePart } from '../../imports/api/common/person-name.mjs'
+import { TEAMMATE } from '../common/outside-names.mjs'
 export { agentLabel, cleanStepText, firstNameOf, sanitizeClientName }
 
 export const agentKeyFor = (secret, tokenId, slateId) =>
@@ -115,6 +117,9 @@ export function createAgentPresence({
     return { ...who, agentId: who.agentKey }
   }
 
+  // What the record says to people outside the slate's team when the person gave no name (createPresenceReader): their
+  // name in it is the first part of their address. null once they have one, so a record written again drops it.
+  const outside = (user, fields) => ({ outside: user && !namePart(user.profile?.firstName) && !namePart(user.profile?.name) ? fields(TEAMMATE) : null })
   async function name(principal, slate) {
     // An outside agent a person invited (Slatebox Cloud builds this principal): the name the person
     // gave it, never the server's own words alone, then "added by" the person who invited it.
@@ -126,7 +131,7 @@ export function createAgentPresence({
         agentKey, label, initial: label.charAt(0).toUpperCase(),
         // the colour its chip and ghost suggestions wear too, chosen when it was invited
         colorIndex: Number.isInteger(principal.connector.colorIndex) ? principal.connector.colorIndex % PALETTE_SIZE : Number.parseInt(agentKey.slice(0, 4), 16) % PALETTE_SIZE,
-        origin: 'invited', invitedBy: firstNameOf(user), via: null,
+        origin: 'invited', invitedBy: firstNameOf(user), via: null, ...outside(user, (first) => ({ invitedBy: first })),
         iconUrl: safeIconUrl(principal.connector.iconUrl),
       }
     }
@@ -147,6 +152,7 @@ export function createAgentPresence({
         label, initial: recipeName.charAt(0).toUpperCase() || 'R',
         colorIndex: Number.isInteger(principal.agent.colorIndex) ? principal.agent.colorIndex % PALETTE_SIZE : 0,
         origin: 'recipe', via: null, invitedBy: first || null, iconUrl: null,
+        ...outside(owner, (name) => ({ label: `${recipeName} · runs for ${name}`, invitedBy: name })),
       }
     }
     const [user, token] = await Promise.all([
@@ -172,6 +178,7 @@ export function createAgentPresence({
       via: sanitizeClientName(token?.lastClient) || null,
       invitedBy: null,
       iconUrl: null,
+      ...outside(user, (name) => ({ label: agentLabel(name, token?.lastClient), initial: name.charAt(0) })),
     }
   }
 
@@ -373,7 +380,8 @@ export function createAgentPresence({
  * targets filtered to ids on it. resolve(shareId, userId) answers the slate a reader may read
  * (the check creativeSlates.state makes) or null; list(slateId) the stored records.
  */
-export function createPresenceReader({ resolve, list, ghosts = async () => [], now = Date.now }) {
+/** inTeam(slate, userId): whether this reader is in the slate's team, and reads the names the team uses. */
+export function createPresenceReader({ resolve, list, ghosts = async () => [], inTeam = async () => false, now = Date.now }) {
   return async function read(shareId, userId) {
     const slate = await resolve(shareId, userId)
     if (!slate?._id) return null
@@ -383,13 +391,14 @@ export function createPresenceReader({ resolve, list, ghosts = async () => [], n
     for (const id of await ghosts(slate._id)) ids.add(id)
     const at = now()
     const docs = await list(slate._id)
+    const inside = docs.some((doc) => doc.outside) && await inTeam(slate, userId)
     return {
       slateId: slate._id,
       records: docs
         .filter((doc) => doc.slateId === slate._id && new Date(doc.expiresAt).getTime() > at)
         // A screen knows each run by its own public id (two runs of one token are two pointers);
         // its colour still comes from the token's key on this slate.
-        .map((doc) => ({ _id: doc.publicId ?? doc.agentKey, ...publicRecord(doc, ids), agentKey: doc.publicId ?? doc.agentKey })),
+        .map((doc) => ({ _id: doc.publicId ?? doc.agentKey, ...publicRecord(inside ? doc : { ...doc, ...doc.outside }, ids), agentKey: doc.publicId ?? doc.agentKey })),
     }
   }
 }

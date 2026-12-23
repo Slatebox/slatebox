@@ -51,9 +51,13 @@ test('with no relay key pair, the details still come back, with no relay credent
   assert.equal(one.personKey, two.personKey)
 })
 
-test('an account is named from its profile or its email', () => {
+test('an account is named from its profile; without a name it is "Teammate" on its team\'s slate, and named as a guest is elsewhere', () => {
   const user = { _id: 'u1', isAnonymous: false, emails: [{ address: 'pat@example.com' }] }
-  assert.equal(collaboratorDetails({ user, userId: 'u1', id: 'tab', shareId: 's', settings: {}, fallbackSecret: 'x' }).userName, 'pat')
+  const on = (slate, who = user) => collaboratorDetails({ user: who, userId: 'u1', id: 'tab', shareId: 's', settings: {}, fallbackSecret: 'x', slate }).userName
+  assert.equal(on({ userId: 'u1' }), 'Teammate')
+  assert.equal(on({ userId: 'u2', orgId: 't' }, { ...user, orgId: 't' }), 'Teammate')
+  for (const slate of [null, { userId: 'u2' }, { userId: 'u2', orgId: 't' }]) assert.match(on(slate), /^[A-Z][a-z]+ [A-Z][a-z]+ \(guest\)$/)
+  assert.equal(on({ userId: 'u2', orgId: 't' }, { ...user, orgId: 't', classroom: { student: true }, profile: { firstName: 'Pia', lastName: 'Pupilson' } }), 'Pia P.')
   const named = { ...user, profile: { firstName: 'Pat', lastName: 'Lee' } }
   assert.equal(collaboratorDetails({ user: named, userId: 'u1', id: 'tab', shareId: 's', settings: {}, fallbackSecret: 'x' }).userName, 'Pat Lee')
 })

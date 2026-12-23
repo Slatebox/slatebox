@@ -101,7 +101,7 @@ export const commentsList = defineAction({
   load: loadSlateForCaller(false),
   tool: { name: 'list_comments', title: 'Read comments', description: 'Read the comments people left on a slate\'s notes, or on one note: the team\'s feedback on a diagram, plan or board.' },
   async handler(principal, input, { deps, resource: slate }) {
-    const rows = await deps.comments.list({ slateId: slate._id, nodeId: input.noteId, unresolved: input.unresolved })
+    const rows = await deps.comments.list({ slateId: slate._id, slate, readerId: principal.userId, nodeId: input.noteId, unresolved: input.unresolved })
     return { comments: rows.map((row) => commentEntry(row, principal.userId)) }
   },
 })

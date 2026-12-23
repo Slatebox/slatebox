@@ -11,6 +11,9 @@ import { relayAccess } from '../common/relay-access.mjs'
 import { pageCarries, relaySeats, relayStores, seatIssued, seatRenewed } from '../common/relay-seats-meteor'
 import { RELAY_TOKEN_SHORT_SECONDS } from '../common/relay-token.mjs'
 import { personKeyFor } from '../common/person-key.mjs'
+import { seesTeamList } from '../common/slate-people.mjs'
+import { withMembers } from '../teams/memberships.mjs'
+import { Slates } from '../../imports/api/common/models'
 import { guestIdOf } from '../common/guest-id.mjs'
 import { growthArrive } from '../growth/meteor'
 import { slateLive } from '../teams/from-slate-meteor'
@@ -55,14 +58,24 @@ function arrived(user, access, personKey, readOnly) {
 // as collaborator-details.mjs keys a person: the relay secret when the relay is set up, else this process's
 const keySecret = () => presenceSecret(Meteor.settings)
 
+// The team's people who gave no name: what the team calls them is told to the team alone (outside-names.mjs).
+const NO_NAME = { $in: [null, ''] }
+const namelessIn = (orgId) => Meteor.users.find(
+  withMembers(orgId, { isAnonymous: { $ne: true }, 'profile.firstName': NO_NAME, 'profile.lastName': NO_NAME }),
+  { fields: { isAnonymous: 1, emails: 1 }, limit: 500 }
+).fetchAsync()
+
 const method = {}
 // A token is a credential: neither method logs its answer.
 method[CONSTANTS.methods.collaborators.init] = async function init({ id, guestSecret, shareId, routeKey, readOnly, projectKey } = {}) {
   const ask = askOf(this?.connection, { id, guestSecret, shareId, routeKey, readOnly, projectKey })
   const user = await Meteor.userAsync()
   const access = await accessFor(user, ask)
+  const slate = access?.slateId ? await Slates.findOneAsync({ _id: access.slateId }, { fields: { userId: 1, orgId: 1 } }) : null
   const details = collaboratorDetails({
     user,
+    slate,
+    teammates: seesTeamList(user, slate?.orgId) && readOnly !== true ? await namelessIn(slate.orgId) : [],
     userId: Meteor.userId(),
     id: ask.visitor,
     shareId,

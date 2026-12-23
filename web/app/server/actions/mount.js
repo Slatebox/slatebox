@@ -18,6 +18,7 @@ import {
   Slates,
 } from '../../imports/api/common/models'
 import { getExternalUserName } from '../../imports/api/common/getUserName'
+import { commentsReader } from '../common/outside-names-meteor'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { createWorkshopOperations } from '../workshop-operation-api.mjs'
 import { createSlateReader } from '../slate-read.mjs'
@@ -326,10 +327,15 @@ export const deps = {
     // comments.*: the comment drawer's collection, through Meteor so open drawers update.
     userName: (userId) => getExternalUserName(userId),
     comments: {
-      list: ({ slateId, nodeId, unresolved }) => Comments.find(
-        { slateId, ...(nodeId && { nodeId }), ...(unresolved && { resolved: { $ne: true } }) },
-        { sort: { timestamp: 1 }, limit: 500 }
-      ).fetchAsync(),
+      // as this person may read them (common/outside-names.mjs)
+      list: async ({ slateId, slate, readerId, nodeId, unresolved }) => {
+        const rows = await Comments.find(
+          { slateId, ...(nodeId && { nodeId }), ...(unresolved && { resolved: { $ne: true } }) },
+          { sort: { timestamp: 1 }, limit: 500 }
+        ).fetchAsync()
+        const shown = await commentsReader(slate, readerId)
+        return shown ? shown(rows) : rows
+      },
       add: (row) => Comments.insertAsync(row),
       resolve: ({ slateId, nodeId, resolved }) =>
         Comments.updateAsync({ slateId, nodeId }, { $set: { resolved } }, { multi: true }),

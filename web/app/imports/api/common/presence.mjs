@@ -7,6 +7,15 @@ import { guestNameFor } from './guest-name.mjs'
 import { plainColor } from './svg-values.mjs'
 
 /**
+ * The people of the team who gave no name, called as the team calls them: names is the server's, by person key, and only
+ * someone in the team has it. Written on the peers themselves, which the engine then draws the pointers from.
+ */
+export function nameTeammates(users, names) {
+  for (const user of users) if (user.key && names && Object.hasOwn(names, user.key)) user.userName = names[user.key]
+  return users
+}
+
+/**
  * @param {{clientID: number, key?: string, userName?: string, color?: string}[]} users the relay's peers (this client excluded)
  * @param {string|undefined} selfKey this person's key
  * @returns {{key: string, clientID: number, clientIDs: number[], userName: string, color: string, guest: boolean}[]}

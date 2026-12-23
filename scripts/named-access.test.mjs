@@ -566,3 +566,11 @@ test('a public workshop slate through the API: a name counts only where there is
     assert.equal(await write(), false, `named ${role}, general EDIT link: a workshop is written by its collaborators only`)
   }
 })
+
+test('comments read through the API and by an agent name people as the reader may see them', async () => {
+  await db.users.insertMany([{ _id: 'hush', orgId: 'A', emails: [{ address: 'hush.hush@a.example' }], profile: {} }, { _id: 'far', orgId: 'B', emails: [{ address: 'far@b.example' }], profile: {} }])
+  await db.comments.insertOne({ _id: 'c2', slateId: 's1', nodeId: 'n1', createdByUserId: 'hush', createdByUserName: 'hush.hush', text: 'Hi', timestamp: 2 })
+  const slate = await db.slates.findOne({ _id: 's1' })
+  const read = async (readerId) => (await deps.comments.list({ slateId: 's1', slate, readerId })).map((row) => row.createdByUserName).at(-1)
+  assert.deepEqual([await read('owner'), await read('far'), await read(null)], ['hush.hush', 'Teammate', 'Teammate'])
+})

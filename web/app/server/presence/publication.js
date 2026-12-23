@@ -4,11 +4,13 @@ import { Meteor } from 'meteor/meteor'
 import { AgentPresence, AgentSuggestions, Slates } from '../../imports/api/common/models'
 import { resolvePresentationSlate } from '../methods/creative-slates'
 import { createPresenceReader } from './agentPresence.mjs'
+import { inSlateTeam, VIEWER_FIELDS } from '../common/slate-people.mjs'
 import { suggestions } from '../agents/suggestions-meteor'
 
 const read = createPresenceReader({
   resolve: async (shareId, userId) => (await resolvePresentationSlate(shareId, userId))?.slateBase ?? null,
   list: (slateId) => AgentPresence.rawCollection().find({ slateId }).toArray(),
+  inTeam: async (slate, userId) => Boolean(userId) && inSlateTeam(await Meteor.users.findOneAsync({ _id: userId }, { fields: VIEWER_FIELDS }), slate),
   // A pointer may point at its agent's waiting ghost notes.
   ghosts: (slateId) => suggestions.ghostIds(slateId),
 })

@@ -230,3 +230,93 @@ test('the people of a slate follow its comments: a new author appears, and one w
   await tick()
   assert.deepEqual(log, ['stopped'])
 })
+
+// ---------- comments: who wrote them, as the reader may see it
+const wrote = async () => {
+  await teamOfNine()
+  await db.comments.deleteMany({})
+  await db.users.insertOne({ _id: 'hush', orgId: 'team9', emails: [{ address: 'hush.hush@school.example' }] })
+  const row = (id, who, name, text) => ({ _id: id, slateId: 'slate-t', nodeId: 'n', createdByUserId: who, createdByUserName: name, text, timestamp: 1 })
+  await db.comments.insertMany([
+    row('c-hush', 'hush', 'hush.hush', 'mine'), row('c-wes', 'wes', 'Wes Wrote', 'See @[hush.hush](hush), @[Sam Silent](sam) and @[zed](zed)'),
+    row('c-pia', 'pia', 'Pia Pupils...', 'done'), row('c-other', 'nameless', 'secret.nam...', 'hello'), row('c-gone', 'gone', 'old.addres...', 'bye'),
+    { ...row('c-agent', 'slatebox-agent', 'Slatebox agent', 'ok'), fromAgent: true },
+  ])
+}
+const readBy = async (userId) => Object.fromEntries((await sub('comments', userId, { slateId: 'slate-t' })).docs.map((doc) => [doc._id, doc]))
+
+test('comments: outside the team a person without a name is "Teammate", in the list and where they are mentioned', async () => {
+  await wrote()
+  for (const who of [null, 'anon', 'out', 'left', 'sam']) {
+    const rows = await readBy(who)
+    assert.deepEqual(Object.fromEntries(Object.values(rows).map((r) => [r._id, r.createdByUserName])),
+      { 'c-hush': 'Teammate', 'c-wes': 'Wes Wrote', 'c-pia': 'Pia P.', 'c-other': 'Someone', 'c-gone': 'Someone', 'c-agent': 'Slatebox agent' }, `${who}`)
+    assert.equal(rows['c-wes'].text, 'See @[Teammate](hush), @[Sam S.](sam) and @[Someone](zed)', `${who}`)
+    assert.doesNotMatch(JSON.stringify(rows), /hush\.hush|secret|old\.add|Pupils|Silent/)
+  }
+  // their own comment is as they wrote it
+  assert.equal((await readBy('nameless'))['c-other'].createdByUserName, 'secret.nam...')
+  // the team: every row as it is stored
+  for (const who of ['olu', 'wes', 'two', 'hush']) {
+    const rows = await readBy(who)
+    assert.equal(rows['c-hush'].createdByUserName, 'hush.hush', who)
+    assert.match(rows['c-wes'].text, /@\[hush\.hush\]\(hush\)/, who)
+  }
+})
+
+test('comments: a mention names only whom its writer may name or the slate shows; any other id is "Someone", whoever it belongs to', async () => {
+  await wrote()
+  await db.users.insertMany([
+    { _id: 'eve', orgId: 'eves', isOrgOwner: true, ...named('Eve', 'Elsewhere') }, { _id: 'far', orgId: 'elsewhere', ...named('Farah', 'Other') },
+    { _id: 'nameless-in', orgId: 'team9', emails: [{ address: 'in.here@school.example' }] },
+  ])
+  const all = ['quiet', 'far', 'nameless-in', 'nameless', 'made-up', 'olu', 'wes', 'hush'].map((id) => `@[?](${id})`).join(' ')
+  const by = (who) => ({ _id: `ask-${who}`, slateId: 'slate-t', nodeId: 'n2', createdByUserId: who, createdByUserName: 'x', text: all, timestamp: 2 })
+  // outsiders, a student and a co-teacher of the team, someone who left it or is turned off in it; then two who may name the team
+  const strangers = ['eve', 'out', 'anon', 'pia', 'cot', 'left', 'off']
+  await db.comments.insertMany([...strangers, 'wes', 'two'].map(by))
+  const words = (row) => row.text.match(/@\[[^\]]*\]/g).map((m) => m.slice(2, -1))
+  for (const reader of [null, 'gone-by', 'sam']) {
+    const rows = await readBy(reader)
+    // nameless wrote on the slate, as olu, wes and hush did
+    for (const who of strangers) assert.deepEqual(words(rows[`ask-${who}`]), ['Someone', 'Someone', 'Someone', 'Someone', 'Someone', 'Olu Owner', 'Wes Wrote', 'Teammate'], `${who}, read by ${reader}`)
+    for (const who of ['wes', 'two']) assert.deepEqual(words(rows[`ask-${who}`]), ['Quinn Quie...', 'Someone', 'Teammate', 'Someone', 'Someone', 'Olu Owner', 'Wes Wrote', 'Teammate'], `${who}, read by ${reader}`)
+  }
+  // a slate and a team of one's own are no way round: only that team's people have a name there
+  await db.slates.insertOne({ _id: 'slate-e', shareId: 'share-e', userId: 'eve', orgId: 'eves', options: { name: 'Bait', isPublic: true } })
+  await db.comments.insertOne({ ...by('eve'), _id: 'bait', slateId: 'slate-e' })
+  const [bait] = (await sub('comments', null, { slateId: 'slate-e' })).docs
+  assert.deepEqual(new Set(words(bait)), new Set(['Someone']))
+  // commenting elsewhere shows nobody here; commenting here does, from then on
+  const { outsideComments } = await import('../web/app/server/common/outside-names-meteor.js')
+  const shown = outsideComments(TEAM_SLATES[0])
+  const ask = { ...by('eve'), text: '@[?](far)' }
+  await db.comments.insertOne({ ...by('far'), _id: 'far-there', slateId: 'slate-e', text: 'hi' })
+  assert.equal((await shown([ask]))[0].text, '@[Someone](far)')
+  await db.comments.insertOne({ ...by('far'), _id: 'far-here', text: 'hello' })
+  assert.equal((await shown([ask]))[0].text, '@[Farah Othe...](far)')
+})
+
+test('comments: what is shown outside the team follows new, changed and removed comments, in order', async () => {
+  const { createOutsideComments, publishShownComments } = await import('../web/app/server/common/outside-names.mjs')
+  const log = []
+  let watch
+  let stop
+  const shown = createOutsideComments({ slate: { orgId: 'team9' }, wroteHere: async () => [], findUsers: async (ids) => { log.push(`? ${ids}`); return ids.map((_id) => ({ _id, orgId: 'team9' })) } })
+  await publishShownComments({
+    added: (name, id, fields) => log.push(`+ ${name} ${id} ${fields.createdByUserName}: ${fields.text}`), changed: (_n, id, fields) => log.push(`~ ${id} ${JSON.stringify(fields)}`),
+    removed: (_n, id) => log.push(`- ${id}`), ready: () => log.push('ready'), onStop: (fn) => { stop = fn },
+  }, {
+    name: 'comments', shown,
+    cursor: { fetchAsync: async () => [{ _id: 'c1', createdByUserId: 'a', createdByUserName: 'a.b', text: 'one' }],
+      observeChangesAsync: async (callbacks) => { watch = callbacks; callbacks.added('c1', { createdByUserId: 'a', createdByUserName: 'a.b', text: 'one' }); return { stop: () => log.push('stopped') } } },
+  })
+  assert.deepEqual(log.splice(0), ['? a', '+ comments c1 Teammate: one', 'ready'])
+  watch.added('c2', { createdByUserId: 'b', createdByUserName: 'b.c', text: 'two' })
+  watch.changed('c1', { text: 'now @[b.c](b)', resolved: true })
+  await watch.removed('c2')
+  assert.deepEqual(log.splice(0), ['? b', '+ comments c2 Teammate: two', '~ c1 {"text":"now @[Teammate](b)","resolved":true}', '- c2'])
+  stop()
+  await watch.added('c3', { createdByUserId: 'a', text: 'late' })
+  assert.deepEqual(log, ['stopped'])
+})

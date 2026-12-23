@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { presentPeople } from '../web/app/imports/api/common/presence.mjs'
+import { nameTeammates, presentPeople } from '../web/app/imports/api/common/presence.mjs'
 import { guestNameFor, personColour } from '../web/app/imports/api/common/guest-name.mjs'
 import { personKeyFor } from '../web/app/server/common/person-key.mjs'
 
@@ -87,4 +87,12 @@ test('a peer\'s color is one plain color and their name is text, whatever their 
     const name = presentPeople([{ clientID: 1, key: 'k', userName, color: 'red' }], 'me')[0].userName
     assert.ok(typeof name === 'string' && name.length <= 200, 'a name never stops the page')
   }
+})
+
+test('someone in the team sees a teammate without a name as the team calls them; the engine draws the same', () => {
+  const users = [{ clientID: 1, key: 'k1', userName: 'Teammate' }, { clientID: 2, key: 'k2', userName: 'Teammate' }, { clientID: 3, userName: 'Ana' }]
+  assert.deepEqual(presentPeople(nameTeammates(users, { k1: 'quiet.person' })).map((p) => p.userName), ['quiet.person', 'Teammate', 'Ana'])
+  assert.equal(users[0].userName, 'quiet.person')
+  assert.equal(nameTeammates([{ clientID: 1, key: 'constructor', userName: 'Teammate' }], {})[0].userName, 'Teammate')
+  assert.equal(nameTeammates([{ clientID: 1, key: 'k1', userName: 'Teammate' }], undefined)[0].userName, 'Teammate')
 })

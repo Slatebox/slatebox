@@ -99,3 +99,23 @@ test('collaborators.refresh: the access check runs again: a link turned private 
   // and a stranger never did
   assert.equal((await refresh({ userId: 'stranger' }, { id: 'visitor-8', shareId: 'share-private' })).wsParams, null)
 })
+
+test('collaborators.init: the team reads its own names for people who gave none; nobody else is told them', async () => {
+  await db.users.insertMany([
+    { _id: 'quiet', orgId: 'team1', emails: [{ address: 'quiet.person@example.com' }] },
+    { _id: 'named', orgId: 'team1', profile: { firstName: 'Nia' }, emails: [{ address: 'nia.person@example.com' }] },
+    { _id: 'pupil', orgId: 'team1', classroom: { student: true }, profile: { firstName: 'Pia' } },
+  ])
+  await db.slates.insertOne({ _id: 'open1', shareId: 'share-open', userId: 'owner', orgId: 'team1', options: { id: 'room-open', name: 'Open', isPublic: true } })
+  const quiet = await init({ userId: 'quiet' }, { id: 'v', shareId: 'share-open' })
+  assert.equal(quiet.userName, 'Teammate')
+  const teammate = await init({ userId: 'named' }, { id: 'v', shareId: 'share-open' })
+  assert.equal(teammate.teamNames[quiet.personKey], 'quiet.person')
+  assert.deepEqual(Object.values(teammate.teamNames).sort(), ['owner', 'quiet.person'])
+  for (const ctx of [{}, { userId: 'stranger' }, { userId: 'pupil' }]) {
+    const details = await init(ctx, { id: 'v2', shareId: 'share-open' })
+    assert.equal(details.relayCode, 'ok')
+    assert.equal(details.teamNames, undefined)
+    assert.doesNotMatch(JSON.stringify(details), /quiet|person@/)
+  }
+})

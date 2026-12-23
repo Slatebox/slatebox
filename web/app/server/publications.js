@@ -36,6 +36,8 @@ import { asMemberOf, memberSelector } from './teams/memberships.mjs'
 import { TEAM_PEOPLE } from '../imports/api/common/team-people.mjs'
 import { publicationLimit } from './publication-limits.mjs'
 import { publishPeople } from './common/publish-people.mjs'
+import { publishShownComments } from './common/outside-names.mjs'
+import { commentsReader } from './common/outside-names-meteor'
 import { publishSlatePeople, seesTeamList, SHOWN_FIELDS, VIEWER_FIELDS } from './common/slate-people.mjs'
 
 // Every .find( here has a limit, finds by _id, or says on its line why it is bounded ("// bounded: <why>"), and
@@ -220,7 +222,9 @@ Meteor.publish(CONSTANTS.publications.comments, async function (filter) {
   await keepSlateReadable(this, slate)
   const query = { slateId: filter.slateId }
   if (filter.nodeId) query.nodeId = filter.nodeId
-  return Comments.find(query, { sort: { timestamp: -1 }, limit: publicationLimit('comments', filter.limit) })
+  const cursor = Comments.find(query, { sort: { timestamp: -1 }, limit: publicationLimit('comments', filter.limit) })
+  const shown = await commentsReader(slate, this.userId)
+  return shown ? publishShownComments(this, { name: 'comments', cursor, shown }) : cursor
 })
 
 Meteor.publish(

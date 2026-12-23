@@ -12,7 +12,9 @@ import { priorityMessageOf } from '../../imports/api/common/priority-messages.mj
 import { audienceLabel, audienceOf, sentRow } from '../../imports/api/common/priority-messages-admin.mjs'
 import { withMembers } from '../teams/memberships.mjs'
 import { mentionRecipients } from './mention-recipients.mjs'
-import { seesTeamList, VIEWER_FIELDS } from '../common/slate-people.mjs'
+import { inSlateTeam, seesTeamList, VIEWER_FIELDS } from '../common/slate-people.mjs'
+import { mentionWords } from '../common/outside-names.mjs'
+import { outsideComments } from '../common/outside-names-meteor'
 import { isStudentAccount } from '../../imports/api/common/classroom.mjs'
 import { isInstanceAdmin } from '../permissions'
 import { canCommentSlate, canReadSlate, findSlate } from '../common/slate-access'
@@ -54,12 +56,24 @@ method[CONSTANTS.methods.messages.recreateMessagesForComment] = async function r
   const slateName = slate?.options?.name || 'a slate'
   const text = typeof opts.text === 'string' ? opts.text.slice(0, 5000) : comment.text
   const note = `[${slateName}] from ${userName}: ${text}`
+  // to someone outside the slate's team, with the names they see there (common/outside-names.mjs)
+  const people = recipients.length ? await Meteor.users.find({ _id: { $in: recipients } }, { fields: VIEWER_FIELDS }).fetchAsync() : []
+  const inside = new Set(people.filter((one) => inSlateTeam(one, slate) || seesTeamList(one, author.orgId)).map((one) => one._id))
+  let outsideNote = null
+  const noteFor = async (userId) => {
+    if (inside.has(userId)) return note
+    if (outsideNote === null) {
+      const [seen] = await outsideComments(slate)([comment])
+      outsideNote = `[${slateName}] from ${seen.createdByUserName}: ${mentionWords(seen.text).slice(0, 5000)}`
+    }
+    return outsideNote
+  }
   for (const userId of recipients) {
     await Messages.insertAsync({
       timestamp: new Date().valueOf(),
       commentId: comment._id,
       userId,
-      text: note,
+      text: await noteFor(userId),
       read: false,
       priority: 5,
       slateId: comment.slateId,

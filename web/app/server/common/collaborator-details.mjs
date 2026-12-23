@@ -16,7 +16,7 @@ import { collabCredential } from './api-signature.mjs'
 import { environmentOf, mintRoomToken, RELAY_TOKEN_TTL_SECONDS } from './relay-token.mjs'
 import { personKeyFor } from './person-key.mjs'
 import { guestNameFor, personCursorColour } from '../../imports/api/common/guest-name.mjs'
-import { shownName } from '../../imports/api/common/person-name.mjs'
+import { pointerName, teamNamesByKey } from './outside-names.mjs'
 
 const isKey = (value) => typeof value === 'string' && value.length > 0
 
@@ -43,7 +43,8 @@ export function relayParams({ settings, access, now, legacy = legacyRelayAllowed
   return { token, exp, bearer, timestamp }
 }
 
-export default function collaboratorDetails({ user, userId, id, shareId, settings, fallbackSecret, now, access, short = null }) {
+/** slate: { userId, orgId } of the slate; teammates: its team's accounts without a name, given only for someone in that team. */
+export default function collaboratorDetails({ user, userId, id, shareId, settings, fallbackSecret, now, access, short = null, slate = null, teammates = [] }) {
   const { publicKey, secretKey } = settings?.slateboxAPI ?? {}
   const relay = isKey(publicKey) && isKey(secretKey)
   const wsParams = relay ? relayParams({ settings, access, now, short }) : null
@@ -52,19 +53,18 @@ export default function collaboratorDetails({ user, userId, id, shareId, setting
   const { isAnonymous } = person
   // Each of a person's tabs on this slate gets the same key, colour and name, so peers count them
   // once and every viewer (and every pointer on the canvas) calls them the same.
-  const personKey = personKeyFor({
-    userId: userId || null,
-    visitorId: typeof id === 'string' ? id.slice(0, 64) : '',
-    slate: typeof shareId === 'string' ? shareId.slice(0, 64) : '',
+  const keyOf = (who, visitorId = '') => personKeyFor({
+    userId: who, visitorId, slate: typeof shareId === 'string' ? shareId.slice(0, 64) : '',
   }, relay ? secretKey : fallbackSecret)
-  let accountName = ''
-  if (!isAnonymous) {
-    accountName = shownName(person) || person.emails?.[0]?.address?.split('@')[0]
-  }
+  const personKey = keyOf(userId || null, typeof id === 'string' ? id.slice(0, 64) : '')
+  // Their page tells this name to every screen on the slate, also outside the team.
+  const accountName = isAnonymous ? '' : pointerName(person, slate)
   return {
     isAnonymous,
     userName: accountName || guestNameFor(personKey),
     personKey,
+    // the team's own names for people who are only "Teammate" to the others
+    ...(teammates.length > 0 && { teamNames: teamNamesByKey(teammates, keyOf) }),
     wsUrl: settings?.public?.wsUrl,
     wsParams,
     // Why there are no relay params ('relay-off' when the relay is not set up), and the room role.
