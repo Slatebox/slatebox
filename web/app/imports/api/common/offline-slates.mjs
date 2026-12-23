@@ -481,11 +481,15 @@ export function offlineSlates({ backend, names = null, enabled = () => true, now
     /**
      * Who is signed in here (null: nobody, also when the server ended the session): the copies of anyone else go, and all
      * of them on a server that keeps none. One with changes waiting stays, and only its own person can open it.
+     * member: whether `userId` is a signed-in member (not a guest); only then do changes nobody came back for in
+     * UNCLAIMED_MS go. With nobody here (a session that ended, a page opened signed out) they wait for their person.
      */
-    async keepOnlyFor(userId) {
-      // (changes nobody came back for in UNCLAIMED_MS go too; the person signed in here now has come back for theirs)
+    async keepOnlyFor(userId, { member = Boolean(userId) } = {}) {
+      // (the person signed in here now has come back for theirs; someone else on this computer, a member, is the sign
+      // that it is shared and the 30 days count)
+      const sweeps = Boolean(userId) && member
       await backend.dropPending(entry => (entry.sent ? !userId || entry.userId !== userId || now() - entry.sent > SENT_KEPT_MS
-        : entry.userId !== userId && now() - (entry.at ?? 0) > UNCLAIMED_MS))
+        : sweeps && entry.userId !== userId && now() - (entry.at ?? 0) > UNCLAIMED_MS))
       await backend.dropCopies(entry => !enabled() || !userId || entry.userId !== userId)
     },
     /** Whether anything of this person is kept here: changes that wait (sent, refused or not), or a copy. */

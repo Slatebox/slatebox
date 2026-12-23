@@ -230,13 +230,29 @@ test('changes nobody came back for go after 30 days, whoever made them; the pers
   assert.deepEqual(await waitingOf(b), ['u1:waits'], 'u1 is here: theirs are sent when the slate opens')
   await b.slates.keepOnlyFor('u2')
   assert.deepEqual(await waitingOf(b), [], 'over 30 days and someone else is here')
-  // the same with nobody signed in (any page opening on this device)
+  // with nobody signed in (a session that ended, a page opened signed out) they wait, with their slate: the rest goes
   const c = browser()
   await withTwo(c, 'u1')
   c.now.tick(UNCLAIMED_MS + 1)
   await c.slates.keepOnlyFor(null)
-  assert.deepEqual(await waitingOf(c), [])
-  assert.deepEqual(await c.copies(), [])
+  assert.deepEqual(await waitingOf(c), ['u1:waits'])
+  assert.deepEqual(await c.copies(), ['waits'])
+  // nor for a guest here
+  await c.slates.keepOnlyFor('guest1', { member: false })
+  assert.deepEqual(await waitingOf(c), ['u1:waits'])
+})
+
+test('their own waiting edits outlive 30 days and a session the server ended, until they sign in again', async () => {
+  const b = browser()
+  await withTwo(b, 'u1')
+  assert.deepEqual(await waitingOf(b), ['u1:waits'], 'kept offline')
+  b.now.tick(35 * 24 * 60 * 60 * 1000)
+  await b.slates.keepOnlyFor('u1')
+  assert.deepEqual(await waitingOf(b), ['u1:waits'], '35 days later, still signed in')
+  await b.slates.keepOnlyFor(null)
+  assert.deepEqual(await waitingOf(b), ['u1:waits'], 'the server ended the session')
+  await b.slates.keepOnlyFor('u1')
+  assert.deepEqual(await waitingOf(b), ['u1:waits'], 'they sign in again')
 })
 
 test('the server refuses a slate: that copy goes, unless changes wait, and nobody else\'s', async () => {

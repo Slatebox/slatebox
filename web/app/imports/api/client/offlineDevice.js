@@ -252,7 +252,12 @@ let sweeping = false
 export function sweepCopies() {
   if (sweeping || !hasIndexedDB()) return
   sweeping = true
-  const sweep = () => { sweeping = false; deviceSlates.keepOnlyFor(deviceUserId()).catch(() => {}) }
+  // a guest, or an account not loaded yet, is no sign that someone else uses this computer: nothing waits 30 days for them
+  const sweep = () => {
+    sweeping = false
+    const user = Meteor.user()
+    deviceSlates.keepOnlyFor(deviceUserId(), { member: Boolean(user && !user.isAnonymous && Meteor.userId() === deviceUserId()) }).catch(() => {})
+  }
   if (window.requestIdleCallback) window.requestIdleCallback(sweep, { timeout: 5000 })
   else setTimeout(sweep, 2000)
 }
