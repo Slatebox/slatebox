@@ -177,34 +177,54 @@ export function createOutsideChat({ slate, viewerId = null, findUsers }) {
   }
 }
 
-/** Publishes a cursor's rows (comments, chat) as shown(rows) gives them, kept up in the order they change. name: the collection's. */
-export async function publishShownComments(sub, { name, cursor, shown }) {
+/**
+ * Publishes a cursor's rows as this page's person may read them, kept up in the order they change; when the way they read
+ * names changes, the rows on the page are sent again.
+ *   name             the collection's
+ *   follow(again)    → names-follow.mjs followNames, with again as its changed
+ *   shown(rows)      instead of follow, one reading for good
+ *   fieldsOf(row, reader)   what is sent of a row; left out, the row itself as reader([row]) gives it
+ *   cleared          fields a page forgets when fieldsOf no longer gives them
+ */
+export async function publishShownComments(sub, { name, cursor, shown = null, follow = null, fieldsOf = null, cleared = {} }) {
   const rows = new Map()
   let stopped = false
   let handle = null
+  let names = null
   let last = Promise.resolve()
   sub.onStop(() => { stopped = true; handle?.stop() })
   const inOrder = (work) => {
     last = last.then(() => (stopped ? undefined : work())).catch((error) => console.error(`[${name}] publication`, error?.message))
     return last
   }
-  const seen = async (id) => {
-    const [{ _id, ...fields }] = await shown([{ _id: id, ...rows.get(id) }])
+  const rowsAsRead = (list) => names.read((reader) => (reader ? reader(list) : list))
+  const tell = (id, send) => names.read(async (reader) => {
+    const row = { _id: id, ...rows.get(id) }
+    if (fieldsOf) return fieldsOf(row, reader)
+    const [{ _id, ...fields }] = reader ? await reader([row]) : [row]
     return fields
+  }, send)
+  const whole = (id) => (rows.has(id) ? tell(id, (now) => sub.changed(name, id, { ...cleared, ...now })) : undefined)
+  const again = () => {
+    if (!fieldsOf) inOrder(() => rowsAsRead([...rows].map(([_id, fields]) => ({ _id, ...fields })))) // everyone in them looked up at once
+    for (const id of rows.keys()) inOrder(() => whole(id))
   }
-  await shown(await cursor.fetchAsync()) // everyone in it looked up at once
+  names = follow ? await follow(again) : { team: () => false, read: async (work, send = (answer) => answer) => send(await work(shown)) }
+  if (stopped) return
+  if (!fieldsOf && !names.team()) await rowsAsRead(await cursor.fetchAsync()) // everyone in it looked up at once
+  if (stopped) return
   handle = await cursor.observeChangesAsync({
-    added: (id, fields) => inOrder(async () => { rows.set(id, fields); sub.added(name, id, await seen(id)) }),
-    changed: (id, fields) => inOrder(async () => {
+    added: (id, fields) => inOrder(() => { rows.set(id, fields); return tell(id, (now) => sub.added(name, id, now)) }),
+    changed: (id, fields) => inOrder(() => {
       rows.set(id, { ...rows.get(id), ...fields })
-      const now = await seen(id)
-      sub.changed(name, id, Object.fromEntries(Object.keys(fields).map((key) => [key, now[key]])))
+      if (fieldsOf) return whole(id)
+      return tell(id, (now) => sub.changed(name, id, Object.fromEntries(Object.keys(fields).map((key) => [key, now[key]]))))
     }),
     removed: (id) => inOrder(() => { rows.delete(id); sub.removed(name, id) }),
   })
   if (stopped) { handle.stop(); return }
   await last
-  sub.ready()
+  if (!stopped) sub.ready()
 }
 
 /**

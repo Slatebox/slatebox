@@ -564,7 +564,7 @@ test('whom a project\'s recipes run for: a name for its team and of oneself, non
   // the live list of the Recipes tab names them by it
   const recipes = (await import('node:fs')).readFileSync(new URL('../enterprise/server/recipes/meteor.js', import.meta.url), 'utf8')
   const list = recipes.slice(recipes.indexOf("Meteor.publish('recipes.forProject'"), recipes.indexOf('// The live dot beside each project'))
-  assert.ok(list.includes('const nameOf = await namesFor(projectId, this.userId)') && !/\bfirstName\(/.test(list))
+  assert.ok(list.includes('const told = await followRecipeOwners(this, ') && list.includes('const nameOf = (userId) => told(userId, ') && !/\bfirstName\(/.test(list))
   // and the slate's agent panel, by the slate's team
   assert.ok(recipes.includes('names: () => recipeOwnerNames({ orgId: opened.slateBase.orgId, ownerId: opened.slateBase.userId }, principal.userId, firstName)'))
 })

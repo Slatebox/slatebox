@@ -263,7 +263,8 @@ test("every task answer goes through the reader's own names; in the team nothing
   const server = (await import("node:fs")).readFileSync(new URL("../web/app/server/agents/meteor.js", import.meta.url), "utf8");
   const live = server.slice(server.indexOf("Meteor.publish('agentTasks.forSlate'"), server.indexOf("Meteor.startup("));
   assert.match(server, /reader: tasksReader,/);
-  assert.match(live, /const asRead = await tasksReader\(access\.slateBase, this\.userId\)/);
+  assert.match(live, /follow: \(again\) => followReader\(this, access\.slateBase, tasksReader, again\)/);
+  assert.match(live, /publicTask\(asRead \? \(await asRead\(\[doc\]\)\)\[0\] : doc, /);
   assert.equal(live.match(/publicTask\(/g).length, 1);
   // the live list ends for someone who may no longer edit the slate, not only when they may no longer read it
   assert.match(live, /keepSlateReadable\(this, access\.slateBase, \{ may: async \(userId\) => Boolean\(\(await resolvePresentationSlate\(shareId, userId\)\)\?\.canEdit\) \}\)/);

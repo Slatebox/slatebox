@@ -9,6 +9,7 @@ import { AgentSuggestions } from '../../imports/api/common/models'
 import { editDirectlyEnabled } from '../../imports/api/common/agent-settings.mjs'
 import { followSlate } from '../link-protection/slate-marks-meteor'
 import { resolvePresentationSlate } from '../methods/creative-slates'
+import { followReader } from '../common/outside-names-meteor'
 import { AgentSlateControls, suggestions } from './suggestions-meteor'
 import { publicAction, readerOf, shownTo } from './suggestions.mjs'
 
@@ -72,6 +73,9 @@ Meteor.publish('agentSuggestions.forSlate', async function (shareId) {
   }
   const refreshed = async () => { await refresh(); if (unread) throw unread }
   send(first.rows)
+  // out of the team, or in: the names are read again
+  await followReader(this, { _id: first.slateId }, null, refresh)
+  if (stopped) return undefined
   const cursors = [
     AgentSuggestions.find({ slateId: first.slateId }, { fields: { _id: 1, updatedAt: 1 } }),
     AgentSlateControls.find({ _id: first.slateId }),

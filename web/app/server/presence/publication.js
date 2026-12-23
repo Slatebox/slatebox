@@ -5,6 +5,7 @@ import { AgentPresence, AgentSuggestions } from '../../imports/api/common/models
 import { resolvePresentationSlate } from '../methods/creative-slates'
 import { createPresenceReader } from './agentPresence.mjs'
 import { inSlateTeam, VIEWER_FIELDS } from '../common/slate-people.mjs'
+import { followReader } from '../common/outside-names-meteor'
 import { suggestions } from '../agents/suggestions-meteor'
 import { followSlate } from '../link-protection/slate-marks-meteor'
 
@@ -72,6 +73,9 @@ Meteor.publish('agentPresence.forSlate', async function (shareId) {
   }
   const refreshed = async () => { await refresh(); if (unread) throw unread }
   send(first.records)
+  // out of the team, or in: the names are read again
+  await followReader(this, { _id: first.slateId }, null, refresh)
+  if (stopped) return undefined
   const cursors = [
     AgentPresence.find({ slateId: first.slateId }, { fields: { _id: 1, updatedAt: 1, status: 1 } }),
     AgentSuggestions.find({ slateId: first.slateId }, { fields: { _id: 1, updatedAt: 1 } }),

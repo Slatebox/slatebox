@@ -16,7 +16,8 @@ import { renderExecTool } from '../actions/client-render.mjs'
 import { createMeteorExec, readSlateByShareId } from '../exec/meteor'
 import { aiQualifies, createCanvasConversation, sessionAuthorization } from '../exec/conversation.mjs'
 import { resolvePresentationSlate } from '../methods/creative-slates'
-import { tasksReader } from '../common/outside-names-meteor'
+import { publishShownComments } from '../common/outside-names.mjs'
+import { followReader, tasksReader } from '../common/outside-names-meteor'
 import { modelFor } from '../methods/canvas-conversation'
 import { canStartAI } from '../metering/meteor'
 import { runAIAction } from '../metering/context.mjs'
@@ -162,26 +163,17 @@ Meteor.publish('agentTasks.forSlate', async function (shareId) {
   await keepSlateReadable(this, access.slateBase, { may: async (userId) => Boolean((await resolvePresentationSlate(shareId, userId))?.canEdit) })
   const callerKey = this.userId ? 'user:' + this.userId : null
   const since = new Date(Date.now() - RECENT_MS)
-  const asRead = await tasksReader(access.slateBase, this.userId)
-  // sent in the order things happen: a name may have to be looked up first
-  let last = Promise.resolve()
-  const send = (doc, how) => {
-    last = last.then(async () => {
+  return publishShownComments(this, {
+    name: 'agentTasks',
+    cursor: AgentTasks.find({ slateId: access.slateBase._id, $or: [{ status: { $in: [...OPEN_STATES] } }, { updatedAt: { $gte: since } }] }),
+    follow: (again) => followReader(this, access.slateBase, tasksReader, again),
+    fieldsOf: async (doc, asRead) => {
       const { id: _id, ...fields } = publicTask(asRead ? (await asRead([doc]))[0] : doc, { callerKey })
-      how(fields)
-    }).catch((error) => console.error('[agents] publication', error?.message))
-  }
-  const handle = await AgentTasks.find({ slateId: access.slateBase._id, $or: [{ status: { $in: [...OPEN_STATES] } }, { updatedAt: { $gte: since } }] })
-    .observeAsync({
-      added: (doc) => send(doc, (fields) => this.added('agentTasks', doc._id, fields)),
-      // A field a task no longer has (what it waited for) is cleared on screens too.
-      changed: (doc) => send(doc, (fields) => this.changed('agentTasks', doc._id, { waiting: undefined, nodeId: undefined, ...fields })),
-      removed: (doc) => { last = last.then(() => this.removed('agentTasks', doc._id)) },
-    })
-  this.onStop(() => handle.stop())
-  await last
-  this.ready()
-  return undefined
+      return fields
+    },
+    // A field a task no longer has (what it waited for) is cleared on screens too.
+    cleared: { waiting: undefined, nodeId: undefined },
+  })
 })
 
 Meteor.startup(async () => {

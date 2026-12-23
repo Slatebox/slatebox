@@ -37,7 +37,7 @@ import { TEAM_PEOPLE } from '../imports/api/common/team-people.mjs'
 import { publicationLimit } from './publication-limits.mjs'
 import { publishPeople } from './common/publish-people.mjs'
 import { publishShownComments, SAVED_EDIT } from './common/outside-names.mjs'
-import { chatReader, commentsReader, readsAsTeam } from './common/outside-names-meteor'
+import { chatReader, commentsReader, followReader } from './common/outside-names-meteor'
 import { publishPeopleByRight, publishSlatePeople, SHOWN_FIELDS, VIEWER_FIELDS } from './common/slate-people.mjs'
 
 // Every .find( here has a limit, finds by _id, or says on its line why it is bounded ("// bounded: <why>"), and
@@ -128,10 +128,11 @@ Meteor.publish(
     }
     await keepSlateReadable(this, slate, { architectureLink: true })
     const runs = SlateOperationRuns.find(runsSince(shareId, since), { fields: runFields(canEdit) }) // bounded: one slate's runs after the revision the canvas loaded
-    if (await readsAsTeam(slate, this.userId)) return runs
-    // Outside the slate's team: what to draw, without the edit's own line (it may name whose agent it came from).
+    // Outside the slate's team: what to draw, without the edit's own line (it may name whose agent it came from). An edit
+    // is drawn as it arrives, so those sent already are not sent again.
+    const names = await followReader(this, slate)
     const name = CONSTANTS.publications.slateOperationRuns
-    const shown = (fields) => (fields.plan ? { ...fields, plan: { ...fields.plan, message: SAVED_EDIT } } : fields)
+    const shown = (fields) => (fields.plan && !names.team() ? { ...fields, plan: { ...fields.plan, message: SAVED_EDIT } } : fields)
     const handle = await runs.observeChangesAsync({
       added: (id, fields) => this.added(name, id, shown(fields)),
       changed: (id, fields) => this.changed(name, id, shown(fields)),
@@ -205,7 +206,7 @@ Meteor.publish(CONSTANTS.publications.messages, async function (opts) {
   if (!this.userId || !Match.test(opts, Match.ObjectIncluding({ types: [String], slateShareId: Match.Maybe(String), limit: Match.Maybe(Match.Integer) }))) return this.ready()
   const msearch = { type: { $in: opts.types } }
   let kind = 'messages.own'
-  let shown = null
+  let follow = null
   if (
     opts.types.includes(CONSTANTS.messageTypes.system) ||
     opts.types.includes(CONSTANTS.messageTypes.ai)
@@ -220,12 +221,12 @@ Meteor.publish(CONSTANTS.publications.messages, async function (opts) {
     await keepSlateReadable(this, slate, { may: canReadTalk })
     msearch.slateShareId = opts.slateShareId
     kind = 'messages.chat'
-    shown = await chatReader(slate, this.userId)
+    follow = (again) => followReader(this, slate, chatReader, again)
   } else {
     msearch.userId = this.userId
   }
   const cursor = Messages.find(msearch, { sort: { timestamp: -1 }, limit: publicationLimit(kind, opts.limit) })
-  return shown ? publishShownComments(this, { name: 'messages', cursor, shown }) : cursor
+  return follow ? publishShownComments(this, { name: 'messages', cursor, follow }) : cursor
 })
 
 // Comments of one slate (optionally one note), for anyone who can read that slate: the newest first, up to
@@ -238,8 +239,7 @@ Meteor.publish(CONSTANTS.publications.comments, async function (filter) {
   const query = { slateId: filter.slateId }
   if (filter.nodeId) query.nodeId = filter.nodeId
   const cursor = Comments.find(query, { sort: { timestamp: -1 }, limit: publicationLimit('comments', filter.limit) })
-  const shown = await commentsReader(slate, this.userId)
-  return shown ? publishShownComments(this, { name: 'comments', cursor, shown }) : cursor
+  return publishShownComments(this, { name: 'comments', cursor, follow: (again) => followReader(this, slate, commentsReader, again) })
 })
 
 Meteor.publish(
