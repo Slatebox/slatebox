@@ -8,7 +8,7 @@ open-source app; [integrations, recipes and Live](agent-tools-cloud.md) run besi
 enterprise module. Some need a feature the server turned on, an administrator, or a permission your token may not have.
 A row that says "a person's press" is refused to every agent, with whose step it is.
 
-310 methods.
+312 methods.
 
 ## account
 
@@ -83,6 +83,8 @@ A teacher's classes and students.
 |---|---|---|---|
 | `classes.addStudents` | Add students | `add_class_students` | `POST /api/v1/classes/{classId}/students` |
 | `classes.cards` | Sign-in cards (a person's press) | `print_sign_in_cards` | `POST /api/v1/classes/{classId}/cards` |
+| `classes.cardsPrinted` | Sign-in cards printed (a person's press) | `sign_in_cards_printed` | `POST /api/v1/classes/{classId}/cards/printed` |
+| `classes.cardsSafe` | Sign-in cards are safe (a person's press) | `sign_in_cards_safe` | `POST /api/v1/classes/{classId}/cards/safe` |
 | `classes.copyForward` | Copy a class forward | `copy_class_forward` | `POST /api/v1/classes/{toClassId}/copy-forward` |
 | `classes.create` | Add a class | `add_class` | `POST /api/v1/classes` |
 | `classes.get` | Get class | `get_class` | `GET /api/v1/classes/{classId}` |
