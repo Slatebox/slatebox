@@ -481,3 +481,15 @@ test('regional defaults use one signed-in offer, a matching first signup and an 
   assert.equal(prior.read().basis,'explicit')
   assert(prior.read().consent && !prior.read().regionPending)
 })
+
+test('library image targets are local campaign GIFs or bounded inline PNGs', async()=>{
+  const { poster,campaignGif }=await import('../web/app/imports/api/common/emailLibraryRows.mjs')
+  const { FEATURES }=await import('../web/app/server/tips/features.mjs')
+  for(const {asset,weight} of Object.values(FEATURES)) if(weight) assert.equal(poster({asset}),'/tips/'+asset)
+  for(const asset of ['../bad.gif','duet-../bad.gif','https://example.org/a.gif','workflow-demo.gif?u=1','duet-x.svg','/tips/duet-map.gif',{},null]) {
+    assert.equal(campaignGif(asset),null)
+  }
+  const still='iVBORw0KGgoAAA=='
+  assert.equal(poster({still}),'data:image/png;base64,'+still)
+  for(const bad of ['https://example.org',still+'<','iVBORw0KGgo'+'A'.repeat(200000),{}])assert.equal(poster({still:bad}),null)
+})

@@ -8,7 +8,7 @@ import MenuItem from '@mui/material/MenuItem'
 import TableSortLabel from '@mui/material/TableSortLabel'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
-import { demoText, isDemo, keyOf, meaning, priority, status, perPage } from '../../../api/common/emailLibraryRows.mjs'
+import { campaignGif, poster, demoText, isDemo, keyOf, meaning, priority, status, perPage } from '../../../api/common/emailLibraryRows.mjs'
 import { drawScene, encodeScene } from './emailIllustration.mjs'
 
 const row = { display:'flex', gap:1, flexWrap:'wrap', alignItems:'center' }
@@ -16,12 +16,6 @@ const panel = { minWidth:0, bgcolor:'background.paper', border:'1px solid', bord
 
 const columns = { name:'Feature', demo:'Demo', status:'Status', priority:'Priority' }
 const initial = {kind:'', query:'', use:'', column:'priority', desc:true}
-
-
-function poster(item) {
-  if(item.still) return 'data:image/png;base64,'+item.still
-  return item.asset ? '/tips/'+item.asset : null
-}
 function Thumbnail({item}) {
   const ref=useRef(null)
   useEffect(()=>{
@@ -37,7 +31,12 @@ function Preview({item,privateArt}) {
   useEffect(()=>{
     let cancelled=false, objectUrl
     async function load() {
-      if(!item.scene && item.asset) { setUrl('/tips/'+item.asset); return }
+      if(!item.scene && item.asset) {
+        const image = campaignGif(item.asset)
+        if (!image) throw Error('Invalid demo filename')
+        setUrl(image)
+        return
+      }
       let bytes
       if(item.scene) {
         const canvas=document.createElement('canvas')

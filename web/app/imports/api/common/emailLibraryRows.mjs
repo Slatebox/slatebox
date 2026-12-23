@@ -55,3 +55,15 @@ export function libraryPage({items,...meta}, request={}) {
   return {...meta, items:filtered.slice(page*perPage,(page+1)*perPage),total:filtered.length,page,
     entries:items.length,demoKinds:Object.fromEntries(demos.map(f=>[f.id,f.kind])),demos:demos.length,categories,choices,counts}
 }
+
+// The library may show a campaign GIF under /tips, or an inline admin-only PNG.
+// Never use a catalog field directly as an image or navigation URL.
+export function campaignGif(asset) {
+  return typeof asset === 'string' && /^(?:duet|workflow)-[a-z0-9-]{1,64}\.gif$/.test(asset) ? '/tips/'+asset : null
+}
+export function poster(item) {
+  const png = item.still
+  if (!png) return campaignGif(item.asset)
+  return typeof png === 'string' && png.length <= 200000 && /^iVBORw0KGgo[A-Za-z0-9+/]+={0,2}$/.test(png)
+    ? 'data:image/png;base64,'+png : null
+}

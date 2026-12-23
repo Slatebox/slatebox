@@ -15,6 +15,10 @@ const ROOTS = ['web/app/imports', 'web/app/client', 'enterprise/client', 'enterp
 const named = (sink) => [sink.file, sink.kind, sink.name, sink.value.replace(/\s+/g, ' ').slice(0, 90)].join(' | ')
 
 const SAFE = {
+  'email library: poster accepts bounded inline PNGs or a checked /tips GIF filename. Preview accepts the same filenames or a local GIF Blob': [
+    'web/app/imports/ui/pages/admin/EmailLibrary.jsx | address | src | poster(item)',
+    'web/app/imports/ui/pages/admin/EmailLibrary.jsx | address | src | url',
+  ],
   'an address to go to or a file made in the page: a link the page follows loads nothing by being written': [
     'web/app/imports/api/client/connect-signin.js | address | href | url',
     'web/app/imports/api/client/exportWindow.mjs | attribute | href | href',
