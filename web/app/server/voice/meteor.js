@@ -103,10 +103,12 @@ function connectProvider(url, headers, { rules = null } = {}) {
   return new WebSocket(url, { headers, perMessageDeflate: false, maxPayload: 16 * 1024 * 1024, handshakeTimeout: 15000, ...(rules && { lookup: guardedLookup(rules) }) })
 }
 
-// Every minute: the person is still signed in with an account, and nobody turned the part off.
+// Every minute: the person is still signed in with an account, may still read the slate, and nobody turned the part off.
 async function stillAllowed(binding) {
   const user = await Meteor.users.findOneAsync({ _id: binding.userId }, { fields: { isAnonymous: 1, 'services.resume.loginTokens': 1 } })
   if (!user || user.isAnonymous || !(user.services?.resume?.loginTokens || []).length) return false
+  const refused = await voice.slateRefusal(binding)
+  if (refused) return refused
   return !(await surfaceOffFor({ feature: featuresOf(binding.surface).request, userId: binding.userId }))
 }
 

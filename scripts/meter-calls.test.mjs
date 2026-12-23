@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  CALL_LIMITS, OVERRUN_BOUND_MICROS, callRoomName, roomRequest, tokenRequest, admit, startCall, tick, minutesLeftFor,
+  CALL_LIMITS, OVERRUN_BOUND_MICROS, callRoomName, roomRequest, tokenRequest, seatOf, takeOut, admit, startCall, tick, minutesLeftFor,
 } from '../web/app/server/metering/calls.mjs'
 import { route, DEFAULT_METERING } from '../web/app/server/metering/policy.mjs'
 import { dailyClient } from '../web/app/server/methods/huddle-provider.mjs'
@@ -185,4 +185,60 @@ test('the Daily client sends rooms, extensions, presence and tokens to an inject
   assert.deepEqual(calls[1].body, { properties: { exp: (T0 + 20 * MIN) / 1000 } })
   const failing = dailyClient(async () => ({ status: 500, ok: false, json: async () => ({}) }), 'k', null, 'http://127.0.0.1:3474/v1')
   assert.equal(await failing.presence('x'), null, 'presence failure is reported as unknown, not zero')
+})
+
+test('a token names the seat, never the account', () => {
+  const call = open()
+  const grant = { displayName: 'Alex', audioMuted: true, media: ['audio'], canTranscribe: false }
+  const seat = seatOf(call, 'account1')
+  assert.match(seat, /^[0-9a-f]{32}$/, 'within the 36 characters the call provider takes')
+  assert.equal(tokenRequest({ call, grant, now: T0, seat }).properties.user_id, seat)
+  assert.equal(seatOf(call, 'account1'), seat, 'the same for the whole call')
+  assert.notEqual(seatOf(call, 'account2'), seat)
+  assert.notEqual(seatOf({ ...call, _id: 'another-call-id1' }, 'account1'), seat)
+  assert.notEqual(seatOf({ ...call, leftSeats: [seat] }, 'account1'), seat, 'a seat taken away stays shut: coming back is a new one')
+})
+
+test('who may no longer read the slate leaves the room at the next tick, and nobody else does', async () => {
+  const call = { ...open(), participants: ['stays', 'goes', 'connection:a', 'unsure'] }
+  const asked = []
+  const did = []
+  const run = (over = {}) => takeOut({
+    call,
+    mayRead: async (userId) => { asked.push(userId); if (userId === 'unsure') throw new Error('database down'); return userId === 'stays' },
+    removeSeats: async (room, seats) => { did.push(['removed', room, seats]) },
+    save: async (change) => { did.push(['saved', change]) },
+    ...over,
+  })
+  const seats = [seatOf(call, 'goes'), seatOf(call, 'connection:a')]
+  assert.deepEqual(await run(), seats)
+  assert.deepEqual(asked, ['stays', 'goes', null, 'unsure'], 'someone with no account is asked about as nobody')
+  assert.deepEqual(did, [
+    ['removed', call.roomName, seats],
+    ['saved', { $pull: { participants: { $in: ['goes', 'connection:a'] } }, $addToSet: { leftSeats: { $each: seats } } }],
+  ])
+  // nobody to take out: nothing is sent or written
+  did.length = 0
+  assert.deepEqual(await run({ mayRead: async () => true }), [])
+  assert.deepEqual(did, [])
+  // the call provider did not do it: they stay listed, so the next tick tries again
+  await assert.rejects(run({ removeSeats: async () => { throw new Error('down') } }), /down/)
+  assert.deepEqual(did, [])
+})
+
+test('the Daily client takes seats out and keeps them out', async () => {
+  const sent = []
+  const client = (status) => dailyClient(async (url, options) => { sent.push([options.method, url, JSON.parse(options.body)]); return { status, ok: status === 200 } }, 'k', null, 'http://127.0.0.1:3474/v1')
+  await client(200).removeSeats('share1-abcdefgh', ['s1'])
+  assert.deepEqual(sent, [['POST', 'http://127.0.0.1:3474/v1/rooms/share1-abcdefgh/eject', { user_ids: ['s1'], ban: true }]])
+  await client(404).removeSeats('share1-abcdefgh', ['s1']) // the room is gone
+  await assert.rejects(client(500).removeSeats('share1-abcdefgh', ['s1']))
+})
+
+test('joining gives each person their seat, and every tick asks before it counts who is there', async () => {
+  const read = async (path) => (await import('node:fs/promises')).readFile(new URL(`../web/app/server/${path}`, import.meta.url), 'utf8')
+  assert.match(await read('methods/daily.js'), /tokenRequest\(\{[^\n]*seat: seatOf\(call, key\) \}\)/)
+  const tickCall = (await read('metering/meteor.js')).split('export async function tickCall(')[1].split('\n}\n')[0]
+  assert.match(tickCall, /takeOut\(\{\s*call,\s*mayRead: \(userId\) => canReadSlate\(userId, slate\)/)
+  assert.ok(tickCall.indexOf('takeOut(') < tickCall.indexOf('client.presence('))
 })

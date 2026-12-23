@@ -616,10 +616,17 @@ test('the minute: a warning a minute before the limit, the minute check failing 
   const closing = await b.ofType('closing')
   assert.ok(['denied', 'limit'].includes(closing.reason))
   assert.ok(checks.length >= 2)
+  // the check says no, with its reason: the session ends at that tick and says it
+  let may = true
+  const c = await app(t, { provider, timing: { tickMs: 60 }, deps: { allowed: async () => may || { ok: false, message: 'You do not have access to this slate.' } } })
+  const talk = await liveSession(t, c, provider, 1)
+  may = false
+  const told = await talk.b.ofType('closing')
+  assert.deepEqual([told.reason, told.message], ['denied', 'You do not have access to this slate.'])
   // OpenAI: a session near its provider's 60 minutes moves to a new one, with what was said
   let clock2 = Date.now()
   const o = await app(t, { provider, protocol: 'openai-realtime', timing: { tickMs: 60 }, deps: { now: () => clock2, limits: { maxMinutes: 240, idleMinutes: 240, perPod: 5, perPerson: 2, warnMinutes: 1 } } })
-  const s = await liveSession(t, o, provider, 1, { openai: true })
+  const s = await liveSession(t, o, provider, 2, { openai: true })
   clock2 += 58 * MIN
   const moved = await s.b.ofType('closing')
   assert.equal(moved.reason, 'moving')

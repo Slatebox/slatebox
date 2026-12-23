@@ -4,7 +4,7 @@ import { check, Match } from 'meteor/check'
 import CONSTANTS from '../../imports/api/common/constants'
 import { HuddleCalls } from '../../imports/api/common/models'
 import { huddleGrant } from './huddle-provider.mjs'
-import { CALL_COPY, CALL_LIMITS, admit, callRoomName, endCharge, roomRequest, startCall, tokenRequest, transcriptionAllowed } from '../metering/calls.mjs'
+import { CALL_COPY, CALL_LIMITS, admit, callRoomName, endCharge, roomRequest, seatOf, startCall, tokenRequest, transcriptionAllowed } from '../metering/calls.mjs'
 import { callClient, credentialsFor, meterOn, recordCallMinutes, refusalError, routeFor, usageFor, meterSettings, settingsForUser, userFields } from '../metering/meteor'
 import { videoRefusal } from '../metering/refusal-pay.mjs'
 import { canReadSlate, findSlate } from '../common/slate-access'
@@ -129,7 +129,7 @@ async function join({ shareId, mode } = {}) {
   const canTranscribe = grant.canTranscribe && transcriptionAllowed(call)
   let token
   try {
-    token = await (await callClient(call, ownKey)).token(tokenRequest({ call, grant: { ...grant, canTranscribe }, now }))
+    token = await (await callClient(call, ownKey)).token(tokenRequest({ call, grant: { ...grant, canTranscribe }, now, seat: seatOf(call, key) }))
   } catch {
     throw new Meteor.Error('huddle-unavailable', 'The call could not be opened. Please try again.')
   }

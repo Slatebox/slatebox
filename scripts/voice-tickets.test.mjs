@@ -157,6 +157,13 @@ test('at hello the route is read again, with its key opened now; signed out or t
     protocol: 'gemini-live', connection: { baseUrl: 'wss://live.example', apiKey: 'AIza-k', model: 'gemini-3', voice: 'Kore', transcriptionModel: null },
     rules: null, own: false, model: 'gemini-3', price: { model: 'p' },
   })
+  // the slate is asked about again at hello, and by the minute check (voice/meteor.js stillAllowed)
+  const refused = { ok: false, message: VOICE_COPY.denied }
+  assert.deepEqual(await voice.prepare({ userId: 'bo', surface: 'voice.chat', slateId: 's1' }, { protocolOf: () => null, priceOf: () => null }), { error: 'denied', message: VOICE_COPY.denied })
+  assert.equal(await voice.slateRefusal({ userId: 'ana', surface: 'voice.chat', slateId: 's1' }), null)
+  assert.deepEqual(await voice.slateRefusal({ userId: 'bo', surface: 'voice.chat', slateId: 's1' }), refused)
+  assert.deepEqual(await voice.slateRefusal({ userId: 'ana', surface: 'voice.chat', slateId: 'deleted' }), refused)
+  assert.equal(await voice.slateRefusal({ userId: 'bo', surface: 'voice.interview', slateId: null }), null, 'the interview is about no slate')
   const gone = await voice.prepare({ userId: 'guest', surface: 'voice.chat' }, { protocolOf: () => null, priceOf: () => null })
   assert.equal(gone.error, 'denied')
   const off = opener({ surfaceOff: async () => ({ message: 'Off now.' }) })
@@ -171,4 +178,12 @@ test('voice.open refuses a person who already has as many voice sessions open as
   assert.equal(store.docs.size, 0)
   const fewer = opener({ openSessions: async () => 1, perPerson: () => 2 })
   assert.ok((await fewer.voice.open('ana', { surface: 'voice.interview' })).ticket)
+})
+
+test('the minute check asks about the slate, between the sign-in and the off switch', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const source = await readFile(new URL('../web/app/server/voice/meteor.js', import.meta.url), 'utf8')
+  const check = source.split('async function stillAllowed(binding) {')[1].split('\n}\n')[0]
+  assert.match(check, /const refused = await voice\.slateRefusal\(binding\)\s+if \(refused\) return refused/)
+  assert.match(source, /allowed: stillAllowed/)
 })

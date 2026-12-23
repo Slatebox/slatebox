@@ -275,6 +275,20 @@ test('lifetime: a room following a live session ends 10 minutes after its lease 
   assert.deepEqual(await w.rooms.sweep(), [lone.room.roomId])
 })
 
+test('lifetime: a room ends when its host may no longer open one on the slate; a check that fails ends nothing', async () => {
+  let may = async () => true
+  const w = world({ mayHost: (room) => may(room) })
+  const room = await opened(w)
+  assert.deepEqual(await w.rooms.sweep(), [])
+  may = async () => { throw new Error('database down') }
+  assert.deepEqual(await w.rooms.sweep(), [])
+  may = async ({ hostUserId, slateId }) => !(hostUserId === HOST && slateId === SLATE._id)
+  assert.deepEqual(await w.rooms.sweep(), [room.room.roomId])
+  const stored = w.collections.rooms.docs.get(room.room.roomId)
+  assert.deepEqual([stored.status, stored.endReason, stored.live], ['ended', 'access', undefined])
+  await assert.rejects(w.rooms.join({ code: room.code, bucket: 'b1' }))
+})
+
 test('accounts only: with the admin setting off, nobody without an account joins; a sign-in room refuses phones in wave 1', async () => {
   let guests = false
   const w = world({ guestsAllowed: () => guests })
@@ -353,4 +367,10 @@ test('host actions: only an editor opens a room, only its host runs it; off, roo
   assert.equal(on.available().filter((a) => a.id.startsWith('rooms.')).length, 18)
   // A seat is never a principal of a host action.
   await assert.rejects(on.run({ kind: 'seat', userId: null, roomId, seatId: 'x', scopes: ['respond'] }, 'rooms.get', { roomId }), { code: 'seat_not_allowed' })
+})
+
+test('the sweep asks for the right that opening a room asks for', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const source = await readFile(new URL('../web/app/server/rooms/meteor.js', import.meta.url), 'utf8')
+  assert.match(source, /mayHost: async \(room\) => canEditSlate\(room\.hostUserId, await findSlate\(\{ slateId: room\.slateId \}\)\)/)
 })

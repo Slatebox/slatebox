@@ -110,7 +110,7 @@ test('#2: transcription (and the Deepgram secret) only on unmetered operator cal
   assert.doesNotMatch(meteor, /dailyClient\(fetch, ownKey \|\| Meteor\.settings\.daily\?\.apiKey, Meteor\.settings\.deepgram/)
   const daily = source('server/methods/daily.js')
   assert.match(daily, /const canTranscribe = grant\.canTranscribe && transcriptionAllowed\(call\)/)
-  assert.match(daily, /tokenRequest\(\{ call, grant: \{ \.\.\.grant, canTranscribe \}, now \}\)/)
+  assert.match(daily, /tokenRequest\(\{ call, grant: \{ \.\.\.grant, canTranscribe \}, now, seat: seatOf\(call, key\) \}\)/)
 })
 
 // ---------- #3 a refund that stopped half way is not paid out twice ----------

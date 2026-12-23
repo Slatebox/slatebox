@@ -70,8 +70,8 @@ export const CLOSING_COPY = CLOSING_WORDS
  *                             own, price, model } | { error: 'denied' | 'unavailable' | 'turned-off', message }
  *   meterFor({ binding, prepared, sessionId }) → meter.mjs createVoiceMeter
  *   mintReconnect({ binding, resume }) → ticket string (tickets.mjs mint)
- *   allowed?(binding)     → whether the person may still talk (checked every minute: signed out, an
- *                           administrator turned the part off)
+ *   allowed?(binding)     → whether the person may still talk, or { ok: false, message } (checked every
+ *                           minute: signed out, the slate not theirs to read, an administrator turned the part off)
  *   record?               { start(doc), update(id, set), end(id, set) } (VoiceSessions; never audio)
  *   limits, timing, now(), setTimer, clearTimer, setTick, clearTick, newId(), log, text (promptText)
  * }
@@ -547,7 +547,7 @@ export function createVoiceSession(deps) {
       still = allowFails < timing.allowedFailures
     }
     if (phase !== 'live') return undefined
-    if (!still) return close('denied', CLOSING_COPY.denied)
+    if (!still || still.ok === false) return close('denied', still?.message || CLOSING_COPY.denied)
     // a provider whose sessions end at a set length (OpenAI's 60 minutes): carry on in a new one first
     if (adapter.MAX_MINUTES && now() - connectedAt >= (adapter.MAX_MINUTES - 2) * MIN) return moving()
     const held = await meter.tick()

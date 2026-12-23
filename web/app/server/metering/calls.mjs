@@ -1,6 +1,7 @@
 // The life of a call: one Daily room per call, short room expiry extended by a 60-second
 // tick only while the starter has minutes left, at most 20 people and 3 hours, an end after
 // 10 minutes alone, and a move from video to voice when video runs out. Pure.
+import { createHash } from 'node:crypto'
 import { CALL_PRICES } from './prices.mjs'
 import { videoAllowance } from './policy.mjs'
 
@@ -44,7 +45,8 @@ export function roomRequest({ name, now, transcriptionKey }) {
 
 // A token for one joiner: scoped to the room, a 10-minute window to join, and ejected
 // when the call reaches three hours. A voice call never sends camera tracks.
-export function tokenRequest({ call, grant, now }) {
+// seat (seatOf): who holds it, so the server can take that one person out of the room.
+export function tokenRequest({ call, grant, now, seat = null }) {
   const elapsed = seconds(now - call.startedAt)
   const media = call.mode === 'video' ? grant.media : grant.media.filter(m => m !== 'video')
   return { properties: {
@@ -53,6 +55,7 @@ export function tokenRequest({ call, grant, now }) {
     eject_after_elapsed: Math.max(60, CALL_LIMITS.maxHours * 3600 - elapsed),
     is_owner: false,
     user_name: grant.displayName,
+    ...(seat && { user_id: seat }),
     start_video_off: true,
     start_audio_off: grant.audioMuted || !media.includes('audio'),
     enable_screenshare: false,
@@ -61,6 +64,36 @@ export function tokenRequest({ call, grant, now }) {
       canAdmin: grant.canTranscribe ? ['transcription'] : false,
     },
   } }
+}
+
+// A person's seat in a call, as the call provider knows it (everyone in the room can see it, so never their account id).
+// A seat taken away (call.leftSeats) stays shut at the provider: someone who may read the slate again gets the next one.
+export function seatOf(call, key) {
+  const gone = new Set(call.leftSeats || [])
+  for (let turn = 0; ; turn += 1) {
+    const seat = createHash('sha256').update(`${call._id}:${key}:${turn}`).digest('hex').slice(0, 32)
+    if (!gone.has(seat)) return seat
+  }
+}
+
+/**
+ * Everyone in a call may read its slate: asked again at every tick, and who no longer may leaves the room.
+ * mayRead(userId | null) → boolean; removeSeats(roomName, seats) at the call provider; save(change) writes the call.
+ * A check that fails takes nobody out, and someone the provider could not take out stays listed: the next tick tries again.
+ * → the seats taken away
+ */
+export async function takeOut({ call, mayRead, removeSeats, save }) {
+  const out = []
+  for (const key of call.participants || []) {
+    // someone with no account joined by their connection
+    const userId = key.startsWith('connection:') ? null : key
+    if (!(await (async () => mayRead(userId))().catch(() => true))) out.push({ key, seat: seatOf(call, key) })
+  }
+  const seats = out.map(({ seat }) => seat)
+  if (!seats.length) return seats
+  await removeSeats(call.roomName, seats)
+  await save({ $pull: { participants: { $in: out.map(({ key }) => key) } }, $addToSet: { leftSeats: { $each: seats } } })
+  return seats
 }
 
 // At most 20 distinct people per call; someone rejoining is not counted twice.

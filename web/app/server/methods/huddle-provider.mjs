@@ -76,6 +76,12 @@ export function dailyClient(fetch, apiKey, transcriptionKey, apiBase = 'https://
     if (!result.ok && result.status !== 404) throw new Error('Could not close huddle room')
   }
 
+  // Takes these seats (calls.mjs seatOf) out of the room and keeps them out: a token they still hold opens it no more.
+  async function removeSeats(name, seats) {
+    const result = await request('POST', roomPath(name) + '/eject', { user_ids: seats, ban: true })
+    if (!result.ok && result.status !== 404) throw new Error('Could not take someone out of the huddle room')
+  }
+
   async function token(tokenRequest) {
     const result = await request('POST', '/meeting-tokens', tokenRequest)
     if (!result.ok) throw new Error('Huddle token unavailable')
@@ -83,5 +89,5 @@ export function dailyClient(fetch, apiKey, transcriptionKey, apiBase = 'https://
     if (typeof value !== 'string' || !value) throw new Error('Missing huddle token')
     return value
   }
-  return { createRoom, extendRoom, presence, deleteRoom, token }
+  return { createRoom, extendRoom, presence, deleteRoom, removeSeats, token }
 }

@@ -75,6 +75,7 @@ function joinLink(origin, code, secret) {
  * collections: { rooms, seats, responses, tallies, questions } (MongoDB driver collections, or fakes).
  * serverKey: the key codes are hashed and tokens signed with (a string or Buffer), or an async function giving it.
  * guestsAllowed(): whether people without an account may join (Admin setting; default on). blocklist(): extra words.
+ * mayHost(room): whether the room's host may still open one on its slate (the lifetime sweep asks).
  * sessionOf(slateId): the slate's live presentation as visibleLiveSession gives it, or null (for the lifetime sweep).
  * origin(): the server's address, for join links.
  */
@@ -105,6 +106,7 @@ export function createRooms({
   guestsAllowed = () => true,
   blocklist = () => [],
   sessionOf = null,
+  mayHost = null,
   origin = () => '',
 }) {
   const { rooms, seats, responses, tallies, questions } = collections || {}
@@ -757,7 +759,8 @@ export function createRooms({
 
   /**
    * Ends rooms whose time is up: a room following a live presentation 10 minutes after the presenter's lease
-   * lapsed (or the session ended), any other one after 2 idle hours or 12 hours in all. Every pod may run it.
+   * lapsed (or the session ended), any other one after 2 idle hours or 12 hours in all. And rooms whose host may no
+   * longer open one on the slate (mayHost). Every pod may run it.
    */
   async function sweep() {
     const t = at()
@@ -773,7 +776,9 @@ export function createRooms({
         }
       }
       const { ended: over, reason } = roomEnded({ ...room, endedAt: null }, { session: { leaseAt }, now: t })
-      if (over && (await endRoom(room, reason))) ended.push(room._id)
+      // a check that fails (the database) ends nothing: the next sweep asks again
+      const hosts = over || !mayHost || (await mayHost(room).catch(() => true))
+      if ((over || !hosts) && (await endRoom(room, over ? reason : 'access'))) ended.push(room._id)
     }
     return ended
   }

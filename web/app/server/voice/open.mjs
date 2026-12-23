@@ -137,6 +137,13 @@ export function createVoiceOpen(deps) {
     }
   }
 
+  /** A session about a slate goes on while the person may read it (asked at hello and every minute). → null | { ok: false, message } */
+  async function slateRefusal(binding) {
+    if (!binding.slateId) return null
+    const slate = await deps.findSlate({ slateId: binding.slateId })
+    return slate && (await deps.canReadSlate(binding.userId, slate)) ? null : { ok: false, message: VOICE_COPY.denied }
+  }
+
   /**
    * What the relay needs at hello, for a taken ticket: the route again, with its key opened now.
    * → { protocol, connection, own, model, price } | { error, message }
@@ -144,6 +151,8 @@ export function createVoiceOpen(deps) {
   async function prepare(binding, { protocolOf, priceOf }) {
     const user = await deps.loadUser(binding.userId)
     if (!user || user.isAnonymous) return { error: 'denied', message: VOICE_COPY.signIn }
+    const refused = await slateRefusal(binding)
+    if (refused) return { error: 'denied', message: refused.message }
     const { request } = featuresOf(binding.surface)
     const off = await deps.surfaceOff({ feature: request, userId: binding.userId })
     if (off) return { error: 'turned-off', message: off.message || VOICE_COPY.off }
@@ -164,5 +173,5 @@ export function createVoiceOpen(deps) {
     }
   }
 
-  return { open, status, prepare }
+  return { open, status, prepare, slateRefusal }
 }

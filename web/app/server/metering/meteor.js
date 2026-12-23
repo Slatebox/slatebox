@@ -31,13 +31,14 @@ import { addressBucket, bucketDdpLimits, connectionAddress, isProxyAddress } fro
 import { placeOf, sweepAddressCounters } from './address-store-meteor'
 import { assertPublicHost, checkOwnEndpoint, ownEndpointAgent } from './own-endpoint.mjs'
 import { NOT_AVAILABLE, describeKey, keyDocument, loadMasterKey, open as openKey, PROVIDERS } from './vault.mjs'
-import { minutesLeftFor, roomRequest, tick, transcriptionAllowed } from './calls.mjs'
+import { minutesLeftFor, roomRequest, takeOut, tick, transcriptionAllowed } from './calls.mjs'
 import { runM1, runM2, runM4 } from './migrations.mjs'
 import { GUEST_FEATURES, allowanceUsage } from './allowance.mjs'
 import { AGENT_FEATURES, AGENT_FIELD, agentAddressKey, agentAllowanceSummary, agentTier, agentUsage, checkAgentAllowance } from './agent-allowance.mjs'
 import { growthPrompt, growthStep } from '../growth/meteor.js'
 import { aiSettings, auxCredential } from '../methods/ai/ai-settings'
 import { dailyClient } from '../methods/huddle-provider.mjs'
+import { canReadSlate, findSlate } from '../common/slate-access'
 import { TOP_UP_AMOUNTS, cardFeeMode } from '../../imports/api/billing/top-up.mjs'
 import { countsAgentLimit, payAlso, refusalPay, usedUpDetails } from './refusal-pay.mjs'
 import { isInstanceAdmin } from '../permissions'
@@ -1134,6 +1135,13 @@ export async function tickCall(call, now = Date.now()) {
     return { decision: 'end', charge: null, warning: null, set: { state: 'ended', endedReason: 'own-key-removed', endedAt: now } }
   }
   const client = await callClient(call, ownKey)
+  const slate = await findSlate({ shareId: call.shareId })
+  await takeOut({
+    call,
+    mayRead: (userId) => canReadSlate(userId, slate),
+    removeSeats: client.removeSeats,
+    save: (change) => HuddleCalls.updateAsync({ _id: call._id, state: 'open' }, change),
+  }).catch(error => console.error('call tick could not take someone out', call._id, error.message))
   const count = await client.presence(call.roomName)
   // a call started on Pro credits is never paused by the shared budget (calls.mjs startCall)
   const level = call.pro ? 0 : budgetLevel({ ...await globalTotals(now), budget: settings.budget }).level

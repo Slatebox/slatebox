@@ -12,6 +12,7 @@ import { Slates, SystemSettings } from '../../imports/api/common/models'
 import { roomsOn, roomsHere } from '../../imports/api/common/rooms/flag.mjs'
 import { isInstanceAdmin } from '../permissions'
 import { addRemovalHooks } from '../removal-hooks.mjs'
+import { canEditSlate, findSlate } from '../common/slate-access'
 import { visibleLiveSession } from '../methods/live-presentation.mjs'
 import { createRooms } from './core.mjs'
 import { createRoomFeeds } from './feed.mjs'
@@ -75,6 +76,8 @@ export const rooms = createRooms({
   guestsAllowed: () => guestsMayJoin(),
   blocklist,
   sessionOf,
+  // the right rooms.open asks for
+  mayHost: async (room) => canEditSlate(room.hostUserId, await findSlate({ slateId: room.slateId })),
   origin: () => String(Meteor.settings.public?.baseUrl || Meteor.absoluteUrl()).replace(/\/+$/, ''),
 })
 
