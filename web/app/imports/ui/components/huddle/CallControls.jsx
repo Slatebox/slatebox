@@ -85,13 +85,13 @@ export function CallHint({ hint, colors, phone = false, onAction, onClose }) {
   if (!hint) return null
   return (
     <Box role="status" data-call-hint={hint.kind}
-      sx={{ pointerEvents: 'auto', display: 'flex', alignItems: 'center', gap: 1, minHeight: barHeight(phone), maxWidth: '100%', boxSizing: 'border-box', p: '4px', pl: 2,
+      sx={{ pointerEvents: 'auto', display: 'flex', alignItems: 'center', gap: phone ? 0.5 : 1, minHeight: barHeight(phone), maxWidth: '100%', boxSizing: 'border-box', p: '4px', pl: phone ? 1.75 : 2,
         ...(hint.kind === 'joining' && { pr: 2 }), borderRadius: `${barHeight(phone) / 2}px`,
-        bgcolor: colors.surface, color: colors.ink, border: `1px solid ${colors.border}`, boxShadow: colors.shadow, fontSize: 13.5, fontWeight: 600, lineHeight: 1.35 }}>
+        bgcolor: colors.surface, color: colors.ink, border: `1px solid ${colors.border}`, boxShadow: colors.shadow, fontSize: phone ? 13 : 13.5, fontWeight: 600, lineHeight: 1.35 }}>
       <Box component="span" sx={{ flex: '1 1 auto', minWidth: 0 }}>{hint.text}</Box>
       {hint.action && (
         <ButtonBase onClick={onAction} aria-label={hint.action} data-call-unmute=""
-          sx={{ flex: 'none', height: phone ? CONTROL.phone : CONTROL.wide, px: 2, borderRadius: '24px', bgcolor: 'primary.main', color: 'primary.contrastText', font: 'inherit', fontWeight: 650, whiteSpace: 'nowrap',
+          sx={{ flex: 'none', height: phone ? CONTROL.phone : CONTROL.wide, px: phone ? 1.75 : 2, borderRadius: '24px', bgcolor: 'primary.main', color: 'primary.contrastText', font: 'inherit', fontWeight: 650, whiteSpace: 'nowrap',
             '&:hover': { bgcolor: 'primary.dark' }, '&.Mui-focusVisible, &:focus-visible': { outline: `2px solid ${colors.focus}`, outlineOffset: 2 } }}>
           {phone ? 'Turn on' : hint.action}
         </ButtonBase>

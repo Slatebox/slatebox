@@ -33,9 +33,14 @@ test('2, 5, 9 and 20 people: everybody up to nine, then eight and "+12"; circles
   assert.deepEqual([2, 5, 9, 20].map((count) => { const { shown, more } = cornerLayout({ count, video: true, phone: true, room: 312 }); return [shown, more] }), [[2, 0], [5, 0], [4, 5], [4, 16]])
 })
 
-test('where hardly any canvas is left (a phone with the chat open) the circles go and the buttons stay', () => {
-  assert.equal(cornerLayout({ count: 3, video: true, phone: true, room: 312, height: 300 }).size, 0)
-  assert.ok(cornerLayout({ count: 3, video: true, phone: true, room: 312, height: 600 }).size > 0)
+test('where little canvas is left (a phone with the chat open) the circles are the smallest, without names; where hardly any is, the buttons stay alone', () => {
+  const at = (height, line = false) => cornerLayout({ count: 3, video: true, phone: true, room: 312, height, line })
+  assert.deepEqual([at(600).size, at(600).names], [76, 'first'])
+  // 390 x 844 with Ask Slatebox open: 224px of canvas above the corner's foot
+  assert.deepEqual([at(224).size, at(224).names, at(224).shown], [48, 'none', 3])
+  assert.equal(at(224, true).size, 48, 'with the line over them, too')
+  assert.equal(at(150, true).size, 0)
+  assert.equal(at(100).size, 0)
 })
 
 test('one who speaks has room for both rings beside one who does not', () => {

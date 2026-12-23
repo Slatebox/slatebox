@@ -16,6 +16,11 @@ const SIZES = Object.freeze({
 /** More people than this: eight circles, then "+N". */
 export const MOST = 9
 const SHOWN_OF_MANY = 8
+// Less canvas than this above the corner's foot, and the circles are the smallest, without names.
+const SHORT = 320
+const SMALLEST = 48
+/** Between the line, the circles and the buttons, in px. */
+export const BETWEEN = 12
 
 /**
  * A circle's rings, in px outward from the face: a gap, the person's color, and while they speak another gap and the
@@ -36,13 +41,18 @@ const fitting = (size, room) => {
 
 /**
  * How the row is laid out for `count` people in `room` px (null: not measured yet, so nothing is cut).
- * height: the canvas's visible height. Where it is short (Ask Slatebox's sheet over a phone), the circles go and the
- * buttons stay, so the call never covers what is left of the slate.
- * → { size, shown, more, names: 'full' | 'first' }
+ * height: the canvas above the corner's foot, in px (null: not measured). Where it is short (Ask Slatebox's sheet over a
+ * phone), the circles are the smallest and go without names; where even those have no room over the buttons (and the
+ * line, where it stands over them: `line`), the buttons stay alone. So the call never covers what is left of the slate.
+ * → { size, shown, more, names: 'full' | 'first' | 'none' }
  */
-export function cornerLayout({ count = 0, video = false, phone = false, room = null, height = null } = {}) {
-  const steps = SIZES[phone ? 'phone' : 'wide'][video ? 'video' : 'voice']
-  if (Number.isFinite(height) && height < 320) return { size: 0, shown: 0, more: 0, names: 'first' }
+export function cornerLayout({ count = 0, video = false, phone = false, room = null, height = null, line = false } = {}) {
+  const short = Number.isFinite(height) && height < SHORT
+  if (short) {
+    const taken = (barHeight(phone) + BETWEEN) * (line ? 2 : 1)
+    if (height - taken < SMALLEST + 3 * ringsOf(SMALLEST).own) return { size: 0, shown: 0, more: 0, names: 'none' }
+  }
+  const steps = short ? [[Infinity, SMALLEST]] : SIZES[phone ? 'phone' : 'wide'][video ? 'video' : 'voice']
   const width = Number.isFinite(room) ? room : Infinity
   // the places wanted: one each, or for many people eight and the "+N"
   const places = count > MOST ? SHOWN_OF_MANY + 1 : count
@@ -52,7 +62,7 @@ export function cornerLayout({ count = 0, video = false, phone = false, room = n
   const here = Math.min(places, fitting(size, width))
   // the "+N" takes a place of its own
   const shown = here >= count ? count : Math.max(1, here - 1)
-  return { size, shown, more: count - shown, names: size >= 90 ? 'full' : 'first' }
+  return { size, shown, more: count - shown, names: short ? 'none' : size >= 90 ? 'full' : 'first' }
 }
 
 /**

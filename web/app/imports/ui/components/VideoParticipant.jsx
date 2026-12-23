@@ -49,12 +49,14 @@ export function PersonCircle({ person, size, names = 'full', colors, micOff = fa
           </Box>
         )}
       </Box>
-      <Box component="span" aria-hidden="true" data-call-name=""
-        sx={{ maxWidth: size + ringsOf(size).gap, height: 22, px: '9px', boxSizing: 'border-box', borderRadius: '11px', pointerEvents: 'auto',
-          bgcolor: colors.surface, color: colors.ink, border: `1px solid ${colors.border}`, fontSize: 12, fontWeight: 650, lineHeight: '20px',
-          overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', userSelect: 'none' }}>
-        {names === 'first' ? String(name).trim().split(/\s+/)[0] : name}
-      </Box>
+      {names !== 'none' && (
+        <Box component="span" aria-hidden="true" data-call-name=""
+          sx={{ maxWidth: size + ringsOf(size).gap, height: 22, px: '9px', boxSizing: 'border-box', borderRadius: '11px', pointerEvents: 'auto',
+            bgcolor: colors.surface, color: colors.ink, border: `1px solid ${colors.border}`, fontSize: 12, fontWeight: 650, lineHeight: '20px',
+            overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', userSelect: 'none' }}>
+          {names === 'first' ? String(name).trim().split(/\s+/)[0] : name}
+        </Box>
+      )}
       <Box component="span" sx={HIDDEN}>{personLabel({ name: person.name, you: person.you, micOff, speaking, video: Boolean(picture) })}</Box>
     </Box>
   )

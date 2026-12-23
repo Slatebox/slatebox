@@ -10,7 +10,7 @@ import MicIcon from '@mui/icons-material/Mic'
 import { useTheme } from '@mui/material/styles'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { useAudioTrack } from '@daily-co/daily-react'
-import { CORNER_WORDS, cornerLayout, ringsOf, shownPeople } from '../../../api/common/call-corner.mjs'
+import { BETWEEN, CORNER_WORDS, cornerLayout, ringsOf, shownPeople } from '../../../api/common/call-corner.mjs'
 import { dockRightRoom } from '../../../api/common/corner-dock.mjs'
 import { PersonMark, pillColors } from '../presence/marks'
 import VideoParticipant from '../VideoParticipant'
@@ -27,7 +27,7 @@ export const cornerColors = (theme) => ({ ...pillColors(theme), leave: '#b3392f'
 
 /**
  * The room for the row, in px: from the corner's left to the canvas's right (Ask Slatebox beside it), clear of a phone's
- * zoom column, and the canvas's visible height. It follows the window and the page's own measures (the root's style).
+ * zoom column, and the canvas's height above the corner's foot. It follows the window and the page's own measures (the root's style).
  */
 function useCornerRoom(node) {
   const [room, setRoom] = useState({ width: null, height: null })
@@ -39,8 +39,8 @@ function useCornerRoom(node) {
       const px = (name) => parseFloat(css.getPropertyValue(name)) || 0
       const zoom = document.querySelector('.slatebox-zoom-slider')?.getBoundingClientRect() || null
       const right = dockRightRoom({ innerWidth: window.innerWidth, canvasRight: px('--sb-canvas-right'), zoom, dockBottom: node.getBoundingClientRect().bottom })
-      const top = document.getElementById('slateCanvas')?.getBoundingClientRect().top || 0
-      const next = { width: Math.max(0, Math.round(window.innerWidth - 16 - right)), height: Math.round(window.innerHeight - px('--sb-canvas-bottom') - px('--sb-board-footer') - top) }
+      const canvas = document.getElementById('slateCanvas')
+      const next = { width: Math.max(0, Math.round(window.innerWidth - 16 - right)), height: canvas ? Math.round(node.getBoundingClientRect().bottom - canvas.getBoundingClientRect().top) : null }
       setRoom((was) => (was.width === next.width && was.height === next.height ? was : next))
     }
     measure()
@@ -81,20 +81,20 @@ export default function CallCorner({ people, speakingId = null, video = false, s
   const phone = useMediaQuery('(max-width:599.95px)', { noSsr: true })
   const room = useCornerRoom(at)
   const [list, setList] = useState(null) // what the list of everyone hangs from
-  const layout = cornerLayout({ count: people.length, video, phone, room: room.width, height: room.height })
+  const beside = room.width === null || room.width >= HINT_BESIDE
+  const layout = cornerLayout({ count: people.length, video, phone, room: room.width, height: room.height, line: Boolean(hint) && !beside })
   const kept = useRef(null)
   const speaker = people.find((person) => person.id === speakingId)
   const row = shownPeople({ people, shown: layout.shown, speaking: speaker?.key ?? null, kept: kept.current })
   useEffect(() => { kept.current = row.kept })
   const { own, gap } = ringsOf(layout.size)
-  const beside = room.width === null || room.width >= HINT_BESIDE
   const line = <CallHint hint={hint} colors={colors} phone={phone} onAction={me.onMic} onClose={me.onCloseHint} />
   return (
     <Box data-call-corner={video ? 'video' : 'voice'}
-      sx={{ width: 'max-content', maxWidth: room.width === null ? 'calc(100vw - 32px)' : `${room.width}px`, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '12px' }}>
+      sx={{ width: 'max-content', maxWidth: room.width === null ? 'calc(100vw - 32px)' : `${room.width}px`, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: `${BETWEEN}px` }}>
       {hint && !beside && line}
       {layout.size > 0 && (
-        <Box component="ul" data-call-people="" sx={{ listStyle: 'none', m: 0, p: 0, pt: `${2 * own}px`, pl: `${own}px`, display: 'flex', alignItems: 'flex-end', gap: `${gap}px` }}>
+        <Box component="ul" data-call-people="" sx={{ listStyle: 'none', m: 0, p: 0, pt: `${2 * own}px`, pl: `${own}px`, ...(layout.names === 'none' && { pb: `${own}px` }), display: 'flex', alignItems: 'flex-end', gap: `${gap}px` }}>
           {row.shown.map((person) => (
             <VideoParticipant key={person.key} person={person} size={layout.size} names={layout.names} colors={colors} showVideo={video}
               active={person.id === speakingId} steady={person.you ? steady : null} />
@@ -106,7 +106,7 @@ export default function CallCorner({ people, speakingId = null, video = false, s
                   fontSize: 15, fontWeight: 700, '&:hover': { bgcolor: colors.offset }, '&.Mui-focusVisible, &:focus-visible': { outline: `2px solid ${colors.focus}`, outlineOffset: 2 } }}>
                 +{row.hidden.length}
               </ButtonBase>
-              <Box component="span" aria-hidden="true" sx={{ height: 22 }} />
+              {layout.names !== 'none' && <Box component="span" aria-hidden="true" sx={{ height: 22 }} />}
             </Box>
           )}
         </Box>
