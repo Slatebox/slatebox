@@ -19,7 +19,7 @@ export default function TipPreference() {
     return () => { current = false }
   }, [id])
   if (!state) return null
-  const joined = state === 'joined'
+  const joined = state === 'joined' || state === 'held'
   async function change() {
     setBusy(true)
     setError(false)
@@ -29,6 +29,7 @@ export default function TipPreference() {
   }
   return <div style={{ marginTop: 12 }} aria-live="polite">
     <Typography variant="body2">{state === 'finished' ? 'Your Slatebox email series has ended.' :
+      state === 'held' ? 'Your personalized email tips are on hold. You can unsubscribe now.' :
       (joined ? 'You’re signed up for personalized Slatebox tips.' :
         'Get up to 3 visual tips by email over 2 weeks, based on how you use Slatebox. Unsubscribe anytime.')}</Typography>
     {state !== 'finished' && <Button size="small" disabled={busy} onClick={change}>{joined ? 'Unsubscribe' : 'Email me personalized tips'}</Button>}

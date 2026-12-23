@@ -8,7 +8,8 @@ import { privacySignalFromHeaders } from '../../imports/api/common/privacy-signa
 import { isStaff } from '../metering/staff.mjs'
 import { infographicsOn } from '../../imports/api/common/infographics/flag.mjs'
 import { SLATE_SOURCE_LIMITS } from '../learn/slate-source.mjs'
-import { CARDS, DAY, allowedAccount, canRequestTips, featureInterest } from './series.mjs'
+import { signupInvitations } from './signup.mjs'
+import { CARDS, allowedAccount, canRequestTips, featureInterest } from './series.mjs'
 import { FEATURES } from './features.mjs'
 import { catalog, decorate } from './catalog.mjs'
 import { libraryPage } from '../../imports/api/common/emailLibraryRows.mjs'
@@ -24,7 +25,7 @@ const slates = Slates.rawCollection()
 const library = new Mongo.Collection('tipFeatureCatalog').rawCollection()
 const controls = new Mongo.Collection('tipCampaignSettings').rawCollection()
 
-export function installTips({ on, people, agentSlateRows, signupKeysOf, io }) {
+export function installTips({ on, people, signups, agentSlateRows, signupKeysOf, io }) {
   // Only an explicit administrator action can activate this campaign. No implicit
   // enrollment of existing members or signups. Check the shared switch again before SMTP.
   let config = {}
@@ -91,20 +92,20 @@ export function installTips({ on, people, agentSlateRows, signupKeysOf, io }) {
       { $set: { nextReview: now + 7 * 86400000, reviewedAt: now, preferred: result.preferred, decisions: result.decisions } })
     await refresh()
   }
+  async function account(id, { request = false } = {}) {
+    const user = await Meteor.users.rawCollection().findOne({ _id: id }, { projection: {
+      isAnonymous: 1, emails: 1, isDisabled: 1, 'classroom.student': 1, 'firstTouch.probe': 1,
+    } })
+    if (!(request ? canRequestTips(user) : allowedAccount(user))) return null
+    const { meterSettings } = await import('../metering/meteor')
+    if (isStaff(user, (await meterSettings()).staffDomains)) return null
+    const person = await people.findOne({ _id: id, probe: { $ne: true }, 'steps.signup': { $exists: true } }, { projection: { _id: 1 } })
+    const [identity] = signupKeysOf({ emails: user.emails.slice(0, 1) })
+    return person && identity ? { identity, to: user.emails[0].address, unverified: !allowedAccount(user) } : null
+  }
   const tips = makeTips({
-    available,
+    available, account,
     rows, live, collect: on, refresh, review, policy: () => config, address: () => config.postalAddress,
-    async account(id, { request = false } = {}) {
-      const user = await Meteor.users.rawCollection().findOne({ _id: id }, { projection: {
-        isAnonymous: 1, emails: 1, isDisabled: 1, 'classroom.student': 1, 'firstTouch.probe': 1,
-      } })
-      if (!(request ? canRequestTips(user) : allowedAccount(user))) return null
-      const { meterSettings } = await import('../metering/meteor')
-      if (isStaff(user, (await meterSettings()).staffDomains)) return null
-      const person = await people.findOne({ _id: id, probe: { $ne: true }, 'steps.signup': { $exists: true } }, { projection: { _id: 1 } })
-      const [identity] = signupKeysOf({ emails: user.emails.slice(0, 1) })
-      return person && identity ? { identity, to: user.emails[0].address, unverified: !allowedAccount(user) } : null
-    },
     async state(userId) {
       const [state, boards, deck, educator] = await Promise.all([
         io.state(userId),
@@ -153,6 +154,7 @@ export function installTips({ on, people, agentSlateRows, signupKeysOf, io }) {
     send: (to, mail) => Email.sendAsync({ to, ...mail }),
   })
 
+  const invitations = signupInvitations({ people, rows, signups, account, tips, on })
   onDeckSaved((id, slate) => tips.action(id, 'Deck', slate).catch(() => {}))
 
   Meteor.methods({
@@ -208,15 +210,8 @@ export function installTips({ on, people, agentSlateRows, signupKeysOf, io }) {
       if (!id || !on() || !['profile','signup'].includes(source)) return null
       if (value !== false && privacySignalFromHeaders(this.connection?.httpHeaders)) return null
       if (source === 'signup') {
-        // The first tab claims the invitation. Displaying or skipping it never enrolls anyone.
-        const recent = { _id: id, 'steps.signup': { $gte: new Date(Date.now() - DAY).toISOString().slice(0,10) } }
-        if (value === 'offer') {
-          if (await tips.preference(id, undefined, source) !== 'available') return null
-          const claim = await people.updateOne({ ...recent, tipsOfferedAt: { $exists: false } },
-            { $set: { tipsOfferedAt: new Date() } })
-          return claim.modifiedCount ? 'available' : null
-        }
-        if (value !== true || !await people.findOne({ ...recent, tipsOfferedAt: { $exists: true } }, { projection: { _id: 1 } })) return null
+        if (value === 'offer' || value === 'return') return invitations.offer(id, value === 'offer')
+        if (value !== true || !await people.findOne({ _id:id, tipsOfferedAt:{ $exists:true } }, { projection:{ _id:1 } })) return null
       } else if (value !== undefined && typeof value !== 'boolean') return null
       return tips.preference(id, value, source)
     },
@@ -231,6 +226,7 @@ export function installTips({ on, people, agentSlateRows, signupKeysOf, io }) {
   }
 
   const handlers = WebApp.handlers || WebApp.connectHandlers
+  handlers.use('/tips-signup', invitations.handler)
   handlers.use('/tips-off', unsubscribeHandler(tips.unsubscribe))
 
   Meteor.startup(async () => {

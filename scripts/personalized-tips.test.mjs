@@ -410,3 +410,74 @@ test('signup records only explicit requests while sending is paused, then waits 
   assert(!row.due && !row.identity)
   assert.equal(await worker.preference('two',true,'signup'),'finished')
 })
+
+test('regional defaults use one signed-in offer, a matching first signup and an edge country, never a consent receipt', async () => {
+  const { signupInvitations } = await import('../web/app/server/tips/signup.mjs')
+  const { makeTips } = await import('../web/app/server/tips/worker.mjs')
+  const id='member'
+  const headers={'sec-fetch-site':'same-origin','cf-ipcountry':'US'}
+  function scenario({held=false,first=true,expired=false}={}) {
+    let now=Date.parse('2026-12-23T22:00:00Z'), ticket, offered=false
+    let row=held?{_id:id,regionPending:true,basis:'default',source:'december-2026',start:now-(expired?15*DAY:0),history:[]}:null
+    const rows={
+      findOne:async()=>row,
+      insertOne:async item=>{assert(!row);row=item},
+      updateOne:async (filter,op)=>{
+        if (!row||row.stopped||filter.regionPending&&!row.regionPending) return {modifiedCount:0}
+        Object.assign(row,op.$set)
+        for(const key in op.$unset)delete row[key]
+        return {modifiedCount:1}
+      }
+    }
+    const people={updateOne:async (filter,op)=>{
+      assert.equal(filter._id,id)
+      if(op.$set){
+        if(offered)return {modifiedCount:0}
+        offered=true
+        ticket=op.$set.tipsTicket
+      }else{
+        if(!ticket||filter.tipsTicket!==ticket||+filter.tipsOfferedAt.$gte>Date.parse('2026-12-23T22:00:00Z'))return {modifiedCount:0}
+        ticket=null
+      }
+      return {modifiedCount:1}
+    }}
+    const clock=()=>now,account=async()=>({identity:'first address'}),on=()=>true
+    const tips=makeTips({rows,account,collect:on,live:()=>false,clock})
+    const signups={findOne:async filter=>first&&filter.keys==='first address'&&filter.repeats.$exists===false?{}:null}
+    return {tips,read:()=>row,advance:()=>{now+=HOUR},...signupInvitations({people,rows,signups,account,tips,on,clock})}
+  }
+  for(const held of [false,true]){
+    const s=scenario({held})
+    if(!held) assert.equal(await s.offer(id,false),null)
+    const ticket=await s.offer(id,!held)
+    assert.match(ticket,/^[a-f0-9]{48}$/)
+    assert.equal(await s.offer(id,true),null)
+    assert.equal(await s.resolve(id,'0'.repeat(48),headers),null)
+    assert.equal(await s.resolve(id,ticket,headers),'default')
+    assert.equal(await s.resolve(id,ticket,headers),null)
+    assert(!s.read().regionPending && s.read().due && !s.read().consent)
+    assert.equal(s.read().basis,'default')
+    assert.equal(report([s.read()],Date.now(),false).defaults,1)
+    assert.equal(await s.tips.preference(id,false),'finished')
+    assert.equal(s.read().reason,'unsubscribe')
+    assert(!s.read().due)
+  }
+  for(const extra of [{'cf-ipcountry':'CA'},{'cf-ipcountry':undefined},{dnt:'1'},{'sec-gpc':'1'},{'sec-fetch-site':'cross-site'}]){
+    const s=scenario()
+    const reply=await s.resolve(id,await s.offer(id,true),{...headers,...extra})
+    assert.equal(reply,Object.hasOwn(extra,'cf-ipcountry')?'available':null)
+    assert.equal(s.read(),null)
+  }
+  const repeat=scenario({first:false})
+  assert.equal(await repeat.resolve(id,await repeat.offer(id,true),headers),'available')
+  assert(!repeat.read())
+  const later=scenario(), ticket=await later.offer(id,true)
+  later.advance()
+  assert.equal(await later.resolve(id,ticket,headers),null)
+  assert.equal(await scenario({held:true,expired:true}).offer(id,false),null)
+  const prior=scenario({held:true})
+  assert.equal(await prior.tips.preference(id),'held')
+  assert.equal(await prior.tips.preference(id,true,'signup'),'joined')
+  assert.equal(prior.read().basis,'explicit')
+  assert(prior.read().consent && !prior.read().regionPending)
+})

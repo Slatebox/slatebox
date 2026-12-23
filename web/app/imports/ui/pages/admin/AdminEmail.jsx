@@ -93,7 +93,7 @@ function Campaign({ preview }) {
         <Button href="/admin/growth" sx={{ ml: 'auto' }}>View results</Button>
       </Box>
       <Typography variant="body2" sx={{ mt: 1 }}>From {data.sender}</Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ my: 1.5 }}>Members can opt in at signup or in Profile while sending is paused. Only verified addresses receive mail. Up to three emails within 14 days of opting in, at least 48 hours apart. A random 20% receive no tips for comparison.</Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ my: 1.5 }}>U.S. signups default to tips with an immediate opt-out. Other and unknown locations require a yes. Enrollment continues while sending is paused. Only verified addresses receive mail. Up to three emails over 14 days, at least 48 hours apart. A random 20% receive no tips for comparison.</Typography>
       {error && <Alert severity="error">{error}</Alert>}
       {!data.ready && <Alert severity="warning">Sending is unavailable. Check the mail transport and the archive key.</Alert>}
       <Box sx={{ ...row, mt: 2 }}>
@@ -114,7 +114,7 @@ function Campaign({ preview }) {
       </Box>)}
     </Box>
     <Dialog open={confirm} onClose={() => setConfirm(false)}><DialogTitle>Start sending personalized tips?</DialogTitle>
-      <DialogContent>Only opted-in members are eligible. Scheduled tips for existing participants can resume. The public footer will show {address}.</DialogContent>
+      <DialogContent>This includes eligible U.S. default enrollments without explicit consent. Mailgun requires explicit permission for marketing. Review your sending policy before starting. Scheduled tips can resume. The public footer will show {address}.</DialogContent>
       <DialogActions><Button onClick={() => setConfirm(false)}>Cancel</Button><Button disabled={busy} variant="contained" onClick={() => save(true)}>Start sending</Button></DialogActions>
     </Dialog>
   </>

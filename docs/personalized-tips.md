@@ -1,9 +1,10 @@
 # Personalized Slatebox tips
 
-This is an opt-in Cloud campaign. It starts paused. No current account is enrolled automatically.
-A new Cloud member gets a single optional invitation after signup, before the referral survey. Only selecting “Yes, email me tips” opts them in. Skipping or closing the page leaves them out. Verified members can also opt in from Profile. Profile and the unsubscribe link can stop the series while sending is paused.
+Cloud collects preferences while sending is paused. The first eligible tab after signup receives a one-time invitation. A US country header from the edge and a matching first-signup identity allow default enrollment. The notice has an immediate No thanks option. Other and unknown locations require an affirmative choice. Ignore staff, probes, guests, students and privacy signals. A region inferred from a connection does not establish residence.
 
-The sending switch does not block collecting preferences. The 14-day window runs from the choice, including any paused time. A request before verification is tied to the address at signup. Wait for that same address to be verified before considering any message or control exposure. Growth breaks out opt-ins from the signup prompt.
+Default enrollment does not document affirmative permission. Admin → Growth reports it separately from explicit requests. Mailgun requires express permission for non-transactional mail under its [acceptable use policy](https://www.mailgun.com/legal/aup/). Review the provider and campaign audience before enabling delivery.
+
+The December 2026 cohort has no country information. These rows have no due time until a returning eligible member gets the notice on a US connection or explicitly asks for tips. They expire from consideration after 14 days on hold. The 14-day delivery window starts when enrollment becomes eligible, including paused time. Only the verified address tied to enrollment can receive mail. Profile and the unsubscribe link work while paused.
 Campaign mail comes from Tim at Slatebox (tips@slatebox.com). Members can leave in Profile or from the email. Account, security and invitation emails are separate.
 
 ## Review
@@ -48,7 +49,7 @@ While sending is enabled, a weekly review compares randomized first assignments 
 ## Measurement in Admin → Growth
 
 Use the difference in seven-day owner edit rates as the primary measure. Also compare shares, playable course drafts and saved infographics. Learning a course does not count as creating one.
-Assignment is random per opt-in, with 20% receiving no email. Each arm starts its clock when the first tip becomes eligible.
+Assignment is random per enrollment, with 20% receiving no email. Each arm starts its clock when the first tip becomes eligible.
 Count people with a full seven days in both arms, including failures in the email arm.
 Differences are in percentage points. At low volume, read the counts before the percentages. A difference alone does not establish a reliable effect.
 

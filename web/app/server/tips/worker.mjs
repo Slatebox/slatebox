@@ -7,26 +7,35 @@ const token = () => randomBytes(24).toString('hex')
 const valid = s => typeof s === 'string' && /^[a-f0-9]{48}$/.test(s)
 const active = { stopped: { $exists: false } }
 
-// One bounded document per opt-in. The same atomic claim protects every replica and the
+// One bounded document per enrollment. The same atomic claim protects every replica and the
 // control arm. Never retry an ambiguous send (worker lost after SMTP accepted the message).
 export function makeTips({ rows, account, state, owned, send, address, live, collect = live, refresh = async () => {}, available = () => true, clock = Date.now, policy = () => ({}), draw = () => randomInt(10000)/10000, review, arm = () => randomInt(5) ? 'mail' : 'control' }) {
   async function stop(filter, reason) {
     await rows.updateOne({ ...filter, ...active }, { $set: { stopped: clock(), reason }, $unset: { due: '', identity: '' } })
   }
 
-  async function preference(id, value, source = 'profile') {
+  async function preference(id, value, source = 'profile', defaultIdentity = null) {
     if (!id) return null
     if (value === false) await stop({ _id: id }, 'unsubscribe')
     const old = await rows.findOne({ _id: id })
-    if (old) return old.stopped || clock() >= old.start + RUN || old.history.length >= LIMIT ? 'finished' : 'joined'
+    if (old?.stopped || (old && (clock() >= old.start + RUN || old.history.length >= LIMIT))) return 'finished'
+    if (old && !old.regionPending) return 'joined'
+    if (old?.regionPending && value === undefined) return 'held'
     if (!collect() || value === false) return null
     const user = await account(id, { request: source === 'signup' })
-    if (!user) return null
+    if (!user || (defaultIdentity && user.identity !== defaultIdentity)) return null
     if (value !== true) return 'available'
     const start = clock()
+    const choice = defaultIdentity ? { basis:'default', policy:'us-signup-v1', noticeAt:start } :
+      { basis:'explicit', consent:'personalized-tips-v1', consentAt:start }
+    const enrollment = { ...choice, start, due:start+HOUR, expires:new Date(start+90*DAY), identity:user.identity }
+    if (old) {
+      const saved = await rows.updateOne({ _id:id, regionPending:true, ...active, start:old.start },
+        { $set:{ ...enrollment, source:defaultIdentity ? old.source : source }, $unset:{ regionPending:'' } })
+      return saved.modifiedCount ? 'joined' : preference(id)
+    }
     try {
-      await rows.insertOne({ _id: id, start, due: start + HOUR, expires: new Date(start + 90 * DAY), identity: user.identity,
-        consent: 'personalized-tips-v1', source, arm: arm(), remove: token(), history: [] })
+      await rows.insertOne({ _id: id, ...enrollment, source, arm: arm(), remove: token(), history: [] })
     } catch (e) {
       if (e.code !== 11000) throw e
       return preference(id)
@@ -36,9 +45,10 @@ export function makeTips({ rows, account, state, owned, send, address, live, col
 
   async function dispatch(row) {
     const now = clock()
+    if (row.regionPending) return
     const filter = { _id: row._id, due: row.due, ...active }
     if (now >= row.start + RUN) return rows.updateOne(filter, { $unset: { due: '' } })
-    const user = await account(row._id, { request: row.source === 'signup' })
+    const user = await account(row._id, { request: row.source === 'signup' || row.basis === 'default' })
     if (!user || user.identity !== row.identity) return stop(filter, 'ineligible')
     // Hold unverified opt-ins without creating an exposure, a message or a control observation.
     if (user.unverified) return rows.updateOne(filter, { $set: { due: now + HOUR } })
@@ -74,7 +84,7 @@ export function makeTips({ rows, account, state, owned, send, address, live, col
     await refresh()
     if (!live()) return
     if (review) await review(async revision => reviewTrials(await records(13), clock(), revision)).catch(() => console.warn('Email trial review unavailable'))
-    const due = rows.find({ due: { $lte: clock() }, ...active }).sort({ due: 1 }).limit(50)
+    const due = rows.find({ due: { $lte: clock() }, regionPending:{ $ne:true }, ...active }).sort({ due: 1 }).limit(50)
     for await (const row of due) {
       try { await dispatch(row) } catch { console.warn('Slatebox tips could not process an enrollment') }
     }
@@ -115,7 +125,7 @@ export function makeTips({ rows, account, state, owned, send, address, live, col
   async function records(weeks) {
     const now = clock()
     return rows.find({ start: { $gte: now - Math.min(weeks * 7, 90) * DAY } },
-        { projection: { _id: 0, arm: 1, source: 1, reason: 1, stopped: 1, firstGoalAt: 1, deckAt: 1, editAt: 1, shareAt: 1, courseAt: 1, graphicAt: 1,
+        { projection: { _id: 0, arm: 1, source: 1, basis: 1, regionPending: 1, start:1, reason: 1, stopped: 1, firstGoalAt: 1, deckAt: 1, editAt: 1, shareAt: 1, courseAt: 1, graphicAt: 1,
           'history.mix': 1, 'history.key': 1, 'history.status': 1, 'history.at': 1, 'history.returnAt': 1, 'history.goalAt': 1 } }).toArray()
   }
 

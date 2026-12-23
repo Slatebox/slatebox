@@ -178,7 +178,7 @@ const together = createTogether({
 // Agent-made slates and whether a person opened them (adoption-core.mjs): one row per slate an agent made, no account id
 const GrowthAgentSlates = new Mongo.Collection('growthAgentSlates')
 const agentSlateRows = GrowthAgentSlates.rawCollection()
-const tips = installTips({ on, people, agentSlateRows, signupKeysOf, io })
+const tips = installTips({ on, people, signups, agentSlateRows, signupKeysOf, io })
 export const courseDraftReady = userId => tips.action(userId, 'Course draft').catch(() => {})
 const agentSlates = createAgentSlates({
   rows: agentSlateRows,
