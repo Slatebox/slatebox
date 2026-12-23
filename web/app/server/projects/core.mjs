@@ -259,9 +259,9 @@ export function createProjectsCore({
     deleteFolderWithContents: 'Only the owner can delete a folder that holds slates or folders. Empty it first.',
   }
 
-  // Every project under a drive, with the descendants of one of them.
+  // Every project under a drive (or under each of a list of drives), with the descendants of one of them.
   async function driveTree(driveId, session) {
-    return projects.find({ rootId: driveId }, { projection: { _id: 1, parentId: 1, depth: 1, name: 1, rootId: 1, managedBy: 1 }, session }).toArray()
+    return projects.find({ rootId: Array.isArray(driveId) ? { $in: driveId } : driveId }, { projection: { _id: 1, parentId: 1, depth: 1, name: 1, rootId: 1, managedBy: 1 }, session }).toArray()
   }
 
   // How many slates sit directly in each project of a tree, and in it with everything below it.

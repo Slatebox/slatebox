@@ -21,8 +21,9 @@ import { PROJECT_ROLE_RANK, resolveProjectRole } from './project-role.mjs'
 import { membershipRoleIn } from '../../imports/api/common/classroom.mjs'
 
 const isId = (value) => typeof value === 'string' && value.length > 0 && value.length <= 128
-const GRANT_FIELDS = { projectId: 1, kind: 1, userId: 1, orgId: 1, role: 1, accessKey: 1 }
-const DRIVE_FIELDS = { _id: 1, ownerId: 1, orgId: 1, rootId: 1, parentId: 1, recipesPaused: 1, sharingRevision: 1, lastTerm: 1, roster: 1 }
+// what a role is worked out from (project-prints.mjs compares the same)
+export const GRANT_FIELDS = { projectId: 1, kind: 1, userId: 1, orgId: 1, role: 1, accessKey: 1 }
+export const DRIVE_FIELDS = { _id: 1, ownerId: 1, orgId: 1, rootId: 1, parentId: 1, recipesPaused: 1, sharingRevision: 1, lastTerm: 1, roster: 1 }
 // Last term's class (Slatebox Classes rollover, server/roster/service.mjs sweep) is a read-only archive: whatever
 // role a person had in it, its owner the teacher included, they may open it and nothing more.
 const ARCHIVE_ROLE = 'viewer'
@@ -36,6 +37,14 @@ export function createProjectAccess({ projects, projectAccess, users, isTeamAdmi
     if (!found) return null
     if (found.rootId === found._id) return found
     return projects.findOne({ _id: found.rootId }, { projection: DRIVE_FIELDS })
+  }
+
+  /** driveOf for several projects, in one read (two with folders among them): a Map, null for one that is not there. */
+  async function drivesOf(projectIds) {
+    const read = async (ids) => new Map((ids.length ? await projects.find({ _id: { $in: ids } }, { projection: DRIVE_FIELDS }).toArray() : []).map((row) => [row._id, row]))
+    const found = await read([...new Set(projectIds.filter(isId))])
+    const roots = await read([...new Set([...found.values()].map((row) => row.rootId))].filter((id) => id && !found.has(id)))
+    return new Map(projectIds.map((id) => [id, found.has(id) ? found.get(found.get(id).rootId) ?? roots.get(found.get(id).rootId) ?? null : null]))
   }
 
   async function memberOf(user) {
@@ -59,13 +68,14 @@ export function createProjectAccess({ projects, projectAccess, users, isTeamAdmi
    *   link and never acts as an admin on slates)
    */
   // grantsOnly: only what the project's own grants give this person (roster/staff-reach.mjs slateReach 'grants')
-  async function roleIn(drive, user, { linkKey = null, token = false, grantsOnly = false } = {}) {
+  // reads: what was read already, for all the projects of one question (rolesFor)
+  async function roleIn(drive, user, { linkKey = null, token = false, grantsOnly = false, reads = null } = {}) {
     if (!drive) return null
     // off a school's roster, its class is not theirs any more: not as owner, admin or by a grant (departed.mjs)
-    if (user?._id && (await heldDrives(user._id))?.has(drive._id)) return null
-    const { orgIds, orgId, narrow } = await memberOf(user)
-    const grants = await projectAccess.find({ projectId: drive._id }, { projection: GRANT_FIELDS }).toArray()
-    let teamAdmin = !token && !narrow && Boolean(user?._id && drive.orgId && orgId === drive.orgId && await isTeamAdmin(user._id))
+    if (user?._id && (reads ? reads.held : await heldDrives(user._id))?.has(drive._id)) return null
+    const { orgIds, orgId, narrow } = reads?.member ?? await memberOf(user)
+    const grants = reads ? reads.grants.get(drive._id) ?? [] : await projectAccess.find({ projectId: drive._id }, { projection: GRANT_FIELDS }).toArray()
+    let teamAdmin = !token && !narrow && Boolean(user?._id && drive.orgId && orgId === drive.orgId && await (reads?.isTeamAdmin ?? isTeamAdmin)(user._id))
     // a school class's project: its owner's and a team admin's rights count only for its present real teacher; a school
     // student's own: a team admin's only for present staff on their roster (roster/staff-reach.mjs)
     let rule = drive
@@ -126,6 +136,26 @@ export function createProjectAccess({ projects, projectAccess, users, isTeamAdmi
     arrive,
     async roleFor(user, projectId, options = {}) {
       return roleIn(await driveOf(projectId), user, options)
+    },
+    drivesOf,
+    /**
+     * roleFor in several projects at once: a Map of each to its role, or null. The same answers for one read a collection,
+     * however many projects there are; only a right a class decides is still asked project by project (driveRight).
+     */
+    async rolesFor(user, projectIds, options = {}) {
+      const drives = await drivesOf(projectIds)
+      const ids = [...new Set([...drives.values()].filter(Boolean).map((drive) => drive._id))]
+      if (!ids.length) return new Map(projectIds.map((id) => [id, null]))
+      const [held, member, rows] = await Promise.all([
+        user?._id ? heldDrives(user._id) : null,
+        memberOf(user),
+        projectAccess.find({ projectId: { $in: ids } }, { projection: GRANT_FIELDS }).toArray(),
+      ])
+      const grants = new Map(ids.map((id) => [id, []]))
+      for (const row of rows) grants.get(row.projectId)?.push(row)
+      let admin = null
+      const reads = { held, member, grants, isTeamAdmin: (userId) => { admin ??= isTeamAdmin(userId); return admin } }
+      return new Map(await Promise.all(projectIds.map(async (id) => [id, await roleIn(drives.get(id), user, { ...options, reads })])))
     },
     // The projects a list of this project's slates covers for this person (the slates.open project
     // page), or [] when they have no role in it. A drive link's key (/p/<key>) gives its holder the
@@ -202,7 +232,14 @@ export function createProjectAccess({ projects, projectAccess, users, isTeamAdmi
       }, { projection: { projectId: 1 } }).toArray()
       for (const grant of grants) ids.add(grant.projectId)
       if (orgId && await isTeamAdmin(user._id)) {
-        for (const drive of await projects.find({ orgId, parentId: null }, { projection: { _id: 1, roster: 1, ownerId: 1 } }).toArray()) if (drive.ownerId === user._id ? await mine(drive) : await driveRight(user._id, drive)) ids.add(drive._id)
+        // outside a class it is the owner that decides (driveRight): once for each, however many projects they have
+        const byOwner = new Map()
+        const reaches = (drive) => {
+          if (drive.roster?.classId) return driveRight(user._id, drive)
+          if (!byOwner.has(drive.ownerId)) byOwner.set(drive.ownerId, driveRight(user._id, drive))
+          return byOwner.get(drive.ownerId)
+        }
+        for (const drive of await projects.find({ orgId, parentId: null }, { projection: { _id: 1, roster: 1, ownerId: 1 } }).toArray()) if (drive.ownerId === user._id ? await mine(drive) : await reaches(drive)) ids.add(drive._id)
       }
       const held = await heldDrives(user._id)
       return held?.size ? [...ids].filter((id) => !held.has(id)) : [...ids]

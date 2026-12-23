@@ -17,13 +17,14 @@
 // present staff on that student's own roster (a current teacher or staff row there), and, for a slate in a class's project,
 // only for that class's present real teacher (the row names them and they are present staff on its roster). A drive owner's
 // or team admin's right on a class's project counts only for that class's present real teacher. Unknown, missing or
-// unreadable is no.
+// unreadable is no; to what is open already and asks again, unreadable is not known (common/known-answer.mjs).
 //
 // Cost: the right is asked only when it would decide (the person is not the slate's owner and is a team admin or the drive's
 // owner, or has a project's right on someone else's slate). An ordinary slate costs one read by id, of its owner's account;
 // a student's slate then their roster rows and the person's; a class slate the class's row. Nothing is kept from one
 // question to the next, so a recheck after any change reads afresh on every server; a list asks all of its slates in one
 // go (allowedSlates).
+import { notKnown } from '../common/known-answer.mjs'
 import { SLATE_ADMIN } from '../methods/slate-role.mjs'
 
 const current = (row) => Boolean(row) && !row.archivedAt && !row.tombstone
@@ -96,7 +97,7 @@ export function createStaffReach({ identities, classes, users, projects = null }
     }
     return r
   }
-  const safely = async (fn, fallback) => { try { return await fn() } catch { return fallback } }
+  const safely = async (fn, fallback) => { try { return await fn() } catch (error) { return notKnown(error, fallback) } }
 
   return {
     teaches: (userId, classId) => safely(() => reads().teaches(userId, classId), false),

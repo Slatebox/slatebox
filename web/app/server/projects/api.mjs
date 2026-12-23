@@ -23,6 +23,9 @@
 //   discardStarter(principal, projectId) -> boolean        deleted now, only while untouched
 //   driveNames(userId) -> [name]                          the names of the drives the account owns
 //   onHolds(fn(driveId, projectIds) -> boolean) -> void    something keeps a starter drive (never swept)
+import { askedTogether } from '../common/asked-together.mjs'
+import { isOnlyKnown } from '../common/known-answer.mjs'
+
 const asAgent = (userId) => ({ kind: 'agent', userId, tokenId: null, scopes: ['projects:read', 'projects:write'] })
 
 // core: the projects core (core.mjs), or a function returning it (bound once the Meteor side has
@@ -30,18 +33,30 @@ const asAgent = (userId) => ({ kind: 'agent', userId, tokenId: null, scopes: ['p
 // adds to (the core's own by default; host.mjs shares one list with a core made later).
 export function createProjectsApi(core, { hooks = null } = {}) {
   const live = typeof core === 'function' ? core : () => core
+  // A list of projects asks for each: what one person is asked for in one turn is read together, and so are folders.
+  // (Someone who may not take a failed read for a no is asked for by themselves: common/known-answer.mjs.)
+  const roleTogether = askedTogether(async (projectIds, group) => {
+    const c = live()
+    const [userId] = JSON.parse(group)
+    const user = await c.stores.users.findOne({ _id: userId }, { projection: { _id: 1, orgId: 1, teams: 1 } })
+    return user ? c.access.rolesFor({ ...user, orgId: user.orgId ?? null, teams: user.teams ?? null }, projectIds, { token: true }) : new Map()
+  })
+  const foldersTogether = askedTogether(async (projectIds) => {
+    const c = live()
+    const drives = await c.access.drivesOf(projectIds)
+    const ids = [...new Set([...drives.values()].filter(Boolean).map((drive) => drive._id))]
+    const inside = new Map(ids.map((id) => [id, []]))
+    if (ids.length) for (const row of await c.driveTree(ids)) if (row._id !== row.rootId) inside.get(row.rootId)?.push(row)
+    return new Map(projectIds.map((id) => [id, inside.get(drives.get(id)?._id) ?? []]))
+  })
   return Object.freeze({
     async get(projectId) {
       const { stores } = live()
       return typeof projectId === 'string' ? stores.projects.findOne({ _id: projectId }) : null
     },
     async roleFor(userId, projectId) {
-      const c = live()
-      const { stores } = c
       if (typeof userId !== 'string' || !userId) return null
-      const user = await stores.users.findOne({ _id: userId }, { projection: { _id: 1, orgId: 1 } })
-      if (!user) return null
-      return c.access.roleFor(user, projectId, { token: true })
+      return roleTogether(JSON.stringify([userId, isOnlyKnown()]), projectId)
     },
     async listSlates(projectId, { folders = true } = {}) {
       const c = live()
@@ -57,10 +72,7 @@ export function createProjectsApi(core, { hooks = null } = {}) {
     ensureFolder: (userId, parentId, name) => live().ensureFolder(asAgent(userId), parentId, name),
     ensureManagedFolder: (userId, parentId, options = {}) => live().ensureManagedFolder(asAgent(userId), parentId, options),
     async folders(projectId) {
-      const c = live()
-      const drive = await c.access.driveOf(projectId)
-      if (!drive) return []
-      return (await c.driveTree(drive._id)).filter((row) => row._id !== drive._id)
+      return (await foldersTogether('', projectId)) ?? []
     },
     async removeEmptyFolder(userId, folderId) {
       const c = live()
