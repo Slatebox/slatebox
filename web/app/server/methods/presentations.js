@@ -3,7 +3,7 @@ import { Meteor } from 'meteor/meteor'
 import { check, Match } from 'meteor/check'
 import { canEditSlate, deckAuthorMayKeep, findSlate } from '../common/slate-access'
 import { slateInArchive, slateProjectRoleOf } from '../projects/access-meteor'
-import { playingDeck } from './published-deck.mjs'
+import { PUBLISHED_ORDER, playingDeck, replacedDecks } from './published-deck.mjs'
 import { svgToPng, searchGoogleImages } from './images'
 import { generateImagesFor } from './stabilityai'
 import { fetchPublicImage } from '../common/safe-fetch.mjs'
@@ -181,8 +181,8 @@ Meteor.startup(async () => {
   }
 })
 
-// The published presentation of a slate, which /present/<shareId> plays to anyone: the newest deck
-// published by someone who could edit that slate, whether or not they are still in its team (published-deck.mjs). Also what an oEmbed of the /present
+// The published presentation of a slate, which /present/<shareId> plays to anyone: the deck
+// published last by someone who could edit that slate, whether or not they are still in its team (published-deck.mjs). Also what an oEmbed of the /present
 // link embeds (server/oembed), and what the API, MCP and exec read (actions/mount.js publishedPresentation).
 // slateDetails: the slate row (userId, orgId, shareId, options). withSteps (an export): only a deck with
 // at least one step counts.
@@ -193,9 +193,14 @@ export async function publishedDeckOf(slateDetails, { withSteps = false } = {}) 
     isPublished: true,
     ...deck,
     ...(withSteps && { 'viewpoints.0': { $exists: true } }),
-  }, { sort: { updated: -1, timestamp: -1 } }).fetchAsync()
+  }, { sort: PUBLISHED_ORDER }).fetchAsync()
   return playingDeck(published, slateDetails, (userId) => deckAuthorMayKeep(userId, slateDetails))
 }
+
+// A slate's published decks in the order the link reads them.
+const publishedRows = (slateShareId, whose = {}) => SlatePresentations.find(
+  { slateShareId, isPublished: true, ...whose, ...deck }, { sort: PUBLISHED_ORDER, fields: { _id: 1, userId: 1, publishedAt: 1 } }
+).fetchAsync()
 
 // Who changes or takes down a published deck: whoever may edit the slate it presents. In a read-only
 // archive (last term's class) nobody may, and its author, still in that project, keeps theirs.
@@ -276,6 +281,9 @@ method[CONSTANTS.methods.presentations.forPlayer] = async ({
     { slateShareId, userId: user._id, ...deck },
     { sort: { version: -1 } }
   ).fetchAsync()
+  // one version is the published one, also while an older one is still to be taken down
+  const replaced = new Set((await replacedDecks(await publishedRows(slateShareId, { userId: user._id }))).map((row) => row._id))
+  for (const row of presentations) if (replaced.has(row._id)) delete row.isPublished
 
   const slateDetails = await Slates.findOneAsync(
     { shareId: slateShareId },
@@ -358,10 +366,18 @@ async function withdrawVersion(query) {
   // Atomically detach the image and invalidate every outstanding renderer for this version.
   const previous = await SlatePresentations.rawCollection().findOneAndUpdate(
     query,
-    { $unset: { isPublished: '', publishedFor: '', snapshotGeneration: '', imageUrl: '', imageWidth: '', imageHeight: '' } },
+    { $unset: { isPublished: '', publishedFor: '', publishedAt: '', snapshotGeneration: '', imageUrl: '', imageWidth: '', imageHeight: '' } },
     { returnDocument: 'before', includeResultMetadata: false }
   )
   if (previous?.imageUrl) await discardSnapshot(previous, previous.imageUrl)
+}
+
+// The decks another published one has taken the place of come down: each only as it was read, so one published again in the
+// meantime stays. Two people publishing at once each end here after their own is up, so the later one is what is left.
+async function withdrawReplaced(slateShareId, mayEdit) {
+  for (const row of await replacedDecks(await publishedRows(slateShareId), mayEdit)) {
+    await withdrawVersion({ _id: row._id, isPublished: true, publishedAt: row.publishedAt ?? null })
+  }
 }
 
 method[CONSTANTS.methods.presentations.unpublish] = async ({ presentationId }) => {
@@ -370,6 +386,12 @@ method[CONSTANTS.methods.presentations.unpublish] = async ({ presentationId }) =
   if (typeof presentationId !== 'string') throw publicationChanged()
   const deckOf = await SlatePresentations.findOneAsync({ _id: presentationId, isPublished: true }, { fields: { slateShareId: 1, userId: 1 } })
   if (deckOf && !await mayChangePublished(user._id, deckOf)) throw new Meteor.Error('slate-denied', 'Only someone who can edit this slate can take its presentation down.')
+  // an older one still to be taken down goes first, or the link would play it again
+  const slateOf = deckOf && await findSlate({ shareId: deckOf.slateShareId })
+  if (slateOf) {
+    const edits = await canEditSlate(user._id, slateOf) // in a read-only archive nobody does: other people's stay
+    await withdrawReplaced(deckOf.slateShareId, (userId) => !edits || canEditSlate(userId, slateOf))
+  }
   await withdrawVersion({ _id: presentationId, isPublished: true })
   if (deckOf?.slateShareId) await audit.record({ action: 'presentation.unpublished', target: { type: 'slate', id: deckOf.slateShareId }, slateId: deckOf.slateShareId })
   return true
@@ -416,24 +438,14 @@ method[CONSTANTS.methods.presentations.publish] = async ({
   }
 
   // The drawing is read before anything changes: one that is not taken leaves the version published before as it is.
-  const drawing = await plainDeckDrawingInTurns(svg).catch((error) => {
-    if (error.why === TOO_MUCH) error.message = 'This presentation was not published: its drawing is too large to show. The version published before stays published.'
+  const drawing = await plainDeckDrawingInTurns(svg).catch(async (error) => {
+    if (error.why === TOO_MUCH) {
+      const before = await SlatePresentations.findOneAsync({ slateShareId, isPublished: true, ...deck }, { fields: { _id: 1 } })
+      error.message = `This presentation was not published: its drawing is too large to show.${before ? ' The version published before stays published.' : ''}`
+    }
     throw error.code ? new Meteor.Error(error.code.replaceAll('_', '-'), error.message) : error
   })
 
-  const previousVersions = await SlatePresentations.find(
-    { slateShareId, userId: user._id, isPublished: true }, { fields: { _id: 1 } }
-  ).fetchAsync()
-  for (const previous of previousVersions) {
-    await withdrawVersion({ _id: previous._id, userId: user._id, isPublished: true })
-  }
-  // This one takes the place of a deck whose author may no longer edit the slate.
-  const others = await SlatePresentations.find(
-    { slateShareId, userId: { $ne: user._id }, isPublished: true }, { fields: { _id: 1, userId: 1 } }
-  ).fetchAsync()
-  for (const other of others) {
-    if (!await canEditSlate(other.userId, slateOf)) await withdrawVersion({ _id: other._id, isPublished: true })
-  }
   const snapshotGeneration = Random.id()
   const presentationUrl = `${Meteor.settings.public.baseUrl}/present/${slateShareId}`
 
@@ -446,8 +458,9 @@ method[CONSTANTS.methods.presentations.publish] = async ({
   // published page wears the same dress. A known style only; a deck with its own look wears that.
   const dress = publishedBoardStyle(boardStyle, look)
 
-  // now set the isPublished flag on this one
-  await SlatePresentations.updateAsync(
+  // The new version goes up in one write, and only then does the one before come down: whoever opens the link in between, or
+  // after a stop in between, gets the whole new one (PUBLISHED_ORDER).
+  const up = await SlatePresentations.updateAsync(
     { _id: presentation._id },
     {
       $unset: { imageUrl: '', imageWidth: '', imageHeight: '', ...(dress ? {} : { boardStyle: '' }) },
@@ -468,12 +481,19 @@ method[CONSTANTS.methods.presentations.publish] = async ({
         url: presentationUrl,
         viewpointsManuallyChanged: manualViewpointChanges, // carry any changes forward
       },
+      $currentDate: { publishedAt: true },
     }
   )
+  if (!up) throw new Meteor.Error('presentation-not-found', 'Presentation not found')
 
-  // Older withdrawn versions kept their image URL until the version was published again.
-  if (!presentation.isPublished && presentation.imageUrl) {
-    await discardSnapshot(presentation, presentation.imageUrl)
+  // It is published: what fails from here on is no error to the person. An older version still marked is not played or listed
+  // as published, and the next publish or unpublish takes it down.
+  try {
+    await withdrawReplaced(slateShareId, (userId) => canEditSlate(userId, slateOf))
+    // the picture this version had, from when it was published before
+    if (presentation.imageUrl) await discardSnapshot(presentation, presentation.imageUrl)
+  } catch {
+    console.warn('Unable to take down the version of a presentation published before')
   }
 
   // async produce the image so it doesn't hold up the publish

@@ -20,6 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Publishing a presentation again never leaves its link empty.** The new version goes up before the one before comes down, and
+  the link plays the version published last.
+
 ## [2.70.11] - 2026-12-23
 
 ### Highlights

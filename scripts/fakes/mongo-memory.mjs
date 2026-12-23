@@ -8,7 +8,8 @@
 // Queries: equality (null also matches missing), dotted paths, arrays contain, $eq $ne $gt $gte
 // $lt $lte $in $nin $exists $elemMatch $size $all $not $regex (and a RegExp value) $or $and $nor, and $expr with
 // comparisons of field paths ('$a.b'), literals, '$$NOW' and $toLong (a lease checked at write time).
-// Updates: $set $unset $inc $max $min $push ($each, $slice) $addToSet ($each) $pull $setOnInsert.
+// Updates: $set $unset $inc $max $min $push ($each, $slice) $addToSet ($each) $pull $setOnInsert
+// $currentDate (a date).
 
 const clone = (value) => (value === undefined ? undefined : structuredClone(value))
 
@@ -169,6 +170,7 @@ function applyUpdate(doc, update, inserting) {
         case '$setOnInsert': if (inserting) set(doc, path, clone(value)); break
         case '$unset': unset(doc, path); break
         case '$inc': set(doc, path, (get(doc, path) || 0) + value); break
+        case '$currentDate': set(doc, path, new Date()); break
         case '$max': { const have = get(doc, path); if (have === undefined || have === null || comparable(value) > comparable(have)) set(doc, path, clone(value)); break }
         case '$min': { const have = get(doc, path); if (have === undefined || have === null || comparable(value) < comparable(have)) set(doc, path, clone(value)); break }
         case '$push': {

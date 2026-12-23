@@ -21,6 +21,7 @@ import { Mongo } from 'meteor/mongo'
 import { Accounts } from 'meteor/accounts-base'
 import { createAppRegistry } from '/server/actions/index.mjs'
 import { deps, idempotency, limiter, quota } from '/server/actions/mount'
+import { PUBLISHED_ORDER } from '/server/methods/published-deck.mjs'
 import { sessionAuthorization } from '/server/exec/conversation.mjs'
 // Imported before the registry is built: it puts the suggestion store on deps (deps.suggestions),
 // so the agent's saves become live suggestions like every other agent's.
@@ -425,7 +426,7 @@ async function editableSlates(userId, { query = '', limit = 100 } = {}) {
 // a public slate's name and picture, a published presentation's; anything else null ("Private slate").
 async function publicPreview(kind, id) {
   if (kind === 'present') {
-    const deck = await SlatePresentations.findOneAsync({ slateShareId: id, isPublished: true }, { fields: { name: 1, description: 1, imageUrl: 1 } })
+    const deck = await SlatePresentations.findOneAsync({ slateShareId: id, isPublished: true }, { sort: PUBLISHED_ORDER, fields: { name: 1, description: 1, imageUrl: 1 } })
     return deck?.name ? { title: deck.name, description: deck.description || '', imageUrl: deck.imageUrl || null } : null
   }
   const slate = await Slates.findOneAsync({ shareId: id, 'options.isPublic': true, 'options.isPrivate': { $ne: true }, 'options.isUnlisted': { $ne: true } },
