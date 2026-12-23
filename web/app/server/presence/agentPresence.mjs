@@ -394,6 +394,7 @@ export function createPresenceReader({ resolve, list, ghosts = async () => [], i
     const inside = docs.some((doc) => doc.outside) && await inTeam(slate, userId)
     return {
       slateId: slate._id,
+      sharingRevision: slate.sharingRevision, // as it was read: a change since then is asked about (slate-marks-meteor.js)
       records: docs
         .filter((doc) => doc.slateId === slate._id && new Date(doc.expiresAt).getTime() > at)
         // A screen knows each run by its own public id (two runs of one token are two pointers);

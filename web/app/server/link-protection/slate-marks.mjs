@@ -25,7 +25,9 @@ export function markStages(fields = FOLLOWED) {
   const parents = [...new Set(fields.flatMap(parentsOf))]
   const regex = `^(${words(fields)})(\\.|$)${parents.length ? `|^(${words(parents)})$` : ''}`
   const set = { $map: { input: { $objectToArray: { $ifNull: ['$updateDescription.updatedFields', {}] } }, in: '$$this.k' } }
-  const names = { $concatArrays: [set, { $ifNull: ['$updateDescription.removedFields', []] }] }
+  // an array cut short by a pipeline's update is named nowhere else
+  const cut = { $map: { input: { $ifNull: ['$updateDescription.truncatedArrays', []] }, in: '$$this.field' } }
+  const names = { $concatArrays: [set, { $ifNull: ['$updateDescription.removedFields', []] }, cut] }
   return [
     { $match: { operationType: { $ne: 'insert' } } },
     { $project: { operationType: 1, documentKey: 1, names: { $filter: { input: names, cond: { $regexMatch: { input: '$$this', regex } } } } } },

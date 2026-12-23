@@ -1,21 +1,21 @@
-// The regular pass: once a minute, on every server, one batched question for every subscription open on a school's
-// slates (comments, chat, agent runs, transcripts: live-recheck.mjs), in case the notice of a change never reached this
-// server. A roster, membership or class change marks the slates it touches (sharingRevision), and every server's open
-// subscriptions ask again at once (live-recheck.mjs observe); this pass is what finds a change whose mark was lost.
+// The regular pass: every half minute, on every server, one batched question for every feed open on a slate (comments,
+// chat, agent runs, transcripts, live edits, presence, suggestions, boards), in case the notice of a change never reached
+// this server. A change to a slate's sharing, a project, a team, a roster or a class marks the slates it touches
+// (sharingRevision), and the open feeds of those slates ask again at once (slate-marks.mjs); this pass finds a change whose
+// notice was lost.
 //
-// Only slates of a class (its project) or of a student account are watched: whether a slate is one is asked once, when it
-// is first opened here, and kept for the slate where it is and whose it is, so an ordinary or a popular public slate costs one lookup and nothing
-// after. What each watched subscription's access rests on is read for all of them at once (common/relay-seat-prints.mjs,
-// the roster's rows included); a subscription whose print changed is asked again (its check, which reads afresh:
-// roster/staff-reach.mjs keeps nothing between questions). A quiet minute is one read a collection, whatever the number.
-// A new subscription's print is read in a small batch as it opens. It is asked again then only when its slate changed
-// since it opened (the slate's sharingRevision in the print is not the one it opened with), so a change between the
-// opening and that first read is caught, and a minute with many openings rechecks none of the others.
+// What each feed's access rests on is read for all of them together, once for a person on a slate however many feeds they
+// have there (common/relay-seat-prints.mjs, the roster's rows included); a feed whose print changed is asked again (its
+// own check, which reads afresh). A quiet pass is one read a collection for every few hundred of them.
+// A new feed's print is read in a small batch as it opens. It is asked again then only when its slate changed since it
+// opened (the slate's sharingRevision in the print is not the one it opened with), so a change between the opening and that
+// first read is caught, and a minute with many openings rechecks none of the others.
 //
-// deps: { prints (createSeatPrints), projects, users (raw collections), now, everyMs }.
+// deps: { prints (createSeatPrints), now, everyMs, gather() → resolves when the feeds opening together are in, within (how
+//   long one read or one check is waited for, in ms), onError(error) }.
 
-const KEPT_SLATES = 20_000
 const AT_ONCE = 8
+const READ_TOGETHER = 250
 
 /** The slate's sharingRevision a print was made with (common/relay-seat-prints.mjs), or undefined. */
 export function revisionIn(print) {
@@ -29,86 +29,108 @@ async function eachOf(list, limit, fn) {
   }))
 }
 
-export function createRegularPass({ prints, projects, users, now = Date.now, everyMs = 60_000 }) {
+export function createRegularPass({ prints, now = () => Date.now(), everyMs = 30_000, gather = () => Promise.resolve(), within = 20_000, onError = () => {} }) {
   const watched = new Set()
-  const schoolSlate = new Map()
+  const others = new Set()
   let last = now()
+  let looking = false
   let pending = []
   let flushing = null
 
-  /**
-   * Whether this slate is a class's or a student account's: asked once for a slate where it is and whose it is (a slate
-   * moved into a class's project, or given to someone else, is asked again when next opened).
-   */
-  async function isSchool(slate) {
-    const key = `${slate._id}\u0000${slate.projectId || ''}\u0000${slate.userId || ''}`
-    if (schoolSlate.has(key)) return schoolSlate.get(key)
-    let yes = false
-    if (slate.projectId) {
-      const folder = await projects.findOne({ _id: slate.projectId }, { projection: { rootId: 1, roster: 1 } })
-      const drive = folder && folder.rootId && folder.rootId !== folder._id ? await projects.findOne({ _id: folder.rootId }, { projection: { roster: 1 } }) : folder
-      yes = Boolean(drive?.roster?.classId)
-    }
-    if (!yes && slate.userId) yes = (await users.findOne({ _id: slate.userId }, { projection: { 'classroom.student': 1 } }))?.classroom?.student === true
-    if (schoolSlate.size >= KEPT_SLATES) schoolSlate.clear()
-    schoolSlate.set(key, yes)
-    return yes
+  // what never answers holds up neither the rest of the pass nor the next one
+  async function soon(promise) {
+    let timer
+    const late = new Promise((_, fail) => { timer = setTimeout(() => fail(new Error('no answer in time')), within); timer.unref?.() })
+    try { return await Promise.race([promise, late]) } finally { clearTimeout(timer) }
   }
 
   async function ask(one) {
     if (!watched.has(one)) return
-    try { await one.check() } catch { /* the subscription's own check stops it on any doubt */ }
+    try { await soon(one.check()) } catch { /* the feed's own check ends it on any doubt */ }
   }
 
-  /** The prints of the subscriptions that just opened, read together, and each asked once. */
+  /** Each feed's print: read once for a person on a slate. */
+  async function read(list) {
+    const alike = new Map()
+    for (const one of list) {
+      const key = JSON.stringify([one.slateId, one.ask.userId, one.ask.login, one.ask.tokenId])
+      if (!alike.has(key)) alike.set(key, [])
+      alike.get(key).push(one)
+    }
+    const groups = [...alike.values()]
+    const found = new Map()
+    for (let at = 0; at < groups.length; at += READ_TOGETHER) {
+      const some = groups.slice(at, at + READ_TOGETHER)
+      const read = await soon(prints(some.map(([first]) => first))) // eslint-disable-line no-await-in-loop
+      for (const group of some) for (const one of group) found.set(one, read.get(group[0]) ?? null)
+    }
+    return found
+  }
+
+  /** The prints of the feeds that just opened, read together, and each asked once where its slate moved on. */
   function flush() {
     if (!flushing) {
       flushing = (async () => {
-        await Promise.resolve()
-        const batch = pending
+        await gather()
+        const batch = pending.filter((one) => watched.has(one))
         pending = []
         if (!batch.length) return
         let found = null
         try {
-          found = await prints(batch)
-          for (const one of batch) one.print = found.get(one) ?? null
+          found = await read(batch)
+          for (const one of batch) one.print = found.get(one)
         } catch { /* not read: each is asked now, and read at the next pass */ }
-        const changed = found ? batch.filter((one) => one.print === null || one.opened === undefined || revisionIn(one.print) !== one.opened) : batch
-        await eachOf(changed, AT_ONCE, ask)
+        await eachOf(found ? batch.filter((one) => one.print === null || revisionIn(one.print) !== one.opened) : batch, AT_ONCE, ask)
       })().finally(() => { flushing = null; if (pending.length) flush() })
     }
     return flushing
   }
 
+  async function pass() {
+    const all = [...watched]
+    if (!all.length) return 0
+    const found = await read(all)
+    // one whose first read failed (print undefined) is asked once: nothing it opened with is known
+    const changed = all.filter((one) => one.every() || one.print === undefined || found.get(one) !== one.print)
+    for (const one of all) one.print = found.get(one)
+    await eachOf(changed, AT_ONCE, ask)
+    return changed.length
+  }
+
   return {
     /**
-     * Watches one open subscription: { slate (with _id, userId, projectId), userId: who reads it, login, tokenId } and its
-     * check (live-recheck.mjs watchSlateAccess's). → a function that stops watching it.
+     * Watches one open feed: { slate (with _id and sharingRevision as it was read), userId: who reads it, login, tokenId,
+     * every() → whether this pass asks it whatever its print says } and its check. → a function that stops watching it.
      */
-    async add({ slate, userId = null, login = null, tokenId = null }, check) {
+    async add({ slate, userId = null, login = null, tokenId = null, every = () => false }, check) {
       if (!slate?._id || typeof check !== 'function') return () => {}
-      if (!(await isSchool(slate))) return () => {}
-      const one = { slateId: slate._id, ask: { userId, login, tokenId }, check, print: undefined, opened: slate.sharingRevision }
+      const one = { slateId: slate._id, ask: { userId, login, tokenId }, check, every, print: undefined, opened: slate.sharingRevision }
       watched.add(one)
       pending.push(one)
+      const stop = () => { watched.delete(one) }
       await flush()
-      return () => { watched.delete(one) }
+      return stop
     },
-    /** The pass, at most once every everyMs: → how many subscriptions were asked again. */
+    /** Another check of this server's, run with every pass: fn() → anything. → a function that takes it out. */
+    also(fn) {
+      others.add(fn)
+      return () => { others.delete(fn) }
+    },
+    /** The pass, at most once every everyMs: → how many feeds were asked again. One that could not read is tried at the next call. */
     async look() {
-      if (now() - last < everyMs) return 0
+      if (looking || now() - last < everyMs) return 0
+      const before = last
       last = now()
-      // one whose first read failed (print undefined) is read now and asked once: nothing it opened with is known
-      const all = [...watched]
-      if (!all.length) return 0
-      let found
-      try { found = await prints(all) } catch { return 0 }
-      const changed = all.filter((one) => one.print === undefined || found.get(one) !== one.print)
-      for (const one of changed) one.print = found.get(one)
-      await eachOf(changed, AT_ONCE, ask)
-      return changed.length
+      looking = true
+      try {
+        const [asked] = await Promise.all([
+          pass().catch((error) => { last = before; onError(error); return 0 }),
+          ...[...others].map((fn) => soon((async () => fn())()).catch(onError)),
+        ])
+        return asked
+      } finally { looking = false }
     },
     size: () => watched.size,
-    stop() { watched.clear(); pending = [] },
+    stop() { watched.clear(); others.clear(); pending = [] },
   }
 }

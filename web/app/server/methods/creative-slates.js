@@ -468,7 +468,7 @@ async function publishPresentationState(shareId, native, opts = null) {
       if (stopped) { await handle.stop(); return }
       handles.push(handle)
     }
-    const slate = await followSlate(id, fields, refresh)
+    const slate = await followSlate(initial.slateBase, fields, refresh, { userId })
     if (stopped) { slate.stop(); return }
     handles.push(slate)
     initialized = true

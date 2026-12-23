@@ -1,6 +1,8 @@
-// The Meteor side of slate-marks.mjs: this server's one watcher of the slates its open pages follow.
+// The Meteor side of slate-marks.mjs: this server's one watcher of the slates its open pages follow, and the regular pass
+// beside it (regular-pass.mjs), so that a lost notice is caught within half a minute.
 import { Meteor } from 'meteor/meteor'
 import { Slates } from '../../imports/api/common/models'
+import { regularPass } from './regular-pass-meteor'
 import { createSlateMarks } from './slate-marks.mjs'
 
 const marks = createSlateMarks({
@@ -12,5 +14,22 @@ const marks = createSlateMarks({
   onError: (error) => console.warn('What open pages follow of their slates is read again:', error?.message ?? error), // eslint-disable-line no-console
 })
 
-/** Calls onChange when one of these fields of the slate changes, or the slate goes. → a handle with stop(). */
-export const followSlate = (slateId, fields, onChange) => marks.follow(slateId, fields, Meteor.bindEnvironment(onChange))
+/**
+ * Calls ask when one of these fields of the slate changes or the slate goes, and when the regular pass finds that what this
+ * person's access rests on has changed. slate: the record the feed was opened with (its _id and sharingRevision); a change
+ * since then asks too. ask throws when it could not read: the next pass asks again. every() → whether every pass asks.
+ * → a handle with stop().
+ */
+export async function followSlate(slate, fields, ask, { userId = null, every = () => false } = {}) {
+  let due = false
+  const bound = Meteor.bindEnvironment(ask)
+  const asking = async () => {
+    due = true
+    await bound()
+    due = false
+  }
+  const followed = await marks.follow(slate._id, fields, asking)
+  // not waited for: its first read comes a moment later, for all the feeds that open together
+  const unwatch = regularPass.add({ slate, userId, every: () => due || every() }, asking)
+  return { stop() { followed.stop(); unwatch.then((stop) => stop()).catch(() => {}) } }
+}

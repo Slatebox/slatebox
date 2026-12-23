@@ -444,11 +444,30 @@ test('a slate\'s talk is for whoever may comment or edit there; a view right nev
       talk(); changed(); await settle()
       assert.deepEqual(ended, ['talk'], 'only the talk ends')
       // the right went after the publication had asked and before the slate was followed: asked once more, unprompted
+      const { regularPass } = await import('../web/app/server/link-protection/regular-pass-meteor.js')
+      const opened = () => new Promise((resolve) => setTimeout(resolve, 320)) // feeds opening together are read together
       await hold('late', { may: canReadTalk })
+      await opened()
       assert.deepEqual(ended, ['talk'], 'nothing changed since')
       await db.slates.updateOne({ _id: slateId }, { $inc: { sharingRevision: 1 } })
       await hold('late', { may: canReadTalk })
+      await opened()
       assert.deepEqual(ended, ['talk', 'late'])
+      // a change whose notice is lost, on an ordinary slate: the regular pass ends what it may, half a minute later
+      ended.length = 0
+      await linkOn(slateId, 'COMMENT')
+      slate.sharingRevision = (await db.slates.findOne({ _id: slateId })).sharingRevision
+      await hold('talk', { may: canReadTalk })
+      await hold('comments')
+      await opened()
+      await linkOn(slateId, 'READ')
+      assert.deepEqual(ended, [])
+      const real = Date.now
+      try { Date.now = () => real() + 31_000 * (slateId === 'slate-t' ? 1 : 2); await regularPass.look() } finally { Date.now = real }
+      await settle()
+      assert.deepEqual(ended.sort(), ['late', 'talk'], 'both that need the right to comment, and not the one that only reads')
+      delete slate.sharingRevision
+      await db.slates.updateOne({ _id: slateId }, { $unset: { sharingRevision: '' } })
     } finally { Slates.find = find }
   }
 })

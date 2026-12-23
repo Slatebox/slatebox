@@ -16,7 +16,7 @@ import {
 } from '../web/app/server/link-protection/guard.mjs'
 import { createLinkProtection, LINK_TRIES_PER_HOUR, unlockId } from '../web/app/server/link-protection/core.mjs'
 import { WRONG_PASSWORDS } from '../web/app/server/link-protection/wrong-tries.mjs'
-import { nextLinkEnd, RECHECK_MAX_DELAY_MS, watchSlateAccess } from '../web/app/server/link-protection/live-recheck.mjs'
+import { ASK_AGAIN_MS, nextLinkEnd, RECHECK_MAX_DELAY_MS, UNANSWERED_MS, watchSlateAccess } from '../web/app/server/link-protection/live-recheck.mjs'
 import { relayAccess } from '../web/app/server/common/relay-access.mjs'
 import { relayParams } from '../web/app/server/common/collaborator-details.mjs'
 import { readRoomToken } from '../web/app/server/common/relay-token.mjs'
@@ -381,9 +381,49 @@ test('an open subscription stops when the sharing changes so this person may not
   // agent runs and live edits ask with the Living architecture link the publication let in; the team's own parts never do
   assert.equal(pubs.match(/await keepSlateReadable\(this, slate, \{ architectureLink: true \}\)/g).length, 2)
   const wiring = await readFile(new URL('../web/app/server/link-protection/live-recheck-meteor.js', import.meta.url), 'utf8')
-  assert.match(wiring, /observe: \(onChange\) => followSlate\(slateId, \['sharingRevision'\], onChange\)/) // slate-marks.test.mjs
-  assert.match(wiring, /mayRead: async \(\) => \(may \? may\(sub\.userId, await findSlate\(\{ slateId \}\)\) : canReadSlate\(sub\.userId, await findSlate\(\{ slateId \}\), \{ architectureLink \}\)\)/)
+  assert.match(wiring, /observe: \(check\) => followSlate\(slate, \['sharingRevision'\], check, /) // slate-marks.test.mjs
+  // in by a recipe's public link alone: asked at every pass, as nothing marks or shows that link's end
+  assert.match(wiring, /canReadSlate\(sub\.userId, slate\)\.then\(\(without\) => \{ byRecipe = !without \}, \(\) => \{ byRecipe = true \}\)/)
+  assert.match(wiring, /every: \(\) => byRecipe \}/)
+  assert.match(wiring, /mayRead: async \(\) => \(may \? may\(sub\.userId, await findSlate\(\{ slateId \}\)\) : mayRead\(\{ architectureLink \}\)\)/)
   assert.match(wiring, /export async function keepSlateReadable\(sub, slate, \{ architectureLink = false, may = null \} = \{\}\)/)
+})
+
+test('a question that gets no answer is asked again and ends the feed after half a minute, never at once', async () => {
+  const feed = async (mayRead) => {
+    const timers = new Map()
+    let next = 0
+    let ended = 0
+    let changed
+    const watcher = await watchSlateAccess({ observe: async (check) => { changed = check; return { stop() {} } }, nextEnd: async () => null, mayRead, stop: () => { ended += 1 }, onStop() {},
+      setTimer: (fn, ms) => { next += 1; timers.set(next, { fn, ms }); return next }, clearTimer: (id) => timers.delete(id) })
+    const fire = async (ms) => { for (const [id, timer] of [...timers]) if (timer.ms === ms) { timers.delete(id); timer.fn() } await new Promise((resolve) => setImmediate(resolve)) }
+    return { watcher, changed: () => changed(), fire, ended: () => ended, waiting: () => [...timers.values()].map((one) => one.ms).sort((a, b) => a - b) }
+  }
+  let answer = async () => { throw new Error('database away') }
+  const one = await feed(() => answer())
+  await one.changed()
+  assert.equal(one.ended(), 0)
+  assert.deepEqual(one.waiting(), [ASK_AGAIN_MS, UNANSWERED_MS])
+  await one.fire(ASK_AGAIN_MS)
+  await one.changed()
+  assert.deepEqual(one.waiting(), [ASK_AGAIN_MS, UNANSWERED_MS], 'one of each, however often it is asked')
+  answer = async () => true
+  await one.fire(ASK_AGAIN_MS)
+  assert.deepEqual([one.ended(), one.waiting()], [0, []], 'answered: nothing is left waiting')
+  answer = async () => { throw new Error('database away') }
+  await one.changed()
+  await one.fire(UNANSWERED_MS)
+  assert.deepEqual([one.ended(), one.waiting()], [1, []])
+  // a no after a failure ends it, and so does a question that never comes back
+  const two = await feed((() => { let times = 0; return async () => { times += 1; if (times === 1) throw new Error('away'); return false } })())
+  await two.changed()
+  await two.fire(ASK_AGAIN_MS)
+  assert.deepEqual([two.ended(), two.waiting()], [1, []])
+  const three = await feed(() => new Promise(() => {}))
+  three.changed()
+  await three.fire(UNANSWERED_MS)
+  assert.equal(three.ended(), 1)
 })
 
 test('a visitor on an edit link with an end date keeps their edits and is offered to join until it ends', async () => {

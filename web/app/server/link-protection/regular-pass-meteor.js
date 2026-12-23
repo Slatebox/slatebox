@@ -1,18 +1,18 @@
-// The regular pass (regular-pass.mjs) on this server: every open subscription on a school's slates is watched, and the
-// pass runs every minute on every server (not one at a time: each server watches its own subscriptions).
+// The regular pass (regular-pass.mjs) on this server: every feed open on a slate is watched, and the pass runs every half
+// minute on every server (not one at a time: each server watches its own feeds).
 import { Meteor } from 'meteor/meteor'
-import { Projects } from '../../imports/api/common/models'
 import { seatPrints } from '../common/relay-seats-meteor'
 import { createRegularPass } from './regular-pass.mjs'
 
 export const regularPass = createRegularPass({
   // asked when used, so an import cycle can never leave it unset
   prints: (seats) => seatPrints(seats),
-  projects: Projects.rawCollection(),
-  users: Meteor.users.rawCollection(),
+  // a page opens its feeds together
+  gather: () => new Promise((done) => { Meteor.setTimeout(done, 250) }),
+  onError: (error) => console.warn('What open pages may read is checked again:', error?.message ?? error), // eslint-disable-line no-console
 })
 
-// looked at more often than it runs: look() asks only once a minute has gone by
+// looked at more often than it runs: look() asks only once half a minute has gone by
 Meteor.startup(() => {
-  Meteor.setInterval(() => { regularPass.look().catch(() => {}) }, 15_000) // per-pod: rechecks the subscriptions open on this server
+  Meteor.setInterval(() => { regularPass.look().catch(() => {}) }, 10_000)
 })

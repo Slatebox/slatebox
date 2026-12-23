@@ -27,7 +27,7 @@ Meteor.publish('agentPresence.forSlate', async function (shareId) {
   const first = await read(shareId, userId)
   if (!first) return this.ready()
   const shown = new Map() // record id -> what was sent, as JSON
-  let stopped = false, running = false, again = false, timer = null
+  let stopped = false, running = false, again = false, timer = null, unread = null
   const handles = []
   this.onStop(() => { stopped = true; clearTimeout(timer); handles.forEach((handle) => handle.stop()) })
   let clockSent = false
@@ -60,14 +60,17 @@ Meteor.publish('agentPresence.forSlate', async function (shareId) {
       do {
         again = false
         const result = await read(shareId, userId)
+        unread = null
         if (stopped) return
         // Access gone (unshared, made private): nothing more, and nothing left on screen.
         send(result ? result.records : [])
       } while (again && !stopped)
     } catch (error) {
+      unread = error
       console.error('[presence] publication', error?.message)
     } finally { running = false }
   }
+  const refreshed = async () => { await refresh(); if (unread) throw unread }
   send(first.records)
   const cursors = [
     AgentPresence.find({ slateId: first.slateId }, { fields: { _id: 1, updatedAt: 1, status: 1 } }),
@@ -78,7 +81,7 @@ Meteor.publish('agentPresence.forSlate', async function (shareId) {
     if (stopped) { handle.stop(); return undefined }
     handles.push(handle)
   }
-  const slate = await followSlate(first.slateId, ['userId', 'orgId', 'sharingRevision', 'options.isPrivate', 'options.isUnlisted', 'options.isPublic'], refresh)
+  const slate = await followSlate({ _id: first.slateId, sharingRevision: first.sharingRevision }, ['userId', 'orgId', 'sharingRevision', 'options.isPrivate', 'options.isUnlisted', 'options.isPublic'], refreshed, { userId })
   if (stopped) { slate.stop(); return undefined }
   handles.push(slate)
   refresh() // what changed while this was set up

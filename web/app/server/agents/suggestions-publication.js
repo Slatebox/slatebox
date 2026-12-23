@@ -24,6 +24,7 @@ async function read(shareId, userId) {
   const editDirectly = editDirectlyEnabled(Meteor.settings)
   return {
     slateId: slate._id,
+    sharingRevision: slate.sharingRevision,
     rows: [
       // mine: this subscriber's own agents (they may let those edit directly); owner: the slate is theirs (any agent).
       { _id: CONTROLS_ID, paused: controls.paused, pausedBy: controls.pausedBy, modes: editDirectly ? controls.modes : {}, modeBy: editDirectly ? controls.modeBy : {}, editDirectly, mine, owner: Boolean(userId && slate.userId === userId) },
@@ -38,7 +39,7 @@ Meteor.publish('agentSuggestions.forSlate', async function (shareId) {
   const first = await read(shareId, userId)
   if (!first) return this.ready()
   const shown = new Map()
-  let stopped = false, running = false, again = false
+  let stopped = false, running = false, again = false, unread = null
   const handles = []
   this.onStop(() => { stopped = true; handles.forEach((handle) => handle.stop()) })
   const send = (rows) => {
@@ -59,14 +60,17 @@ Meteor.publish('agentSuggestions.forSlate', async function (shareId) {
       do {
         again = false
         const result = await read(shareId, userId)
+        unread = null
         if (stopped) return
         // Access gone (unshared, made private): nothing more, and no ghost left on screen.
         send(result ? result.rows : [])
       } while (again && !stopped)
     } catch (error) {
+      unread = error
       console.error('[suggestions] publication', error?.message)
     } finally { running = false }
   }
+  const refreshed = async () => { await refresh(); if (unread) throw unread }
   send(first.rows)
   const cursors = [
     AgentSuggestions.find({ slateId: first.slateId }, { fields: { _id: 1, updatedAt: 1 } }),
@@ -78,7 +82,7 @@ Meteor.publish('agentSuggestions.forSlate', async function (shareId) {
     handles.push(handle)
   }
   // its sharing changed, or someone left the team: read again, as whoever they are now
-  const slate = await followSlate(first.slateId, ['sharingRevision'], refresh)
+  const slate = await followSlate({ _id: first.slateId, sharingRevision: first.sharingRevision }, ['sharingRevision'], refreshed, { userId })
   if (stopped) { slate.stop(); return undefined }
   handles.push(slate)
   refresh() // what changed while this was set up
