@@ -444,7 +444,17 @@ const byLink = (over = {}) => small({
   slates: [slate('a', 'Lab notes', 'drive', 'teacher'), slate('w', 'Osmosis lab', 'week1', 'teacher'),
     ...Array.from({ length: 30 }, (_, i) => slate(`l${i}`, `Lab ${i + 1}`, 'labs', 'teacher'))], ...over,
 })
-const CHANGES = ['Add a slate', 'New folder', 'Share', 'Project options', 'This folder…'].map((one) => `button:text-is("${one}"), [aria-label="${one}"]`).join(', ') + ', [aria-label^="Options for"]'
+const PROJECT = ['Add a slate', 'New folder', 'Share', 'Project options', 'This folder…'].map((one) => `button:text-is("${one}"), [aria-label="${one}"]`).join(', ')
+const CHANGES = PROJECT + ', [aria-label^="Options for"]'
+/** What a slate's own menu offers. */
+async function menuOf(page, name) {
+  await page.getByRole('button', { name: `Options for ${name}` }).click()
+  await expect(page.getByRole('menuitem').first()).toBeVisible()
+  const items = (await page.getByRole('menuitem').allInnerTexts()).map((one) => one.trim())
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('menuitem')).toHaveCount(0)
+  return items
+}
 const place = (page) => { const { pathname, search } = new URL(page.url()); return pathname + search }
 const missing = (page) => page.getByRole('heading', { name: 'This project isn’t here', exact: true })
 /** Presses a folder in the tree, opening the closed ones first when it is inside one. */
@@ -511,13 +521,24 @@ for (const width of [1440, 390]) {
   test(`${width}px, by a link that lets people edit: no button that the server would refuse`, async ({ browser }) => {
     const page = await open(browser, width, byLink({ role: 'editor', recipes: true }), { at: `/projects/drive?p=${KEY}` })
     await expect(page.getByText('Lab notes', { exact: true })).toBeVisible()
-    await expect(page.locator(CHANGES)).toHaveCount(0)
+    await expect(page.locator(PROJECT)).toHaveCount(0)
+    // a slate's menu has the one thing an edit link lets them do
+    expect(await menuOf(page, 'Lab notes')).toEqual(['Make a copy'])
     await expect(page.getByRole('tab', { name: 'Recipes' })).toHaveCount(0)
     await shot(page, `by-link-editor-${width}`)
     await goTo(page, width, 'Readings')
     await expect(page.getByText('Nothing in this folder yet')).toBeVisible()
     await expect(page.locator(CHANGES)).toHaveCount(0)
     await shot(page, `by-link-editor-empty-${width}`)
+  })
+}
+
+for (const role of ['editor', 'owner']) {
+  test(`a member who is ${role} of the project: Delete in the menu of someone else's slate only for the owner`, async ({ browser }) => {
+    const page = await open(browser, 1440, small({ role, slates: [slate('a', 'Lab notes', 'drive', 'teacher'), slate('b', 'My own', 'drive', 'me')] }))
+    await expect(page.getByText('Lab notes', { exact: true })).toBeVisible()
+    expect((await menuOf(page, 'Lab notes')).includes('Delete')).toBe(role === 'owner')
+    expect(await menuOf(page, 'My own')).toContain('Delete')
   })
 }
 

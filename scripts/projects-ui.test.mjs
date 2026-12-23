@@ -328,6 +328,22 @@ test('a slate’s menu moves it to a project; the library’s Add to a slate loo
   assert.match(add, />My slates</)
 })
 
+test('a slate’s menu offers Delete to its owner and the project’s owner, as the server allows, and to nobody by a link', async () => {
+  const { mayDeleteSlate } = await import('../web/app/imports/ui/components/projects/projectsModel.mjs')
+  const slate = { userId: 'ana', projectId: 'p' }
+  for (const [role, may] of [['owner', true], ['manager', false], ['editor', false], ['viewer', false]]) {
+    assert.equal(mayDeleteSlate({ userId: 'ben', slate, projectRole: role }), may, role)
+    assert.equal(mayDeleteSlate({ userId: 'ana', slate, projectRole: role }), true, `${role}, their own`)
+  }
+  assert.equal(mayDeleteSlate({ userId: 'ben', slate, linkOnly: true }), false)
+  assert.equal(mayDeleteSlate({ userId: 'ana', slate, linkOnly: true }), true)
+  // a list that does not know the role leaves it to the server; a slate in no project is its owner's alone
+  assert.equal(mayDeleteSlate({ userId: 'ben', slate }), true)
+  assert.equal(mayDeleteSlate({ userId: 'ben', slate: { userId: 'ana' } }), false)
+  assert.equal(mayDeleteSlate({ userId: null, slate: {} }), false)
+  assert.match(ui('components/SlateMenu.jsx'), /\{mayDeleteSlate\(\{ userId: Meteor\.userId\(\), slate, projectRole, linkOnly \}\) && \(/)
+})
+
 test('the projects client calls the projects.* actions by id', () => {
   const api = app('imports/api/client/projects.js')
   for (const id of ['list', 'get', 'create', 'update', 'delete', 'slates', 'moveSlate', 'access', 'share', 'organize.moveSlates', 'view.set', 'organize.get']) {

@@ -23,11 +23,10 @@ import confirmService from '../common/confirm'
 import copySlate from '../../api/client/copySlate'
 import { forgetOwnName } from '../../api/client/offlineDevice'
 import CONSTANTS from '../../api/common/constants'
-import AuthManager from '../../api/common/AuthManager'
 
 import MoveToProjectDialog from './projects/MoveToProjectDialog'
 import EnterpriseSlot from '../common/EnterpriseSlot'
-import { ROLE_RANK } from './projects/projectsModel.mjs'
+import { mayDeleteSlate, ROLE_RANK } from './projects/projectsModel.mjs'
 import { copyAllowed } from '../../api/common/viewer-copy.mjs'
 
 import {
@@ -199,10 +198,7 @@ export default function SlateMenu({ slate, projectRole = null, linkOnly = false,
             {signedIn && !linkOnly && slate.projectId && (
               <EnterpriseSlot name="slate.makeRecipe" slate={slate} editor={Meteor.userId() === slate.userId || (ROLE_RANK[projectRole] ?? 0) >= ROLE_RANK.editor} onPicked={hideSlateMenu} />
             )}
-            {(Meteor.userId() === slate.userId ||
-                AuthManager.userHasClaim(Meteor.userId(), [
-                  CONSTANTS.claims.admin._id,
-                ])) && (
+            {mayDeleteSlate({ userId: Meteor.userId(), slate, projectRole, linkOnly }) && (
                 <MenuItem
                   onClick={async (e) => {
                     hideSlateMenu(e)
