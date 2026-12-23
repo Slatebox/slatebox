@@ -13,18 +13,18 @@ Meteor server boot routines, core business logic methods, and primary server act
 ```mermaid
 flowchart LR
   subgraph ga_wbw7k6mtdy5v["Core server and methods"]
-    ga_2fj2smmqri6b["Tips<br>Personalized tips and feature catalog"]
-    ga_65yqnd6r36cv["Miscellaneous server logic<br>Root server routes, webhooks and utilities"]
+    ga_2fj2smmqri6b["Tips<br>Personalized tips and campaigns"]
+    ga_65yqnd6r36cv["Server core<br>Miscellaneous core server files and routes"]
     ga_djsavcbrnuw3["+42 more folders"]
-    ga_ejcrmyjhmb4x["Dynamic import<br>Dynamic module loading with caching"]
-    ga_ftfk23lupnrw("First load<br>Initial shell and after-paint loading")
-    ga_hd7f5svoyckn["Growth analytics<br>Signup, funnel and adoption tracking"]
-    ga_mukiwp2qtj4t["Shared code<br>Shared server utilities and helpers"]
-    ga_ohcxs42cvpdi("Database indexes<br>Database index definitions and setup")
-    ga_rtczbdlyzdxx["Repository map<br>GitHub repository mapping and analysis"]
-    ga_yciwpmsgod5l[/"Core business methods<br>Core business logic Meteor methods"/]
-    ga_yqi4c4ad6gj3["Sharing<br>Slate sharing, access and invites"]
-    ga_yzzmkkfehe3i["Primary server actions<br>Primary server actions and API routes"]
+    ga_ejcrmyjhmb4x["Dynamic import<br>Dynamic import caching and security"]
+    ga_ftfk23lupnrw("First load<br>Initial page shells and loading")
+    ga_hd7f5svoyckn["Growth<br>Growth events signups and funnels"]
+    ga_mukiwp2qtj4t["Shared code<br>Shared utilities and common server helpers"]
+    ga_ohcxs42cvpdi("Indexes<br>Database index definitions and setup")
+    ga_rtczbdlyzdxx["Repo map<br>Repository maps from Git source"]
+    ga_yciwpmsgod5l[/"Core methods<br>Core business logic Meteor methods"/]
+    ga_yqi4c4ad6gj3["Sharing<br>Sharing access and email invites"]
+    ga_yzzmkkfehe3i["Server actions<br>Primary server actions and API routes"]
   end
   ga_65yqnd6r36cv -->|"uses"| ga_ftfk23lupnrw
   ga_65yqnd6r36cv -->|"uses"| ga_mukiwp2qtj4t
