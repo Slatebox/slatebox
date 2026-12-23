@@ -291,6 +291,8 @@ test('a drawing is counted with the pictures it holds', () => {
     assert.equal(tooMuch(SVG(`<image href="${address(often(20))}" width="9" height="9"/>`)), false)
     assert.equal(tooMuch(SVG(`<image href="${address(often(300))}" width="9" height="9"/>`)), true)
     assert.equal(tooMuch(SVG(`<g id="i"><image href="${address(often(60))}" width="9" height="9"/></g>${'<use href="#i"/>'.repeat(60)}`)), true, 'each time it is shown')
+    // (how long its words and lines are counts too: where the picture stands, and where it is shown)
+    for (const [way, made] of Object.entries(WAYS)) for (const share of [0.4, 1.2]) assert.equal(tooMuch(SVG(`<image href="${address(made(share))}" width="9" height="9"/>`)), share > 1, `${way} ${share}`)
   }
 })
 
