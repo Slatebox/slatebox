@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  CALL_LIMITS, OVERRUN_BOUND_MICROS, callRoomName, roomRequest, tokenRequest, seatOf, takeOut, admit, startCall, tick, minutesLeftFor, videoRoom, CALL_COPY,
+  CALL_LIMITS, OVERRUN_BOUND_MICROS, callRoomName, roomRequest, tokenRequest, seatOf, takeOut, admit, startCall, tick, minutesLeftFor, someoneLeft, ROOM_SETTLE_MS, videoRoom, CALL_COPY,
 } from '../web/app/server/metering/calls.mjs'
 import { route, DEFAULT_METERING } from '../web/app/server/metering/policy.mjs'
 import { dailyClient } from '../web/app/server/methods/huddle-provider.mjs'
@@ -257,4 +257,77 @@ test('two people say yes to a camera at once: one room is made, and both are ans
   const method = readFileSync(new URL('../web/app/server/methods/daily.js', import.meta.url), 'utf8')
   assert.match(method, /if \(noRoom\) throw new Meteor\.Error\('huddle-unavailable', CALL_COPY\.noCamera\)/)
   assert.doesNotMatch(method, /const roomUrl = await client\.createRoom/)
+})
+
+// One call at a provider and in the database, as daily.js holds them: three people, their rooms, and the time.
+function threePeople() {
+  let now = T0 + 5 * MIN
+  let call = { ...open(), participants: ['tim', 'ana', 'cy'] }
+  const rooms = { [call.roomName]: new Set(['tim', 'ana', 'cy']) }
+  const waiting = []
+  const count = async (read) => { const at = read.roomName; return rooms[at]?.size ?? null }
+  const ask = async (again = false, during = () => {}) => {
+    if (call.state !== 'open') return 'over'
+    const read = call
+    return someoneLeft({ call: read, again, now, count: async () => { const n = await count(read); during(); return n },
+      end: async () => { if (call.state !== 'open' || call.roomName !== read.roomName) return false; call = { ...call, state: 'ended' }; return true },
+      later: (ms) => waiting.push(now + ms) })
+  }
+  return {
+    ask, waiting,
+    get call() { return call },
+    toVideo() { const room = `${call.roomName}-video1`; rooms[room] = new Set(); delete rooms[call.roomName]; call = { ...call, mode: 'video', roomName: room, roomMovedAt: now } },
+    arrive: (...who) => { for (const one of who) rooms[call.roomName].add(one) },
+    leave: (who) => rooms[call.roomName]?.delete(who),
+    async pass(ms) { const until = now + ms; while (waiting.length && Math.min(...waiting) <= until) { now = Math.min(...waiting); waiting.splice(waiting.indexOf(now), 1); await ask(true) } now = until },
+  }
+}
+
+test('three people, and one says yes to a camera and leaves in the same moment: the call goes on for the two others', async () => {
+  const slate = threePeople()
+  slate.toVideo()
+  assert.equal(await slate.ask(), 'later', 'the new room is empty only because nobody is there yet')
+  assert.equal(slate.call.state, 'open')
+  await slate.pass(2000)
+  slate.arrive('ana', 'cy')
+  await slate.pass(ROOM_SETTLE_MS)
+  assert.equal(slate.call.state, 'open')
+  assert.equal(slate.waiting.length, 0, 'and it is not asked for ever')
+  // one more goes: one is left of three, and the ordinary rule ends the call as before
+  slate.leave('ana')
+  assert.equal(await slate.ask(), 'ended')
+})
+
+test('one person left alone in the new room stays in the call; a call everybody left while it moved still ends', async () => {
+  const alone = threePeople()
+  alone.toVideo()
+  await alone.ask()
+  alone.arrive('ana')
+  await alone.pass(ROOM_SETTLE_MS)
+  assert.equal(alone.call.state, 'open', 'counted later, Ana is no longer mistaken for the one who left')
+  const nobody = threePeople()
+  nobody.toVideo()
+  await nobody.ask()
+  await nobody.pass(ROOM_SETTLE_MS)
+  assert.equal(nobody.call.state, 'ended')
+})
+
+test('the call changes rooms while the old one is counted, or goes back to voice: not ended either', async () => {
+  const slate = threePeople()
+  for (const who of ['tim', 'ana', 'cy']) slate.leave(who)
+  assert.equal(await slate.ask(false, () => slate.toVideo()), 'later')
+  assert.equal(slate.call.state, 'open')
+  const back = { ...open(), mode: 'voice', videoFallbackAt: T0 }
+  let counted = 0
+  const asked = (now) => someoneLeft({ call: back, now, count: async () => { counted += 1; return 0 }, end: async () => true, later() {} })
+  assert.equal(await asked(T0 + 3000), 'later')
+  assert.equal(counted, 0)
+  assert.equal(await asked(T0 + ROOM_SETTLE_MS), 'ended')
+  // a provider that can't say never ends a call
+  assert.equal(await someoneLeft({ call: open(), now: T0, count: async () => null, end: async () => true, later() {} }), 'open')
+  const { readFileSync } = await import('node:fs')
+  const method = readFileSync(new URL('../web/app/server/methods/daily.js', import.meta.url), 'utf8')
+  assert.match(method, /state: 'open', lastTickAt: call\.lastTickAt, roomName: call\.roomName \}/)
+  assert.match(method, /mode: 'video', roomName, roomUrl,[^\n]*roomMovedAt: Date\.now\(\)/)
+  assert.match(method, /later: \(ms\) => Meteor\.setTimeout\(\(\) => endIfLeft\(callId, true\)/)
 })

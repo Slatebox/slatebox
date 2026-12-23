@@ -4,7 +4,7 @@ import { check, Match } from 'meteor/check'
 import CONSTANTS from '../../imports/api/common/constants'
 import { HuddleCalls } from '../../imports/api/common/models'
 import { huddleGrant } from './huddle-provider.mjs'
-import { CALL_COPY, CALL_LIMITS, admit, callRoomName, endCharge, roomRequest, seatOf, startCall, tokenRequest, transcriptionAllowed, videoRoom } from '../metering/calls.mjs'
+import { CALL_COPY, CALL_LIMITS, admit, callRoomName, endCharge, roomRequest, seatOf, someoneLeft, startCall, tokenRequest, transcriptionAllowed, videoRoom } from '../metering/calls.mjs'
 import { callClient, credentialsFor, meterOn, recordCallMinutes, refusalError, routeFor, usageFor, meterSettings, settingsForUser, userFields } from '../metering/meteor'
 import { videoRefusal } from '../metering/refusal-pay.mjs'
 import { canReadComments, findSlate } from '../common/slate-access'
@@ -83,10 +83,11 @@ async function openCall({ grant, user, mode, now }) {
 }
 
 // Ends an open call once and charges the minutes since its last tick. The update only
-// matches while no tick has run since the call was read, so those minutes are charged once.
+// matches while no tick has run since the call was read, so those minutes are charged once,
+// and while the call is still in the room it was read in: a call that moved on is not over.
 async function endOpenCall(call, { reason, presenceCount = null, now }) {
   const ended = await HuddleCalls.updateAsync(
-    { _id: call._id, state: 'open', lastTickAt: call.lastTickAt },
+    { _id: call._id, state: 'open', lastTickAt: call.lastTickAt, roomName: call.roomName },
     { $set: { state: 'ended', endedReason: reason, endedAt: now } },
   )
   if (!ended) return false
@@ -102,8 +103,9 @@ async function join({ shareId, mode } = {}) {
   let call = await HuddleCalls.findOneAsync({ shareId: grant.shareId, state: 'open' })
   if (call && call.provider === 'slatebox' && call.roomExpAt <= now) {
     // its room has expired; the tick has not closed it yet
-    await endOpenCall(call, { reason: 'expired', now })
-    call = null
+    const over = await endOpenCall(call, { reason: 'expired', now })
+    // not over after all: it moved to a new room, or was charged, in this moment
+    call = over ? null : await HuddleCalls.findOneAsync({ shareId: grant.shareId, state: 'open' })
   }
   let started = false
   if (!call) {
@@ -181,7 +183,7 @@ async function useVideo({ callId } = {}) {
   })
   if (already) return { mode: 'video' }
   if (noRoom) throw new Meteor.Error('huddle-unavailable', CALL_COPY.noCamera)
-  await HuddleCalls.updateAsync({ _id: call._id, state: 'open' }, { $set: { mode: 'video', roomName, roomUrl, roomExpAt: now + CALL_LIMITS.windowMinutes * 60_000, videoSwitches: index, previousRoomName: call.roomName } })
+  await HuddleCalls.updateAsync({ _id: call._id, state: 'open' }, { $set: { mode: 'video', roomName, roomUrl, roomExpAt: now + CALL_LIMITS.windowMinutes * 60_000, videoSwitches: index, roomMovedAt: Date.now(), previousRoomName: call.roomName } })
   client.deleteRoom(call.roomName).catch(() => {})
   return { mode: 'video' }
 }
@@ -189,20 +191,32 @@ async function useVideo({ callId } = {}) {
 // When the last person leaves, the call ends at once instead of waiting out its room.
 async function leave({ callId } = {}) {
   check(callId, String)
+  await endIfLeft(callId)
+  return true
+}
+
+// again: the server asks this itself, once the people of a call that changed rooms had time to follow it (someoneLeft).
+async function endIfLeft(callId, again = false) {
   const call = await HuddleCalls.findOneAsync({ _id: callId, state: 'open' })
-  if (!call) return true
+  if (!call) return
   const ownKey = call.provider === 'own-key' ? (await credentialsFor(call.keyOwner, 'daily').catch(() => null))?.apiKey : null
   // a call whose own key is gone just ends: nothing is asked of the call provider on Slatebox's key
   if (call.provider === 'own-key' && !ownKey) {
     await endOpenCall(call, { reason: 'left', now: Date.now() })
-    return true
+    return
   }
   const client = await callClient(call, ownKey)
-  const present = await client.presence(call.roomName)
-  if (present !== null && present <= 1) {
-    if (await endOpenCall(call, { reason: 'left', presenceCount: present, now: Date.now() })) await client.deleteRoom(call.roomName).catch(() => {})
-  }
-  return true
+  await someoneLeft({
+    call,
+    again,
+    count: () => client.presence(call.roomName),
+    end: async (present) => {
+      if (!await endOpenCall(call, { reason: 'left', presenceCount: present, now: Date.now() })) return false
+      await client.deleteRoom(call.roomName).catch(() => {})
+      return true
+    },
+    later: (ms) => Meteor.setTimeout(() => endIfLeft(callId, true).catch(error => console.error('call could not be counted again', callId, error.message)), ms),
+  })
 }
 
 Meteor.methods({
