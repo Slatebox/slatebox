@@ -43,7 +43,7 @@ export function installTips({ on, people, agentSlateRows, signupKeysOf, io }) {
   async function inventory(rebuild) {
     await refresh()
     let doc = await library.findOne({ _id: 'catalog-v3' })
-    if (rebuild || !doc || Date.now() - doc.updatedAt > 86400000) {
+    if (rebuild || doc?.schema !== 4 || Date.now() - doc.updatedAt > 86400000) {
       const [{ registry }, { buildClientManifest }, tools, compliance] = await Promise.all([
         import('../actions/mount'), import('../actions/client-render.mjs'),
         Meteor.callAsync('integrations.connectables', {}).catch(() => null),
@@ -55,7 +55,7 @@ export function installTips({ on, people, agentSlateRows, signupKeysOf, io }) {
       if (partial) return { partial, updatedAt: doc?.updatedAt, revision: config.revision || 0,
         items: decorate(doc?.items || items, config, available) }
       const unavailable = tools.cards.filter(c => c.ready === false).map(c => c.id)
-      doc = { items, updatedAt: Date.now() }
+      doc = { items, schema: 4, updatedAt: Date.now() }
       await library.updateOne({ _id: 'catalog-v3' }, { $set: doc }, { upsert: true })
       await controls.updateOne({ _id: 'visual-v1' }, { $set: { unavailable } }, { upsert: true })
       await refresh()

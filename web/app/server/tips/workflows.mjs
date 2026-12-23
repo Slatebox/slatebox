@@ -112,7 +112,7 @@ const features = byName({
   map: 'Infinite canvas|Blank slate|Mind maps|Concept maps|Connected notes',
   start: 'Guided first slate',
   diagram: 'Flowcharts|Arrow shorthand|Labels and connectors',
-  style: 'Shapes and icons|Images and media|Drawing|Themes and styles|Frames|Brand kit|Organization branding',
+  style: 'Shapes and icons|Images and media|Drawing|Slate style|Frames|Brand kit|Organization branding',
   boards: 'Smart boards|Budgets|Pipelines|Smart component creation|Component refinement',
   history: 'Undo and redo|Version history|Trash and recovery|Offline device copies',
   client: 'Claude Code|Cursor|VS Code|Remote MCP|Local MCP|Command line|REST API|Typed tools|Custom MCP server|Invite outside agents',
