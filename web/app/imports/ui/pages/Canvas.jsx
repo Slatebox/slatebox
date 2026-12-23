@@ -32,9 +32,9 @@ import { recalledLearning } from '../../api/client/learn'
 // Slates kept on this device: opened with no connection, edits kept until the server has them (docs/offline.md).
 import {
   drawWaiting, editsOf, keepWhileOffline, keptForGone, openKept, placedHereNotice, rememberLoaded, rememberSaved, saveUnsaved, seatSays, sendKept, settleName,
-  unsavedDrawn, unsavedFailed, unsavedNotice, waitsHere, wordsSeen,
+  takenAway, unsavedDrawn, unsavedFailed, unsavedNotice, waitsHere, wordsSeen,
 } from '../../api/client/offlineCanvas'
-import { refusalOf } from '../../api/common/offline-slates.mjs'
+import { handedOver, refusalOf } from '../../api/common/offline-slates.mjs'
 import { carryOn, followSeat } from '../../api/client/liveSeat'
 import { letInAgain, roomTokens } from '../../api/client/letInAgain'
 import { setWaitingCheck } from '../../api/client/connectionWatch'
@@ -499,6 +499,8 @@ export default function Canvas() {
   // this slate): { key, name }, for the arrival line and the viewer card
   const [sharer, setSharer] = React.useState(null)
   const nativeProof = React.useRef(null)
+  // the notes the server handed over as this page opened the slate, for the engine as it joins the room; none of a copy kept here
+  const storedNotes = useRef(null)
   // what this page sends the server where it acts as its visitor (onInitCollaboration): { guestCollaboratorId, guestSecret? }
   const visitor = React.useRef(null)
   function editProof(create = false) {
@@ -1008,6 +1010,8 @@ export default function Canvas() {
         }
       },
       onWordsSeen: (noteId, words) => wordsSeen(id, noteId, words),
+      onTakenAway: () => takenAway(id),
+      onStoredNotes: () => storedNotes.current?.() ?? null,
       onInitCollaboration: async (clientID) => {
         // What this page tells the server it is: a guest's id with their browser's secret, kept for a day (guest-secret.mjs),
         // to the server only. The others in the room know the page by its number there (clientID).
@@ -1619,6 +1623,7 @@ export default function Canvas() {
       // Kept on this device as the server holds it, so it opens offline next time (offline-slates.mjs says which).
       rememberLoaded({ key: id, slateBase, accessLevel: accessLevel.current, requiresTracking, asEmbed, isNew })
       // (a slate opened from a link may wait for its reader in a dialog meanwhile: only a new one has the limit)
+      storedNotes.current = isNew ? null : handedOver(slateBase)
       if (drawOn && !isNew) {
         const waiting = drawWaiting(id, slateBase, drawOn)
         await loadSlate(waiting.slateBase, isNew, requiresTracking)
@@ -1662,6 +1667,7 @@ export default function Canvas() {
       setCanManageSlate(false)
       setPlainCards(cardsPredateLook(kept.slateBase))
       askedAt.current = 0
+      storedNotes.current = null
       await loadSlate(kept.slateBase, false, false, true)
       // Its next save sends what changed since the server last held it, not since this copy.
       if (active && slate.current) slate.current.saveBase = kept.saveBase

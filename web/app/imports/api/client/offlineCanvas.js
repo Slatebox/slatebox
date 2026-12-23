@@ -14,7 +14,7 @@ import { Random } from 'meteor/random'
 import { Tracker } from 'meteor/tracker'
 import CONSTANTS from '../common/constants'
 import {
-  baseBefore, changedSince, changesContent, hadWords, keepsOffline, refusalOf, retryWait, stillMine, waitingAsText, withWaiting,
+  baseBefore, changedSince, changesContent, hadWords, keepsOffline, refusalOf, retryWait, stillMine, takenBy, waitingAsText, withWaiting,
 } from '../common/offline-slates.mjs'
 import { saveBaseOf } from '../common/slate-save-patch.mjs'
 import { copyOfWords, followEdits, notesWritten, ownOnly, screened } from '../common/own-words.mjs'
@@ -36,9 +36,10 @@ const PAGE = Math.random().toString(36).slice(2, 10)
 //   entries  the changes it opened with (offline-slates.mjs waits), until the server has them and the room was settled
 //   drawn    the slate as it was drawn then, with those changes, before the room was joined (stillMine)
 //   owes     something is not on the server yet
+//   took     the notes those changes took away, for as long as the page is open (takenAway)
 const places = new Map()
 const placeOf = (key) => {
-  if (!places.has(key)) places.set(key, { access: null, entries: [], drawn: null, settled: true, heard: false, owes: false, turn: 0, unkept: false, mayWrite: null, keep: null, failed: null, refused: null, accessEnded: null, accessBack: null, edits: null })
+  if (!places.has(key)) places.set(key, { access: null, entries: [], took: new Set(), drawn: null, settled: true, heard: false, owes: false, turn: 0, unkept: false, mayWrite: null, keep: null, failed: null, refused: null, accessEnded: null, accessBack: null, edits: null })
   return places.get(key)
 }
 const takesOf = place => place.entries.map(entry => entry.saveId)
@@ -187,6 +188,7 @@ export async function sendKept(key, revision, { opened = null, open = null } = {
     if (!entry.sent && tookIt(answer, entry)) await quietly(deviceSlates.taken(entry)) // eslint-disable-line no-await-in-loop
     else if (!entry.sent) waiting.push(entry)
   }
+  takenBy(toSettle).forEach(id => place.took.add(id))
   Object.assign(place, { entries: toSettle, drawn: null, heard: false, settled: !toSettle.length, owes: Boolean(toSettle.length) })
   return {
     sent: Boolean(result?.sent) || toSettle.length > waiting.length,
@@ -244,6 +246,7 @@ export async function openKept(key) {
   const entries = kept.unsent ? ((await quietly(deviceSlates.waits(key, userId))) ?? []).filter(entry => kept.takes.includes(entry.saveId)) : []
   // (the room is joined once there is a connection: whatever is changed here until then is settled with it, keep below)
   entries.forEach(entry => editsOf(key).drew(entry)) // eslint-disable-line no-use-before-define
+  takenBy(entries).forEach(id => place.took.add(id))
   Object.assign(place, { entries, drawn: null, heard: false, settled: false, owes: kept.unsent })
   return kept
 }
@@ -260,7 +263,7 @@ function beforeRoom(place, slate, exported) {
 }
 
 /** Whether this person had these words of a note before the changes this page opened with, for the engine as it joins the room. */
-export const wordsSeen = (key, id, words) => hadWords(placeOf(key).entries, id, words)
+export const wordsSeen = (key, id, words) => hadWords(placeOf(key).entries, deviceUserId(), id, words)
 
 /**
  * While the server cannot be reached, keep what the page holds (`getSlate()` is the page's slate).
@@ -352,12 +355,21 @@ function deletedInRoom(slate) {
   return id => gone.has(id)
 }
 
+/**
+ * The notes this person took away before the page was drawn: the page never had them, so its undo history can't say so.
+ * The engine names them with every whole slate it sends (onTakenAway), or a page that joins would put them back.
+ */
+export const takenAway = key => [...placeOf(key).took]
+
 // One step of this person's own: here, in the room and in the next save (the engine's whole-slate replacement, as undo makes it).
+// `removed` says which notes it takes away from the page.
 async function drawAgain(slate, doc) {
   const engine = slate.v2 ?? slate
   const snapshot = JSON.stringify(doc)
+  const stays = new Set((doc.nodes ?? []).map(note => note?.options?.id))
+  const removed = (engine.nodes?.allNodes ?? []).map(note => note.options.id).filter(id => !stays.has(id))
   await engine.ownStep(() => engine.invoker.onSlateReplaced({ type: 'onSlateReplaced', data: { snapshot } }))
-  engine.broadcast?.('onSlateReplaced', { action: 'offline-changes', snapshot })
+  engine.broadcast?.('onSlateReplaced', { action: 'offline-changes', snapshot, removed })
 }
 
 /**
@@ -508,6 +520,7 @@ export function saveUnsaved(key, { getSlate, save, look, mayWrite, tell, onLost 
     const waiting = mine
     mine = []
     if (waiting.length) {
+      takenBy(waiting).forEach(id => place.took.add(id))
       await roomJoined(slate)
       await drawAgain(slate, exportForSave(slate))
       try { if (changedSince(slate.saveBase, exportForSave(slate))) await save() } catch (error) { place.owes = true; await failed(error); return } // eslint-disable-line no-use-before-define

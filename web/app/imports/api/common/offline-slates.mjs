@@ -130,11 +130,31 @@ export function baseBefore(drawn, server, entries) {
 }
 
 /**
- * Whether the person had these words of this note before changing them in one of `entries`: the server has the change before
+ * Whether this person had these words of this note before changing them in one of `entries`: the server has the change before
  * the room does, so a page that joins meets the old ones there. What the engine asks (onWordsSeen) about a note changed
- * again before the page has its room; stillMine goes by the same value for everything else.
+ * again before the page has its room; stillMine goes by the same value for everything else. Never a yes for someone whose
+ * changes are not kept here (a visitor, another team's slate, a class: keepsOffline), nor by another person's changes.
  */
-export const hadWords = (entries, id, words) => entries.some(entry => entry.saveBase?.notes?.get?.(id)?.['options.text'] === JSON.stringify(words))
+export const hadWords = (entries, userId, id, words) => Boolean(userId) &&
+  entries.some(entry => entry.userId === userId && entry.saveBase?.notes?.get?.(id)?.['options.text'] === JSON.stringify(words))
+
+/** The notes these changes took away. */
+export const takenBy = entries => entries.flatMap((entry) => {
+  const stays = new Set((entry.slate?.nodes ?? []).map(note => note?.options?.id))
+  return [...(entry.saveBase?.notes?.keys?.() ?? [])].filter(id => !stays.has(id))
+})
+
+/**
+ * What the engine asks as a page joins its room (onStoredNotes): the notes `slateBase` had as the server handed it over, or
+ * null once that is a while ago (a computer that slept in between). A copy kept on this device is never the answer: someone
+ * may have deleted a note days ago that it still has.
+ */
+const HANDED_OVER_MS = 120000
+export const handedOver = (slateBase, now = Date.now) => {
+  const at = now()
+  const ids = (slateBase?.nodes ?? []).map(note => note?.options?.id).filter(Boolean)
+  return () => { const since = now() - at; return since >= 0 && since <= HANDED_OVER_MS ? ids : null }
+}
 
 /**
  * The live room is replayed on a page that joins it, over the slate it drew. The room never heard of changes made

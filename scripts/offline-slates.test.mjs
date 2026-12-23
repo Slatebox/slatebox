@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  ACCESS, RECENT_LIMIT, UNCLAIMED_MS, accessOf, baseBefore, changedSince, hadWords, keepsOffline, memoryBackend, offlineSlates, refusalOf, retryWait, stillMine, waitingAsText, withWaiting,
+  ACCESS, RECENT_LIMIT, UNCLAIMED_MS, accessOf, baseBefore, changedSince, hadWords, handedOver, keepsOffline, memoryBackend, offlineSlates, refusalOf, retryWait, stillMine, takenBy, waitingAsText, withWaiting,
 } from '../web/app/imports/api/common/offline-slates.mjs'
 import { applySavePatch, saveBaseOf, savePatch, validSavePatch } from '../web/app/imports/api/common/slate-save-patch.mjs'
 
@@ -28,12 +28,50 @@ test('only a person\'s own or team slates are kept: not embeds, visitors, worksh
 })
 
 test('the words a person had before a change made offline are theirs to change again; any others are not', () => {
-  const entry = { saveBase: saveBaseOf(slate([note('a', 'before "it"'), note('b', 'two')])), slate: slate([note('a', 'offline')]) }
-  assert.equal(hadWords([entry], 'a', 'before "it"'), true)
-  assert.equal(hadWords([entry], 'b', 'two'), true, 'a note they deleted offline')
-  assert.equal(hadWords([entry], 'a', 'a teammate\'s'), false)
-  assert.equal(hadWords([entry], 'c', 'two'), false)
-  assert.equal(hadWords([], 'a', 'before "it"'), false)
+  const entry = { userId: 'u1', saveBase: saveBaseOf(slate([note('a', 'before "it"'), note('b', 'two')])), slate: slate([note('a', 'offline')]) }
+  assert.equal(hadWords([entry], 'u1', 'a', 'before "it"'), true)
+  assert.equal(hadWords([entry], 'u1', 'b', 'two'), true, 'a note they deleted offline')
+  assert.equal(hadWords([entry], 'u1', 'a', 'a teammate\'s'), false)
+  assert.equal(hadWords([entry], 'u1', 'c', 'two'), false)
+  assert.equal(hadWords([], 'u1', 'a', 'before "it"'), false)
+  assert.equal(hadWords([entry], 'u2', 'a', 'before "it"'), false, 'another account on this browser')
+})
+
+test('someone whose changes are not kept here never had words, as far as this device can tell', async () => {
+  const { slates } = store()
+  const before = slate([note('a', 'before')])
+  // a member of the team has changes waiting for this same slate, on this same browser
+  await slates.keepPending({ key: 'k1', userId: 'member', slate: slate([note('a', 'offline')]), saveBase: saveBaseOf(before), access: 'edit' })
+  assert.equal(hadWords(await slates.waits('k1', 'member'), 'member', 'a', 'before'), true)
+  for (const who of [
+    { is: 'a visitor', userId: null },
+    { is: 'a student in a class', userId: 'student', slateBase: { ...before, creative: { model: { kind: 'workshop' } } } },
+    { is: 'someone outside the team', userId: 'outsider', requiresTracking: true },
+  ]) {
+    assert.equal(keepsOffline({ slateBase: before, requiresTracking: false, asEmbed: false, access: 'edit', ...who }), false, who.is)
+    for (const entries of [await slates.waits('k1', who.userId), await slates.waits('k1', 'member')]) { // eslint-disable-line no-await-in-loop
+      assert.equal(hadWords(entries, who.userId, 'a', 'before'), false, who.is)
+    }
+  }
+})
+
+test('the notes changes made offline took away', () => {
+  const saveBase = saveBaseOf(slate([note('a', 'one'), note('b', 'two'), note('c', 'three')]))
+  assert.deepEqual(takenBy([]), [])
+  assert.deepEqual(takenBy([{ saveBase, slate: slate([note('a', 'again'), note('new', 'added')]) }, { saveBase, slate: slate([note('a', 'one'), note('b', 'two'), note('c', 'x')]) }]), ['b', 'c'])
+})
+
+test('the notes the server handed over: for two minutes, by this computer\'s own clock, and none where it handed over nothing', () => {
+  let now = 1000
+  const asked = handedOver(slate([note('a', 'one'), {}, note('b', 'two')]), () => now)
+  assert.deepEqual(asked(), ['a', 'b'])
+  now += 60000 // (a slow connection)
+  assert.deepEqual(asked(), ['a', 'b'])
+  now += 60001
+  assert.equal(asked(), null, 'the computer slept in between')
+  now = 0
+  assert.equal(asked(), null, 'its clock was set back')
+  assert.deepEqual(handedOver(null)(), [])
 })
 
 test('a kept slate opens offline for the person who kept it, and for nobody else', async () => {
