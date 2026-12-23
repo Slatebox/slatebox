@@ -9,7 +9,9 @@ import { READING, ReadingError, readApart } from './readings.mjs'
 import { createTurns } from './turns.mjs'
 
 // a person waits for this one, and what waits holds a slate. (its answer is every note and line of a slate)
-const LIMITS = Object.freeze({ ...READING, hardMs: 90000, cpuSeconds: 100, waitMs: 60000, roomMs: 5000, answerBytes: 16 * 1024 * 1024, queue: Object.freeze({ most: 20, perPerson: 3 }) })
+// roomMs: pictures go first, and leave no memory for others meanwhile (readings.mjs freeMb), so it waits longer than they
+// take; one they ended begins again within that time
+const LIMITS = Object.freeze({ ...READING, hardMs: 90000, cpuSeconds: 100, waitMs: 60000, roomMs: 30000, answerBytes: 16 * 1024 * 1024, queue: Object.freeze({ most: 20, perPerson: 3 }) })
 // (turns of its own: a diagram does not wait for someone's repository)
 const diagramTurns = Object.freeze({ working: createTurns({ most: 2, perPerson: 1 }), living: createTurns({ most: 2, perPerson: 1 }) })
 
@@ -28,8 +30,15 @@ export function createDiagramReader({ program, limits = LIMITS, turns = diagramT
   return async ({ source, options, sync }, { person, plan = false } = {}) => {
     const what = plan ? 'plan' : 'diagram'
     const job = () => ({ source, options, fonts, ...(sync && { sync: { ...sync, current: { nodes: placed(sync.current.nodes) } } }) })
+    const began = Date.now()
+    const leftMs = () => Math.max(0, limits.roomMs - (Date.now() - began))
+    const layOut = () => readApart(async () => `globalThis.readingJob=${JSON.stringify(job())};\n${await program()}`, { person, limits: { ...limits, roomMs: leftMs() }, turns, good: (value) => Array.isArray(value?.plans), ...apart })
+      .catch((error) => {
+        if (error?.code !== 'reading_no_room' || !leftMs()) throw error
+        return layOut()
+      })
     try {
-      return await readApart(async () => `globalThis.readingJob=${JSON.stringify(job())};\n${await program()}`, { person, limits, turns, good: (value) => Array.isArray(value?.plans), ...apart })
+      return await layOut()
     } catch (error) {
       if (`${error?.code}`.startsWith('mermaid_')) throw new MermaidError(error.code, error.message, error.more?.details)
       if (!(error instanceof ReadingError)) throw error

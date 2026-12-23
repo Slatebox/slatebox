@@ -359,6 +359,37 @@ test('a diagram that cannot be laid out says why, in the diagram\'s own words', 
   assert.match(readFileSync(new URL('../web/app/server/actions/mount.js', import.meta.url), 'utf8'), /deps\.layOutDiagram = createDiagramReader\(/)
 })
 
+test('a large diagram waits while pictures have the memory, and one they ended is laid out after them', async () => {
+  const text = flow(60, 90)
+  const wanted = plain(diagramPlans(parseMermaid(text), {}))
+  let free = 0
+  let begun = 0
+  const lay = (limits = {}) => createDiagramReader({
+    program: async () => {
+      begun += 1
+      // (the first is still at work when a picture comes)
+      return begun === 1 && limits.hold ? 'setInterval(() => {}, 1000)' : committed('diagrams.cjs')()
+    }, turns: turnsOf(), spare: () => free, limits: { ...READING, roomMs: 8000, ...limits },
+  })({ source: { mermaid: text }, options: {} }, { person: 'ana' })
+  // waiting: nothing starts until the pictures are done
+  setTimeout(() => { assert.equal(begun, 0); free = 9999 }, 700)
+  assert.deepEqual(plain(await lay()), wanted)
+  assert.equal(begun, 1)
+  // ended by a picture midway: begun again once it is done
+  begun = 0
+  setTimeout(() => { assert.equal(begun, 1); free = 0 }, 300)
+  setTimeout(() => { free = 9999 }, 900)
+  assert.deepEqual(plain(await lay({ hold: true })), wanted)
+  assert.equal(begun, 2)
+  // for as long as it may wait, and not a second time over
+  free = 0
+  const from = Date.now()
+  await assert.rejects(lay({ roomMs: 1200 }), { code: 'reading_no_room', status: 503 })
+  assert.ok(Date.now() - from < 3000)
+  // the wait the app gives it is longer than one for a picture (picture-turns.mjs aloneMs, holdMs)
+  assert.match(readFileSync(new URL('../web/app/server/apart/diagrams.mjs', import.meta.url), 'utf8'), /roomMs: 30000/)
+})
+
 test('everyone else is answered while a reading works', async () => {
   let last = performance.now()
   let longest = 0
