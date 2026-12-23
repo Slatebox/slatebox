@@ -135,6 +135,45 @@ function Paid({ totals, bySource, byWeek }) {
   )
 }
 
+function TipSeries({ report, weeks }) {
+  if (!report) return <Alert severity="warning">Email report unavailable.</Alert>
+  const { groups, cards } = report
+  const percent = (n, d) => d ? (100 * n / d).toFixed(1) + '%' : '–'
+  const compare = (key) => {
+    if (!groups.mail.mature || !groups.control.mature) return '–'
+    const delta = groups.mail[key] / groups.mail.mature - groups.control[key] / groups.control.mature
+    return (delta > 0 ? '+' : '') + (delta * 100).toFixed(1) + ' pp'
+  }
+  return <Section title={report.live ? 'Personalized email tips' : 'Personalized email tips · Paused'}
+    detail={`Last ${Math.min(weeks * 7, 90)} days of opt-ins · ${num(report.enrolled)} enrolled · ${num(report.accepted)} accepted by mail server · ${num(report.pending)} unconfirmed · ${num(report.failed)} send errors · ${num(report.stopped)} unsubscribed`}>
+    <Box component="table" sx={tableSx} aria-label="Seven day email experiment">
+      <thead><tr><th>First eligible tip</th><th>Accounts</th><th>Full 7 days</th><th>Edited</th><th>Shared</th></tr></thead>
+      <tbody>
+        {[['Email', groups.mail], ['No email (20% target)', groups.control]].map(([label, g]) =>
+          <tr key={label}><th scope="row">{label}</th><td>{num(g.assigned)}</td><td>{num(g.mature)}</td>
+            <td>{num(g.edits)} · {percent(g.edits, g.mature)}</td><td>{num(g.shares)} · {percent(g.shares, g.mature)}</td></tr>)}
+        <tr><th scope="row">Difference</th><td /><td /><td>{compare('edits')}</td><td>{compare('shares')}</td></tr>
+      </tbody>
+    </Box>
+    <Typography variant="body2" color="text.secondary" sx={{ my: 1.5 }}>
+      Accounts with a full week since eligibility, including failed sends. Edits are meaningful changes by the owner.
+      {Math.min(groups.mail.mature, groups.control.mature) < 30 && ' Small sample. Wait for more accounts before drawing conclusions.'}
+    </Typography>
+    <Box component="table" sx={tableSx} aria-label="Email outcomes by tip">
+      <thead><tr><th>Tip</th><th>Accepted</th><th>Returns</th><th>Goal</th><th>Full 7 days</th><th>Reached goal</th></tr></thead>
+      <tbody>{cards.map(c => <tr key={c.key}><th scope="row">{c.label}</th>
+        {c.preview ? <td colSpan={5}>Preview only</td> : <>
+          <td>{num(c.accepted)}</td><td>{num(c.returns)}</td><td>{c.goal}</td><td>{num(c.mature)}</td>
+          <td>{num(c.goals)} · {percent(c.goals, c.mature)}</td></>}
+      </tr>)}</tbody>
+    </Box>
+    <Typography variant="caption" color="text.secondary">
+      Acceptance does not confirm delivery. A return is a signed-in recipient following the link within a week.
+      Goals count once for the latest tip within seven days, even without a click.
+    </Typography>
+  </Section>
+}
+
 function Campaigns({ rows }) {
   if (!rows.length) return null
   return (
@@ -351,6 +390,7 @@ export default function Growth() {
             </Select>
           </Box>
           <Funnel totals={data.totals} />
+          <TipSeries report={data.emails} weeks={weeks} />
           {data.live && <Live live={data.live} />}
           <BySource rows={data.bySource} />
           <FoundUs totals={data.totals} rows={data.foundUsBySource} />

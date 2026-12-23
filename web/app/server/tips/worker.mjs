@@ -1,0 +1,116 @@
+import { randomBytes, randomInt } from 'node:crypto'
+import { CARDS, DAY, HOUR, LIMIT, RUN, WINDOW, destination, pick, report } from './series.mjs'
+import { renderTip } from './mail.mjs'
+
+const token = () => randomBytes(24).toString('hex')
+const valid = s => typeof s === 'string' && /^[a-f0-9]{48}$/.test(s)
+const active = { stopped: { $exists: false } }
+
+// One bounded document per opt-in. The same atomic claim protects every replica and the
+// control arm. Never retry an ambiguous send (worker lost after SMTP accepted the message).
+export function makeTips({ rows, account, state, owned, send, address, live, clock = Date.now, arm = () => randomInt(5) ? 'mail' : 'control' }) {
+  async function stop(filter, reason) {
+    await rows.updateOne({ ...filter, ...active }, { $set: { stopped: clock(), reason }, $unset: { due: '', identity: '' } })
+  }
+
+  async function preference(id, value) {
+    if (!id) return null
+    if (value === false) await stop({ _id: id }, 'unsubscribe')
+    const old = await rows.findOne({ _id: id })
+    if (old) return old.stopped || clock() >= old.start + RUN || old.history.length >= LIMIT ? 'finished' : 'joined'
+    if (!live()) return null
+    const user = await account(id)
+    if (!user) return null
+    if (value !== true) return 'available'
+    const start = clock()
+    try {
+      await rows.insertOne({ _id: id, start, due: start + HOUR, expires: new Date(start + 90 * DAY), identity: user.identity,
+        consent: 'personalized-tips-v1', arm: arm(), remove: token(), history: [] })
+    } catch (e) {
+      if (e.code !== 11000) throw e
+      return preference(id)
+    }
+    return 'joined'
+  }
+
+  async function dispatch(row) {
+    const now = clock()
+    const filter = { _id: row._id, due: row.due, ...active }
+    if (now >= row.start + RUN) return rows.updateOne(filter, { $unset: { due: '' } })
+    const user = await account(row._id)
+    if (!user || user.identity !== row.identity) return stop(filter, 'ineligible')
+    const next = pick(row, await state(row._id), now)
+    if (!next) return rows.updateOne(filter, { $set: { due: now + 3 * HOUR } })
+    const slot = row.history.length
+    const control = row.arm === 'control'
+    const h = { ...next, at: now, status: control ? 'withheld' : 'pending', ...(!control && { link: token() }) }
+    const schedule = slot + 1 >= LIMIT ? { $unset: { due: '' } } : { $set: { due: now + 2 * DAY } }
+    const claim = await rows.updateOne(filter, { ...schedule, $push: { history: h } })
+    if (!claim.modifiedCount || control) return
+    const current = await account(row._id)
+    const targetMissing = h.slate && !await owned(row._id, h.slate)
+    if (targetMissing || !current || current.identity !== row.identity || !live() ||
+      !await rows.findOne({ _id: row._id, ...active, 'history.link': h.link })) {
+      await rows.updateOne({ _id: row._id }, { $set: { [`history.${slot}.status`]: 'cancelled' } })
+      return stop({ _id: row._id }, 'ineligible')
+    }
+    let status = 'accepted'
+    try {
+      await send(current.to, renderTip({ key: h.key, link: h.link, remove: row.remove, address }))
+    } catch {
+      status = 'failed'
+    }
+    await rows.updateOne({ _id: row._id, 'history.link': h.link }, { $set: { [`history.${slot}.status`]: status } })
+    if (status === 'failed') await stop({ _id: row._id }, 'failure')
+  }
+
+  async function tick() {
+    if (!live()) return
+    const due = rows.find({ due: { $lte: clock() }, ...active }).sort({ due: 1 }).limit(50)
+    for await (const row of due) {
+      try { await dispatch(row) } catch { console.warn('Slatebox tips could not process an enrollment') }
+    }
+  }
+
+  async function follow(id, link, record = true) {
+    if (!id || !valid(link)) return null
+    const row = await rows.findOne({ _id: id, 'history.link': link })
+    const h = row?.history.find(item => item.link === link)
+    if (!h || h.status !== 'accepted' || clock() - h.at >= 30 * DAY) return null
+    const path = destination(h.key, h.slate ? await owned(id, h.slate) : null)
+    if (path && record && !row.stopped && !h.returnAt) {
+      await rows.updateOne({ _id: id, ...active, history: { $elemMatch: { link, returnAt: { $exists: false } } } },
+        { $set: { 'history.$.returnAt': clock() } })
+    }
+    return path
+  }
+
+  // Compare both groups from first eligibility, independent of opening mail. For per-card
+  // attribution only the most recent eligible message can earn an action.
+  async function action(id, goal, slate) {
+    if (!id || !live()) return
+    const now = clock()
+    const row = await rows.findOne({ _id: id, 'history.0.at': { $exists: true }, start: { $gt: now - RUN - WINDOW } })
+    if (!row || row.stopped) return
+    const h = row.history.at(-1)
+    const field = goal === 'Edit' ? 'editAt' : 'shareAt'
+    const set = {}
+    if (!row[field] && now < row.history[0].at + WINDOW) set[field] = now
+    if (!h.goalAt && CARDS[h.key].goal === goal && now < h.at + WINDOW &&
+      (goal !== 'Edit' || !h.slate || slate === h.slate)) set[`history.${row.history.length - 1}.goalAt`] = now
+    if (Object.keys(set).length) await rows.updateOne({ _id: id }, { $min: set })
+  }
+
+  return {
+    preference, tick, follow, action,
+    forget: id => rows.deleteOne({ _id: id }),
+    unsubscribe: code => valid(code) && stop({ remove: code }, 'unsubscribe'),
+    async summary(weeks) {
+      const now = clock()
+      const records = await rows.find({ start: { $gte: now - Math.min(weeks * 7, 90) * DAY } },
+        { projection: { _id: 0, arm: 1, reason: 1, editAt: 1, shareAt: 1,
+          'history.key': 1, 'history.status': 1, 'history.at': 1, 'history.returnAt': 1, 'history.goalAt': 1 } }).toArray()
+      return report(records, now, live())
+    },
+  }
+}

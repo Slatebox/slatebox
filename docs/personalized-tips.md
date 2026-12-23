@@ -1,0 +1,42 @@
+# Personalized Slatebox tips
+
+This is an opt-in Cloud campaign. It starts paused. No current account is enrolled automatically.
+The invitation appears on the new account survey and Profile for eligible verified members when enabled.
+Members can leave in Profile or from the email. Account, security and invitation emails are separate.
+
+## Review
+
+Run `node scripts/personalized-tips-preview.mjs /tmp/slatebox-tips.html` to render the four current emails offline.
+An optional second path to a private folder with `studio.gif` and `depth.gif` includes the two concept emails.
+All buttons in the preview are inert. The GIFs use demo boards, never customer screenshots.
+The live editor clips come from Slatebox's checkout edit and collaboration films. The decks are the Launch Week Blueprint and Night Buses examples.
+
+## Audience and timing
+
+Recheck the current account, verified address and slate ownership before sending. Exclude guests, students, disabled accounts, staff, probes, test domains and accounts with no tracked signup. A changed address stops the series. Honor the growth privacy controls. Each user gets at most one of each tip, at most three emails total over 14 days, at least 48 hours apart. An inactive branch sends nothing.
+
+| Trigger, in priority order | Button | Success within a week |
+| --- | --- | --- |
+| An agent created an unopened slate | Open that slate | Owner edits that slate |
+| No populated slate after one hour | Open the presentation prompt | Owner makes a meaningful edit |
+| Has edited but has yet to share, day two onward | Reopen a slate | Shares a slate |
+| Has shared or opened an agent slate and has no saved presentation, after three days | Open the presenter on a slate | Owner edits that slate |
+
+An app link expires after 30 days, survives sign-in, and resolves to the current share ID only for the recipient who owns the slate. It grants no permission. No link shares, publishes or purchases anything. Email scanners fetching a URL cannot record a signed-in return or unsubscribe with a GET.
+
+## Measurement in Admin → Growth
+
+Use the difference in seven-day owner edit rates as the primary measure. Sharing is secondary.
+Assignment is random per opt-in, with 20% receiving no email. Each arm starts its clock when the first tip becomes eligible.
+Count people with a full seven days in both arms, including failures in the email arm.
+Differences are in percentage points. At low volume, read the counts before the percentages. A difference alone does not establish a reliable effect.
+
+For each tip count signed-in returns separately from completed actions. Each eligible action is credited only to the latest tip within seven days. An action may happen without a click. A provider accepting mail does not confirm delivery. No open pixel or third-party click tracker is needed. The report carries counts only. Account-linked records expire after 90 days or are removed by the growth forget path.
+
+## Release boundary
+
+The private Cloud setting `personalizedTips.enabled` defaults off. Activation also needs a real, approved sender mailing address in `personalizedTips.postalAddress`, a configured mail server, the existing identity key and the production Cloud origin. The scheduler checks every 15 minutes. Unknown send results are never retried automatically. Turning off the switch stops new sends. Existing unsubscribe links keep working.
+
+Before starting the campaign, verify the address and sender, check an authorized seed email in actual inboxes with images enabled and disabled, exercise sign-in, One-Click and the footer opt-out, and compare the aggregate counts with the mail provider. No external mail is sent by the tests or previews.
+
+Keep Design Studio and 3D on hold until their account-specific capabilities are live. Each needs a verified app destination and feature gate, a recent usage signal, a success event and approved public media. The sender rejects preview cards even if a caller explicitly selects one.

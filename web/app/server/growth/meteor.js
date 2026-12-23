@@ -10,7 +10,8 @@ import { check, Match } from 'meteor/check'
 import CONSTANTS from '../../imports/api/common/constants'
 import { ownsTeam } from '../common/team-person'
 import { Organizations, ProviderKeys, SlateAccess, SlatePresentations, Slates, WalletLedger } from '../../imports/api/common/models'
-import { activatedRead, createActivation, createAgentSlates, ensureAgentSlateIndexes } from './adoption-core.mjs'
+import { installTips } from '../tips/meteor'
+import { activatingSave, activatedRead, createActivation, createAgentSlates, ensureAgentSlateIndexes } from './adoption-core.mjs'
 import { AGENT_MADE_FIELD } from '../../imports/api/common/agent-made.mjs'
 import { SAVE_CARD_STEPS, readSaveCardKind, saveCardMethodDone, VIEWER_ANONYMOUS_STEPS, viewerStepKind, JOINER_ANONYMOUS_STEPS, joinerStepKind, DRAW_STEPS, LIBRARY_STEPS, LIVE_ENTRY_STEPS, PAY_CLOSE_STAGES, libraryStepKind, PAY_PLANS, STARTER_STEPS, cleanLabel, liveEntryKind, growthOn, paySurface, probeFromHeaders, teammateReasonKind } from '../../imports/api/common/growth.mjs'
 import { cloudOn } from '../cloud-lock-meteor'
@@ -67,6 +68,7 @@ const io = {
     return raw(Slates).findOne({ userId }, { sort: { created: 1 }, projection: { _id: 0, 'options.firstRun.key': 1, 'libraryOrigin.itemId': 1, 'library.mode': 1, 'creative.model.kind': 1 } })
   },
   async forgetFirstTouch(userId) {
+    await tips.forget(userId)
     await Meteor.users.rawCollection().updateOne({ _id: userId }, { $unset: { firstTouch: '', firstMade: '' } })
   },
   async account(userId) {
@@ -130,6 +132,7 @@ export const foundUs = createFoundUs({
  */
 export function growthStep(userId, step, kind = null) {
   growth.step({ userId, step, kind }).catch(() => {})
+  if (step === 'share') tips.action(userId, 'Share').catch(() => {})
   if (step === 'signup') foundUs.ask(userId).catch(() => {})
 }
 
@@ -154,6 +157,7 @@ export function growthHandOver(guestId, memberId) {
 const activation = createActivation({ on, record: (userId) => growth.step({ userId, step: 'activated' }) })
 export function growthSaved(change) {
   activation.saved(change)
+  if (tips.live() && activatingSave(change)) tips.action(change.actor.userId, 'Edit', change.slate._id).catch(() => {})
 }
 
 /**
@@ -170,6 +174,7 @@ const together = createTogether({
 // Agent-made slates and whether a person opened them (adoption-core.mjs): one row per slate an agent made, no account id
 const GrowthAgentSlates = new Mongo.Collection('growthAgentSlates')
 const agentSlateRows = GrowthAgentSlates.rawCollection()
+const tips = installTips({ on, people, agentSlateRows, signupKeysOf, io })
 const agentSlates = createAgentSlates({
   rows: agentSlateRows,
   on,
@@ -431,7 +436,8 @@ Meteor.methods({
       console.warn('growth: could not read daily visibility')
       return null
     })
-    return { on: true, ...growthSummary(rows, { now, weeks }), ...(live && { live }), ...(visibility && { visibility }) }
+    const emails = await tips.summary(weeks).catch(() => null)
+    return { on: true, emails, ...growthSummary(rows, { now, weeks }), ...(live && { live }), ...(visibility && { visibility }) }
   },
 })
 

@@ -78,7 +78,7 @@ const allowed = (path) =>
     /^\/team-move\/join\?token=[A-Za-z0-9_-]{43}$/.test(path) || path === '/zoom/panel' ||
     /^\/integrations\/(slack|zoom)\/installed\?flow=f[A-Za-z0-9_-]{20,64}$/.test(path) ||
     /^\/profile\?tab=credits&pay=(pro|topup|card|manage)$/.test(path) || path === '/profile' || path === '/profile?tab=sign-in' || RECIPE_INSTALL.test(path) ||
-    ARCH_JOIN.test(path) || SLATE_PAGE.test(path) || PHONE_PAGE.test(path) || COURSE_PLAY.test(path) || /^\/education\/verify(\?token=[A-Za-z0-9_-]{43})?$/.test(path) || path === '/teach' || path === '/lti/rejoin'))
+    /^\/tips\/[a-f0-9]{48}$/.test(path) || ARCH_JOIN.test(path) || SLATE_PAGE.test(path) || PHONE_PAGE.test(path) || COURSE_PLAY.test(path) || /^\/education\/verify(\?token=[A-Za-z0-9_-]{43})?$/.test(path) || path === '/teach' || path === '/lti/rejoin'))
 
 /**
  * The sign-in page's query that comes back to a place (only a recipe being set up), for a link to
@@ -123,6 +123,8 @@ export function loginDestination(query) {
   const arch = query.get('arch')
   if (ARCH_SLATE.test(arch || '')) return `/canvas/${arch}?join=1`
   // a private slate opened signed out (an agent's link, no-access.mjs noAccessFor): back to it once signed in
+  const tip = query.get('tip')
+  if (/^[a-f0-9]{48}$/.test(tip || '')) return '/tips/' + tip
   const slate = query.get('slate')
   if (SLATE_ID.test(slate || '')) return `/canvas/${slate}`
   // a library course taken as a guest: back into it at the stop they were on

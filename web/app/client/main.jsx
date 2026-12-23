@@ -91,6 +91,7 @@ const Login = lazy(() => slicedImport(module, '../imports/ui/pages/Login', () =>
 const Present = lazy(() => import('../imports/ui/pages/Present'))
 const LibraryPlay = lazy(() => import('../imports/ui/pages/LibraryPlay'))
 const Workshops = lazy(() => import('../imports/ui/pages/DecisionWorkshopPage.jsx'))
+const OpenTip = lazy(() => import('../imports/ui/pages/OpenTip'))
 const OAuthConsent = lazy(() => import('../imports/ui/pages/OAuthConsent'))
 const DeviceSignIn = lazy(() => import('../imports/ui/pages/DeviceSignIn'))
 const TeamMoveJoin = lazy(() => import('../imports/ui/pages/TeamMoveJoin'))
@@ -288,6 +289,7 @@ function AppWrapper() {
           <Route path="/new/:creativeKind" element={<GuestStartGate><NewCreativeSlate /></GuestStartGate>} />
           <Route path="/new" element={<CreationEntry />} />
           <Route path="/draw" element={<DrawLink />} />
+          <Route path="/tips/:link" element={<OpenTip />} />
           <Route path="/login/:email?" element={<Login />} />
           <Route path="/oauth/consent" element={<OAuthConsent />} />
           <Route path="/device" element={<DeviceSignIn />} />

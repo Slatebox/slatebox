@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
+import TipPreference from '../components/TipPreference'
 import { isStudentAccount } from '../../api/common/classroom.mjs'
 import { updateAccessLoginPath } from '../../api/common/login-return.mjs'
 import { Link as RouterLink, useSearchParams } from '../router'
@@ -325,6 +326,7 @@ export default function Profile() {
           </AccountTabs>
           <TabPanel value={tabValue} index={1}>
             <AccountPanel>
+              {!student && Meteor.settings.public.personalizedTips && <TipPreference />}
               <AccountSection title="Change Email">
                 <TextField
                   autoComplete="email"

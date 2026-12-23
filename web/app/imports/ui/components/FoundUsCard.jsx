@@ -18,6 +18,7 @@ import {
   foundUsCardDue, foundUsGuess, foundUsHeldOn, foundUsOrder,
 } from '../../api/common/found-us.mjs'
 import { useLocation } from '../router'
+import TipPreference from './TipPreference'
 import { CornerDockItem, DOCK_ORDER } from './CanvasCornerDock'
 
 const matches = (query) => typeof window.matchMedia === 'function' && window.matchMedia(query).matches
@@ -141,6 +142,7 @@ export default function FoundUsCard() {
         </Box>
       )}
       {phase === 'thanks' && choice && <Typography variant="body2" color="text.secondary" role="status" sx={{ mt: 0.5 }}>{FOUND_US_LABELS[choice]}</Typography>}
+      {phase === 'ask' && Meteor.settings.public.personalizedTips && <TipPreference />}
     </Paper>
   )
   if (phone) {
