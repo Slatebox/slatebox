@@ -73,7 +73,7 @@ export function takenOn(slate, { without = [] } = {}) {
 /** The slate, for someone who may edit (present) it: a person by their access, an agent by its token's. */
 export async function editableSlate(principal, shareId, ctx) {
   if (principal.kind === 'person') {
-    const found = await ctx.deps.resolveSlateForUser(shareId, principal.userId)
+    const found = await ctx.deps.resolveSlateForUser(shareId, principal.userId, { inPage: ctx.inPage === true })
     if (!found?.slate || !found.canRead) throw problem(404, 'not_found', 'Slate not found or unavailable.')
     if (!found.canEdit) throw problem(403, 'edit_role_required', 'Only people who can edit or present this slate draw on it.')
     return found.slate
@@ -194,7 +194,7 @@ const loadEditable = async (principal, input, ctx) => editableSlate(principal, i
 // Anyone who may open the slate sees which steps ask the room something.
 const loadReadable = async (principal, input, ctx) => {
   if (principal.kind !== 'person') return loadSlate(false)(principal, input, ctx)
-  const found = await ctx.deps.resolveSlateForUser(input.shareId, principal.userId)
+  const found = await ctx.deps.resolveSlateForUser(input.shareId, principal.userId, { inPage: ctx.inPage === true })
   if (!found?.slate || !found.canRead) throw problem(404, 'not_found', 'Slate not found or unavailable.')
   return found.slate
 }

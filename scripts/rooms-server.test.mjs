@@ -372,5 +372,5 @@ test('host actions: only an editor opens a room, only its host runs it; off, roo
 test('the sweep asks for the right that opening a room asks for', async () => {
   const { readFile } = await import('node:fs/promises')
   const source = await readFile(new URL('../web/app/server/rooms/meteor.js', import.meta.url), 'utf8')
-  assert.match(source, /mayHost: async \(room\) => canEditSlate\(room\.hostUserId, await findSlate\(\{ slateId: room\.slateId \}\)\)/)
+  assert.match(source, /mayHost: async \(room\) => canEditSlate\(room\.hostUserId, await findSlate\(\{ slateId: room\.slateId \}\), \{ inPage: room\.inPage === true \}\)/)
 })

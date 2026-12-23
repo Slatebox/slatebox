@@ -77,7 +77,7 @@ export const rooms = createRooms({
   blocklist,
   sessionOf,
   // the right rooms.open asks for
-  mayHost: async (room) => canEditSlate(room.hostUserId, await findSlate({ slateId: room.slateId })),
+  mayHost: async (room) => canEditSlate(room.hostUserId, await findSlate({ slateId: room.slateId }), { inPage: room.inPage === true }),
   origin: () => String(Meteor.settings.public?.baseUrl || Meteor.absoluteUrl()).replace(/\/+$/, ''),
 })
 

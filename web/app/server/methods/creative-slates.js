@@ -93,8 +93,9 @@ export async function resolvePresentationSlate(shareId, userId, includeNative = 
 
 export const resolveCreativeSlate = (shareId, userId) => resolvePresentationSlate(shareId, userId, false)
 
+// Led from the slate's page: an edit link of the slate's project lets them lead, as an edit link of the slate does.
 const liveSession = (principal, shareId, command, args) => commandLiveSession({
-  boards: Slates.rawCollection(), resolve: resolvePresentationSlate, fail: (code, message) => new Meteor.Error(code, message),
+  boards: Slates.rawCollection(), resolve: (id, userId) => resolvePresentationSlate(id, userId, true, null, { inPage: true }), fail: (code, message) => new Meteor.Error(code, message),
 }, principal, shareId, command, args)
 
 Meteor.methods({

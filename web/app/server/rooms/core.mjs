@@ -423,9 +423,10 @@ export function createRooms({
 
   /**
    * Opens a room on a slate the host may edit or present (the action checks that, once). One live room per slate:
-   * a second open is refused with the live room's id. → { room (host view), code, link }.
+   * a second open is refused with the live room's id. inPage: opened from the slate's page, which the lifetime sweep
+   * asks as (mayHost). → { room (host view), code, link }.
    */
-  async function open({ slate, hostUserId, settings = {}, mode = 'present', sessionId = null, caption = null } = {}) {
+  async function open({ slate, hostUserId, settings = {}, mode = 'present', sessionId = null, caption = null, inPage = false } = {}) {
     if (!slate?._id || !hostUserId) refuse(400, 'invalid_request', 'A room needs a slate and a host.')
     const existing = await rooms.findOne({ slateId: slate._id, live: true }, { projection: { _id: 1 } })
     if (existing) refuse(409, 'room_open', 'This slate has a room open already. End it, or get a new code for it.', { roomId: existing._id })
@@ -437,6 +438,7 @@ export function createRooms({
       slateId: slate._id,
       shareId: slate.shareId,
       hostUserId,
+      ...(inPage && { inPage: true }),
       orgId: slate.orgId ?? null,
       projectId: slate.projectId ?? null,
       sessionId: sessionId || null,

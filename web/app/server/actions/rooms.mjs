@@ -55,7 +55,7 @@ const poke = (deps, roomId) => deps.roomFeeds?.poke?.(roomId)
 // Opening a room: the slate read once, for the host, and only someone who may edit it (who may present it) opens it.
 async function loadHostSlate(principal, input, ctx) {
   if (principal.kind === 'person') {
-    const found = await ctx.deps.resolveSlateForUser(input.shareId, principal.userId)
+    const found = await ctx.deps.resolveSlateForUser(input.shareId, principal.userId, { inPage: ctx.inPage === true })
     if (!found?.slate || !found.canRead) throw problem(404, 'not_found', 'Slate not found or unavailable.')
     if (!found.canEdit) throw problem(403, 'edit_role_required', 'Only people who can edit or present this slate open a room on it.')
     return found.slate
@@ -139,7 +139,7 @@ export const roomsOpen = defineAction({
   output: { type: 'object', properties: { room: roomView, ...joinWays }, required: ['room', 'code', 'link'] },
   load: loadHostSlate,
   tool: { name: 'open_room', title: 'Open a room for phones', description: 'Open Join by phone on a slate: answers a short code and a QR link people use to answer from their phones.' },
-  async handler(principal, input, { deps, resource: slate, now }) {
+  async handler(principal, input, { deps, resource: slate, now, inPage }) {
     const t = now ? now() : Date.now()
     const live = visibleLiveSession(slate, t)
     const settings = input.settings || {}
@@ -151,6 +151,7 @@ export const roomsOpen = defineAction({
         mode: settings.use === 'workshop' ? 'workshop' : 'present',
         sessionId: live?.sessionId || null,
         caption: input.caption ?? null,
+        inPage: inPage === true,
       }))
     return opened
   },

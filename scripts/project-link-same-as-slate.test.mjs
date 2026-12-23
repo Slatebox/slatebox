@@ -11,6 +11,8 @@ meteor.mock('server/exec/meteor', { createMeteorExec: () => ({}), ensureExecColl
 const { attestations } = await import('../web/app/server/attestations/meteor.js')
 meteor.db.slateEvents.aggregate = () => ({ toArray: async () => [] }) // who changed the slate since: nobody
 await meteor.startup()
+process.env.SLATEBOX_ROOMS = '1'
+const { rooms } = await import('../web/app/server/rooms/meteor.js')
 await import('../web/app/server/methods/slates.js')
 await import('../web/app/server/vendor-icon-credits.js')
 const { registry } = await import('../web/app/server/actions/mount.js')
@@ -19,7 +21,7 @@ const { principalFromUser } = await import('../web/app/server/actions/principal.
 const { projectsCore } = await import('../web/app/server/projects/meteor.js')
 const { Meteor, db } = meteor
 const SCOPES = ['slates:read', 'slates:write', 'slates:delete', 'projects:read']
-Meteor.methods(ddpMethodsFor(registry, registry.list().filter(({ id }) => /^(walkthroughs|learn|security|attestations)\.|^slates\.(copy|attest|importMermaid|importDiagram|updateSettings)$|^brand\.apply$|^audit\.recordDownload$|^projects\.get$/.test(id)), {
+Meteor.methods(ddpMethodsFor(registry, registry.list().filter(({ id }) => /^(walkthroughs|learn|security|attestations)\.|^slates\.(copy|attest|importMermaid|importDiagram|updateSettings)$|^brand\.apply$|^audit\.recordDownload$|^projects\.get$|^rooms\./.test(id)), {
   makeError: (code, reason, details) => new Meteor.Error(code, reason, details),
   loadUser: (userId) => Meteor.users.findOneAsync(userId, { fields: { _id: 1, isAnonymous: 1 } }),
   scopes: SCOPES,
@@ -138,6 +140,32 @@ test('a download by someone here by the link is in the activity log like any oth
   }
   await link('none')
   assert.equal(await note('eve'), false)
+})
+
+test('leading a talk and a room for phones: by an editor link, for as long as it stands', async () => {
+  const lead = (who, slateId) => meteor.call('creativeSlates.startPresentation', as(who), `share${slateId}`, DECK)
+  await db.slates.updateOne({ _id: 'inProject' }, { $set: { shareId: 'sharein' } }) // (a talk's slate has letters and digits only)
+  const key = await link('commenter')
+  await meteor.call('slates.open', as('eve'), { shareId: 'sharein', projectKey: key })
+  await assert.rejects(lead('eve', 'in'), (error) => error.error === 'unavailable')
+  await assert.rejects(meteor.call('rooms.open', as('eve'), { shareId: 'sharein' }), (error) => error.error === 'edit_role_required')
+
+  await link('editor')
+  const eve = principalFromUser(await Meteor.users.findOneAsync('eve'), SCOPES)
+  await assert.rejects(registry.run(eve, 'rooms.open', { shareId: 'sharein' }), (error) => error.code === 'not_found', 'without the page')
+  const live = await lead('eve', 'in')
+  const at = await meteor.call('creativeSlates.movePresentation', as('eve'), 'sharein', live.sessionId, live.controlKey, live.revision, 0)
+  assert.equal(at.step, 0)
+  const { room } = await meteor.call('rooms.open', as('eve'), { shareId: 'sharein' })
+  assert.deepEqual(await rooms.sweep(), [], 'the room stays while the link stands')
+
+  await link('none')
+  await assert.rejects(meteor.call('creativeSlates.movePresentation', as('eve'), 'sharein', live.sessionId, live.controlKey, at.revision, -1), (error) => error.error === 'unavailable')
+  assert.deepEqual(await rooms.sweep(), [room.roomId])
+  // a room opened without the page asks for a right of their own
+  await meteor.call('slates.open', as('eve'), { shareId: 'sharein', projectKey: await link('editor') })
+  await rooms.open({ slate: await db.slates.findOne({ _id: 'inProject' }), hostUserId: 'eve' })
+  assert.equal((await rooms.sweep()).length, 1)
 })
 
 test('a signed-off version, its files and Restore, by an editor link', async () => {
