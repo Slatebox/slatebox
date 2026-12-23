@@ -619,8 +619,9 @@ test('the bell: a row its reader may no longer have is not sent, goes at its nex
   assert.deepEqual(log.splice(0), ['+ m2 words'])
   may = false
   await watch.changed('m2', { read: true })
+  assert.deepEqual(log.splice(0), ['- m2'], 'off the page as soon as the right is gone')
   await watch.removed('m2')
-  assert.deepEqual(log, ['- m2'])
+  assert.deepEqual(log, [], 'and not taken off twice')
 })
 
 test('comments: what is shown outside the team follows new, changed and removed comments, in order', async () => {
