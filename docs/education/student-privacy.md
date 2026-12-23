@@ -76,7 +76,9 @@ the school without undue delay and within the time the law where the school is r
 ## Subprocessors
 
 Companies that help run Slatebox Cloud. Each receives only what its job needs and is bound by written
-terms to protect it.
+terms to protect it. The companies that search for icons and pictures, or make pictures, are the
+exception: they receive only the words searched for or the description, and handle them under their own
+public terms.
 
 | Company | What it does | What it receives | When |
 | --- | --- | --- | --- |
@@ -90,7 +92,13 @@ terms to protect it.
 | Daily | Video calls (huddles) | Call audio and video, display names | Only on a call |
 | [Email provider: to be named] | Sign-in, invitation and account emails | Email address and the message | When an email is sent |
 | Chatwoot | In-app support chat | What is written in the chat | Only when someone opens the chat |
+| The Noun Project | Icon search | The words searched for | Only when a teacher, or an agent for a teacher, searches for an icon; never for student accounts |
+| Google (picture search, until December 31, 2026) | Picture search | The words searched for, and the IP address of the browser that loads the small previews | Only when a teacher, or an agent for a teacher, searches for a picture; never for student accounts |
+| Stability AI | Makes a picture from a description, where that is set up | The description | Only when a teacher has a picture made; never for student accounts |
 | Stripe | Payments | Payment details | Only when a teacher or school pays; never for students |
+
+A picture found with Google's search loads from the website it was found on whenever someone opens the
+slate, a student too. That website then receives the IP address of the browser.
 
 We update this list before adding a new subprocessor, and tell schools that signed a data processing
 agreement with us.
