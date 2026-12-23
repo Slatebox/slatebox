@@ -79,7 +79,7 @@ test('only complete windows in rates, count failed sends in treatment, no identi
   assert(!JSON.stringify(data).includes('secret'))
 })
 
-test('a paused campaign does not scan the queue or enroll anyone', async () => {
+test('a paused campaign without a collection switch does not scan the queue or enroll anyone', async () => {
   const { makeTips } = await import('../web/app/server/tips/worker.mjs')
   const worker = makeTips({ rows: { findOne: async () => null }, live: () => false })
   assert.equal(await worker.preference('member', true), null)
@@ -344,4 +344,69 @@ test('all 33 workflow companions are reachable from default policy, gated for fi
   }
   assert.deepEqual([...seen].sort(),Object.keys(WORKFLOWS).sort())
   assert.equal(seen.size,33)
+})
+
+test('signup records only explicit requests while sending is paused, then waits for the same verified address', async () => {
+  const { makeTips } = await import('../web/app/server/tips/worker.mjs')
+  const { canRequestTips } = await import('../web/app/server/tips/series.mjs')
+  const candidate = { isAnonymous: false, emails: [{ address: 'member@real.org', verified: false }] }
+  assert(canRequestTips(candidate))
+  assert(!allowedAccount(candidate))
+  assert(!canRequestTips(candidate, true))
+  for (const blocked of [{ isAnonymous:true },{ classroom:{ student:true } },{ emails:[] },{ firstTouch:{probe:true} },{isDisabled:true}]) {
+    assert(!canRequestTips({ ...candidate, ...blocked }))
+  }
+  let now = 10 * DAY, live = false, verified = false, identity = 'first', row, scans = 0, states = 0, sends = 0
+  const rows = {
+    findOne: async q => q['history.link'] && !row.history.some(h=>h.link===q['history.link']) ? null : row,
+    insertOne: async item => { assert(!row); row = item },
+    find: () => { scans++; return {sort:()=>({limit:()=>[structuredClone(row)]})} },
+    updateOne: async (filter, update) => {
+      if (filter.due) assert.equal(filter.due,row.due)
+      if (update.$push) row.history.push(update.$push.history)
+      for (const [key,value] of Object.entries(update.$set || {})) {
+        if (key==='history.0.status') row.history[0].status=value
+        else row[key]=value
+      }
+      for (const key in update.$unset) delete row[key]
+      return {modifiedCount:1}
+    },
+  }
+  const worker = makeTips({ rows, collect:()=>true, live:()=>live, clock:()=>now, arm:()=>'mail',
+    account: async (_id,opts) => verified || opts?.request ? { identity, unverified:!verified } : null,
+    state:async()=>{states++;return {}}, address:'Test', send:async()=>{sends++} })
+  assert.equal(await worker.preference('one'),null)
+  assert.equal(await worker.preference('one',undefined,'signup'),'available')
+  assert.equal(row,undefined)
+  assert.equal(await worker.preference('one',true,'signup'),'joined')
+  assert.equal(row.source,'signup')
+  assert.equal(row.start,now)
+  assert.equal(await worker.preference('one',true,'signup'),'joined')
+  assert.equal(report([row],now,false).signupOptIns,1)
+  now+=HOUR
+  await worker.tick()
+  assert.equal(scans,0)
+  live=true
+  await worker.tick()
+  assert.equal(row.due,now+HOUR)
+  assert.equal(states,0)
+  assert.equal(row.history.length,0)
+  assert.equal(sends,0)
+  now+=HOUR
+  verified=true
+  await worker.tick()
+  assert.equal(sends,1)
+  assert.equal(row.history[0].status,'accepted')
+  now+=2*DAY
+  identity='other'
+  await worker.tick()
+  assert.equal(row.reason,'ineligible')
+  assert.equal(sends,1)
+  row=undefined
+  live=false
+  assert.equal(await worker.preference('two',true,'signup'),'joined')
+  assert.equal(await worker.preference('two',false),'finished')
+  assert.equal(row.reason,'unsubscribe')
+  assert(!row.due && !row.identity)
+  assert.equal(await worker.preference('two',true,'signup'),'finished')
 })

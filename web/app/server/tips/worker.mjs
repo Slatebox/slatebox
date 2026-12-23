@@ -9,24 +9,24 @@ const active = { stopped: { $exists: false } }
 
 // One bounded document per opt-in. The same atomic claim protects every replica and the
 // control arm. Never retry an ambiguous send (worker lost after SMTP accepted the message).
-export function makeTips({ rows, account, state, owned, send, address, live, refresh = async () => {}, available = () => true, clock = Date.now, policy = () => ({}), draw = () => randomInt(10000)/10000, review, arm = () => randomInt(5) ? 'mail' : 'control' }) {
+export function makeTips({ rows, account, state, owned, send, address, live, collect = live, refresh = async () => {}, available = () => true, clock = Date.now, policy = () => ({}), draw = () => randomInt(10000)/10000, review, arm = () => randomInt(5) ? 'mail' : 'control' }) {
   async function stop(filter, reason) {
     await rows.updateOne({ ...filter, ...active }, { $set: { stopped: clock(), reason }, $unset: { due: '', identity: '' } })
   }
 
-  async function preference(id, value) {
+  async function preference(id, value, source = 'profile') {
     if (!id) return null
     if (value === false) await stop({ _id: id }, 'unsubscribe')
     const old = await rows.findOne({ _id: id })
     if (old) return old.stopped || clock() >= old.start + RUN || old.history.length >= LIMIT ? 'finished' : 'joined'
-    if (!live()) return null
-    const user = await account(id)
+    if (!collect() || value === false) return null
+    const user = await account(id, { request: source === 'signup' })
     if (!user) return null
     if (value !== true) return 'available'
     const start = clock()
     try {
       await rows.insertOne({ _id: id, start, due: start + HOUR, expires: new Date(start + 90 * DAY), identity: user.identity,
-        consent: 'personalized-tips-v1', arm: arm(), remove: token(), history: [] })
+        consent: 'personalized-tips-v1', source, arm: arm(), remove: token(), history: [] })
     } catch (e) {
       if (e.code !== 11000) throw e
       return preference(id)
@@ -38,8 +38,10 @@ export function makeTips({ rows, account, state, owned, send, address, live, ref
     const now = clock()
     const filter = { _id: row._id, due: row.due, ...active }
     if (now >= row.start + RUN) return rows.updateOne(filter, { $unset: { due: '' } })
-    const user = await account(row._id)
+    const user = await account(row._id, { request: row.source === 'signup' })
     if (!user || user.identity !== row.identity) return stop(filter, 'ineligible')
+    // Hold unverified opt-ins without creating an exposure, a message or a control observation.
+    if (user.unverified) return rows.updateOne(filter, { $set: { due: now + HOUR } })
     const signals = await state(row._id)
     const next = pick(row, signals, now, policy().weights)
     const mix = next && mixFor(next.key, signals, row.history, policy(), draw(), draw())
@@ -53,7 +55,7 @@ export function makeTips({ rows, account, state, owned, send, address, live, ref
     await refresh()
     const current = await account(row._id)
     const targetMissing = h.slate && !await owned(row._id, h.slate)
-    if (targetMissing || !mix.ids.every(available) || !current || current.identity !== row.identity || !live() ||
+    if (targetMissing || !mix.ids.every(available) || !current || current.unverified || current.identity !== row.identity || !live() ||
       !await rows.findOne({ _id: row._id, ...active, 'history.link': h.link })) {
       await rows.updateOne({ _id: row._id }, { $set: { [`history.${slot}.status`]: 'cancelled' } })
       return stop({ _id: row._id }, 'ineligible')
@@ -113,7 +115,7 @@ export function makeTips({ rows, account, state, owned, send, address, live, ref
   async function records(weeks) {
     const now = clock()
     return rows.find({ start: { $gte: now - Math.min(weeks * 7, 90) * DAY } },
-        { projection: { _id: 0, arm: 1, reason: 1, stopped: 1, firstGoalAt: 1, deckAt: 1, editAt: 1, shareAt: 1, courseAt: 1, graphicAt: 1,
+        { projection: { _id: 0, arm: 1, source: 1, reason: 1, stopped: 1, firstGoalAt: 1, deckAt: 1, editAt: 1, shareAt: 1, courseAt: 1, graphicAt: 1,
           'history.mix': 1, 'history.key': 1, 'history.status': 1, 'history.at': 1, 'history.returnAt': 1, 'history.goalAt': 1 } }).toArray()
   }
 

@@ -1,7 +1,9 @@
 # Personalized Slatebox tips
 
 This is an opt-in Cloud campaign. It starts paused. No current account is enrolled automatically.
-The invitation appears on the new account survey and Profile for eligible verified members when enabled.
+A new Cloud member gets a single optional invitation after signup, before the referral survey. Only selecting “Yes, email me tips” opts them in. Skipping or closing the page leaves them out. Verified members can also opt in from Profile. Profile and the unsubscribe link can stop the series while sending is paused.
+
+The sending switch does not block collecting preferences. The 14-day window runs from the choice, including any paused time. A request before verification is tied to the address at signup. Wait for that same address to be verified before considering any message or control exposure. Growth breaks out opt-ins from the signup prompt.
 Campaign mail comes from Tim at Slatebox (tips@slatebox.com). Members can leave in Profile or from the email. Account, security and invitation emails are separate.
 
 ## Review

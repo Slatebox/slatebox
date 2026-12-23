@@ -66,9 +66,14 @@ export const CARDS = {
 }
 
 export function allowedAccount(user, staff = false) {
+  return user?.emails?.[0]?.verified === true && canRequestTips(user, staff)
+}
+
+// Asking for tips can precede address verification. Delivery always uses allowedAccount.
+export function canRequestTips(user, staff = false) {
   const email = user?.emails?.[0]
   return !!(user && user.isAnonymous === false && !user.classroom?.student && !user.isDisabled &&
-    !user.firstTouch?.probe && !staff && email?.verified === true &&
+    !user.firstTouch?.probe && !staff && typeof email?.address === 'string' &&
     /^[^\s@,;<>]+@[^\s@,;<>]+\.[a-z]{2,}$/i.test(email.address) &&
     !/@(?:[^@]+\.)?(?:example\.(?:com|net|org)|slatebox\.com|invalid|test|localhost|example)$/i.test(email.address))
 }
@@ -131,12 +136,13 @@ export function firstGraphic({ slate, set, actor }) {
 }
 
 export function report(rows, now, live) {
-  const totals = { live, enrolled: rows.length, stopped: 0, accepted: 0, failed: 0, pending: 0, returns: 0, mature: 0, goals: 0 }
+  const totals = { live, enrolled: rows.length, signupOptIns: 0, stopped: 0, accepted: 0, failed: 0, pending: 0, returns: 0, mature: 0, goals: 0 }
   const cards = Object.entries(CARDS).map(([key, c]) => ({ key, label: c.label, goal: c.goal, preview: !!c.preview,
     accepted: 0, returns: 0, failed: 0, mature: 0, goals: 0 }))
   const group = () => ({ assigned: 0, mature: 0, decks: 0, edits: 0, shares: 0, courses: 0, graphics: 0 })
   const groups = { mail: group(), control: group() }
   for (const r of rows) {
+    if (r.source === 'signup') totals.signupOptIns++
     if (r.reason === 'unsubscribe') totals.stopped++
     if (!r.history.length) continue
     const g = groups[r.arm]

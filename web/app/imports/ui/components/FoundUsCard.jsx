@@ -18,7 +18,7 @@ import {
   foundUsCardDue, foundUsGuess, foundUsHeldOn, foundUsOrder,
 } from '../../api/common/found-us.mjs'
 import { useLocation } from '../router'
-import TipPreference from './TipPreference'
+import SignupTips from './SignupTips'
 import { CornerDockItem, DOCK_ORDER } from './CanvasCornerDock'
 
 const matches = (query) => typeof window.matchMedia === 'function' && window.matchMedia(query).matches
@@ -38,6 +38,10 @@ const NEXT = { agent: 'agent', other: 'other' }
  * good. It never blocks anything: errors are swallowed and the card simply goes. On a phone it sits along the bottom.
  */
 export default function FoundUsCard() {
+  return <SignupTips><ReferralSurvey /></SignupTips>
+}
+
+function ReferralSurvey() {
   const user = useTracker(() => {
     const u = Meteor.user()
     return u ? { member: u.isAnonymous === false, student: Boolean(u.classroom?.student), ask: u.foundUsAsk ?? null } : null
@@ -142,7 +146,6 @@ export default function FoundUsCard() {
         </Box>
       )}
       {phase === 'thanks' && choice && <Typography variant="body2" color="text.secondary" role="status" sx={{ mt: 0.5 }}>{FOUND_US_LABELS[choice]}</Typography>}
-      {phase === 'ask' && Meteor.settings.public.personalizedTips && <TipPreference />}
     </Paper>
   )
   if (phone) {

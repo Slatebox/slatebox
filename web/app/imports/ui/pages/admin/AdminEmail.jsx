@@ -93,7 +93,7 @@ function Campaign({ preview }) {
         <Button href="/admin/growth" sx={{ ml: 'auto' }}>View results</Button>
       </Box>
       <Typography variant="body2" sx={{ mt: 1 }}>From {data.sender}</Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ my: 1.5 }}>Verified members can opt in after signup or in Profile. Up to three tips over 14 days, at least 48 hours apart. A random 20% receive no tips for comparison.</Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ my: 1.5 }}>Members can opt in at signup or in Profile while sending is paused. Only verified addresses receive mail. Up to three emails within 14 days of opting in, at least 48 hours apart. A random 20% receive no tips for comparison.</Typography>
       {error && <Alert severity="error">{error}</Alert>}
       {!data.ready && <Alert severity="warning">Sending is unavailable. Check the mail transport and the archive key.</Alert>}
       <Box sx={{ ...row, mt: 2 }}>
