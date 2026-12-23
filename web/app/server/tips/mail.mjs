@@ -1,6 +1,7 @@
 import { CARDS } from './series.mjs'
 
 const escape = s => String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
+const tagline = 'Visualize everything'
 export const origin = 'https://app.slatebox.com'
 
 export function renderTip({ key, link, remove, address, assets = origin, preview = false }) {
@@ -9,13 +10,17 @@ export function renderTip({ key, link, remove, address, assets = origin, preview
   const url = preview ? '#preview' : origin + '/tips/' + link
   const stop = preview ? '#preview' : origin + '/tips-off/' + remove
   const caption = 'You chose personalized Slatebox tips.'
-  const text = [c.title, c.line, c.cta + ' → ' + url, caption, 'Unsubscribe ' + stop, 'Slatebox LLC · ' + address].join('\n\n')
+  const text = ['Slatebox · ' + tagline, c.title, c.line, c.cta + ' → ' + url, caption, 'Unsubscribe ' + stop, 'Slatebox LLC · ' + address].join('\n\n')
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(c.subject)}</title></head>
 <body style="margin:0;background:#f4f3ec;color:#143f36;font-family:Arial,sans-serif">
 <div style="display:none;max-height:0;overflow:hidden">${escape(c.line)}</div>
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center" style="padding:16px 10px">
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:564px;background:#fffef8;border:1px solid #e2e5dc;border-radius:18px;overflow:hidden">
-<tr><td style="padding:15px 24px;background:#223e32;border-radius:17px 17px 0 0"><img src="${assets}/brand/email-logo.png" width="128" height="32" alt="Slatebox" style="display:block;color:white;font-size:20px"></td></tr>
+<tr><td style="padding:15px 18px;background:#223e32;border-radius:17px 17px 0 0">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr>
+<td width="128" valign="middle"><img src="${assets}/brand/email-logo.png" width="128" height="32" alt="Slatebox" style="display:block;color:white;font-size:20px"></td>
+<td align="right" valign="middle" style="padding-left:8px;font:italic 17px/20px Georgia,serif;color:#ffda95">${escape(tagline)}</td>
+</tr></table></td></tr>
 <tr><td style="padding:24px 24px 19px"><h1 style="margin:0 0 8px;font:700 28px/1.1 Arial,sans-serif;letter-spacing:-.8px;color:#103e34">${escape(c.title)}</h1>
 <p style="margin:0;font-size:16px;line-height:1.45;color:#435e55">${escape(c.line)}</p></td></tr>
 <tr><td style="padding:0 16px"><a href="${url}"><img alt="${escape(c.alt)}" src="${assets}/tips/${c.asset}" width="530" style="display:block;width:100%;height:auto;border:0;border-radius:10px;color:#143f36"></a></td></tr>

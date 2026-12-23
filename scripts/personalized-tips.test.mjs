@@ -138,3 +138,11 @@ test('draft and infographic outcomes in both arms stay distinct from shares', ()
   }
   assert.equal(data.cards.find(c=>c.key === 'course').goals, 1)
 })
+
+test('each tip carries the Slatebox tagline as live text, including preview-only features', () => {
+  for (const [key, card] of Object.entries(CARDS)) {
+    const { html, text } = renderTip({ key, preview: card.preview === true, address: 'Sample', link: 'a'.repeat(48), remove: 'b'.repeat(48) })
+    assert.match(html, />Visualize everything<\/td>/)
+    assert.equal(text.split('\n')[0], 'Slatebox · Visualize everything')
+  }
+})
