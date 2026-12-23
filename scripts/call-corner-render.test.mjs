@@ -494,6 +494,26 @@ test('a new slate\'s start card makes room for the call: its buttons are never u
   }
 })
 
+test('the video runs out: the page turns this person\'s camera off itself before it leaves the video room', async () => {
+  const page = await inCall({ others: [['Ana Ruiz', {}]] })
+  await wait(150)
+  await page.press('Unmute microphone')
+  await page.press('Turn camera on')
+  await page.press('Turn on camera')
+  await wait(900)
+  const camera = page.call.participants().local.tracks.video.persistentTrack
+  assert.equal(camera.readyState, 'live')
+  const from = page.call.asked.length
+  open = { ...open, mode: 'voice', roomName: 'room-3', videoFallbackAt: 1 }
+  await act(async () => say())
+  await wait(900)
+  assert.deepEqual(page.call.asked.slice(from).filter(([what]) => what !== 'setLocalAudio').map(([what, value]) => (what === 'setLocalVideo' ? [what, value] : [what])), [['setLocalVideo', false], ['leave'], ['join']])
+  assert.equal(camera.readyState, 'ended')
+  assert.equal(page.call.localVideo(), false)
+  assert.equal(page.call.localAudio(), true, 'and the microphone stays as it was')
+  await page.end()
+})
+
 test('"2 people worked on this together" waits for the first note, with a call and without one', async () => {
   const server = globalThis.__paySheetTest.call
   for (const huddle of [false, true]) {

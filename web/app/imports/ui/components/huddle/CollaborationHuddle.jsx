@@ -269,6 +269,8 @@ export default function CollaborationHuddle({ slate, localCollaborator = null })
     if (inRoom) setStill(peopleNow.current.map((person) => ({ ...person, micOff: micIsOff(there.find((one) => one.session_id === person.id)) })))
     ;(async () => {
       const mine = callTurn()
+      // the video has run out: this person's camera goes off here, not whenever the call lets go of it
+      if (toVoice) callObject.setLocalVideo(false)
       await callObject.leave()
       // left while the call was moving: not joined again, and no camera goes on after that
       if (callTurn() !== mine || !(await provisionAndJoinRoom({ micOn }))) { wantsCamera.current = false; setMoving(null); return }
