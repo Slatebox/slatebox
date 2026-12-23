@@ -80,7 +80,7 @@ function plainSlate(slate) {
     throw problem(400, 'invalid_operation_plan', 'This type of slate keeps its own drawing. Use an ordinary slate or a new one.')
 }
 
-async function recordRuns(deps, principal, slate, revision, applied, { idempotencyKey, now, message }) {
+async function recordRuns(deps, principal, slate, revision, applied, { idempotencyKey, now, message, replaced = {} }) {
   const at = now()
   for (const [index, { materializedPlan, report }] of applied.entries()) {
     await deps.operationRuns.insertAsync({
@@ -93,6 +93,7 @@ async function recordRuns(deps, principal, slate, revision, applied, { idempoten
       plan: materializedPlan,
       userMessage: message,
       report,
+      ...(index === 0 && replaced),
       createdAt: at + index,
       expiresAt: runExpiry(at + index),
     })
@@ -413,7 +414,7 @@ export const securityDraw = defineAction({
     } catch (error) {
       conflict(error)
     }
-    await recordRuns(deps, principal, slate, saved.revision, result.applied, { idempotencyKey, now, message: 'Security' })
+    await recordRuns(deps, principal, slate, saved.revision, result.applied, { idempotencyKey, now, message: 'Security', replaced: deps.replaced?.of(slate._id, result.from.nodes, result.slate.nodes) })
     const report = securityReport(result.slate)
     return { ok: true, mode, shareId: slate.shareId, url: url(slate.shareId), revision: saved.revision, ...counts(result.slate, result.from), typed: Object.keys(report.security.notes).length + Object.keys(report.security.lines).length, findings: report.findings, message: result.message }
   },

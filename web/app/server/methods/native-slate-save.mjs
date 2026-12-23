@@ -5,6 +5,7 @@ import { hasWorkshop, workshopNamesSlate } from '../../imports/api/common/worksh
 import { holdsManyBoards, slateBoards } from '../../imports/api/common/slate-boards.mjs'
 import { applySavePatch, validSavePatch } from '../../imports/api/common/slate-save-patch.mjs'
 import { SAVE_NAMES } from '../slate-save-core.mjs'
+import { uncheckedPatch } from '../replaced-values.mjs'
 import { protectedOptions, retiredFlags } from '../../imports/api/common/protected-options.mjs'
 
 export { protectedOptions }
@@ -120,7 +121,7 @@ const saveNames = ({ saveId, covers, kept }) => (isSaveName(saveId)
 // wasDeleted({ id, shareId }) -> whether a slate deleted for good (server/deleted-slates) had that id
 // or share id: a page still open when its slate was deleted (an autosave, an offline save arriving
 // late) is refused, never makes the slate again.
-export async function saveNativeSlate({ slates, saveCore, access, guestViews, slateAdmin, projectRoleOf = null, isLinkUnlocked = null, inArchive = null, isTrashed = null, wasDeleted = null, placeSlate = null, rememberInvitedEdit, recordGuestEdit, denied, now = Date.now() }, user, request, attempt = 0) {
+export async function saveNativeSlate({ slates, saveCore, replaced = null, access, guestViews, slateAdmin, projectRoleOf = null, isLinkUnlocked = null, inArchive = null, isTrashed = null, wasDeleted = null, placeSlate = null, rememberInvitedEdit, recordGuestEdit, denied, now = Date.now() }, user, request, attempt = 0) {
   const snapshot = request?.slate
   const id = snapshot?.options?.id
   if (typeof id !== 'string' || !id.length || !Array.isArray(snapshot.nodes)) throw denied()
@@ -131,7 +132,8 @@ export async function saveNativeSlate({ slates, saveCore, access, guestViews, sl
   const options = Object.fromEntries(Object.entries(snapshot.options).filter(([key]) => validKey(key) && !retiredFlags.includes(key)))
   // A drawing that can't be read is left out of the save, and the page is told in words (plain-stored.mjs drawingsLeft).
   let refused = null
-  const answered = at => (refused ? { savedAt: at, refused: refused.message } : at)
+  let left = []
+  const answered = at => (refused || left.length ? { savedAt: at, ...(refused && { refused: refused.message }), ...(left.length && { left }) } : at)
   let board = await slates.findOne({ _id: id }, { projection })
   if (!board) {
     if (!user?._id || typeof snapshot.shareId !== 'string' || !snapshot.shareId) throw denied()
@@ -195,7 +197,9 @@ export async function saveNativeSlate({ slates, saveCore, access, guestViews, sl
   const trades = many ? Object.assign({}, ...slateBoards(board).map(item => item.trades ?? {})) : board.creative?.trades
   // The notes to store are made on the slate as the core reads it, on every attempt: a page that is
   // behind changes the notes it changed and leaves everyone else's as stored.
-  const notesFor = async current => settleSavedTrades(patch ? applySavePatch(current?.nodes, patch) : snapshot.nodes, trades, request.tradesThrough,
+  // A page that does not know yet which of its room's values are older than an agent's edit says so: those are left out.
+  const checked = patch && request.unchecked && replaced ? await uncheckedPatch({ replaced, slate: board, patch, unchecked: request.unchecked }) : null
+  const notesFor = async current => settleSavedTrades(patch ? applySavePatch(current?.nodes, checked ? checked.without(current?.nodes) : patch) : snapshot.nodes, trades, request.tradesThrough,
     async () => (patch ? current?.nodes : (await slates.findOne({ _id: id }, { projection: { nodes: 1 } }))?.nodes) ?? [])
   // The undo marker (collabBaseline: the room's whole-slate replacement this drawing holds) is the
   // save's own or none. A save from a screen that had not seen someone's undo must not leave that
@@ -225,13 +229,14 @@ export async function saveNativeSlate({ slates, saveCore, access, guestViews, sl
     const saved = await saveCore.save({ slateId: id, actor: browserActor(user, request), source: 'autosave', conditions: holding, ...saveNames(request),
       build: async current => ({ set: { nodes: await notesFor(current), ...fields } }) })
     refused = saved?.refused
+    left = checked?.left() ?? []
   } catch (error) {
     if (error?.code !== 'save_refused') throw error
     // A workshop change was saved between this save's read and its write: made again on it.
     const latest = revision !== undefined && await slates.findOne({ _id: id }, { projection })
     const moved = latest?.creative && ((latest.creative.revision ?? null) !== revision || (many && (latest.boardsRevision ?? null) !== (board.boardsRevision ?? null)))
     if (moved && attempt < 4) {
-      return saveNativeSlate({ slates, saveCore, access, guestViews, slateAdmin, projectRoleOf, isLinkUnlocked, inArchive, isTrashed, wasDeleted, placeSlate, rememberInvitedEdit, recordGuestEdit, denied, now }, user, request, attempt + 1)
+      return saveNativeSlate({ slates, saveCore, replaced, access, guestViews, slateAdmin, projectRoleOf, isLinkUnlocked, inArchive, isTrashed, wasDeleted, placeSlate, rememberInvitedEdit, recordGuestEdit, denied, now }, user, request, attempt + 1)
     }
     throw denied()
   }
@@ -239,7 +244,7 @@ export async function saveNativeSlate({ slates, saveCore, access, guestViews, sl
     let canKeep = false
     try { canKeep = await recordGuestEdit(board, request.guestCollaboratorId, request.routeKey, request.keepProof) }
     catch { console.warn('Could not prepare the guest’s saved slate for My Slates.') }
-    return { savedAt: now, canKeep, ...(refused && { refused: refused.message }) }
+    return { savedAt: now, canKeep, ...(refused && { refused: refused.message }), ...(left.length && { left }) }
   }
   if (request.hasLocalEdit === true) await rememberInvitedEdit(user?._id, board, request.routeKey)
   return answered(now)

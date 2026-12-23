@@ -71,7 +71,8 @@ export function followEdits() {
     /** Changes of this person's from before, which the page now draws: what they typed is theirs here too, and what others did is not. */
     drew(entry) {
       const was = entry?.edits
-      for (const note of notesWritten(screened(entry))) own.set(note.options.id, note.options.text) // eslint-disable-line no-use-before-define
+      // (kept before the page knew what of its live room was out of date: only the words it says they typed)
+      if (!entry?.unchecked) for (const note of notesWritten(screened(entry))) own.set(note.options.id, note.options.text) // eslint-disable-line no-use-before-define
       if (!was) return
       for (const [id, text] of was.own) if (!own.has(id)) own.set(id, text)
       for (const name of ['others', 'reworded', 'labels', 'theirLabels']) for (const one of was[name]) state[name].add(one)

@@ -20,6 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Fixed
+
+- **An agent's change stays when you open the slate again,** also when it was accepted from another page. This holds for
+  changes made from this release on.
+
 ## [2.70.14] - 2026-12-24
 
 ### Highlights

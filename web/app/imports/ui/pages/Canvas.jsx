@@ -32,7 +32,7 @@ import { recalledLearning } from '../../api/client/learn'
 // Slates kept on this device: opened with no connection, edits kept until the server has them (docs/offline.md).
 import {
   drawWaiting, editsOf, keepWhileOffline, keptForGone, keptWords, openKept, placedHereNotice, rememberLoaded, rememberSaved, saveUnsaved, seatSays, sendKept, settleName,
-  takenAway, tookAway, unsavedDrawn, unsavedFailed, unsavedNotice, waitsHere, wordsSeen,
+  takenAway, tookAway, unsavedDrawn, unsavedFailed, unsavedNotice, waitsHere, watchRoom, wordsSeen,
 } from '../../api/client/offlineCanvas'
 import { handedOver, refusalOf } from '../../api/common/offline-slates.mjs'
 import { carryOn, followSeat } from '../../api/client/liveSeat'
@@ -502,6 +502,7 @@ export default function Canvas() {
   const nativeProof = React.useRef(null)
   // the notes the server handed over as this page opened the slate, for the engine as it joins the room; none of a copy kept here
   const storedNotes = React.useRef(null)
+  const stopRoomWatch = React.useRef(null)
   // what this page sends the server where it acts as its visitor (onInitCollaboration): { guestCollaboratorId, guestSecret? }
   const visitor = React.useRef(null)
   function editProof(create = false) {
@@ -1637,6 +1638,7 @@ export default function Canvas() {
         else await loadSlate(slateBase, isNew, requiresTracking)
         if (active && !asEmbed) unsavedDrawn(id, slate.current, slateBase)
       }
+      if (active && !isNew) followRoom()
     } // prep
 
     // The guest a project's link makes came after the slate had opened for viewing: what they may do now, without a reload.
@@ -1656,6 +1658,12 @@ export default function Canvas() {
       setNativeBoard((board) => board && { ...board, canConverse: mayConverse(board) })
     }
 
+    // What the live room holds from before an agent's edit is not what this page goes on with (roomCheck.mjs).
+    function followRoom() {
+      stopRoomWatch.current?.()
+      if (slate.current) stopRoomWatch.current = watchRoom(id, slate.current, (roomSays) => Meteor.callAsync(CONSTANTS.methods.slates.open, withProjectKey({ shareId: id, roomSays })))
+    }
+
     // No connection: the slate opens from the copy kept on this device, if there is one. Sharing and
     // settings wait for the server; edits are kept here and saved when the connection is back.
     async function prepKept() {
@@ -1673,6 +1681,7 @@ export default function Canvas() {
       await loadSlate(kept.slateBase, false, false, true)
       // Its next save sends what changed since the server last held it, not since this copy.
       if (active && slate.current) slate.current.saveBase = kept.saveBase
+      if (active) followRoom()
       if (active) unsavedDrawn(id, slate.current, kept.slateBase, kept.takes)
     }
 
@@ -1703,6 +1712,7 @@ export default function Canvas() {
 
     return () => {
       active = false
+      stopRoomWatch.current?.()
       ready.stop()
       clearTimeout(offlineOpen)
     }

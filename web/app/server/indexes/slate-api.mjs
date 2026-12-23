@@ -5,6 +5,8 @@ export default [
   ['slateOperationRuns', { slateShareId: 1, createdAt: 1 }],
   // the runs a canvas is sent: those after the revision it loaded (runsSince)
   ['slateOperationRuns', { slateShareId: 1, revision: 1 }],
+  // which runs replaced something on these notes (server/replaced-values.mjs among): most runs keep no such record
+  ['slateOperationRuns', { slateShareId: 1, 'replaced.id': 1 }, { partialFilterExpression: { 'replaced.id': { $exists: true } } }],
   // run receipts expire 90 days after they are saved (runExpiry)
   ['slateOperationRuns', { expiresAt: 1 }, { expireAfterSeconds: 0 }],
   ['slateOperationRuns', { tokenId: 1, idempotencyKey: 1 }, { unique: true, partialFilterExpression: { idempotencyKey: { $type: 'string' } } }],

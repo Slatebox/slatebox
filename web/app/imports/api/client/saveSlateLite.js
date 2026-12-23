@@ -4,6 +4,7 @@ import { Meteor } from 'meteor/meteor'
 import CONSTANTS from '../common/constants'
 import promisify from './promisify'
 import { newSaveName, saveBaseOf, savePatch } from '../common/slate-save-patch.mjs'
+import { baseWith } from '../common/room-check.mjs'
 import { LEFT_OUT } from '../common/left-out.mjs'
 import { trackSave } from './connectionWatch'
 import { letInAgain } from './letInAgain'
@@ -85,9 +86,13 @@ function saveRequest({
   // dropped) then changes only its own edits. The whole slate still goes too, for a server of the
   // previous release during a deploy.
   const patch = slate.saveBase ? savePatch(slate.saveBase, exportedSlate) : null
+  // Until this page knows which of the values its live room drew are older than an agent's edit, the server leaves those out
+  // (roomCheck.mjs): every save goes through here, the one of a page that closes too.
+  const unchecked = patch && slate.uncheckedRoom?.(exportedSlate)
   const request = {
     slate: exportedSlate,
     ...(patch && { patch }),
+    ...(unchecked && { unchecked }),
     // (one that changes nothing, with no other on its way, has nothing to take twice)
     ...((!patch || patchChanges(patch) || openSaves(slate).size > 0) && nameSave(slate, json)),
     nativeConversationRevision: slate.nativeConversationRevision ?? 0,
@@ -167,6 +172,8 @@ const send = async (options) => {
   const result = await Meteor.callAsync(CONSTANTS.methods.slates.update, request)
     .catch((error) => onceLetIn(error, request))
   rememberSaveBase(slate, exportedSlate)
+  // (what the server left out it still holds as it was: the page takes that over once its question is answered)
+  if (Array.isArray(result?.left)) baseWith(slate.saveBase, result.left)
   answered(slate, request)
   // A drawing the server can't read was left out: the page says so (Canvas.jsx).
   // (of a version put back, in the words a restore says everywhere: left-out.mjs)

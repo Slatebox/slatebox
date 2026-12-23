@@ -26,6 +26,7 @@ import { guestIdOf } from '../common/guest-id.mjs'
 import { recordNativeGuestEdit } from './kept-native-slate'
 import { saveNativeSlate } from './native-slate-save.mjs'
 import { slateSaveCore } from '../slate-save'
+import { replacedValues } from '../replaced-values-meteor'
 import CONSTANTS from '../../imports/api/common/constants'
 import { outsideSearchOffered } from '../classroom/outside-search-meteor.js'
 import { boardEmbed } from '../../imports/api/common/slate-embed.mjs'
@@ -149,6 +150,7 @@ method[CONSTANTS.methods.slates.update] = async function updateSlate(sent) {
   return saveNativeSlate({
     slates: Slates.rawCollection(),
     saveCore: slateSaveCore,
+    replaced: replacedValues,
     rememberInvitedEdit,
     recordGuestEdit: (...args) => recordNativeGuestEdit(this.connection, ...args),
     access: SlateAccess.rawCollection(),
@@ -171,6 +173,9 @@ method[CONSTANTS.methods.slates.update] = async function updateSlate(sent) {
 method[CONSTANTS.methods.slates.open] = async opts => {
   const user = await Meteor.userAsync()
   const answer = await getSlatesForUser(opts, user, { inPage: true })
+  // A page that has it open asks which of the values its live room drew an agent's edit had replaced (replaced-values.mjs):
+  // the same rule for who may ask, and only what is stored now for an answer.
+  if (opts?.roomSays !== undefined) return answer?.slateBase ? { stored: await replacedValues.storedInstead(answer.slateBase, opts.roomSays) } : null
   // opened with its project's link: remembered, so the page's other doors know how this person came (projects/arrivals.mjs)
   if (answer?.accessLevel && opts.projectKey) await projectAccess.arrive(user, answer.slateBase?.projectId, opts.projectKey)
   // whether this page has the picture and icon searches to show, with its first answer, so none shows and then goes

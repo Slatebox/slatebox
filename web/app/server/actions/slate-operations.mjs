@@ -369,6 +369,8 @@ export async function applyToCanvas(principal, input, { deps, mode, now, idempot
     report: result.report,
     response: { ...response, mode },
     ...(attribution && { agent: attribution }),
+    // what it replaced, as fingerprints: the live room may still hold it (server/replaced-values.mjs)
+    ...deps.replaced?.of(slate._id, before?.nodes, result.slate.nodes),
     // slates.undo and slates.redo: an edit of the caller's own keeps what it changed; an undo or redo
     // names the edit it took back or made again, and is not an edit to undo itself.
     ...(undoable ? { undoable, undoneBy: null } : {}),

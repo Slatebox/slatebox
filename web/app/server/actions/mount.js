@@ -31,6 +31,7 @@ import { deleteOwnedSlate, embedViewerOrigin, generateSlateShareId, slateOpenSto
 import { canCommentSlate, canReadComments, deckAuthorMayKeep } from '../common/slate-access'
 import { resolvePresentationSlate } from '../methods/creative-slates'
 import { slateSaveCore } from '../slate-save'
+import { replacedValues } from '../replaced-values-meteor'
 import CONSTANTS from '../../imports/api/common/constants'
 import { DEFAULT_PRESET_QUERY, currentLogo, defaultPreset } from '../../imports/api/common/brandSettings.mjs'
 import { createPendingCards } from '../pending-cards/core.mjs'
@@ -191,6 +192,7 @@ export const deps = {
     }),
     saveCore: slateSaveCore,
     operationRuns: SlateOperationRuns,
+    replaced: replacedValues,
     // The session rule the canvas uses: what this account may open and edit.
     // The drawer's comment rule (comments.add for a signed-in page): the sharing comment role.
     canReadComments: (slate, userId, { projectKey = null, inPage = false } = {}) => canReadComments(userId, slate, { projectKey, inPage }),

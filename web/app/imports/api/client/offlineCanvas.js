@@ -19,6 +19,8 @@ import {
 import { saveBaseOf } from '../common/slate-save-patch.mjs'
 import { copyOfWords, followEdits, notesWritten, ownOnly, screened } from '../common/own-words.mjs'
 import { settlePaintedName } from '../common/own-slate-names.mjs'
+import { withValues } from '../common/room-check.mjs'
+import { checkRoom, roomJoined } from './roomCheck.mjs'
 import { savesWaiting } from './connectionWatch'
 import { replaceInOwnStep } from './replaceSlate.mjs'
 import { deviceSlates, deviceUserId, forgetOwnName, getOpenPage, hasIndexedDB, setOpenPage, signingOut } from './offlineDevice'
@@ -40,7 +42,7 @@ const PAGE = Math.random().toString(36).slice(2, 10)
 //   took     the notes those changes took away, and those a run did (tookAway), for as long as the page is open (takenAway)
 const places = new Map()
 const placeOf = (key) => {
-  if (!places.has(key)) places.set(key, { access: null, entries: [], took: new Set(), drawn: null, settled: true, heard: false, owes: false, turn: 0, unkept: false, mayWrite: null, keep: null, failed: null, refused: null, accessEnded: null, accessBack: null, edits: null })
+  if (!places.has(key)) places.set(key, { access: null, entries: [], took: new Set(), drawn: null, settled: true, heard: false, owes: false, turn: 0, unkept: false, mayWrite: null, keep: null, failed: null, refused: null, accessEnded: null, accessBack: null, edits: null, checked: null })
   return places.get(key)
 }
 const takesOf = place => place.entries.map(entry => entry.saveId)
@@ -293,7 +295,7 @@ export function keepWhileOffline(key, getSlate) {
     place.turn += 1
     // not joined the slate's room yet: what it puts back over these changes is put right as well
     if (!place.settled) beforeRoom(place, slate, exported)
-    const kept = await deviceSlates.keepPending({ key, userId, slate: exported, saveBase: slate.saveBase, page: PAGE, takes: takesOf(place), access: place.access, edits: editsOf(key).state, ...nameSave(slate, json) })
+    const kept = await deviceSlates.keepPending({ key, userId, slate: exported, saveBase: slate.saveBase, page: PAGE, takes: takesOf(place), access: place.access, edits: editsOf(key).state, unchecked: slate.uncheckedRoom?.(exported) ?? null, ...nameSave(slate, json) })
       .catch((error) => {
         console.warn('Slates on this device:', error?.message ?? error) // eslint-disable-line no-console
         last = null
@@ -341,14 +343,6 @@ export function keepWhileOffline(key, getSlate) {
   }
 }
 
-// The room is joined, and everything it holds has been drawn.
-async function roomJoined(slate) {
-  const live = liveOf(slate)
-  if (!live?.isCollabConnected?.() || live.synced === false) return false
-  await live.whenApplied?.()
-  return true
-}
-
 /**
  * The notes this person took away before the page was drawn: the page never had them, so its undo history can't say so.
  * And those a saved run took away here (tookAway): the history lets go of what someone else removed.
@@ -372,6 +366,23 @@ export const keptWords = (reworded, slate) => {
   if (!reworded.length || !live?.synced || !live.collabMap) return
   stillOld(live.collabMap, reworded, live.newestReplacement?.()?.pkg.data?.snapshot)
     .forEach(({ id, now }) => live.writeToRoom({ type: 'onNodeTextChanged', data: { id, text: now } }, `node-text:${id}`))
+}
+
+/**
+ * Once this slate's live room is drawn, the page asks which of it is older than an agent's edit, and shows what is stored
+ * instead (roomCheck.mjs). `ask(values)` asks the server. What waited here and holds such a value gives it up too, or it would
+ * be taken for this person's own and put back (stillMine). Returns a function that stops.
+ */
+export function watchRoom(key, slate, ask) {
+  const place = placeOf(key)
+  const { done, stop } = checkRoom(slate, {
+    exported: () => exportForSave(slate),
+    ask,
+    typed: () => editsOf(key).state.own,
+    onStored: (values) => { place.entries = place.entries.map(entry => (entry.unchecked ? { ...entry, slate: withValues(entry.slate, values) } : entry)) },
+  })
+  place.checked = done
+  return stop
 }
 
 /**
@@ -523,7 +534,7 @@ export function saveUnsaved(key, { getSlate, save, look, mayWrite, tell, onLost 
     mine = []
     if (waiting.length) {
       takenBy(waiting).forEach(id => place.took.add(id))
-      await roomJoined(slate)
+      await roomJoined(liveOf(slate))
       await replaceInOwnStep(slate.v2 ?? slate, exportForSave(slate), 'offline-changes', takenAway(key))
       try { if (changedSince(slate.saveBase, exportForSave(slate))) await save() } catch (error) { place.owes = true; await failed(error); return } // eslint-disable-line no-use-before-define
       const userId = deviceUserId()
@@ -593,7 +604,9 @@ export function saveUnsaved(key, { getSlate, save, look, mayWrite, tell, onLost 
     const { turn } = place
     const at = Date.now()
     try {
-      const joined = place.settled || await roomJoined(slate)
+      const joined = place.settled || await roomJoined(liveOf(slate))
+      // (what of the room is older than an agent's edit is put right first: this sends the whole slate into the room)
+      if (joined && !place.settled) await inTime(Promise.resolve(place.checked))
       if (joined && !place.settled) {
         const entries = [...place.entries.map(entry => ({ ...entry, drawn: place.drawn ?? undefined })), ...(place.now ? [place.now] : [])]
         const doc = stillMine(exportForSave(slate), entries, { deleted: goneFrom([...(liveOf(slate)?.collabMap?.values?.() ?? [])]) })

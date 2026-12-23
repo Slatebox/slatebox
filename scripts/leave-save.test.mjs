@@ -446,6 +446,16 @@ test('saveSlateLite: the leave save is the slate as the page holds it now, as a 
   await saving
   assert.deepEqual(leaveSaveOf({ slate }).input.patch.changed.map((c) => c.note.options.x), [70], 'against what the answered save stored')
   assert.deepEqual(leaveSaveOf({ slate }).input.covers, [later.saveId], 'the answered one is done with; the one that may have gone as the page was hidden is not')
+  // until the page knows which of its room's values are out of date, both saves say so, and what the server left out is not taken as stored
+  slate.uncheckedRoom = (page) => ({ only: [[page.nodes[0].options.id, 'options.x']] })
+  assert.deepEqual(leaveSaveOf({ slate }).input.unchecked, { only: [['a', 'options.x']] })
+  const unchecked = saveSlateLite({ slate })
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.deepEqual(calls.at(-1).unchecked, { only: [['a', 'options.x']] })
+  answer({ savedAt: Date.now(), left: [{ id: 'a', path: 'options.x', value: '900' }] })
+  await unchecked
+  assert.deepEqual(leaveSaveOf({ slate }).input.patch.changed.map((c) => c.paths), [['options.x']], 'the page still shows its own: said again, not counted as saved')
+  delete slate.uncheckedRoom
   const second = saveSlateLite({ slate })
   await new Promise((resolve) => setTimeout(resolve, 0))
   answer(Date.now())
