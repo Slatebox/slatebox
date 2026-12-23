@@ -541,6 +541,34 @@ test('beside our own no, a statement is not kept', async () => {
   assert.deepEqual([attestation.ownChange, 'statement' in attestation], ['no', false])
 })
 
+test('a slate\'s place in a trail stays out of what is signed off, and is sealed beside it: a changed place is no quiet slate', async () => {
+  const w = makeWorld()
+  const plan = w.slates.get('plan')
+  const attest = async () => (await w.core.attest(person('ben'), { shareId: 'plan', note: 'Read it.' })).attestation.ownChange
+  // each step: one save by Ana's agent, made on the server, or none
+  const saved = () => { plan.revision += 1; w.events.push({ slateId: 's-plan', revision: plan.revision, source: 'operations', actor: { kind: 'agent', userId: 'ana', tokenId: 't1' } }) }
+  await attest()
+  const first = w.attestationsCol.rows.at(-1)
+  assert.equal(first.placeHash, '')
+  saved()
+  assert.equal(await attest(), 'no', 'no place then, and none now')
+  plan.options.up = { shareId: 'above-this-one' }
+  assert.equal(await attest(), 'unconfirmed', 'given one, past the save log')
+  const row = w.attestationsCol.rows.at(-1)
+  assert.match(row.placeHash, /^[0-9a-f]{64}$/)
+  assert.equal(row.contentHash, w.attestationsCol.rows.at(-2).contentHash, 'the content is the same')
+  assert.equal(JSON.stringify(row).includes('above-this-one'), false, 'the address of the slate above is in no part of the record')
+  assert.equal(await attest(), 'no', 'nothing at all changed since')
+  plan.options.level = 'component'
+  assert.equal(await attest(), 'unconfirmed', 'its level')
+  delete plan.options.up
+  delete plan.options.level
+  saved()
+  assert.equal(await attest(), 'unconfirmed', 'taken away')
+  saved()
+  assert.equal(await attest(), 'no')
+})
+
 test('the content moved with no revision for it: could not be confirmed', async () => {
   const { w, attest } = await nextSignOff([])
   w.slates.get('plan').nodes.push(note('z', 'Written past the log'))
