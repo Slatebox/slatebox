@@ -160,3 +160,18 @@ test('a creative slate\'s boards leave the page of someone its project no longer
   await meteor.observed()
   assert.deepEqual(await open.now(), [])
 })
+
+// A tracker runs again when its subscription ends only if it read ready(): that is what asks again, for what is left.
+test('the pages ask again for a list the server ended', () => {
+  const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
+  const pages = {
+    'enterprise/client/recipes/ProjectRecipes.jsx': 2, 'enterprise/client/recipes/ProjectsLive.jsx': 1, 'enterprise/client/recipes/RecipeRuns.jsx': 1,
+    'enterprise/client/recipes/install/steps/TurnOn.jsx': 1, 'enterprise/client/AgentsOnSlate.jsx': 1, 'enterprise/client/live/ListenButton.jsx': 1,
+    'web/app/imports/ui/components/AgentTasksPanel.jsx': 1, 'web/app/imports/ui/components/SlateOperationListener.jsx': 1,
+  }
+  for (const [path, count] of Object.entries(pages)) {
+    const lines = read(path).split('\n').filter((line) => line.includes('Meteor.subscribe('))
+    assert.equal(lines.length, count, path)
+    for (const line of lines) assert.ok(/\)\.ready\(\)/.test(line) || (/const sub = /.test(line) && /ready: sub\.ready\(\)/.test(read(path))), `${path}: ${line.trim()}`)
+  }
+})
