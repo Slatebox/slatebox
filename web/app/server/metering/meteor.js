@@ -38,7 +38,7 @@ import { AGENT_FEATURES, AGENT_FIELD, agentAddressKey, agentAllowanceSummary, ag
 import { growthPrompt, growthStep } from '../growth/meteor.js'
 import { aiSettings, auxCredential } from '../methods/ai/ai-settings'
 import { dailyClient } from '../methods/huddle-provider.mjs'
-import { canReadSlate, findSlate } from '../common/slate-access'
+import { canReadComments, findSlate } from '../common/slate-access'
 import { TOP_UP_AMOUNTS, cardFeeMode } from '../../imports/api/billing/top-up.mjs'
 import { countsAgentLimit, payAlso, refusalPay, usedUpDetails } from './refusal-pay.mjs'
 import { isInstanceAdmin } from '../permissions'
@@ -1136,9 +1136,10 @@ export async function tickCall(call, now = Date.now()) {
   }
   const client = await callClient(call, ownKey)
   const slate = await findSlate({ shareId: call.shareId })
+  // the same question as joining asked (methods/daily.js), or a call would put out someone it had let in
   await takeOut({
     call,
-    mayRead: (userId) => canReadSlate(userId, slate),
+    mayRead: (userId) => canReadComments(userId, slate, { inPage: true }),
     removeSeats: client.removeSeats,
     save: (change) => HuddleCalls.updateAsync({ _id: call._id, state: 'open' }, change),
   }).catch(error => console.error('call tick could not take someone out', call._id, error.message))

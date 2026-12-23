@@ -347,13 +347,13 @@ test('wiring: the canvas shows the bar, signed-out guests are admitted only thro
 test('a public view reaches the drawing only: chat, comments, transcripts, calls and voice stay with the team', () => {
   const access = read('web/app/server/common/slate-access.js')
   // strict unless a door asks: no account and no link option is a refusal
-  assert.match(access, /export async function canReadSlate\(userId, given, \{ architectureLink = false, projectKey = null \} = \{\}\)/)
+  assert.match(access, /export async function canReadSlate\(userId, given, \{ architectureLink = false, projectKey = null, inPage = false \} = \{\}\)/)
   assert.match(access, /if \(!architectureLink && !projectKey\) return false/)
-  assert.match(access, /projectRoleFor\(slate, user, \{ publicView: architectureLink, projectKey \}\)/)
-  assert.match(access, /const projectRoleFor = async \(slate, user, \{ publicView = false, projectKey = null \} = \{\}\)/)
+  assert.match(access, /projectRoleFor\(slate, user, \{ publicView: architectureLink, projectKey, inPage \}\)/)
+  assert.match(access, /const projectRoleFor = async \(slate, user, \{ publicView = false, projectKey = null, inPage = false \} = \{\}\)/)
   // only the live edits and agent runs of the drawing opt in
   const pubs = read('web/app/server/publications.js')
-  const optIns = pubs.match(/canReadSlate\([^)]*\), \{ architectureLink: true \}\)|canReadSlate\(this\.userId, slate, \{ architectureLink: true \}\)/g) || []
+  const optIns = pubs.match(/canReadSlate\(this\.userId, slate, \{ architectureLink: true\b/g) || []
   assert.equal(optIns.length, 2, 'slateOperationRuns and collaboration only')
   for (const name of ['comments', 'transcripts']) {
     const at = pubs.indexOf(`CONSTANTS.publications.${name}`)
@@ -365,7 +365,7 @@ test('a public view reaches the drawing only: chat, comments, transcripts, calls
   }
   // a team's call: the strict read, after the open rule's grant
   const daily = read('web/app/server/methods/daily.js')
-  assert.match(daily, /if \(!await canReadSlate\(user\?\._id \|\| null, await findSlate\(\{ shareId: grant\.shareId \}\)\)\) \{\n\s+throw new Meteor\.Error\('huddle-forbidden'/)
+  assert.match(daily, /if \(!await canReadComments\(user\?\._id \|\| null, await findSlate\(\{ shareId: grant\.shareId \}\), \{ inPage: true \}\)\) \{\n\s+throw new Meteor\.Error\('huddle-forbidden'/)
   // search engines: the present page too
   assert.match(read('web/app/server/startup.js'), /\(pathType === 'present' && !presentation\)/)
 })

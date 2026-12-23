@@ -19,7 +19,7 @@ import { voicePrice } from '../metering/prices.mjs'
 import { aiRefusal } from '../metering/meteor'
 import { installedMeter } from '../metering/context.mjs'
 import { refusalErrorArgs } from '../metering/refusal-pay.mjs'
-import { canReadSlate, findSlate } from '../common/slate-access'
+import { canReadComments, findSlate } from '../common/slate-access'
 import { profileStore } from '../profile/meteor'
 import { settingsRefusal } from '../../imports/api/common/interview.mjs'
 import { onTerminate } from '../shutdown.mjs'
@@ -49,7 +49,8 @@ const loadUser = (userId) => Meteor.users.findOneAsync({ _id: userId }, { fields
 const voice = createVoiceOpen({
   loadUser,
   findSlate: ({ slateId, shareId }) => findSlate({ slateId, shareId }),
-  canReadSlate,
+  // whoever reads the slate's comments: a page opened by a project's link for commenting or editing talks here too
+  canReadSlate: (userId, slate) => canReadComments(userId, slate, { inPage: true }),
   // the interview by voice keeps the interview's own switches in About you
   async personRefusal(user, surface) {
     if (surface !== 'voice.interview') return null

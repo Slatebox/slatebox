@@ -190,7 +190,8 @@ function applyUpdate(doc, update, inserting) {
         }
         case '$pull': {
           const list = Array.isArray(get(doc, path)) ? get(doc, path) : []
-          set(doc, path, list.filter((item) => !(isOperator(value) || (value && typeof value === 'object' && !Array.isArray(value)) ? matches(item, value) : equal(item, value))))
+          set(doc, path, list.filter((item) => !(isOperator(value) ? matches({ item }, { item: value }) // { $in: […] } is about the item itself
+            : value && typeof value === 'object' && !Array.isArray(value) ? matches(item, value) : equal(item, value))))
           break
         }
         default: throw new Error(`mongo-memory: ${op} is not supported`)

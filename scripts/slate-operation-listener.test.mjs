@@ -77,7 +77,7 @@ test("the publication serves anyone who may read the slate, a visitor with no ac
   const body = source.slice(start, source.indexOf("Meteor.publish(", start));
   assert.doesNotMatch(body, /!this\.userId/, "no account is not a reason to send nothing");
   // a Living architecture slate anyone with the link opens counts here: its agent runs are the drawing's
-  assert.match(body, /canReadSlate\(this\.userId, slate, \{ architectureLink: true \}\)/);
+  assert.match(body, /canReadSlate\(this\.userId, slate, \{ architectureLink: true, \.\.\.byLink \}\)/);
   assert.match(body, /runsSince\(shareId, since\)/);
   assert.match(body, /runFields\(/);
 });

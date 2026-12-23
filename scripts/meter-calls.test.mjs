@@ -239,6 +239,6 @@ test('joining gives each person their seat, and every tick asks before it counts
   const read = async (path) => (await import('node:fs/promises')).readFile(new URL(`../web/app/server/${path}`, import.meta.url), 'utf8')
   assert.match(await read('methods/daily.js'), /tokenRequest\(\{[^\n]*seat: seatOf\(call, key\) \}\)/)
   const tickCall = (await read('metering/meteor.js')).split('export async function tickCall(')[1].split('\n}\n')[0]
-  assert.match(tickCall, /takeOut\(\{\s*call,\s*mayRead: \(userId\) => canReadSlate\(userId, slate\)/)
+  assert.match(tickCall, /takeOut\(\{\s*call,\s*mayRead: \(userId\) => canReadComments\(userId, slate, \{ inPage: true \}\)/)
   assert.ok(tickCall.indexOf('takeOut(') < tickCall.indexOf('client.presence('))
 })

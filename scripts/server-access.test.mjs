@@ -71,7 +71,7 @@ test('publications that take a slate check that the subscriber may read it', () 
   for (const name of ['messages', 'comments', 'transcripts']) {
     const start = pubs.indexOf(`CONSTANTS.publications.${name},`)
     assert.ok(start > 0, name)
-    assert.match(pubs.slice(start, start + 1400), name === 'comments' ? /canReadSlate\(/ : /canReadTalk\(/, name)
+    assert.match(pubs.slice(start, start + 1400), name === 'comments' ? /await canReadComments\(this\.userId, slate, byLink\)/ : /canReadTalk\(/, name)
   }
   const forGuest = pubs.slice(pubs.indexOf('CONSTANTS.publications.orgUsersForGuest'))
   assert.doesNotMatch(forGuest.slice(0, 600), /opts\.orgId|emails: 1/)

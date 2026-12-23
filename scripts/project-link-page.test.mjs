@@ -3,7 +3,8 @@
 // brings the team's talk. A token of the same account gets nothing by it (server/projects/arrivals.mjs).
 // Run: node --import ./scripts/one-engine.mjs --import ./scripts/enterprise-resolve.mjs --test scripts/project-link-page.test.mjs
 import assert from 'node:assert/strict'
-import { beforeEach, mock, test } from 'node:test'
+import { createServer } from 'node:http'
+import { after, beforeEach, mock, test } from 'node:test'
 import { meteor } from './meteor-stubs.mjs'
 
 // the hour is the test's: a visit counts for 30 days
@@ -11,11 +12,24 @@ const START = Date.parse('2026-12-23T12:00:00Z')
 mock.timers.enable({ apis: ['Date'], now: START })
 meteor.Meteor.settings.public = { ...meteor.Meteor.settings.public, wsUrl: 'wss://relay.example' }
 meteor.Meteor.settings.slateboxAPI = { publicKey: 'pk', secretKey: 'sk-for-this-test-only' }
+// the call provider is this test's own server: nothing here asks the real one
+const takenOut = []
+const provider = createServer(async (req, res) => {
+  let body = ''
+  for await (const part of req) body += part
+  if (req.url.endsWith('/eject')) takenOut.push(...JSON.parse(body).user_ids)
+  res.setHeader('content-type', 'application/json').end(JSON.stringify({ total_count: 3 }))
+})
+await new Promise((done) => { provider.listen(0, '127.0.0.1', done) })
+after(() => { provider.closeAllConnections(); provider.close() })
+meteor.Meteor.settings.daily = { apiKey: 'for-this-test-only', apiBase: `http://127.0.0.1:${provider.address().port}/v1` }
 meteor.mock('server/exec/meteor', { createMeteorExec: () => ({}), ensureExecCollections() {}, execLimits: () => ({}), readSlateByShareId: async () => null, audienceOf: async () => null })
 
 await import('../web/app/server/publications.js')
 await import('../web/app/server/methods/daily.js')
 await import('../web/app/server/methods/collaborators.js')
+await import('../web/app/server/voice/meteor.js')
+const { tickCall } = await import('../web/app/server/metering/meteor.js')
 const { regularPass } = await import('../web/app/server/link-protection/regular-pass-meteor.js')
 const { getSlatesForUser } = await import('../web/app/server/methods/slates.js')
 const { relayStores, seatPrints } = await import('../web/app/server/common/relay-seats-meteor.js')
@@ -120,6 +134,34 @@ test('lowered, raised, made new and switched off: every door follows', async () 
   assert.deepEqual(await doors('eve'), GIVES.editor)
   await link('none')
   assert.deepEqual(await doors('eve'), NOTHING)
+})
+
+test('talking with the agent by voice follows the link as the comments do, and needs an account', async () => {
+  const voice = async (userId) => { try { await meteor.call('voice.open', as(userId), { surface: 'voice.chat', shareId: 'share-s1' }) } catch (error) { return error.error } return 'open' }
+  assert.equal(await voice('eve'), 'slate-denied')
+  const key = await link('viewer')
+  for (const who of ['eve', 'gus']) await open(who, { projectKey: key })
+  assert.equal(await voice('eve'), 'slate-denied')
+  for (const role of ['commenter', 'editor']) {
+    await link(role)
+    assert.notEqual(await voice('eve'), 'slate-denied', role)
+    assert.equal(await voice('gus'), 'sign-up')
+  }
+  await link('none')
+  assert.equal(await voice('eve'), 'slate-denied')
+})
+
+test('a call keeps whom the link lets talk, and takes them out once it is lowered to viewing', async () => {
+  takenOut.length = 0
+  await open('eve', { projectKey: await link('commenter') })
+  await db.huddleCalls.updateOne({ _id: 'h-s1' }, { $set: { provider: 'operator', route: 'operator', roomName: 'room-1', participants: ['owner', 'eve'], startedAt: START, lastTickAt: START, roomExpAt: START + DAY } })
+  const tick = async () => tickCall(await db.huddleCalls.findOne({ _id: 'h-s1' }), Date.now())
+  const inside = async () => (await db.huddleCalls.findOne({ _id: 'h-s1' })).participants
+  await tick()
+  assert.deepEqual([takenOut.length, await inside()], [0, ['owner', 'eve']])
+  await link('viewer')
+  await tick()
+  assert.deepEqual([takenOut.length, await inside()], [1, ['owner']])
 })
 
 test('a door that does not say a page asks, and work without the person, get their own right only', async () => {
