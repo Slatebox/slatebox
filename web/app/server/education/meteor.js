@@ -35,6 +35,7 @@ import { classesNavShown, classroomReason } from '../../imports/api/education/cl
 import { STAFF_SOURCE, isStaffMode, staffModeChange, staffModeRevert } from '../../imports/api/education/staff-mode.mjs'
 import { EDUCATION_METHODS } from '../../imports/api/education/methods.mjs'
 import { singleton } from '../singleton'
+import { shownName } from '../../imports/api/common/person-name.mjs'
 
 // the school-domain data files (scripts/build-academic-domains.mjs), bundled through Meteor's JSON import
 useDomainData({ academic: academicDomains, k12: k12Districts })
@@ -254,7 +255,7 @@ const reviewRow = (row) => ({
 
 const personRow = (user, now) => ({
   id: user._id,
-  name: [user.profile?.firstName, user.profile?.lastName].filter(Boolean).join(' ') || null,
+  name: shownName(user) || null,
   email: user.emails?.[0]?.address ?? null,
   ...educatorSummary(user.education, now),
   revokedReason: user.education?.revokedReason ?? null,

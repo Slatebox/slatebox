@@ -7,6 +7,7 @@ import { Accounts } from 'meteor/accounts-base'
 import { attemptedPassword, isSharedGuestPassword } from './shared-guest-password.mjs'
 import { guestStart, START_KEY } from './guest-start.mjs'
 import { socialAccountFields } from '../../imports/api/common/social-signin.mjs'
+import { namePart } from '../../imports/api/common/person-name.mjs'
 
 const trusted = new Meteor.EnvironmentVariable()
 
@@ -38,8 +39,8 @@ export function onCreateUser(suggested, user) {
   if (fields.isAnonymous === true && typeof fields.userId === 'string') muser._id = fields.userId
   const profile = suggested.profile && typeof suggested.profile === 'object' ? suggested.profile : {}
   muser.profile = {
-    firstName: typeof profile.firstName === 'string' ? profile.firstName.slice(0, 100) : '',
-    lastName: typeof profile.lastName === 'string' ? profile.lastName.slice(0, 100) : '',
+    firstName: namePart(profile.firstName),
+    lastName: namePart(profile.lastName),
     ...(typeof profile.transcribeOnStart === 'boolean' ? { transcribeOnStart: profile.transcribeOnStart } : {}),
     ...(typeof profile.audioMutedOnStart === 'boolean' ? { audioMutedOnStart: profile.audioMutedOnStart } : {}),
   }
@@ -48,7 +49,7 @@ export function onCreateUser(suggested, user) {
   const social = socialAccountFields(user)
   if (social) {
     muser.emails = social.emails
-    muser.profile = { ...muser.profile, firstName: social.profile.firstName.slice(0, 100), lastName: social.profile.lastName.slice(0, 100), transcribeOnStart: true, audioMutedOnStart: false }
+    muser.profile = { ...muser.profile, firstName: namePart(social.profile.firstName), lastName: namePart(social.profile.lastName), transcribeOnStart: true, audioMutedOnStart: false }
     muser.signedUpWith = social.signedUpWith
   }
   return muser

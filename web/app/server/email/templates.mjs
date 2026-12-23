@@ -1,4 +1,5 @@
 import { CHANGE_DAYS } from '../../imports/api/common/confirm-address.mjs'
+import { nameInMail } from './name-in-mail.mjs'
 // Every email Slatebox sends, in one look: the branded layout and each email's words. Pure (no
 // Meteor), so the tests and the preview script (scripts/email-preview.mjs) render exactly what is
 // sent. The senders stay where they were (server/email/setup.js for the account emails, and the
@@ -37,7 +38,7 @@ const escapeHtml = (value) => String(value ?? '')
 /** The first name to greet, or null: a missing, blank or address-like name is never shown. */
 export function firstNameOf(user) {
   const raw = typeof user === 'string' ? user : user?.profile?.firstName ?? user?.firstName
-  const name = typeof raw === 'string' ? raw.trim().replace(/\s+/g, ' ').slice(0, 60) : ''
+  const name = typeof raw === 'string' ? nameInMail(raw, 60) : ''
   if (!name || name.includes('@')) return null
   return name
 }
@@ -235,10 +236,8 @@ export function resetPassword({ firstName, url, logoUrl }) {
 
 /** Accounts enrollAccount: a team invitation (the team page, or a team import's placeholder). */
 export function enrollAccount({ firstName, teamName, url, logoUrl }) {
-  // A team names itself: line breaks and other control characters are flattened to spaces.
-  // eslint-disable-next-line no-control-regex
-  const cleaned = typeof teamName === 'string' ? teamName.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim() : ''
-  const team = cleaned ? cleaned.slice(0, 80) : null
+  // A team names itself: one line, and no web address (nameInMail).
+  const team = typeof teamName === 'string' ? nameInMail(teamName) || null : null
   return renderEmail({
     subject: team ? `You're invited to join ${team} on Slatebox` : "You're invited to join a team on Slatebox",
     preheader: team ? `Set your password to join ${team} and start building together.` : 'Set your password to join your team and start building together.',
@@ -257,9 +256,7 @@ export function enrollAccount({ firstName, teamName, url, logoUrl }) {
 
 /** A team moved here, and this address already has an account: an invitation it accepts signed in. */
 export function joinMovedTeam({ firstName, teamName, url, days, logoUrl }) {
-  // eslint-disable-next-line no-control-regex
-  const cleaned = typeof teamName === 'string' ? teamName.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim() : ''
-  const team = cleaned ? cleaned.slice(0, 80) : null
+  const team = typeof teamName === 'string' ? nameInMail(teamName) || null : null
   return renderEmail({
     subject: team ? `${team} moved: join it on Slatebox` : 'Your team moved: join it on Slatebox',
     preheader: team ? `${team} is on this Slatebox server now. Accept to bring your slates along.` : 'Your team is on this Slatebox server now. Accept to bring your slates along.',

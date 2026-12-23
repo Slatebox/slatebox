@@ -1,4 +1,5 @@
 import { isMemberOf } from '../teams/memberships.mjs'
+import { namePart } from '../../imports/api/common/person-name.mjs'
 
 // One delivery per pending address. Replaying a submitted batch skips recipients
 // already mailed. An explicit resend issues a fresh Meteor enrollment token.
@@ -24,7 +25,7 @@ export async function deliverTeamInvitations({ org, invites, memberIds, io }) {
           typeof invite.lastName !== 'string' || !invite.lastName.trim()) {
         throw io.error('invalid-invitation', 'Enter a name and email address for each invitation.')
       }
-      requested.set(email, { email, firstName: invite.firstName.trim(), lastName: invite.lastName.trim() })
+      requested.set(email, { email, firstName: namePart(invite.firstName), lastName: namePart(invite.lastName) })
     }
   }
   if (!requested.size) return { success: true, sent: 0 }

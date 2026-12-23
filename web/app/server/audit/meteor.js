@@ -18,6 +18,7 @@ import { createAuditStore, ensureAuditIndexes } from './store.mjs'
 import { audit } from './recorder.mjs'
 import { createAuditService } from './service.mjs'
 import { writeExport } from './export.mjs'
+import { shownName } from '../../imports/api/common/person-name.mjs'
 
 export const AuditEvents = new Mongo.Collection('auditEvents')
 const AuditChains = new Mongo.Collection('auditChains')
@@ -45,7 +46,7 @@ const hashAddress = createAddressHasher(loadMasterKey()?.key)
 export function personLabel(user) {
   if (!user) return null
   if (user.isAnonymous) return 'A guest'
-  const name = `${user.profile?.firstName ?? ''} ${user.profile?.lastName ?? ''}`.trim()
+  const name = shownName(user)
   const email = user.emails?.[0]?.address
   return clipName(name && email ? `${name} (${email})` : name || email || 'Someone')
 }

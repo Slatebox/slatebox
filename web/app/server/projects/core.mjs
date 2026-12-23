@@ -46,6 +46,7 @@ import { checkPlacement, PROJECT_ID } from './place.mjs'
 import { PROJECT_ITEM_FIELDS, PROJECT_ITEM_KINDS, projectItemKind } from '../../imports/api/common/project-items.mjs'
 import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
 import { forgetLeft } from './left-shares.mjs'
+import { shownName } from '../../imports/api/common/person-name.mjs'
 
 /** How long a drive that changed teachers remembers the team-wide role it had (handOver). */
 export const TEAM_GRANT_DAYS = 30
@@ -68,7 +69,7 @@ export const DEFAULT_PROJECT_VIEW = Object.freeze({ view: 'grid', sort: 'updated
 // A sort's field on a slate, and its direction when none is given.
 export const SLATE_SORT_FIELDS = Object.freeze({ updated: 'lastSaved', name: 'options.name', created: 'created', owner: 'userId' })
 // A person's name as lists show it: first and last name, else the start of their address.
-export const personName = (user) => `${user?.profile?.firstName || ''} ${user?.profile?.lastName || ''}`.trim() || user?.emails?.[0]?.address?.split('@')[0] || ''
+export const personName = (user) => shownName(user) || user?.emails?.[0]?.address?.split('@')[0] || ''
 
 /**
  * Slates sorted by their owner's name (A to Z, or Z to A), each owner's newest first: the "Owner" sort.

@@ -14,6 +14,7 @@ import { withMembers } from '../teams/memberships.mjs'
 import { mentionRecipients } from './mention-recipients.mjs'
 import { isInstanceAdmin } from '../permissions'
 import { canCommentSlate, findSlate } from '../common/slate-access'
+import { shownName } from '../../imports/api/common/person-name.mjs'
 
 const method = {}
 // How many recipients are written to the database at once; how many sends the sent list shows.
@@ -38,8 +39,7 @@ method[CONSTANTS.methods.messages.recreateMessagesForComment] = async function r
     slate,
     membersOf: async (orgId, ids) => (await Meteor.users.find(withMembers(orgId, { _id: { $in: ids } }), { fields: { _id: 1 } }).fetchAsync()).map((u) => u._id),
   })
-  let userName = author.emails?.[0]?.address?.split('@')[0] || 'Someone'
-  if (author.profile?.firstName) userName = `${author.profile.firstName} ${author.profile.lastName ?? ''}`.trim()
+  const userName = shownName(author) || author.emails?.[0]?.address?.split('@')[0] || 'Someone'
   const slateName = slate?.options?.name || 'a slate'
   const text = typeof opts.text === 'string' ? opts.text.slice(0, 5000) : comment.text
   const note = `[${slateName}] from ${userName}: ${text}`

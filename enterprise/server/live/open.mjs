@@ -30,6 +30,7 @@ import { listenPrice } from '/server/metering/prices.mjs'
 import { liveAccess } from './entitlement.mjs'
 import { admitSession, allowanceFor } from './allowance.mjs'
 import { LISTEN_SURFACE } from './tickets.mjs'
+import { namePart, shownName } from '/imports/api/common/person-name.mjs'
 
 export const LISTEN_FEATURE = 'call-listen'
 // how often one person may ask for a ticket (voice.open's rule: a person turns it on, not a loop)
@@ -100,7 +101,7 @@ export function createOpenLimiter({ count = OPEN_RATE.count, perMs = OPEN_RATE.p
 /** A person's name as Daily and Zoom label them (the opt-out of the person who started the agent). */
 export function nameOf(user) {
   const p = user?.profile || {}
-  const name = typeof p.name === 'string' && p.name.trim() ? p.name : [p.firstName, p.lastName].filter((x) => typeof x === 'string' && x.trim()).join(' ')
+  const name = namePart(p.name) || shownName(user)
   return name.trim().slice(0, 80) || null
 }
 

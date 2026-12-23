@@ -47,6 +47,7 @@ import { MAX_TEAMS, TEAM_LIMIT_MESSAGE, activeMemberships, joinUpdate, leaveUpda
 import { multiTeam } from '../teams/store'
 import { classroomRefusal, isStudentAccount } from '../../imports/api/common/classroom.mjs'
 import { releaseHeldSlates } from '../roster/held-slates-meteor.js'
+import { shownName } from '../../imports/api/common/person-name.mjs'
 
 const method = {}
 
@@ -140,7 +141,7 @@ async function cancellationImplications(user) {
     myOtherSlates,
     ends,
     orgOwner: orgOwner ? {
-      name: `${orgOwner.profile?.firstName ?? ''} ${orgOwner.profile?.lastName ?? ''}`.trim(),
+      name: shownName(orgOwner),
       email: orgOwner.emails?.[0]?.address,
       id: orgOwner._id,
     } : null,

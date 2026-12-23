@@ -13,6 +13,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import {
   generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse,
 } from '@simplewebauthn/server'
+import { shownName } from '../../imports/api/common/person-name.mjs'
 
 export const CHALLENGE_TTL_MS = 5 * 60 * 1000
 // How long the browser shows its passkey prompt (the challenge outlives it a little).
@@ -283,7 +284,7 @@ const sameBytes = (a, b) => {
   return left.length === right.length && timingSafeEqual(left, right)
 }
 const displayName = (user, email) =>
-  `${user?.profile?.firstName || ''} ${user?.profile?.lastName || ''}`.trim() || email
+  shownName(user) || email
 
 // ---- the ceremonies, over injected stores ------------------------------------------------------
 

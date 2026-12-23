@@ -25,6 +25,7 @@ import { coursePublisher } from './meteor'
 import { createResourceReader } from './resource-reader.mjs'
 import { hostedSourcePage } from './resource-course.mjs'
 import { AIAudit, LibraryItems } from '../../imports/api/common/models'
+import { shownName } from '../../imports/api/common/person-name.mjs'
 
 export const CourseDrafts = new Mongo.Collection('courseDrafts')
 // courses from the person's own resources (owner 2026-12-05): what they shared, read and kept 30 days (resource-reader.mjs)
@@ -123,7 +124,7 @@ export const publicCourseBuilder = createPublicCourseBuilder({
       if (!slate) return null
       const owner = slate.userId === principal?.userId
       const user = owner ? await Meteor.users.findOneAsync(principal.userId, { fields: { profile: 1 } }) : null
-      const author = user ? [user.profile?.firstName, user.profile?.lastName].filter(Boolean).join(' ') : ''
+      const author = user ? shownName(user) : ''
       return { slateId: slate._id, title: slate.options?.name || slate.options?.title || 'My slate', nodes: slate.nodes || [], own: owner, author }
     },
   },

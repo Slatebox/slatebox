@@ -33,6 +33,7 @@ import AuthManager from '../imports/api/common/AuthManager'
 import { asMemberOf, memberSelector } from './teams/memberships.mjs'
 import { TEAM_PEOPLE } from '../imports/api/common/team-people.mjs'
 import { publicationLimit } from './publication-limits.mjs'
+import { publishPeople } from './common/publish-people.mjs'
 
 // Every .find( here has a limit, finds by _id, or says on its line why it is bounded ("// bounded: <why>"), and
 // every selector has an index (server/indexes): scripts/publication-bounds.test.mjs and
@@ -263,7 +264,7 @@ Meteor.publish(CONSTANTS.publications.orgUsers, async function () {
     // A teammate may be in other teams too (server/teams): everyone in the team is here, whichever
     // team is their current one, and nothing says which other teams they are in (no orgId, no
     // teams). Who owns the team and who it turned off come with teamPeople, below.
-    return Meteor.users.find( // bounded: one team's people, names only
+    return publishPeople(this, Meteor.users.find( // bounded: one team's people, names only
       { $and: [inTeam(user.orgId), { _id: { $ne: user._id } }] },
       {
         fields: {
@@ -274,7 +275,7 @@ Meteor.publish(CONSTANTS.publications.orgUsers, async function () {
           emails: 1,
         },
       }
-    )
+    ))
   }
   this.ready()
   return null
@@ -311,10 +312,10 @@ Meteor.publish(CONSTANTS.publications.orgUsersForGuest, async function (opts) {
   // An unlisted slate behind a link password or end date: only for whoever it is open to.
   if (slate?.orgId && (slate.options?.isPublic || (slate.options?.isUnlisted && await canReadSlate(this.userId, slate)))) {
     await keepSlateReadable(this, slate)
-    return Meteor.users.find( // bounded: one team's people, names only
+    return publishPeople(this, Meteor.users.find( // bounded: one team's people, names only
       memberSelector(slate.orgId),
       { fields: { 'profile.firstName': 1, 'profile.lastName': 1, isAnonymous: 1 } }
-    )
+    ))
   }
   this.ready()
   return null

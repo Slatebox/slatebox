@@ -29,6 +29,7 @@ import { noteRefusal } from '../limit-refusals.mjs'
 import { createHash, randomBytes } from 'node:crypto'
 import { renderEmail } from '../email/templates.mjs'
 import { academicDomainOf, normalizeEmail, studentSignal } from '../education/domains.mjs'
+import { nameInMail } from '../email/name-in-mail.mjs'
 
 export const ASSIGNMENT_MAIL_LIMITS = Object.freeze({ perAssignerHour: 20, perAssignerDay: 100, perAddressDay: 3, keepDays: 365 })
 export const COURSE_MAIL_ROUTE = '/course-mail/:token'
@@ -43,9 +44,6 @@ export const addressHash = (email) => createHash('sha256').update(`slatebox-cour
 export const tokenHash = (token) => createHash('sha256').update(String(token)).digest('hex')
 export const newMailToken = (bytes = randomBytes(32)) => Buffer.from(bytes).toString('base64url')
 export const isMailToken = (token) => TOKEN.test(String(token || ''))
-
-// one line, no control characters, capped (a subject with a line break in it is two headers)
-const oneLine = (value, max) => Array.from(String(value ?? '')).map((c) => (c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127 ? ' ' : c)).join('').replace(/\s+/g, ' ').trim().slice(0, max)
 
 /** Whether this server mails anyone at all, and whether this address may get mail here: settings → reason | null. */
 export function serverMailBlock({ settings = {}, mailAvailable = false, email }) {
@@ -68,8 +66,8 @@ export function classroomMailBlock({ assigner = null, email, lists = {} }) {
 
 /** The invite's words: { subject, preheader, html, text }. */
 export function courseAssignedMail({ courseTitle, assignerName, dueAt = null, url, stopUrl, logoUrl }) {
-  const course = oneLine(courseTitle || 'a course', 80) || 'a course'
-  const who = oneLine(assignerName, 60)
+  const course = nameInMail(courseTitle, 80) || 'a course'
+  const who = nameInMail(assignerName, 60)
   const due = dueAt ? new Date(dueAt).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' }) : null
   return renderEmail({
     subject: `You've been asked to take "${course}" on Slatebox`,

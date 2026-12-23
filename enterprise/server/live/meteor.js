@@ -101,6 +101,7 @@ import { ssoSettings } from '/server/sso/policy.mjs'
 import { onCredentialsRevoked } from '/server/sso/accounts.mjs'
 import { teamSsoOnly } from '/server/sso/index.js'
 import { withMembers } from '/server/teams/memberships.mjs'
+import { namePart } from '/imports/api/common/person-name.mjs'
 
 const collections = Object.fromEntries([...Object.values(LIVE_COLLECTIONS), ...Object.values(ZOOM_COLLECTIONS)].map((name) => [name, new Mongo.Collection(name)]))
 export const liveStore = createLiveStore((name) => collections[name].rawCollection())
@@ -149,7 +150,7 @@ async function isTeamAdmin(userId, orgId) {
 const teamOf = async (orgId) => (orgId ? (await Organizations.findOneAsync({ _id: orgId }, { fields: { live: 1 } }))?.live ?? null : null)
 const firstNameOfUser = (user) => {
   const p = user?.profile || {}
-  const name = (typeof p.firstName === 'string' && p.firstName.trim()) || (typeof p.name === 'string' && p.name.trim().split(/\s+/)[0]) || ''
+  const name = namePart(p.firstName) || namePart(p.name).split(' ')[0]
   return name.slice(0, 40) || null
 }
 

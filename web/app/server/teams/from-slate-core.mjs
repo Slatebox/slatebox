@@ -20,6 +20,7 @@
 // get the card, and are never listed as people to add.
 import { presenceHash } from '../growth/together-core.mjs'
 import { TOGETHER_COPY } from '../../imports/api/common/together-card.mjs'
+import { namePart, shownName } from '../../imports/api/common/person-name.mjs'
 
 // a canvas takes a fresh room token about every 15 minutes while open (collaborators.refresh)
 export const LIVE_MS = 20 * 60_000
@@ -52,9 +53,9 @@ export const NOT_FOUND = 'Slate not found or unavailable.'
 export const TEAMS_OFF = 'Adding people who already have an account needs more than one team per person on this server. Invite them by email from Team settings.'
 
 const isKey = (value) => typeof value === 'string' && value.length > 0 && value.length <= 128
-const personName = (account) => [account?.profile?.firstName, account?.profile?.lastName].map((part) => String(part || '').trim()).filter(Boolean).join(' ').slice(0, 80)
+const personName = (account) => shownName(account).slice(0, 80)
 /** The owner as a guest sees them: their first name, or "the owner". */
-export const ownerLabel = (account) => String(account?.profile?.firstName || '').trim().slice(0, 40) || personName(account) || 'the owner'
+export const ownerLabel = (account) => namePart(account?.profile?.firstName).slice(0, 40) || personName(account) || 'the owner'
 const isProbe = (account) => account?.firstTouch?.probe === true
 
 /**
@@ -133,7 +134,7 @@ export function cardEligible({ viewer, slate, card = null, others = [], staff = 
 export { TOGETHER_COPY }
 
 export const defaultTeamName = (owner) => {
-  const first = String(owner?.profile?.firstName || '').trim().slice(0, 60)
+  const first = namePart(owner?.profile?.firstName).slice(0, 60)
   return first ? `${first}'s team` : 'My team'
 }
 export const projectName = (slate) => String(slate?.options?.name || '').trim().slice(0, 120) || 'Our project'

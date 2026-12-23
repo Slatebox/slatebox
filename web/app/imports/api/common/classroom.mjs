@@ -14,6 +14,8 @@
 // co-teachers, and classmates by first name and last initial where the class allows group work.
 
 // What a student account may never do (a district may switch chosen agent features back on).
+import { namePart } from './person-name.mjs'
+
 export const STUDENT_LOCKS = Object.freeze({
   agents: 'Agents are off for student accounts. Your teacher or school can turn chosen ones on.',
   publish: 'Student accounts cannot publish slates or make public links.',
@@ -92,8 +94,8 @@ export function teamGrantOrgIds(user, orgIds = []) {
 
 /** How a student is shown to another student: first name and last initial. */
 export function classmateName(profile = {}) {
-  const first = String(profile.firstName || '').trim()
-  const initial = [...String(profile.lastName || '').trim()][0]
+  const first = namePart(profile.firstName)
+  const initial = [...namePart(profile.lastName)][0]
   return [first, initial && `${initial.toUpperCase()}.`].filter(Boolean).join(' ') || 'Classmate'
 }
 

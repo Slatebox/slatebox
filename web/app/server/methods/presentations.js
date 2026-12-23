@@ -47,6 +47,7 @@ import { playerLogo } from './organization-settings-core.mjs'
 import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
 import { draftedNotes, withoutSpeakerNotes } from '../../imports/api/common/speaker-notes.mjs'
 import { SOURCE_OWNER } from '../../imports/api/common/presentation-private.mjs'
+import { shownName } from '../../imports/api/common/person-name.mjs'
 
 // The largest slate copy a published deck keeps for its live player (characters of JSON).
 const MAX_SLATE_JSON = 5_000_000
@@ -535,7 +536,7 @@ async function keptDeck(args, user, layout) {
 
 const userNameOf = (user) => {
   if (user?.isAnonymous) return 'Guest'
-  const name = `${user?.profile?.firstName} ${user?.profile?.lastName}`.replace(/undefined/gi, '').trim()
+  const name = shownName(user)
   return name || user?.emails?.[0]?.address?.split('@')[0] || 'Someone'
 }
 

@@ -39,6 +39,7 @@ import { emailLogoUrl } from '../email/setup'
 import { firstNameOf } from '../email/templates.mjs'
 import { nudgingEvents } from '../seo/meteor'
 import { departedHolds } from '../roster/departed-meteor.js'
+import { shownName } from '../../imports/api/common/person-name.mjs'
 
 const raw = (collection) => collection.rawCollection()
 
@@ -54,7 +55,7 @@ export const isLibraryReviewer = async (userId) =>
 async function loadUser(userId) {
   const user = userId && (await Meteor.users.findOneAsync(userId, { fields: { _id: 1, orgId: 1, isAnonymous: 1, classroom: 1, 'profile.firstName': 1, 'profile.lastName': 1, 'firstTouch.probe': 1, 'emails.address': 1, 'emails.verified': 1, 'services.google.id': 1, 'services.github.id': 1, 'services.microsoft.id': 1 } }))
   if (!user) return null
-  const name = user.isAnonymous ? '' : [user.profile?.firstName, user.profile?.lastName].filter((part) => typeof part === 'string' && part.trim()).join(' ')
+  const name = user.isAnonymous ? '' : shownName(user)
   // probe: one of our own test accounts (growth.mjs: marked at first touch, or a made-up .invalid address), whose items
   // never reach a library catalog or package (package-import.mjs)
   const probe = user.firstTouch?.probe === true || (user.emails || []).some((entry) => /\.invalid$/i.test(String(entry?.address || '')))

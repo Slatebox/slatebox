@@ -80,6 +80,8 @@ import { confirmAddress } from '../confirm-address/host.mjs'
 import { UNVERIFIED_REFUSALS, teamAllows } from '../../imports/ui/components/teams/team-verify.mjs'
 import { departedHolds } from '../roster/departed-meteor'
 import { releaseHeldSlates } from '../roster/held-slates-meteor.js'
+import { namePart, shownName, shownProfile } from '../../imports/api/common/person-name.mjs'
+import { nameInMail } from '../email/name-in-mail.mjs'
 
 
 async function sendVerification(userId) {
@@ -160,7 +162,7 @@ export async function getUserName(userId) {
   if (!user) return ''
   let userName = user.isAnonymous
     ? 'Guest'
-    : `${user.profile?.firstName} ${user.profile?.lastName}`.replace(/undefined/gi, '').trim()
+    : shownName(user)
   if (userName === '') userName = user.emails?.[0]?.address?.split('@')[0] || ''
   return userName
 }
@@ -173,7 +175,7 @@ export async function getUserName(userId) {
 export async function getSharerName(userId) {
   const user = typeof userId === 'string' && await Meteor.users.findOneAsync({ _id: userId }, { fields: { isAnonymous: 1, profile: 1 } })
   if (!user || user.isAnonymous) return ''
-  return `${user.profile?.firstName ?? ''} ${user.profile?.lastName ?? ''}`.replace(/\s+/g, ' ').trim().slice(0, 80)
+  return shownName(user).slice(0, 80)
 }
 
 // Names an account. A guest becomes a registered account here, and only by choosing its own
@@ -196,8 +198,8 @@ method[CONSTANTS.methods.users.identify] = async function identify(opts) {
     const updateUser = {
       isAnonymous: false,
       profile: {
-        firstName: user.profile?.firstName || '',
-        lastName: user.profile?.lastName || '',
+        firstName: namePart(user.profile?.firstName),
+        lastName: namePart(user.profile?.lastName),
         transcribeOnStart: true,
         audioMutedOnStart: false,
         // The first run's answer (methods/first-slate.js) comes with the guest into the account.
@@ -208,14 +210,14 @@ method[CONSTANTS.methods.users.identify] = async function identify(opts) {
       },
     }
     if (opts.firstName) {
-      updateUser.profile.firstName = opts.firstName
+      updateUser.profile.firstName = namePart(opts.firstName)
     }
     if (opts.lastName) {
-      updateUser.profile.lastName = opts.lastName
+      updateUser.profile.lastName = namePart(opts.lastName)
     }
     if (!user.isAnonymous) {
       // a member's own names; a different address is a change of address (server/confirm-address)
-      const names = Object.fromEntries(['firstName', 'lastName'].filter((key) => opts[key]).map((key) => [`profile.${key}`, opts[key]]))
+      const names = Object.fromEntries(['firstName', 'lastName'].filter((key) => opts[key]).map((key) => [`profile.${key}`, namePart(opts[key])]))
       if (Object.keys(names).length) await Meteor.users.updateAsync({ _id: user._id }, { $set: names })
       const current = user.emails?.[0]?.address
       if (opts.email && opts.email.trim().toLowerCase() !== String(current || '').toLowerCase()) return changeAddress(this, user, opts.email)
@@ -298,7 +300,7 @@ method[CONSTANTS.methods.users.search] = async (opts) => {
         $and: andClause,
       }, { fields: { profile: 1, emails: 1, orgId: 1, createdAt: 1 } })
       .fetchAsync()
-    return all.splice(0, 100)
+    return all.splice(0, 100).map((user) => ({ ...user, ...(user.profile && { profile: shownProfile(user.profile) }) }))
   }
   return null
 }
@@ -336,7 +338,7 @@ method[CONSTANTS.methods.users.get] = async function getUsers(opts) {
   // a member of the caller's team, whichever team is their current one; only their slates in this team
   const member = await Meteor.users.findOneAsync(withMembers(actor.orgId, { _id: opts._id }), { fields: { profile: 1, emails: 1 } })
   if (!member) return null
-  return [{ user: member, slateCount: await Slates.find({ userId: member._id, orgId: actor.orgId }).countAsync() }]
+  return [{ user: { ...member, ...(member.profile && { profile: shownProfile(member.profile) }) }, slateCount: await Slates.find({ userId: member._id, orgId: actor.orgId }).countAsync() }]
 }
 
 method[CONSTANTS.methods.users.getTokenByEmailForTesting] = async (opts) => {
@@ -428,7 +430,7 @@ method[CONSTANTS.methods.users.extractUserAndOrgNamesByResetToken] = async (
       : null
   return user
     ? {
-        name: `${user.profile.firstName} ${user.profile.lastName}`,
+        name: shownName(user),
         orgName,
       }
     : null
@@ -467,7 +469,7 @@ method[CONSTANTS.methods.users.update] = async function updateUser(opts) {
   }
   const set = {}
   for (const key of ['firstName', 'lastName', 'audioMutedOnStart', 'transcribeOnStart']) {
-    if (opts[key] !== undefined && opts[key] !== null) set[`profile.${key}`] = opts[key]
+    if (opts[key] !== undefined && opts[key] !== null) set[`profile.${key}`] = typeof opts[key] === 'string' ? namePart(opts[key]) : opts[key]
   }
   if (Object.keys(set).length > 0) await Meteor.users.updateAsync({ _id: user._id }, { $set: set })
   return `The user was successfully updated`
@@ -477,9 +479,9 @@ method[CONSTANTS.methods.users.update] = async function updateUser(opts) {
 async function sendTeamInvitation({ to, teamId, inviter }) {
   if (!to) return
   const team = await Organizations.findOneAsync(teamId, { fields: { name: 1 } })
-  const who = [inviter?.profile?.firstName, inviter?.profile?.lastName].filter(Boolean).join(' ') || 'A teammate'
+  const who = nameInMail(shownName(inviter)) || 'A teammate'
   const origin = (Meteor.settings.public?.baseUrl || Meteor.absoluteUrl()).replace(/\/$/, '')
-  const name = team?.name || 'a team'
+  const name = nameInMail(team?.name) || 'a team'
   await Email.sendAsync({
     from: Meteor.settings.mailFrom || 'no-reply@slatebox.com',
     to,

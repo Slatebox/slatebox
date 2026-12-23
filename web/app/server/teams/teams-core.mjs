@@ -18,6 +18,7 @@ import {
   activeMemberships, isMemberOf, joinUpdate, leaveUpdate, membershipIn, membershipsOf, switchUpdate, MAX_TEAMS, MEMBERSHIP_FIELDS, TEAM_LIMIT_MESSAGE,
 } from './memberships.mjs'
 import { endRoles } from './end-roles.mjs'
+import { shownName } from '../../imports/api/common/person-name.mjs'
 
 export const INVITATION_DAYS = 14
 const DAY = 24 * 60 * 60 * 1000
@@ -34,7 +35,7 @@ export const OWNER_STAYS = 'The owner stays with the team. Delete the team in Te
 export const INVITATION_GONE = 'This invitation is no longer open. Ask the team admin to invite you again.'
 
 const ACCOUNT_FIELDS = { ...MEMBERSHIP_FIELDS, isAnonymous: 1, isDisabled: 1, emails: 1, profile: 1 }
-const name = (user) => [user?.profile?.firstName, user?.profile?.lastName].filter(Boolean).join(' ').trim() || user?.emails?.[0]?.address || ''
+const name = (user) => shownName(user) || user?.emails?.[0]?.address || ''
 
 export function createTeamsCore({ stores, io }) {
   const { users, organizations, invitations, apiTokens } = stores

@@ -13,6 +13,7 @@ import { endTeamRoles } from '../teams/end-roles-meteor'
 import { makeSlatePrivate } from '../methods/slateAccess'
 import { audit } from '../audit/recorder.mjs'
 import { createAccountReview } from './core.mjs'
+import { shownName } from '../../imports/api/common/person-name.mjs'
 
 const users = () => Meteor.users.rawCollection()
 export const accountReview = createAccountReview({
@@ -23,7 +24,7 @@ export const addReviewSource = (source) => accountReview.addSource(source)
 
 const ADMIN = CONSTANTS.claims.admin._id
 const accountOf = (userId) => users().findOne({ _id: userId }, { projection: { orgId: 1, isOrgOwner: 1, teams: 1 } })
-const personOf = (user) => user?.emails?.[0]?.address || [user?.profile?.firstName, user?.profile?.lastName].filter(Boolean).join(' ') || 'Someone'
+const personOf = (user) => user?.emails?.[0]?.address || shownName(user) || 'Someone'
 const teamNames = async (ids) => new Map((await Organizations.find({ _id: { $in: ids } }, { fields: { name: 1 } }).fetchAsync()).map((org) => [org._id, org.name || 'Your team']))
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 

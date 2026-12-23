@@ -12,9 +12,10 @@
 
 import { proPane } from '../../imports/api/pro/buy-rule.mjs'
 import { educatorSummary, legacyEducationWord } from '../../imports/api/education/entitlement.mjs'
+import { shownName } from '../../imports/api/common/person-name.mjs'
 
 export function displayName(user) {
-  const full = [user.profile?.firstName, user.profile?.lastName].filter(Boolean).join(' ').trim()
+  const full = shownName(user)
   return full || user.emails?.[0]?.address?.split('@')[0] || ''
 }
 

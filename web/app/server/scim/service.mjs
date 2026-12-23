@@ -24,6 +24,7 @@ import {
 import { deprovisionPlan, enableModifier, runDeprovision, DISABLED_BY_SCIM } from './deprovision.mjs'
 import { activeMemberships, membershipsOf } from '../teams/memberships.mjs'
 import { secondAddress } from '../confirm-address/core.mjs'
+import { shownName } from '../../imports/api/common/person-name.mjs'
 
 export const GROUP_ROLES = Object.freeze(['admin', 'member'])
 // A verified domain that has failed its daily DNS check this long stops routing (server/sso/domains.mjs).
@@ -85,7 +86,7 @@ export function userMatches(user, query) {
   if (query.externalId !== undefined && (user.scim?.externalId ?? null) !== query.externalId) return false
   if (query.email !== undefined && email !== lower(query.email)) return false
   if (query.displayName !== undefined) {
-    const name = user.scim?.displayName || [user.profile?.firstName, user.profile?.lastName].filter(Boolean).join(' ') || email
+    const name = user.scim?.displayName || shownName(user) || email
     if (lower(name) !== lower(query.displayName)) return false
   }
   return true
@@ -118,7 +119,7 @@ export function userBodyOf(user) {
 const ok = (body, status = 200) => ({ status, body })
 const noContent = () => ({ status: 204, body: null })
 const notFound = (what) => new ScimError(404, `${what} not found.`)
-const label = (user) => [user.profile?.firstName, user.profile?.lastName].filter(Boolean).join(' ') || user.emails?.[0]?.address || ''
+const label = (user) => shownName(user) || user.emails?.[0]?.address || ''
 
 /** The SCIM link stored on an account: who provisioned it and what the provider calls it. */
 export function scimLink({ orgId, input, now, created }) {

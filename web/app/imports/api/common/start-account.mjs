@@ -2,6 +2,8 @@
 // gets their initials and My slates, Settings (their account page) and Sign out; a guest or nobody gets nothing (a
 // guest's way on is Save your work, which the start page offers where it matters). Pure: scripts/start-account.test.mjs.
 
+import { shownName } from './person-name.mjs'
+
 export const START_ACCOUNT_ITEMS = Object.freeze([
   Object.freeze({ id: 'slates', label: 'My slates', path: '/' }),
   Object.freeze({ id: 'settings', label: 'Settings', path: '/profile' }),
@@ -10,7 +12,7 @@ export const START_ACCOUNT_ITEMS = Object.freeze([
 
 /** A person's name as the entry says it: first and last name, else the part of their email before the @. */
 export function startAccountName(user) {
-  const full = [user?.profile?.firstName, user?.profile?.lastName].filter(Boolean).join(' ').trim()
+  const full = shownName(user)
   return full || String(user?.emails?.[0]?.address || '').split('@')[0] || 'Your account'
 }
 

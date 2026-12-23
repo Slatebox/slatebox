@@ -16,6 +16,7 @@ import { collabCredential } from './api-signature.mjs'
 import { environmentOf, mintRoomToken, RELAY_TOKEN_TTL_SECONDS } from './relay-token.mjs'
 import { personKeyFor } from './person-key.mjs'
 import { guestNameFor, personCursorColour } from '../../imports/api/common/guest-name.mjs'
+import { shownName } from '../../imports/api/common/person-name.mjs'
 
 const isKey = (value) => typeof value === 'string' && value.length > 0
 
@@ -58,9 +59,7 @@ export default function collaboratorDetails({ user, userId, id, shareId, setting
   }, relay ? secretKey : fallbackSecret)
   let accountName = ''
   if (!isAnonymous) {
-    accountName = person.profile?.firstName
-      ? `${person.profile.firstName} ${person.profile.lastName || ''}`.trim()
-      : person.emails?.[0]?.address?.split('@')[0]
+    accountName = shownName(person) || person.emails?.[0]?.address?.split('@')[0]
   }
   return {
     isAnonymous,

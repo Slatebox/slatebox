@@ -19,6 +19,7 @@
 // ones; scripts/email-invites.test.mjs fakes).
 import { renderEmail } from '../email/templates.mjs'
 import { sharingRefusal } from './sharing-refusal.mjs'
+import { nameInMail } from '../email/name-in-mail.mjs'
 
 export const EMAIL_INVITE_LIMITS = Object.freeze({ perSenderHour: 20, perSenderDay: 100, perAddressDay: 3, pendingDays: 7, pendingPerSlate: 20 })
 export const INVITE_ROLES = Object.freeze(['read', 'comment', 'edit'])
@@ -58,8 +59,8 @@ export const NOT_SENT_WORDS = Object.freeze({
 
 /** The invite's words: { subject, preheader, html, text }. */
 export function slateInviteMail({ inviterName, slateName, role, url, logoUrl }) {
-  const who = oneLine(inviterName, 60) || 'Someone'
-  const slate = oneLine(slateName || 'a slate', 80) || 'a slate'
+  const who = nameInMail(inviterName, 60) || 'Someone'
+  const slate = nameInMail(slateName, 80) || 'a slate'
   const can = ROLE_WORDS[role] || 'view'
   return renderEmail({
     subject: `${who} invited you to "${slate}" on Slatebox`,

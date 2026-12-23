@@ -3,6 +3,7 @@ import { Meteor } from 'meteor/meteor'
 import AuthManager from '../imports/api/common/AuthManager'
 import CONSTANTS from '../imports/api/common/constants'
 import { canCommentSlate, canReadSlate, findSlate } from './common/slate-access'
+import { browserMayWrite } from './common/profile-writes.mjs'
 import { unsafeKeyPath, unsafeModifierPath } from './common/document-keys.mjs'
 import {
   GuestViews,
@@ -55,7 +56,8 @@ export async function isInstanceAdmin(userOrId) {
   return Boolean(await Permissions.findOneAsync({ userId, claimId: CONSTANTS.claims.uberMensch._id }, { fields: { _id: 1 } }))
 }
 
-// A browser may change its own profile and nothing else of an account. No browser removes an
+// Of an account, a browser writes by itself only the two profile fields its own pages write (profile-writes.mjs); names go
+// through users.update and users.identify. No browser removes an
 // account: a person leaves through users.delete, a member is removed through
 // organizations.removeMember (server/methods/team-member-slates.js), which checks who is removed.
 Meteor.users.allow({
@@ -63,6 +65,8 @@ Meteor.users.allow({
     return Boolean(userId && doc._id === userId && fields.every(field => field === 'profile'))
   },
 })
+// Meteor's accounts package allows the whole profile too, so this is a deny: an allow could not narrow it.
+Meteor.users.deny({ update: (userId, doc, fields, modifier) => !browserMayWrite(modifier) })
 
 // Browser writes to these collections are the ones the app makes, each to a row of the writer's
 // own: a comment by its author on a slate the author may comment on; a chat line or a note to oneself;

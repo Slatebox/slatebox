@@ -71,6 +71,7 @@ import { activeMemberships, asMemberOf, isMemberOf, memberSelector } from '../te
 import { hasOpenInvitation, joinInvitedTeam, setSwitchRefusal } from '../teams/store'
 import { namedAccess } from '../sharing/named-access-meteor'
 import { departedHolds } from '../roster/departed-meteor'
+import { shownName } from '../../imports/api/common/person-name.mjs'
 
 export const SsoConnections = new Mongo.Collection('ssoConnections')
 const SsoDomainClaims = new Mongo.Collection('ssoDomainClaims')
@@ -860,7 +861,7 @@ async function teamAdmins(orgId) {
     _id: p._id,
     isOrgOwner: p.isOrgOwner === true,
     email: p.emails?.[0]?.address ?? '',
-    name: [p.profile?.firstName, p.profile?.lastName].filter(Boolean).join(' '),
+    name: shownName(p),
   }))
 }
 

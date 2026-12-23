@@ -51,6 +51,7 @@ import { ageBandOfAccount, isStudentAccount } from '../../imports/api/common/cla
 import { BADGE_NAME_MAX, checkBadge, claimedAuthority } from '../../imports/api/common/learn/course-policy.mjs'
 import { attributionText, cleanAlignment, cleanBasedOn, cleanLanguage } from '../../imports/api/common/learn/badge-standards.mjs'
 import { libraryBadgeStandards } from '../../imports/api/common/learn/library-courses/badges.mjs'
+import { namePart } from '../../imports/api/common/person-name.mjs'
 
 export const CERTIFICATE_VERSION = 1
 export const CERTIFICATE_ID = /^[A-Za-z0-9]{17,40}$/
@@ -157,8 +158,8 @@ export const mayHoldCredential = (user) => !isStudentAccount(user) || ['13-17', 
 export const initialsOnly = (user) => !mayHoldCredential(user)
 /** "A. R." from the account's first and last name ("A learner" when it has neither). */
 export function initialsOf(user) {
-  const letters = [user?.profile?.firstName, user?.profile?.lastName]
-    .map((part) => Array.from(String(part || '').trim().replace(/^[^\p{L}\p{N}]+/u, ''))[0])
+  const letters = [namePart(user?.profile?.firstName), namePart(user?.profile?.lastName)]
+    .map((part) => Array.from(part.replace(/^[^\p{L}\p{N}]+/u, ''))[0])
     .filter(Boolean)
   return letters.length ? letters.map((letter) => `${letter.toLocaleUpperCase()}.`).join(' ') : 'A learner'
 }

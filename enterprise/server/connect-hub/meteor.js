@@ -32,6 +32,7 @@ import { createHubAdmin } from './admin.mjs'
 import { createVendorApps } from './vendor-apps.mjs'
 import { createUpstream } from './relay/upstream.mjs'
 import { onpremOrgs, onpremSeats, serverUpgradeNow } from '/server/licenses/meteor'
+import { namePart, shownName } from '/imports/api/common/person-name.mjs'
 
 // Each collection is made once, here: Meteor refuses a second Mongo.Collection of the same name, so the
 // indexes below use these (a second new Mongo.Collection('connectHandoffs') crashed Cloud at start the
@@ -188,7 +189,7 @@ export async function authenticateDevice(req) {
   }
 }
 
-const nameOf = (profile = {}) => String(profile?.name || [profile?.firstName, profile?.lastName].filter(Boolean).join(' ') || '').trim().slice(0, 80) || 'A team admin'
+const nameOf = (profile = {}) => (namePart(profile?.name) || shownName({ profile })).slice(0, 80) || 'A team admin'
 
 /** The approver's team: they must be its admin; their email confirmed. */
 export async function teamFor(userId) {

@@ -6,6 +6,7 @@ import CONSTANTS from '../../imports/api/common/constants'
 import { Messages, Slates } from '../../imports/api/common/models'
 import { AGENT_MADE_FIELD } from '../../imports/api/common/agent-made.mjs'
 import { createJoinNotices } from './join-notice.mjs'
+import { shownName } from '../../imports/api/common/person-name.mjs'
 
 const joinNoticeRows = new Mongo.Collection('slateJoinNotices').rawCollection()
 export const joinNotices = createJoinNotices({
@@ -16,7 +17,7 @@ export const joinNotices = createJoinNotices({
   },
   nameOf: async (userId) => {
     const person = await Meteor.users.findOneAsync(userId, { fields: { 'profile.firstName': 1, 'profile.lastName': 1 } })
-    return person?.profile?.firstName ? `${person.profile.firstName} ${person.profile.lastName || ''}`.trim() : null
+    return shownName(person) || null
   },
   notify: ({ ownerId, text, url }) => Messages.insertAsync({
     timestamp: Date.now(),

@@ -31,6 +31,7 @@ import { addressHash as reporterHash, sweepReports } from '../metering/address-s
 import { callerAddress } from '../metering/meteor'
 import { emailLogoUrl } from '../email/setup'
 import { firstNameOf } from '../email/templates.mjs'
+import { shownName } from '../../imports/api/common/person-name.mjs'
 
 // courseDrafts has one definition: the course builder's (public-builder-meteor.js); Meteor refuses a second
 export { CourseDrafts }
@@ -47,7 +48,7 @@ async function loadUser(userId) {
     fields: { _id: 1, isAnonymous: 1, classroom: 1, 'profile.firstName': 1, 'profile.lastName': 1, emails: 1, 'services.google': 1, 'services.github': 1, 'services.microsoft': 1 },
   }))
   if (!user) return null
-  const name = user.isAnonymous ? '' : [user.profile?.firstName, user.profile?.lastName].filter((part) => typeof part === 'string' && part.trim()).join(' ')
+  const name = user.isAnonymous ? '' : shownName(user)
   // classroom: whether it is a student account (the one sharing rule reads it); verified: the names and email domains
   // the account is verified as (a post's byline as the author name counts only with one of them: creditReview)
   return { _id: user._id, isAnonymous: Boolean(user.isAnonymous), name, verified: accountVerification(user, socialIdentity), ...(user.classroom && { classroom: user.classroom }) }

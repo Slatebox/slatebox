@@ -26,6 +26,7 @@ import { verificationMailAvailable } from '../instance/meteor'
 import { emailLogoUrl } from '../email/setup'
 import { firstNameOf, passkeyAdded } from '../email/templates.mjs'
 import { METHODS, PasskeyError, RATE_LIMITS, createPasskeys, relyingParty } from './core.mjs'
+import { namePart } from '../../imports/api/common/person-name.mjs'
 
 export const Passkeys = new Mongo.Collection('passkeys')
 const PasskeyChallenges = new Mongo.Collection('passkeyChallenges')
@@ -85,8 +86,8 @@ export const passkeys = createPasskeys({
           'emails.0.address': email,
           'emails.0.verified': false,
           profile: {
-            firstName: firstName || user.profile?.firstName || '',
-            lastName: lastName || user.profile?.lastName || '',
+            firstName: namePart(firstName || user.profile?.firstName),
+            lastName: namePart(lastName || user.profile?.lastName),
             transcribeOnStart: true,
             audioMutedOnStart: false,
             ...(user.profile?.start && { start: user.profile.start }),

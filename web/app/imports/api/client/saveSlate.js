@@ -7,6 +7,7 @@ import { Collaboration } from '../common/models'
 import CONSTANTS from '../common/constants'
 import promisify from './promisify'
 import utils from '../common/utils'
+import { shownName } from '../common/person-name.mjs'
 
 let saveSoon = null
 let streamer = null
@@ -26,17 +27,8 @@ const saveSlate = async (opts) => {
   let userName = ''
   if (!Meteor.user() || (Meteor.user() && Meteor.user().isAnonymous)) {
     userName = 'Guest'
-  } else if (
-    Meteor.user().profile &&
-    Meteor.user().profile.firstName &&
-    Meteor.user().profile.firstName !== ''
-  ) {
-    userName = `${Meteor.user().profile.firstName} ${
-      Meteor.user().profile.lastName
-    }`.replace(/undefined/gi, '')
   } else {
-    // eslint-disable-next-line prefer-destructuring
-    userName = Meteor.user().emails[0].address.split('@')[0]
+    userName = shownName(Meteor.user()) || Meteor.user().emails[0].address.split('@')[0]
   }
   uopts.pkg.userName = userName
   uopts.pkg.slateId = uopts.slate.shareId

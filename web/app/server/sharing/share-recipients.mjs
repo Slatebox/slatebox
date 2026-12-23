@@ -9,6 +9,7 @@
 //   classes     rosterClasses: a class's people as external ids (teacherUserId is an account id)
 import { classmateName, isStudentAccount, studentSees } from '../../imports/api/common/classroom.mjs'
 import { isMemberOf, withMembers } from '../teams/memberships.mjs'
+import { shownProfile } from '../../imports/api/common/person-name.mjs'
 
 const FIELDS = { 'profile.firstName': 1, 'profile.lastName': 1 }
 const SORT = { 'profile.firstName': 1, 'profile.lastName': 1 }
@@ -49,6 +50,7 @@ export function createShareRecipients({ users, slates, identities = null, classe
     if (!isStudentAccount(owner)) {
       // a roster's holder (roster/service.mjs holderAccount) is nobody to share with
       return users.find(withMembers(owner.orgId, { _id: { $ne: userId }, rosterHolder: { $exists: false } }), { projection: FIELDS, sort: SORT }).toArray()
+        .then((people) => people.map((person) => ({ ...person, ...(person.profile && { profile: shownProfile(person.profile) }) })))
     }
     // a student: their teachers and classmates only, as the roster says, and only those in this team
     if (!identities || !classes) return []
@@ -60,7 +62,7 @@ export function createShareRecipients({ users, slates, identities = null, classe
     for (const row of rows) {
       if (!isMemberOf(row, owner.orgId)) continue
       const seen = studentSees(userId, row._id, mine)
-      if (seen === 'full') out.push({ _id: row._id, profile: { firstName: row.profile?.firstName || '', lastName: row.profile?.lastName || '' } })
+      if (seen === 'full') out.push({ _id: row._id, profile: shownProfile({ firstName: row.profile?.firstName, lastName: row.profile?.lastName }) })
       else if (seen === 'classmate') {
         const [first, ...initial] = classmateName(row.profile || {}).split(' ')
         out.push({ _id: row._id, profile: { firstName: first, lastName: initial.join(' ') } })

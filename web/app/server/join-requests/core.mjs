@@ -20,6 +20,8 @@
 // and a team holds at most MAX_PENDING open ones; a denied person may ask the same team again after
 // DENIED_WAIT_DAYS. Approving makes them a member; denying tells nobody by email.
 
+import { shownName } from '../../imports/api/common/person-name.mjs'
+
 export const JOIN_LIMITS = Object.freeze({ perDay: 5, maxPending: 50, deniedWaitDays: 7, noteMax: 280 })
 const DAY = 86_400_000
 
@@ -34,7 +36,7 @@ const refuse = (code, message) => { throw new JoinRequestError(code, message) }
 const quietly = async (fn) => { try { await fn() } catch { /* told nobody: the request stands */ } }
 
 const isId = (value) => typeof value === 'string' && value.length > 0 && value.length <= 128
-const nameOf = (user) => [user?.profile?.firstName, user?.profile?.lastName].filter((x) => typeof x === 'string' && x.trim()).join(' ').trim().slice(0, 120)
+const nameOf = (user) => shownName(user).slice(0, 120)
 const emailOf = (user) => (typeof user?.emails?.[0]?.address === 'string' ? user.emails[0].address.slice(0, 254) : '')
 // whether the account proved its address: an unconfirmed one may be anyone's, so managers are told
 const emailVerifiedOf = (user) => user?.emails?.[0]?.verified === true

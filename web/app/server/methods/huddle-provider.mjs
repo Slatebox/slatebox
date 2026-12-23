@@ -2,6 +2,8 @@
 // requires an expiring, room-specific token obtained through the slate app.
 // Who may start a call (and pay for it from their allowance) is decided by the meter;
 // the grant only says who may be in one, with which media.
+import { shownName } from '../../imports/api/common/person-name.mjs'
+
 export function huddleGrant(record, user, transcriptionConfigured = false) {
   const slate = record?.slateBase
   if (!slate || (!user && !slate.options?.isPublic)) return null
@@ -12,7 +14,7 @@ export function huddleGrant(record, user, transcriptionConfigured = false) {
   const editable = record.accessLevel === 'EDIT'
   const speaking = record.accessLevel !== 'READ'
   const signedIn = Boolean(user && !user.isAnonymous)
-  const name = signedIn ? [user.profile?.firstName, user.profile?.lastName].filter(Boolean).join(' ').trim() : ''
+  const name = signedIn ? shownName(user) : ''
   return {
     shareId: slate.shareId,
     defaultMode: setting === 'video' ? 'video' : 'voice',

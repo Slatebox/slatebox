@@ -312,7 +312,9 @@ test("submit asks for a name when the account has none, saves it to the profile,
   const method = users_js.slice(users_js.indexOf("method[CONSTANTS.methods.users.setCreditName]"), users_js.indexOf("method[CONSTANTS.methods.users.resetPassword]"));
   assert.match(method, /if \(user\.isAnonymous\) throw new Meteor\.Error\('sign_in_to_publish'/);
   assert.match(method, /\$set: \{ 'profile\.firstName': read\.firstName, 'profile\.lastName': read\.lastName \}/);
-  assert.match(app("server/library/meteor.js"), /\[user\.profile\?\.firstName, user\.profile\?\.lastName\]/);
+  assert.match(app("server/library/meteor.js"), /const name = user\.isAnonymous \? '' : shownName\(user\)/);
+  const { shownName } = await import("../web/app/imports/api/common/person-name.mjs");
+  assert.equal(shownName({ profile: { firstName: "Ada", lastName: "Lovelace" } }), "Ada Lovelace", "both of the profile's names");
   const builder = app("imports/ui/components/library/build/useBuilder.js");
   assert.ok(builder.indexOf("Meteor.callAsync('users.setCreditName', credit)") > 0 && builder.indexOf("Meteor.callAsync('users.setCreditName', credit)") < builder.indexOf("libraryApi.submit("), "the name is saved before the submit");
   assert.match(app("imports/ui/components/library/build/SaveSheet.jsx"), /submitting && askName && <TextField label=\{CREDIT_QUESTION\}/);

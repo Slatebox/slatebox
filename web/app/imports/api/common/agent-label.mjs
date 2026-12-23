@@ -59,7 +59,7 @@ export function cleanStepText(raw) {
   return raw.normalize('NFKC').replace(INVISIBLE, ' ').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, STEP_CHARS).trim()
 }
 
-const word = (text) => (typeof text === 'string' ? text.normalize('NFKC').replace(INVISIBLE, '').trim().split(/[\s._+\-@]+/)[0] : '')
+const word = (text) => (typeof text === 'string' ? text.slice(0, 1000).normalize('NFKC').replace(INVISIBLE, '').trim().split(/[\s._+\-@]+/)[0] : '')
 const capital = (text) => (text ? text.charAt(0).toUpperCase() + text.slice(1) : text)
 
 /** The owner's first name: the profile's, or the first word of the email's local part. */
@@ -79,7 +79,7 @@ export function initialOf(user) {
   const profile = user?.profile || {}
   const email = user?.emails?.[0]?.address || user?.email || ''
   const [local = '', domain = ''] = typeof email === 'string' ? email.split('@') : []
-  const candidates = [profile.lastName, word(String(profile.name || '').split(/\s+/).slice(1).join(' ')), local.split(/[._+\-]+/)[1], domain]
+  const candidates = [profile.lastName, word(String(profile.name || '').slice(0, 1000).split(/\s+/).slice(1).join(' ')), local.split(/[._+\-]+/)[1], domain]
   const found = candidates.map((text) => skeleton(word(text || '')).replace(/[^\p{L}\p{N}]/gu, '')).find(Boolean)
   return found ? found.charAt(0).toUpperCase() : ''
 }

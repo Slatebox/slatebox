@@ -33,6 +33,7 @@ import { endTeamRoles } from '../teams/end-roles-meteor'
 import { namedAccess, ENDED } from '../sharing/named-access-meteor'
 import { handOverTrash } from '../trash/meteor'
 import { keepPublishedDecks } from '../methods/published-deck-meteor'
+import { shownName } from '../../imports/api/common/person-name.mjs'
 
 const db = () => MongoInternals.defaultRemoteCollectionDriver().mongo.db
 // Single sign-on connections (server/sso): read here for the team's verified domains, never written.
@@ -45,7 +46,7 @@ const ADMIN = CONSTANTS.claims.admin._id
 
 const escape = (text) => String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const exactly = (text) => new RegExp(`^${escape(text)}$`, 'i')
-const label = (user) => [user.profile?.firstName, user.profile?.lastName].filter(Boolean).join(' ') || user.emails?.[0]?.address || ''
+const label = (user) => shownName(user) || user.emails?.[0]?.address || ''
 
 const USER_FIELDS = {
   _id: 1, orgId: 1, teams: 1, emails: 1, profile: 1, createdAt: 1, isAnonymous: 1, isOrgOwner: 1, isDisabled: 1, disabledBy: 1, scim: 1, scimRole: 1, scimRemovedAt: 1,

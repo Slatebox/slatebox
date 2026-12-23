@@ -10,6 +10,7 @@ import { videoRefusal } from '../metering/refusal-pay.mjs'
 import { canReadSlate, findSlate } from '../common/slate-access'
 import { keepSlateReadable } from '../link-protection/live-recheck-meteor'
 import { aiSettings } from './ai/ai-settings'
+import { shownName } from '../../imports/api/common/person-name.mjs'
 
 // One Daily room per call. The person who starts a call pays for it from their included calls (Pro credits),
 // their own Daily key or their balance; people who join pay nothing. Rooms expire unless the
@@ -37,7 +38,7 @@ async function authorize(shareId) {
   return { grant, user }
 }
 
-const displayName = user => [user?.profile?.firstName, user?.profile?.lastName].filter(Boolean).join(' ').trim() || 'The person who started this call'
+const displayName = user => shownName(user) || 'The person who started this call'
 const hours = minutes => Math.max(0, Math.floor(minutes / 4 / 60 * 2) / 2)
 
 // Unmetered rooms (own key, self-hosted operator) carry no Slatebox limits; a 12-hour

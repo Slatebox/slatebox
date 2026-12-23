@@ -9,6 +9,7 @@ import { isInstanceAdmin } from '../permissions'
 import { viewerClient, VIEWER_CLIENT_ID } from '../oauth/viewer.mjs'
 import { PHONES_ID, phonesBasis, phonesState } from './phones.mjs'
 import { PhonesRefusal, phonesMethods } from './phones-methods.mjs'
+import { shownName } from '../../imports/api/common/person-name.mjs'
 
 const FRESH_MS = 5000
 let cached = null
@@ -41,7 +42,7 @@ const methods = phonesMethods({
   async people(ids) {
     const rows = ids.length ? await Meteor.users.find({ _id: { $in: ids } }, { fields: { profile: 1, emails: 1 } }).fetchAsync() : []
     return new Map(rows.map((user) => [user._id, {
-      name: [user.profile?.firstName, user.profile?.lastName].filter(Boolean).join(' ') || null,
+      name: shownName(user) || null,
       email: user.emails?.[0]?.address || null,
     }]))
   },

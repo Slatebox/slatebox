@@ -61,6 +61,7 @@ import { peopleFromText, cleanPeople } from './photo.mjs'
 import { MAX_TEAMS, TEAM_LIMIT_MESSAGE, activeMemberships, memberSelector, joinUpdate, membershipDisabledUpdate, membershipsOf, ownerSelector } from '../teams/memberships.mjs'
 import { educationActive } from '../../imports/api/education/entitlement.mjs'
 import { isStudentAccount } from '../../imports/api/common/classroom.mjs'
+import { namePart, shownName } from '../../imports/api/common/person-name.mjs'
 
 export const PAST_TERM_REFUSAL = 'This class is from a past term. Copy it forward to add students.'
 export const PAST_TERM_JOIN_REFUSAL = 'This class is from a past term. Ask your teacher for this term\'s class code.'
@@ -274,7 +275,7 @@ export function createRosterService({ stores, io }) {
     }
     if (activeMemberships(user).length >= MAX_TEAMS) refuse(409, 'team_limit', TEAM_LIMIT_MESSAGE)
     const orgId = io.newId()
-    const teacherName = [user.profile?.firstName, user.profile?.lastName].filter(Boolean).join(' ').trim()
+    const teacherName = shownName(user)
     await organizations.insertOne({
       _id: orgId,
       name: titleOf(name) || (user.rosterHolder ? UNATTENDED_TEAM : teacherName ? `${teacherName}'s classes` : 'My classes'),
@@ -1008,7 +1009,7 @@ export function createRosterService({ stores, io }) {
   /** An account's name as its profile gives it, or null. */
   async function nameOfUser(userId) {
     const user = isId(userId) ? await users.findOne({ _id: userId }, { projection: { profile: 1 } }) : null
-    return [user?.profile?.firstName, user?.profile?.lastName].filter(Boolean).join(' ') || null
+    return shownName(user) || null
   }
 
   /** A disconnected roster's holder, once it keeps no class: its empty team and the account itself go. */
@@ -1651,7 +1652,7 @@ export function createRosterService({ stores, io }) {
         connection.ownerExternalId = `teacher:${user._id}`
         await connections.insertOne(connection)
         // source 'manual': the uploader, never archived by a sync of their own file
-        await identities.insertOne({ _id: io.newId(), connectionId: _id, source: 'manual', districtId: connection.districtId, externalId: connection.ownerExternalId, role: 'teacher', first: user.profile?.firstName || '', last: user.profile?.lastName || '', email: null, userId: user._id, createdByRoster: false, createdAt: at() })
+        await identities.insertOne({ _id: io.newId(), connectionId: _id, source: 'manual', districtId: connection.districtId, externalId: connection.ownerExternalId, role: 'teacher', first: namePart(user?.profile?.firstName), last: namePart(user?.profile?.lastName), email: null, userId: user._id, createdByRoster: false, createdAt: at() })
       } else await connections.insertOne(connection)
       await record({ action: 'roster.connected', actor: { kind: 'person', userId: user._id }, target: { type: 'connection', id: _id, name: connection.name }, details: { source: 'csv', scope } })
     }
@@ -1866,7 +1867,7 @@ export function createRosterService({ stores, io }) {
     const _id = io.newId()
     const row = { _id, source: 'manual', districtId: `manual:${user._id}`, name: 'Added by you', scope: 'teacher', status: 'active', ownerUserId: user._id, adminUserIds: [], ownerExternalId: `teacher:${user._id}`, policy: { agents: [], groupWork: false, locked: false }, retentionDays: RETENTION_DAYS, createdAt: at() }
     await connections.insertOne(row)
-    await identities.insertOne({ _id: io.newId(), connectionId: _id, source: 'manual', districtId: row.districtId, externalId: row.ownerExternalId, role: 'teacher', first: user.profile?.firstName || '', last: user.profile?.lastName || '', userId: user._id, createdByRoster: false, createdAt: at() })
+    await identities.insertOne({ _id: io.newId(), connectionId: _id, source: 'manual', districtId: row.districtId, externalId: row.ownerExternalId, role: 'teacher', first: namePart(user?.profile?.firstName), last: namePart(user?.profile?.lastName), userId: user._id, createdByRoster: false, createdAt: at() })
     return row
   }
 

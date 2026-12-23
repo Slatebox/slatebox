@@ -45,6 +45,7 @@ import { SETTING_TYPES, plainSetting } from '../../imports/api/common/team-style
 import { DrawingUnreadable, plainDeckInTurns, plainSetInTurns, plainValueInTurns } from '../common/plain-stored.mjs'
 import { LIBRARY_LICENSE, slugify, transition } from '../../imports/api/common/library-model.mjs'
 import { contentHash as libraryContentHash } from '../library/snapshot.mjs'
+import { shownName } from '../../imports/api/common/person-name.mjs'
 
 export const PENDING_DAYS = 14
 
@@ -945,7 +946,7 @@ export function createTeamImporter({
     const placeholders = await db.users.find({ orgId: staging, 'importPlaceholder.importId': importId }).toArray()
     const email = typeof actor.email === 'string' ? actor.email.trim().toLowerCase() : null
     const seat = (email && placeholders.find((user) => user.importPlaceholder?.email === email)) || placeholders.find((user) => user.isOrgOwner) || null
-    const seats = { mover: seat ? `${seat.profile?.firstName ?? ''} ${seat.profile?.lastName ?? ''}`.trim() : null, matched: [] }
+    const seats = { mover: seat ? shownName(seat) : null, matched: [] }
     // People already in the team, found by address in any letter case.
     const existing = new Map()
     if (into)
