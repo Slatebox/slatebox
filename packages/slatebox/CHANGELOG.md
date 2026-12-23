@@ -13,14 +13,27 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.9.5] - 2026-12-23
+
+### Highlights
+
 - New installs get Slatebox 2.70.12 (`ghcr.io/slatebox/slatebox@sha256:6d0b7727…`, built and signed by GitHub from the
   v2.70.12 tag), in place of 2.70.10. Its settings and commands are the same.
 
-### Highlights
+#### Highlights
 
 - `slatebox migrate` and `slatebox import` say what stays behind.
 - `slatebox migrate` keeps the passphrase of an archive in `~/.slatebox/move-keys/`, no longer beside the archive. Archives made before still import.
 - When both servers are new enough (2.70.11 isn't yet), quiz answers move with the team in an encrypted file, and people's quiz scores too, each to its own person. `slatebox export` without `--passphrase` leaves them out and says so, and the report counts the quizzes that still need answers. Commands up to 0.9.4 move the team without the scores.
+
+### Added
+
+- **slatebox:** a moved team's passphrase is kept apart from its archive, and the command tells the server so ([bc9684fa](https://github.com/Slatebox/slatebox/commit/bc9684fa0052917b85cc9554c2857d635862f527))
+
+### Fixed
+
+- **slatebox:** the move report and the notes say only what the server can do ([8d34a758](https://github.com/Slatebox/slatebox/commit/8d34a75872e2c8293c9be871305704677ef9e338))
+- **slatebox:** install the signed 2.70.12 image ([1dd93106](https://github.com/Slatebox/slatebox/commit/1dd93106a29fd1fde7901bbac71a1e6a357c3b90))
 
 ## [0.9.4] - 2026-12-23
 
@@ -858,7 +871,8 @@ First release of `npx slatebox`. Installs the self-host image 0.1.0, pinned by d
 
 _Not tagged:_ `0.0.0-stage` (2026-11-24) only reserved the package name on npm.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox%400.9.4...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox%400.9.5...HEAD
+[0.9.5]: https://github.com/Slatebox/slatebox/compare/slatebox%400.9.4...slatebox%400.9.5
 [0.9.4]: https://github.com/Slatebox/slatebox/compare/slatebox%400.9.3...slatebox%400.9.4
 [0.9.3]: https://github.com/Slatebox/slatebox/compare/slatebox%400.9.2...slatebox%400.9.3
 [0.9.2]: https://github.com/Slatebox/slatebox/compare/slatebox%400.9.1...slatebox%400.9.2
