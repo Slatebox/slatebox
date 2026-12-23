@@ -38,7 +38,8 @@ export default function HuddleListen({ slate, compact = false }) {
   if (!shown) return null
   const listen = () => { reportLive('opened', 'huddle'); askToListenToHuddle(callObject) }
   return (
-    <Tooltip title={UI_WORDS.huddleHint}>
+    // (the button's name stays what it says; the hint describes it)
+    <Tooltip title={UI_WORDS.huddleHint} describeChild>
       {compact
         ? <IconButton color="inherit" aria-label={UI_WORDS.huddleListen} onClick={listen} data-live-huddle="" sx={{ width: 44, height: 44, flex: 'none' }}><HearingIcon sx={{ fontSize: 21 }} /></IconButton>
         : <Button variant="outlined" color="inherit" onClick={listen} data-live-huddle="" sx={{ height: 40, flex: 'none', ml: 0.5, px: 2, borderColor: 'shell.border', whiteSpace: 'nowrap' }}>{UI_WORDS.huddleListen}</Button>}
