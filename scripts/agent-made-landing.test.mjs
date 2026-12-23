@@ -171,7 +171,7 @@ test('sign-in comes back to the slate (?slate=), remembered for a login link; an
 
 test('the canvas leaves a slate it may not open through noAccessFor, a guest counted as signed out', () => {
   const canvas = readFileSync(new URL('../web/app/imports/ui/pages/Canvas.jsx', import.meta.url), 'utf8')
-  const leave = canvas.slice(canvas.indexOf('async function leaveWithoutAccess()'), canvas.indexOf('async function leaveWithoutAccess()') + 600)
+  const leave = canvas.slice(canvas.indexOf('async function leaveWithoutAccess()'), canvas.indexOf('const mayManageNow'))
   assert.match(leave, /const told = noAccessFor\(\{ signedIn: Boolean\(Meteor\.userId\(\) && !Meteor\.user\(\)\?\.isAnonymous\), shareId: id \}\)/)
   assert.match(leave, /history\(told\.place\)/)
   assert.match(leave, /actionItems: \[\{ label: told\.action, return: true \}\]/)

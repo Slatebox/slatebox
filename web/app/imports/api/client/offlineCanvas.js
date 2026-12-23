@@ -430,9 +430,10 @@ const inTime = (question) => Promise.race([question.catch(() => undefined), new 
  *   onLost(answer) they may not edit this slate any more: the page stops editing. Called at once with no answer, then with
  *   what the server opens for them now (null: nothing)
  *   onBack(answer) they may edit it again
+ *   onGone(answer) someone who only viewed or commented has no access any more, by the server's answer to look()
  * Returns a function that stops.
  */
-export function saveUnsaved(key, { getSlate, save, look, mayWrite, tell, onLost = () => {}, onBack = () => {} }) {
+export function saveUnsaved(key, { getSlate, save, look, mayWrite, tell, onLost = () => {}, onBack = () => {}, onGone = () => {} }) {
   const place = placeOf(key)
   let timer = null
   let tries = 0
@@ -517,6 +518,25 @@ export function saveUnsaved(key, { getSlate, save, look, mayWrite, tell, onLost 
       onLost(heard)
       return
     }
+  }
+  // Someone who may only view or comment is told they have no access (seatSays): the page asks what opens for them now, and
+  // leaves only when the server answers with no slate. No answer never takes them off it: it is asked again.
+  let asksGone = false
+  async function noSeat() {
+    if (stopped || asksGone) return
+    asksGone = true
+    const over = () => stopped || seat !== 'none'
+    try {
+      while (!over()) {
+        const answer = await looked(over) // eslint-disable-line no-await-in-loop
+        if (over()) return
+        if (answer !== undefined) {
+          if (!answer?.slateBase || answer.inTrash) onGone(answer ?? null)
+          return
+        }
+        await new Promise((resolve) => { setTimeout(resolve, ASK_AGAIN_MS) }) // eslint-disable-line no-await-in-loop
+      }
+    } finally { asksGone = false }
   }
   /** They may edit it again: the page edits from here, and what it still shows of theirs is saved and shared, once. */
   async function accessBack() {
@@ -676,7 +696,7 @@ export function saveUnsaved(key, { getSlate, save, look, mayWrite, tell, onLost 
   })
   // After a disconnect, not all pages at once; a slate just drawn, as soon as its room is there (settle), unless the
   // server could not take its changes a moment ago.
-  Object.assign(place, { mayWrite, tell, failed, refused, accessEnded, accessBack, seatIs: (role) => { seat = role }, connected: () => later(500 + 2500 * Math.random()), drew: () => later(place.entries.some(entry => !entry.sent) ? 1500 : 300) })
+  Object.assign(place, { mayWrite, tell, failed, refused, accessEnded, accessBack, seatIs: (role) => { seat = role; if (role === 'none') noSeat() }, connected: () => later(500 + 2500 * Math.random()), drew: () => later(place.entries.some(entry => !entry.sent) ? 1500 : 300) })
   if (place.owes) later(500)
   const holds = () => { const slate = getSlate(); return slate?.saveBase && mayWrite() ? { saveBase: slate.saveBase, slate: exportForSave(slate) } : null }
   const page = {

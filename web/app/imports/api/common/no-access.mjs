@@ -12,6 +12,9 @@ export const NO_ACCESS_MESSAGE = 'It is shared only with some people, or it no l
 // Signed out (or a guest), the words say that signing in opens it if it is theirs or shared with them, and the sign-in page
 // comes back to the slate (login-return.mjs ?slate=). Signed in, nothing changes: home, and ask for an invite link.
 export const NO_ACCESS_SIGNED_OUT_MESSAGE = 'It is shared only with some people, or it no longer exists. If it is yours or shared with you, sign in to open it. If someone sent you this link, ask them for an invite link: they press Share on the slate and copy the link.'
+/** The message with the comments typed on the slate and not posted: the page that held them is left. */
+export const withUnposted = (message, words = []) => (words.length
+  ? `${message}\n\n${words.length > 1 ? 'Your comments were not posted. Their words:' : 'Your comment was not posted. Its words:'}\n\n${words.join('\n\n')}` : message)
 const SHARE_ID = /^[A-Za-z0-9_-]{1,80}$/
 
 /** Where the page goes and what it says for a slate this person may not open. signedIn: a saved account (not a guest). */

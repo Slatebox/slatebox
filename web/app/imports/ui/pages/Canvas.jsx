@@ -250,7 +250,8 @@ import { noteIdsKey } from '../common/noteIdsKey.mjs'
 import { markPageDrawn } from '../../api/client/page-drawn.mjs'
 import useBoardLoaded from './useBoardLoaded.mjs'
 import { slicedImport } from '../../api/client/sliced-import-meteor'
-import { noAccessFor } from '../../api/common/no-access.mjs'
+import { noAccessFor, withUnposted } from '../../api/common/no-access.mjs'
+import { draftsOn } from '../components/comment-drafts.mjs'
 import { agentMadeFor } from '../../api/common/agent-made.mjs'
 
 // The live-editing link (yjs, y-websocket), fetched at start (client/canvas-prefetch.js), runs in slices while the slate
@@ -1502,12 +1503,14 @@ export default function Canvas() {
     const keptHere = tellUnsavedGone()
     // by its id (the account's row can arrive a moment after the login): a guest's row says isAnonymous
     const told = noAccessFor({ signedIn: Boolean(Meteor.userId() && !Meteor.user()?.isAnonymous), shareId: id })
+    // a comment typed here and not posted: its words are shown, as the drawer that held them goes with the page
+    const unposted = draftsOn({ userId: Meteor.userId(), slateId: slate.current?.options?.id })
     history(told.place)
     if (told.action === 'OK' && await keptHere) return // (tellUnsavedGone)
     await confirmService.show({
       theme,
       title: told.title,
-      message: told.message,
+      message: withUnposted(told.message, unposted),
       actionItems: [{ label: told.action, return: true }],
     })
   }
@@ -1741,6 +1744,13 @@ export default function Canvas() {
     look: () => Meteor.callAsync(CONSTANTS.methods.slates.open, withProjectKey({ shareId: id })),
     mayWrite: () => !accessLevel.current?.isReadOnly && !accessLevel.current?.isCommentOnly,
     tell: (what, entries, more) => setGlobalMessage(unsavedNotice(what, { key: id, entries, ...more, ...noticeWays })),
+    // someone who only viewed or commented: the server opens nothing for them now (or it is in the trash)
+    onGone: (now) => {
+      setHuddleEnabled(false)
+      leavePageCall({ tell: (callId) => Meteor.callAsync(CONSTANTS.methods.daily.leave, { callId }), release: true })
+      if (now?.inTrash) { settleName(id, null); history('/trash'); return }
+      leaveWithoutAccess()
+    },
     // no right to edit any more: view only (or comments only) from here, as it would open now. `now` null (or its
     // place in the trash): the slate is not theirs to open, and the page leaves it, as it would have on arrival (what they were told stays up).
     onLost: (now) => {

@@ -20,11 +20,12 @@ const note = (id, text) => ({ options: { id, text, xPos: 1 }, relationships: { a
 function page(look) {
   const held = { options: { id: 's', name: 'Plan' }, nodes: [note('a', 'A')] }
   const slate = { exportJSON: () => JSON.stringify(held), saveBase: saveBaseOf(held), options: held.options }
-  const seen = { told: [], lost: [], back: 0, writes: true, asked: 0 }
+  const seen = { told: [], lost: [], gone: [], back: 0, writes: true, asked: 0 }
   const key = `k${Math.random()}`
   const stop = saveUnsaved(key, {
     getSlate: () => slate, save: async () => {}, mayWrite: () => seen.writes, look: () => { seen.asked += 1; return look(seen.asked) },
     tell: (what, entries, more) => seen.told.push([what, more.access ?? null]),
+    onGone: (now) => seen.gone.push(now),
     onLost: (now) => { seen.writes = false; seen.lost.push(now) }, onBack: () => { seen.writes = true; seen.back += 1 },
   })
   return { key, seen, stop }
@@ -110,4 +111,41 @@ test('words kept while others wrote too: what is kept says whose they are', asyn
   await store.keepPending({ ...kept.at(-1), access: 'edit' })
   const [entry] = await store.waits(key, 'ben')
   assert.deepEqual(screened(entry).slate.nodes.map((one) => one.options.text), ['A by Ben', 'B'])
+})
+
+test('someone who only views or comments, told they have no access: the page leaves once the server opens nothing for them', async (t) => {
+  clock(t)
+  let answer = never
+  const { key, seen, stop } = page(() => answer())
+  t.after(stop)
+  seen.writes = false
+  seatSays(key, 'none')
+  await pass(60000)
+  assert.deepEqual([seen.gone, seen.told], [[], []], 'a server that does not answer takes nobody off the slate')
+  answer = () => Promise.reject(new Error('500'))
+  await pass(60000)
+  assert.deepEqual(seen.gone, [], 'a fault does not either')
+  answer = () => Promise.resolve(null)
+  await pass(60000)
+  assert.deepEqual([seen.gone, seen.told, seen.lost], [[null], [], []], 'its own word does, once')
+})
+
+test('someone who only views, told they have no access: the page stays where the server still opens the slate, or gives it back', async (t) => {
+  clock(t)
+  const still = page(() => Promise.resolve({ slateBase: { options: {} }, accessLevel: 'READ' }))
+  t.after(still.stop)
+  still.seen.writes = false
+  seatSays(still.key, 'none')
+  await pass(60000)
+  assert.deepEqual([still.seen.gone, still.seen.asked], [[], 1])
+  let answer = never
+  const back = page(() => answer())
+  t.after(back.stop)
+  back.seen.writes = false
+  seatSays(back.key, 'none')
+  await pass(5000)
+  seatSays(back.key, 'read')
+  answer = () => Promise.resolve(null)
+  await pass(60000)
+  assert.deepEqual(back.seen.gone, [])
 })

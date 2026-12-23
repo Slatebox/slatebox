@@ -22,6 +22,15 @@ export function readDraft(key, storage = store()) {
   try { return storage?.getItem(key) || '' } catch { return '' }
 }
 
+/** Every kept word of this person on this slate, whichever note it was for. */
+export function draftsOn({ userId, slateId }, storage = store()) {
+  if (!userId || !slateId) return []
+  const start = `${PREFIX}${userId}:${slateId}:`
+  const keys = new Set(held.keys())
+  try { for (let i = 0; i < (storage?.length ?? 0); i += 1) keys.add(storage.key(i)) } catch { /* storage blocked: this page's own */ }
+  return [...keys].filter((key) => key?.startsWith(start)).map((key) => readDraft(key, storage)).filter((text) => text.trim())
+}
+
 /** Keeps the words as they are typed; '' (posted, or cleared by hand) forgets them. */
 export function keepDraft(key, text, storage = store()) {
   if (!key) return

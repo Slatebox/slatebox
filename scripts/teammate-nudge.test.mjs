@@ -354,6 +354,6 @@ test('a slate this person may not open says why and the way in: an invite link f
   // the words come from noAccessFor (agent-made-slate-landing 2026-12-16): signed in, these exact words and home
   assert.deepEqual(noAccessFor({ signedIn: true, shareId: 'abc' }), { place: '/', title: NO_ACCESS_TITLE, message: NO_ACCESS_MESSAGE, action: 'OK' })
   assert.match(canvas, /const told = noAccessFor\(\{ signedIn: Boolean\(Meteor\.userId\(\) && !Meteor\.user\(\)\?\.isAnonymous\), shareId: id \}\)/)
-  assert.match(canvas, /title: told\.title,\n\s*message: told\.message,/)
+  assert.match(canvas, /title: told\.title,\n\s*message: withUnposted\(told\.message, unposted\),/)
   assert.doesNotMatch(canvas, /This slate is not accessible/)
 })
