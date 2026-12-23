@@ -8,6 +8,7 @@ import test from 'node:test'
 import { replaceInOwnStep } from '../web/app/imports/api/client/replaceSlate.mjs'
 import { versionOnto } from '../web/app/imports/api/client/slate-load-slices.mjs'
 import { saveBaseOf, savePatch } from '../web/app/imports/api/common/slate-save-patch.mjs'
+import { expectOwnRuns } from '../web/app/imports/api/client/ownRuns.mjs'
 
 const page = globalThis.__listenerTest = { drawn: [], observer: null }
 const STANDINS = {
@@ -17,7 +18,7 @@ const STANDINS = {
   '../../api/common/constants': 'export default { publications: { slateOperationRuns: "runs" } }',
   '../../api/common/models': 'export const SlateOperationRuns = { find: () => ({ observe(observer) { globalThis.__listenerTest.observer = observer; return { stop() {} } } }) }',
   '../../api/client/executeSlateOperations': 'export default (request) => globalThis.__listenerTest.draw(request)',
-  '../../api/client/saveSlateLite': 'export const exportForSave = (slate) => structuredClone({ nodes: slate.notes, options: {} })',
+  '../../api/client/saveSlateLite': 'export const exportForSave = (slate) => structuredClone({ nodes: slate.notes, options: slate.options ?? {} })',
 }
 const LISTENER = '/imports/ui/components/SlateOperationListener.jsx'
 registerHooks({
@@ -33,21 +34,28 @@ const note = (id, extra = {}) => ({ options: { id, text: id, ...extra }, relatio
 const until = async (met) => { for (let i = 0; !met() && i < 100; i += 1) await new Promise((done) => { setTimeout(done, 5) }) }
 
 function open(...notes) {
-  const slate = { shareId: 'board', notes, nodes: { allNodes: [] } }
+  const slate = { shareId: 'board', notes, nodes: { allNodes: [] }, options: {} }
   slate.saveBase = saveBaseOf({ nodes: structuredClone(notes), options: {} })
   page.drawn = []
+  page.drawing = null
   page.draw = async ({ plan }) => {
     page.drawn.push(plan)
     for (const { kind, target, notes: more } of plan.operations) {
       if (kind === 'delete_nodes') slate.notes = slate.notes.filter((one) => !target.ids.includes(one.options.id))
       if (kind === 'add_nodes') slate.notes = [...slate.notes, ...more]
     }
+    for (const { kind, changes } of plan.operations) {
+      if (kind !== 'update_slate') continue
+      slate.options = { ...slate.options, ...(changes.name !== undefined && { name: changes.name }), ...(changes.background && { containerStyle: { backgroundColor: changes.background.color } }) }
+    }
+    await page.drawing?.()
   }
   slate.removed = []
   SlateOperationListener({ slate, revision: 1, onRemoved: (ids) => slate.removed.push(...ids) })
   return slate
 }
 const run = (_id, ...operations) => page.observer.added({ _id, slateShareId: 'board', revision: 2, plan: { operations } })
+const ownRun = (_id, revision, ...operations) => page.observer.added({ _id, slateShareId: 'board', revision, plan: { operations } })
 const unsaved = (slate) => savePatch(slate.saveBase, { nodes: slate.notes, options: {} })
 
 test('a note a run removed leaves the page\'s save base: Undo is a note to save, and the runs after it are drawn', async () => {
@@ -93,4 +101,35 @@ test('a version restored in the Versions panel brings back a note a run removed,
   assert.deepEqual(told, [['onSlateReplaced', 'restored', []]])
   const patch = unsaved(slate)
   assert.deepEqual([patch.added.map((one) => one.options.id), patch.removed], [['ship'], []])
+})
+
+// The person's own Keep: its run is drawn once the page knows it is theirs (ownRuns.mjs isOwnRun waits for the Keep's
+// answer, which can take seconds). What the person changes in that wait, or while the run is drawn, is theirs to save.
+test('words and a name changed while this page waits for its Keep\'s answer are still sent', async () => {
+  const slate = open(note('plan'), note('ship'))
+  slate.options = { name: 'Plan', containerStyle: { backgroundColor: '#fff' } }
+  slate.saveBase = saveBaseOf({ nodes: structuredClone(slate.notes), options: structuredClone(slate.options) })
+  let answer
+  expectOwnRuns(slate, new Promise((done) => { answer = done }), (value) => value)
+  ownRun('k1', 7, { kind: 'update_slate', changes: { background: { color: '#123' } } })
+  await new Promise((done) => { setTimeout(done, 20) })
+  // in that wait: words, and the slate's name
+  slate.notes = slate.notes.map((one) => (one.options.id === 'ship' ? { ...one, options: { ...one.options, text: 'ship it' } } : one))
+  slate.options = { ...slate.options, name: 'Mine' }
+  answer([7])
+  await until(() => slate.options.containerStyle.backgroundColor === '#123' && slate.saveBase.options.containerStyle?.includes('#123'))
+  const patch = savePatch(slate.saveBase, { nodes: slate.notes, options: slate.options })
+  assert.deepEqual(patch.changed.map((one) => one.id), ['ship'], 'the words are sent')
+  assert.deepEqual(patch.options, { name: 'Mine' }, 'the name is sent, the background (stored by the run) is not')
+})
+
+test('a name changed while a run is drawn is still sent', async () => {
+  const slate = open(note('plan'))
+  slate.options = { name: 'Plan' }
+  slate.saveBase = saveBaseOf({ nodes: structuredClone(slate.notes), options: structuredClone(slate.options) })
+  page.drawing = async () => { slate.options = { ...slate.options, name: 'Mine' } }
+  run('k2', { kind: 'update_slate', changes: { background: { color: '#123' } } })
+  await until(() => slate.saveBase.options.containerStyle?.includes('#123'))
+  page.drawing = null
+  assert.deepEqual(savePatch(slate.saveBase, { nodes: slate.notes, options: slate.options }).options, { name: 'Mine' })
 })

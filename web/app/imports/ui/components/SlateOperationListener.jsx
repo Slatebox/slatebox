@@ -7,7 +7,7 @@ import executeSlateOperations from '../../api/client/executeSlateOperations'
 import { waitForRun } from '../../api/client/waitForRun.mjs'
 import { appliesToCanvas, askWhileOpen, runsSince } from '../../api/common/slate-operation-runs.mjs'
 import { exportForSave } from '../../api/client/saveSlateLite'
-import { foldIntoBase, removedByRun } from '../../api/common/slate-save-patch.mjs'
+import { foldIntoBase, foldOptionsIntoBase, optionsOfPlan, removedByRun } from '../../api/common/slate-save-patch.mjs'
 import { isOwnRun } from '../../api/client/ownRuns.mjs'
 
 // The notes as this page has them, by id, as text: to see what a run it drew changed.
@@ -55,10 +55,15 @@ export default function SlateOperationListener({ slate, revision = 0, projectKey
           // A run is saved on the server already: what it draws here is what the server holds, so it
           // joins this page's save base (slate-save-patch.mjs) and the page's next save does not send
           // it back as an edit of its own over someone's later change.
-          const before = slate.saveBase ? notesAsText(slate) : null
           // A run this page's person caused (a Keep, an import) is a step of theirs, which they can undo;
           // anyone else's (an agent's, another page's) is not, and no undo of theirs takes it away.
           const own = await isOwnRun(slate, run)
+          // The page as it is right before the drawing (not before that wait, which can take seconds: what the person
+          // changed meanwhile is theirs to save), and of its settings only those the run's plan changes (an
+          // infographic's record, a background), so a setting the person changes while it is drawn is still sent.
+          const before = slate.saveBase ? notesAsText(slate) : null
+          const settings = optionsOfPlan(run.plan)
+          const settingsBefore = slate.saveBase && settings.size ? exportForSave(slate).options || {} : null
           let drawing
           try {
             drawing = executeSlateOperations({
@@ -94,6 +99,7 @@ export default function SlateOperationListener({ slate, revision = 0, projectKey
             foldIntoBase(slate.saveBase, after.filter((note) => before.get(note?.options?.id) !== JSON.stringify(note)), removed)
             onRemoved?.(removed)
           }
+          if (settingsBefore && slate.saveBase) foldOptionsIntoBase(slate.saveBase, settingsBefore, exportForSave(slate).options || {}, settings)
         })
       },
     })

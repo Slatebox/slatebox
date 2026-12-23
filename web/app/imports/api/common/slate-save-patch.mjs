@@ -83,6 +83,39 @@ export function removedByRun(plan, before, after) {
   return before.filter(note => !here.has(noteIdOf(note)) && (any || named.has(noteIdOf(note)) || named.has(note?.options?.pageId))).map(noteIdOf)
 }
 
+// The slate's options each update_slate change writes (the engine's SLATE_KEYS: a background is the container's style, and
+// the worn style's record of it; the grid and snapping live in the view port); the other changes keep their names.
+const OPTIONS_OF_CHANGE = { background: ['containerStyle', 'style'], showGrid: ['viewPort'], snapToObjects: ['viewPort'] }
+/** The slate's options a run's plan changes (its update_slate changes), as a set; empty when it changes none. */
+export function optionsOfPlan(plan) {
+  const keys = new Set()
+  for (const operation of plan?.operations || []) {
+    if (operation?.kind !== 'update_slate') continue
+    for (const change of Object.keys(operation.changes || {})) for (const key of OPTIONS_OF_CHANGE[change] ?? [change]) keys.add(key)
+  }
+  return keys
+}
+
+/**
+ * A base with the slate's settings a run changed taken as the server now holds them: those that differ between `before`
+ * and `after` (the page's settings around drawing the run), set or, when the run took one away, gone. Its other settings
+ * stay as the base had them, so a setting the person changed and has not saved yet is still sent; with `only`, just
+ * those settings are taken (the ones the run's plan names), so one the person changed while it was drawn is too. An Undo of that run
+ * then puts the old settings back on the page, and its save sends them (an infographic's record, a background).
+ */
+export function foldOptionsIntoBase(base, before = {}, after = {}, only = null) {
+  if (!base) return base
+  for (const key of new Set([...Object.keys(before || {}), ...Object.keys(after || {})])) {
+    if (only && !only.has(key)) continue
+    const was = Object.hasOwn(before || {}, key) ? text(before[key]) : undefined
+    const now = Object.hasOwn(after || {}, key) ? text(after[key]) : undefined
+    if (was === now) continue
+    if (now === undefined) delete base.options[key]
+    else base.options[key] = now
+  }
+  return base
+}
+
 /**
  * What the page changed since its base: { v, changed: [{ id, paths, note }], added: [note],
  * removed: [id], order: [id] | null, options: { key: value } }, or null when the page's notes
