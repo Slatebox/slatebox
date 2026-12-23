@@ -88,7 +88,9 @@ export function boldPackage(on) {
 export const ALIGN_ACROSS = ['left', 'middle', 'right']
 export const ALIGN_UP_DOWN = ['top', 'middle', 'bottom']
 
-const CLEAR_OF_CURL = { x: 7, y: -7 }
+// Up over the curl and a little to the right of it: the engine shrinks a long word to the note's width less 12 and
+// starts it 5 from the left, so past 2 its last letter would touch the right edge.
+const CLEAR_OF_CURL = { x: 2, y: -9 }
 export function alignPackage({ x, y } = {}, options = {}) {
   const data = {}
   if (ALIGN_ACROSS.includes(x)) data.textXAlign = x
