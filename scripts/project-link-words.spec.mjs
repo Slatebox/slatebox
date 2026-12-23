@@ -68,7 +68,7 @@ test('a mention tells who can open the slate, and the writer sees who was not to
   await call(ada.page, 'users.invite', { orgId, invites: [{ email: ben.email, firstName: 'Ben', lastName: 'Note' }] })
   await call(ben.page, 'teams.accept', (await call(ben.page, 'teams.mine')).invitations[0]._id)
   const { projectId, shareId } = await slateOf(ada)
-  expect(await refused(ben.page, 'slates.open', { shareId }), 'Ben cannot open it').not.toBe('done')
+  expect(await call(ben.page, 'slates.open', { shareId }), 'Ben cannot open it: he is answered nothing').toBeNull()
 
   const option = ada.page.getByRole('option', { name: /Ben Note/ })
   const mention = async (words, marked) => {
@@ -113,7 +113,7 @@ test('by a project\'s edit link, the slate\'s own address goes on: writing and c
   const { projectId, shareId, thread } = await slateOf(ada)
   const key = (await share(ada.page, { projectId, link: 'editor' })).link.url.split('/p/')[1]
   const own = `${ORIGIN}/canvas/${shareId}?note=${thread}`
-  expect(await refused(max.page, 'slates.open', { shareId }), 'not before the link').not.toBe('done')
+  expect(await call(max.page, 'slates.open', { shareId }), 'not before the link').toBeNull()
   await max.page.goto(`${ORIGIN}/canvas/${shareId}?p=${key}`)
   await ready(max.page)
   await expect.poll(() => max.page.evaluate(() => !window.slate.v2.isReadOnly()), { timeout: 30000 }).toBe(true)
@@ -133,7 +133,7 @@ test('by a project\'s edit link, the slate\'s own address goes on: writing and c
   await share(ada.page, { projectId, link: 'none' })
   await expect(max.page, 'the open page leaves the slate').not.toHaveURL(new RegExp(`/canvas/${shareId}`), { timeout: 45000 })
   expect(await refused(max.page, 'comments.add', { shareId, noteId: thread, text: 'Too late' })).not.toBe('done')
-  expect(await refused(max.page, 'slates.open', { shareId })).not.toBe('done')
+  expect(await call(max.page, 'slates.open', { shareId })).toBeNull()
   await max.page.waitForTimeout(2000)
   expect(await listed(ada.page)).toEqual(['From Max'])
   await max.page.goto(own)
