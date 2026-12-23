@@ -252,11 +252,11 @@ let sweeping = false
 export function sweepCopies() {
   if (sweeping || !hasIndexedDB()) return
   sweeping = true
-  // a guest, or an account not loaded yet, is no sign that someone else uses this computer: nothing waits 30 days for them
+  // a guest, or an account not loaded yet (no isAnonymous field), is no sign that someone else uses this computer
   const sweep = () => {
     sweeping = false
     const user = Meteor.user()
-    deviceSlates.keepOnlyFor(deviceUserId(), { member: Boolean(user && !user.isAnonymous && Meteor.userId() === deviceUserId()) }).catch(() => {})
+    deviceSlates.keepOnlyFor(deviceUserId(), { member: user?.isAnonymous === false && Meteor.userId() === deviceUserId() }).catch(() => {})
   }
   if (window.requestIdleCallback) window.requestIdleCallback(sweep, { timeout: 5000 })
   else setTimeout(sweep, 2000)
