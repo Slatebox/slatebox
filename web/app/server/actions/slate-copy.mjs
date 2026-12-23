@@ -111,8 +111,9 @@ export default defineAction({
     properties: { shareId: { type: 'string' }, revision: { type: 'integer', minimum: 1 } },
     required: ['shareId', 'revision'],
   },
-  async load(principal, input, { deps }) {
-    const found = await deps.resolveSlateForUser(input.shareId, principal.userId)
+  async load(principal, input, { deps, inPage }) {
+    // in a page, an edit link of the slate's project copies too, as an edit link of the slate itself does
+    const found = await deps.resolveSlateForUser(input.shareId, principal.userId, { inPage: inPage === true })
     if (!found?.canRead) throw problem(404, 'not_found', 'Slate not found or unavailable.')
     const presentation = await deps.publishedPresentation(found.slate.shareId)
     // Who may copy: an editor (the owner and team admins included), anyone for a public slate or

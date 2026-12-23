@@ -32,7 +32,7 @@ const loadFor = (need) => async (principal, input, ctx) => {
   let slate
   let canEdit
   if (principal.kind === 'person' || principal.kind === 'guest') {
-    const found = await ctx.deps.resolveSlateForUser(input.shareId, principal.userId)
+    const found = await ctx.deps.resolveSlateForUser(input.shareId, principal.userId, { inPage: ctx.inPage === true })
     if (!found?.slate || !found.canRead) throw problem(404, 'not_found', 'Slate not found or unavailable.')
     slate = found.slate
     canEdit = Boolean(found.canEdit)

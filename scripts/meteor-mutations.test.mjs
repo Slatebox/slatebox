@@ -73,6 +73,13 @@ const MUTATIONS = [
   ['project-link-page', 'server/voice/meteor.js', '=> canReadComments(userId, slate, { inPage: true })', '=> Boolean(slate)'],
   ['project-link-page', 'server/metering/meteor.js', '=> canReadComments(userId, slate, { inPage: true })', '=> canReadComments(userId, slate)'],
   ['project-link-page', 'server/metering/meteor.js', '=> canReadComments(userId, slate, { inPage: true })', '=> Boolean(slate)'],
+  // every other door answers a project's link as the slate's own link of that kind, for a page alone
+  ['project-link-same-as-slate', 'server/actions/walkthroughs.mjs', 'inPage: ctx.inPage === true', ''],
+  ['project-link-same-as-slate', 'server/actions/walkthroughs.mjs', 'inPage: ctx.inPage === true', 'inPage: true'],
+  ['project-link-same-as-slate', 'server/actions/learn.mjs', 'inPage: ctx.inPage === true', ''],
+  ['project-link-same-as-slate', 'server/actions/learn.mjs', 'inPage: ctx.inPage === true', 'inPage: true'],
+  ['project-link-same-as-slate', 'server/actions/slate-copy.mjs', 'inPage: inPage === true', ''],
+  ['project-link-same-as-slate', 'server/actions/slate-copy.mjs', 'inPage: inPage === true', 'inPage: true'],
   // whoever talks or starts a call by a project's link pays for it themselves
   ['project-link-payer', 'server/voice/open.mjs', 'deps.tickets.mint({ userId: user._id,', 'deps.tickets.mint({ userId: slate?.userId ?? user._id,'],
   ['project-link-payer', 'server/methods/daily.js', "payer: { type: 'user', id: user._id } }\n  if (meterOn()) {", "payer: { type: 'user', id: user._id } }\n  user = await Meteor.users.findOneAsync('owner')\n  if (meterOn()) {"],
