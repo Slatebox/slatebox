@@ -4,12 +4,30 @@
  *
  * Each part is counted once and then known, so it is linear in the drawing's length. What the markup leaves open counts as
  * more, never as less: a definition where it stands, and a group's paint for everything in the group. A part drawn with
- * itself comes to Infinity, for browsers differ in what they do with one. A gradient costs nothing. Pure.
+ * itself comes to Infinity, for browsers differ in what they do with one; a paint that only the group around it hands to
+ * it is not drawn there. A gradient costs nothing. Pure.
  */
 
 const PAINT = /^(fill|stroke|marker-.*)$/;
 /** What is drawn again where it is used. */
 const USED = /^(pattern|mask|clipPath|filter|marker)$/;
+/** What "inherit" takes over from the group around it, to be drawn anew for each element. */
+const ANEW = /^(-webkit-)?(mask|clip-path|filter|all)/;
+
+/** The id a link means, as a browser reads an address: without line breaks and the blanks at its end, %20 as a blank. */
+const idOf = (link        ) => {
+  const id = new URL("a:#" + link).hash.slice(1).replace(/%(?![0-9a-f]{2})/gi, "%25");
+  try {
+    return decodeURIComponent(id);
+  } catch {
+    // (codes that are no letters are read byte by byte)
+    return unescape(id);
+  }
+};
+
+/** The ids a value's url()s point at, or a link's (as written, and as a browser reads it). */
+export const idsIn = (value        , link          ) =>
+  Array.from(value.matchAll(link ? /#([^]+)/g : /url\(\s*(?:"\s*#([^"]+)|'\s*#([^']+)|#([^)]+))/gi), ([, a, b, c]) => [a ?? b ?? c, idOf(a ?? b ?? c)]);
 
 /** [what is drawn, the drawing's own elements]. missing: gets the ids the drawing points at and does not hold. */
 export function drawnParts(root         , missing              )                               {
@@ -18,16 +36,23 @@ export function drawnParts(root         , missing              )                
   const around = new Map                 ();
   // What is drawn in all; the elements (and letters) a paint is handed down to; the points a marker may stand on.
   const known = new Map                   ();
+  // Every paint there is, for a marker that takes the paint of what it stands on.
+  const any          = { name: "g", attrs: [], children: [] };
+  let taken        ;
   const inside = (part         ) => Array.from(part.children).filter((child)                   => "attrs" in child);
 
   const index = (part         , paint        ) => {
     around.set(part, paint);
     for (const [name, value] of part.attrs) {
       if (name === "id" && !named.has(value)) named.set(value, part);
-      if (PAINT.test(name) && /\(/.test(value)) paint += value;
+      if (PAINT.test(name) && /\(/.test(value)) {
+        paint += value;
+        if (!/^m/.test(name)) any.attrs.push([name, value]);
+      }
+      if (/context-/i.test(value)) taken = "marker";
+      // (or it is longer than any drawing's)
+      if (paint.length > 4e3 || (ANEW.test(name) && /inherit/i.test(value))) known.set(part, [1e9, 1, 1]);
     }
-    // (longer than any drawing's)
-    if (paint.length > 4e3) known.set(part, [Infinity, 1, 1]);
     for (const child of inside(part)) index(child, paint);
   };
   const count = (part         )           => {
@@ -38,7 +63,9 @@ export function drawnParts(root         , missing              )                
     const sums = [1, /^text/.test(tag) ? 1 + (part.textContent?.length ?? 0) : 1, 1];
     const add = (more          , ...times          ) => times.forEach((n, i) => (sums[i] += n * more[i]));
     for (const child of inside(part)) add(count(child), 1, 1, 1);
-    const own = USED.test(tag) ? [...attrs, ["fill", around.get(part) ]] : attrs;
+    // (what is handed down to it, on its points as well: a marker may be in it)
+    const handed = USED.test(tag) ? around.get(part)  : "";
+    const own = handed ? [...attrs, ["fill", handed], ["marker-mid", handed]] : attrs;
     // The points and what a link shows first, then the markers on them, and last the paint of all that.
     for (const step of [/^(d|points|.*href)$/, /^marker/, /^(?!d$|points|marker|style|.*href)/])
       for (const [name, value] of own)
@@ -46,16 +73,14 @@ export function drawnParts(root         , missing              )                
           const link = /href/.test(name);
           const on = sums[name === "marker-mid" ? 2 : 1];
           if (/^(d|points)$/.test(name)) sums[2] += value.length / 2;
-          else for (const [, id] of value.matchAll(link ? /#(\S+)/g : /url\(\s*["']?#([^)'"\s]+)/gi)) {
-            let target;
-            // (a browser reads an id's %20, too; one it can't read names nothing)
-            try {
-              target = named.get(decodeURIComponent(id));
-            } catch {}
+          else for (const [id, read] of idsIn(value, link)) {
+            const target = named.get(read);
             if (!target) missing?.add(id);
+            else if (target === part && value === handed) continue;
             else if (tag === "use" || USED.test(target.name)) add(count(target), ...(link ? [1, 1, 1] : /^marker/.test(name) ? [on, on] : [PAINT.test(name) ? on : 1]));
           }
         }
+    if (tag === taken) add(count(any), sums[1]);
     known.set(part, sums);
     return sums;
   };
@@ -63,5 +88,6 @@ export function drawnParts(root         , missing              )                
   return [count(root)[0], around.size];
 }
 
-/** Whether a drawing comes to more than a browser draws at once: 50,000 parts, and five times its own elements. */
-export const drawsTooMuch = ([drawn, own]                  )          => !(drawn <= 5e4 + own * 5);
+/** Whether a drawing comes to more than a browser draws at once: 50,000 parts, and five times its own elements, of which it has 100,000 at most. */
+// (a count that is not a number is refused too)
+export const drawsTooMuch = ([drawn, own]                  )          => own > 1e5 || !(drawn <= 5e4 + own * 5);

@@ -28,20 +28,18 @@ const ENTITY = /&(?:#(\d+)|#x([0-9a-f]+)|(amp|lt|gt|quot|apos));/gi
 const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
 const decoded = (text) => text.replace(ENTITY, (_, decimal, hex, name) => (name ? NAMED[name.toLowerCase()] : String.fromCodePoint(decimal ? +decimal : parseInt(hex, 16))))
 
-/** A style's declarations as written, each by itself (a ; inside brackets or quotes ends none). */
+// A style's marks as a browser reads them: a comment, an address without quotes, a quoted text (a line break ends it).
+const MARKS = /\/\*[^]*?(?:\*\/|$)|url\(\s*[^\s"')][^)]*\)?|"[^"\n\r\f]*"?|'[^'\n\r\f]*'?|[^]/gi
+
+/** A style's declarations as written, each by itself, without comments (a ; inside brackets or quotes ends none). */
 export function stylePieces(css) {
-  const pieces = []
-  let depth = 0, quote = '', start = 0
-  for (let i = 0; i <= css.length; i++) {
-    const c = css[i]
-    if (i === css.length || (c === ';' && !depth && !quote)) {
-      pieces.push(css.slice(start, i))
-      start = i + 1
-    } else if (quote) {
-      if (c === quote) quote = ''
-    } else if (c === '"' || c === "'") quote = c
-    else if (c === '(') depth += 1
-    else if (c === ')') depth = Math.max(0, depth - 1)
+  const pieces = ['']
+  let depth = 0
+  for (const [mark] of css.matchAll(MARKS)) {
+    if (mark === ';' && !depth) pieces.push('')
+    else pieces[pieces.length - 1] += mark.startsWith('/*') ? ' ' : mark
+    if (mark === '(') depth += 1
+    else if (mark === ')') depth = Math.max(0, depth - 1)
   }
   return pieces
 }

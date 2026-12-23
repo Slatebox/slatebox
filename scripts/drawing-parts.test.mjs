@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { MOST_PARTS, declarations, drawingTree, drawsTooMuchOf, roughParts } from '../web/app/imports/api/common/drawing-parts.mjs'
-import { newReading, plainSetInTurns } from '../web/app/server/common/plain-stored.mjs'
+import { newReading, plainSetInTurns, plainStored } from '../web/app/server/common/plain-stored.mjs'
 import { finish } from '../web/app/imports/api/common/steps.mjs'
 import { readDrawing } from '../web/app/imports/api/common/svg-repair.mjs'
 import { drawnParts } from '../web/app/imports/api/common/svg-parts.mjs'
@@ -73,4 +73,53 @@ test("a save's drawings together have a budget of parts too: once it is spent, t
   const out = await plainSetInTurns({ nodes: [0, 1, 2].map((i) => ({ options: { id: `n${i}`, svgContent: drawing(i) } })) }, { read })
   assert.deepEqual(out.nodes.map((n) => Boolean(n.options.svgContent)), [true, true, false])
   assert.equal(read.why.get(drawing(2)), 'It is more than a slate can draw at once.')
+})
+
+// Drawings as a save keeps them (plainStored): what a browser draws anew for each element is counted each time; ordinary
+// ones, and a pattern or marker that stands inside the group it paints, are kept.
+const many = (n, more = '') => `<rect width="60" height="60" fill="#f00" ${more}/>`.repeat(n)
+const whole = (x) => `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 60 60">${x}</svg>`
+const takenOver = (prop, tag, say, style) => whole(`<${tag} id="m">${tag === 'filter' ? '<feOffset dx="0"/>'.repeat(400) : many(400)}</${tag}><g ${prop}="url(#m)">${many(400, style ? `style="${prop}:${say}"` : `${prop}="${say}"`)}</g>`)
+const nested = (k) => whole([1, 2, 3].map((i) => `<mask id="m${i}"><g ${i < 3 ? `mask="url(#m${i + 1})"` : ''}>${many(k, i < 3 ? 'mask="inherit"' : '')}</g></mask>`).join('') + `<g mask="url(#m1)">${many(4, 'mask="inherit"')}</g>`)
+const marker = (inner) => `<marker id="k" markerWidth="99" markerHeight="99" markerUnits="userSpaceOnUse">${inner}</marker>`
+const pattern = (n) => `<pattern id="p" width="60" height="60" patternUnits="userSpaceOnUse">${many(n)}</pattern>`
+const kept = (svg) => {
+  const read = newReading()
+  return Boolean(plainStored({ options: { id: 'n', svgContent: svg } }, 'nodes', false, 1, read, undefined, 'n').options.svgContent)
+}
+
+test('a mask, clip or filter each element takes over from its group is counted for each of them, however it is written', () => {
+  const ways = {
+    'mask attribute': takenOver('mask', 'mask', 'inherit'),
+    'three masks deep': nested(60),
+    'clip-path attribute': takenOver('clip-path', 'clipPath', 'inherit'),
+    'filter attribute': takenOver('filter', 'filter', 'inherit'),
+    'a custom property with a fallback': takenOver('mask', 'mask', 'var(--a,inherit)'),
+    'a style': takenOver('mask', 'mask', 'inherit', true),
+    'a style in capitals, important': takenOver('mask', 'mask', 'INHERIT !important', true),
+    'a style sheet': whole(`<style>rect.a{mask:inherit}</style><mask id="m">${many(400)}</mask><g mask="url(#m)">${many(400, 'class="a"')}</g>`),
+    'after a comment': whole(`<mask id="m">${many(400)}</mask><g mask="url(#m)">${many(400, 'style="/*x*/mask:inherit"')}</g>`),
+    'after a quote in a comment': whole(`<mask id="m">${many(400)}</mask><g mask="url(#m)">${many(400, `style="color:/*'*/red;mask:/*;*/inherit;font-family:'a'"`)}</g>`),
+    'between quoted comment marks': whole(`<mask id="m">${many(400)}</mask><g mask="url(#m)">${many(400, `style="font-family:'/*';mask:inherit;font-family:'*/'"`)}</g>`),
+    'the mask itself, each time': takenOver('mask', 'mask', 'url(#m)'),
+  }
+  for (const [way, svg] of Object.entries(ways)) assert.equal(kept(svg), false, way)
+})
+
+test('a marker handed down into a pattern, and a marker that takes the paint of what it stands on, are counted where they are drawn', () => {
+  const handed = whole(marker(many(10)) + `<g marker-mid="url(#k)"><pattern id="p" width="60" height="60" patternUnits="userSpaceOnUse"><path fill="none" d="M0 0${'h1h-1'.repeat(500)}"/></pattern></g>${'<rect width="60" height="60" fill="url(#p)"/>'.repeat(100)}`)
+  const context = whole(pattern(200) + marker('<rect width="60" height="60" fill="context-fill"/>'.repeat(100)) + `<g marker-mid="url(#k)"><path fill="url(#p)" d="M0 0${'h1h-1'.repeat(60)}"/></g>`)
+  assert.equal(kept(handed), false)
+  assert.equal(kept(context), false)
+})
+
+test('ordinary drawings are kept: a style with a comment, a pattern or a marker inside the group it paints, fill and clip-rule inherit', () => {
+  const ordinary = {
+    'a style with a comment': whole('<rect style="/* sky */fill:#abc;filter:none;stroke:inherit"/>'),
+    'a pattern inside the group it paints': whole(`<g fill="url(#p)"><defs>${pattern(1)}</defs><rect width="60" height="60"/></g>`),
+    'a marker inside the group it marks': whole(`<g marker-end="url(#k)">${marker('<path d="M0 0L5 5" stroke="red"/>')}<path stroke="#00f" d="M0 0h20"/></g>`),
+    'fill and clip-rule inherit': whole(`<g fill="red">${many(5, 'clip-rule="inherit"').replace(/fill="#f00"/g, 'fill="inherit"')}</g>`),
+  }
+  for (const [what, svg] of Object.entries(ordinary)) assert.equal(kept(svg), true, what)
+  assert.deepEqual(declarations("color:/*'*/red;mask:/*;*/inherit;font-family:'a'"), [['color', 'red'], ['mask', 'inherit'], ['font-family', "'a'"]])
 })
