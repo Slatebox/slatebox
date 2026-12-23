@@ -3,7 +3,7 @@
 // role decides, in its own project only, asked at every call; the key stays out of everything that is stored or sent.
 // Run: node --import ./scripts/one-engine.mjs --import ./scripts/enterprise-resolve.mjs --test scripts/project-link-comments.test.mjs
 import assert from 'node:assert/strict'
-import { beforeEach, test } from 'node:test'
+import { after, afterEach, beforeEach, test } from 'node:test'
 import { meteor } from './meteor-stubs.mjs'
 
 meteor.Meteor.settings.public = { ...meteor.Meteor.settings.public }
@@ -18,7 +18,8 @@ const { registry, deps } = await import('../web/app/server/actions/mount.js')
 const { ddpMethodsFor } = await import('../web/app/server/actions/ddp.mjs')
 const { getSlatesForUser } = await import('../web/app/server/methods/slates.js')
 const { projectsCore } = await import('../web/app/server/projects/meteor.js')
-const { ProjectAccess, Slates } = await import('../web/app/imports/api/common/models.js')
+const { Slates } = await import('../web/app/imports/api/common/models.js')
+const { regularPass } = await import('../web/app/server/link-protection/regular-pass-meteor.js')
 const { Meteor, db } = meteor
 Meteor.methods(ddpMethodsFor(registry, registry.list().filter((action) => action.id.startsWith('comments.')), {
   makeError: (code, reason, details) => new Meteor.Error(code, reason, details),
@@ -162,54 +163,80 @@ test('a lowered, renewed or switched-off link stops at the next call: posting, c
   assert.equal((await db.comments.findOne({ _id: commentId })).text, 'Changed')
 })
 
-// What the subscription watches (the stand-in's observers never fire by themselves).
+// A drawer left open. The stand-in database gives no notices by itself: heard() is the notice of the slate's mark, given only
+// when the slate was really marked since; pass() is the regular pass half a minute on, with every notice lost.
+let ahead = 0
+const now = Date.now
+const wait = (ms) => new Promise((done) => { setTimeout(done, ms) })
+const markOf = async () => (await db.slates.findOne({ _id: 's1' })).sharingRevision
+const drawers = []
+afterEach(() => { Date.now = now; for (const close of drawers.splice(0)) close() })
+after(() => { regularPass.stop() })
 async function opened(userId, key, whileOpening = null) {
-  const watched = []
-  const saved = [ProjectAccess.find, Slates.find]
-  for (const collection of [ProjectAccess, Slates]) {
-    const find = collection.find.bind(collection)
-    collection.find = (...args) => {
-      const cursor = find(...args)
-      cursor.observeChangesAsync = async (callbacks) => { watched.push({ of: collection, callbacks }); if (collection === ProjectAccess) await whileOpening?.(); return { stop() {} } }
-      return cursor
-    }
+  Date.now = () => now() + ahead
+  const told = []
+  const find = Slates.find
+  Slates.find = function watched(...args) {
+    const cursor = find.apply(this, args)
+    cursor.observeChangesAsync = async (callbacks) => { told.push(callbacks.changed); await whileOpening?.(); return { stop() {} } }
+    return cursor
   }
   const state = { stopped: false }
+  const close = []
   try {
-    await meteor.publications.get('comments').call({ ...as(userId), ready() {}, onStop() {}, stop() { state.stopped = true } }, { slateId: 's1', projectKey: key })
-  } finally { [ProjectAccess.find, Slates.find] = saved }
-  state.linkChanged = async () => {
-    for (const { of, callbacks } of watched) if (of === ProjectAccess) (callbacks.changed ?? callbacks.removed)('link_drive', {})
-    for (let i = 0; i < 50 && !state.stopped; i += 1) await new Promise((r) => setTimeout(r, 2))
+    await meteor.publications.get('comments').call({ ...as(userId), ready() {}, added() {}, changed() {}, removed() {}, onStop: (fn) => close.push(fn), stop() { state.stopped = true } }, { slateId: 's1', ...(key && { projectKey: key }) })
+  } finally { Slates.find = find }
+  drawers.push(() => close.forEach((fn) => fn()))
+  let mark = await markOf()
+  state.heard = async () => {
+    const marked = await markOf()
+    if (marked !== mark) for (const changed of told) changed('s1', { sharingRevision: marked })
+    mark = marked
+    await wait(30)
+    return state.stopped
   }
+  state.pass = async () => { ahead += 31_000; await regularPass.look(); await wait(10); return state.stopped }
+  await wait(330) // feeds that open together are read together, a moment later
   return state
 }
 
-test('a drawer left open: its comments stop when the link is lowered to viewing, renewed or switched off, and go on otherwise', async () => {
-  const key = await link('editor')
-  const still = await opened('eve', key)
-  await link('commenter')
-  await still.linkChanged()
-  assert.equal(still.stopped, false, 'a link for commenting still shows them')
-  await link('viewer')
-  await still.linkChanged()
-  assert.equal(still.stopped, true, 'lowered to viewing')
-  await link('commenter')
-  const renewed = await opened('eve', key)
-  await link('commenter', 'drive', { rotate: true })
-  await renewed.linkChanged()
-  assert.equal(renewed.stopped, true, 'the slate itself did not change: the link is watched')
-  const fresh = await link('commenter')
-  const off = await opened('gus', fresh)
-  await link('none')
-  await off.linkChanged()
-  assert.equal(off.stopped, true)
-})
+for (const way of ['heard', 'pass']) {
+  const when = way === 'heard' ? 'at once' : 'at the next regular pass, when no notice came'
+  test(`a drawer left open: its comments stop ${when} once the link is lowered to viewing, renewed or switched off, and go on otherwise`, async () => {
+    for (const who of ['eve', 'gus', null]) {
+      const key = await link('editor')
+      const still = await opened(who, key)
+      await link('commenter')
+      assert.equal(await still[way](), false, `${who}: a link for commenting still shows them`)
+      await link('viewer')
+      assert.equal(await still[way](), true, `${who}: lowered to viewing`)
+      const renewed = await opened(who, await link('commenter'))
+      const fresh = await link('commenter', 'drive', { rotate: true })
+      assert.equal(await renewed[way](), true, `${who}: renewed`)
+      const off = await opened(who, fresh)
+      await link('none')
+      assert.equal(await off[way](), true, `${who}: switched off`)
+    }
+  })
+
+  test(`the same ${when} for someone at the slate's own address, by the link they opened before`, async () => {
+    const come = async () => { await meteor.call('slates.open', as('eve'), { shareId: 'share-s1', projectKey: await link('commenter') }) }
+    await come()
+    const lowered = await opened('eve', null)
+    assert.equal(await lowered[way](), false)
+    await link('viewer')
+    assert.equal(await lowered[way](), true, 'lowered to viewing')
+    await come()
+    const off = await opened('eve', null)
+    await link('none')
+    assert.equal(await off[way](), true, 'switched off')
+  })
+}
 
 test('a link switched off just as the drawer opens, before anything watches it, shows no more either', async () => {
   const key = await link('commenter')
   const state = await opened('eve', key, () => link('none'))
-  assert.equal(state.stopped, true, 'asked once more when the watch is on: no change is reported for what happened before it')
+  assert.equal(state.stopped, true, 'asked once more as it opens, with no notice and no pass')
   const kept = await opened('eve', await link('commenter'))
   assert.equal(kept.stopped, false)
 })

@@ -55,7 +55,6 @@ shipped early. The next release is 2.0.0, which is above both lines.
   the folder you are in and opens the list of folders over the page. The title, the buttons and your slates use the full
   width. Back closes the open list first.
 - **Renaming a folder starts in its name.** Choosing Rename puts the cursor in the name field, so you can type at once.
-- **The list of people after "@" in a comment can be read again.**
 - **A slate's menu shows Delete only to people who can delete it:** the slate's owner and, on a project's page, the project's owner.
 
 #### Security

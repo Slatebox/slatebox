@@ -124,11 +124,6 @@ export function createProjectAccess({ projects, projectAccess, users, isTeamAdmi
     driveOf,
     folderIds,
     arrive,
-    // Whether this person is in the project's pages by its link as it is now, having opened it before (arrivals.mjs).
-    async cameByLink(user, projectId) {
-      const drive = arrivals && user?._id ? await driveOf(projectId) : null
-      return Boolean(drive && await keyFor(drive, user, null))
-    },
     async roleFor(user, projectId, options = {}) {
       return roleIn(await driveOf(projectId), user, options)
     },

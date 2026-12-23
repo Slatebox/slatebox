@@ -194,7 +194,7 @@ test("a live seat's print changes when the visit ends, by the link or by its dat
   assert.deepEqual(await doors('eve'), NOTHING, 'and every door is closed then')
 })
 
-test('what stays open never counts as a visit: 30 days after the last one, the next minute ends every feed of it', async () => {
+test('what stays open never counts as a visit: 30 days after the last one, the next regular pass ends every feed of it', async () => {
   const key = await link('commenter')
   await open('eve', { projectKey: key })
   await projectsCore.share(owner, 'drive', { userId: 'fay', role: 'commenter' })

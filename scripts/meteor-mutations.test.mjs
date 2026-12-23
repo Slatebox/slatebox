@@ -61,7 +61,12 @@ const MUTATIONS = [
   // publications.js
   ['meteor-publications', 'server/publications.js', 'if (!await canReadComments(this.userId, slate, byLink)) return this.ready()', 'if (!slate) return this.ready()'],
   // comments through a project's link: the key's role, that project only, asked again while a drawer is open
-  ['project-link-comments', 'server/link-protection/live-recheck-meteor.js', 'if (driveId) handles.push(', 'if (false) handles.push('],
+  ['project-link-comments', 'server/link-protection/live-recheck-meteor.js', 'may(userId, record, how)', 'may(userId, record)'],
+  ['project-link-comments', 'server/link-protection/live-recheck-meteor.js', 'const how = { projectKey, inPage }', 'const how = { projectKey }'],
+  ['project-link-comments', 'server/link-protection/live-recheck-meteor.js', 'const how = { projectKey, inPage }', 'const how = { inPage }'],
+  ['project-link-comments', 'server/link-protection/live-recheck-meteor.js', "followSlate(slate, ['sharingRevision'], check,", "followSlate(slate, ['userId'], check,"],
+  ['project-link-comments', 'server/common/relay-seat-prints.mjs', "find('projectAccess', 'projectId', roots, PROJECT_GRANT)", '[]'],
+  ['project-link-comments', 'server/projects/core.mjs', 'if (narrowed) await askAgainIn([drive._id], { session })', ''],
   ['project-link-comments', 'server/actions/slate-access.mjs', 'projectKey: byProjectLink ? ctx.projectKey : null', 'projectKey: null'],
   ['project-link-comments', 'server/methods/comments.js', '{ projectKey: cleanProjectKey(opts.projectKey), inPage: true }))\n    throw new Meteor.Error(403, \'You can', '{ projectKey: cleanProjectKey(opts.projectKey) }) && !comment)\n    throw new Meteor.Error(403, \'You can'],
   ['meteor-publications', 'server/publications.js', 'if (!slate || !await canReadTalk(this.userId, slate, { inPage: true })) {', 'if (!slate) {'],
