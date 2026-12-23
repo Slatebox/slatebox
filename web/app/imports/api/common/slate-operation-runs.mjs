@@ -60,3 +60,15 @@ export function runFields(canEdit) {
     ...(canEdit ? { userMessage: 1 } : {}),
   }
 }
+
+/**
+ * Asks with subscribe({ onStop }) → { stop }, and once more each time the server ends what it gave, unless it says why
+ * (an error is not asked again). → stops for good
+ */
+export function askWhileOpen(subscribe) {
+  let left = false
+  let handle = null
+  const ask = () => { handle = subscribe({ onStop: (error) => { if (!left && !error) ask() } }) }
+  ask()
+  return () => { left = true; handle.stop() }
+}

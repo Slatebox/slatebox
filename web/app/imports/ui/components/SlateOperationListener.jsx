@@ -1,12 +1,11 @@
 /* eslint-disable no-underscore-dangle */
 import React from 'react'
 import { Meteor } from 'meteor/meteor'
-import { useTracker } from 'meteor/react-meteor-data'
 import CONSTANTS from '../../api/common/constants'
 import { SlateOperationRuns } from '../../api/common/models'
 import executeSlateOperations from '../../api/client/executeSlateOperations'
 import { waitForRun } from '../../api/client/waitForRun.mjs'
-import { appliesToCanvas, runsSince } from '../../api/common/slate-operation-runs.mjs'
+import { appliesToCanvas, askWhileOpen, runsSince } from '../../api/common/slate-operation-runs.mjs'
 import { exportForSave } from '../../api/client/saveSlateLite'
 import { foldIntoBase, removedByRun } from '../../api/common/slate-save-patch.mjs'
 import { isOwnRun } from '../../api/client/ownRuns.mjs'
@@ -29,7 +28,8 @@ function canvasProgress(slate) {
   return `${notes.length}:${drawn}:${lines}`
 }
 
-export default function SlateOperationListener({ slate, revision = 0 }) {
+// projectKey: a project link's key this slate was opened with (?p=).
+export default function SlateOperationListener({ slate, revision = 0, projectKey = null }) {
   // The runs saved after the revision this canvas loaded, by the server's numbering: one saved
   // between loading the slate and starting to listen is drawn, one already in what was loaded is
   // not, whatever the browser's clock says.
@@ -39,9 +39,10 @@ export default function SlateOperationListener({ slate, revision = 0 }) {
   // sends its plans as several runs, and a later plan joins notes an earlier one made.
   const queue = React.useRef(Promise.resolve())
 
-  useTracker(() => {
-    Meteor.subscribe(CONSTANTS.publications.slateOperationRuns, slate.shareId, since)
-  }, [slate.shareId, since])
+  // The server ends this when what the person may do here gets less: asked again, it answers by what they may do now.
+  React.useEffect(() => askWhileOpen((callbacks) =>
+    Meteor.subscribe(CONSTANTS.publications.slateOperationRuns, slate.shareId, since, ...(projectKey ? [{ projectKey }] : []), callbacks)),
+  [slate.shareId, since, projectKey])
 
   React.useEffect(() => {
     const observer = SlateOperationRuns.find(runsSince(slate.shareId, since), { sort: { revision: 1, createdAt: 1 } }).observe({

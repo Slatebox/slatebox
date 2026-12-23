@@ -113,7 +113,7 @@ Meteor.publish(
 
 Meteor.publish(
   CONSTANTS.publications.slateOperationRuns,
-  async function (shareId, since) {
+  async function (shareId, since, opts) {
     if (typeof shareId !== 'string' || !shareId) {
       this.ready()
       return null
@@ -121,13 +121,16 @@ Meteor.publish(
     // Every open canvas that may read the slate is sent the agent's saved edits and draws them
     // itself, a visitor with no account too (they used to wait for an account holder's canvas to
     // pass them on through the room). Only an editor is sent the words the person gave the agent.
+    // opts.projectKey: a project link's key the page was opened with, at the role the link gives now.
     const slate = await findSlate({ shareId })
-    const canEdit = await canEditSlate(this.userId, slate)
-    if (!canEdit && !await canReadSlate(this.userId, slate, { architectureLink: true })) {
+    const byLink = { projectKey: cleanProjectKey(opts?.projectKey) }
+    const canEdit = await canEditSlate(this.userId, slate, byLink)
+    if (!canEdit && !await canReadSlate(this.userId, slate, { architectureLink: true }) && !(byLink.projectKey && await canReadSlate(this.userId, slate, byLink))) {
       this.ready()
       return null
     }
-    await keepSlateReadable(this, slate, { architectureLink: true })
+    // An editor who may only read it from now on is sent no more of the words: this ends, and the page asks again as a reader.
+    await keepSlateReadable(this, slate, { architectureLink: true, ...byLink, ...(canEdit && { may: canEditSlate }) })
     const runs = SlateOperationRuns.find(runsSince(shareId, since), { fields: runFields(canEdit) }) // bounded: one slate's runs after the revision the canvas loaded
     // Outside the slate's team: what to draw, without the edit's own line (it may name whose agent it came from). An edit
     // is drawn as it arrives, so those sent already are not sent again.
