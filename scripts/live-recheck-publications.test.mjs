@@ -177,6 +177,34 @@ test('a teacher the roster takes out of a class: the lists with its project end,
   }
 })
 
+test('the list beside the sidebar\'s projects opens for a few reads, and hardly more for fifteen projects than for two', async (t) => {
+  const { createProjectsApi } = await import('../web/app/server/projects/api.mjs')
+  const driveTree = (id) => db.projects.find({ rootId: Array.isArray(id) ? { $in: id } : id }).toArray()
+  const api = createProjectsApi({ stores: { users: db.users, projects: db.projects }, access: projectAccess, driveTree })
+  publish('enterprise/server/recipes/meteor.js', "'recipes.liveProjects'", { ...recipes, projects: api })
+  t.after(() => publish('enterprise/server/recipes/meteor.js', "'recipes.liveProjects'", recipes))
+  const ids = Array.from({ length: 15 }, (_, k) => `mine${k}`)
+  await db.projects.insertMany(ids.map((_id) => ({ ...DRIVE, _id, rootId: _id, ownerId: 'ana', orgId: null })))
+  await db.recipeInstances.insertOne({ _id: 'r3', projectId: 'mine3', state: 'active', ownerId: 'ana', orgId: null, triggers: [] })
+  const kept = ['users', 'permissions', 'projects', 'projectAccess', 'rosterIdentities', 'rosterClasses', 'rosterConnections', 'organizations', 'recipeInstances']
+    .flatMap((name) => ['find', 'findOne'].map((read) => [name, read, db[name][read]]))
+  let count = 0
+  for (const [name, read, fn] of kept) db[name][read] = (...args) => { count += 1; return fn.apply(db[name], args) }
+  t.after(() => { for (const [name, read, fn] of kept) db[name][read] = fn })
+  const cost = async (list) => {
+    count = 0
+    const one = await meteor.subscribe("'recipes.liveProjects'", { userId: 'ana' }, list)
+    const [reads, rows] = [count, (await one.now()).map((row) => row._id)]
+    assert.equal(one.stopped(), false)
+    one.stop()
+    return { reads, rows }
+  }
+  const [two, all] = [await cost(ids.slice(2, 4)), await cost(ids)]
+  assert.deepEqual([two.rows, all.rows], [['r3'], ['r3']])
+  // each project is still watched by itself: one more read for each
+  assert.ok(all.reads - two.reads <= 13 && all.reads <= 50, `${two.reads} reads for two, ${all.reads} for fifteen`)
+})
+
 test('a second list of projects, opened before the server hears of a removal, does not answer for the first', async () => {
   const open = () => meteor.subscribe('CONSTANTS.publications.projects', { userId: 'ana' })
   const first = await open()

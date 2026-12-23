@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import './meteor-stubs.mjs' // so that meteor-mutations.test.mjs can load the file under test with a part taken out
 
-const { ANSWER_MS, ASK_AGAIN_MS, createLiveRecheck, HOLD_MS, LATER_MS, MARK_REST_MS, RECHECK_MAX_DELAY_MS, SOON_MS, UNANSWERED_MS } = await import('../web/app/server/link-protection/live-recheck.mjs')
+const { ANSWER_MS, ASK_AGAIN_MS, createLiveRecheck, HOLD_MS, LATER_MS, MARK_REST_MS, PASS_AGAIN_MS, RECHECK_MAX_DELAY_MS, SOON_MS, UNANSWERED_MS } = await import('../web/app/server/link-protection/live-recheck.mjs')
 
 const settle = async () => { for (let i = 0; i < 30; i += 1) await new Promise((resolve) => { setImmediate(resolve) }) }
 
@@ -636,4 +636,143 @@ test('what is open of a project, and a list of projects, are asked at every regu
   pass()
   await w.pass(SOON_MS)
   assert.deepEqual([project.ended, list.ended, slate.ended], [1, 1, 0])
+})
+
+/** A world whose pass reads what is open of projects together. rests: person → what theirs rests on. */
+function withPrints() {
+  const p = { rests: new Map(), reads: [], reading: null, pass: null }
+  const w = world({
+    regular: { add: async () => () => {}, also: (fn) => { p.pass = fn } },
+    async prints(list) {
+      p.reads.push(list.map((one) => `${one.userId} ${one.projectIds}`))
+      await p.reading?.()
+      return new Map(list.map((one) => [one, `${p.rests.get(one.userId) ?? ''} ${one.projectIds}`]))
+    },
+  })
+  const ask = (who) => async () => { w.asked.push(who); return w.may.has(who) }
+  return Object.assign(p, {
+    w,
+    list: (who, ...projectIds) => w.open(who, `list ${projectIds}`, { slateId: null, projectIds, ask: ask(who) }),
+    project: (who, projectId) => w.open(who, 'opens', { slateId: null, projectId, ask: ask(who) }),
+    /** One regular pass, half a minute after the last. → whom it asked */
+    async halfMinute() { p.reads.length = 0; w.asked.length = 0; await w.pass(30_000); const passed = p.pass().catch((error) => error.message); await w.pass(SOON_MS); p.said = await Promise.race([passed, settle().then(() => 'still reading')]); return [...w.asked].sort() },
+  })
+}
+
+test('the pass reads what everything open of projects rests on in one go, and asks where that changed', async () => {
+  const p = withPrints()
+  const [ana, ben, other] = [await p.list('ana', 'D', 'E'), await p.project('ben', 'F'), await p.list('ben', 'D')]
+  for (let i = 0; i < 3; i += 1) {
+    assert.deepEqual(await p.halfMinute(), [], 'nothing changed')
+    assert.deepEqual(p.reads, [['ana D,E', 'ben F', 'ben D']], 'one read')
+  }
+  // no notice of any of it comes
+  p.rests.set('ana', 'moved')
+  assert.deepEqual(await p.halfMinute(), ['ana'])
+  assert.equal(ana.ended, 0, 'they still may')
+  assert.deepEqual(await p.halfMinute(), [], 'and it is asked once')
+  p.w.may.delete('ben')
+  p.rests.set('ben', 'taken out')
+  assert.deepEqual(await p.halfMinute(), ['ben', 'ben'])
+  assert.deepEqual([ana.ended, ben.ended, other.ended], [0, 1, 1])
+  ana.leave()
+  await p.halfMinute()
+  assert.deepEqual(p.reads, [], 'nobody there: nothing is read')
+})
+
+test('what it rests on is read before the question it is opened on, so nothing between the two is missed', async () => {
+  const p = withPrints()
+  // taken out just after the reading, and no notice comes
+  p.reading = async () => { p.reading = null; setImmediate(() => { p.rests.set('ana', 'taken out') }) }
+  const ana = await p.list('ana', 'D')
+  assert.equal(ana.ended, 0)
+  p.w.may.delete('ana')
+  assert.deepEqual(await p.halfMinute(), ['ana'])
+  assert.equal(ana.ended, 1)
+  // a reading that takes long is waited for
+  for (const what of [{ projectId: 'F' }, { projectIds: ['D'] }]) {
+    let read = null
+    p.reading = () => new Promise((resolve) => { read = resolve })
+    p.w.asked.length = 0
+    const cat = p.w.keep('ben', 'waits', { slateId: null, ...what, ask: async () => { p.w.asked.push('ben'); return true } })
+    await p.w.pass(1000)
+    assert.deepEqual(p.w.asked, [])
+    read()
+    await p.w.pass(10)
+    assert.deepEqual(p.w.asked, ['ben'])
+    cat.leave()
+    p.reading = null
+  }
+  // another list of theirs, with a project the first has not: it is read again, with that
+  const ben = await p.list('ben', 'D')
+  p.reads.length = 0
+  await p.list('ben', 'D')
+  assert.deepEqual(p.reads, [])
+  await p.list('ben', 'E')
+  assert.deepEqual(p.reads, [['ben D,E']])
+  assert.deepEqual(await p.halfMinute(), [])
+  assert.equal(ben.ended, 0)
+})
+
+test('those that open while others are being read are read together', async () => {
+  const p = withPrints()
+  const people = Array.from({ length: 300 }, (_, i) => `p${i}`)
+  for (const who of people) p.w.may.add(who)
+  const open = people.map((who) => p.w.keep(who, 'list', { slateId: null, projectIds: ['D'], ask: async () => true }))
+  await p.w.pass(10)
+  assert.ok(open.every((one) => one.ended === 0))
+  assert.deepEqual(p.reads.map((list) => list.length), [1, 250, 49])
+  await p.halfMinute()
+  assert.deepEqual(p.reads.map((list) => list.length), [250, 50])
+  // and no more than some thousand projects in one read
+  const q = withPrints()
+  const many = Array.from({ length: 900 }, (_, i) => `d${i}`)
+  for (const who of ['ana', 'ben', null]) await q.list(who, ...many)
+  await q.halfMinute()
+  assert.deepEqual(q.reads.map((list) => list.length), [2, 1])
+})
+
+test('the database is away for a while: nobody is asked, nothing ends, and what changed meanwhile is found once it is back', async () => {
+  for (const [how, away] of [['fails', async () => { throw new Error('away') }], ['never answers', () => new Promise(() => {})]]) {
+    for (const seconds of [50, 75, 195]) {
+      const p = withPrints()
+      const all = [await p.list('ana', 'D', 'E'), await p.project('ana', 'F'), await p.list('ben', 'D')]
+      p.reading = away
+      // every question would fail too
+      p.w.asking = away
+      p.w.asked.length = 0
+      let tries = 0
+      for (let at = 0; at < seconds; at += 30) { await p.halfMinute(); tries += p.reads.length; assert.deepEqual(p.w.asked, [], `${how} ${seconds}`) }
+      assert.ok(tries >= 2 && tries <= 4 * Math.ceil(seconds / 30), `${tries} tries in ${seconds} s`)
+      p.w.may.delete('ben')
+      p.rests.set('ben', 'taken out')
+      p.reading = null
+      p.w.asking = null
+      await p.w.pass(ANSWER_MS + PASS_AGAIN_MS + SOON_MS)
+      assert.deepEqual(all.map((one) => one.ended), [0, 0, 1], `${how} ${seconds}`)
+      assert.deepEqual(p.w.asked, ['ben'])
+    }
+  }
+})
+
+test('what it rests on could not be read when it opened: it opens, and the next pass asks it once', async () => {
+  const p = withPrints()
+  p.reading = async () => { throw new Error('away') }
+  const ana = await p.list('ana', 'D')
+  p.reading = null
+  assert.deepEqual(await p.halfMinute(), ['ana'])
+  assert.deepEqual(await p.halfMinute(), [])
+  assert.equal(ana.ended, 0)
+  // read for a second list, after the first was asked and something changed: that does not stand for the first
+  p.reading = async () => { throw new Error('away') }
+  const ben = await p.list('ben', 'D')
+  p.reading = null
+  p.w.may.delete('ben')
+  p.rests.set('ben', 'taken out')
+  await p.list('ben', 'D')
+  await p.halfMinute()
+  assert.equal(ben.ended, 1)
+  p.reading = async () => { throw new Error('away') }
+  await p.halfMinute()
+  assert.equal(p.said, 'away', 'the regular pass is told')
 })

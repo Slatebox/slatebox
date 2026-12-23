@@ -4,9 +4,12 @@
 // open of a project when they have no role in it. What changes on a slate is heard through this server's one change stream
 // (slate-marks-meteor.js); a change whose notice was lost is found by the regular pass.
 import { Meteor } from 'meteor/meteor'
+import { MongoInternals } from 'meteor/mongo'
 import { Permissions, ProjectAccess, Projects, SlateAccess } from '../../imports/api/common/models'
 import { canEditSlate, canReadSlate, findSlate } from '../common/slate-access'
+import { onlyKnown } from '../common/known-answer.mjs'
 import { projectAccess } from '../projects/access-meteor'
+import { createProjectPrints } from '../projects/project-prints.mjs'
 import { VIEWER_FIELDS } from '../common/slate-people.mjs'
 import { PERSON_FIELDS } from '../sharing/named-access.mjs'
 import { linkOwnerFor } from '../sharing/link-owner'
@@ -78,6 +81,18 @@ const WATCHES = {
   ], (event, id, fields) => { if (event !== 'added' || fields.role === 'none') tell({ when: 'soon' }) }),
 }
 
+const roster = (name) => MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection(name)
+const prints = createProjectPrints({
+  projects: Projects.rawCollection(),
+  projectAccess: ProjectAccess.rawCollection(),
+  users: Meteor.users.rawCollection(),
+  permissions: Permissions.rawCollection(),
+  get identities() { return roster('rosterIdentities') },
+  get classes() { return roster('rosterClasses') },
+  get connections() { return roster('rosterConnections') },
+  get organizations() { return roster('organizations') },
+})
+
 const live = createLiveRecheck({
   open(key, tell) {
     const at = key.indexOf(':')
@@ -88,6 +103,7 @@ const live = createLiveRecheck({
   teamOf: async (userId) => (await Meteor.users.findOneAsync({ _id: userId }, { fields: { orgId: 1 } }))?.orgId ?? null,
   nextEnd: async (slateId) => nextLinkEnd(await SlateAccess.find({ slateId, userId: null }, { fields: { guard: 1, userId: 1 } }).fetchAsync()),
   regular: regularPass,
+  prints,
   setTimer: (fn, ms) => Meteor.setTimeout(fn, ms),
   clearTimer: (handle) => { if (handle) Meteor.clearTimeout(handle) },
 })
@@ -97,10 +113,11 @@ export const recheckSize = () => live.size()
 
 /**
  * Keeps sub (or, with end, a part of it) open only while ask answers want (live-recheck.mjs keep). Over once it was asked
- * after everything the answer rests on was watched: what changed while it was opened is not missed. → { leave() }
+ * after everything the answer rests on was watched: what changed while it was opened is not missed. A read that fails in ask
+ * is a failure to it, never a no (common/known-answer.mjs). → { leave() }
  */
 export async function keepWhile(sub, { slateId, projectId, projectIds, name, ask, want, whole, end = () => sub.stop() }) {
-  const kept = live.keep({ slateId, projectId, projectIds, userId: sub.userId || null, name, ask, want, whole, end })
+  const kept = live.keep({ slateId, projectId, projectIds, userId: sub.userId || null, name, ask: (...given) => onlyKnown(() => ask(...given)), want, whole, end })
   sub.onStop(kept.leave)
   await kept.ready
   return kept

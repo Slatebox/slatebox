@@ -16,6 +16,11 @@ export const UNANSWERED_MS = 30000
 export const ANSWER_MS = 10000
 // and after this long the others who wait to be asked no longer wait for it
 export const HOLD_MS = 1000
+// a regular pass whose rows could not be read is tried again this soon
+export const PASS_AGAIN_MS = 10000
+// and reads no more than these together
+const SEATS_TOGETHER = 250
+const PROJECTS_TOGETHER = 2000
 
 const endOf = (guard) => {
   const at = guard?.expiresAt instanceof Date ? guard.expiresAt.getTime() : guard?.expiresAt ? new Date(guard.expiresAt).getTime() : NaN
@@ -116,10 +121,12 @@ function createShared(open, inTime) {
  *   team      a team's grants and projects
  *   and calls tell({ when: 'now'|'soon'|'mark'|'later', who? }); who: the one person it concerns.
  * readSlate(slateId), driveIdOf(projectId), teamOf(userId): read now. nextEnd(slateId) → the next link end date (ms) or null.
- * regular: regular-pass.mjs. atOnce: how many are asked at the same time.
+ * regular: regular-pass.mjs. prints([{ userId, projectIds }]) → a Map of each to what its answers rest on, as text to compare
+ * (projects/project-prints.mjs): the pass asks what is open of projects only where that changed; without it, all of them.
+ * atOnce: how many are asked at the same time.
  * Every one of these may fail or never come back: ANSWER_MS is the limit of each, on its own.
  */
-export function createLiveRecheck({ open, readSlate, driveIdOf = async () => null, teamOf = async () => null, nextEnd = async () => null, regular = null, setTimer = setTimeout, clearTimer = clearTimeout, now = Date.now, atOnce = 8 }) {
+export function createLiveRecheck({ open, readSlate, driveIdOf = async () => null, teamOf = async () => null, nextEnd = async () => null, regular = null, prints = null, setTimer = setTimeout, clearTimer = clearTimeout, now = Date.now, atOnce = 8 }) {
   // what a read answers, or a failure once it has not in ANSWER_MS
   const inTime = (fn) => new Promise((resolve, reject) => {
     const timer = setTimer(() => reject(new Error('no answer in time')), ANSWER_MS)
@@ -311,20 +318,86 @@ export function createLiveRecheck({ open, readSlate, driveIdOf = async () => nul
     return slate
   }
 
-  const placeOfProject = (seat) => settled(seat, async () => ({ keys: [`person:${seat.userId}`, ...await projectKeys(seat.projectId)] }))
+  // What is open of a project, or of a person's projects: its projects, and what their answers rested on when it was read
+  // last (seat.rests). That is kept only where everything there is asked after the reading: so a change before the reading is
+  // in the answers, and one after it shows at the next pass.
+  const projectsOf = (seat) => [...new Set(seat.projectId ? [seat.projectId] : [...seat.members].flatMap((one) => one.projectIds))]
 
-  const placeOfPerson = (seat) => settled(seat, async () => {
+  /** Reads the prints of these seats. → a Map of each to { print, of: its projects } */
+  async function readPrints(list) {
+    const parts = []
+    let size = Infinity
+    for (const seat of list) {
+      const projectIds = projectsOf(seat)
+      if (size + projectIds.length > PROJECTS_TOGETHER || parts.at(-1).length >= SEATS_TOGETHER) { parts.push([]); size = 0 }
+      parts.at(-1).push({ seat, userId: seat.userId, projectIds })
+      size += projectIds.length
+    }
+    const found = new Map()
+    for (const part of parts) {
+      const read = await inTime(() => prints(part)) // eslint-disable-line no-await-in-loop
+      for (const one of part) found.set(one.seat, { print: read.get(one) ?? null, of: new Set(one.projectIds) })
+    }
+    return found
+  }
+
+  // Those that open while others are being read are read together, right after them.
+  let toRead = []
+  let reading = false
+  async function readNext() {
+    reading = true
+    while (toRead.length) {
+      const some = toRead
+      toRead = []
+      let found = null
+      try { found = await readPrints([...new Set(some.map(({ seat }) => seat))]) } catch { /* nothing is known of them: the next pass asks */ } // eslint-disable-line no-await-in-loop
+      for (const { seat, done } of some) done(found?.get(seat) ?? null)
+    }
+    reading = false
+  }
+  /** Has the seat's projects read, unless they are, or are being read. → a promise of { print, of }, null when that failed */
+  function printed(seat) {
+    if (!prints || !regular || seat.over) return null
+    const projectIds = projectsOf(seat)
+    const has = (one) => Boolean(one) && projectIds.every((id) => one.of.has(id))
+    if (has(seat.rests)) return null
+    if (has(seat.reads)) return seat.reads.over
+    const one = { seat, of: new Set(projectIds) }
+    one.over = new Promise((done) => { one.done = done })
+    seat.reads = one
+    toRead.push(one)
+    if (!reading) readNext()
+    return one.over
+  }
+  /** Before everything of a seat is asked. */
+  async function readBefore(seat) {
+    const over = printed(seat)
+    const { reads } = seat
+    const rests = await over
+    if (rests) seat.rests = rests
+    if (seat.reads === reads) seat.reads = null
+  }
+
+  const placeOfProject = async (seat) => {
+    await Promise.all([settled(seat, async () => ({ keys: [`person:${seat.userId}`, ...await projectKeys(seat.projectId)] })), readBefore(seat)])
+  }
+
+  const placeOfPerson = async (seat) => {
+    await Promise.all([settled(seat, () => listKeys(seat)), readBefore(seat)])
+  }
+
+  async function listKeys(seat) {
     const team = await inTime(() => teamOf(seat.userId))
     // what they are given and their team's are heard by name; what a roster gives them is heard as their projects' mark only
     const listed = [...seat.members].flatMap((one) => one.projectIds.map((id) => `project:${id}`))
     return { keys: [`person:${seat.userId}`, `given:${seat.userId}`, ...(team ? [`team:${team}`] : []), ...listed] }
-  })
+  }
 
   function seatOf({ slateId = null, projectId = null, userId = null }) {
     const key = JSON.stringify([userId, slateId, projectId])
     let seat = seats.get(key)
     if (!seat) {
-      seat = { userId, slateId, projectId, place: slateId ? placeOfSlate : projectId ? placeOfProject : placeOfPerson, members: new Set(), watches: new Map(), turn: null, busy: false, marked: -Infinity, timer: null, over: false, limit: null, own: false, gone: false, unwatch: null, passed: false, heard: 0, settled: false, known: new Map(), unmarked: new Set() }
+      seat = { userId, slateId, projectId, place: slateId ? placeOfSlate : projectId ? placeOfProject : placeOfPerson, members: new Set(), watches: new Map(), turn: null, busy: false, marked: -Infinity, timer: null, over: false, limit: null, own: false, gone: false, unwatch: null, passed: false, heard: 0, settled: false, known: new Map(), unmarked: new Set(), rests: null, reads: null }
       seat.close = () => {
         seat.over = true
         seats.delete(key)
@@ -344,8 +417,32 @@ export function createLiveRecheck({ open, readSlate, driveIdOf = async () => nul
     return seat
   }
 
-  // What is open of a project, or of a person's projects, has no print to compare (regular-pass.mjs): every pass asks it.
-  regular?.also?.(() => Promise.all([...seats.values()].filter((seat) => !seat.slateId).map((seat) => again(seat, 'soon'))))
+  // The regular pass for what is open of projects (regular-pass.mjs has the slates'): what they all rest on is read together,
+  // and those are asked for whom it changed. When it cannot be read, nobody is asked, and it is tried again.
+  let passing = false
+  let passAgain = null
+  async function passProjects() {
+    const open = [...seats.values()].filter((seat) => !seat.slateId)
+    if (passing || !open.length) return
+    let found = null
+    clearTimer(passAgain)
+    passAgain = null
+    passing = true
+    try {
+      if (prints) found = await readPrints(open)
+    } catch (error) {
+      passAgain = setTimer(() => { passProjects().catch(() => {}) }, PASS_AGAIN_MS)
+      throw error
+    } finally { passing = false }
+    const changed = open.filter((seat) => {
+      if (seat.over) return false
+      const was = seat.rests
+      if (found) seat.rests = found.get(seat)
+      return !found || was?.print !== seat.rests.print || [...seat.members].some((one) => seat.unmarked.has(one.name))
+    })
+    await Promise.all(changed.map((seat) => again(seat, 'soon')))
+  }
+  regular?.also?.(passProjects)
 
   return {
     /**
@@ -370,6 +467,8 @@ export function createLiveRecheck({ open, readSlate, driveIdOf = async () => nul
         },
       }
       seat.members.add(one)
+      // read from now on, together with everyone else's who open now, not when their turn to be asked comes
+      if (!slateId) printed(seat)
       // the owner is asked nothing, until something is open that asks them too: then more is watched
       if (whole && seat.own) doubt(seat)
       // likewise a list with a project nothing open listed before

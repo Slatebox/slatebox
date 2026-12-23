@@ -9,12 +9,13 @@ import { meteor } from './meteor-stubs.mjs'
 meteor.mock('sharp', { default: () => { throw new Error('sharp is not loaded in this test') } })
 meteor.mock('server/exec/meteor', { createMeteorExec: () => ({ service: {} }), execLimits: () => ({}), ensureExecCollections() {} }) // the sealed runner is not needed either
 const { ANSWER_MS, ASK_AGAIN_MS } = await import('../web/app/server/link-protection/live-recheck.mjs')
-const { followViewer, keepProjectOpen, keepSlateEditing, keepSlateManaged, keepSlateReadable } = await import('../web/app/server/link-protection/live-recheck-meteor.js')
+const { followViewer, keepProjectList, keepProjectOpen, keepSlateEditing, keepSlateManaged, keepSlateReadable } = await import('../web/app/server/link-protection/live-recheck-meteor.js')
 const { regularPass } = await import('../web/app/server/link-protection/regular-pass-meteor.js')
 const { projectAccess } = await import('../web/app/server/projects/access-meteor.js')
 const { canReadTalk, findSlate } = await import('../web/app/server/common/slate-access.js')
 const { VIEWER_FIELDS } = await import('../web/app/server/common/slate-people.mjs')
-const { setRecipeHooks } = await import('../web/app/server/recipes-hooks.mjs')
+const { createProjectsApi } = await import('../web/app/server/projects/api.mjs')
+const { recipeHooks, setRecipeHooks } = await import('../web/app/server/recipes-hooks.mjs')
 const { db, Meteor } = meteor
 
 const wait = (ms) => new Promise((done) => { setTimeout(done, ms) })
@@ -190,6 +191,103 @@ test('a drawing its recipe opens to anyone with the link: over at the next pass 
   await halfMinute()
   assert.deepEqual([visitor.ended, ben.ended, own.ended], [1, 1, 0])
   own.stop()
+})
+
+test('its recipe cannot be read for a moment: a drawing open by the link stays, and nothing opens on it', async (t) => {
+  t.mock.method(console, 'warn', () => {}) // a door says so in the log
+  await slate({ project: {} })
+  faster = 10
+  let opens = async () => ({ repo: 'r' })
+  setRecipeHooks({ publicView: () => opens() })
+  const visitor = await open(null, { architectureLink: true })
+  opens = async () => { throw new Error('the database is away') }
+  await halfMinute()
+  assert.equal(visitor.ended, 0)
+  assert.equal(await recipeHooks.publicView({ _id: 'S', projectId: 'D' }), null, 'a door: a no')
+  opens = async () => ({ repo: 'r' })
+  await wait(ASK_AGAIN_MS / faster + 200)
+  assert.equal(visitor.ended, 0)
+  opens = async () => null
+  await halfMinute()
+  assert.equal(visitor.ended, 1)
+  opens = async () => { throw new Error('the database is away') }
+  const none = { ended: 0 }
+  await keepSlateReadable({ userId: null, stop: () => { none.ended += 1 }, onStop() {} }, await findSlate({ slateId: 'S' }), { architectureLink: true })
+  assert.equal(none.ended, 1, 'nothing opens')
+})
+
+/** People with projects of their own, each with the list of them and two of them open, as pages have. → what is open */
+async function pages(people, projects) {
+  const api = createProjectsApi({ stores: { users: db.users, projects: db.projects }, access: projectAccess, driveTree: async () => [] })
+  const all = []
+  const sub = (userId) => { const one = { userId, ended: 0, stops: [], stop: () => { one.ended += 1 }, onStop: (fn) => one.stops.push(fn) }; all.push(one); return one }
+  for (let i = 0; i < people; i += 1) {
+    const [userId, ids] = [`p${i}`, Array.from({ length: projects }, (_, k) => `p${i}-${k}`)]
+    await db.users.insertOne({ _id: userId, orgId: null, teams: [] })
+    await db.projects.insertMany(ids.map((_id) => ({ _id, rootId: _id, parentId: null, ownerId: userId, orgId: null, sharingRevision: 0 })))
+    const list = async () => { const now = new Set(await projectAccess.readableDriveIds({ _id: userId })); return ids.every((id) => now.has(id)) }
+    await Promise.all([
+      keepProjectList(sub(userId), 'all', ids, list),
+      keepProjectList(sub(userId), 'live', ids, async () => (await Promise.all(ids.map((id) => api.roleFor(userId, id)))).every(Boolean)),
+      ...ids.slice(0, 2).map((id) => keepProjectOpen(sub(userId), id, () => api.roleFor(userId, id))),
+    ])
+  }
+  assert.ok(all.every((one) => !one.ended))
+  return { all, over: () => all.filter((one) => one.ended).map((one) => one.userId), leave: () => all.forEach((one) => one.stops.forEach((fn) => fn())) }
+}
+const EVERY = ['slates', 'slateAccess', 'users', 'permissions', 'projects', 'projectAccess', 'rosterIdentities', 'rosterClasses', 'rosterConnections', 'organizations', 'guestViews']
+/** Every read of the database goes through on(collection) from now on. → the way back */
+function reads(on) {
+  const kept = EVERY.flatMap((name) => ['find', 'findOne'].map((read) => [name, read, db[name][read]]))
+  for (const [name, read, fn] of kept) db[name][read] = (...args) => { on(name); return fn.apply(db[name], args) }
+  return () => { for (const [name, read, fn] of kept) db[name][read] = fn }
+}
+
+test('a quiet pass over sixty pages with fifteen projects each is a few reads, and a change costs what it changed', async (t) => {
+  const open = await pages(60, 15)
+  const seen = []
+  const back = reads((name) => seen.push(name))
+  t.after(back)
+  for (let i = 0; i < 2; i += 1) {
+    seen.length = 0
+    await halfMinute()
+    assert.ok(seen.length > 0 && seen.length <= 8, `${seen.length} reads: ${seen}`)
+  }
+  // one project given away, and no notice of it comes: its own page is asked, and is over
+  await db.projects.updateOne({ _id: 'p7-3' }, { $set: { ownerId: 'cat' } })
+  seen.length = 0
+  await halfMinute()
+  assert.deepEqual(open.over(), ['p7', 'p7'], 'both lists; the two projects open beside them are still theirs')
+  assert.ok(seen.length <= 60, `${seen.length} reads`)
+  await db.projects.updateOne({ _id: 'p8-0' }, { $set: { ownerId: 'cat' } })
+  await halfMinute()
+  assert.deepEqual(open.over(), ['p7', 'p7', 'p8', 'p8', 'p8'])
+  open.leave()
+})
+
+test('the database is away for 50, 75 and 195 seconds: every page keeps what it has, and what changed meanwhile ends after', async (t) => {
+  t.mock.method(console, 'warn', () => {})
+  let back = () => {}
+  t.after(() => back())
+  await slate({ project: {} })
+  const reader = await open('ben')
+  const lists = await pages(6, 5)
+  let gone = 0
+  for (const seconds of [50, 75, 195]) {
+    // no read is answered, or each fails
+    back = reads(() => { throw new Error('the database is away') })
+    for (let at = 0; at < seconds; at += 30) await halfMinute()
+    back()
+    assert.equal(lists.over().length, gone, `${seconds} s`)
+    await db.projects.updateOne({ _id: `p${gone / 3}-1` }, { $set: { ownerId: 'cat' } })
+    await halfMinute()
+    gone += 3
+    assert.equal(lists.over().length, gone)
+    assert.equal(reader.ended, 0)
+  }
+  assert.deepEqual([...new Set(lists.over())], ['p0', 'p1', 'p2'])
+  lists.leave()
+  reader.stop()
 })
 
 const COLLECTIONS = ['slates', 'slateAccess', 'users', 'permissions', 'projects', 'projectAccess', 'rosterIdentities', 'rosterClasses']
