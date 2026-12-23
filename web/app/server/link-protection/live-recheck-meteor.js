@@ -6,6 +6,7 @@ import { Meteor } from 'meteor/meteor'
 import { Permissions, ProjectAccess, Projects, SlateAccess, Slates } from '../../imports/api/common/models'
 import { canEditSlate, canReadSlate, findSlate } from '../common/slate-access'
 import { projectAccess } from '../projects/access-meteor'
+import { VIEWER_FIELDS } from '../common/slate-people.mjs'
 import { PERSON_FIELDS } from '../sharing/named-access.mjs'
 import { linkOwnerFor } from '../sharing/link-owner'
 import { createLiveRecheck, nextLinkEnd } from './live-recheck.mjs'
@@ -56,7 +57,7 @@ const WATCHES = {
   }),
   named: (slateId, tell) => watchRows(SlateAccess.find({ slateId }, { fields: { userId: 1, type: 1, orgId: 1, accessKey: 1, slateAccessPermissionId: 1, endedAt: 1 } }), tell), // bounded: one slate's sharing rows
   person: (userId, tell) => watchAll([
-    Meteor.users.find({ _id: userId }, { fields: { ...PERSON_FIELDS, isMasterUser: 1 } }),
+    Meteor.users.find({ _id: userId }, { fields: { ...PERSON_FIELDS, ...VIEWER_FIELDS, isMasterUser: 1 } }),
     Permissions.find({ userId }, { fields: { claimId: 1, orgId: 1 } }), // bounded: one person's claims
   ], () => tell({ when: 'now' })),
   project: (projectId, tell) => watchAll([Projects.find({ _id: projectId }, { fields: { ownerId: 1, orgId: 1, rootId: 1, lastTerm: 1, recipesPaused: 1, sharingRevision: 1 } })], (event, id, fields) => {
@@ -95,8 +96,8 @@ export const recheckSize = () => live.size()
  * Keeps sub (or, with end, a part of it) open only while ask answers want (live-recheck.mjs keep). Over once it was asked
  * after everything the answer rests on was watched: what changed while it was opened is not missed. → { leave() }
  */
-export async function keepWhile(sub, { slateId, projectId, name, ask, want, whole, end = () => sub.stop() }) {
-  const kept = live.keep({ slateId, projectId, userId: sub.userId || null, name, ask, want, whole, end })
+export async function keepWhile(sub, { slateId, projectId, projectIds, name, ask, want, whole, end = () => sub.stop() }) {
+  const kept = live.keep({ slateId, projectId, projectIds, userId: sub.userId || null, name, ask, want, whole, end })
   sub.onStop(kept.leave)
   await kept.ready
   return kept
@@ -134,7 +135,30 @@ export async function keepProjectOpen(sub, projectId, roleFor) {
   await keepWhile(sub, { projectId, name: 'opens', ask: async () => Boolean(await roleFor()) })
 }
 
-/** Keeps a list of projects open while its person may see every one of them. mayStill(): the publication's own question. */
-export async function keepProjectList(sub, name, mayStill) {
-  await keepWhile(sub, { name, ask: async () => Boolean(await mayStill()) })
+/**
+ * Keeps a list of projects open while its person may see every one of them. driveIds: the projects in it (a list with others
+ * is another question). mayStill(): the publication's own question.
+ */
+export async function keepProjectList(sub, name, driveIds, mayStill) {
+  await keepWhile(sub, { name: `${name} ${JSON.stringify(driveIds)}`, projectIds: driveIds, ask: async () => Boolean(await mayStill()) })
+}
+
+let followed = 0
+/**
+ * Follows sub's person on this slate: tell(account with VIEWER_FIELDS, or null) at once, and again whenever something is heard
+ * of them or of the slate's sharing, and in the regular pass. → { stop() }, or null for someone with no account
+ */
+export async function followViewer(sub, slate, tell) {
+  const { userId } = sub
+  if (!userId) return null
+  // each has its own question: every one of them is told
+  const name = `follows ${followed += 1}`
+  const { leave } = await keepWhile(sub, {
+    slateId: slate._id, name, whole: true,
+    async ask() {
+      tell(await Meteor.users.findOneAsync({ _id: userId }, { fields: VIEWER_FIELDS }) ?? null)
+      return true
+    },
+  })
+  return { stop: leave }
 }

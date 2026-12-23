@@ -701,7 +701,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     if (!driveOf.size) return this.ready()
     // one of them is theirs to see no more: over, and the page asks again for those that still are
     const seen = [...new Set(driveOf.values())]
-    await keepProjectList(this, `live ${JSON.stringify(seen)}`, async () => (await Promise.all(seen.map((driveId) => projects.roleFor(this.userId, driveId)))).every(Boolean))
+    await keepProjectList(this, 'live', seen, async () => (await Promise.all(seen.map((driveId) => projects.roleFor(this.userId, driveId)))).every(Boolean))
     const selector = { projectId: { $in: [...driveOf.keys()] }, state: 'active' }
     const gate = createLiveGate({
       added: (id, row) => this.added('recipeLive', id, row),

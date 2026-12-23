@@ -236,7 +236,9 @@ export function createLiveRecheck({ open, readSlate, driveIdOf = async () => nul
 
   const placeOfPerson = (seat) => settled(seat, async () => {
     const team = await teamOf(seat.userId)
-    return { keys: [`person:${seat.userId}`, `given:${seat.userId}`, ...(team ? [`team:${team}`] : [])] }
+    // what they are given and their team's are heard by name; what a roster gives them is heard as their projects' mark only
+    const listed = [...seat.members].flatMap((one) => one.projectIds.map((id) => `project:${id}`))
+    return { keys: [`person:${seat.userId}`, `given:${seat.userId}`, ...(team ? [`team:${team}`] : []), ...listed] }
   })
 
   function seatOf({ slateId = null, projectId = null, userId = null }) {
@@ -268,12 +270,13 @@ export function createLiveRecheck({ open, readSlate, driveIdOf = async () => nul
      * slateId: ask(slate) with the slate as it is now (null: gone); or projectId; or neither: what they have of projects.
      * name: which question it is: the same name on the same place is asked once for all of them.
      * whole: the slate's owner is asked too (without it, they are in as long as the slate is theirs).
+     * projectIds: the projects it lists, when it is what they have of projects.
      * → { ready: over once it was asked after everything it rests on was watched, check(): asks now, leave() }
      */
-    keep({ slateId = null, projectId = null, userId = null, name, ask, want = true, whole = false, end }) {
+    keep({ slateId = null, projectId = null, userId = null, name, ask, want = true, whole = false, projectIds = [], end }) {
       const seat = seatOf({ slateId, projectId, userId })
       const one = {
-        name, ask, want, whole, end,
+        name, ask, want, whole, projectIds, end,
         leave() {
           if (!seat.members.delete(one)) return false
           if (!seat.members.size) seat.close()
@@ -283,6 +286,8 @@ export function createLiveRecheck({ open, readSlate, driveIdOf = async () => nul
       seat.members.add(one)
       // the owner is asked nothing, until something is open that asks them too: then more is watched
       if (whole && seat.own) doubt(seat)
+      // likewise a list with a project nothing open listed before
+      if (projectIds.some((id) => !seat.watches.has(`project:${id}`))) doubt(seat)
       const answered = seat.settled && seat.known.get(name) === want
       return { ready: answered ? Promise.resolve() : again(seat, 'join'), check: () => (seat.members.has(one) ? again(seat, 'now') : Promise.resolve()), leave: () => { one.leave() } }
     },

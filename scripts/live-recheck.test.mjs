@@ -386,6 +386,30 @@ test('a deleted slate, a project and a person\'s projects', async () => {
   assert.deepEqual([project.ended, list.ended, w.listening()], [1, 1, []])
 })
 
+test('a list of projects: the mark of each is heard, once in a while, and of a project another list of theirs adds', async () => {
+  const w = world()
+  const may = new Set(['D', 'E'])
+  const list = (...projectIds) => w.open('ana', `list ${projectIds}`, { slateId: null, projectIds, ask: async () => { w.asked.push(projectIds.join()); return projectIds.every((id) => may.has(id)) } })
+  const first = await list('D')
+  assert.deepEqual(w.listening(), ['given:ana', 'person:ana', 'project:D', 'team:T'])
+  const both = await list('D', 'E')
+  assert.deepEqual(w.listening(), ['given:ana', 'person:ana', 'project:D', 'project:E', 'team:T'])
+  w.asked.length = 0
+  // a class filling up marks its project again and again
+  for (let i = 0; i < 10; i += 1) { w.tell('project:E', { when: 'later' }); await w.pass(100) }
+  await w.pass(LATER_MS)
+  assert.deepEqual(w.asked.sort(), ['D', 'D,E'])
+  may.delete('E')
+  w.tell('project:E', { when: 'later' })
+  await w.pass(LATER_MS)
+  assert.deepEqual([first.ended, both.ended], [0, 1], 'each list is its own question')
+  w.tell('given:ana', { when: 'now' })
+  await w.pass(0)
+  assert.deepEqual(w.listening(), ['given:ana', 'person:ana', 'project:D', 'team:T'])
+  first.leave()
+  assert.deepEqual(w.listening(), [])
+})
+
 test('the regular pass has one entry for each person and slate, where the slate is now, and none for its owner', async () => {
   const entries = new Set()
   const w = world({ regular: { add: async ({ slate, userId }, check) => { const one = { at: slate.projectId, userId, check }; entries.add(one); return () => entries.delete(one) } } })

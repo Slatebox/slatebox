@@ -115,7 +115,7 @@ Meteor.publish(CONSTANTS.publications.projects, async function publishProjects()
   const user = await Meteor.users.findOneAsync({ _id: this.userId }, { fields: { _id: 1, orgId: 1 } })
   if (!user) return this.ready()
   const ids = await projectAccess.readableDriveIds(user)
-  await keepProjectList(this, 'all their projects', async () => {
+  await keepProjectList(this, 'all their projects', ids, async () => {
     const now = new Set(await projectAccess.readableDriveIds({ _id: this.userId }))
     return ids.every((id) => now.has(id))
   })

@@ -10,6 +10,7 @@ import { meteor } from './meteor-stubs.mjs'
 meteor.mock('sharp', { default: () => { throw new Error('sharp is not loaded in this test') } })
 const { presentationRights, resolvePresentationSlate } = await import('../web/app/server/methods/creative-slates.js')
 const recheck = await import('../web/app/server/link-protection/live-recheck-meteor.js')
+const { LATER_MS } = await import('../web/app/server/link-protection/live-recheck.mjs')
 const { projectAccess } = await import('../web/app/server/projects/access-meteor.js')
 const { Projects, Organizations } = await import('../web/app/imports/api/common/models.js')
 const { createLiveGate, liveDriveIds } = await import('../enterprise/common/recipes/live-projects.mjs')
@@ -135,6 +136,53 @@ test('a team\'s admin who is one no longer: the lists and what is open of its pr
   await meteor.observed()
   assert.deepEqual(open.map((one) => one.stopped()), names.map(() => true))
   assert.equal(meteor.watches(), 0)
+})
+
+test('a teacher the roster takes out of a class: the lists with its project end, whatever gave them the project', async () => {
+  const { default: CONSTANTS } = await import('../web/app/imports/api/common/constants.js')
+  for (const as of ['owner', 'coteacher', 'admin']) {
+    meteor.resetDb()
+    await db.users.insertMany([{ _id: 'teach', orgId: 'T', teams: [{ orgId: 'T' }] }, { _id: 'other', orgId: 'T' }])
+    await db.rosterConnections.insertOne({ _id: 'con', source: 'clever', scope: 'district', ownerUserId: 'boss', adminUserIds: [] })
+    await db.rosterIdentities.insertOne({ _id: 'who', userId: 'teach', connectionId: 'con', role: 'teacher', externalId: 'e1' })
+    await db.rosterClasses.insertOne({ _id: 'cl', connectionId: 'con', teacherUserId: as === 'coteacher' ? 'other' : 'teach', coTeacherIds: as === 'coteacher' ? ['e1'] : [], projectId: 'class', orgId: 'T', archivedAt: null })
+    const drive = (_id, ownerId, more) => ({ _id, rootId: _id, parentId: null, ownerId, orgId: 'T', name: _id, sharingRevision: 0, ...more })
+    await db.projects.insertMany([drive('class', as === 'owner' ? 'teach' : 'other', { roster: { classId: 'cl' } }), drive('mine', 'teach')])
+    if (as === 'coteacher') await db.projectAccess.insertOne({ _id: 'g', projectId: 'class', kind: 'user', userId: 'teach', role: 'editor', orgId: null })
+    if (as === 'admin') await db.permissions.insertOne({ _id: 'c', userId: 'teach', orgId: 'T', claimId: CONSTANTS.claims.admin._id })
+    await db.recipeInstances.insertOne({ _id: 'r1', projectId: 'class', state: 'active', ownerId: 'other', orgId: 'T', triggers: [] })
+    const lists = [['CONSTANTS.publications.projects'], ["'recipes.liveProjects'", ['class', 'mine']]]
+    const open = () => Promise.all(lists.map(([name, ...args]) => meteor.subscribe(name, { userId: 'teach' }, ...args)))
+    const sent = async (all) => (await Promise.all(all.map((one) => one.now()))).map((rows) => rows.map((row) => row._id).sort())
+    const were = await open()
+    await meteor.observed()
+    assert.deepEqual(await sent(were), [['class', 'mine'], ['r1']], as)
+    // what the roster writes (roster/service.mjs askAgainOf): the row, and a mark that names nobody
+    await db.rosterIdentities.updateOne({ _id: 'who' }, { $set: { archivedAt: new Date() } })
+    await db.projects.updateOne({ _id: 'class' }, { $inc: { sharingRevision: 1 } })
+    await meteor.observed(LATER_MS + 200)
+    assert.deepEqual(were.map((one) => one.stopped()), [true, true], as)
+    const are = await open()
+    assert.deepEqual(await sent(are), [['mine'], []], as)
+    if (as === 'owner') {
+      await db.projects.updateOne({ _id: 'mine' }, { $inc: { sharingRevision: 1 } })
+      await meteor.observed(LATER_MS + 200)
+      assert.deepEqual(are.map((one) => one.stopped()), [false, false], 'and what is left stays')
+    }
+    for (const one of are) one.stop()
+    assert.equal(meteor.watches(), 0)
+  }
+})
+
+test('a second list of projects, opened before the server hears of a removal, does not answer for the first', async () => {
+  const open = () => meteor.subscribe('CONSTANTS.publications.projects', { userId: 'ana' })
+  const first = await open()
+  await meteor.observed()
+  await db.projectAccess.deleteOne({ _id: 'grant' })
+  const second = await open()
+  await meteor.observed()
+  assert.deepEqual([first.stopped(), second.stopped()], [true, false])
+  assert.deepEqual((await second.now()).map((row) => row._id), ['other'])
 })
 
 test('an invitation\'s link is asked about as it was opened with: its reader stays until it ends', async () => {

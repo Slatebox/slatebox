@@ -490,6 +490,31 @@ test('a page left open follows its person: out of the team the list goes at once
   assert.deepEqual(seen(await open(null)), ['olu'])
 })
 
+test('orgUsersForGuest left open: out of the team its person keeps only the slate\'s own people, turned off too, and back in it the team returns', async () => {
+  for (const slateId of ['slate-t', 'slate-l']) {
+    meteor.resetDb()
+    await teamOfNine()
+    const team = ['cot', 'cot2', 'off', 'olu', 'pia', 'quiet', 'sam', 'two', 'wes']
+    // two pages of the same person: each is told
+    const pages = [await sub('orgUsersForGuest', 'two', { slateId }), await sub('orgUsersForGuest', 'two', { slateId })]
+    const now = async () => (await Promise.all(pages.map((page) => page.now()))).map((rows) => rows.map((row) => row._id).sort())
+    assert.deepEqual(await now(), [team, team], slateId)
+    const is = async (set) => { await db.users.updateOne({ _id: 'two' }, { $set: set }); await meteor.observed() }
+    await is({ teams: [{ orgId: 'team2' }] })
+    // who joins the team afterwards is no name of theirs
+    await db.users.insertOne({ _id: `dee-${slateId}`, orgId: 'team9', ...named('Dee', 'Later') })
+    await meteor.observed()
+    assert.deepEqual(await now(), [['olu', 'pia', 'wes'], ['olu', 'pia', 'wes']], slateId)
+    await is({ teams: [{ orgId: 'team2' }, { orgId: 'team9' }] })
+    assert.deepEqual(await now(), [[...team, `dee-${slateId}`].sort(), [...team, `dee-${slateId}`].sort()], slateId)
+    await is({ isDisabled: true })
+    assert.deepEqual(await now(), [['olu', 'pia', 'wes'], ['olu', 'pia', 'wes']], slateId)
+    assert.deepEqual(pages.map((page) => page.stopped()), [false, false], 'the page keeps what it may have')
+    for (const page of pages) page.stop()
+    assert.equal(meteor.watches(), 0)
+  }
+})
+
 test('the people of a slate follow its comments: a new author appears, and one with no comment left goes', async () => {
   const { publishSlatePeople } = await import('../web/app/server/common/slate-people.mjs')
   const people = { olu: named('Olu', 'Owner'), wes: named('Wes', 'Wrote'), uma: named('Uma', 'New') }

@@ -4,7 +4,7 @@ import { Meteor } from 'meteor/meteor'
 import { Match } from 'meteor/check'
 import { canEditSlate, canReadComments, canReadSlate, canReadTalk, findSlate } from './common/slate-access'
 // a slate's subscriptions stop when its sharing no longer lets this person read it (link end dates too)
-import { keepSlateEditing, keepSlateManaged, keepSlateReadable } from './link-protection/live-recheck-meteor'
+import { followViewer, keepSlateEditing, keepSlateManaged, keepSlateReadable } from './link-protection/live-recheck-meteor'
 import { namedAccess, PERSON_FIELDS } from './sharing/named-access-meteor'
 import { slateAccessSelector } from './sharing/access-publication.mjs'
 import { PLAN_FIELDS } from './metering/migrations.mjs'
@@ -37,7 +37,7 @@ import { publicationLimit } from './publication-limits.mjs'
 import { publishPeople } from './common/publish-people.mjs'
 import { publishShownComments, SAVED_EDIT } from './common/outside-names.mjs'
 import { chatReader, commentsReader, followReader } from './common/outside-names-meteor'
-import { publishPeopleByRight, publishSlatePeople, SHOWN_FIELDS, VIEWER_FIELDS } from './common/slate-people.mjs'
+import { publishPeopleByRight, publishSlatePeople, SHOWN_FIELDS } from './common/slate-people.mjs'
 import { cleanProjectKey } from '../imports/api/common/project-link-key.mjs'
 
 // Every .find( here has a limit, finds by _id, or says on its line why it is bounded ("// bounded: <why>"), and
@@ -380,9 +380,8 @@ Meteor.publish(CONSTANTS.publications.orgUsersForGuest, async function (opts) {
     await keepSlateReadable(this, slate)
     return publishPeopleByRight(this, {
       orgId: slate.orgId,
-      // their own account only: a page left open follows them out of the team, or in
-      watchViewer: async (changed) => (this.userId ? Meteor.users.find({ _id: this.userId }, { fields: { ...VIEWER_FIELDS } })
-        .observeAsync({ added: changed, changed, removed: () => changed(null) }) : null),
+      // a page left open follows its person out of the team, or in
+      watchViewer: (changed) => followViewer(this, slate, changed),
       team: (part) => publishPeople(part, Meteor.users.find( // bounded: one team's people, names only
         memberSelector(slate.orgId),
         { fields: { 'profile.firstName': 1, 'profile.lastName': 1, isAnonymous: 1 } }
