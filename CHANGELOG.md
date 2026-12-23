@@ -34,6 +34,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
   credit it to the wrong person, when people edited together. If a record doesn't show "Reviewed own change", that doesn't
   prove the reviewer made no changes.
 - **Slatebox answers faster when many people have slates open.**
+- **A project's link does on each slate what the same link on a single slate does.** With a link for commenting, people comment,
+  chat and join the call. With a link for editing, they also change the slate, lead a talk and make a copy. Once opened, the
+  slates stay open at their own addresses, for up to 30 days or until the link is switched off.
+- **The "@" list in comments marks who can't open the slate.** If you mention them anyway, you read that they weren't told.
 
 #### Fixed
 
@@ -47,6 +51,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
   after their account is deleted. The student privacy page and the draft school agreement now also say what stays when a
   student's account is deleted, and who can delete it.
 - **The list of people after "@" in a comment can be read again.**
+- **A project's page fits a phone.** On a narrow screen the folders no longer take up most of the page: one button names
+  the folder you are in and opens the list of folders over the page. The title, the buttons and your slates use the full
+  width. Back closes the open list first.
+- **Renaming a folder starts in its name.** Choosing Rename puts the cursor in the name field, so you can type at once.
 
 #### Security
 
@@ -251,10 +259,6 @@ shipped early. The next release is 2.0.0, which is above both lines.
 #### Fixed
 
 - **The payment window says more clearly what happened when a payment gets no answer.**
-- **A project's page fits a phone.** On a narrow screen the folders no longer take up most of the page: one button names
-  the folder you are in and opens the list of folders over the page. The title, the buttons and your slates use the full
-  width. Back closes the open list first.
-- **Renaming a folder starts in its name.** Choosing Rename puts the cursor in the name field, so you can type at once.
 
 ### Fixed
 
