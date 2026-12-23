@@ -2,31 +2,30 @@
 /* eslint-disable no-restricted-syntax */
 /* eslint-disable react/jsx-no-useless-fragment */
 /* eslint-disable no-underscore-dangle */
-import React, { useEffect, useCallback, useLayoutEffect, useRef, useState } from 'react'
+import React, { useEffect, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useAtomValue, useAtom, useSetAtom } from 'jotai'
-import { createTheme, useTheme } from '@mui/material/styles'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
-import Grid from '@mui/material/Grid2'
+import Box from '@mui/material/Box'
 import Snackbar from '@mui/material/Snackbar'
 import Alert from '@mui/material/Alert'
-import IconButton from '@mui/material/IconButton'
-import Tooltip from '@mui/material/Tooltip'
 import Button from '@mui/material/Button'
-import VideocamIcon from '@mui/icons-material/Videocam'
 import { HuddleCalls } from '../../../api/common/models'
 import CameraWarning from '../billing/CameraWarning'
 import { usePayAction } from '../PayNotice'
 import {
   DailyAudio,
   useActiveSpeakerId,
-  useParticipantIds,
+  useAudioTrack,
   useDaily,
+  useLocalParticipant,
+  useLocalSessionId,
+  useParticipantIds,
+  useVideoTrack,
 } from '@daily-co/daily-react'
 import CONSTANTS from '../../../api/common/constants'
 import { DOCK_MOVE, HUDDLE_TOP_VAR } from '../../../api/common/corner-dock.mjs'
-import promisify from '../../../api/client/promisify'
-import VideoParticipant from '../VideoParticipant'
+import { CORNER_FOOT, cornerHint, maySend, seatedPeople } from '../../../api/common/call-corner.mjs'
 
 import {
   slateHuddleType,
@@ -41,18 +40,19 @@ import {
 import HuddleProperties from '../HuddleProperties'
 import EnterpriseSlot from '../../common/EnterpriseSlot'
 import { callTurn, leavePageCall, setJoinedCall } from './daily-call.mjs'
+import CallCorner from './CallCorner'
 
-
-const theme = createTheme()
-
-// The slate's huddle once this person has been in one: Daily's call, and its participants' tiles and
-// voices while it is on. Who is on the slate (people and agents) is the corner's presence pill
-// (CornerPresence): the tiles keep a row of their own above it, and whoever speaks gets a ring there. It loads with the first huddle (HuddleIsland), never with the page.
+// The slate's huddle once this person has been in one: Daily's call, and its people (CallCorner) and voices while it is
+// on. Who is on the slate (people and agents) is the corner's presence pill (CornerPresence): the call keeps a row of its
+// own above it, and whoever speaks gets a ring there too. It loads with the first huddle (HuddleIsland), never with the page.
 // the server hears that this page left its call (it ends a call nobody is left in)
 const tellLeft = (callId) => Meteor.callAsync(CONSTANTS.methods.daily.leave, { callId }).catch(() => {})
 
-export default function CollaborationHuddle({ slate }) {
-  const theme = useTheme()
+// How long someone who is not back yet keeps their place after the call moved to another room.
+const BACK_WITHIN = 6000
+const micIsOff = (person) => ['off', 'blocked'].includes(person?.tracks?.audio?.state ?? 'off')
+
+export default function CollaborationHuddle({ slate, localCollaborator = null }) {
   const [isHuddleEnabled, setHuddleEnabled] = useAtom(huddleEnabled)
   const setCanTranscribe = useSetAtom(canManageHuddleTranscription)
   const [joinError, setJoinError] = useState('')
@@ -85,57 +85,35 @@ export default function CollaborationHuddle({ slate }) {
     () => Meteor.user()?.profile?.transcribeOnStart
   )
 
-  const styles = {
-    // At the foot of the canvas, above its zoom and quick-add row: clear of the "Ask Slatebox" panel
-    // (beside the canvas from 1000px, under it below that) and of the bar under a narrow canvas. The
-    // canvas page sets the two distances from the window's edges.
-    pinBottom: {
-      position: 'fixed',
-      left: 0,
-      right: 'var(--sb-canvas-right, 0px)',
-      bottom: 'var(--sb-canvas-bottom, 0px)',
-      width: 'auto',
-      boxSizing: 'border-box',
-      paddingLeft: '10px',
-      marginBottom: huddleType === 'video' ? '100px' : '68px',
-      // Over the canvas, only the people (and their controls) take the pointer: the strip's empty room
-      // between and beside them leaves the notes under it to be held and dragged.
-      pointerEvents: 'none',
-      '& > *': { pointerEvents: 'auto' },
-    },
-    liveVideoChat: {
-      height: '100px',
-      paddingTop: '5px',
-      backgroundColor: 'rgba(255, 255, 255, 0.1)',
-    },
-    liveAudioChat: {
-      height: '90px',
-      paddingTop: '5px',
-      backgroundColor: 'rgba(255, 255, 255, 0.1)',
-    },
-  }
-
   const [getHuddlePropertyDetails, setHuddlePropertyDetails] = useAtom(
     isHuddlePropertiesOpen
   )
 
-  // The tiles' row spans the canvas's foot: its top is kept for the bottom-left corner dock
-  // (CanvasCornerDock.jsx), which then stacks above it instead of over it.
+  // The corner's top is kept for the bottom-left corner dock (CanvasCornerDock.jsx), which then stacks above it instead
+  // of over it.
   const [tiles, setTiles] = useState(null)
   useLayoutEffect(() => {
     if (!tiles || typeof window === 'undefined') return undefined
     const root = document.documentElement
+    let last = ''
     const place = () => {
       const box = tiles.getBoundingClientRect()
+      const at = `${Math.round(box.top)}/${window.innerHeight}`
+      if (at === last) return
+      last = at
       root.style.setProperty(HUDDLE_TOP_VAR, `${Math.max(0, Math.round(window.innerHeight - box.top))}px`)
       window.dispatchEvent(new Event(DOCK_MOVE))
     }
     place()
     const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null
     watch?.observe(tiles)
+    // it also moves without changing size: the canvas's foot (Ask Slatebox's sheet), a phone's Undo and Redo
+    const moved = typeof MutationObserver === 'function' ? new MutationObserver(place) : null
+    moved?.observe(root, { attributes: true, attributeFilter: ['style'] })
     window.addEventListener('resize', place)
     return () => {
       watch?.disconnect()
+      moved?.disconnect()
       window.removeEventListener('resize', place)
       root.style.removeProperty(HUDDLE_TOP_VAR)
       window.dispatchEvent(new Event(DOCK_MOVE))
@@ -162,15 +140,18 @@ export default function CollaborationHuddle({ slate }) {
     })
   }
 
-  async function provisionAndJoinRoom() {
+  // micOn: this person's microphone as it was, when the call only moved to another room. A room's own rule (start muted, or
+  // not) is for joining: it never turns on a microphone they had turned off, nor off one they were speaking into.
+  async function provisionAndJoinRoom({ micOn = null } = {}) {
     if (slate) {
       // the page may leave (off the slate, the huddle off) while this is on its way: then it does not join after all
       const mine = callTurn()
       const { url, token, canTranscribe, callId, starterNotice, starter, voiceFallback } = await Meteor.callAsync(CONSTANTS.methods.daily.join, { shareId: slate.shareId })
       if (callTurn() !== mine) { tellLeft(callId); return }
       setJoinedCall(callId)
-      const joinResult = await callObject.join({ url, token })
+      const joinResult = await callObject.join({ url, token, ...(micOn !== null && { startAudioOff: !micOn }) })
       if (callTurn() !== mine) { leavePageCall({ daily: callObject, tell: tellLeft }); return }
+      if (micOn !== null && callObject.localAudio() !== micOn) callObject.setLocalAudio(micOn)
       setJoined({ callId, url, starter: Boolean(starter) })
       if (starterNotice) {
         setNotice(starterNotice)
@@ -192,11 +173,17 @@ export default function CollaborationHuddle({ slate }) {
         })
         setListening(true)
       }
+      return true
     }
   }
 
+  // One join per call: a call that turns to video, or back to voice, moves to another room, and only the effect after
+  // this one follows it there (a second join of its own would put the room's rule over this person's microphone).
+  const inCallWith = useRef(null)
   useEffect(() => {
     if (isHuddleEnabled && callObject) {
+      if (inCallWith.current === callObject) return
+      inCallWith.current = callObject
       setJoinError('')
       provisionAndJoinRoom().catch((error) => {
         setHuddleEnabled(false)
@@ -205,18 +192,27 @@ export default function CollaborationHuddle({ slate }) {
         setJoinAction(payAction(error, { from: 'call', retry: () => setHuddleEnabled(true) }))
       })
     } else if (callObject && !isHuddleEnabled) {
+      inCallWith.current = null
       endHuddle()
     }
-  }, [isHuddleEnabled, huddleType, callObject])
+  }, [isHuddleEnabled, callObject])
 
   // The call moved rooms (video ran out, or someone turned a camera on): follow it.
   useEffect(() => {
     if (!isHuddleEnabled || !callObject || !joined || !call || call._id !== joined.callId) return
     if (!call.roomName || joined.url?.endsWith('/' + call.roomName)) return
     const toVoice = call.mode === 'voice'
+    const micOn = Boolean(callObject.localAudio())
+    // everybody keeps their circle and their place while the room changes
+    setMoving({ micOff: !micOn })
+    const there = Object.values(callObject.participants())
+    setStill(peopleNow.current.map((person) => ({ ...person, micOff: micIsOff(there.find((one) => one.session_id === person.id)) })))
     ;(async () => {
       await callObject.leave()
-      await provisionAndJoinRoom()
+      // left while the call was moving: no camera goes on after that
+      if (!(await provisionAndJoinRoom({ micOn }))) { wantsCamera.current = false; setMoving(null); return }
+      // Daily's first word on this person's own microphone in the new room takes a moment
+      setTimeout(() => setMoving(null), 600)
       if (toVoice) {
         setNotice('Video for this month is used up, so the call carries on as voice.')
         // the person who started the call (and pays for it) can top up for video
@@ -224,8 +220,8 @@ export default function CollaborationHuddle({ slate }) {
       }
       else if (wantsCamera.current) callObject.setLocalVideo(true)
       wantsCamera.current = false
-    })().catch(error => setJoinError(error.reason || 'The call could not be opened.'))
-  }, [call?.roomName])
+    })().catch(error => { setMoving(null); setJoinError(error.reason || 'The call could not be opened.') })
+  }, [call?.roomName, joined?.url])
 
   // The call is about to end: say why, once.
   useEffect(() => {
@@ -264,6 +260,66 @@ export default function CollaborationHuddle({ slate }) {
 
   const participantIds = useParticipantIds()
 
+  // The people of the call, in a steady order: this person first (before the call has let them in, too).
+  const localId = useLocalSessionId()
+  const [moving, setMoving] = useState(null) // { micOff } while the call goes from one room to the next
+  const [still, setStill] = useState([]) // who was in the call when it moved, until they are back
+  const order = useRef([])
+  // the color they have on this slate: by their seat in the call, else by their name
+  const colorOf = useCallback((id, name) => (currentCollaborators.find((person) => person.callIds?.includes(id)) ?? currentCollaborators.find((person) => person.userName === name))?.color, [currentCollaborators])
+  const people = useMemo(() => {
+    const there = Object.values(callObject?.participants?.() || {})
+    const seen = new Set()
+    const now = participantIds.map((id) => {
+      const person = there.find((one) => one.session_id === id)
+      const you = id === localId
+      // someone's seat keeps its name from one room to the next; the same account twice (two tabs) is two people here
+      const seat = you ? 'you' : person?.user_id || id
+      const key = seen.has(seat) ? `${seat}:${id}` : seat
+      seen.add(key)
+      const name = person?.user_name || 'Guest'
+      return { id, key, you, name, color: you ? localCollaborator?.color : colorOf(id, name), micOff: micIsOff(person) }
+    })
+    if (!now.some((person) => person.you)) now.unshift({ id: '', key: 'you', you: true, name: 'You', color: localCollaborator?.color, micOff: true })
+    return seatedPeople({ order: order.current, now, still })
+  }, [participantIds, localId, callObject, colorOf, localCollaborator?.color, still])
+  const peopleNow = useRef(people)
+  useEffect(() => { peopleNow.current = people })
+  useEffect(() => {
+    if (moving || !still.length) return undefined
+    const back = setTimeout(() => setStill([]), BACK_WITHIN)
+    return () => clearTimeout(back)
+  }, [moving, still])
+  // a new call: a new row
+  useEffect(() => { if (!isHuddleEnabled) { order.current = []; setStill([]); setMoving(null) } }, [isHuddleEnabled])
+
+  // This person's own microphone and camera, and the one line about them.
+  const local = useLocalParticipant()
+  const audio = useAudioTrack(localId)
+  const videoTrack = useVideoTrack(localId)
+  const micOff = moving ? moving.micOff : audio.isOff
+  const video = huddleType === 'video'
+  const camOff = !video || videoTrack.isOff
+  const talk = maySend(local?.permissions, 'audio')
+  const [micWasOn, setMicWasOn] = useState(null) // the call this person's microphone has been on in
+  const [closedHints, setClosedHints] = useState([])
+  useEffect(() => { if (joined && !micOff) setMicWasOn(joined.callId) }, [joined, micOff])
+  // the first moment in a call says nothing yet about a microphone that is just starting
+  const [settled, setSettled] = useState(false)
+  useEffect(() => {
+    if (!joined?.callId) { setSettled(false); return undefined }
+    const later = setTimeout(() => setSettled(true), 800)
+    return () => clearTimeout(later)
+  }, [joined?.callId])
+  useEffect(() => { setClosedHints([]) }, [joined?.callId])
+  const hint = Boolean(joined) && !settled ? null : cornerHint({ joined: Boolean(joined), canTalk: talk, micOff, micBlocked: !moving && audio.state === 'blocked', micWasOn: Boolean(joined) && micWasOn === joined.callId, closed: closedHints })
+  const pressCamera = () => {
+    if (moving) return
+    // one camera makes a voice call a video call for everybody: asked first (CameraWarning)
+    if (!video) setCameraAsk(true)
+    else callObject.setLocalVideo(camOff)
+  }
+
   // Whoever speaks gets a ring on their avatar in the corner's people group.
   const setSpeaking = useSetAtom(huddleSpeaking)
   useEffect(() => {
@@ -271,9 +327,6 @@ export default function CollaborationHuddle({ slate }) {
     setSpeaking(speaker ? (speaker.local ? { you: true } : { name: speaker.user_name || '' }) : null)
   }, [activeSpeakerId, isHuddleEnabled, callObject, setSpeaking])
   useEffect(() => () => setSpeaking(null), [setSpeaking])
-
-  const cssClass =
-    huddleType === 'audio' ? styles.liveAudioChat : styles.liveVideoChat
 
   // always leave the huddle when CollaborationUsers is left, and let go of the camera and microphone
   useEffect(
@@ -298,42 +351,46 @@ export default function CollaborationHuddle({ slate }) {
       </Snackbar>
       {(currentCollaborators.length > 0 || isHuddleEnabled) && (
         <>
-          {/* The call's tiles, while it is on: a row of their own above the corner's presence pill. */}
+          {/* The call, while it is on: a corner of its own above the presence pill. */}
           {isHuddleEnabled && huddleType && (
-            <Grid
+            <Box
               ref={setTiles}
-              container
-              spacing={1}
-              sx={{ ...styles.pinBottom, ...cssClass }}
               component="section"
               aria-label="Huddle"
               data-canvas-chrome=""
+              // Over the canvas, only the people and their buttons take the pointer: the empty room between and beside
+              // them leaves the notes under it to be held and dragged.
+              sx={{ position: 'fixed', left: 16, bottom: CORNER_FOOT, zIndex: 1100, pointerEvents: 'none' }}
             >
-              {participantIds.map((sessionId) => (
-                <VideoParticipant
-                  key={sessionId}
-                  sessionId={sessionId}
-                  audioOnly={huddleType === 'audio'}
-                  isActiveSpeaker={activeSpeakerId === sessionId}
-                />
-              )).concat(huddleType === 'audio' && joined ? [
-                <Tooltip key="camera" title="Turn on your camera">
-                  <IconButton aria-label="Turn on your camera" onClick={() => setCameraAsk(true)} color="inherit">
-                    <VideocamIcon />
-                  </IconButton>
-                </Tooltip>,
-              ] : []).concat(joined ? [<EnterpriseSlot key="live" name="huddle.live" slate={slate} />] : [])}
-            </Grid>
+              <CallCorner
+                at={tiles}
+                people={people}
+                speakingId={activeSpeakerId}
+                video={video}
+                steady={moving}
+                hint={hint}
+                me={{
+                  joined: Boolean(joined),
+                  talk,
+                  voice: !video,
+                  micOff,
+                  camOff,
+                  onMic: () => { if (!moving) callObject.setLocalAudio(micOff) },
+                  onCamera: pressCamera,
+                  onLeave: () => setHuddleEnabled(false),
+                  onSettings: () => setHuddlePropertyDetails({ open: true }),
+                  onCloseHint: () => setClosedHints((was) => [...was, hint?.kind]),
+                }}
+                listen={joined ? ({ compact }) => <EnterpriseSlot name="huddle.live" slate={slate} compact={compact} /> : null}
+              />
+            </Box>
           )}
           <DailyAudio onPlayFailed={handlePlayFailed} />
           <HuddleProperties
             slate={slate}
             open={getHuddlePropertyDetails.open}
-            audioOnly={huddleType === 'audio'}
-            huddleType={huddleType === 'audio' ? 'Audio' : 'Video'}
-            onClose={(e) => {
-              setHuddlePropertyDetails({ open: false })
-            }}
+            audioOnly={!video}
+            onClose={() => setHuddlePropertyDetails({ open: false })}
           />
         </>
       )}

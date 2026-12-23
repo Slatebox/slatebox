@@ -1,0 +1,104 @@
+// This person's own buttons for the slate's call: microphone, camera, more, leave, and Listen to this huddle where the
+// agent may listen. Every one is the same round size in the same place, with the camera off or on: they stand in one bar
+// under the circles, which grow upward from it, so nothing under the pointer moves.
+import React, { useId, useRef, useState } from 'react'
+import Box from '@mui/material/Box'
+import ButtonBase from '@mui/material/ButtonBase'
+import ListItemIcon from '@mui/material/ListItemIcon'
+import Menu from '@mui/material/Menu'
+import MenuItem from '@mui/material/MenuItem'
+import Tooltip from '@mui/material/Tooltip'
+import CallEndIcon from '@mui/icons-material/CallEnd'
+import CloseIcon from '@mui/icons-material/Close'
+import MicIcon from '@mui/icons-material/Mic'
+import MicOffIcon from '@mui/icons-material/MicOff'
+import MoreHorizIcon from '@mui/icons-material/MoreHoriz'
+import PeopleIcon from '@mui/icons-material/People'
+import SettingsIcon from '@mui/icons-material/Settings'
+import VideocamIcon from '@mui/icons-material/Videocam'
+import VideocamOffIcon from '@mui/icons-material/VideocamOff'
+import { barHeight, CONTROL, CORNER_WORDS } from '../../../api/common/call-corner.mjs'
+
+/** One round button. tone: on (the microphone or camera is on), off, plain or leave. */
+export const RoundButton = React.forwardRef(function RoundButton({ label, hint = label, tone = 'plain', size, colors, idle = false, onClick, children, ...rest }, ref) {
+  const look = {
+    on: { bgcolor: 'primary.main', color: 'primary.contrastText', '&:hover': { bgcolor: 'primary.dark' } },
+    off: { bgcolor: colors.offset, color: colors.ink, '&:hover': { boxShadow: `inset 0 0 0 1px ${colors.border}` } },
+    plain: { bgcolor: 'transparent', color: colors.ink, '&:hover, &[aria-expanded="true"]': { bgcolor: colors.offset } },
+    leave: { bgcolor: colors.leave, color: '#fff', '&:hover': { filter: 'brightness(.92)' } },
+  }[tone]
+  return (
+    <Tooltip title={hint} placement="top">
+      <ButtonBase ref={ref} aria-label={label} aria-disabled={idle ? 'true' : undefined} onClick={idle ? undefined : onClick} data-call-button={tone} {...rest}
+        sx={{ width: size, height: size, minWidth: size, flex: 'none', borderRadius: '50%', transition: 'background-color .15s ease', '& .MuiSvgIcon-root': { fontSize: 21 },
+          ...look, ...(idle && { opacity: 0.45, cursor: 'default' }),
+          '&.Mui-focusVisible, &:focus-visible': { outline: `2px solid ${colors.focus}`, outlineOffset: 2 } }}>
+        {children}
+      </ButtonBase>
+    </Tooltip>
+  )
+})
+
+/**
+ * joined: in the call (before that the buttons stand there and wait). talk: this person may speak and show themselves
+ * here; someone who may only read listens, and has no microphone or camera to press. voice: the call has no pictures yet.
+ */
+export default function CallControls({ colors, phone = false, joined = false, talk = true, voice = true, micOff = true, camOff = true, count = 1,
+  onMic, onCamera, onLeave, onPeople, onSettings, listen = null }) {
+  const [menu, setMenu] = useState(false)
+  const more = useRef(null)
+  const menuId = useId()
+  const size = phone ? CONTROL.phone : CONTROL.wide
+  const pick = (run) => () => { setMenu(false); run() }
+  return (
+    <Box role="group" aria-label="Your buttons for this call" data-call-controls=""
+      sx={{ pointerEvents: 'auto', display: 'inline-flex', alignItems: 'center', gap: '4px', height: barHeight(phone), p: '4px', boxSizing: 'border-box', borderRadius: `${barHeight(phone) / 2}px`,
+        flex: 'none', bgcolor: colors.surface, color: colors.ink, border: `1px solid ${colors.border}`, boxShadow: colors.shadow }}>
+      {talk && (
+        <>
+          <RoundButton size={size} colors={colors} idle={!joined} tone={micOff ? 'off' : 'on'} onClick={onMic} label={micOff ? 'Unmute microphone' : 'Mute microphone'}
+            hint={micOff ? 'Your microphone is off. Turn it on.' : 'Your microphone is on. Turn it off.'}>
+            {micOff ? <MicOffIcon /> : <MicIcon />}
+          </RoundButton>
+          <RoundButton size={size} colors={colors} idle={!joined} tone={camOff ? 'off' : 'on'} onClick={onCamera} label={camOff ? 'Turn camera on' : 'Turn camera off'}
+            hint={!camOff ? 'Your camera is on. Turn it off.' : voice ? 'This is a voice call. Turn on your camera.' : 'Your camera is off. Turn it on.'}>
+            {camOff ? <VideocamOffIcon /> : <VideocamIcon />}
+          </RoundButton>
+        </>
+      )}
+      <RoundButton ref={more} size={size} colors={colors} label={CORNER_WORDS.more} hint="More" aria-haspopup="menu" aria-expanded={menu ? 'true' : 'false'} aria-controls={menu ? menuId : undefined} onClick={() => setMenu(true)}>
+        <MoreHorizIcon />
+      </RoundButton>
+      <RoundButton size={size} colors={colors} tone="leave" label={CORNER_WORDS.leave} onClick={onLeave}><CallEndIcon /></RoundButton>
+      {listen}
+      <Menu id={menuId} anchorEl={more.current} open={menu} onClose={() => setMenu(false)}
+        anchorOrigin={{ vertical: 'top', horizontal: 'left' }} transformOrigin={{ vertical: 'bottom', horizontal: 'left' }} slotProps={{ paper: { sx: { mt: -1.5, borderRadius: 3 } } }}>
+        <MenuItem onClick={pick(() => onPeople(more.current))} sx={{ minHeight: 44 }}><ListItemIcon><PeopleIcon fontSize="small" /></ListItemIcon>{CORNER_WORDS.people(count)}</MenuItem>
+        <MenuItem onClick={pick(onSettings)} sx={{ minHeight: 44 }}><ListItemIcon><SettingsIcon fontSize="small" /></ListItemIcon>{CORNER_WORDS.settings}</MenuItem>
+      </Menu>
+    </Box>
+  )
+}
+
+/** The one line about this person's own microphone (call-corner.mjs cornerHint), with its one press and its X. */
+export function CallHint({ hint, colors, phone = false, onAction, onClose }) {
+  if (!hint) return null
+  return (
+    <Box role="status" data-call-hint={hint.kind}
+      sx={{ pointerEvents: 'auto', display: 'flex', alignItems: 'center', gap: 1, minHeight: barHeight(phone), maxWidth: '100%', boxSizing: 'border-box', p: '4px', pl: 2,
+        ...(hint.kind === 'joining' && { pr: 2 }), borderRadius: `${barHeight(phone) / 2}px`,
+        bgcolor: colors.surface, color: colors.ink, border: `1px solid ${colors.border}`, boxShadow: colors.shadow, fontSize: 13.5, fontWeight: 600, lineHeight: 1.35 }}>
+      <Box component="span" sx={{ flex: '1 1 auto', minWidth: 0 }}>{hint.text}</Box>
+      {hint.action && (
+        <ButtonBase onClick={onAction} aria-label={hint.action} data-call-unmute=""
+          sx={{ flex: 'none', height: phone ? CONTROL.phone : CONTROL.wide, px: 2, borderRadius: '24px', bgcolor: 'primary.main', color: 'primary.contrastText', font: 'inherit', fontWeight: 650, whiteSpace: 'nowrap',
+            '&:hover': { bgcolor: 'primary.dark' }, '&.Mui-focusVisible, &:focus-visible': { outline: `2px solid ${colors.focus}`, outlineOffset: 2 } }}>
+          {phone ? 'Turn on' : hint.action}
+        </ButtonBase>
+      )}
+      {hint.kind !== 'joining' && (
+        <RoundButton size={phone ? CONTROL.phone : CONTROL.wide} colors={colors} label="Close this line" hint="Close" onClick={onClose}><CloseIcon /></RoundButton>
+      )}
+    </Box>
+  )
+}
