@@ -36,6 +36,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - On sign-offs made before this release, "Own change" and "Changed by" come from a save log that could miss a change, or
   credit it to the wrong person, when people edited together. If a record doesn't show "Reviewed own change", that doesn't
   prove the reviewer made no changes.
+- **Slatebox answers faster when many people have slates open.**
 
 #### Fixed
 
