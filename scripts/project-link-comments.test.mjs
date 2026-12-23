@@ -241,6 +241,28 @@ test('a link switched off just as the drawer opens, before anything watches it, 
   assert.equal(kept.stopped, false)
 })
 
+test('names and the link are asked together: by a project\'s link names read as outside the team, follow a change of team, and end with the link', async () => {
+  await db.users.insertOne({ _id: 'hush', orgId: 'A', emails: [{ address: 'hush.hush@x.example' }] })
+  await db.comments.insertOne({ _id: 'c-hush', slateId: 's1', nodeId: 'n1', text: 'more', createdByUserId: 'hush', createdByUserName: 'hush.hush', timestamp: 2 })
+  const { page, stop } = await meteor.subscribe('comments', as('eve'), { slateId: 's1', projectKey: await link('commenter') })
+  await meteor.notice()
+  const name = () => page.get('c-hush')?.createdByUserName
+  assert.equal(name(), 'Teammate')
+  await db.users.updateOne({ _id: 'eve' }, { $set: { teams: [{ orgId: 'B', via: 'invite' }, { orgId: 'A', via: 'invite' }] } })
+  await meteor.notice()
+  assert.equal(name(), 'hush.hush', 'in the team now')
+  await db.users.updateOne({ _id: 'eve' }, { $set: { teams: [{ orgId: 'B', via: 'invite' }] } })
+  await meteor.notice()
+  assert.equal(name(), 'Teammate', 'out again, the link still lets them read')
+  await link('viewer')
+  await meteor.notice()
+  await wait(30)
+  await db.comments.insertOne({ _id: 'c-late', slateId: 's1', nodeId: 'n1', text: 'after', createdByUserId: 'hush', createdByUserName: 'hush.hush', timestamp: 3 })
+  await meteor.notice()
+  assert.deepEqual([...page.keys()], [], 'the link was lowered to viewing: the comments are gone, and no more are sent')
+  stop()
+})
+
 test('your own comment is yours to change and remove by the link; nobody else\'s, and no other field', async () => {
   const key = await link('commenter')
   const { commentId } = await post('eve', key)

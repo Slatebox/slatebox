@@ -608,7 +608,7 @@ test('the bell: a row its reader may no longer have is not sent, goes at its nex
     added: (_n, id, fields) => log.push(`+ ${id} ${fields.text}`), changed: (_n, id, fields) => log.push(`~ ${id} ${JSON.stringify(fields)}`),
     removed: (_n, id) => log.push(`- ${id}`), ready: () => log.push('ready'), onStop() {},
   }, {
-    name: 'messages', shown: async (rows) => rows.map((row) => (may || !row.commentId ? row : null)),
+    name: 'messages', mayShow: async (row) => may || !row.commentId,
     cursor: { fetchAsync: async () => [], observeChangesAsync: async (callbacks) => { watch = callbacks; callbacks.added('m1', { text: 'plain' }); callbacks.added('m2', { commentId: 'c1', text: 'words' }); return { stop() {} } } },
   })
   assert.deepEqual(log.splice(0), ['+ m1 plain', 'ready'])

@@ -134,7 +134,10 @@ const MUTATIONS = [
   ['meteor-admin-guards', 'server/methods/messages.js', 'if (seesTeamList(author, author.orgId) && await AuthManager', 'if (await AuthManager'],
   ['meteor-admin-guards', 'server/methods/messages.js', 'if (slate.orgId !== author.orgId && seesTeamList(author, slate.orgId)) lists', 'if (slate.orgId !== author.orgId) lists'],
   ['meteor-admin-guards', 'server/methods/messages.js', 'inPage: true })) return { cannot: [] }', 'inPage: true })) return { cannot: opts.ids }'],
-  ['project-link-comments', 'server/publications.js', '(!row.commentId || await mayRead(row.slateId) ? row : null)', 'row'],
+  ['project-link-comments', 'server/publications.js', '!row.commentId || mayRead(row.slateId)', 'true'],
+  ['project-link-comments', 'server/publications.js', '{ mayShow: bellReader(this.userId) }', '{}'],
+  ['meteor-publications', 'server/common/outside-names.mjs', 'if (mayShow && !(await mayShow(row))) return null', ''],
+  ['meteor-publications', 'server/common/outside-names.mjs', 'if (!now) { if (sent.delete(id)) sub.removed(name, id) }', 'if (!now) return'],
   ['project-link-comments', 'server/methods/users.js', 'slateProjectRoleOf(slate, user, { inPage: true })', 'slateProjectRoleOf(slate, user)'],
   // whoever talks or starts a call by a project's link pays for it themselves
   ['project-link-payer', 'server/voice/open.mjs', 'deps.tickets.mint({ userId: user._id,', 'deps.tickets.mint({ userId: slate?.userId ?? user._id,'],

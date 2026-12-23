@@ -464,7 +464,7 @@ export const meteor = {
       ...store,
       ready() { ready = true },
       onStop(fn) { stops.push(fn) },
-      stop() {},
+      stop() { stops.splice(0).forEach((fn) => fn()); page.clear() }, // ended by the publication: the page loses its rows
       error(error) { throw error },
       added(collection, id, fields) { added.push({ _collection: collection, _id: id, ...fields }); page.set(id, { _id: id, ...fields }) },
       changed(collection, id, fields) { page.set(id, { ...page.get(id), ...fields }); Object.assign(added.find((doc) => doc._collection === collection && doc._id === id), fields) },
