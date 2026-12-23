@@ -126,6 +126,8 @@ export default function CollaborationHuddle({ slate, localCollaborator = null })
     if (isListening) {
       callObject?.stopTranscription()
     }
+    // the camera's light goes out with the call: the call object is kept for the next one, its camera is not left on
+    if (!release && callObject?.localVideo?.()) callObject.setLocalVideo(false)
     // the call's id is the page's, not this render's: the leave on unmount below sees the one it is in
     leavePageCall({ daily: callObject, tell: tellLeft, release })
     setJoined(null)
@@ -208,9 +210,10 @@ export default function CollaborationHuddle({ slate, localCollaborator = null })
     const there = Object.values(callObject.participants())
     setStill(peopleNow.current.map((person) => ({ ...person, micOff: micIsOff(there.find((one) => one.session_id === person.id)) })))
     ;(async () => {
+      const mine = callTurn()
       await callObject.leave()
-      // left while the call was moving: no camera goes on after that
-      if (!(await provisionAndJoinRoom({ micOn }))) { wantsCamera.current = false; setMoving(null); return }
+      // left while the call was moving: not joined again, and no camera goes on after that
+      if (callTurn() !== mine || !(await provisionAndJoinRoom({ micOn }))) { wantsCamera.current = false; setMoving(null); return }
       // Daily's first word on this person's own microphone in the new room takes a moment
       setTimeout(() => setMoving(null), 600)
       if (toVoice) {

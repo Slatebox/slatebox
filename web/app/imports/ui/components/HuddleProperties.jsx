@@ -68,9 +68,9 @@ export default function HuddleProperties({ slate, audioOnly, open, onClose }) {
             <Box sx={{ display: 'grid', gap: 0.5 }}>
               {/* An account that never chose joins muted (server huddle-provider.mjs), so that is what the switch says. */}
               <FormControlLabel sx={{ m: 0, justifyContent: 'space-between' }} labelPlacement="start" label="Join with my microphone off"
-                control={<Switch checked={profile?.audioMutedOnStart ?? true} onChange={(event) => save('audioMutedOnStart', event.target.checked)} />} />
+                control={<Switch edge="end" checked={profile?.audioMutedOnStart ?? true} onChange={(event) => save('audioMutedOnStart', event.target.checked)} />} />
               <FormControlLabel sx={{ m: 0, justifyContent: 'space-between' }} labelPlacement="start" label="Write down what is said when I join"
-                control={<Switch checked={Boolean(profile?.transcribeOnStart)} onChange={(event) => save('transcribeOnStart', event.target.checked)} />} />
+                control={<Switch edge="end" checked={Boolean(profile?.transcribeOnStart)} onChange={(event) => save('transcribeOnStart', event.target.checked)} />} />
             </Box>
           </>
         )}

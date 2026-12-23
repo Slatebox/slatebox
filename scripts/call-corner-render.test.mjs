@@ -175,6 +175,32 @@ test('turning the camera on: asked first, then the same buttons in the same orde
   assert.ok(page.$('[data-call-person="you"] video'), 'their picture is in the circle')
   assert.ok(parseFloat(css(page.$('[data-call-circle]')).width) >= 112, 'and the circles are large now')
   assert.ok(parseFloat(size) < 112)
+  // Leave the call: the camera's light goes out with it, and the next call does not find it on
+  const camera = page.call.participants().local.tracks.video.persistentTrack
+  assert.equal(camera.readyState, 'live')
+  await page.press('Leave the call')
+  await wait(20)
+  assert.equal(camera.readyState, 'ended')
+  assert.equal(page.call.localVideo(), false)
+  await page.end()
+})
+
+test('leaving while the call is on its way to the video room: not joined again, and no camera goes on', async () => {
+  const page = await inCall({ others: [['Ana Ruiz', {}]] })
+  await wait(50)
+  const leave = page.call.leave
+  const going = []
+  page.call.leave = () => new Promise((done) => { going.push(async () => { await leave(); done() }) })
+  await page.press('Turn camera on')
+  await page.press('Turn on camera')
+  await wait(20)
+  assert.equal(going.length, 1, 'on its way out of the voice room')
+  await page.press('Leave the call')
+  await act(async () => { for (const out of going) await out() })
+  await wait(60)
+  assert.equal(page.call.askedFor('join').length, 1)
+  assert.deepEqual(page.call.askedFor('setLocalVideo'), [])
+  page.call.leave = leave
   await page.end()
 })
 
