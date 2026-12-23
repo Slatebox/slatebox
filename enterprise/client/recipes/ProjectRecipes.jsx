@@ -337,7 +337,7 @@ function InstanceCard({ instance: listed, shownName = null, manifest, role, onSe
   const waiting = waitsOnRun(listed)
   const latest = useTracker(() => {
     if (!waiting) return null
-    Meteor.subscribe('recipes.runsFor', listed._id, 1)
+    Meteor.subscribe('recipes.runsFor', listed._id, 1).ready() // read, so that one the server ends is asked for again
     return RecipeRuns.findOne({ instanceId: listed._id, mode: { $ne: 'preview' } }, { sort: { created: -1 } }) || null
   }, [listed._id, waiting])
   const instance = withLatestRun(listed, latest)

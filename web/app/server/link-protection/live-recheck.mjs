@@ -1,42 +1,16 @@
-// Access that ends while a slate is open: a subscription to one slate's comments, chat, agent runs
-// or transcripts asks the slate rule again whenever the slate's sharing changes (sharingRevision:
-// a new password, an end date, a link made private, a person removed) and when its link's end
-// date comes, and stops when the answer is no. The collaboration relay's room token ends at the
-// link's end date too (common/slate-open-role.mjs guardEnd, collaborator-details.mjs).
-// Meteor-free: the publication wiring is server/publications.js.
+// Access that ends while something is open: a subscription to one slate's comments, chat, agent runs or transcripts, or to a
+// project's recipes, asks its rule again whenever something the answer rests on changes, and when its link's end date
+// comes, and stops when the answer is no longer the one it was opened with. The collaboration relay's room token ends at
+// the link's end date too (common/slate-open-role.mjs guardEnd, collaborator-details.mjs).
+// Meteor-free: the wiring is live-recheck-meteor.js.
 import { isGuarded } from './guard.mjs'
 
 // setTimeout holds at most about 24.8 days; a later end date is waited for a day at a time.
 export const RECHECK_MAX_DELAY_MS = 24 * 3600000
-// a feed whose question gets no answer: asked again this soon, and ended when none has come in this time
-export const ASK_AGAIN_MS = 2000
-export const UNANSWERED_MS = 30000
 
 const endOf = (guard) => {
   const at = guard?.expiresAt instanceof Date ? guard.expiresAt.getTime() : guard?.expiresAt ? new Date(guard.expiresAt).getTime() : NaN
   return Number.isFinite(at) ? at : null
-}
-
-/**
- * Whether this feed's person may still read the slate, decided at every question (Meteor-free; the wiring is
- * live-recheck-meteor.js). fresh: the slate as the slates collection holds it now, or null when it is not there (in the
- * trash, or deleted for good). read(slate, options?): canReadSlate for this person. may(userId, slate): a stronger right the
- * publication asked for. ownerWhileTrashed(): who owns the slate now while it waits in the trash, or null. recipe(onlyByLink):
- * records whether the Living architecture link is the only thing admitting them, so the regular pass asks every time it is.
- *  - The owner reads their own slate, against who owns it NOW, and keeps their own open page through the trash so delete +
- *    restore needs no reload; a former owner (ownership moved) ends within one pass, and a slate deleted for good ends.
- *  - The link may be the only thing letting them in now or since they opened: ask without it first, and only with it if that
- *    is no, so someone taken off the project while the link is open is caught when the link later closes.
- */
-export async function slateStillReadable({ sub, fresh, may, architectureLink, read, ownerWhileTrashed, recipe }) {
-  if (!fresh) return Boolean(sub.userId) && (await ownerWhileTrashed()) === sub.userId
-  if (may) return may(sub.userId, fresh)
-  if (!architectureLink) return read(fresh)
-  const without = await read(fresh)
-  if (without) { recipe(false); return true }
-  const withLink = await read(fresh, { architectureLink: true })
-  recipe(withLink)
-  return withLink
 }
 
 /** The first end date still to come among a slate's protected link rows, as ms, or null. */
@@ -50,73 +24,252 @@ export function nextLinkEnd(rows, now = Date.now()) {
   return next
 }
 
+// How soon a change is asked about, and before which others when many wait:
+//   now    it names this person, or is their own account's: at once, before everyone else's
+//   join   a subscription that has just opened: with those opening beside it
+//   soon   it may concern anyone there (a team's grant, a link, the owner): together with what comes just after it
+//   mark   the slate's sharing was marked (sharingRevision), which does not say for whom: the first at once, then no more
+//          than once a second for each person (a removed person's own row is a "now" beside it)
+//   later  the project was marked, which it is for everyone let in too: what a removal changes is heard by itself, so this
+//          is only the net under it
+export const SOON_MS = 25
+export const JOIN_MS = 5
+export const MARK_REST_MS = 1000
+export const LATER_MS = 3000
+const LINE = { now: 0, join: 1, soon: 1, mark: 1, later: 2 }
+
+/** Watches shared by everyone who needs them: one of a kind and id, open while anyone listens. */
+function createShared(open) {
+  const held = new Map()
+  return {
+    size: () => held.size,
+    /** hear(said) at each change from now on. → { ready, stop } */
+    listen(key, hear) {
+      let one = held.get(key)
+      if (!one) {
+        one = { hear: new Set(), handle: null }
+        one.ready = Promise.resolve().then(() => open(key, (said) => { for (const fn of [...one.hear]) fn(said) }))
+          .then((handle) => { one.handle = handle; if (!one.hear.size) handle.stop() })
+        one.ready.catch(() => { if (held.get(key) === one) held.delete(key) })
+        held.set(key, one)
+      }
+      const fn = (said) => hear(said)
+      one.hear.add(fn)
+      return {
+        ready: one.ready,
+        stop() {
+          if (!one.hear.delete(fn) || one.hear.size) return
+          if (held.get(key) === one) held.delete(key)
+          one.handle?.stop()
+        },
+      }
+    },
+  }
+}
+
 /**
- * Keeps one subscription honest. observe(onChange) -> a handle with stop(): calls onChange when
- * the slate's sharing changes or it is deleted. nextEnd() -> the next link end date (ms) or null.
- * mayRead() -> whether the subscriber may still read the slate; a throw is no answer. stop(): ends the subscription.
- * onStop(fn): runs fn when the subscription ends for any reason. Answers the watcher ({ check }).
+ * One watch for each person and slate (or project), shared by all their open subscriptions: a change is asked about once,
+ * whatever is open, and changes close together are asked about together.
+ *
+ * open(key, tell) → a handle with stop(), or a promise of one: key is "<kind>:<id>" of
+ *   slate     where the slate is, whose it is, its sharing's mark, and its end
+ *   named     the slate's own sharing rows
+ *   person    the person's teams and claims
+ *   project   one project or folder: its owner, team, place and mark
+ *   grants    a project's grants
+ *   given     the grants and projects a person has by name
+ *   team      a team's grants and projects
+ *   and calls tell({ when: 'now'|'soon'|'mark'|'later', who? }); who: the one person it concerns.
+ * readSlate(slateId), driveIdOf(projectId), teamOf(userId): read now. nextEnd(slateId) → the next link end date (ms) or null.
+ * regular: regular-pass.mjs. atOnce: how many are asked at the same time.
  */
-export async function watchSlateAccess({ observe, nextEnd, mayRead, stop, onStop, setTimer = setTimeout, clearTimer = clearTimeout, now = Date.now }) {
-  let ended = false
-  let timer = null
-  let retry = null
-  let deadline = null
-  let handle = null
-  let running = false
-  let again = false
-  async function arm() {
-    clearTimer(timer)
-    timer = null
-    if (ended) return
-    const end = await nextEnd()
-    if (ended || end === null) return
-    // a moment after the end, so the rule sees it as ended
-    timer = setTimer(() => { check() }, Math.min(Math.max(end - now() + 50, 50), RECHECK_MAX_DELAY_MS))
+export function createLiveRecheck({ open, readSlate, driveIdOf = async () => null, teamOf = async () => null, nextEnd = async () => null, regular = null, setTimer = setTimeout, clearTimer = clearTimeout, now = Date.now, atOnce = 8 }) {
+  const seats = new Map()
+  const watches = createShared(open)
+  const lines = [new Set(), new Set(), new Set()]
+  let working = 0
+
+  // The next recheck of a seat, started at or after this call. → a promise that is over when it is
+  function again(seat, when) {
+    if (seat.over) return Promise.resolve()
+    const line = LINE[when]
+    const at = when === 'mark' ? Math.max(now() + SOON_MS, seat.marked + MARK_REST_MS) : now() + { now: 0, join: JOIN_MS, soon: SOON_MS, later: LATER_MS }[when]
+    let turn = seat.turn
+    if (!turn) {
+      turn = { line, at, timer: null, due: false, marked: when === 'mark' }
+      turn.over = new Promise((resolve) => { turn.done = resolve })
+      seat.turn = turn
+    } else {
+      const sooner = line < turn.line
+      if (sooner) {
+        if (lines[turn.line].delete(seat)) lines[line].add(seat)
+        turn.line = line
+      }
+      turn.marked ||= when === 'mark'
+      if (turn.due || at >= turn.at) return turn.over
+      turn.at = at
+    }
+    clearTimer(turn.timer)
+    const wait = turn.at - now()
+    if (wait <= 0) due(seat)
+    else turn.timer = setTimer(() => { if (seat.turn === turn) due(seat) }, wait)
+    return turn.over
   }
-  function over() {
-    if (ended) return
-    finish()
-    stop()
+
+  function due(seat) {
+    seat.turn.due = true
+    if (!seat.busy) lines[seat.turn.line].add(seat)
+    work()
   }
-  async function check() {
-    if (ended) return
-    if (running) { again = true; return }
-    running = true
-    clearTimer(retry)
-    retry = null
-    // a question that cannot be read, or never comes back, is not a no: it is asked again, and the feed waits for an answer
-    // this long at most
-    deadline ??= setTimer(over, UNANSWERED_MS)
-    try {
-      do {
-        again = false
-        // re-armed before EACH question (and arm()): a later question or a hanging arm() after a first yes still ends the
-        // feed at UNANSWERED_MS. Cleared only once both the answer and the link's end date have come, so a steady stream of
-        // sharing changes with slow-but-yes answers never ends a feed.
-        deadline ??= setTimer(over, UNANSWERED_MS)
-        const allowed = await mayRead()
-        if (ended) return
-        if (!allowed) { over(); return }
-        await arm()
-        clearTimer(deadline)
-        deadline = null
-      } while (again && !ended)
-    } catch {
-      if (!ended) retry = setTimer(() => { check() }, ASK_AGAIN_MS)
-    } finally {
-      running = false
+
+  function work() {
+    while (working < atOnce) {
+      const line = lines.find((one) => one.size)
+      if (!line) return
+      const [seat] = line
+      line.delete(seat)
+      const { turn } = seat
+      seat.turn = null
+      seat.busy = true
+      if (turn.marked) seat.marked = now()
+      working += 1
+      recheck(seat).catch(() => { for (const one of [...seat.members]) finish(one) }).then(() => {
+        seat.busy = false
+        working -= 1
+        turn.done()
+        if (seat.turn?.due) lines[seat.turn.line].add(seat)
+        work()
+      })
     }
   }
-  function finish() {
-    if (ended) return
-    ended = true
-    for (const one of [timer, retry, deadline]) clearTimer(one)
-    handle?.stop?.()
+
+  function finish(one) {
+    if (one.leave()) one.end()
   }
-  onStop(finish)
-  // the answer is waited for by whoever asks many at once (slate-marks.mjs)
-  handle = await observe(() => check())
-  if (ended) handle?.stop?.()
-  else await arm()
-  return { check }
+
+  async function recheck(seat) {
+    // what is asked for each is read after it came, and after everything its answer rests on is watched
+    const present = [...seat.members]
+    if (!present.length) return
+    const subject = await seat.place(seat)
+    const answers = new Map()
+    await Promise.all([...new Map(present.map((one) => [one.name, one.ask]))].map(async ([name, ask]) => {
+      try { answers.set(name, await ask(subject)) } catch { /* not known: no */ }
+    }))
+    for (const one of present) if ((answers.get(one.name) ?? false) !== one.want) finish(one)
+    if (seat.over || !seat.slateId) return
+    const end = await nextEnd(seat.slateId)
+    if (seat.over) return
+    clearTimer(seat.timer)
+    // a moment after the end, so the rule sees it as ended
+    seat.timer = end === null ? null : setTimer(() => { again(seat, 'now') }, Math.min(Math.max(end - now() + 50, 50), RECHECK_MAX_DELAY_MS))
+  }
+
+  /** Listens to these, and no longer to what is not among them. → whether any of them is new */
+  async function listenTo(seat, keys) {
+    if (seat.over) return false
+    const wanted = new Set(keys)
+    const fresh = [...wanted].filter((key) => !seat.watches.has(key))
+    for (const key of fresh) seat.watches.set(key, watches.listen(key, ({ when, who = null }) => { if (!who || who === seat.userId) again(seat, when) }))
+    await Promise.all([...seat.watches.values()].map((one) => one.ready))
+    for (const [key, one] of [...seat.watches]) if (!wanted.has(key)) { one.stop(); seat.watches.delete(key) }
+    return fresh.length > 0
+  }
+
+  // Asked until everything it rests on is watched where it is now: what changes after that is heard.
+  async function settled(seat, look) {
+    let out
+    for (let i = 0; i < 4; i += 1) {
+      const { keys, subject } = await look()
+      out = subject
+      if (!(await listenTo(seat, keys))) return out
+    }
+    return out
+  }
+
+  async function projectKeys(projectId) {
+    const driveId = projectId ? await driveIdOf(projectId) : null
+    return [...new Set([projectId, driveId])].filter(Boolean).map((id) => `project:${id}`).concat(driveId ? `grants:${driveId}` : [])
+  }
+
+  async function placeOfSlate(seat) {
+    const slate = await settled(seat, async () => {
+      const subject = await readSlate(seat.slateId)
+      const keys = [`slate:${seat.slateId}`]
+      // the owner reads their own slate whatever its sharing and its project say
+      const own = Boolean(seat.userId && subject?.userId === seat.userId) && ![...seat.members].some((one) => one.whole)
+      if (subject && !own) keys.push(`named:${seat.slateId}`, ...(seat.userId ? [`person:${seat.userId}`] : []), ...await projectKeys(subject.projectId))
+      seat.own = own
+      return { keys, subject: subject ?? null }
+    })
+    // on a school's slate, also asked again by this server's regular pass, in case the notice of a change was lost
+    const place = slate && !seat.own ? `${slate.projectId || ''} ${slate.userId || ''}` : null
+    if (regular && place !== seat.regularAt) {
+      seat.unwatch?.()
+      seat.unwatch = null
+      seat.regularAt = place
+      if (place !== null) {
+        regular.add({ slate, userId: seat.userId }, () => again(seat, 'soon')).then((stop) => {
+          if (seat.over || seat.regularAt !== place) stop()
+          else seat.unwatch = stop
+        }, () => {})
+      }
+    }
+    return slate
+  }
+
+  const placeOfProject = (seat) => settled(seat, async () => ({ keys: [`person:${seat.userId}`, ...await projectKeys(seat.projectId)] }))
+
+  const placeOfPerson = (seat) => settled(seat, async () => {
+    const team = await teamOf(seat.userId)
+    return { keys: [`person:${seat.userId}`, `given:${seat.userId}`, ...(team ? [`team:${team}`] : [])] }
+  })
+
+  function seatOf({ slateId = null, projectId = null, userId = null }) {
+    const key = JSON.stringify([userId, slateId, projectId])
+    let seat = seats.get(key)
+    if (!seat) {
+      seat = { userId, slateId, projectId, place: slateId ? placeOfSlate : projectId ? placeOfProject : placeOfPerson, members: new Set(), watches: new Map(), turn: null, busy: false, marked: -Infinity, timer: null, over: false, own: false, unwatch: null, regularAt: null }
+      seat.close = () => {
+        seat.over = true
+        seats.delete(key)
+        clearTimer(seat.timer)
+        for (const one of seat.watches.values()) one.stop()
+        seat.watches.clear()
+        seat.unwatch?.()
+        if (!seat.turn) return
+        clearTimer(seat.turn.timer)
+        lines[seat.turn.line].delete(seat)
+        seat.turn.done()
+        seat.turn = null
+      }
+      seats.set(key, seat)
+    }
+    return seat
+  }
+
+  return {
+    /**
+     * Keeps something open for userId (null: nobody signed in) honest: end() once ask answers anything but want.
+     * slateId: ask(slate) with the slate as it is now (null: gone); or projectId; or neither: what they have of projects.
+     * name: which question it is: the same name on the same place is asked once for all of them.
+     * whole: the slate's owner is asked too (without it, they are in as long as the slate is theirs).
+     * → { ready: over once it was asked after everything it rests on was watched, check(): asks now, leave() }
+     */
+    keep({ slateId = null, projectId = null, userId = null, name, ask, want = true, whole = false, end }) {
+      const seat = seatOf({ slateId, projectId, userId })
+      const one = {
+        name, ask, want, whole, end,
+        leave() {
+          if (!seat.members.delete(one)) return false
+          if (!seat.members.size) seat.close()
+          return true
+        },
+      }
+      seat.members.add(one)
+      return { ready: again(seat, 'join'), check: () => (seat.members.has(one) ? again(seat, 'now') : Promise.resolve()), leave: () => { one.leave() } }
+    },
+    /** What is open now (tests, and one line in the log when asked). */
+    size: () => ({ seats: seats.size, watches: watches.size(), waiting: lines.reduce((sum, line) => sum + line.size, 0), working }),
+  }
 }

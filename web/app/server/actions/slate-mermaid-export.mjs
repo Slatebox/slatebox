@@ -74,10 +74,11 @@ export default defineAction({
   handler(principal, input, { deps, resource: slate }) {
     let out
     // Past the Mermaid limits, the plain answer (server/common/mermaid-guard.mjs); the same slate version and options
-    // asked again soon after are answered from what was written.
-    // (a reader's text can leave notes out, so it is never an editor's)
+    // asked again soon after by the same person or token are answered from what was written. Each has their own: what a
+    // slate shows may differ from person to person. Visitors, who are nobody in particular, share one.
+    // (a reader's text can leave notes out, so it is never an editor's: nor their own from when they could edit)
     const notices = readerNotices(slate)
-    const key = [input.shareId, slateVersion(slate), notices.length > 0, input.canonical === true, input.direction, input.format, input.styles === true, input.start].join('|')
+    const key = [principal?.kind, principal?.userId, principal?.tokenId, input.shareId, slateVersion(slate), notices.length > 0, input.canonical === true, input.direction, input.format, input.styles === true, input.start].join('|')
     try {
       out = rememberedMermaid(key, () => guardedMermaid(slate, () => input.canonical
         ? slateToMermaid(slate, { canonical: true, direction: input.direction, shareId: slate.shareId, revision: slate.revision ?? 0 })

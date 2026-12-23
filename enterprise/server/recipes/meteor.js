@@ -27,7 +27,8 @@ import { createAppRegistry } from '/server/actions/index.mjs'
 import { deps, idempotency } from '/server/actions/mount'
 import { sessionAuthorization } from '/server/exec/conversation.mjs'
 import { suggestions as suggestionStore } from '/server/agents/suggestions-meteor.js'
-import { resolvePresentationSlate } from '/server/methods/creative-slates'
+import { presentationRights, resolvePresentationSlate } from '/server/methods/creative-slates'
+import { keepProjectList, keepProjectOpen, keepWhile } from '/server/link-protection/live-recheck-meteor'
 import req from '/server/methods/ai/req'
 import { PROMPT_IDS, promptText } from '/server/ai-control/prompts/index.mjs'
 import { countAgentRequest, runAIAction } from '/server/metering/context.mjs'
@@ -645,6 +646,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
   Meteor.publish('recipes.forProject', async function forProject(projectId) {
     if (typeof projectId !== 'string' || !this.userId || !isUnlocked()) return this.ready()
     if (!(await projects.roleFor(this.userId, projectId))) return this.ready()
+    await keepProjectOpen(this, projectId, () => projects.roleFor(this.userId, projectId))
     // Each card says who its recipe runs for ("GitHub architect · runs for Ana"): the owner's first
     // name rides along as ownerName, read once per owner (a take-over changes ownerId and is read then).
     const cursor = collections.recipeInstances.find({ projectId }, { fields: { recipeId: 1, projectId: 1, name: 1, state: 1, pausedReason: 1, applyMode: 1, firstRunKept: 1, nextDueAt: 1, lastRun: 1, colorIndex: 1, ownerId: 1, slateMap: 1, created: 1, triggers: 1, spec: 1, specHash: 1, libraryItemId: 1, libraryVersion: 1, companionOf: 1, sourceIds: 1, lock: 1, 'repoSync.on': 1, 'repoSync.repo': 1, 'repoSync.folder': 1, 'repoSync.branch': 1, 'repoSync.mode': 1, pullRequest: 1, syncPullRequest: 1 } })
@@ -697,6 +699,9 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
       for (const folder of await projects.folders(driveId).catch(() => [])) driveOf.set(folder._id, driveId)
     }))
     if (!driveOf.size) return this.ready()
+    // one of them is theirs to see no more: over, and the page asks again for those that still are
+    const seen = [...new Set(driveOf.values())]
+    await keepProjectList(this, `live ${JSON.stringify(seen)}`, async () => (await Promise.all(seen.map((driveId) => projects.roleFor(this.userId, driveId)))).every(Boolean))
     const selector = { projectId: { $in: [...driveOf.keys()] }, state: 'active' }
     const gate = createLiveGate({
       added: (id, row) => this.added('recipeLive', id, row),
@@ -733,12 +738,14 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     if (typeof instanceId !== 'string' || !this.userId || !isUnlocked()) return this.ready()
     const instance = await store.instances.findOne({ _id: instanceId })
     if (!instance || !(await projects.roleFor(this.userId, instance.projectId))) return this.ready()
+    await keepProjectOpen(this, instance.projectId, () => projects.roleFor(this.userId, instance.projectId))
     return collections.recipeRuns.find({ instanceId, mode: 'run' }, { sort: { created: -1 }, limit: Math.min(50, Number(limit) || 20), fields: { trigger: 1, state: 1, created: 1, startedAt: 1, finishedAt: 1, durationMs: 1, stats: 1, changes: 1, writes: 1, skippedReason: 1, error: 1, note: 1, instanceId: 1 } })
   })
   Meteor.publish('recipes.notesOn', async function notesOn(shareId) {
     if (typeof shareId !== 'string' || !isUnlocked()) return this.ready()
     const opened = await resolvePresentationSlate(shareId, this.userId)
     if (!opened?.slateBase || !opened.accessLevel) return this.ready()
+    await keepWhile(this, { slateId: opened.slateBase._id, name: `opens ${shareId}`, ask: async () => (await presentationRights(shareId, this.userId)).opens })
     return collections.recipeNotes.find({ slateId: opened.slateBase._id, owner: 'recipe', gone: false, pending: false }, { fields: { instanceId: 1, slateId: 1, noteId: 1, kind: 1 } })
   })
 

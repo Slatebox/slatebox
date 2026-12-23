@@ -10,6 +10,7 @@ import { meteor } from './meteor-stubs.mjs'
 meteor.mock('sharp', { default: () => { throw new Error('sharp is not loaded in this test') } })
 for (const key of ['server/presence/publication', 'server/agents/suggestions-publication', 'server/learn/in-flight']) meteor.mock(key, {})
 await import('../web/app/server/publications.js')
+const { recheckSize } = await import('../web/app/server/link-protection/live-recheck-meteor.js')
 const { default: CONSTANTS } = await import('../web/app/imports/api/common/constants.js')
 const { db } = meteor
 
@@ -211,6 +212,119 @@ test('a slate\'s comments, chat, live edits, agent runs and transcripts follow i
   await db.projects.updateOne({ _id: 'drive' }, { $inc: { sharingRevision: 1 } })
   await meteor.observed()
   assert.deepEqual(parts.map(([name], i) => `${name} ${open[i].stopped()}`), parts.map(([name]) => `${name} true`))
+  assert.equal(meteor.watches(), 0)
+})
+
+// The five parts of a slate a canvas opens beside its drawing.
+const PARTS = [['comments', { slateId: 'slate-d' }], ['messages', { types: ['chat'], slateShareId: 'share-d' }], ['collaboration', ['share-d'], ['tab-b'], 0], ['slateOperationRuns', 'share-d', 0], ['transcripts,', { slateShareId: 'share-d' }]]
+const partsOf = (who) => Promise.all(PARTS.map(([name, ...args]) => sub(name, who, ...args)))
+const over = (open) => open.map((one) => one.stopped())
+async function shared(role = 'viewer') {
+  await managed()
+  await db.slates.updateOne({ _id: 'slate-d' }, { $set: { options: { isPrivate: true } } })
+  await db.projectAccess.updateOne({ _id: 'grant' }, { $set: { role } })
+}
+// as projects.share gives and takes a grant (projects/core.mjs)
+const letIn = async (n) => { await db.projectAccess.insertOne({ _id: `new${n}`, projectId: 'drive', kind: 'user', userId: `new${n}`, role: 'viewer', orgId: null }); await db.projects.updateOne({ _id: 'drive' }, { $inc: { sharingRevision: 1 } }) }
+const takeOut = async () => { await db.projectAccess.deleteOne({ _id: 'grant' }); await db.projects.updateOne({ _id: 'drive' }, { $inc: { sharingRevision: 1 } }) }
+
+test('people let into a project cost those who have its slates open nothing, and whoever is taken out meanwhile is out at once', async () => {
+  await shared()
+  const open = await partsOf('reader')
+  const mates = await partsOf('mate')
+  const { watches } = recheckSize()
+  assert.equal(recheckSize().seats, 2, 'one for each person, whatever they have open')
+  let asked = 0
+  const { find } = db.projectAccess
+  db.projectAccess.find = (query, ...rest) => { if (query.projectId === 'drive' && rest[0]?.projection) asked += 1; return find.call(db.projectAccess, query, ...rest) }
+  try {
+    for (let i = 0; i < 20; i += 1) { await letIn(i); await meteor.observed(0) }
+    assert.equal(asked, 0, 'nobody was asked again')
+    await letIn('last')
+    await takeOut()
+    await meteor.observed(0)
+    assert.deepEqual(over(open), PARTS.map(() => true))
+  } finally { db.projectAccess.find = find }
+  assert.deepEqual(over(mates), PARTS.map(() => false))
+  assert.equal(recheckSize().watches, watches - 1, 'only the watch on the person who left is gone')
+  for (const one of mates) one.stop()
+  assert.deepEqual([meteor.watches(), recheckSize().seats], [0, 0])
+})
+
+test('an invitation nobody has taken up yet asks nobody again; taken up, it is asked about for them', async () => {
+  await shared()
+  await db.projectAccess.insertOne({ _id: 'waiting', projectId: 'drive', kind: 'user', userId: null, email: 'new@example.com', role: 'viewer', orgId: null })
+  const open = await partsOf('reader')
+  await db.projectAccess.updateOne({ _id: 'waiting' }, { $set: { role: 'editor' } })
+  // their right is gone in a way nothing says: only a question that is asked finds it
+  await db.projectAccess.docs.delete('grant')
+  const [grants] = [...meteor.observing('projectAccess')]
+  grants.forget('grant')
+  await meteor.observed()
+  assert.deepEqual(over(open), PARTS.map(() => false))
+  await db.projectAccess.updateOne({ _id: 'waiting' }, { $set: { userId: 'reader', role: 'none', email: null } })
+  await meteor.observed()
+  assert.deepEqual(over(open), PARTS.map(() => true))
+})
+
+test('a grant or a sharing that ends while something is being opened: it is not left open', async () => {
+  const ways = {
+    grant: takeOut,
+    sharing: async () => { await db.slates.updateOne({ _id: 'slate-d' }, { $set: { projectId: null }, $inc: { sharingRevision: 1 } }) },
+  }
+  for (const [way, ends] of Object.entries(ways)) {
+    for (const [name, ...args] of [PARTS[0], ['slateAccess', { slateId: 'slate-d' }]]) {
+      let went = 0
+      for (let turn = 0; turn < 60; turn += 4) {
+        meteor.resetDb()
+        await db.users.insertMany([{ _id: 'owner', orgId: 'team1' }, { _id: 'reader', orgId: 'team1' }])
+        await shared('manager')
+        const opening = sub(name, 'reader', ...args)
+        for (let i = 0; i < turn; i += 1) await Promise.resolve()
+        await ends()
+        const one = await opening
+        await meteor.observed()
+        const left = name === 'comments' ? !one.stopped() && !one.ready : (await one.now()).some((row) => row.slateId === 'slate-d')
+        assert.equal(left, false, `${name}, ${way}, ${turn} turns in`)
+        if (one.stopped()) went += 1
+        one.stop()
+        assert.equal(meteor.watches(), 0)
+      }
+      assert.ok(went > 0, 'at least once it was let in first')
+    }
+  }
+})
+
+test('slateOperationRuns: an editor made a viewer is sent no more of the words given to the agent, and one made an editor is', async () => {
+  await shared('editor')
+  await db.slateOperationRuns.insertOne({ _id: 'd1', slateShareId: 'share-d', revision: 1, createdAt: 1, plan: { ops: [] }, userMessage: 'first words' })
+  const open = await sub('slateOperationRuns', 'reader', 'share-d', 0)
+  const comments = await sub('comments', 'reader', { slateId: 'slate-d' })
+  assert.equal(open.docs[0].userMessage, 'first words')
+  await db.projectAccess.updateOne({ _id: 'grant' }, { $set: { role: 'viewer' } })
+  await meteor.observed()
+  assert.deepEqual([open.stopped(), comments.stopped()], [true, false], 'they still read the slate')
+  await db.slateOperationRuns.insertOne({ _id: 'd2', slateShareId: 'share-d', revision: 2, createdAt: 2, plan: { ops: [] }, userMessage: 'later words' })
+  assert.deepEqual(await open.now(), [])
+  // the canvas asks again (SlateOperationListener): the edits, without the words
+  const again = await sub('slateOperationRuns', 'reader', 'share-d', 0)
+  assert.deepEqual(again.docs.map((run) => [run._id, run.userMessage]), [['d1', undefined], ['d2', undefined]])
+  await meteor.observed()
+  assert.equal(again.stopped(), false, 'and it stays')
+  await db.projectAccess.updateOne({ _id: 'grant' }, { $set: { role: 'editor' } })
+  await meteor.observed()
+  assert.equal(again.stopped(), true)
+  assert.equal((await sub('slateOperationRuns', 'reader', 'share-d', 0)).docs[1].userMessage, 'later words')
+})
+
+test('a slate given to someone else: what its last owner had open of it ends', async () => {
+  const open = await sub('comments', 'owner', { slateId: 'slate-p' })
+  assert.ok(!open.ready)
+  assert.equal(meteor.watches(), 1, 'an owner\'s slate is watched for whose it is, and nothing else')
+  await db.users.updateOne({ _id: 'owner' }, { $set: { orgId: 'team5' } })
+  await db.slates.updateOne({ _id: 'slate-p' }, { $set: { userId: 'reader' } })
+  await meteor.observed()
+  assert.equal(open.stopped(), true)
   assert.equal(meteor.watches(), 0)
 })
 
@@ -736,4 +850,27 @@ test('comments: what is shown outside the team follows new, changed and removed 
   stop()
   await watch.added('c3', { createdByUserId: 'a', text: 'late' })
   assert.deepEqual(log, ['stopped'])
+})
+
+test('aiContent: other people\'s rows leave the page of someone who may no longer read their slate; their own rows stay', async () => {
+  await db.aiContent.insertMany([
+    { _id: 'a1', aid: 'aid', userId: 'owner', slateShareId: 'share-p', aiDerived: true },
+    { _id: 'a2', aid: 'aid', userId: 'reader', slateShareId: 'share-p', aiDerived: true },
+    { _id: 'a3', aid: 'aid', userId: 'owner', slateShareId: 'share-o', aiDerived: true },
+  ])
+  const open = await sub('aiContent', 'reader', 'aid')
+  const now = async () => (await open.now()).map((row) => row._id).sort()
+  assert.deepEqual(ids(open), ['a1', 'a2', 'a3'])
+  // what comes while they may read it is sent
+  await db.aiContent.insertOne({ _id: 'a4', aid: 'aid', userId: 'owner', slateShareId: 'share-p', aiDerived: true })
+  await meteor.observed()
+  assert.deepEqual(await now(), ['a1', 'a2', 'a3', 'a4'])
+  await db.slateAccess.deleteOne({ _id: 'private_reader' })
+  await meteor.observed()
+  await db.aiContent.insertOne({ _id: 'a5', aid: 'aid', userId: 'owner', slateShareId: 'share-p', aiDerived: true })
+  await meteor.observed()
+  assert.deepEqual(await now(), ['a2', 'a3'])
+  assert.equal(open.stopped(), false, 'the request goes on: the page is not asked to start it again')
+  open.stop()
+  assert.equal(meteor.watches(), 0)
 })

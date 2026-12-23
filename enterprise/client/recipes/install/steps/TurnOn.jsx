@@ -30,7 +30,7 @@ import RunNote from './RunNote'
 
 function Progress({ view, refresh }) {
   const { run } = useTracker(() => {
-    Meteor.subscribe('recipes.runsFor', view.instanceId, 5)
+    Meteor.subscribe('recipes.runsFor', view.instanceId, 5).ready() // read, so that one the server ends is asked for again
     return { run: RecipeRuns.findOne({ instanceId: view.instanceId }, { sort: { created: -1 } }) || null }
   }, [view.instanceId])
   const done = runFinished(run)

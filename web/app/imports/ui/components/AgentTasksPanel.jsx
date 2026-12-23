@@ -36,7 +36,7 @@ export const agentTasksOpenAtom = atom(false)
 export function useAgentTasks(shareId, canEdit) {
   const tasks = useTracker(() => {
     if (!shareId || !canEdit) return []
-    Meteor.subscribe('agentTasks.forSlate', shareId)
+    Meteor.subscribe('agentTasks.forSlate', shareId).ready() // read, so that one the server ends is asked for again
     return AgentTasks.find({ shareId }, { sort: { createdAt: -1 } }).fetch()
   }, [shareId, canEdit])
   const waiting = tasks.filter((task) => task.status === 'input-required').length

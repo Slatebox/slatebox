@@ -18,7 +18,7 @@ import { createDeletedSlates } from '../../../web/app/server/deleted-slates/core
 import { createUploadRemoval, referencedKeys, uploadKeysOfSlates, uploadKeysOfTrash } from '../../../web/app/server/common/upload-removal.mjs'
 import { isReference } from '../../../web/app/server/common/file-keys.mjs'
 import { SNAPSHOT_TTL_SECONDS } from '../../../web/app/server/indexes/sweeps.mjs'
-import { watchSlateAccess } from '../../../web/app/server/link-protection/live-recheck.mjs'
+import { createLiveRecheck } from '../../../web/app/server/link-protection/live-recheck.mjs'
 import { relayAccess } from '../../../web/app/server/common/relay-access.mjs'
 import { createSeatPrints } from '../../../web/app/server/common/relay-seat-prints.mjs'
 import { createRelaySeats } from '../../../web/app/server/common/relay-seats.mjs'
@@ -402,16 +402,19 @@ export async function openSchool({ client, db, from }) {
           const clockThere = () => Date.now() + ahead
           const userId = await idOf(name)
           const state = { comments: true, writes: true, reads: true }
-          let stopFollowing = () => {}
-          const watcher = await watchSlateAccess({
-            async observe(changed) {
-              if (lost === 'notice') return { stop() {} }
+          // only the slate's own mark is heard here (polled), so what is found is what the mark or the regular pass brings
+          const live = createLiveRecheck({
+            async open(key, tell) {
+              if (lost === 'notice' || !key.startsWith('slate:')) return { stop() {} }
               let last = JSON.stringify((await slates.findOne({ _id: slateId }))?.sharingRevision)
-              const timer = setInterval(async () => { const next = JSON.stringify((await slates.findOne({ _id: slateId }))?.sharingRevision); if (next !== last) { last = next; changed() } }, 25)
+              const timer = setInterval(async () => { const next = JSON.stringify((await slates.findOne({ _id: slateId }))?.sharingRevision); if (next !== last) { last = next; tell({ when: 'mark' }) } }, 25)
               return { stop: () => clearInterval(timer) }
             },
-            nextEnd: async () => null, mayRead: async () => Boolean(await asks(name, slateId)), stop: () => { state.comments = false }, onStop: (fn) => { stopFollowing = fn },
+            readSlate: (id) => slates.findOne({ _id: id }),
+            driveIdOf: async (projectId) => (await doors.driveOf(projectId))?._id ?? null,
           })
+          const watcher = live.keep({ slateId, userId, name: 'reads', ask: async () => Boolean(await asks(name, slateId)), end: () => { state.comments = false } })
+          await watcher.ready
           const check = async (ask) => relayAccess(open, { ...ask, user: await users.findOne({ _id: ask.userId }) })
           // a lost notice: the mark the roster's change puts on slates and projects never shows here
           const unmarked = (collection) => (lost !== 'notice' ? collection : { findOne: (...args) => collection.findOne(...args), find: (query, options) => ({ toArray: async () => (await collection.find(query, options).toArray()).map(({ sharingRevision, ...row }) => row) }) }) // eslint-disable-line no-unused-vars
@@ -427,7 +430,7 @@ export async function openSchool({ client, db, from }) {
           const board = await slates.findOne({ _id: slateId })
           const pass = regularPass?.({ prints: printsOf, slates: unmarked(slates), projects: unmarked(projects), users, identities, classes, now: clockThere })
           await pass?.add({ slate: board, userId }, watcher.check)
-          return { state, look: () => { if (lost) ahead += lost === 'notice' ? 60_000 : 15_000; return Promise.all([seats.look(), pass?.look()]) }, stop: () => { stopFollowing(); pass?.stop() } }
+          return { state, look: () => { if (lost) ahead += lost === 'notice' ? 60_000 : 15_000; return Promise.all([seats.look(), pass?.look()]) }, stop: () => { watcher.leave(); pass?.stop() } }
         },
       }
     },

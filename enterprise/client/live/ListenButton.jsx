@@ -100,7 +100,7 @@ function BrowserListen({ slate, canEdit, hearing }) {
   const user = useTracker(() => Meteor.user(), [])
   const rows = useTracker(() => {
     if (!shareId) return []
-    Meteor.subscribe('live.listening', shareId)
+    Meteor.subscribe('live.listening', shareId).ready() // read, so that one the server ends is asked for again
     return LiveListening.find({}).fetch()
   }, [shareId])
   // a guest asks too on Slatebox Cloud: Listen to a call then offers the free try that signing up opens (growth tick 31)

@@ -1,93 +1,119 @@
-// The Meteor side of live-recheck.mjs: a slate's subscription (comments, chat, agent runs,
-// transcripts, the names beside comments) stops when the slate's sharing changes so that this
-// person may no longer read it, or when its link's end date passes. The Share window's rows (slateAccess) stop
-// when its person may no longer manage the sharing.
+// The Meteor side of live-recheck.mjs: what is open on a slate (comments, chat, agent runs, transcripts, the names beside
+// comments, the agents on it) stops when something changes so that this person may no longer read it, or when its link's
+// end date passes. The Share window's rows (slateAccess) stop when its person may no longer manage the sharing, and what is
+// open of a project when they have no role in it.
 import { Meteor } from 'meteor/meteor'
 import { Permissions, ProjectAccess, Projects, SlateAccess, Slates } from '../../imports/api/common/models'
-import { canReadSlate, findSlate } from '../common/slate-access'
+import { canEditSlate, canReadSlate, findSlate } from '../common/slate-access'
 import { projectAccess } from '../projects/access-meteor'
+import { PERSON_FIELDS } from '../sharing/named-access.mjs'
 import { linkOwnerFor } from '../sharing/link-owner'
-import { nextLinkEnd, watchSlateAccess } from './live-recheck.mjs'
+import { createLiveRecheck, nextLinkEnd } from './live-recheck.mjs'
 import { regularPass } from './regular-pass-meteor'
 
-const slateSharing = (slateId, onChange) => Slates.find({ _id: slateId }, { fields: { sharingRevision: 1 } })
-  .observeChangesAsync({ changed: onChange, removed: onChange })
+const only = (fields, name) => Object.keys(fields).every((key) => key === name)
 
-/** Watches cursors together: onChange() at each change after they are open. → { stop() } */
-async function watchAll(cursors, onChange) {
+/** Watches cursors together: said(event, id, fields) at each change after they are open. → { stop() } */
+async function watchAll(cursors, said) {
   let open = false
-  const heard = () => { if (open) onChange() }
-  const handles = await Promise.all(cursors.map((cursor) => cursor.observeChangesAsync({ added: heard, changed: heard, removed: heard })))
+  const on = (event) => (id, fields) => { if (open) said(event, id, fields) }
+  const handles = await Promise.all(cursors.map((cursor) => cursor.observeChangesAsync({ added: on('added'), changed: on('changed'), removed: on('removed') })))
   open = true
   return { stop: () => handles.forEach((handle) => handle.stop()) }
 }
 
 /**
- * Calls onChange when something a person's right to a slate rests on changes: the slate's sharing, their teams, and, in a
- * project, the project, its grants and the person's claims. A slate that moves is followed to the project it is in now.
- * slate: the record just read, if there is one. → { stop() }
+ * Sharing rows: one that names a person concerns only them, as it was and as it is now. One waiting for an address nobody
+ * has signed in with yet (kind user, no userId) concerns nobody. Any other (a team's, a link's) may concern anyone.
  */
-async function watchRights({ slateId, userId, slate: opened = null, slateFields = null }, onChange) {
-  let ended = false
-  let project = null // the watch on the project the slate is in
-  let place = ''
-  let following = Promise.resolve()
-  // → whether it had moved
-  const follow = (given = null) => {
-    following = following.catch(() => {}).then(async () => {
-      const slate = given ?? await findSlate({ slateId })
-      const driveId = slate?.projectId ? (await projectAccess.driveOf(slate.projectId))?._id : null
-      const at = driveId ? `${slate.projectId} ${driveId}` : ''
-      if (ended || at === place) return false
-      const next = driveId ? await watchAll([
-        Projects.find({ _id: { $in: [...new Set([slate.projectId, driveId])] } }, { fields: { ownerId: 1, orgId: 1, rootId: 1, lastTerm: 1, sharingRevision: 1 } }),
-        ProjectAccess.find({ projectId: driveId }, { fields: { kind: 1, role: 1, userId: 1, orgId: 1, accessKey: 1 } }), // bounded: a project's grants (projects/core.mjs grantsPerDrive)
-        ...(userId ? [Permissions.find({ userId }, { fields: { claimId: 1, orgId: 1 } })] : []), // bounded: one person's claims
-      ], heard) : null
-      project?.stop()
-      project = next
-      place = at
-      if (ended) project?.stop()
-      return true
-    })
-    return following
+async function watchRows(cursor, tell) {
+  const rows = new Map()
+  let open = false
+  const say = (row) => {
+    if (!open || !row) return
+    if (row.userId) tell({ when: 'now', who: row.userId })
+    else if (row.kind !== 'user') tell({ when: 'soon' })
   }
-  // (asked at once, and again once a slate that moved is watched where it is now)
-  const heard = () => {
-    onChange()
-    follow().then((moved) => { if (moved) onChange() }, () => {})
-  }
-  const handles = [
-    await slateSharing(slateId, heard),
-    await watchAll([
-      ...(slateFields ? [Slates.find({ _id: slateId }, { fields: slateFields })] : []),
-      ...(userId ? [Meteor.users.find({ _id: userId }, { fields: { orgId: 1, teams: 1 } })] : []),
-    ], heard),
-  ]
-  await follow(opened)
-  return { stop: () => { ended = true; handles.forEach((handle) => handle.stop()); project?.stop() } }
+  const handle = await cursor.observeChangesAsync({
+    added(id, { userId, kind }) { rows.set(id, { userId, kind }); say(rows.get(id)) },
+    changed(id, fields) {
+      const was = rows.get(id)
+      const is = { userId: 'userId' in fields ? fields.userId : was?.userId, kind: 'kind' in fields ? fields.kind : was?.kind }
+      rows.set(id, is)
+      say(was)
+      if (is.userId !== was?.userId || is.kind !== was?.kind) say(is)
+    },
+    removed(id) { const was = rows.get(id); rows.delete(id); say(was) },
+  })
+  open = true
+  return handle
+}
+
+const WATCHES = {
+  // Each open canvas saves its slate often: only these fields are heard here.
+  slate: (slateId, tell) => watchAll([Slates.find({ _id: slateId }, { fields: { sharingRevision: 1, userId: 1, projectId: 1 } })], (event, id, fields) => {
+    tell({ when: event === 'removed' ? 'now' : event === 'changed' && only(fields, 'sharingRevision') ? 'mark' : 'soon' })
+  }),
+  named: (slateId, tell) => watchRows(SlateAccess.find({ slateId }, { fields: { userId: 1, type: 1, orgId: 1, accessKey: 1, slateAccessPermissionId: 1, endedAt: 1 } }), tell), // bounded: one slate's sharing rows
+  person: (userId, tell) => watchAll([
+    Meteor.users.find({ _id: userId }, { fields: { ...PERSON_FIELDS, isMasterUser: 1 } }),
+    Permissions.find({ userId }, { fields: { claimId: 1, orgId: 1 } }), // bounded: one person's claims
+  ], () => tell({ when: 'now' })),
+  project: (projectId, tell) => watchAll([Projects.find({ _id: projectId }, { fields: { ownerId: 1, orgId: 1, rootId: 1, lastTerm: 1, recipesPaused: 1, sharingRevision: 1 } })], (event, id, fields) => {
+    tell({ when: event === 'changed' && only(fields, 'sharingRevision') ? 'later' : 'soon' })
+  }),
+  grants: (driveId, tell) => watchRows(ProjectAccess.find({ projectId: driveId }, { fields: { kind: 1, role: 1, userId: 1, orgId: 1, accessKey: 1 } }), tell), // bounded: a project's grants (projects/core.mjs grantsPerDrive)
+  // What a person or a team has of projects: what is new there takes nothing away, unless it is a grant that says no.
+  given: (userId, tell) => watchAll([
+    ProjectAccess.find({ userId }, { fields: { role: 1, userId: 1 } }), // bounded: one person's grants
+    Projects.find({ ownerId: userId, parentId: null }, { fields: { ownerId: 1 } }), // bounded: one person's projects
+  ], (event, id, fields) => { if (event !== 'added' || fields.role === 'none') tell({ when: 'now' }) }),
+  team: (orgId, tell) => watchAll([
+    ProjectAccess.find({ kind: 'team', orgId }, { fields: { role: 1 } }), // bounded: one team's grants
+    Projects.find({ orgId, parentId: null }, { fields: { ownerId: 1 } }), // bounded: one team's projects
+  ], (event, id, fields) => { if (event !== 'added' || fields.role === 'none') tell({ when: 'soon' }) }),
+}
+
+const live = createLiveRecheck({
+  open(key, tell) {
+    const at = key.indexOf(':')
+    return WATCHES[key.slice(0, at)](key.slice(at + 1), tell)
+  },
+  readSlate: (slateId) => findSlate({ slateId }),
+  driveIdOf: async (projectId) => (await projectAccess.driveOf(projectId))?._id ?? null,
+  teamOf: async (userId) => (await Meteor.users.findOneAsync({ _id: userId }, { fields: { orgId: 1 } }))?.orgId ?? null,
+  nextEnd: async (slateId) => nextLinkEnd(await SlateAccess.find({ slateId, userId: null }, { fields: { guard: 1, userId: 1 } }).fetchAsync()),
+  regular: regularPass,
+  setTimer: (fn, ms) => Meteor.setTimeout(fn, ms),
+  clearTimer: (handle) => { if (handle) Meteor.clearTimeout(handle) },
+})
+
+/** What is asked again on this server now (tests). */
+export const recheckSize = () => live.size()
+
+/**
+ * Keeps sub (or, with end, a part of it) open only while ask answers want (live-recheck.mjs keep). Over once it was asked
+ * after everything the answer rests on was watched: what changed while it was opened is not missed. → { leave() }
+ */
+export async function keepWhile(sub, { slateId, projectId, name, ask, want, whole, end = () => sub.stop() }) {
+  const kept = live.keep({ slateId, projectId, userId: sub.userId || null, name, ask, want, whole, end })
+  sub.onStop(kept.leave)
+  await kept.ready
+  return kept
 }
 
 /** Call from a publication that has just let sub read slate (the record findSlate answers). */
 // architectureLink: the publication let a Living architecture slate's link in (canReadSlate's option).
 export async function keepSlateReadable(sub, slate, { architectureLink = false } = {}) {
   if (!slate?._id) return
-  // the owner always reads their own slate (until it is deleted: the publication then has nothing)
-  if (sub.userId && slate.userId === sub.userId) return
-  const slateId = slate._id
-  const watcher = await watchSlateAccess({
-    observe: (onChange) => watchRights({ slateId, userId: sub.userId, slate }, onChange),
-    nextEnd: async () => nextLinkEnd(await SlateAccess.find({ slateId, userId: null }, { fields: { guard: 1, userId: 1 } }).fetchAsync()),
-    mayRead: async () => canReadSlate(sub.userId, await findSlate({ slateId }), { architectureLink }),
-    stop: () => sub.stop(),
-    onStop: (fn) => sub.onStop(fn),
-    setTimer: (fn, ms) => Meteor.setTimeout(fn, ms),
-    clearTimer: (handle) => { if (handle) Meteor.clearTimeout(handle) },
-  })
-  // on a school's slate, also asked again by this server's regular pass, in case the notice of a change was lost
-  // (regular-pass.mjs)
-  const unwatch = await regularPass.add({ slate, userId: sub.userId || null }, watcher.check)
-  sub.onStop(unwatch)
+  const userId = sub.userId || null
+  await keepWhile(sub, { slateId: slate._id, name: architectureLink ? 'reads the drawing' : 'reads', ask: (now) => canReadSlate(userId, now, { architectureLink }) })
+}
+
+/** For what an editor is sent and a reader is not: sub stops when canEdit, as it was when it opened, is no longer so. */
+export async function keepSlateEditing(sub, slate, canEdit) {
+  if (!slate?._id || !sub.userId) return
+  await keepWhile(sub, { slateId: slate._id, name: 'edits', ask: (now) => canEditSlate(sub.userId, now), want: canEdit })
 }
 
 /**
@@ -95,20 +121,20 @@ export async function keepSlateReadable(sub, slate, { architectureLink = false }
  * stops once they may not. The page asks again then, and is sent what it may have.
  */
 export async function keepSlateManaged(sub, slateId) {
-  const userId = sub.userId
+  const { userId } = sub
   if (!await linkOwnerFor(slateId, userId)) return false
   let ended = false
   sub.onStop(() => { ended = true })
-  const watcher = await watchSlateAccess({
-    observe: (onChange) => watchRights({ slateId, userId, slateFields: { userId: 1, projectId: 1 } }, onChange),
-    nextEnd: async () => null,
-    mayRead: async () => Boolean(await linkOwnerFor(slateId, userId)),
-    stop: () => sub.stop(),
-    onStop: (fn) => sub.onStop(fn),
-  })
-  const unwatch = await regularPass.add({ slate: await findSlate({ slateId }), userId }, watcher.check)
-  sub.onStop(unwatch)
-  // what changed while the watch was set up
-  await watcher.check()
+  await keepWhile(sub, { slateId, name: 'manages', whole: true, ask: async () => Boolean(await linkOwnerFor(slateId, userId)) })
   return !ended
+}
+
+/** Keeps sub open while its person has a role in the project. roleFor(): the publication's own question. */
+export async function keepProjectOpen(sub, projectId, roleFor) {
+  await keepWhile(sub, { projectId, name: 'opens', ask: async () => Boolean(await roleFor()) })
+}
+
+/** Keeps a list of projects open while its person may see every one of them. mayStill(): the publication's own question. */
+export async function keepProjectList(sub, name, mayStill) {
+  await keepWhile(sub, { name, ask: async () => Boolean(await mayStill()) })
 }

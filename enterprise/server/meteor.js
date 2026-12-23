@@ -27,7 +27,8 @@ import { sessionAuthorization } from '/server/exec/conversation.mjs'
 // so the agent's saves become live suggestions like every other agent's.
 import { suggestions as suggestionStore } from '/server/agents/suggestions-meteor.js'
 import { waitingActions } from '/server/agents/suggestions.mjs'
-import { resolvePresentationSlate } from '/server/methods/creative-slates'
+import { presentationRights, resolvePresentationSlate } from '/server/methods/creative-slates'
+import { keepWhile } from '/server/link-protection/live-recheck-meteor'
 import req from '/server/methods/ai/req'
 import { runAIAction } from '/server/metering/context.mjs'
 import { presence } from '/server/presence/meteor'
@@ -1057,6 +1058,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     const found = await forUser(shareId, this.userId)
     if (!found?.canRead) return this.ready()
     const slateId = found.slate._id
+    await keepWhile(this, { slateId, name: `opens ${shareId}`, ask: async () => (await presentationRights(shareId, this.userId)).opens })
     // No account ids leave the server: each screen gets `mine` (it invited this agent) and
     // `removable` (it may remove it: the inviter, or the slate's owner) instead of the inviter's id.
     const viewer = this.userId

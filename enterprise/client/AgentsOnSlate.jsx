@@ -124,7 +124,7 @@ function useConnections(shareId) {
   const userId = useTracker(() => Meteor.userId(), [])
   return useTracker(() => {
     if (!shareId || !userId) return []
-    Meteor.subscribe('connectors.forSlate', shareId)
+    Meteor.subscribe('connectors.forSlate', shareId).ready() // read, so that one the server ends is asked for again
     return McpConnections.find({}, { sort: { createdAt: 1 } }).fetch()
   }, [shareId, userId])
 }

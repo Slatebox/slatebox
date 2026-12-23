@@ -16,7 +16,7 @@ export default function ProjectsLive({ driveIds, children }) {
   const rows = useTracker(() => {
     if (!key) return []
     const ids = key.split(',')
-    Meteor.subscribe('recipes.liveProjects', ids)
+    Meteor.subscribe('recipes.liveProjects', ids).ready() // read, so that one the server ends is asked for again
     return RecipeLive.find({ driveId: { $in: ids } }, { fields: { driveId: 1, auto: 1, lastRunAt: 1, running: 1 } }).fetch()
   }, [key])
   const live = useMemo(() => liveByDrive(rows), [rows])

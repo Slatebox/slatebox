@@ -336,44 +336,8 @@ test('an end date ends the live room too: the relay token never outlives the lin
   assert.equal((await relayAccess(stores, { user: { _id: 'ana' }, shareId: 'share1', readOnly: true })).until, undefined)
 })
 
-test('an open subscription stops when the sharing changes so this person may not read, or the link ends', async () => {
-  let now = T0
-  const timers = []
-  let changed = null
-  let allowed = true
-  let stopped = 0
-  let observed = 0
-  const stopFns = []
-  const watcher = await watchSlateAccess({
-    observe: async (onChange) => { changed = onChange; return { stop: () => { observed += 1 } } },
-    nextEnd: async () => T0 + 60000,
-    mayRead: async () => allowed,
-    stop: () => { stopped += 1; for (const fn of stopFns) fn() },
-    onStop: (fn) => stopFns.push(fn),
-    setTimer: (fn, ms) => { timers.push({ fn, ms }); return timers.length },
-    clearTimer: () => {},
-    now: () => now,
-  })
-  assert.equal(timers.at(-1).ms, 60050, 'a moment after the link ends')
-  // a sharing change that still lets them read: kept, timer armed again
-  changed()
-  await new Promise((resolve) => setImmediate(resolve))
-  assert.equal(stopped, 0)
-  // the end date comes: the rule now says no, the subscription stops and the observer goes
-  now = T0 + 60050
-  allowed = false
-  timers.at(-1).fn()
-  await new Promise((resolve) => setImmediate(resolve))
-  assert.equal(stopped, 1)
-  assert.equal(observed, 1)
-  await watcher.check()
-  assert.equal(stopped, 1, 'once')
-  // a far end date is waited for a day at a time
-  const far = []
-  await watchSlateAccess({ observe: async () => ({ stop() {} }), nextEnd: async () => T0 + 400 * DAY, mayRead: async () => true, stop() {}, onStop() {},
-    setTimer: (fn, ms) => far.push(ms), clearTimer() {}, now: () => T0 })
-  assert.equal(far[0], RECHECK_MAX_DELAY_MS)
-  // the slate's subscriptions ask again: comments, chat, agent runs, transcripts, the names beside comments, live edits
+// (how it asks, and when: scripts/live-recheck.test.mjs; on the real publications: scripts/meteor-publications.test.mjs)
+test('what is open on a slate asks again: comments, chat, agent runs, transcripts, the names beside comments, live edits', async () => {
   const pubs = await readFile(new URL('../web/app/server/publications.js', import.meta.url), 'utf8')
   const kept = [...pubs.matchAll(/await keepSlateReadable\(this, slate(?:, (\{.*\}))?\)/g)].map((found) => found[1] ?? '').sort()
   assert.deepEqual(kept, [

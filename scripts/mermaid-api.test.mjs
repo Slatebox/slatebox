@@ -319,6 +319,24 @@ test('Mermaid answers are kept briefly, within a size, and each caller gets its 
   assert.notEqual(slateVersion({ shareId: 'two', revision: 3, lastSaved: 9, nodes: [{}, {}] }), slateVersion({ shareId: 'one', revision: 3, lastSaved: 9, nodes: [{}, {}] }))
 })
 
+test('a kept answer is one person\'s or one token\'s: what a slate shows may differ from person to person', async () => {
+  // this slate as each of them has it: the same version, one note of it only for its owner's eyes
+  const { authorizeTokenForSlate } = world.deps
+  world.deps.authorizeTokenForSlate = async (token, ...rest) => {
+    const found = { ...await authorizeTokenForSlate(token, ...rest) }
+    if (token.userId !== 'owner') found.slate = { ...found.slate, nodes: found.slate.nodes.map((n, i) => (i ? n : { ...n, options: { ...n.options, text: 'Hidden for now' } })) }
+    return found
+  }
+  const registry = world.build()
+  const first = world.demo.nodes[0].options.text
+  const read = async (userId) => (await registry.run(person(userId), 'slates.exportMermaid', { shareId: 'demo' })).body.mermaid
+  const mine = await read('owner')
+  assert.ok(mine.includes(first))
+  const theirs = await read('reader')
+  assert.ok(theirs.includes('Hidden for now') && !theirs.includes(first), theirs)
+  assert.equal(await read('owner'), mine)
+})
+
 // ─── Import ────────────────────────────────────────────────────────────
 
 const flow = 'flowchart LR\n  s1["First"] --> s2(["Second"])\n  s2 -.->|"maybe"| s3{"Third?"}\n  subgraph team["Team"]\n    s3\n  end'

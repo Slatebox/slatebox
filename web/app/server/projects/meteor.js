@@ -25,6 +25,7 @@ import { PROJECT_ROLE_PUBLICATION } from '../../imports/api/common/projectSlateC
 import { createLiveRolePublisher } from './live-role.mjs'
 import { projectsHost } from './host.mjs'
 import { singleton } from '../singleton'
+import { keepProjectList } from '../link-protection/live-recheck-meteor'
 
 const appOrigin = () => Meteor.settings.public?.baseUrl || Meteor.absoluteUrl()
 const CLAIMS = { admin: CONSTANTS.claims.admin._id, canAddSlates: CONSTANTS.claims.canAddSlates._id }
@@ -114,6 +115,10 @@ Meteor.publish(CONSTANTS.publications.projects, async function publishProjects()
   const user = await Meteor.users.findOneAsync({ _id: this.userId }, { fields: { _id: 1, orgId: 1 } })
   if (!user) return this.ready()
   const ids = await projectAccess.readableDriveIds(user)
+  await keepProjectList(this, 'all their projects', async () => {
+    const now = new Set(await projectAccess.readableDriveIds({ _id: this.userId }))
+    return ids.every((id) => now.has(id))
+  })
   return Projects.find({ rootId: { $in: ids } }, { fields: { name: 1, description: 1, color: 1, ownerId: 1, orgId: 1, rootId: 1, parentId: 1, depth: 1, lastSaved: 1, recipesPaused: 1 } })
 })
 

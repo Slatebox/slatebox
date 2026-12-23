@@ -4,7 +4,8 @@ import { privateSlateDocument } from '../private-slate-document.mjs'
 import { commandLiveSession, visibleLiveSession } from './live-presentation.mjs'
 import { Meteor } from 'meteor/meteor'
 import { rememberJoinedSlate, rememberInvitedEdit } from './joined-slates'
-import { getSlatesForUser } from './slates'
+import { getSlatesForUser, slateOpenStores } from './slates'
+import { openSlateRole } from '../common/slate-open-role.mjs'
 import { isLinkUnlocked } from '../link-protection/meteor'
 import { guardedRole } from '../link-protection/guard.mjs'
 import { createGuestAccount, guestLoginToken } from '../common/accounts'
@@ -61,6 +62,29 @@ const validKey = value => typeof value === 'string' && /^[A-Za-z0-9]{1,40}$/.tes
 const readBoardId = value => value === undefined || value === null ? MAIN_BOARD : typeof value === 'string' && boardIdPattern.test(value) ? value : null
 const edit = CONSTANTS.slateAccessPermissions.edit.id
 
+const mayEdit = async (user, accessLevel, slate, shareId, how) => Boolean(user && accessLevel === edit && await canEditNativeSlate({
+  access: SlateAccess.rawCollection(),
+  // a team admin's right on the slate, the one way every door works it out (roster/staff-reach.mjs)
+  slateAdmin,
+  projectRoleOf: slateProjectRoleOf,
+  inArchive: slateInArchive,
+  isLinkUnlocked,
+}, user, slate, undefined, shareId, how))
+
+/**
+ * What resolvePresentationSlate answers of a person's rights, without the slate's notes: for what is open and asks again
+ * (link-protection/live-recheck-meteor.js), asked as the person came (projectKey, inPage: resolvePresentationSlate). → { opens, canEdit }
+ */
+export async function presentationRights(shareId, userId, { projectKey = null, inPage = false } = {}) {
+  const user = userId ? await Meteor.users.findOneAsync(userId, { fields: { ...PERSON_FIELDS, isMasterUser: 1 } }) : null
+  const opened = await openSlateRole({
+    ...slateOpenStores,
+    findSlate: query => Slates.findOneAsync(query, { fields: { userId: 1, orgId: 1, shareId: 1, options: 1, projectId: 1 } }),
+  }, shareId, user, { projectKey, inPage })
+  if (!opened?.slate || !opened.accessLevel) return { opens: false, canEdit: false }
+  return { opens: true, canEdit: await mayEdit(user, opened.accessLevel, opened.slate, shareId, { projectKey, inPage }) }
+}
+
 // projectKey: a drive link's key the canvas was opened with (?p=<key>): a slate of a project shared by its
 // link opens for the link's holder at the link's role (server/common/slate-open-role.mjs). inPage: a person's own page
 // asks, so the link they came by before counts too (projects/arrivals.mjs).
@@ -69,14 +93,7 @@ export async function resolvePresentationSlate(shareId, userId, includeNative = 
   const key = typeof projectKey === 'string' && projectKey.length <= 128 ? projectKey : null
   const access = await getSlatesForUser({ shareId, ...(key && { projectKey: key }) }, user, { inPage })
   if (!access?.slateBase || (!includeNative && !access.slateBase.creative) || !access.accessLevel) return null
-  const canEdit = Boolean(user && access.accessLevel === edit && await canEditNativeSlate({
-    access: SlateAccess.rawCollection(),
-    // a team admin's right on the slate, the one way every door works it out (roster/staff-reach.mjs)
-    slateAdmin,
-    projectRoleOf: slateProjectRoleOf,
-    inArchive: slateInArchive,
-    isLinkUnlocked,
-  }, user, access.slateBase, undefined, shareId, { projectKey: key, inPage }))
+  const canEdit = await mayEdit(user, access.accessLevel, access.slateBase, shareId, { projectKey: key, inPage })
   let canJoin = false
   if (!userId && access.accessLevel === edit) {
     const board = access.slateBase
@@ -460,8 +477,9 @@ async function publishPresentationState(shareId, native, opts = null) {
     finally { running = false }
   }
   // A native slate's state moves with its live session, its conversation, and a board added to it (or moved).
+  // sharingRevision marks what may change who sees it (its project, a class, a grant), projectId where it is.
   const fields = [...(native ? ['livePresentation', 'nativeConversationRevision', 'creative.model.kind', 'options.workshopOrigin', 'boardSeq']
-    : ['creative', 'boards', 'boardsRevision', 'options.workshopOrigin']), 'userId', 'orgId', 'options.isPrivate', 'options.isUnlisted', 'options.isPublic']
+    : ['creative', 'boards', 'boardsRevision', 'options.workshopOrigin']), 'userId', 'orgId', 'projectId', 'sharingRevision', 'options.isPrivate', 'options.isUnlisted', 'options.isPublic']
   const cursors = [
     SlateAccess.find({ slateId: id }, { fields: { userId: 1, type: 1, accessKey: 1, slateAccessPermissionId: 1, guard: 1, endedAt: 1 } })]
   if (userId) cursors.push(Meteor.users.find(userId, { fields: { ...PERSON_FIELDS, isMasterUser: 1 } }), Permissions.find({ userId }, { fields: { claimId: 1 } }))

@@ -4,7 +4,7 @@ import { Meteor } from 'meteor/meteor'
 import { Match } from 'meteor/check'
 import { canEditSlate, canReadComments, canReadSlate, canReadTalk, findSlate } from './common/slate-access'
 // a slate's subscriptions stop when its sharing no longer lets this person read it (link end dates too)
-import { keepSlateManaged, keepSlateReadable } from './link-protection/live-recheck-meteor'
+import { keepSlateEditing, keepSlateManaged, keepSlateReadable } from './link-protection/live-recheck-meteor'
 import { namedAccess, PERSON_FIELDS } from './sharing/named-access-meteor'
 import { slateAccessSelector } from './sharing/access-publication.mjs'
 import { PLAN_FIELDS } from './metering/migrations.mjs'
@@ -85,6 +85,26 @@ Meteor.publish(CONSTANTS.publications.tags, function ({ types } = {}) {
   return null
 })
 
+// Sends sub what query finds of agent rows on this slate, for as long as its person may read what is said there.
+async function showWhileReadable(sub, slate, query) {
+  const sent = new Set()
+  const handle = await AIContent.find(query).observeChangesAsync({ // bounded: one agent request's rows (aid) on one slate
+    added(id, fields) { sent.add(id); sub.added('aiContent', id, fields) },
+    changed(id, fields) { sub.changed('aiContent', id, fields) },
+    removed(id) { if (sent.delete(id)) sub.removed('aiContent', id) },
+  })
+  sub.onStop(() => handle.stop())
+  await keepSlateReadable(sub, slate, {
+    inPage: true,
+    may: canReadComments,
+    end() {
+      handle.stop()
+      for (const id of sent) sub.removed('aiContent', id)
+      sent.clear()
+    },
+  })
+}
+
 Meteor.publish(
   CONSTANTS.publications.aiContent,
   async function (aid, isConversation) {
@@ -92,19 +112,13 @@ Meteor.publish(
       // An agent request's rows are its owner's, or the slate's for whoever may read that slate: the aid alone is
       // not a key (edges A3, 2026-12-13; the method side checks the same, openai.js checkConversationTarget).
       const others = await AIContent.find({ aid, userId: { $ne: this.userId } }, { fields: { slateShareId: 1 }, limit: 200 }).fetchAsync()
-      const readable = []
+      const shown = isConversation ? { aid, aiDerived: true } : { aid }
+      // other people's rows on a slate leave the page when this person may no longer read it; their own stay
       for (const shareId of new Set(others.map(row => row.slateShareId).filter(id => typeof id === 'string' && id))) {
         const slate = await findSlate({ shareId })
-        if (slate && await canReadComments(this.userId, slate, { inPage: true })) readable.push(shareId)
+        if (slate && await canReadComments(this.userId, slate, { inPage: true })) await showWhileReadable(this, slate, { ...shown, slateShareId: shareId, userId: { $ne: this.userId } })
       }
-      const query = {
-        aid,
-        $or: [{ userId: this.userId }, ...(readable.length ? [{ slateShareId: { $in: readable } }] : [])],
-      }
-      if (isConversation) {
-        query.aiDerived = true
-      }
-      return AIContent.find(query) // bounded: one agent request's rows (aid)
+      return AIContent.find({ ...shown, userId: this.userId }) // bounded: one agent request's rows (aid)
     }
     this.ready()
     return null
@@ -131,6 +145,8 @@ Meteor.publish(
     }
     // An editor who may only read it from now on is sent no more of the words: this ends, and the page asks again as a reader.
     await keepSlateReadable(this, slate, { architectureLink: true, ...byLink, ...(canEdit && { may: canEditSlate }) })
+    // Likewise a reader who may edit from now on: the page asks again, and is sent the words too.
+    if (!canEdit) await keepSlateEditing(this, slate, false, byLink)
     const runs = SlateOperationRuns.find(runsSince(shareId, since), { fields: runFields(canEdit) }) // bounded: one slate's runs after the revision the canvas loaded
     // Outside the slate's team: what to draw, without the edit's own line (it may name whose agent it came from). An edit
     // is drawn as it arrives, so those sent already are not sent again.

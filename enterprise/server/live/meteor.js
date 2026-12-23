@@ -50,7 +50,8 @@ import { managesTeam } from '/server/common/team-person'
 import { createAppRegistry } from '/server/actions/index.mjs'
 import { deps as actionDeps, idempotency } from '/server/actions/mount'
 import { sessionAuthorization } from '/server/exec/conversation.mjs'
-import { resolvePresentationSlate } from '/server/methods/creative-slates'
+import { presentationRights, resolvePresentationSlate } from '/server/methods/creative-slates'
+import { keepWhile } from '/server/link-protection/live-recheck-meteor'
 import { suggestions as suggestionStore } from '/server/agents/suggestions-meteor.js'
 import { presence } from '/server/presence/meteor'
 import { SlateEvents } from '/server/slate-save.js'
@@ -653,6 +654,7 @@ function publishListening({ person, sessions }) {
     const opened = await resolvePresentationSlate(shareId, this.userId)
     if (!opened?.slateBase || !opened.accessLevel) return this.ready()
     const slateId = opened.slateBase._id
+    await keepWhile(this, { slateId, name: `opens ${shareId}`, ask: async () => (await presentationRights(shareId, this.userId)).opens })
     const names = new Map()
     const nameOf = async (userId) => {
       if (!names.has(userId)) names.set(userId, (await person(userId).catch(() => null))?.user ?? null)

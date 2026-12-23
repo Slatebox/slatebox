@@ -42,7 +42,7 @@ function keep(key, entry, now) {
 }
 
 /**
- * The same answer for the same key (a slate's version and the options asked) within KEEP.ms, a refusal too. Each
+ * The same answer for the same key (who asks, a slate's version and the options asked) within KEEP.ms, a refusal too. Each
  * caller gets its own copy: what is kept is never changed.
  */
 export function rememberedMermaid(key, make, now = Date.now()) {
