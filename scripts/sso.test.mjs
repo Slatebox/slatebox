@@ -608,6 +608,9 @@ test('slice 1: no publication returns services.sso.refreshToken', async () => {
       assert.doesNotMatch(fields[1], /:\s*(0|false)\b/, `an exclusion projection would publish services: ${where}`)
     }
   }
+  // a list of fields kept elsewhere (common/slate-people.mjs) names what is read, and never services
+  const { SHOWN_FIELDS, VIEWER_FIELDS } = await import('../web/app/server/common/slate-people.mjs')
+  for (const list of [SHOWN_FIELDS, VIEWER_FIELDS]) assert.ok(Object.entries(list).every(([field, on]) => on === 1 && !/services/.test(field)))
   assert.ok(cursors >= 3, `the scan finds the users publications (${cursors})`)
   // Meteor's default fields for the signed-in user stay as they are (profile, username, emails).
   for (const file of files) assert.doesNotMatch(readFileSync(file, 'utf8'), /defaultFieldSelector|setDefaultPublishFields/, file)

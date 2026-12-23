@@ -341,7 +341,7 @@ Meteor.publish(CONSTANTS.publications.orgUsersForGuest, async function (opts) {
     return publishPeopleByRight(this, {
       orgId: slate.orgId,
       // their own account only: a page left open follows them out of the team, or in
-      watchViewer: async (changed) => (this.userId ? Meteor.users.find({ _id: this.userId }, { fields: VIEWER_FIELDS })
+      watchViewer: async (changed) => (this.userId ? Meteor.users.find({ _id: this.userId }, { fields: { ...VIEWER_FIELDS } })
         .observeAsync({ added: changed, changed, removed: () => changed(null) }) : null),
       team: (part) => publishPeople(part, Meteor.users.find( // bounded: one team's people, names only
         memberSelector(slate.orgId),

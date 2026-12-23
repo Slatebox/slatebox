@@ -97,7 +97,7 @@ test('a team list and a canvas send the name as others see it', async () => {
   ])
   stops.forEach((f) => f()); assert.equal(stopped, 1)
   const publications = read('web/app/server/publications.js')
-  assert.equal(publications.match(/publishPeople\(this, Meteor\.users\.find\(/g).length, 2)
+  assert.equal(publications.match(/publishPeople\((?:this|part), Meteor\.users\.find\(/g).length, 2)
   assert.equal(publications.match(/'profile\.firstName': 1/g).length, 2, 'every list with a name in it')
   const canvas = collaboratorDetails({ user: { _id: 'u', profile: { firstName: 'W'.repeat(1_000_000), lastName: 'x' } }, userId: 'u', id: 'v', shareId: 's', settings: {}, fallbackSecret: 's'.repeat(32) })
   assert.equal(canvas.userName, `${'W'.repeat(100)} x`)
