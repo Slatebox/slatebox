@@ -217,3 +217,12 @@ test('a plan with a kind the canvas lacks, or no list of operations, is taught t
     assert.deepEqual(validatePlan(example, {}).errors, [], `${name}: its example passes`)
   }
 })
+
+test('artwork that repeats its parts too many times: the answer says what to use fewer of, in place of an example', () => {
+  const plan = { message: 'Draw', operations: [{ kind: 'add_nodes', count: 1, shape: 'rectangle', text: '' }] }
+  for (const why of ['Artwork draws parts too many times.', 'Artwork uses its patterns, masks or clips too many times.']) {
+    const { message } = teachPlanError({ details: { errors: [`Operation 1: ${why}`] } }, plan, { nodes: [] })
+    assert.ok(message.startsWith(`Operation 1: ${why}`), message)
+    assert.ok(message.endsWith('This drawing repeats its parts too many times. Use fewer copies, patterns, masks or clips.'), message)
+  }
+})

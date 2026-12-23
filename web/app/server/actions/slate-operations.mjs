@@ -19,6 +19,7 @@ import { runExpiry } from '../../imports/api/common/slate-operation-runs.mjs'
 import { choreography, publicAction, withOwnGhosts } from '../agents/suggestions.mjs'
 import { undoRecord } from './slate-undo-record.mjs'
 import { conflictWords, SlateSaveConflict } from '../slate-save-core.mjs'
+import { TOO_MUCH } from '../common/plain-stored.mjs'
 import { normalizePlan } from 'slateboxjs/operations'
 import { forgivePlan, teachPlanError } from './plan-grammar.mjs'
 import { architecturePlan } from '../../imports/api/common/architecture-look.mjs'
@@ -230,6 +231,10 @@ function applyOrRefuseDeleted(apply, target, current, plan, expected) {
   refuseDeleted(current, plan, expected, applied.report?.created)
   return applied
 }
+
+// What a save left out, in its words, with what a caller may do about a drawing that is more than a slate draws at once.
+const leftOutWords = ({ message }) => (message.includes(TOO_MUCH) ? `${message} Use fewer copies, patterns, masks or clips, or a smaller drawing.` : message)
+
 export const rebasedWords = (message, expected, revision) =>
   `${message ? `${message} ` : ''}Applied on top of newer changes: the slate was at revision ${revision}, not ${expected}, and none of those changes touched what this edit changes.`.trim()
 
@@ -257,7 +262,7 @@ export async function applyToCanvas(principal, input, { deps, mode, now, idempot
     revision,
     message: built > expectedRevision ? rebasedWords(result.materializedPlan.message, expectedRevision, built) : result.materializedPlan.message,
     operations: result.materializedPlan.operations,
-    report: refused ? { ...result.report, warnings: [...(result.report?.warnings || []), refused.message] } : result.report,
+    report: refused ? { ...result.report, warnings: [...(result.report?.warnings || []), leftOutWords(refused)] } : result.report,
   })
   // What a plan stores: the notes, and the slate settings its update_slate operations change.
   const setFor = (applied) => {
@@ -378,7 +383,9 @@ export async function suggestToCanvas(principal, input, ctx, who) {
   let applied
   try {
     applied = applyOrRefuseDeleted((target) => applyPlanTo(deps, target, plan, userMessage, true), base, slate, plan, expectedRevision)
-    await deps.saveCore.check({ current: slate, set: { nodes: applied.slate.nodes }, expectedRevision })
+    const checked = await deps.saveCore.check({ current: slate, set: { nodes: applied.slate.nodes }, expectedRevision })
+    // (a drawing a save would leave out is not shown to anyone either)
+    if (checked?.refused?.notes.length) throw problem(400, 'invalid_operation_plan', `Nothing was suggested: ${leftOutWords(checked.refused)}`)
   } catch (error) {
     if (error?.code === 'slate_changed') throw problem(409, 'slate_changed', error.message, { details: error.details })
     throw error

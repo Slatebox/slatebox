@@ -1060,6 +1060,23 @@ test("an agent's notes with artwork: Keep saves them with their artwork, a chang
   assert.equal(stored().options.artwork.tokens.accent, "#00aa00");
 });
 
+test("a caller whose artwork repeats its parts too many times is told what to do instead; it is neither suggested nor saved", async (t) => {
+  const w = world();
+  t.after(() => w.close());
+  const agent = await w.principalFor(["slates:read", "slates:write"]);
+  const svg = `<svg viewBox="0 0 24 24"><pattern id="p" width="1" height="1">${'<rect width="1" height="1"/>'.repeat(300)}</pattern>${'<rect width="9" height="9" fill="url(#p)"/>'.repeat(300)}</svg>`;
+  const drawing = [add("", { style: { artwork: { svg } } })];
+  await assert.rejects(edit(w, agent, drawing), { status: 400, code: "invalid_operation_plan", message: /Use fewer copies, patterns, masks or clips/ });
+  assert.deepEqual((await list(w)).actions, []);
+  // an agent let to edit directly saves at once: the plan's check refuses it, or the save leaves the drawing out and says so
+  w.flags.editDirectly = true;
+  const { agentId } = (await edit(w, agent, [add("Probe")])).body.suggestion;
+  await w.registry.run(person(), "agents.control", { shareId: "demo", agentId, editing: "direct" });
+  const said = await edit(w, agent, drawing).then(({ body }) => body.report.warnings.join(" "), (error) => error.message);
+  assert.match(said, /Use fewer copies, patterns, masks or clips/);
+  assert.ok(!w.slate("demo").nodes.some((node) => node.options.svgContent));
+});
+
 test("Use this one (a person's propose) then Keep lands the infographic: every note, the record, nothing left waiting; Discard leaves the slate as it was", async (t) => {
   const { compile, FULL_SUPPORT } = await import("../web/app/imports/api/common/infographics/compile.mjs");
   const { BILL } = await import("./infographic-compile-fixtures.mjs");

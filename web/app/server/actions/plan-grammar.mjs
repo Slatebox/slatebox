@@ -540,6 +540,8 @@ export function teachPlanError(error, plan, slate) {
     details.missing = missing.map(({ id, match }) => ({ id, match }))
   } else if (/cannot change the canvas background/.test(first.problem)) {
     parts.push('Send the person\'s words as userMessage; they must ask for the background.')
+  } else if (/draws? parts too many times|patterns, masks or clips too many times/.test(first.problem)) {
+    parts.push('This drawing repeats its parts too many times. Use fewer copies, patterns, masks or clips.')
   } else if (/more than \d+ operations/.test(first.problem)) {
     parts.push('Split it into several edits, reading the revision again between them.')
   } else if (kind && !planWide) {
