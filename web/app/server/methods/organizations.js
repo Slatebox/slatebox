@@ -36,6 +36,7 @@ import { releaseUploadsOfSlates, removeUploadsOfAccount } from '../upload-remova
 import { removeSuggestionsOfSlates } from '../agents/suggestions-removal'
 import { removalHooks } from '../removal-hooks.mjs'
 import { projectsCore } from '../projects/meteor'
+import { endTeamRoles } from '../teams/end-roles-meteor'
 import { canReadSlate } from '../common/slate-access'
 import { ownsTeam } from '../common/team-person'
 import { purgeTrashOf } from '../trash/meteor'
@@ -285,7 +286,7 @@ async function deleteTeamOnly(user) {
   await GuestViews.removeAsync({ slateOrgId: orgId })
   // the team's drives they own go by the drive rule; their grants on its drives end
   await projectsCore.personLeftTeam(user._id, orgId)
-  await Permissions.removeAsync({ userId: user._id, orgId })
+  await endTeamRoles({ userId: user._id, orgId })
   // tokens made in the team act for it no more
   await SlateApiTokens.rawCollection().updateMany({ userId: user._id, orgId, revokedAt: null }, { $set: { revokedAt: Date.now() } })
   const person = await Meteor.users.rawCollection().findOne({ _id: user._id }, { projection: { orgId: 1, isOrgOwner: 1, teams: 1 } })

@@ -29,6 +29,7 @@ import { mountScim } from './routes.mjs'
 import { audit, auditContext, withAuditContext } from '../audit/recorder.mjs'
 import { asMemberOf, memberSelector, membershipDisabledUpdate, ownerSelector } from '../teams/memberships.mjs'
 import { projectsCore } from '../projects/meteor'
+import { endTeamRoles } from '../teams/end-roles-meteor'
 import { namedAccess, ENDED } from '../sharing/named-access-meteor'
 import { handOverTrash } from '../trash/meteor'
 import { keepPublishedDecks } from '../methods/published-deck-meteor'
@@ -143,9 +144,7 @@ const store = {
     if (on) {
       await Permissions.removeAsync({ orgId, userId, claimId: { $in: clearedByAdmin() } })
       if (!(await Permissions.findOneAsync({ orgId, userId, claimId: ADMIN }, { fields: { _id: 1 } }))) await Permissions.insertAsync({ orgId, userId, claimId: ADMIN })
-    } else if (await Permissions.removeAsync({ orgId, userId, claimId: ADMIN })) {
-      await projectsCore.adminAskedAgain(orgId)
-    }
+    } else await endTeamRoles({ orgId, userId, claimId: ADMIN })
   },
   keepPublished: keepPublishedDecks,
   endNamedAccess: (orgId, userId) => namedAccess.membershipEnded(userId, orgId, ENDED.directory),
@@ -176,7 +175,7 @@ const store = {
       const owner = await users().findOne(ownerSelector(orgId), { projection: { _id: 1 } })
       await projectsCore.personLeftTeam(userId, orgId, { handOverTo: owner && owner._id !== userId ? owner._id : null })
     },
-    removeRoles: (orgId, userId) => Permissions.removeAsync({ orgId, userId }),
+    removeRoles: (orgId, userId) => endTeamRoles({ orgId, userId }),
     // the ones in the trash too
     async moveSlates(orgId, from, to) {
       // a school's student account keeps its own work when it leaves a team

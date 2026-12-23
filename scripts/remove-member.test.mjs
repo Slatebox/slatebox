@@ -16,6 +16,7 @@ const noop = async () => {}
 const gone = []
 const audited = []
 const handed = []
+const asked = []
 // what removal reaches outside the team's own rows; each has tests of its own
 meteor.mock('server/methods/business', { membersChanged() {} })
 meteor.mock('server/profile/meteor', { removePersonalData: noop })
@@ -25,7 +26,7 @@ meteor.mock('server/integrations/meteor', { removeIntegrationsOfAccount: noop })
 meteor.mock('server/methods/account-rows', { removeAccountRows: async (id) => { gone.push(id) } })
 meteor.mock('server/upload-removal', { releaseUploadsOfSlates: noop, removeUploadsOfAccount: noop })
 meteor.mock('server/agents/suggestions-removal', { removeSuggestionsOfSlates: noop, removeSuggestionsOfSlateIds: noop })
-meteor.mock('server/projects/meteor', { projectsCore: { personLeftTeam: noop, personGone: noop, teamAskedAgain: noop } })
+meteor.mock('server/projects/meteor', { projectsCore: { personLeftTeam: noop, personGone: noop, teamAskedAgain: noop, adminAskedAgain: async (orgId) => { asked.push([orgId, await meteor.db.permissions.countDocuments({ orgId, claimId: 'admin' })]) } } })
 meteor.mock('server/trash/meteor', { purgeTrashOf: noop, handOverTrash: async (...args) => { handed.push(args) } })
 await import('../web/app/server/methods/team-member-slates.js')
 const { RemoveMemberDialog } = await import('../web/app/imports/ui/components/teams/MemberDialogs.jsx')
@@ -49,6 +50,7 @@ const KINDS = {
 beforeEach(async () => {
   gone.length = 0
   handed.length = 0
+  asked.length = 0
   meteor.resetDb()
   await db.users.insertMany([
     person('owner', 'A', [team('A', { owner: true })], { isOrgOwner: true }),
@@ -149,6 +151,15 @@ test('the caller switched teams in another tab: neither the preview nor the remo
   assert.equal(meteor.snapshot(), before)
   assert.deepEqual(await as('outsider')('organizations.removalPreview', 'both', 'B'), { slateCount: 1, account: 'kept' })
   await assert.rejects(as('outsider')('organizations.removalPreview', 'both', { $ne: null }), { error: 400 })
+})
+
+test('an admin of the team is removed: what is open of it is asked again once the role is gone; for anyone else it is not', async () => {
+  await db.permissions.insertOne({ _id: 'both-admin', userId: 'both', orgId: 'A', claimId: 'admin' })
+  await as('owner')('organizations.removeMember', 'both')
+  assert.deepEqual(asked, [['A', 2]], 'two other admins stay')
+  asked.length = 0
+  await as('owner')('organizations.removeMember', 'elsewhere')
+  assert.deepEqual(asked, [])
 })
 
 test('the rule: only another active team keeps the account', () => {

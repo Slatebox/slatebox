@@ -72,6 +72,7 @@ const coreNow = () => core || (core = createTeamsCore({
     audit: (entry) => audit.record(entry),
     membersChanged: async (orgId) => membersChanged(orgId),
     handOverSlates,
+    adminAskedAgain: projectsCore.adminAskedAgain,
     keepPublished: keepPublishedDecks,
     membershipStarting: namedAccess.membershipStarting,
     newId: () => Random.id(),

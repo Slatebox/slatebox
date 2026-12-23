@@ -9,6 +9,7 @@ import { REVIEW_METHODS } from '../../imports/api/common/confirm-address.mjs'
 import { projectsCore } from '../projects/meteor'
 import { membershipsOf, withMembers } from '../teams/memberships.mjs'
 import { multiTeam, teamInvitations, teamsCore } from '../teams/store'
+import { endTeamRoles } from '../teams/end-roles-meteor'
 import { makeSlatePrivate } from '../methods/slateAccess'
 import { audit } from '../audit/recorder.mjs'
 import { createAccountReview } from './core.mjs'
@@ -61,7 +62,7 @@ addReviewSource({
   async remove(userId, id) {
     const [orgId, person] = id.split('/')
     if (!membershipsOf(await accountOf(userId)).some((m) => m.owner && m.orgId === orgId)) return
-    await Permissions.removeAsync({ orgId, userId: person, claimId: ADMIN })
+    await endTeamRoles({ orgId, userId: person, claimId: ADMIN })
     await audit.record({ action: 'member.roleChanged', orgId, target: { type: 'person', id: person }, details: { role: 'no longer admin' } })
   },
 })

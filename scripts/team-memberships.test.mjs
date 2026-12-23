@@ -8,6 +8,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { memoryCollection } from './team-export-store.mjs'
+import CONSTANTS from '../web/app/imports/api/common/constants.js'
 import {
   activeMemberships, asMemberOf, isMemberOf, joinUpdate, leaveUpdate, memberSelector, membershipDisabledUpdate, membershipsOf, multiTeamOn,
   ownerSelector, switchUpdate, tokenTeamRefusal, withMembers, MAX_TEAMS, TEAM_LIMIT_MESSAGE,
@@ -173,7 +174,7 @@ function world({ multi = true, switchRefusal = null } = {}) {
     { _id: 't-ann-null', userId: 'ann', orgId: null, revokedAt: null },
     { _id: 't-cal-a', userId: 'cal', orgId: 'A', revokedAt: null },
   ]) apiTokens.rows.set(doc._id, doc)
-  const log = { audit: [], seats: [], handed: [] }
+  const log = { audit: [], seats: [], handed: [], asked: [] }
   let n = 0
   const core = createTeamsCore({
     stores: { users, organizations, invitations, apiTokens, permissions },
@@ -182,6 +183,7 @@ function world({ multi = true, switchRefusal = null } = {}) {
       switchRefusal: async (user, orgId, context) => (switchRefusal ? switchRefusal(user, orgId, context) : null),
       audit: async (entry) => { log.audit.push(entry) },
       membersChanged: async (orgId) => { log.seats.push(orgId) },
+      adminAskedAgain: async (orgId) => { log.asked.push([orgId, (await users.findOne({ _id: 'cal' })).orgId]) },
       membershipStarting: async (userId, orgId) => { log.starting = [...(log.starting || []), [userId, orgId]] },
       handOverSlates: async (orgId, from) => { log.handed.push([orgId, from]); return 2 },
       newId: () => `inv-${++n}`,
@@ -289,10 +291,21 @@ test('leaving: never the owner; your slates stay with the team; your other team 
   assert.deepEqual([cal.orgId, activeMemberships(cal).map((m) => m.orgId)], ['B', ['B']])
   assert.deepEqual(log.handed, [['A', 'cal']])
   assert.deepEqual((await permissions.find({}).toArray()).map((p) => p._id), ['p2'])
+  assert.deepEqual(log.asked, [], 'no admin of it')
   assert.equal((await apiTokens.findOne({ _id: 't-cal-a' })).revokedAt, NOW)
   assert.deepEqual(log.audit.at(-1), { action: 'member.left', orgId: 'A', actor: { kind: 'person', userId: 'cal' }, target: { type: 'person', id: 'cal', name: 'cal@a.invalid' }, details: { count: 2 } })
   assert.equal(log.seats.at(-1), 'A')
   await assert.rejects(world({ multi: false }).core.leave('cal', 'A'), { message: NOT_IN_TEAM }, 'one team only: nobody leaves')
+})
+
+test('an admin who leaves: what is open of the team is asked again, once they are out', async () => {
+  const { core, users, permissions, log } = world()
+  await core.invite({ orgId: 'B', user: await users.findOne({ _id: 'cal' }), invitedBy: 'bea' })
+  await core.accept('cal', 'inv-1')
+  await permissions.insertOne({ _id: 'p1', userId: 'cal', orgId: 'A', claimId: CONSTANTS.claims.admin._id })
+  await core.leave('cal', 'A')
+  assert.deepEqual(log.asked, [['A', 'B']])
+  assert.deepEqual(await permissions.find({}).toArray(), [])
 })
 
 test('accepting an invitation holds the same team cap as making a team: never past MAX_TEAMS', async () => {

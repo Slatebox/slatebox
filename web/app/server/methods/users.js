@@ -22,6 +22,7 @@ import { createGuestAccount, createTrustedUser, guestLoginToken, isStartKey } fr
 import { resolveSlateRole, slateVisibility } from './slate-role.mjs'
 import { slateProjectRoleOf } from '../projects/access-meteor'
 import { projectsCore } from '../projects/meteor'
+import { endTeamRoles } from '../teams/end-roles-meteor'
 import { isSharedGuestPassword } from '../common/shared-guest-password.mjs'
 import { setupRequired } from '../self-host-setup/state.js'
 import { NOT_SET_UP_MESSAGE } from '../self-host-setup/core.mjs'
@@ -682,8 +683,7 @@ method[CONSTANTS.methods.users.changeRoles] = async function changeRoles(opts) {
         if ((await Permissions.find(q).countAsync()) === 0) await Permissions.insertAsync(q)
       }
     } else {
-      const ended = await Permissions.removeAsync({ ...team, claimId: { $in: claims.map((c) => c._id) } })
-      if (ended && u.claimIds.includes(CONSTANTS.claims.admin._id)) await projectsCore.adminAskedAgain(user.orgId)
+      await endTeamRoles({ ...team, claimId: { $in: claims.map((c) => c._id) } })
     }
     await Meteor.users.updateAsync({ _id: member._id }, { $set: { roles: u.claimIds } })
     const changed = await Meteor.users.findOneAsync(member._id, { fields: { profile: 1, emails: 1 } })

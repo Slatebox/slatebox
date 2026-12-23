@@ -11,11 +11,13 @@
 //     not that sign-on), or null,
 //   audit(entry), membersChanged(orgId), handOverSlates(orgId, fromUserId) → moved,
 //   keepPublished(userId) → before a membership ends: what they published stays up,
+//   adminAskedAgain(orgId) → a team admin left: what is open of the team is asked again,
 //   newId(), now(),
 // }
 import {
   activeMemberships, isMemberOf, joinUpdate, leaveUpdate, membershipIn, membershipsOf, switchUpdate, MAX_TEAMS, MEMBERSHIP_FIELDS, TEAM_LIMIT_MESSAGE,
 } from './memberships.mjs'
+import { endRoles } from './end-roles.mjs'
 
 export const INVITATION_DAYS = 14
 const DAY = 24 * 60 * 60 * 1000
@@ -167,7 +169,7 @@ export function createTeamsCore({ stores, io }) {
     const result = await users.updateOne(update.selector, update.modifier)
     if (!result.matchedCount) throw new TeamError('busy', 'Your teams changed meanwhile. Try again.')
     const moved = await io.handOverSlates(orgId, userId)
-    if (stores.permissions) await stores.permissions.deleteMany({ userId, orgId })
+    if (stores.permissions) await endRoles({ permissions: stores.permissions, askAgain: io.adminAskedAgain }, { userId, orgId })
     // a token made in the team acts for it no more
     await apiTokens.updateMany({ userId, orgId, revokedAt: null }, { $set: { revokedAt: now() } })
     await io.audit({ action: 'member.left', orgId, actor: { kind: 'person', userId }, target: { type: 'person', id: userId, name: name(user) }, details: { count: moved || 0 } })

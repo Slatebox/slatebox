@@ -6,7 +6,7 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { openReplicaSet, replicaSetUnavailable } from './mongo-replset.mjs'
 import { ADMIN, DAY, feedWorld, rosterOf } from './fixtures/roster/school.mjs'
 import { createProjectAccess } from '../web/app/server/projects/project-access.mjs'
@@ -21,9 +21,12 @@ import { MAX_TEAMS, activeMemberships, isMemberOf } from '../web/app/server/team
 import { createNamedAccess } from '../web/app/server/sharing/named-access.mjs'
 import { createDeletedSlates } from '../web/app/server/deleted-slates/core.mjs'
 import { isClassesTeam } from '../web/app/server/teams/classes-team.mjs'
+import { endRoles } from '../web/app/server/teams/end-roles.mjs'
+import CONSTANTS from '../web/app/imports/api/common/constants.js'
 import ROSTER_INDEXES from '../web/app/server/indexes/roster.mjs'
 import PROJECT_INDEXES from '../web/app/server/indexes/projects.mjs'
 
+const ADMIN_CLAIM = CONSTANTS.claims.admin._id
 const PORT = 'SLATEBOX_TEST_WORKSHOP_MONGO_PORT'
 const skip = replicaSetUnavailable(PORT)
 let mongo
@@ -877,6 +880,24 @@ it('sharing that ends is written together with the mark that asks again: both, o
   assert.equal((await S.slates.findOne({ _id: 'lesson' })).sharingRevision, 1)
 })
 
+it('a role taken from someone: an admin\'s asks what is open again once it is gone, any other role asks nothing', async (t) => {
+  const w = await world(t)
+  const permissions = w.db.collection('permissions')
+  await permissions.insertMany([
+    { _id: 'a', userId: 'ann', orgId: 'one', claimId: ADMIN_CLAIM }, { _id: 'b', userId: 'ann', orgId: 'one', claimId: 'canAddSlates' },
+    { _id: 'c', userId: 'ann', orgId: 'two', claimId: ADMIN_CLAIM }, { _id: 'd', userId: 'bo', orgId: 'one', claimId: 'canAddSlates' },
+  ])
+  const asked = []
+  const askAgain = async (orgId) => { asked.push([orgId, await permissions.countDocuments({ userId: 'ann', orgId, claimId: ADMIN_CLAIM })]) }
+  assert.equal(await endRoles({ permissions, askAgain }, { userId: 'bo', orgId: 'one' }), 1)
+  assert.equal(await endRoles({ permissions, askAgain }, { userId: 'ann', orgId: 'one', claimId: { $in: ['canAddSlates'] } }), 1)
+  assert.deepEqual(asked, [], 'the admin role stayed')
+  assert.equal(await endRoles({ permissions, askAgain }, { userId: 'ann', orgId: 'one' }), 1)
+  assert.equal(await endRoles({ permissions, askAgain }, { userId: 'ann', orgId: 'one' }), 0)
+  assert.deepEqual(asked, [['one', 0]], 'once, when the role was gone')
+  assert.deepEqual((await permissions.find({ userId: 'ann' }).toArray()).map((row) => row._id), ['c'], 'another team\'s role stays')
+})
+
 it('someone who is no longer an admin of the team: its slates and its projects\' slates are asked again, no other team\'s', async (t) => {
   const w = await world(t)
   const S = w.stores
@@ -887,10 +908,22 @@ it('someone who is no longer an admin of the team: its slates and its projects\'
   await w.core.adminAskedAgain(null)
   assert.deepEqual(await Promise.all(['loose', 'in-club', 'elsewhere'].map(async (_id) => (await S.slates.findOne({ _id })).sharingRevision)), [1, 1, 0])
   // both ways an admin stops being one, after the claim is gone
-  const users = readFileSync(new URL('../web/app/server/methods/users.js', import.meta.url), 'utf8')
-  assert.match(users, /const ended = await Permissions\.removeAsync\([^\n]+\n\s+if \(ended && u\.claimIds\.includes\(CONSTANTS\.claims\.admin\._id\)\) await projectsCore\.adminAskedAgain\(user\.orgId\)/)
-  const scim = readFileSync(new URL('../web/app/server/scim/meteor.js', import.meta.url), 'utf8')
-  assert.match(scim, /else if \(await Permissions\.removeAsync\(\{ orgId, userId, claimId: ADMIN \}\)\) \{\n\s+await projectsCore\.adminAskedAgain\(orgId\)/)
+  // every way an admin stops being one takes the role through endRoles: no other code takes a team's roles away
+  const files = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((one) => (one.isDirectory() ? files(new URL(`${one.name}/`, dir)) : /\.m?js$/.test(one.name) ? [new URL(one.name, dir)] : []))
+  const taken = files(new URL('../web/app/server/', import.meta.url)).flatMap((file) => {
+    const found = readFileSync(file, 'utf8').match(/\b[Pp]ermissions(?:\.rawCollection\(\))?\.(?:remove|delete)\w*\([^\n]*/g) ?? []
+    return found.map((line) => `${file.pathname.split('/app/server/')[1]}: ${line}`)
+  })
+  assert.deepEqual(taken.sort(), [
+    // someone becoming an admin: the people roles it includes
+    'methods/users.js: Permissions.removeAsync({ ...team, claimId: { $in: clearedByAdmin() } })',
+    'scim/meteor.js: Permissions.removeAsync({ orgId, userId, claimId: { $in: clearedByAdmin() } })',
+    // an import undone or matched: rows it made for people who have not come yet
+    'team-export/import-core.mjs: permissions.deleteMany({ _id: row._id })',
+    'team-export/import-core.mjs: permissions.deleteMany({ teamImportId: importId, userId: from })',
+    'teams/end-roles-meteor.js: Permissions.removeAsync(selector),',
+    'teams/end-roles.mjs: permissions.deleteMany(selector)',
+  ].sort())
 })
 
 it('a class whose roster names no teacher waits: nothing of it closes, nobody\'s account closes, and it closes only when the roster drops the class', async (t) => {

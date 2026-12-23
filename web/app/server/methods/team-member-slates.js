@@ -5,7 +5,7 @@ import { check, Match } from 'meteor/check'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import AuthManager from '../../imports/api/common/AuthManager'
 import CONSTANTS from '../../imports/api/common/constants'
-import { Slates, SlateSnapshots, Permissions, SlateApiTokens } from '../../imports/api/common/models'
+import { Slates, SlateSnapshots, SlateApiTokens } from '../../imports/api/common/models'
 import { membersChanged } from './business'
 import { removalGrew, removalRefusal } from '../team-guard.mjs'
 import { teamPerson } from '../common/team-person'
@@ -17,6 +17,7 @@ import { removeAccountRows } from './account-rows'
 import { releaseUploadsOfSlates, removeUploadsOfAccount } from '../upload-removal'
 import { removeSuggestionsOfSlates } from '../agents/suggestions-removal'
 import { projectsCore } from '../projects/meteor'
+import { endTeamRoles } from '../teams/end-roles-meteor'
 import { namedAccess, ENDED } from '../sharing/named-access-meteor'
 import { handOverTrash, purgeTrashOf } from '../trash/meteor'
 import { keepPublishedDecks } from './published-deck-meteor'
@@ -119,7 +120,7 @@ Meteor.methods({
     await deleteSlatesForGood({ _id: { $in: ids } })
     if (keepsAccount) {
       await SlateSnapshots.removeAsync({ userId: memberId, slateId: { $in: ids } })
-      await Permissions.removeAsync({ userId: memberId, orgId })
+      await endTeamRoles({ userId: memberId, orgId })
       // tokens made in this team act for it no more; the current team moves to another of theirs
       await SlateApiTokens.rawCollection().updateMany({ userId: memberId, orgId, revokedAt: null }, { $set: { revokedAt: Date.now() } })
       // the team's drives they own go by the drive rule, their grants on its drives end (a drive's
@@ -142,7 +143,7 @@ Meteor.methods({
     await projectsCore.personGone(memberId)
     // what they left in the trash goes for good now, not in 30 days (server/trash)
     await purgeTrashOf(memberId)
-    await Permissions.removeAsync({ userId: memberId, orgId })
+    await endTeamRoles({ userId: memberId, orgId })
     // About you: every fact they kept and their personalization switches
     await removePersonalData(memberId)
     // their tokens, presentations, AI keys and choices and passkeys, as users.delete does

@@ -10,6 +10,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 import { deleteDisposableAccounts } from './spec-cleanup.mjs'
+import CONSTANTS from '../web/app/imports/api/common/constants.js'
 
 const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3911'
 const CONTROL = process.env.RELAY_CONTROL
@@ -33,17 +34,10 @@ const toast = (page) => page.locator('#sbGlobalMessage')
 const mayEdit = (page) => page.evaluate(() => !window.slate.v2.isReadOnly())
 const editor = (page) => page.locator('.sb-inline-editor')
 
-async function person(browser, first, options = {}) {
+/** A new browser with nobody signed in. rooms: the slates' live rooms its page opened, { url, open }. */
+async function visitor(browser, options = {}) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block', ...options })
   const page = await context.newPage()
-  await page.goto(`${ORIGIN}/login?probe=1`)
-  await page.waitForFunction(() => window.Accounts && window.Meteor?.status().connected, null, { timeout: 60000 })
-  const email = `access-change-${randomUUID()}@qa.slatebox.invalid`
-  await page.evaluate(([address, password, firstName]) => new Promise((ok, no) => {
-    window.Accounts.createUser({ email: address, password, profile: { firstName, lastName: 'L' } }, (error) => (error ? no(error) : ok()))
-  }), [email, PASSWORD, first])
-  await page.waitForFunction(() => Boolean(window.Meteor.userId() && window.Meteor.user()))
-  // the slate's live rooms this page opened: { url, open }
   const rooms = []
   page.on('websocket', (socket) => {
     if (/sockjs|\/websocket/.test(socket.url())) return
@@ -51,19 +45,40 @@ async function person(browser, first, options = {}) {
     rooms.push(room)
     socket.on('close', () => { room.open = false })
   })
+  return { context, page, rooms }
+}
+
+async function person(browser, first, options = {}) {
+  const { context, page, rooms } = await visitor(browser, options)
+  await page.goto(`${ORIGIN}/login?probe=1`)
+  await page.waitForFunction(() => window.Accounts && window.Meteor?.status().connected, null, { timeout: 60000 })
+  const email = `access-change-${randomUUID()}@qa.slatebox.invalid`
+  await page.evaluate(([address, password, firstName]) => new Promise((ok, no) => {
+    window.Accounts.createUser({ email: address, password, profile: { firstName, lastName: 'L' } }, (error) => (error ? no(error) : ok()))
+  }), [email, PASSWORD, first])
+  await page.waitForFunction(() => Boolean(window.Meteor.userId() && window.Meteor.user()))
   return { context, page, rooms, email, id: await page.evaluate(() => window.Meteor.userId()) }
 }
 
-/** Ana's slate in a project (or shared by link, or in a class), Ben on it as an editor, both in its live room. `set(role)` changes what Ben may do. */
+const confirmed = (page, name, args) => call(page, name, args).catch((error) => {
+  if (!/confirm/i.test(error.message)) throw error
+  return call(page, name, { ...args, confirm: true })
+})
+
+/** Ana's slate in a project (or opened by its link, or shared by link, or in a class), Ben on it as an editor, both in its live room. `set(role)` changes what Ben may do. */
 async function pair(browser, kind = 'project', benOptions = {}) {
   const [ana, ben] = await Promise.all([person(browser, 'Ana'), person(browser, 'Ben', benOptions)])
   let projectId = null
-  if (kind === 'project') ({ projectId } = await call(ana.page, 'projects.create', { name: 'Access change' }))
+  let address = null
+  if (kind === 'project' || kind === 'project link') ({ projectId } = await call(ana.page, 'projects.create', { name: 'Access change' }))
   if (kind === 'class') {
     const made = await call(ana.page, 'classes.create', { name: 'Access change class', ages: '13+', attest: true })
     projectId = made.projectId ?? made.class.projectId
   }
-  if (projectId) await call(ana.page, 'projects.share', { projectId, userId: ben.id, role: 'editor' })
+  // by the project's own link (/canvas/<slate>?p=<key>) Ben is nobody's guest: the link's role is all they have
+  const linked = (role) => confirmed(ana.page, 'projects.share', { projectId, link: role })
+  const byKey = kind === 'project link' ? `?p=${(await linked('editor')).link.url.split('/p/')[1]}` : ''
+  if (projectId && !byKey) await call(ana.page, 'projects.share', { projectId, userId: ben.id, role: 'editor' })
   await ana.page.goto(`${ORIGIN}/new?empty=1${projectId ? `&projectId=${projectId}` : ''}`)
   await ana.page.waitForURL(/\/canvas\/[A-Za-z0-9]{6,}/, { timeout: 90000 })
   const key = new URL(ana.page.url()).pathname.split('/')[2]
@@ -75,9 +90,9 @@ async function pair(browser, kind = 'project', benOptions = {}) {
   await expect.poll(() => stored(ana.page, key), { timeout: 30000 }).toEqual({ ana: 'By Ana', both: 'Shared' })
   const slateId = await ana.page.evaluate(() => window.slate.v2.options.id)
   const link = (permission, type = 'unlisted') => call(ana.page, 'slateAccess.configureLink', { slateId, type, permission })
-  const set = projectId ? (role) => call(ana.page, 'projects.share', { projectId, userId: ben.id, role })
+  const set = byKey ? linked : projectId ? (role) => call(ana.page, 'projects.share', { projectId, userId: ben.id, role })
     : (role) => ({ editor: () => link('EDIT'), viewer: () => link('READ'), none: () => link('READ', 'private') })[role]()
-  const address = projectId ? key : (await set('editor')).accessKey
+  address = projectId ? key + byKey : (await set('editor')).accessKey
   await ben.page.goto(`${ORIGIN}/canvas/${address}`)
   await ready(ben.page)
   await joined(ben.page)
@@ -86,7 +101,7 @@ async function pair(browser, kind = 'project', benOptions = {}) {
   await reword(ben.page, 'both', 'Shared, by Ben')
   await expect.poll(async () => (await drawn(ana.page)).both, { timeout: 10000 }).toBe('Shared, by Ben')
   await expect.poll(async () => (await stored(ana.page, key)).both, { timeout: 20000 }).toBe('Shared, by Ben')
-  return { ana, ben, key, set, projectId, close: () => Promise.all([ana.context.close(), ben.context.close()]) }
+  return { ana, ben, key, slateId, set, projectId, close: () => Promise.all([ana.context.close(), ben.context.close()]) }
 }
 /** Ben opens the note for writing and types, and leaves it open. */
 async function typing(page, id, text) {
@@ -113,7 +128,7 @@ const reopened = (page, url) => page.evaluate((address) => new Promise((done) =>
   setTimeout(() => { const open = socket.readyState === 1; socket.onclose = null; socket.close(); done(open ? 'open' : 'waiting') }, 3000)
 }), url)
 
-for (const kind of ['project', 'link', 'class']) {
+for (const kind of ['project', 'project link', 'link', 'class']) {
   test(`${kind}: made a viewer, the page is view only within seconds, says so, and still follows the others`, async ({ browser }) => {
     const both = await pair(browser, kind)
     const { ana, ben, set } = both
@@ -132,7 +147,7 @@ for (const kind of ['project', 'link', 'class']) {
   })
 }
 
-for (const kind of ['project', 'link']) {
+for (const kind of ['project', 'project link', 'link']) {
   test(`${kind}: no access any more, the connection ends, the page leaves the slate and says so`, async ({ browser }) => {
     const both = await pair(browser, kind)
     const { ana, ben, set } = both
@@ -473,4 +488,153 @@ test.describe('with the relay in the test\'s hands', () => {
     await expect.poll(async () => (await stored(ana.page, key)).ana, { timeout: 20000 }).toBe('Still here')
     await both.close()
   })
+})
+
+// The same for the other ways access ends or stays, with a comment thread open.
+const ADMIN_CLAIM = (CONSTANTS.default ?? CONSTANTS).claims.admin._id
+const FEEDS = ['comments', 'messages', 'transcripts,', 'slateOperationRuns']
+/**
+ * The four, asked for on a connection of its own with the person's session: what the server sends, whatever their page does
+ * (it loads itself again when their team or class changes). ended: the ones the server ended, all when it closed the connection.
+ */
+async function listen(person, { key, slateId }) {
+  const resume = await person.page.evaluate(() => window.localStorage.getItem('Meteor.loginToken'))
+  const socket = new WebSocket(`${ORIGIN.replace(/^http/, 'ws')}/websocket`)
+  const heard = { ended: new Set(), comments: [], stop: () => { socket.onclose = null; socket.close() } }
+  const send = (message) => socket.send(JSON.stringify(message))
+  const asked = { comments: [{ slateId }], messages: [{ types: ['chat'], slateShareId: key }], 'transcripts,': [{ slateShareId: key }], slateOperationRuns: [key, 0] }
+  await new Promise((ok, no) => {
+    const waiting = new Set(FEEDS)
+    socket.onopen = () => send({ msg: 'connect', version: '1', support: ['1'] })
+    socket.onerror = () => no(new Error('no connection'))
+    socket.onclose = () => { for (const name of FEEDS) heard.ended.add(name) }
+    socket.onmessage = ({ data }) => {
+      const message = JSON.parse(data)
+      if (message.msg === 'connected') send({ msg: 'method', method: 'login', params: [{ resume }], id: 'login' })
+      if (message.msg === 'ping') send({ msg: 'pong', id: message.id })
+      if (message.msg === 'result' && message.id === 'login') {
+        if (message.error) no(new Error(message.error.reason))
+        else for (const [name, params] of Object.entries(asked)) send({ msg: 'sub', id: name, name, params })
+      }
+      if (message.msg === 'ready') { for (const name of message.subs) waiting.delete(name); if (!waiting.size) ok() }
+      if (message.msg === 'nosub') heard.ended.add(message.id)
+      if (message.msg === 'added' && message.collection === 'comments') heard.comments.push(message.fields.text)
+    }
+  })
+  expect(heard.comments).toEqual(['Before'])
+  return heard
+}
+/** How many others Ana's page has in the live room. */
+const others = (page) => page.evaluate(() => window.slate.collab.getCollabUsers().length)
+const drawer = (page) => page.locator('.MuiDrawer-paper').filter({ hasText: 'Comment' })
+
+/** Ana's slate with a comment thread, in a project Ben edits by `way`; out() takes Ben off it. */
+async function thread(browser, way) {
+  const ana = await person(browser, 'Ana')
+  let ben = null
+  let projectId = null
+  let out = null
+  if (way === 'taken out of the class') {
+    const made = await call(ana.page, 'classes.create', { name: 'Access change class', ages: '13+', attest: true, namesText: 'Ben Learner' })
+    const { classId } = made.class ?? made
+    projectId = made.projectId ?? made.class.projectId
+    const { cards } = await call(ana.page, 'classes.cards', { classId })
+    ben = await visitor(browser)
+    await ben.page.goto(cards[0].link)
+    await ben.page.waitForFunction(() => Boolean(window.Meteor?.userId?.() && window.Meteor.user()), null, { timeout: 60000 })
+    ben.id = await ben.page.evaluate(() => window.Meteor.userId())
+    await call(ana.page, 'projects.share', { projectId, userId: ben.id, role: 'editor' })
+    out = () => confirmed(ana.page, 'classes.removeStudent', { classId, studentId: cards[0].studentId })
+  } else {
+    ben = await person(browser, 'Ben')
+    const inTeam = /team/.test(way)
+    let orgId = null
+    if (inTeam) {
+      orgId = await call(ana.page, 'organizations.create', { name: 'Access change team' })
+      await ana.page.waitForFunction((id) => window.Meteor.user()?.orgId === id, orgId, { timeout: 30000 })
+      await call(ana.page, 'users.invite', { orgId, invites: [{ email: ben.email, firstName: 'Ben', lastName: 'L' }] })
+      const { invitations } = await call(ben.page, 'teams.mine')
+      await call(ben.page, 'teams.accept', invitations[0]._id)
+    }
+    // an admin has the team's slates by their role alone: no project
+    const roles = (action) => call(ana.page, 'users.changeRoles', { users: [{ userId: ben.id, claimIds: [ADMIN_CLAIM], action }] })
+    const byRole = way.includes('admin')
+    if (byRole) await roles('add')
+    else ({ projectId } = await call(ana.page, 'projects.create', { name: 'Access change' }))
+    if (inTeam && !byRole) await confirmed(ana.page, 'projects.share', { projectId, orgId, role: 'editor' })
+    if (!inTeam || way.includes('still')) await call(ana.page, 'projects.share', { projectId, userId: ben.id, role: 'editor' })
+    out = {
+      'no longer an admin of the team': () => roles('delete'),
+      'removed from the team': () => call(ana.page, 'organizations.removeMember', ben.id),
+      // (in another tab of theirs: the switcher loads its own page again)
+      'left the team': async () => { const tab = await ben.context.newPage(); await tab.goto(`${ORIGIN}/slates`); await tab.waitForFunction(() => Boolean(window.Meteor?.user?.()) && window.Meteor.status().connected); await tab.waitForTimeout(3000); await call(tab, 'teams.leave', orgId).catch((error) => { if (!/context|navigat/i.test(error.message)) throw error }) },
+    }[way] ?? (() => confirmed(ana.page, 'projects.share', { projectId, userId: ben.id, role: 'none' }))
+  }
+  await ana.page.goto(`${ORIGIN}/new?empty=1${projectId ? `&projectId=${projectId}` : ''}`)
+  await ana.page.waitForURL(/\/canvas\/[A-Za-z0-9]{6,}/, { timeout: 90000 })
+  const key = new URL(ana.page.url()).pathname.split('/')[2]
+  await ready(ana.page)
+  await ana.page.locator('[data-cookie-notice] button').first().click({ timeout: 2000 }).catch(() => {})
+  await joined(ana.page)
+  await add(ana.page, 'ana', 'By Ana', 180)
+  await add(ana.page, 'both', 'Shared', 320)
+  const nodeId = await ana.page.evaluate(() => window.slate.v2.addNode({ x: 560, y: 180, width: 40, height: 40, text: '', shape: 'rectangle', isComment: true }).options.id)
+  await expect.poll(async () => Object.keys(await stored(ana.page, key)).length, { timeout: 30000 }).toBe(3)
+  const slateId = await ana.page.evaluate(() => window.slate.v2.options.id)
+  const say = (text) => call(ana.page, 'comments.add', { shareId: key, noteId: nodeId, text })
+  await say('Before')
+  // the thread's own address opens the drawer
+  await ben.page.goto(`${ORIGIN}/canvas/${key}?note=${nodeId}`)
+  await ready(ben.page)
+  await joined(ben.page)
+  await ben.page.locator('[data-cookie-notice] button').first().click({ timeout: 2000 }).catch(() => {})
+  await expect(drawer(ben.page)).toContainText('Before', { timeout: 20000 })
+  return { ana, ben, key, slateId, out, say, close: () => Promise.all([ana.context.close(), ben.context.close()]) }
+}
+
+for (const way of ['removed from the project', 'removed from the team', 'left the team', 'no longer an admin of the team', 'taken out of the class']) {
+  test(`access ends, ${way}: the page leaves the slate`, async ({ browser }) => {
+    const both = await thread(browser, way)
+    const { ana, ben, key, out, say } = both
+    const pass = ben.rooms.at(-1).url
+    const heard = await listen(ben, both)
+    if (/project|admin/.test(way)) await ben.page.evaluate(() => { window.sameLoad = true })
+    expect(await others(ana.page)).toBe(1)
+    await out()
+    const at = Date.now()
+    await expect.poll(() => [...heard.ended].sort(), { timeout: SOON }).toEqual([...FEEDS].sort())
+    await expect.poll(() => others(ana.page), { timeout: SOON }).toBe(0)
+    console.log(`${way}: all ended within ${Date.now() - at} ms`)
+    // the page leaves the slate by itself, and shows nothing of it
+    await expect(ben.page).not.toHaveURL(/\/canvas\//, { timeout: SOON })
+    await expect(ben.page.getByText('Before', { exact: true })).toHaveCount(0)
+    if (/project|admin/.test(way)) expect(await ben.page.evaluate(() => window.sameLoad)).toBe(true)
+    await say('After')
+    await reword(ana.page, 'ana', 'By Ana, again')
+    await expect.poll(async () => (await stored(ana.page, key)).ana, { timeout: 20000 }).toBe('By Ana, again')
+    await ben.page.waitForTimeout(3000)
+    expect(heard.comments).toEqual(['Before'])
+    expect(await reopened(ben.page, pass)).toBe(4403)
+    heard.stop()
+    await both.close()
+  })
+}
+
+test('access stays, by the team when no longer by name: the page goes on', async ({ browser }) => {
+  const both = await thread(browser, 'still in the team')
+  const { ana, ben, key, out, say } = both
+  const heard = await listen(ben, both)
+  await ben.page.evaluate(() => { window.sameLoad = true })
+  await out()
+  await ben.page.waitForTimeout(SOON)
+  await say('After')
+  await expect(drawer(ben.page)).toContainText('After', { timeout: 10000 })
+  await expect.poll(() => heard.comments, { timeout: 10000 }).toEqual(['Before', 'After'])
+  expect([...heard.ended]).toEqual([])
+  heard.stop()
+  await expect(ben.page).toHaveURL(/\/canvas\//)
+  expect([await mayEdit(ben.page), await ben.page.evaluate(() => window.sameLoad)]).toEqual([true, true])
+  await reword(ben.page, 'both', 'Shared, by Ben')
+  await expect.poll(async () => (await stored(ana.page, key)).both, { timeout: 20000 }).toBe('Shared, by Ben')
+  await both.close()
 })
