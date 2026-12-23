@@ -670,6 +670,11 @@ test('a slate\'s talk is for whoever may comment or edit there; a view right nev
     ]
     await linkOn(slateId, 'READ')
     for (const who of ['out', 'anon', 'left', 'sam', 'wes']) assert.deepEqual(await all(who), [0, 0, false, false], `${who} on a view link of ${slateId}`)
+    // answered with nothing, not ended: a page asks again for a feed that ends
+    for (const [name, asked] of [['messages', { types: ['chat'], slateShareId }], ['transcripts,', { slateShareId }]]) {
+      const { stopped, ready } = await sub(name, 'out', asked)
+      assert.deepEqual({ stopped: stopped(), ready: Boolean(ready) }, { stopped: false, ready: true }, `${name} on a view link of ${slateId}`)
+    }
     assert.deepEqual(await all('olu'), [1, 1, true, true], 'the owner')
     for (const right of ['COMMENT', 'EDIT']) {
       await linkOn(slateId, right)

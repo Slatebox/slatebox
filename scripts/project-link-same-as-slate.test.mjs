@@ -295,6 +295,7 @@ test('someone else\'s request to the agent is read by a comment link, never by a
   assert.equal(await read(), 0)
   await meteor.call('slates.open', as('eve'), { shareId: 'share-inProject', projectKey: await link('viewer') })
   assert.equal(await read(), 0)
+  assert.deepEqual((await meteor.subscribe('aiContent', as('eve'), 'ask1')).sent, [], 'not for a moment')
   await link('commenter')
   assert.equal(await read(), 1)
 })
