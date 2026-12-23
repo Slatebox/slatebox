@@ -20,7 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Changed
+## [2.70.13] - 2026-12-23
+
+### Highlights
+
+#### Changed
 
 - **Sign-offs say whether the reviewer also changed the slate: yes, no, or could not be confirmed.** "No" appears only
   when the save log leaves no doubt. When it can't be confirmed, the reviewer can add their own statement that they made
@@ -31,7 +35,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
   prove the reviewer made no changes.
 - **Slatebox answers faster when many people have slates open.**
 
-### Fixed
+#### Fixed
 
 - **Undo after keeping an agent's removal saves the notes it brings back.** They were on the slate again, but gone the next time
   it was opened. The same goes for a drawn stroke that an agent tidied into a shape.
@@ -44,9 +48,28 @@ shipped early. The next release is 2.0.0, which is above both lines.
   student's account is deleted, and who can delete it.
 - **The list of people after "@" in a comment can be read again.**
 
-### Security
+#### Security
 
 - Security fixes: update as soon as you can.
+
+### Changed
+
+- **server:** answers come faster when many people have slates open ([523b8ad3](https://github.com/Slatebox/slatebox/commit/523b8ad3a786d933fc3edabe535f952c86567f4f))
+
+### Fixed
+
+- **slatebox:** install the signed 2.70.12 image ([1dd93106](https://github.com/Slatebox/slatebox/commit/1dd93106a29fd1fde7901bbac71a1e6a357c3b90))
+- **versions:** Restore in the Versions panel reaches everyone who has the slate open ([f8f65e63](https://github.com/Slatebox/slatebox/commit/f8f65e631bbe35c34ffcbd98b6f2ffeb147fbd78))
+- **versions:** a version put back leaves sharing alone, and says when it can't be put back ([804c0cdc](https://github.com/Slatebox/slatebox/commit/804c0cdc1281f6f410174d2ff5b023ce1913e7bf))
+- **versions:** a signed-off version that can't be restored leaves the list open to try again ([e1cbf641](https://github.com/Slatebox/slatebox/commit/e1cbf641463e600ec1dc66212a93d82e642da5ec))
+- **saves:** a note a run removed and Undo brought back is saved again ([3b6a5533](https://github.com/Slatebox/slatebox/commit/3b6a55330ea0cd537143c58376fc909f03d4a763))
+- **server:** one change stream feeds every open page's slate ([8fe0931f](https://github.com/Slatebox/slatebox/commit/8fe0931fd457183ae6725f922fe5b27759cff17d))
+- **server:** open pages are asked a few at a time after the stream reopens ([45cc9598](https://github.com/Slatebox/slatebox/commit/45cc95984aa983e236d9d8bfa9c631407b27609b))
+- **server:** the regular pass rechecks every open feed's read access ([c98dd714](https://github.com/Slatebox/slatebox/commit/c98dd71460b9fb2beca73ee24a02e005e3ef3139))
+- **comments:** the list of people after "@" can be read again ([3be2e7c9](https://github.com/Slatebox/slatebox/commit/3be2e7c909ce7abee7767e550797153479f61c2b))
+- **versions:** a slate opened after an earlier version was put back no longer says so again ([494833e8](https://github.com/Slatebox/slatebox/commit/494833e8369ba85a375c8197c63cd09e57153c14))
+- **mail:** never send to reserved, undeliverable test addresses ([0f92bf45](https://github.com/Slatebox/slatebox/commit/0f92bf45d7257a91037f1236f4ddeaa993f8a099))
+- **mail:** screen reserved test addresses only when the mail service is Mailgun ([3ffe32ad](https://github.com/Slatebox/slatebox/commit/3ffe32ad6bd733f2395520e4882bf4836469628c))
 
 ## [2.70.12] - 2026-12-23
 
@@ -5417,7 +5440,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.70.12...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.70.13...HEAD
+[2.70.13]: https://github.com/Slatebox/slatebox/compare/v2.70.12...v2.70.13
 [2.70.12]: https://github.com/Slatebox/slatebox/compare/v2.70.11...v2.70.12
 [2.70.11]: https://github.com/Slatebox/slatebox/compare/v2.70.10...v2.70.11
 [2.70.10]: https://github.com/Slatebox/slatebox/compare/v2.70.9...v2.70.10
