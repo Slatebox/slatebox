@@ -145,12 +145,20 @@ test('a class behind one school address: 30 people export a slate of 45 photos a
     })
     photo({ method: 'GET', from, headers: {}, query: { of: `${BASE}/${key('jpg')}` } }, res).catch(no)
   })
+  // A few rounds of what the room holds at once (a count, never a time): home, let straight in, answers while all but a
+  // deskful of the school is still unfinished. "over" alone is too weak (home could finish second-to-last and still pass);
+  // finishedFirst pins that home is near the front. A strictly first-come-first-served desk (no per-address reserve) makes
+  // home answer last — finishedFirst ~= the whole class — and turns this red. Measured ~15-18 here, steady under load, vs 1350 FCFS.
+  const soon = 4 * Math.ceil(PHOTO_DESK.room / MAX_PHOTO)
   const lesson = async () => {
-    let over = false
-    const all = Promise.all(Array.from({ length: 30 * 45 }, () => ask('school'))).then((answers) => { over = true; return answers })
+    let over = false, schoolDone = 0
+    const all = Promise.all(Array.from({ length: 30 * 45 }, () => ask('school').then((answer) => { schoolDone += 1; return answer }))).then((answers) => { over = true; return answers })
     await pause(20)
+    const before = schoolDone
     assert.equal(await ask('home'), 'photo')
+    const finishedFirst = schoolDone - before
     assert.equal(over, false, "somebody elsewhere does not stand in the school's line")
+    assert.ok(finishedFirst < soon, `home answers within a few desk rounds, not behind the school's line (${finishedFirst} of ${30 * 45} finished first)`)
     return [...new Set(await all)]
   }
   assert.deepEqual(await lesson(), ['photo'])
