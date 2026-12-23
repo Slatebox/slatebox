@@ -55,6 +55,8 @@ Details for every kind of data are in the [privacy policy](https://slatebox.com/
   - training reports made for a course, which name everyone in the team, also those who did not take it, and
     reports on a group exercise, which name who took part;
   - notices to other people that name the student, such as "Sam P joined your slate";
+  - copies of emails we sent to the student's address before it had an account, or to other people that name
+    the student, for 90 days. The address, subject and text are stored encrypted;
   - the team's activity log, which names who did what, for a year.
 - Anyone can delete their own slates in the app, except in a class from a past term, which is read-only.
 - Someone who is in no team and no class can delete their whole account in the app. For a student in

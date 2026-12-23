@@ -15,6 +15,7 @@ import { googleAuthorizeUrl, microsoftConnectUrl } from '../web/app/imports/api/
 import { MICROSOFT_SCOPE } from '../web/app/imports/api/common/microsoft-signin.mjs'
 import { GOOGLE_SCOPES } from '../enterprise/server/google/google.mjs'
 import { MIN_RETENTION_DAYS } from '../web/app/server/attestations/core.mjs'
+import { KEEP_DAYS } from '../web/app/server/email/outbox.mjs'
 import { retentionDays as auditDays } from '../web/app/server/audit/events.mjs'
 import { CATEGORIES, buildTiles, findTile, moreTiles, tabTiles } from '../enterprise/common/integrations-overview.mjs'
 
@@ -293,10 +294,14 @@ test('the school docs are there: student privacy, the DPA draft and the IT guide
     assert.match(words, /course certificates the student earned, with the name on them;/)
     assert.match(words, /training reports made for a course, which name everyone in the team, also those who did not take it, and reports on a group exercise, which name who took part;/)
     assert.match(words, /notices to other people that name the student, such as "Sam P joined your slate";/)
+    // email/outbox.mjs: a copy goes with the account it is linked to; one sent before there was an account has no link
+    assert.match(words, /copies of emails (we|that Provider) sent to the student's address before it had an account, or to other people that name the student, for 90 days/)
+    assert.match(words, /address, subject and text (are )?stored encrypted;/)
     assert.match(words, /the team's activity log, which names who did what, for (a|one) year\./)
   }
   assert.match(dpa.replace(/\s+/g, ' '), /which names who did what, for one year\. \[Under review\.\]/)
   assert.equal(MIN_RETENTION_DAYS, 730, 'the 24 months on both pages')
+  assert.equal(KEEP_DAYS, 90, 'the 90 days of email copies on both pages')
   assert.equal(auditDays({ cloud: true }), 365, 'the year on both pages')
   const plain = privacy.replace(/\s+/g, ' ')
   assert.doesNotMatch(plain, /their whole account, in the app/)
