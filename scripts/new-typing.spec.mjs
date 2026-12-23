@@ -28,7 +28,7 @@ const appBox = '[data-first-text]'
 /** A fresh visitor on /new with a slower processor, waiting until the served question shows. */
 async function arrive(browser, { phone = false } = {}) {
   const context = await browser.newContext({
-    ...(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: 1440, height: 900 } }),
+    ...(phone ? { viewport: typeof phone === 'object' ? phone : { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: 1440, height: 900 } }),
     reducedMotion: 'reduce',
   })
   await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: ORIGIN })
@@ -96,6 +96,47 @@ test('mid-text: letters typed after moving the cursor back land there, across th
     const box = await boxNow(page)
     const want = 'plan a school fun fair'
     if (box.value !== want || box.start !== 'plan a school fun '.length || !box.focused) wrong.push({ moment, ...box })
+    await context.close()
+  }
+  expect(wrong).toEqual([])
+})
+
+test('a fast typist on a phone, from the moment the box shows: every letter, in order', async ({ browser }) => {
+  const words = 'plan a school fair with my neighbors and a budget'
+  const wrong = []
+  for (let round = 0; round < 2; round++) {
+    for (const moment of [0, 60, 130, 220, 320, 450, 600, 800, 1000, 1300, 1700]) {
+      const { context, page } = await arrive(browser, { phone: { width: 412, height: 823 } })
+      await page.waitForTimeout(moment)
+      await visibleBox(page).tap()
+      await page.keyboard.type(words, { delay: 25 })
+      await tookOver(page)
+      await page.waitForTimeout(600)
+      const box = await boxNow(page)
+      if (box.value !== words || box.start !== words.length) wrong.push({ round, moment, ...box })
+      await context.close()
+    }
+  }
+  expect(wrong).toEqual([])
+})
+
+test('deleting, and a word put in place of another (as a phone corrects one), across the switch', async ({ browser }) => {
+  const wrong = []
+  for (const moment of [0, 400, 1000, 1900, 3200]) {
+    const { context, page } = await arrive(browser, { phone: true })
+    await page.waitForTimeout(moment)
+    await visibleBox(page).tap()
+    await page.keyboard.type('plan a scool', { delay: KEY_DELAY })
+    for (let i = 0; i < 4; i++) await page.keyboard.press('Backspace', { delay: 30 })
+    await page.keyboard.type('school fiar', { delay: KEY_DELAY })
+    // the last word selected and put in at once, as a phone's correction does
+    for (let i = 0; i < 4; i++) await page.keyboard.press('Shift+ArrowLeft')
+    await page.keyboard.insertText('fair')
+    await page.keyboard.type(' soon', { delay: KEY_DELAY })
+    await tookOver(page)
+    const box = await boxNow(page)
+    const want = 'plan a school fair soon'
+    if (box.value !== want || box.start !== want.length || !box.focused) wrong.push({ moment, ...box })
     await context.close()
   }
   expect(wrong).toEqual([])

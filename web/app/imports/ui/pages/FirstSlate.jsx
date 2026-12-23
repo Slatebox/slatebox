@@ -317,9 +317,12 @@ export default function FirstSlate() {
     }
     // mid-word in an input method: taken over once the word is in (a composition does not move between boxes)
     if (served.input.hasAttribute('data-composing')) {
-      const done = () => setTimeout(() => take(true))
+      // (meanwhile the page's own box under it is neither read out nor reached: one box at a time)
+      const form = box.current?.closest('form')
+      if (form) form.inert = true
+      const done = () => setTimeout(() => { if (form) form.inert = false; take(true) })
       served.input.addEventListener('compositionend', done, { once: true })
-      return () => served.input.removeEventListener('compositionend', done)
+      return () => { served.input.removeEventListener('compositionend', done); if (form) form.inert = false }
     }
     take(false)
     return undefined
