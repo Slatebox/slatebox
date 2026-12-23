@@ -197,7 +197,7 @@ for (const viewport of SIZES) for (const scheme of ['light', 'dark']) {
     await shot(page, `border-medium-${name}`)
     await pick('Thickness', 'None').click()
     await expect.poll(async () => (await now()).borderWidth).toBe(0)
-    await pick(/^Line/, 'Dashed').click()
+    await pick(/^Border line/, 'Dashed').click()
     await expect.poll(async () => { const n = await now(); return n.borderWidth > 0 && n.borderOpacity === 1 }).toBe(true)
     await pick('Thickness', 'None').click()
     await pick('Note shadow', 'None').click()

@@ -30,7 +30,8 @@ test('the preview draws the notes a real slate makes: noteAt sizes, nothing fitt
   const json = sampleSlate(style)
   const notes = json.nodes.map((n) => n.options)
   assert.equal(notes.length, SAMPLE_HEADINGS.length + SAMPLE_NOTES.flat().length)
-  const real = (fontFamily, fontSize) => noteAt({ ...presetNoteStyle(null), fontFamily, fontSize }, { x: 0, y: 0 })
+  // A team's own colors make its rounded notes; the default's effect is what makes the sticky note (2026-12-23).
+  const real = (fontFamily, fontSize) => noteAt({ ...presetNoteStyle(null), effect: undefined, fontFamily, fontSize }, { x: 0, y: 0 })
   for (const n of notes) {
     const want = n.id.startsWith('brand-heading-') ? real('Lora', 44) : real('Caveat', 28)
     assert.deepEqual([n.width, n.height, n.fontFamily, n.fontSize], [want.width, want.height, want.fontFamily, want.fontSize], n.id)
