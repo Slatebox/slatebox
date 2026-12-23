@@ -22,6 +22,8 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import { problem } from '../actions/errors.mjs'
 import { canonicalJson, canonicalSlate, CANONICAL_VERSION, sha256Hex } from './canonical.mjs'
 import { authorNameOf } from '../common/slate-authors.mjs'
+import { inSlateTeam } from '../common/slate-people.mjs'
+import { isStudentAccount } from '../../imports/api/common/classroom.mjs'
 
 export const GENESIS = '0'.repeat(64)
 export const DAY = 86_400_000
@@ -237,7 +239,27 @@ export function createAttestations(deps) {
   }
 
   /**
-   * What a record shows. full: for someone who can open the slate (the note, the sources, the
+   * The rows as this person may see them; the stored rows stay as they are (their hashes cover the names). The slate's
+   * owner and its team see them whole. Anyone else sees who signed off, for that is what the record is for, but of the
+   * people who changed the slate only how many there were (changedByCount), and never a student's name.
+   */
+  async function shownRows(rows, userId, slate = null) {
+    if (!rows.length) return rows
+    const [reader, found] = await Promise.all([userId ? deps.loadUser(userId) : null, slate ?? deps.findSlate(rows[0].shareId)])
+    if (inSlateTeam(reader, found ?? rows[0])) return rows
+    const signers = [...new Set(rows.map((row) => row.reviewer?.userId).filter(Boolean))]
+    const accounts = new Map((signers.length ? await deps.loadUsers(signers) : []).map((user) => [user._id, user]))
+    // an account that is gone says nothing of itself; its slate says whether a student touched it (roster/student-marks.mjs)
+    const student = (id) => (accounts.has(id) ? isStudentAccount(accounts.get(id)) : found?.studentTouched === true)
+    return rows.map(({ changedBy, ...row }) => ({
+      ...row,
+      ...(row.reviewer && { reviewer: student(row.reviewer.userId) ? { name: 'A student' } : row.reviewer }),
+      changedByCount: (changedBy || []).length,
+    }))
+  }
+
+  /**
+   * What a record (as shownRows gives it) shows. full: for someone who can open the slate (the note, the sources, the
    * name). files: the signed download addresses, for someone who may have this version's files;
    * by: that person's account ('' on a public record).
    */
@@ -267,7 +289,8 @@ export function createAttestations(deps) {
       name: row.name || 'Untitled slate',
       note: row.note,
       sources: row.sources || [],
-      changedBy: (row.changedBy || []).map((p) => ({ name: p.name, ...(p.agent && { agent: true }) })),
+      ...(Number.isInteger(row.changedByCount) ? { changedByCount: row.changedByCount }
+        : { changedBy: (row.changedBy || []).map((p) => ({ name: p.name, ...(p.agent && { agent: true }) })) }),
       ...(row.imported && { imported: row.imported }),
       contentBytes: row.contentBytes,
       ...(files && !row.slateDeleted && { downloads: downloads(row._id, by) }),
@@ -388,7 +411,8 @@ export function createAttestations(deps) {
         ...(slate.orgId && { orgId: slate.orgId }),
         details: { attestationId: row._id, hash: row.contentHash, revision: row.revision, selfReview: row.selfReview, seq: row.seq, chain: row.chain },
       })
-      return { ok: true, attestation: view(row, { full: true, files: true, by: principal.userId }) }
+      const [shown] = await shownRows([row], principal.userId, slate)
+      return { ok: true, attestation: view(shown, { full: true, files: true, by: principal.userId }) }
     }
     throw problem(409, 'slate_changed', 'Someone else signed off this slate at the same moment. Try again.')
   }
@@ -402,12 +426,13 @@ export function createAttestations(deps) {
     const limit = Math.min(100, Math.max(1, input.limit ?? 50))
     const latest = rows.at(-1)
     const allFiles = await mayHaveAllFiles(principal, access)
+    const shown = await shownRows(rows.slice(-limit).reverse(), principal.userId, slate)
     return {
       shareId: slate.shareId,
       current: { revision: slate.revision ?? 0, contentHash: current.hash, reviewed: Boolean(latest && latest.contentHash === current.hash) },
       chain: { ok: chain.ok, checked: chain.checked, problem: chain.problem },
       keptDays: deps.retention(),
-      attestations: rows.slice(-limit).reverse().map((row) => view(row, { full: true, files: allFiles || row.contentHash === current.hash, by: principal.userId })),
+      attestations: shown.map((row) => view(row, { full: true, files: allFiles || row.contentHash === current.hash, by: principal.userId })),
     }
   }
 
@@ -434,11 +459,15 @@ export function createAttestations(deps) {
       }
       if (!full && await isPublicRecord(row)) full = files = true
     }
-    return { ...view(row, { full, chain, files, by }), access: full ? 'full' : 'public' }
+    // by: only someone who can open the slate is read as themselves
+    const [shown] = await shownRows([row], by)
+    return { ...view(shown, { full, chain, files, by }), access: full ? 'full' : 'public' }
   }
 
-  async function fileBytes(row, file) {
-    checkContent(row)
+  // A version's file as this person may have it: the frozen slate is the same for everyone.
+  async function fileBytes(stored, file, userId) {
+    checkContent(stored)
+    const [row] = await shownRows([stored], userId)
     if (file === 'slate.json') return Buffer.from(row.content, 'utf8')
     const doc = JSON.parse(row.content)
     const footer = `Signed off by ${row.reviewer?.name || 'Someone'} on ${new Date(row.reviewedAt).toISOString().slice(0, 10)} · SHA-256 ${row.contentHash.slice(0, 16)}… · ${verifyUrl(row._id)}`
@@ -447,7 +476,8 @@ export function createAttestations(deps) {
     const record = view(row, { full: true, files: true })
     const pdf = await deps.pdf(record, picture)
     if (file === 'report.pdf') return pdf
-    const history = (await deps.store.allForSlate(row.slateId)).filter((r) => r.seq <= row.seq).map((r) => view(r, { full: true }))
+    const earlier = (await deps.store.allForSlate(row.slateId)).filter((r) => r.seq <= row.seq)
+    const history = (await shownRows(earlier, userId)).map((r) => view(r, { full: true }))
     const { downloads: _ignored, ...plain } = record
     const readme = [
       `Signed-off version of "${record.name}"`,
@@ -488,7 +518,7 @@ export function createAttestations(deps) {
       if (!user || user.isDisabled === true) throw problem(404, 'not_found', WORDS.noAccess)
       await rowWithFiles({ kind: 'person', userId: by }, id)
     }
-    return { bytes: await fileBytes(row, file), type: FILES[file].type, fileName: fileName(row, file) }
+    return { bytes: await fileBytes(row, file, by), type: FILES[file].type, fileName: fileName(row, file) }
   }
 
   function fileName(row, file) {
@@ -514,8 +544,9 @@ export function createAttestations(deps) {
    * → { fileName, mimeType, bytes, description, effectiveAt }
    */
   async function bundleFor(principal, attestationId) {
-    const row = await rowWithFiles(principal, attestationId)
-    const bytes = await fileBytes(row, 'evidence.zip')
+    const stored = await rowWithFiles(principal, attestationId)
+    const bytes = await fileBytes(stored, 'evidence.zip', principal.userId)
+    const [row] = await shownRows([stored], principal.userId)
     return {
       fileName: fileName(row, 'evidence.zip'),
       mimeType: 'application/zip',
@@ -535,15 +566,16 @@ export function createAttestations(deps) {
   async function evidenceFor(principal, attestationId, { accept = [] } = {}) {
     const wanted = accept.find((type) => type === 'application/pdf' || type === 'application/zip')
     if (!wanted) return null
-    let row
+    let stored
     try {
-      row = await rowWithFiles(principal, attestationId)
+      stored = await rowWithFiles(principal, attestationId)
     } catch (error) {
       if (error?.status === 404 || error?.status === 403) return null
       throw error
     }
     const file = wanted === 'application/pdf' ? 'report.pdf' : 'evidence.zip'
-    const bytes = await fileBytes(row, file)
+    const bytes = await fileBytes(stored, file, principal.userId)
+    const [row] = await shownRows([stored], principal.userId)
     return {
       fileName: fileName(row, file),
       mimeType: wanted,

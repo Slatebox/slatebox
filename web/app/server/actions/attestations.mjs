@@ -36,6 +36,7 @@ const record = {
     note: { type: 'string' },
     sources: { type: 'array', items: { type: 'object', properties: { kind: { type: 'string', enum: ['commit', 'link'] }, url: { type: 'string' }, sha: { type: 'string' }, label: { type: 'string' } }, required: ['kind', 'url'] } },
     changedBy: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, agent: { type: 'boolean' } }, required: ['name'] } },
+    changedByCount: { type: 'integer', minimum: 0, description: 'For someone outside the slate\'s team, in place of changedBy: how many people changed the slate since its last sign-off.' },
     imported: { type: 'object', properties: { format: { type: 'string' }, fileName: { type: 'string' }, fileSha256: hash, sourceUrl: { type: 'string', description: 'Where the original lives (a board in another tool).' } } },
     contentBytes: { type: 'integer' },
     downloads: {

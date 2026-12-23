@@ -20,3 +20,6 @@ export function selfReviewTooltip(attestation) {
   if (!attestation?.selfReview) return null
   return attestation.seq === 1 ? SELF_REVIEW_TOOLTIP_FIRST : SELF_REVIEW_TOOLTIP_SINCE_LAST
 }
+
+/** "2 people", for a reader who is told how many changed the slate and not who. */
+export const howManyPeople = (count) => (count === 1 ? '1 person' : `${count} people`)

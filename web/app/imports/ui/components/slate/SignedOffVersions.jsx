@@ -12,7 +12,7 @@ import ContentCopy from '@mui/icons-material/ContentCopy'
 import EnterpriseSlot from '../../common/EnterpriseSlot'
 import ImportedFrom from './ImportedFrom'
 import ReasonHint from '../selfhost/ReasonHint'
-import { selfReviewTooltip } from '/imports/api/common/sign-off-words.mjs'
+import { howManyPeople, selfReviewTooltip } from '/imports/api/common/sign-off-words.mjs'
 
 const when = (iso) => new Date(iso).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })
 
@@ -93,9 +93,9 @@ export default function SignedOffVersions({ shareId, open, canRestore, onRestore
               )}
             </Stack>
             <Typography sx={{ mt: 1, whiteSpace: 'pre-wrap' }}>{item.note}</Typography>
-            {item.changedBy?.length > 0 && (
+            {(item.changedBy?.length > 0 || item.changedByCount > 0) && (
               <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                Changed since the last sign-off by {item.changedBy.map((p) => (p.agent ? `${p.name}'s agent` : p.name)).join(', ')}.
+                Changed since the last sign-off by {item.changedBy?.map((p) => (p.agent ? `${p.name}'s agent` : p.name)).join(', ') || howManyPeople(item.changedByCount)}.
               </Typography>
             )}
             <ImportedFrom imported={item.imported} sx={{ mt: 0.5 }} />

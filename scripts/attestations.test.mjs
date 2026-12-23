@@ -1138,3 +1138,75 @@ test('an old download address opened in a browser gives a page with a link back 
   const text = await ask(attestation.attestationId, '*/*')
   assert.deepEqual([text.code, text.headers['Content-Type'], text.body], [403, 'text/plain', 'This download address has expired. Open the version again for a new one.'])
 })
+
+test('outside the team a record says who signed off and how many people changed the slate; the stored record stays as it is', async () => {
+  const w = makeWorld()
+  w.access.plan.stu = 'read'
+  w.users.set('stu', { _id: 'stu', orgId: 'org', classroom: { student: true }, profile: { firstName: 'Stella', lastName: 'Pupilson' } })
+  const drawn = []
+  w.deps.pdf = async (record) => { drawn.push(record); return Buffer.from('%PDF') }
+  const inside = await w.core.attest(person('ana'), { shareId: 'plan', note: 'First review.' })
+  const id = inside.attestation.attestationId
+  const stored = JSON.stringify(w.attestationsCol.rows)
+  const names = /Ben Ode|Pupilson|Stella/
+
+  // the team and the owner: the names, as before
+  for (const who of ['ana', 'ben', 'noname']) {
+    const { attestations: [seen] } = await w.core.list(person(who), { shareId: 'plan' })
+    assert.deepEqual(seen.changedBy.map((p) => p.name).sort(), ['Ana Lima', 'Ben Ode'], who)
+    assert.equal(seen.changedByCount, undefined, who)
+  }
+  assert.equal((await w.core.get({ kind: 'agent', tokenId: 'tok-read', userId: 'ana' }, { attestationId: id })).changedBy.length, 2)
+
+  // another team's reader, and a student of the class: the number
+  for (const who of ['cy', 'stu']) {
+    for (const seen of [(await w.core.list(person(who), { shareId: 'plan' })).attestations[0], await w.core.get(person(who), { attestationId: id })]) {
+      assert.deepEqual([seen.reviewer.name, seen.changedBy, seen.changedByCount], ['Ana Lima', undefined, 2], who)
+      assert.doesNotMatch(JSON.stringify(seen), names, who)
+    }
+  }
+
+  // the files follow the person they are signed for
+  const zipFor = async (who) => {
+    const url = new URL((await w.core.get(person(who), { attestationId: id })).downloads['evidence.zip'])
+    const { bytes } = await w.core.download(id, 'evidence.zip', Object.fromEntries(url.searchParams))
+    return Object.fromEntries([...readZip(bytes)].map(([name, open]) => [name, open().toString('utf8')]))
+  }
+  const theirs = await zipFor('cy')
+  assert.doesNotMatch(theirs['record.json'] + theirs['review-history.json'] + theirs['README.txt'], names)
+  assert.equal(JSON.parse(theirs['record.json']).changedByCount, 2)
+  assert.equal(drawn.at(-1).changedByCount, 2)
+  const ours = await zipFor('ben')
+  assert.match(ours['record.json'], /Ben Ode/)
+  assert.match(ours['review-history.json'], /Ben Ode/)
+  assert.equal(drawn.at(-1).changedBy.length, 2)
+  assert.equal(theirs['slate.json'], ours['slate.json'], 'the signed slate is the same file for everyone')
+  await w.core.evidenceFor(person('ben'), id, { accept: ['application/pdf'] })
+  assert.equal(drawn.at(-1).changedBy.length, 2, 'what the team sends itself keeps the names')
+
+  assert.equal(JSON.stringify(w.attestationsCol.rows), stored)
+  assert.equal((await w.core.list(person('cy'), { shareId: 'plan' })).chain.ok, true)
+})
+
+test('a student who signed off is never named outside the team, on the public page neither', async () => {
+  const w = makeWorld()
+  w.access.pub.stu = 'edit'
+  w.users.set('stu', { _id: 'stu', orgId: 'org', classroom: { student: true }, profile: { firstName: 'Stella', lastName: 'Pupilson' } })
+  const id = (await w.core.attest(person('stu'), { shareId: 'pub', note: 'I looked at all of it.' })).attestation.attestationId
+  const outside = async () => [await w.core.get(null, { attestationId: id }), await w.core.get(person('cy'), { attestationId: id }), (await w.core.list(person('cy'), { shareId: 'pub' })).attestations[0]]
+  for (const seen of await outside()) assert.equal(seen.reviewer.name, 'A student')
+  const url = new URL((await w.core.get(null, { attestationId: id })).downloads['picture.png'])
+  assert.doesNotMatch((await w.core.download(id, 'picture.png', Object.fromEntries(url.searchParams))).bytes.toString(), /Stella|Pupilson/)
+  assert.equal((await w.core.get(person('ben'), { attestationId: id })).reviewer.name, 'Stella Pupilson')
+  // the account is gone later: the slate still says that a student touched it
+  w.users.delete('stu')
+  w.slates.get('pub').studentTouched = true
+  for (const seen of await outside()) assert.equal(seen.reviewer.name, 'A student')
+})
+
+test('the report says how many people changed the slate when it does not name them', async () => {
+  const record = { name: 'Plan', reviewer: { name: 'Ana Lima' }, reviewedAt: '2026-11-30T10:00:00.000Z', note: 'Checked.', revision: 3, seq: 1, contentHash: 'a'.repeat(64), verifyUrl: 'https://app.example/verify/x' }
+  const picture = { png: (await renderSvgToPng('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"><rect width="40" height="30" fill="#eee"/></svg>', { density: 72 })).png, width: 40, height: 30 }
+  assert.match((await pdfWords(await attestationPdf({ ...record, changedByCount: 2 }, picture))).join('\n'), /2 people/)
+  assert.match((await pdfWords(await attestationPdf({ ...record, changedByCount: 1 }, picture))).join('\n'), /1 person/)
+})

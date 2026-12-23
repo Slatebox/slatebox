@@ -13,6 +13,7 @@ import apiTokenService from '../api-token-auth.mjs'
 import { resolvePresentationSlate } from '../methods/creative-slates'
 import { renderSvgToPng } from '../common/render-svg.mjs'
 import { audit } from '../audit/recorder.mjs'
+import { VIEWER_FIELDS } from '../common/slate-people.mjs'
 import { AuditEvents } from '../audit/meteor'
 import { requestBucket } from '../metering/client-address.mjs'
 import { addRemovalHooks } from '../removal-hooks.mjs'
@@ -53,11 +54,11 @@ export const attestations = createAttestations({
     return access ? { slate: access.slateBase, canRead: Boolean(access.accessLevel), canEdit: access.canEdit } : null
   },
   authorizeTokenForSlate: apiTokenService.authorizeTokenForSlate,
-  loadUser: (userId) => Meteor.users.findOneAsync(userId, { fields: { _id: 1, orgId: 1, isAnonymous: 1, isDisabled: 1, profile: 1 } }),
-  loadUsers: (ids) => Meteor.users.find({ _id: { $in: ids } }, { fields: { _id: 1, isAnonymous: 1, 'profile.firstName': 1, 'profile.lastName': 1 } }).fetchAsync(),
+  loadUser: (userId) => Meteor.users.findOneAsync(userId, { fields: { ...VIEWER_FIELDS, isDisabled: 1, profile: 1 } }),
+  loadUsers: (ids) => Meteor.users.find({ _id: { $in: ids } }, { fields: { isAnonymous: 1, classroom: 1, 'profile.firstName': 1, 'profile.lastName': 1 } }).fetchAsync(),
   slateChangers: slateChangersFrom(SlateEvents.rawCollection()),
   lastAttested: lastAttestedFrom(AuditEvents.rawCollection(), { cloud: isCloudEdition(Meteor.settings) }),
-  findSlate: (shareId) => Slates.rawCollection().findOne({ shareId }, { projection: { _id: 1, 'options.isPublic': 1 } }),
+  findSlate: (shareId) => Slates.rawCollection().findOne({ shareId }, { projection: { userId: 1, orgId: 1, studentTouched: 1, 'options.isPublic': 1 } }),
   record: (entry) => audit.record(entry),
   render,
   pdf: attestationPdf,

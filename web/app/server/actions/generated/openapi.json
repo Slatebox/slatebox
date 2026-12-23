@@ -5603,6 +5603,11 @@
                         ]
                       }
                     },
+                    "changedByCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "For someone outside the slate's team, in place of changedBy: how many people changed the slate since its last sign-off."
+                    },
                     "imported": {
                       "type": "object",
                       "properties": {
@@ -56922,6 +56927,11 @@
                                 "name"
                               ]
                             }
+                          },
+                          "changedByCount": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "description": "For someone outside the slate's team, in place of changedBy: how many people changed the slate since its last sign-off."
                           },
                           "imported": {
                             "type": "object",

@@ -763,6 +763,8 @@ declare namespace slatebox.attestations {
       agent?: boolean;
       [key: string]: unknown;
     }>;
+    /** For someone outside the slate's team, in place of changedBy: how many people changed the slate since its last sign-off. (at least 0) */
+    changedByCount?: number;
     imported?: {
       format?: string;
       fileName?: string;
@@ -848,6 +850,8 @@ declare namespace slatebox.attestations {
         agent?: boolean;
         [key: string]: unknown;
       }>;
+      /** For someone outside the slate's team, in place of changedBy: how many people changed the slate since its last sign-off. (at least 0) */
+      changedByCount?: number;
       imported?: {
         format?: string;
         fileName?: string;

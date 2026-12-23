@@ -15,6 +15,10 @@ export const SHOWN_FIELDS = Object.freeze({ 'profile.firstName': 1, 'profile.las
 export const seesTeamList = (user, orgId) => Boolean(user && user.isAnonymous !== true && user.isDisabled !== true &&
   !isStudentAccount(user) && isMemberOf(user, orgId) && seesTeamWide(user, orgId))
 
+/** Whether a slate's team is this person's own: a member as above, or its owner (never a student account). slate: { userId, orgId } */
+export const inSlateTeam = (user, slate) => seesTeamList(user, slate?.orgId) ||
+  Boolean(user?._id && user._id === slate?.userId && !isStudentAccount(user))
+
 /** A person as someone outside the team sees them, or null: a guest, a turned-off account and one without a name are not offered. */
 export function outsidersView(user) {
   if (!user || user.isAnonymous === true || user.isDisabled === true || !shownName(user)) return null

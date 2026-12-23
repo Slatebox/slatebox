@@ -3,6 +3,7 @@
 // server-side SVG uses (server/common/render-svg.mjs: no environment, a time limit, a small heap),
 // and a PDF made with pdf-lib. The SVG names no outside address (a picture note is drawn as a
 // labelled box; only data: pictures are drawn), so drawing it reaches no network.
+import { howManyPeople } from '../../imports/api/common/sign-off-words.mjs'
 import { upTo } from '../../imports/api/common/mermaid/text-scan.mjs'
 import { notePos } from 'slateboxjs/operations'
 import getBounds from 'svg-path-bounds'
@@ -305,6 +306,7 @@ export async function attestationPdf(record, { png, width, height, photosLeftOut
   field('Review note', record.note)
   if (record.selfReview) field('Own change', 'The person who signed off also made changes in this version.')
   if (record.changedBy?.length) field('Changed since the last sign-off by', record.changedBy.map((p) => p.name).join(', '))
+  else if (record.changedByCount) field('Changed since the last sign-off by', howManyPeople(record.changedByCount))
   if (record.sources?.length) field('Sources', record.sources.map((s) => `${s.label ? `${s.label}: ` : ''}${s.url}`).join('\n'))
   if (record.imported) field('Imported from', record.imported.sourceUrl
     ? `${record.imported.format}: ${record.imported.fileName}, ${record.imported.sourceUrl} (SHA-256 ${record.imported.fileSha256})`
