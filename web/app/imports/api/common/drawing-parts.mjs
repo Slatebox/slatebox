@@ -6,21 +6,10 @@
 // one more attribute, as a browser reads it (marker gives all three markers); text elements carry their words.
 //
 // MIT, runs without Meteor, on the server and in the browser (scripts/drawing-parts.test.mjs).
-import { MOST_WORK, drawnParts, drawsTooMuch } from './svg-parts.mjs'
+import { drawnParts, drawsTooMuch } from './svg-parts.mjs'
+import { MOST_PARTS, budget as newBudget, markupInSteps, roughParts } from './svg-pictures.mjs'
 
-// The most parts a drawing may have: its tags, attributes, declarations and sheet rules, about ten times the busiest
-// real drawing's (about 25,000). Counted roughly from its text before anything is read, and again, one by one, as its
-// tree is made, so a drawing larger than that is refused before it takes any memory to speak of.
-export const MOST_PARTS = 250_000
-
-/** Its parts counted roughly from its text: each <, =, ; and { (an upper bound on what any reading of it holds); past most, most + 1. */
-export function roughParts(svg, most = MOST_PARTS) {
-  let n = 0
-  for (const sign of ['<', '=', ';', '{']) {
-    for (let at = svg.indexOf(sign); at !== -1; at = svg.indexOf(sign, at + 1)) if ((n += 1) > most) return most + 1
-  }
-  return n
-}
+export { MOST_PARTS, roughParts }
 
 const TOKEN = /<(\/?)([A-Za-z][\w:.-]*)((?:\s+[^\s=/>]+="[^"]*")*)\s*(\/?)>|<\?[^]*?\?>|([^<]+)/y
 const ATTRIBUTE = /([^\s=/>]+)="([^"]*)"/g
@@ -104,9 +93,14 @@ export function* drawingTree(svg, most = MOST_PARTS) {
   return root
 }
 
-/** Whether a written drawing comes to more than a browser draws at once (one that is not a tree does too). work: what its count may do. */
-export function* drawsTooMuchOf(svg, work = { left: MOST_WORK }) {
-  if (roughParts(svg) > MOST_PARTS) return true
+/**
+ * Whether a written drawing comes to more than a browser draws at once (one that is not a tree does too), with the SVG
+ * pictures it holds in their addresses (svg-pictures.mjs, as the engine reads them). What was read is taken off the budget.
+ */
+export function* drawsTooMuchOf(svg, budget = newBudget()) {
+  // (read once: the drawing and what it holds have one budget)
+  if (/data:image/i.test(svg)) return yield* markupInSteps(svg, budget)
+  if ((budget.parts -= roughParts(svg, budget.parts)) < 0) return true
   const root = yield* drawingTree(svg)
-  return !root || drawsTooMuch(drawnParts(root, undefined, work))
+  return !root || drawsTooMuch(drawnParts(root, undefined, budget))
 }

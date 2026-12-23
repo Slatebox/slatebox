@@ -2,8 +2,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { MOST_PARTS, declarations, drawingTree, drawsTooMuchOf, roughParts } from '../web/app/imports/api/common/drawing-parts.mjs'
-import { newReading, plainSetInTurns, plainStored } from '../web/app/server/common/plain-stored.mjs'
+import { drawingsLeft, newReading, plainSetInTurns, plainStored } from '../web/app/server/common/plain-stored.mjs'
 import { finish } from '../web/app/imports/api/common/steps.mjs'
+import { budget, pictureInSteps } from '../web/app/imports/api/common/svg-pictures.mjs'
 import { readDrawing } from '../web/app/imports/api/common/svg-repair.mjs'
 import { MOST_WORK, drawnParts, drawsTooMuch } from '../web/app/imports/api/common/svg-parts.mjs'
 
@@ -252,4 +253,112 @@ test('large drawings saved side by side are all stored, and a small one does not
   const kept = await Promise.all([save('first', large(1)), save('second', large(2)), save('small', drawing('<rect width="9" height="9"/>'))])
   assert.deepEqual(kept, [true, true, true])
   assert.ok(done.indexOf('small') < done.indexOf('second'), done.join(', '))
+})
+
+// ─── A picture held in its own address ─────────────────────────────────────────────────────────────────────────────
+
+const often = (n) => SVG(`<g id="a">${'<rect width="9" height="9"/>'.repeat(n)}</g>${'<use href="#a"/>'.repeat(n)}`)
+const held = (svg) => `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`
+const plainly = (svg) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+
+test('a drawing is counted with the pictures it holds', () => {
+  for (const address of [held, plainly]) {
+    assert.equal(tooMuch(SVG(`<image href="${address(often(20))}" width="9" height="9"/>`)), false)
+    assert.equal(tooMuch(SVG(`<image href="${address(often(300))}" width="9" height="9"/>`)), true)
+    assert.equal(tooMuch(SVG(`<g id="i"><image href="${address(often(60))}" width="9" height="9"/></g>${'<use href="#i"/>'.repeat(60)}`)), true, 'each time it is shown')
+  }
+})
+
+test('a slate keeps its pictures, and one that comes to more than a browser draws at once is left out, in words', async () => {
+  const note = (options) => ({ options: { id: 'n', text: 'Words', ...options } })
+  for (const address of [held, plainly]) {
+    const few = address(often(10)), many = address(often(300))
+    const save = async (nodes, before) => {
+      const read = newReading()
+      const set = { nodes, 'options.containerStyle': { backgroundColor: '#ffffff', backgroundImage: nodes[0].options.image } }
+      const holds = (path, value) => before !== undefined && path === 'nodes' && value.options.image === before
+      const out = await plainSetInTurns(set, { read, stored: { holds, was: (path) => (path === 'nodes' && before !== undefined ? note({ image: before }) : undefined) } })
+      return { set, out, said: drawingsLeft(read) }
+    }
+    const kept = await save([note({ image: few })])
+    assert.equal(kept.out, kept.set, 'nothing changed, nothing copied')
+    assert.equal(kept.said, null)
+
+    const left = await save([note({ image: many, creative: { model: { cards: [{ tile: { image: { src: many, alt: 'A map' } } }] } } })])
+    assert.deepEqual(left.out.nodes[0].options, { id: 'n', text: 'Words', creative: { model: { cards: [{ tile: { image: { alt: 'A map' } } }] } } })
+    assert.deepEqual(left.out['options.containerStyle'], { backgroundColor: '#ffffff' })
+    assert.match(left.said.message, /more than a slate can draw at once/)
+
+    assert.equal((await save([note({ image: many })], few)).out.nodes[0].options.image, few, 'the picture it had')
+    assert.equal((await save([note({ image: many })], many)).out.nodes[0].options.image, many, 'one it holds already')
+  }
+})
+
+test('a picture is a part of the drawing it is in and of the save: they have one budget', async () => {
+  const rects = (n) => SVG('<rect width="1" height="1"/>'.repeat(n))
+  const showing = (...pictures) => SVG(pictures.map((one) => `<image href="${held(one)}" width="9" height="9"/>`).join(''))
+  assert.equal(tooMuch(showing(rects(50_000))), false)
+  assert.equal(tooMuch(showing(rects(50_000), rects(50_001))), true, 'each would do by itself')
+  for (const key of ['image', 'svgContent']) {
+    const read = newReading()
+    const pictures = [8, 9, 10].map((n) => (key === 'image' ? held(rects(n)) : showing(rects(n))))
+    // (enough for two, and not for a third)
+    read.parts = roughParts(rects(8)) + roughParts(rects(9)) + 20 + (key === 'image' ? 0 : roughParts(pictures[0]) + roughParts(pictures[1]))
+    const out = await plainSetInTurns({ nodes: pictures.map((one, i) => ({ options: { id: `n${i}`, [key]: one } })) }, { read })
+    assert.deepEqual(out.nodes.map(({ options }) => Boolean(options[key])), [true, true, false], key)
+    assert.match(drawingsLeft(read).message, /more than a slate can draw at once/)
+  }
+})
+
+test('two pictures read at the same time, in turns, are each read as they are', () => {
+  const steps = [often(300), often(20)].map((one) => pictureInSteps(held(SVG(one.replace(/^<svg[^>]*>|<\/svg>$/g, '') + '<g/>'.repeat(5000)))))
+  const said = [undefined, undefined]
+  let turns = 0
+  while (said.includes(undefined)) steps.forEach((one, i) => { if (said[i] === undefined) { const next = one.next(); turns += 1; if (next.done) said[i] = next.value } })
+  assert.deepEqual(said, [true, false])
+  assert.ok(turns > 8, `${turns} turns`)
+})
+
+test('words that look like an address, and pictures of other kinds, are left as they are', async () => {
+  const many = held(often(300))
+  const set = { nodes: [
+    { options: { id: 'a', text: many, link: many } },
+    ...['data:image/png;base64,iVBORw0KGgo=', '/files/a.png', 'https://example.com/a.svg', '', many.replace('svg+xml', 'png')].map((image, i) => ({ options: { id: String(i), image } })),
+  ] }
+  assert.equal(await plainSetInTurns(set), set)
+})
+
+test('a long picture is read in short turns', async () => {
+  const long = held(SVG(`<path d="M0 0h9v9z" fill="#123456" data-name="${'x'.repeat(200)}"/>`.repeat(25000)))
+  const read = newReading()
+  let longest = 0, last = performance.now(), going = true
+  const other = (async () => { while (going) { await new Promise((done) => { setImmediate(done) }); longest = Math.max(longest, performance.now() - last); last = performance.now() } })()
+  const started = performance.now()
+  await plainSetInTurns({ nodes: [{ options: { id: 'n', image: long } }] }, { read })
+  const whole = performance.now() - started
+  going = false
+  await other
+  assert.equal(drawingsLeft(read), null)
+  assert.ok(longest < Math.max(400, whole * 0.6), `the longest turn was ${Math.round(longest)} of ${Math.round(whole)} ms`)
+})
+
+test("a save's pictures take the work of reading and counting them off its share, taken or not", async () => {
+  assert.equal(budget().left, MOST_WORK, 'a picture is counted with as much as a drawing')
+  const save = async (images) => {
+    const read = newReading()
+    const before = { ...read }
+    const out = await plainSetInTurns({ nodes: images.map((image, i) => ({ options: { id: `n${i}`, image } })) }, { read })
+    return { read, spent: { parts: before.parts - read.parts, reading: before.reading - read.reading, work: before.work - read.work }, out }
+  }
+  const some = held(SVG(`<g id="few"/>${'<rect width="3" height="3"/>'.repeat(500)}`)), many = held(often(301))
+  const one = await save([some])
+  for (const [name, spent] of Object.entries(one.spent)) assert.ok(spent > 500, `${name} ${spent}`)
+  const two = await save([many, some])
+  assert.deepEqual(two.out.nodes.map(({ options }) => Boolean(options.image)), [false, true])
+  assert.ok(two.spent.work > 500 && two.spent.reading > 500)
+  assert.equal(two.spent.parts, 0, 'taken before: read no second time, and one left out takes no parts')
+  const read = Object.assign(newReading(), { work: 1000 })
+  const out = await plainSetInTurns({ nodes: [{ options: { id: 'n', image: held(SVG('<circle r="3"/>'.repeat(400))) } }] }, { read })
+  assert.equal(out.nodes[0].options.image, undefined)
+  assert.equal(read.work, 0)
 })

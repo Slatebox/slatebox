@@ -2,21 +2,22 @@
 // (readable-color.mjs), a font a name, and a drawing loads nothing. The canvas and the page read them the same way when
 // they draw; here the stored slate says the same, for whatever reads it next.
 //
-// A save is never refused for a value and no note is left out: only the value changes. Words, addresses, pictures and
+// A save is never refused for a value and no note is left out: only the value changes. Words, addresses and
 // everything that is not a style are never looked into. What needs no change is the same object as before, so a save
 // of a slate that is already plain costs one walk.
 //
 // A drawing is stored as the reader writes it, always. One that is not quite XML is repaired first (svg-repair.mjs). One
 // that still can't be read is not taken: its note keeps the drawing it had, or has none, and the save says so
-// (drawingsLeft); one the slate already holds, in that note, stays as it is.
+// (drawingsLeft); one the slate already holds, in that note, stays as it is. So does a picture held in its own address
+// that comes to more than a browser draws at once; any other picture is stored as it was sent.
 //
 // A server stores through plainSetInTurns, plainDeckInTurns and plainValueInTurns: every drawing is read, whatever its
 // size, in turns that let other requests be answered (turns.mjs), and only then is the value walked.
 import { createHash } from 'node:crypto'
 import { MOST_PARTS, drawsTooMuchOf, roughParts } from '../../imports/api/common/drawing-parts.mjs'
-import { MOST_WORK } from '../../imports/api/common/svg-parts.mjs'
 import { finish } from '../../imports/api/common/steps.mjs'
 import { sheetLimits } from '../../imports/api/common/svg-sheet.mjs'
+import { budget as newBudget, pictureInSteps } from '../../imports/api/common/svg-pictures.mjs'
 import { SvgSanitizeError } from '../../imports/api/common/export-svg-sanitize.mjs'
 import { readDrawing } from '../../imports/api/common/svg-repair.mjs'
 import { colorInstead, readableColor, readAs } from '../../imports/api/common/readable-color.mjs'
@@ -28,6 +29,9 @@ import { inTurns, oneAtATime, turns } from './turns.mjs'
 // A board's own content (creative.model) is not looked into: its reader takes hex colors only (slateboxjs workshops/model).
 const FONT = /font$|family$/i
 const DRAWING = /^(?:svgContent|svg)$/
+// A note's picture, a card's and the slate's background, when it is held in its own address.
+const PICTURE = /^(?:image|src|backgroundImage)$/
+const HELD = /^[\0-\x20]*d\s*a\s*t\s*a\s*:(?!image\/(?:png|jpe?g|gif|webp)[;,])/i
 const COLOR = /colou?rs?$|stroke|^fill$/i
 const MAX_STYLE = 4000
 const MAX_DEPTH = 12
@@ -68,16 +72,16 @@ const MAX_ADDED = 8e6
 const LARGE = 100_000
 /** How long one save's drawings may take to read, ms. */
 const MAX_READING_MS = 30_000
-// The parts all the drawings of one save may have together (drawing-parts.mjs roughParts): four drawings at the most one may have.
-const MOST_SAVE_PARTS = 4 * MOST_PARTS
-// And the work their counts may do together (svg-parts.mjs): as much as four drawings at the most one may do.
-const MOST_SAVE_WORK = 4 * MOST_WORK
+// What one drawing may have with the pictures it holds: its parts, the work of reading those pictures, that of counting it
+// all. All the drawings and pictures of one save may have four times as much together.
+const ONE = newBudget()
 
 /**
  * One save's reading, and what came of it. known: what each drawing read so far is stored as, by its exact text, or null
- * for one that can't be read; why: the reason, by the same text; left: the notes a drawing was not taken for.
+ * for one that can't be read; why: the reason, by the same text; shown: whether each held picture is taken, by its
+ * address; left: the notes a drawing or a picture was not taken for.
  */
-export const newReading = ({ most = MAX_READING_MS } = {}) => ({ most, added: MAX_ADDED, parts: MOST_SAVE_PARTS, work: MOST_SAVE_WORK, known: new Map(), why: new Map(), unstyled: new Set(), left: new Map() })
+export const newReading = ({ most = MAX_READING_MS } = {}) => ({ most, added: MAX_ADDED, parts: 4 * ONE.parts, reading: 4 * ONE.work, work: 4 * ONE.left, known: new Map(), why: new Map(), shown: new Map(), unstyled: new Set(), left: new Map() })
 
 /** Reading took too long: nothing of the save is stored, and whoever waits for it goes on. */
 export class DrawingsTooSlow extends Error {
@@ -117,6 +121,14 @@ const sameDrawing = (one, other) => one.replace(NAMESPACES, '') === other.replac
 
 export const TOO_MUCH = 'It is more than a slate can draw at once.'
 
+// What one drawing or picture may have, of what the save still has.
+const budgetOf = (read) => ({ parts: Math.min(ONE.parts, read.parts), work: Math.min(ONE.work, read.reading), left: Math.min(ONE.left, read.work) })
+// The work it took is the save's, whether it is taken or not.
+function worked(read, had, budget) {
+  read.reading -= had.work - Math.max(0, budget.work)
+  read.work -= had.left - Math.max(0, budget.left)
+}
+
 // A drawing as it is stored: as the reader writes it. The text itself when it is written so already.
 function* storedDrawing(svg, read) {
   const whole = /^\s*(?:<\?xml[^>]*\?>\s*)?<svg[\s>]/i.test(svg)
@@ -124,6 +136,7 @@ function* storedDrawing(svg, read) {
     // counted roughly before it is read, so one too large takes no memory to speak of: by itself, and with the save's others
     const parts = roughParts(svg, Math.min(MOST_PARTS, read.parts))
     if (parts > MOST_PARTS || parts > read.parts) throw new SvgSanitizeError(TOO_MUCH)
+    const had = budgetOf(read)
     read.parts -= parts
     const limits = sheetLimits()
     const most = limits.written = Math.min(limits.written, read.added)
@@ -133,10 +146,12 @@ function* storedDrawing(svg, read) {
     yield
     // (one that comes to more than a browser draws at once is not taken, as the canvas would not draw it)
     // (counted within what is left of the save's work, and the save's other drawings wait their turn)
-    const work = { left: Math.min(MOST_WORK, read.work) }
-    const tooMuch = yield* drawsTooMuchOf(clean, work)
-    read.work -= Math.min(MOST_WORK, read.work) - Math.max(0, work.left)
+    const budget = { ...had }
+    const tooMuch = yield* drawsTooMuchOf(clean, budget)
+    worked(read, had, budget)
     if (tooMuch) throw new SvgSanitizeError(TOO_MUCH)
+    // (the pictures in it are parts of it)
+    read.parts -= Math.max(0, had.parts - budget.parts - parts)
     const kept = clean.replace(HEAD, '').trimEnd()
     const again = whole ? kept : kept.replace(/^<svg[^>]*>/, '').slice(0, -'</svg>'.length)
     yield
@@ -152,6 +167,17 @@ function plainDrawing(svg, read) {
   return read.known.get(svg)
 }
 
+// Whether a held picture is taken: its parts are the save's too.
+function* takenPicture(address, read) {
+  const had = budgetOf(read)
+  const budget = { ...had }
+  const tooMuch = yield* pictureInSteps(address, budget)
+  worked(read, had, budget)
+  if (tooMuch) return false
+  read.parts -= had.parts - budget.parts
+  return true
+}
+
 /**
  * The value itself when it is plain already, else a copy with only its styles and drawings changed. was: what the slate
  * holds in its place, for a drawing that can't be read. place: the note it is in, to name it by.
@@ -162,6 +188,12 @@ export function plainStored(value, key = '', style = '', depth = 0, read = newRe
       const plain = plainDrawing(value, read)
       if (plain !== null || value === was) return plain ?? value
       if (!read.left.has(place)) read.left.set(place, read.why.get(value))
+      return typeof was === 'string' ? was : undefined
+    }
+    if (PICTURE.test(key) && HELD.test(value)) {
+      if (!read.shown.has(value)) read.shown.set(value, finish(takenPicture(value, read)))
+      if (read.shown.get(value) || value === was) return value
+      if (!read.left.has(place)) read.left.set(place, TOO_MUCH)
       return typeof was === 'string' ? was : undefined
     }
     if (style === 'colors') return readableColor(value) ?? value
@@ -261,12 +293,13 @@ export const plainDeck = (deck) => plainDeckOf(deck, slateOf(deck), newReading()
 
 // ─── In turns ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-// Every drawing a value holds, by the names plainStored reads them under.
-function drawingsIn(value, key = '', depth = 0, found = new Set()) {
+// Every drawing a value holds, by the names plainStored reads them under. (pictures: the held pictures, likewise.)
+function drawingsIn(value, key = '', depth = 0, found = new Set(), pictures = null) {
   if (typeof value === 'string') {
     if (DRAWING.test(key)) found.add(value)
+    else if (pictures && PICTURE.test(key) && HELD.test(value)) pictures.add(value)
   } else if (holdsValues(value, depth))
-    for (const name of Object.keys(value)) drawingsIn(value[name], Array.isArray(value) ? key : name, depth + 1, found)
+    for (const name of Object.keys(value)) drawingsIn(value[name], Array.isArray(value) ? key : name, depth + 1, found, pictures)
   return found
 }
 
@@ -282,15 +315,21 @@ const digest = (text) => createHash('sha256').update(text).digest('base64')
  * (a person, else a slate), one at a time; null for work that waits for nobody.
  */
 async function readAhead(values, read, who = null) {
-  const drawings = new Set()
-  for (const value of values) drawingsIn(value, '', -1, drawings)
+  const drawings = new Set(), pictures = new Set()
+  for (const value of values) drawingsIn(value, '', -1, drawings, pictures)
   const left = []
   for (const svg of drawings) {
     if (read.known.has(svg)) continue
     if (readBefore.has(digest(svg))) read.known.set(svg, svg)
     else left.push(svg)
   }
-  if (!left.length) return
+  const held = []
+  for (const address of pictures) {
+    if (read.shown.has(address)) continue
+    if (readBefore.has(digest(`picture ${address}`))) read.shown.set(address, true)
+    else held.push(address)
+  }
+  if (!left.length && !held.length) return
   const work = async () => {
     const turn = turns()
     const until = performance.now() + read.most
@@ -298,17 +337,24 @@ async function readAhead(values, read, who = null) {
       await turn(always)
       if (performance.now() > until) throw new DrawingsTooSlow()
     }
+    // (a large one holds memory while it is read: the server reads one of those at a time, whoever sent it)
+    const reading = (text, steps) => (text.length > LARGE ? oneAtATime('a large drawing', () => inTurns(steps, pause)) : inTurns(steps, pause))
+    const remember = (text) => {
+      if (readBefore.size >= MAX_READ) readBefore.delete(readBefore.values().next().value)
+      readBefore.add(digest(text))
+    }
     await pause(true)
     for (const svg of left) {
-      const reading = () => inTurns(storedDrawing(svg, read), pause)
-      // (a large one holds memory while it is read: the server reads one of those at a time, whoever sent it)
-      const plain = await (svg.length > LARGE ? oneAtATime('a large drawing', reading) : reading())
+      const plain = await reading(svg, storedDrawing(svg, read))
       read.known.set(svg, plain)
       await pause()
-      if (plain !== null && !read.unstyled.has(svg)) {
-        if (readBefore.size >= MAX_READ) readBefore.delete(readBefore.values().next().value)
-        readBefore.add(digest(plain))
-      }
+      if (plain !== null && !read.unstyled.has(svg)) remember(plain)
+      await pause()
+    }
+    for (const address of held) {
+      const taken = await reading(address, takenPicture(address, read))
+      read.shown.set(address, taken)
+      if (taken) remember(`picture ${address}`)
       await pause()
     }
     await pause(true) // (the walk and the write that follow are a turn of their own)
