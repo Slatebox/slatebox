@@ -39,6 +39,8 @@ export function drawnParts(root         , missing              )                
   // Every paint there is, for a marker that takes the paint of what it stands on.
   const any          = { name: "g", attrs: [], children: [] };
   let taken        ;
+  // The ids in what a group hands down, read once for everything in it.
+  const ids = new Map();
   const inside = (part         ) => Array.from(part.children).filter((child)                   => "attrs" in child);
 
   const index = (part         , paint        ) => {
@@ -73,7 +75,7 @@ export function drawnParts(root         , missing              )                
           const link = /href/.test(name);
           const on = sums[name === "marker-mid" ? 2 : 1];
           if (/^(d|points)$/.test(name)) sums[2] += value.length / 2;
-          else for (const [id, read] of idsIn(value, link)) {
+          else for (const [id, read] of value === handed && !link ? (ids.get(handed) ?? ids.set(handed, idsIn(handed)).get(handed)) : idsIn(value, link)) {
             const target = named.get(read);
             if (!target) missing?.add(id);
             else if (target === part && value === handed) continue;

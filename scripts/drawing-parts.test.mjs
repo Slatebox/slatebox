@@ -123,3 +123,12 @@ test('ordinary drawings are kept: a style with a comment, a pattern or a marker 
   for (const [what, svg] of Object.entries(ordinary)) assert.equal(kept(svg), true, what)
   assert.deepEqual(declarations("color:/*'*/red;mask:/*;*/inherit;font-family:'a'"), [['color', 'red'], ['mask', 'inherit'], ['font-family', "'a'"]])
 })
+
+test('what a group hands down is read once for all the parts inside it, so a drawing of many such parts is counted quickly', () => {
+  const groups = 400
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><pattern id="a0"/>${Array.from({ length: groups }, (_, i) => `<g fill="url(#a${i})">`).join('')}${'<mask/>'.repeat(40_000)}${'</g>'.repeat(groups)}</svg>`
+  const root = finish(drawingTree(svg))
+  const t = performance.now()
+  drawnParts(root)
+  assert.ok(performance.now() - t < 1500, `counted in ${Math.round(performance.now() - t)} ms`) // (about 150 on a quiet machine)
+})
