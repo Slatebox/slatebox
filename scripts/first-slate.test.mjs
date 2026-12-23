@@ -421,8 +421,11 @@ test('a link that says what they want (?say=) opens the first run with their wor
   // (else the words typed into the served page's field before the app took over: new-shell.mjs, fun 12-14 P1-2)
   assert.match(page, /const \[said\] = useState\(\(\) => linkedWords\(params\.toString\(\)\) \|\| shellWords\(\)\)/)
   assert.match(page, /const \[text, setText\] = useState\(said\)/)
-  assert.match(page, /autoFocus=\{Boolean\(said\)\}/)
-  assert.equal((page.match(/\bsaid\b/g) || []).length, 3, 'said is only read into the field and its focus')
+  // the focus only for words from the link: words from the served page's field come with its own cursor, and only for
+  // someone who was in it (shellHandover.mjs), so the cursor is never put back to the start of what they typed
+  assert.match(page, /const \[fromLink\] = useState\(\(\) => Boolean\(linkedWords\(params\.toString\(\)\)\)\)/)
+  assert.match(page, /autoFocus=\{fromLink\}/)
+  assert.equal((page.match(/\bsaid\b/g) || []).length, 2, 'said is only read into the field')
 })
 
 test('launch-day welcome: Show HN and Product Hunt arrivals are greeted by name, with the ecosystem slate one click away', async () => {

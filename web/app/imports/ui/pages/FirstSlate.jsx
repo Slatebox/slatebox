@@ -11,7 +11,8 @@
 // slate with Listen to a call opened on it, for someone with a call coming up. A member, or anyone who keeps tiles, comes back to it on "Create slate": it then asks what
 // this slate should do, and keeps "Start with an empty slate" at the top.
 // Theme tokens only; no timers; reduced motion turns the transitions off. Copy in lowercase prose.
-import React, { useCallback, useEffect, useId, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Meteor } from 'meteor/meteor'
 import { Random } from 'meteor/random'
 import { Link as RouterLink, useNavigate, useSearchParams } from '../router'
@@ -43,6 +44,7 @@ import ArrowBack from '@mui/icons-material/ArrowBack'
 import CONSTANTS from '../../api/common/constants'
 import createAnonymousUser from '../../api/client/createAnonymousUser'
 import { forgetShellWords, keptShellWords, startWait } from '../../api/client/startWait'
+import { readShell, shellBox, takeOver } from './shellHandover.mjs'
 import { JOBS, STEP_TWO, STORAGE_KEY, asksStepTwo, buildingLine, cardAnswer, firstSlatePlan, jobOf, startRecord, textRoute, validWith } from '../../api/common/first-slate.mjs'
 import { START_EXTRAS, WELCOMED_KEY, launchWelcome, linkedWords, startExtras, startOrder } from '../../api/common/first-slate-route.mjs'
 import { WELCOME_EXAMPLE, welcomeLine } from '../../api/common/welcome-start.mjs'
@@ -155,7 +157,14 @@ export default function FirstSlate() {
   // A link that says what they want (?say=, from an answer engine or an agent) fills in their own words, ready
   // for Make it: filled in only, never sent on load.
   const [said] = useState(() => linkedWords(params.toString()) || shellWords())
+  // words from a link (?say=) are the page's own to put the cursor in; the served box's are taken over below
+  const [fromLink] = useState(() => Boolean(linkedWords(params.toString())))
   const [text, setText] = useState(said)
+  // the served page's question, taken over once the start page has drawn (shellHandover.mjs): its words as they are at
+  // that moment, its cursor for someone who was in it, and an Enter pressed there sent once
+  const box = useRef(null)
+  const handover = useRef(null)
+  const [, setTook] = useState(0)
   const [active, setActive] = useState(0)
   const [building, setBuilding] = useState(null)
   const [error, setError] = useState('')
@@ -295,6 +304,44 @@ export default function FirstSlate() {
     if (!words) return
     create({ text: words, via: Meteor.settings.public?.start?.textTalk === true && textRoute(words) === 'talk' ? 'talk' : 'text' })
   }
+
+  useLayoutEffect(() => {
+    const served = !fromLink && shellBox()
+    if (!served) return undefined
+    const take = (sync) => {
+      const read = readShell(served)
+      handover.current = { served, read }
+      const set = () => { setText(read.value); setTook(n => n + 1) }
+      if (sync) flushSync(set)
+      else set()
+    }
+    // mid-word in an input method: taken over once the word is in (a composition does not move between boxes)
+    if (served.input.hasAttribute('data-composing')) {
+      const done = () => setTimeout(() => take(true))
+      served.input.addEventListener('compositionend', done, { once: true })
+      return () => served.input.removeEventListener('compositionend', done)
+    }
+    take(false)
+    return undefined
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => {
+    const now = handover.current
+    if (!now) return
+    // a start page that draws no box of its own (a job already on its way): the served one goes all the same
+    if (!box.current) { handover.current = null; takeOver(now.served, null, { ...now.read, focused: false }); return }
+    if (box.current.value !== now.read.value) return
+    // still in the same task as the reading (a layout effect), so this is the box as it is: read again if it moved
+    const again = readShell(now.served)
+    if (again.value !== now.read.value || again.start !== now.read.start || again.end !== now.read.end) {
+      handover.current = { ...now, read: again }
+      setText(again.value)
+      setTook(n => n + 1)
+      return
+    }
+    handover.current = null
+    takeOver(now.served, box.current, now.read)
+    if (now.read.sent) submitText()
+  })
 
   if (building) return <Box component="main"><SlateLoading label={building} /></Box>
   if (error) return <Box component="main" sx={{ minHeight: '100svh', bgcolor: 'background.default', color: 'text.primary', p: 3,
@@ -441,7 +488,7 @@ export default function FirstSlate() {
       </Typography>
 
       <Box component="form" onSubmit={submitText} sx={{ display: 'flex', gap: space.tight, alignItems: 'flex-end', mt: space.section, mb: space.block, flexWrap: { xs: 'wrap', sm: 'nowrap' } }}>
-        <TextField id={textId} label="Tell Slatebox what you need" value={text} autoFocus={Boolean(said)} onChange={event => setText(event.target.value)} fullWidth multiline maxRows={4}
+        <TextField id={textId} label="Tell Slatebox what you need" inputRef={box} value={text} autoFocus={fromLink} onChange={event => setText(event.target.value)} fullWidth multiline maxRows={4}
           placeholder="e.g. Plan a launch for day 20: Design 4 days, Build 8 days after Design, QA 3 days after Build"
           onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) submitText(event) }}
           slotProps={{ htmlInput: { enterKeyHint: 'go', maxLength: 1200, 'data-first-text': '', ...(oneDoor && { 'data-start-talk': '' }) } }}

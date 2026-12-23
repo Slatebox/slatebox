@@ -12,7 +12,8 @@
 // A launch-day welcome (Show HN, Product Hunt) sees it too, greeted by name in its line as the app greets them
 // (welcome-start.mjs welcomeLine): since growth/funnel-dropoffs-1216 the app asks them first instead of
 // opening "Where Slatebox fits", so they no longer wait on the boot splash for a question the app draws late.
-// Hidden by CSS the moment the app draws (#react-target:not(:empty)), as the library's crawlable page is.
+// Hidden by CSS the moment the app draws (#react-target:not(:empty)), as the library's crawlable page is, unless someone
+// is typing in it or pressed Enter there: the start page then takes it over (pages/shellHandover.mjs).
 //
 // app.slatebox.com/ (the site's "Open app", 2026-12-13): a first visit there is sent on to /start and then /new by the
 // app (SBRoutes.jsx PrivateRoute, signedOutTarget), so it waited on the whole bundle behind the boot splash before the
@@ -130,7 +131,8 @@ const STYLE = '<style>'
   + '@media (max-width:599.95px){#sb-new button{width:100%}}'
   + `${NEW_SHELL_PHONE_TAP}{#sb-new{padding-top:${L.tapTop}px}}`
   + `@media (min-width:600px){${at(1)}#sb-new .sb-new-line{font-size:20px}#sb-new h2{font-size:24px}#sb-new ul{gap:12px}#sb-new a{padding:14px 16px}}@media (min-width:900px){${at(2)}}`
-  + '#react-target:not(:empty)~#sb-new{display:none}'
+  // hidden once the app has drawn, unless someone is in it or sent it: then the start page takes it over (shellHandover.mjs)
+  + '#react-target:not(:empty)~#sb-new:not(:focus-within):not([data-sb-sent]){display:none}'
   + '</style>'
 
 /** For the <head> of /new and /start: the question's face, asked for at once (the question waits for it). */
@@ -232,6 +234,9 @@ export function bareCanvasRedirectHandler() {
  * stays hidden for a member who signed out here or any Meteor login token (a namespaced one too), and, once shown,
  * marks the page with where the app goes next (HOME_START_ATTR: /new with the arrival tags).
  */
+/** How long an Enter in the served question waits for the app to send it before the plain form goes. */
+export const SHELL_SEND_WAIT_MS = 30000
+
 export function newShellScript({ home = false } = {}) {
   return '<script>(function(){'
     + 'var el=document.getElementById("sb-new");if(!el)return;'
@@ -262,6 +267,14 @@ export function newShellScript({ home = false } = {}) {
     + `try{wd=sessionStorage.getItem(${JSON.stringify(WELCOMED_KEY)})==="1"}catch(e){}`
     + 'var p=el.querySelector&&el.querySelector(".sb-new-line");'
     + `if(g&&!wd&&p)for(var w=W.length;w--;){if(W[w].w.indexOf(g)!==-1||W[w].w.indexOf("www."+g)!==-1){p.textContent="Welcome, "+W[w].n+". "+${JSON.stringify(NEW_SHELL_WORDS.line)};break}}`
+    // the start page takes the question over (shellHandover.mjs): it is told when a word is mid-way in an input method, and
+    // an Enter waits for it (sent once, by the app) unless the app never comes: then the plain form goes, as without script
+    + 'var f=el.querySelector&&el.querySelector("form[data-new-say]"),n=f&&f.querySelector("input");'
+    + 'if(n&&n.addEventListener){'
+    + 'n.addEventListener("compositionstart",function(){n.setAttribute("data-composing","")});'
+    + 'n.addEventListener("compositionend",function(){n.removeAttribute("data-composing")});'
+    + 'f.addEventListener("submit",function(e){if(el.hidden)return;e.preventDefault();el.setAttribute("data-sb-sent","");'
+    + `setTimeout(function(){if(!el.hidden&&!document.getElementById("sb-stopped")){el.removeAttribute("data-sb-sent");f.submit()}},${SHELL_SEND_WAIT_MS})})}`
     + 'el.hidden=false'
     + (home ? `;var t=new URLSearchParams();s.forEach(function(v,k){if(${ARRIVAL_TAGS}.test(k))t.append(k,v)});`
       + `var q=t.toString();document.documentElement.setAttribute(${JSON.stringify(HOME_START_ATTR)},"/new"+(q?"?"+q:""))` : '')

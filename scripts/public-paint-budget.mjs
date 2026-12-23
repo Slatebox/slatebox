@@ -106,7 +106,7 @@ export function firstPaintOf(html) {
   const style = before.slice(0, mainAt >= 0 ? mainAt : 0)
   // a public slate's name (server/first-load/canvas-shell.mjs): over the splash, and hidden only once the app has drawn the slate
   const coversSplash = id === 'sb-new'
-    ? /#sb-new\{position:fixed;inset:0;z-index:([2-9]|\d\d)/.test(style) && /#react-target:not\(:empty\)~#sb-new\{display:none\}/.test(style)
+    ? /#sb-new\{position:fixed;inset:0;z-index:([2-9]|\d\d)/.test(style) && /#react-target:not\(:empty\)~#sb-new:not\(:focus-within\):not\(\[data-sb-sent\]\)\{display:none\}/.test(style)
     : id === 'sb-canvas'
     ? /#sb-canvas\{position:fixed;inset:0;z-index:([2-9]|\d\d)/.test(style) && /html\.sb-drawn #sb-canvas\{display:none\}/.test(style)
       && !/#react-target:not\(:empty\)~#sb-canvas/.test(style)
