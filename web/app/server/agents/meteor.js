@@ -15,7 +15,7 @@ import { createAppRegistry } from '../actions/index.mjs'
 import { renderExecTool } from '../actions/client-render.mjs'
 import { createMeteorExec, readSlateByShareId } from '../exec/meteor'
 import { aiQualifies, createCanvasConversation, sessionAuthorization } from '../exec/conversation.mjs'
-import { presentationRights, resolvePresentationSlate } from '../methods/creative-slates'
+import { resolvePresentationSlate } from '../methods/creative-slates'
 import { publishShownComments } from '../common/outside-names.mjs'
 import { followReader, tasksReader } from '../common/outside-names-meteor'
 import { modelFor } from '../methods/canvas-conversation'
@@ -160,7 +160,7 @@ Meteor.publish('agentTasks.forSlate', async function (shareId) {
   const access = await resolvePresentationSlate(shareId, this.userId)
   if (!this.userId || !access?.canEdit || !access.slateBase?._id) return this.ready()
   // (and stops for someone who may no longer edit it)
-  await keepSlateReadable(this, access.slateBase, { may: async (userId) => (await presentationRights(shareId, userId)).canEdit })
+  await keepSlateReadable(this, access.slateBase, { may: async (userId) => Boolean((await resolvePresentationSlate(shareId, userId))?.canEdit) })
   const callerKey = this.userId ? 'user:' + this.userId : null
   const since = new Date(Date.now() - RECENT_MS)
   return publishShownComments(this, {

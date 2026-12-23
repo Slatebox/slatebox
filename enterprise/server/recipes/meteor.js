@@ -28,7 +28,7 @@ import { deps, idempotency } from '/server/actions/mount'
 import { sessionAuthorization } from '/server/exec/conversation.mjs'
 import { suggestions as suggestionStore } from '/server/agents/suggestions-meteor.js'
 import { presentationRights, resolvePresentationSlate } from '/server/methods/creative-slates'
-import { keepProjectList, keepProjectOpen, keepWhile } from '/server/link-protection/live-recheck-meteor'
+import { keepProjectList, keepProjectOpen, keepSlateReadable } from '/server/link-protection/live-recheck-meteor'
 import req from '/server/methods/ai/req'
 import { PROMPT_IDS, promptText } from '/server/ai-control/prompts/index.mjs'
 import { countAgentRequest, runAIAction } from '/server/metering/context.mjs'
@@ -745,7 +745,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     if (typeof shareId !== 'string' || !isUnlocked()) return this.ready()
     const opened = await resolvePresentationSlate(shareId, this.userId)
     if (!opened?.slateBase || !opened.accessLevel) return this.ready()
-    await keepWhile(this, { slateId: opened.slateBase._id, name: `opens ${shareId}`, ask: async () => (await presentationRights(shareId, this.userId)).opens })
+    await keepSlateReadable(this, opened.slateBase, { name: `opens ${shareId}`, may: async (userId) => (await presentationRights(shareId, userId)).opens })
     return collections.recipeNotes.find({ slateId: opened.slateBase._id, owner: 'recipe', gone: false, pending: false }, { fields: { instanceId: 1, slateId: 1, noteId: 1, kind: 1 } })
   })
 

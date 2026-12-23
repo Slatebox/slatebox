@@ -1,16 +1,18 @@
 // The Meteor side of live-recheck.mjs: what is open on a slate (comments, chat, agent runs, transcripts, the names beside
 // comments, the agents on it) stops when something changes so that this person may no longer read it, or when its link's
 // end date passes. The Share window's rows (slateAccess) stop when its person may no longer manage the sharing, and what is
-// open of a project when they have no role in it.
+// open of a project when they have no role in it. What changes on a slate is heard through this server's one change stream
+// (slate-marks-meteor.js); a change whose notice was lost is found by the regular pass.
 import { Meteor } from 'meteor/meteor'
-import { Permissions, ProjectAccess, Projects, SlateAccess, Slates } from '../../imports/api/common/models'
+import { Permissions, ProjectAccess, Projects, SlateAccess } from '../../imports/api/common/models'
 import { canEditSlate, canReadSlate, findSlate } from '../common/slate-access'
 import { projectAccess } from '../projects/access-meteor'
 import { VIEWER_FIELDS } from '../common/slate-people.mjs'
 import { PERSON_FIELDS } from '../sharing/named-access.mjs'
 import { linkOwnerFor } from '../sharing/link-owner'
-import { createLiveRecheck, nextLinkEnd } from './live-recheck.mjs'
+import { createLiveRecheck, nextLinkEnd, slateStillReadable } from './live-recheck.mjs'
 import { regularPass } from './regular-pass-meteor'
+import { followSlate } from './slate-marks-meteor'
 
 const only = (fields, name) => Object.keys(fields).every((key) => key === name)
 
@@ -51,10 +53,11 @@ async function watchRows(cursor, tell) {
 }
 
 const WATCHES = {
-  // Each open canvas saves its slate often: only these fields are heard here.
-  slate: (slateId, tell) => watchAll([Slates.find({ _id: slateId }, { fields: { sharingRevision: 1, userId: 1, projectId: 1, 'options.isPublic': 1, 'options.isUnlisted': 1, 'options.isPrivate': 1 } })], (event, id, fields) => {
-    tell({ when: event === 'removed' ? 'now' : event === 'changed' && only(fields, 'sharingRevision') ? 'mark' : 'soon' })
-  }),
+  // Where the slate is, whose it is, and its sharing: one listener on this server's change stream, whoever has it open. The
+  // core has its own entry in the regular pass (pass: false).
+  slate: (slateId, tell) => followSlate({ _id: slateId }, ['sharingRevision', 'userId', 'projectId', 'options.isPublic', 'options.isUnlisted', 'options.isPrivate'], ({ gone, names }) => {
+    tell({ when: gone ? 'now' : names?.length && names.every((name) => name === 'sharingRevision') ? 'mark' : 'soon' })
+  }, { pass: false }),
   named: (slateId, tell) => watchRows(SlateAccess.find({ slateId }, { fields: { userId: 1, type: 1, orgId: 1, accessKey: 1, slateAccessPermissionId: 1, endedAt: 1 } }), tell), // bounded: one slate's sharing rows
   person: (userId, tell) => watchAll([
     Meteor.users.find({ _id: userId }, { fields: { ...PERSON_FIELDS, ...VIEWER_FIELDS, isMasterUser: 1 } }),
@@ -103,29 +106,74 @@ export async function keepWhile(sub, { slateId, projectId, projectIds, name, ask
   return kept
 }
 
+// Who owns a slate that waits in the trash (null: it is not there).
+const ownerInTrash = async (slateId) =>
+  (await SlateAccess.rawDatabase().collection('slateTrash').findOne({ _id: slateId }, { projection: { userId: 1 } }))?.userId ?? null
+
+// A slate in the trash cannot be asked about. Its present owner keeps what they have open there, so that Delete and Restore
+// need no reload; for anyone else the answer is no longer the one it was opened with. (slateStillReadable says the same)
+const throughTrash = (sub, slateId, ask, want = true) => async (fresh, unmarked) => {
+  if (fresh) return ask(fresh, unmarked)
+  return sub.userId && await ownerInTrash(slateId) === sub.userId ? want : !want
+}
+
+// One name for each right asked, so that all a person has open by the same right is asked once: the function itself says
+// which it is. One made for a single feed is asked for that feed alone, unless it is given a name.
+const rights = new WeakMap()
+let named = 0
+function nameOf(right, how) {
+  if (typeof right === 'function' && !rights.has(right)) rights.set(right, `may ${named += 1}`)
+  return JSON.stringify([typeof right === 'function' ? rights.get(right) : right, how])
+}
+const allKnown = (options) => {
+  const strange = Object.keys(options)
+  if (strange.length) throw new TypeError(`What keeps a slate's feed open knows no ${strange.join(', ')}`)
+}
+
 /** Call from a publication that has just let sub read slate (the record findSlate answers). */
 // architectureLink: the publication let a Living architecture slate's link in (canReadSlate's option).
-export async function keepSlateReadable(sub, slate, { architectureLink = false } = {}) {
+// may: the right the publication asked for when it is more than reading: (userId, slate, how) => whether they still have it.
+// name: what may is called, for one made anew for each feed that asks the same for all of them.
+// projectKey, inPage: how the person came, as the publication asked with it (the key of a project's link, or that a page
+// asks, so the project link they came by before counts). Every question is asked the same way. A project's link that is
+// switched off, lowered or made new marks the project's slates, and the link and the visit are both in the print
+// (common/relay-seat-prints.mjs), so neither needs a watch of its own; a visit that ends by its date shows there too.
+// end: what ends, when it is a part of sub. An option this does not know is an error, never left out.
+export async function keepSlateReadable(sub, slate, { architectureLink = false, projectKey = null, inPage = false, may = null, name = null, end, ...strange } = {}) {
+  allKnown(strange)
   if (!slate?._id) return
-  const userId = sub.userId || null
-  if (!architectureLink) { await keepWhile(sub, { slateId: slate._id, name: 'reads', ask: (now) => canReadSlate(userId, now) }); return }
-  // in by its recipe's link alone: that rests on the recipe's own record, which marks no slate when it ends
+  const how = { projectKey, inPage }
+  const slateId = slate._id
+  const ownerWhileTrashed = () => ownerInTrash(slateId)
   await keepWhile(sub, {
-    slateId: slate._id,
-    name: 'reads the drawing',
-    async ask(now, unmarked) {
-      const without = await canReadSlate(userId, now)
-      const reads = without || await canReadSlate(userId, now, { architectureLink: true })
-      unmarked(reads && !without)
-      return reads
-    },
+    slateId,
+    name: nameOf(name ? `named ${name}` : may || (architectureLink ? 'reads the drawing' : 'reads'), how),
+    end,
+    // In by a Living architecture slate's link alone rests on its recipe's own record, which marks no slate and shows in no
+    // print, so every regular pass must ask (recipe).
+    ask: (fresh, unmarked) => slateStillReadable({
+      sub,
+      fresh,
+      may: may && ((userId, record) => may(userId, record, how)),
+      architectureLink,
+      read: (record, options) => canReadSlate(sub.userId, record, { ...how, ...options }),
+      ownerWhileTrashed,
+      recipe: unmarked,
+    }),
   })
 }
 
-/** For what an editor is sent and a reader is not: sub stops when canEdit, as it was when it opened, is no longer so. */
-export async function keepSlateEditing(sub, slate, canEdit) {
+/**
+ * For what an editor is sent and a reader is not: sub stops when canEdit, as it was when it opened, is no longer so.
+ * projectKey, inPage: how the person came (keepSlateReadable).
+ */
+export async function keepSlateEditing(sub, slate, canEdit, { projectKey = null, inPage = false, ...strange } = {}) {
+  allKnown(strange)
   if (!slate?._id || !sub.userId) return
-  await keepWhile(sub, { slateId: slate._id, name: 'edits', ask: (now) => canEditSlate(sub.userId, now), want: canEdit })
+  const came = { projectKey, inPage }
+  const ask = throughTrash(sub, slate._id, (now) => canEditSlate(sub.userId, now, came), canEdit)
+  // the same question as keepSlateReadable's may: canEditSlate; a reader's is their own, as the trash answers it otherwise
+  await keepWhile(sub, { slateId: slate._id, name: canEdit ? nameOf(canEditSlate, came) : nameOf('edits not', came), ask, want: canEdit })
 }
 
 /**
@@ -137,7 +185,7 @@ export async function keepSlateManaged(sub, slateId) {
   if (!await linkOwnerFor(slateId, userId)) return false
   let ended = false
   sub.onStop(() => { ended = true })
-  await keepWhile(sub, { slateId, name: 'manages', whole: true, ask: async () => Boolean(await linkOwnerFor(slateId, userId)) })
+  await keepWhile(sub, { slateId, name: 'manages', whole: true, ask: throughTrash(sub, slateId, async () => Boolean(await linkOwnerFor(slateId, userId))) })
   return !ended
 }
 

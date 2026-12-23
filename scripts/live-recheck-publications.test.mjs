@@ -10,6 +10,8 @@ import { meteor } from './meteor-stubs.mjs'
 meteor.mock('sharp', { default: () => { throw new Error('sharp is not loaded in this test') } })
 const { presentationRights, resolvePresentationSlate } = await import('../web/app/server/methods/creative-slates.js')
 const recheck = await import('../web/app/server/link-protection/live-recheck-meteor.js')
+const { publishShownComments } = await import('../web/app/server/common/outside-names.mjs')
+const names = await import('../web/app/server/common/outside-names-meteor.js')
 const { LATER_MS } = await import('../web/app/server/link-protection/live-recheck.mjs')
 const { projectAccess } = await import('../web/app/server/projects/access-meteor.js')
 const { Projects, Organizations } = await import('../web/app/imports/api/common/models.js')
@@ -34,9 +36,10 @@ const collection = (name) => new Mongo.Collection(name)
 const collections = { recipeInstances: collection('recipeInstances'), recipeRuns: collection('recipeRuns'), recipeNotes: collection('recipeNotes') }
 const projects = {
   roleFor: async (userId, projectId) => projectAccess.roleFor({ _id: userId }, projectId),
+  get: async (projectId) => db.projects.findOne({ _id: projectId }),
   folders: async (driveId) => db.projects.find({ rootId: driveId, parentId: { $ne: null } }).toArray(),
 }
-const common = { Meteor, Projects, Organizations, ...recheck, presentationRights, resolvePresentationSlate, projects, collections, isUnlocked: () => true }
+const common = { Meteor, Projects, Organizations, ...recheck, ...names, publishShownComments, presentationRights, resolvePresentationSlate, projects, collections, isUnlocked: () => true }
 const recipes = { ...common, on: async () => true, firstName: async () => 'Ana', store: { instances: db.recipeInstances }, createLiveGate, liveDriveIds, switches: { ownerPaused: async () => false, orgRecipesOff: async () => false } }
 for (const name of ["'recipes.forProject'", "'recipes.liveProjects'", "'recipes.runsFor'", "'recipes.notesOn'"]) publish('enterprise/server/recipes/meteor.js', name, recipes)
 publish('enterprise/server/meteor.js', "'connectors.forSlate'", {
@@ -202,6 +205,7 @@ test('a creative slate\'s boards leave the page of someone its project no longer
   const open = await meteor.subscribe('creativeSlates.state', { userId: 'ana' }, 'share')
   await meteor.observed()
   assert.ok((await open.now()).length > 0)
+  await new Promise((resolve) => { setTimeout(resolve, 330) }) // what a feed rests on is read a moment after it opens; from now on only a notice, or the next pass, says so
   await taken.ana()
   // what taking a person out of a project marks (projects/core.mjs askAgainIn)
   await db.slates.updateOne({ _id: 'S' }, { $inc: { sharingRevision: 1 } })
@@ -209,7 +213,8 @@ test('a creative slate\'s boards leave the page of someone its project no longer
   assert.deepEqual(await open.now(), [])
 })
 
-// A tracker runs again when its subscription ends only if it read ready(): that is what asks again, for what is left.
+// A tracker runs again when its subscription ends only if it read ready(): that is what asks again, for what is left. What an
+// effect opens asks again by askWhileOpen (scripts/project-link-agent-feed.test.mjs).
 test('the pages ask again for a list the server ended', () => {
   const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
   const pages = {
@@ -220,6 +225,6 @@ test('the pages ask again for a list the server ended', () => {
   for (const [path, count] of Object.entries(pages)) {
     const lines = read(path).split('\n').filter((line) => line.includes('Meteor.subscribe('))
     assert.equal(lines.length, count, path)
-    for (const line of lines) assert.ok(/\)\.ready\(\)/.test(line) || (/const sub = /.test(line) && /ready: sub\.ready\(\)/.test(read(path))), `${path}: ${line.trim()}`)
+    for (const line of lines) assert.ok(/askWhileOpen\(\(callbacks\) =>\n\s*Meteor\.subscribe\([^\n]*, callbacks\)\)/.test(read(path)) || /\)\.ready\(\)/.test(line) || (/const sub = /.test(line) && /ready: sub\.ready\(\)/.test(read(path))), `${path}: ${line.trim()}`)
   }
 })

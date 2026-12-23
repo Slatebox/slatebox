@@ -86,7 +86,7 @@ Meteor.publish('agentSuggestions.forSlate', async function (shareId) {
     handles.push(handle)
   }
   // its sharing changed, or someone left the team: read again, as whoever they are now
-  const slate = await followSlate({ _id: first.slateId, sharingRevision: first.sharingRevision }, ['sharingRevision'], refreshed, { userId })
+  const slate = await followSlate({ _id: first.slateId, sharingRevision: first.sharingRevision }, ['userId', 'orgId', 'projectId', 'sharingRevision', 'options.isPrivate', 'options.isUnlisted', 'options.isPublic'], refreshed, { userId })
   if (stopped) { slate.stop(); return undefined }
   handles.push(slate)
   refresh() // what changed while this was set up

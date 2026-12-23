@@ -9,10 +9,10 @@ import { meteor } from './meteor-stubs.mjs'
 meteor.mock('sharp', { default: () => { throw new Error('sharp is not loaded in this test') } })
 meteor.mock('server/exec/meteor', { createMeteorExec: () => ({ service: {} }), execLimits: () => ({}), ensureExecCollections() {} }) // the sealed runner is not needed either
 const { ANSWER_MS, ASK_AGAIN_MS } = await import('../web/app/server/link-protection/live-recheck.mjs')
-const { followViewer, keepProjectOpen, keepSlateReadable } = await import('../web/app/server/link-protection/live-recheck-meteor.js')
+const { followViewer, keepProjectOpen, keepSlateEditing, keepSlateManaged, keepSlateReadable } = await import('../web/app/server/link-protection/live-recheck-meteor.js')
 const { regularPass } = await import('../web/app/server/link-protection/regular-pass-meteor.js')
 const { projectAccess } = await import('../web/app/server/projects/access-meteor.js')
-const { findSlate } = await import('../web/app/server/common/slate-access.js')
+const { canReadTalk, findSlate } = await import('../web/app/server/common/slate-access.js')
 const { VIEWER_FIELDS } = await import('../web/app/server/common/slate-people.mjs')
 const { setRecipeHooks } = await import('../web/app/server/recipes-hooks.mjs')
 const { db, Meteor } = meteor
@@ -78,6 +78,90 @@ test('a slate given to someone else, and no notice came: over for who had it', a
   await halfMinute()
   assert.deepEqual([owner.ended, ben.ended], [1, 0])
   ben.stop()
+})
+
+// the slate goes to the trash and comes back as trash/core.mjs does it
+const toTrash = async () => { await db.slateTrash.insertOne({ _id: 'S', userId: (await db.slates.findOne({ _id: 'S' })).userId, shareId: 'share' }); await db.slates.deleteOne({ _id: 'S' }) }
+const restored = async (project = null) => {
+  const { userId } = await db.slateTrash.findOne({ _id: 'S' })
+  await db.slateTrash.deleteOne({ _id: 'S' })
+  await db.slates.insertOne({ _id: 'S', shareId: 'share', userId, orgId: 'team1', projectId: project, sharingRevision: 2, nodes: [], options: { name: 'Plan', isPrivate: true } })
+}
+/** All that a slate's owner may have open there: what they read, by a right of their own, as an editor, and the Share window. */
+async function openAll(userId) {
+  const parts = { reads: (sub, slate) => keepSlateReadable(sub, slate), talk: (sub, slate) => keepSlateReadable(sub, slate, { inPage: true, may: canReadTalk }), edits: (sub, slate) => keepSlateEditing(sub, slate, true), share: (sub, slate) => keepSlateManaged(sub, slate._id) }
+  const ended = []
+  const stops = []
+  for (const [name, keep] of Object.entries(parts)) await keep({ userId, stop: () => ended.push(name), onStop: (fn) => stops.push(fn) }, await findSlate({ slateId: 'S' }))
+  await wait(320)
+  assert.deepEqual(ended, [], 'open to begin with')
+  return { ended, stop: () => stops.forEach((fn) => fn()) }
+}
+
+test('a slate in the trash: its owner keeps all they have open there and after it is restored; everyone else is out at once', async () => {
+  await slate()
+  const [owner, ben] = [await openAll('owner'), await open('ben')]
+  await toTrash()
+  await meteor.observed()
+  assert.deepEqual([owner.ended, ben.ended], [[], 1])
+  await halfMinute()
+  await restored()
+  await meteor.observed()
+  await halfMinute()
+  assert.deepEqual(owner.ended, [])
+  // it is followed again as before: given to someone else, all of it is over at once
+  await db.slates.updateOne({ _id: 'S' }, { $set: { userId: 'cat' } })
+  await meteor.observed()
+  assert.deepEqual(owner.ended.sort(), ['edits', 'reads', 'share', 'talk'])
+  assert.equal(meteor.watches(), 0)
+})
+
+test('a slate in the trash, taken by someone else or deleted for good: over for who had it at the next pass, and at once for a new question', async () => {
+  for (const happens of [() => db.slateTrash.updateOne({ _id: 'S' }, { $set: { userId: 'cat' } }), () => db.slateTrash.deleteOne({ _id: 'S' })]) {
+    meteor.resetDb()
+    await slate()
+    const owner = await openAll('owner')
+    await toTrash()
+    await halfMinute()
+    assert.deepEqual(owner.ended, [])
+    await happens()
+    await halfMinute()
+    assert.deepEqual(owner.ended.sort(), ['edits', 'reads', 'share', 'talk'])
+  }
+})
+
+test('how the person came travels with every question, and each way is a question of its own', async () => {
+  await slate({ project: {} })
+  const asked = []
+  const may = async (userId, record, how) => { asked.push(how); return how.projectKey !== 'old' }
+  let old = 0
+  const stops = []
+  const page = (stop) => ({ userId: 'ben', stop, onStop: (fn) => stops.push(fn) })
+  const S = await findSlate({ slateId: 'S' })
+  await keepSlateReadable(page(() => {}), S, { may, projectKey: 'key', inPage: true })
+  await keepSlateReadable(page(() => {}), S, { may, projectKey: 'key', inPage: true })
+  assert.deepEqual(asked.splice(0), [{ projectKey: 'key', inPage: true }], 'the same question is asked once')
+  await keepSlateReadable(page(() => {}), S, { may, projectKey: 'key' })
+  await keepSlateReadable(page(() => {}), S, { may, inPage: true })
+  await keepSlateReadable(page(() => { old += 1 }), S, { may, projectKey: 'old' })
+  assert.deepEqual(asked.splice(0), [{ projectKey: 'key', inPage: false }, { projectKey: null, inPage: true }, { projectKey: 'old', inPage: false }])
+  assert.equal(old, 1, 'one key\'s answer is not another\'s')
+  // a right by another name is another question, and one made for each feed is asked for all when it says so
+  const made = (says) => async () => { asked.push(says); return true }
+  await keepSlateReadable(page(() => {}), S, { may: made('a'), name: 'opens share' })
+  await keepSlateReadable(page(() => {}), S, { may: made('b'), name: 'opens share' })
+  await keepSlateReadable(page(() => {}), S, { may: made('c') })
+  await keepSlateReadable(page(() => {}), S, { may: made('d') })
+  assert.deepEqual(asked, ['a', 'c', 'd'])
+  stops.forEach((fn) => fn())
+  assert.equal(meteor.watches(), 0)
+})
+
+test('an option the recheck does not know is an error, never left out', async () => {
+  await slate()
+  const S = await findSlate({ slateId: 'S' })
+  const sub = { userId: 'ben', stop() {}, onStop() {} }
+  for (const [keep, name] of [[() => keepSlateReadable(sub, S, { mayRead: canReadTalk }), /mayRead/], [() => keepSlateReadable(sub, null, { key: 'k' }), /key/], [() => keepSlateEditing(sub, S, true, { linkKey: 'k' }), /linkKey/]]) await assert.rejects(keep(), (error) => error instanceof TypeError && name.test(error.message))
 })
 
 test('what is open of a project ends at the next pass too', async () => {

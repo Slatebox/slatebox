@@ -5,13 +5,14 @@
 //
 // The stream carries only a change's id and the names of the followed fields in it, never the record. A page asks its own
 // question again (link-protection/live-recheck.mjs and the publications), so a call too many costs a read and tells nothing.
+// onChange is told what is known of it: { gone: the slate went, names: which of the page's fields changed, or null: any may have }.
 // When the stream is lost it is opened again and everyone is asked, as whatever changed in between was not heard.
 //
 // deps: { collection (raw), clusterTime() → the database's operationTime (absent where it has no change streams),
 //   observe(slateId, fields, onChange) → a handle: the way without a stream, wait(ms), onError(error) }.
 
 /** The fields a page may follow. A change to one, to anything inside it, or to what holds it, counts. */
-export const FOLLOWED = Object.freeze(['sharingRevision', 'userId', 'orgId', 'options.isPrivate', 'options.isUnlisted', 'options.isPublic', 'options.workshopOrigin',
+export const FOLLOWED = Object.freeze(['sharingRevision', 'userId', 'orgId', 'projectId', 'options.isPrivate', 'options.isUnlisted', 'options.isPublic', 'options.workshopOrigin',
   'livePresentation', 'nativeConversationRevision', 'creative', 'boards', 'boardsRevision', 'boardSeq'])
 
 const AT_ONCE = 8 // a database that has just come back is not asked by every page in one moment
@@ -49,7 +50,7 @@ export function createSlateMarks({ collection, clusterTime, observe, wait = (ms)
     const late = new Promise((_, fail) => { timer = setTimeout(() => fail(new Error('no answer in time')), within); timer.unref?.() })
     try { return await Promise.race([promise, late]) } finally { clearTimeout(timer) }
   }
-  const ask = async (one) => { try { await soon(one.onChange()) } catch (error) { onError(error) } }
+  const ask = async (one, said = { gone: false, names: null }) => { try { await soon(one.onChange(said)) } catch (error) { onError(error) } }
   async function everyone() {
     const queue = [...open.values()].flatMap((pages) => [...pages])
     await Promise.all(Array.from({ length: Math.min(AT_ONCE, queue.length) }, async () => {
@@ -61,7 +62,9 @@ export function createSlateMarks({ collection, clusterTime, observe, wait = (ms)
     const id = change.documentKey?._id
     if (id === undefined) { everyone(); return } // the collection itself was dropped or renamed
     for (const one of [...(open.get(id) ?? [])]) {
-      if (change.operationType !== 'update' || change.names.some((name) => one.fields.some((field) => touches(name, field)))) ask(one)
+      if (change.operationType !== 'update') { ask(one, { gone: change.operationType === 'delete', names: null }); continue }
+      const names = change.names.filter((name) => one.fields.some((field) => touches(name, field)))
+      if (names.length) ask(one, { gone: false, names })
     }
   }
 

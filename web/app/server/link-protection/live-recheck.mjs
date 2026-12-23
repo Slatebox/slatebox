@@ -22,6 +22,28 @@ const endOf = (guard) => {
   return Number.isFinite(at) ? at : null
 }
 
+/**
+ * Whether this feed's person may still read the slate, decided at every question (Meteor-free; the wiring is
+ * live-recheck-meteor.js). fresh: the slate as the slates collection holds it now, or null when it is not there (in the
+ * trash, or deleted for good). read(slate, options?): canReadSlate for this person. may(userId, slate): a stronger right the
+ * publication asked for. ownerWhileTrashed(): who owns the slate now while it waits in the trash, or null. recipe(onlyByLink):
+ * records whether the Living architecture link is the only thing admitting them, so the regular pass asks every time it is.
+ *  - The owner reads their own slate, against who owns it NOW, and keeps their own open page through the trash so delete +
+ *    restore needs no reload; a former owner (ownership moved) ends within one pass, and a slate deleted for good ends.
+ *  - The link may be the only thing letting them in now or since they opened: ask without it first, and only with it if that
+ *    is no, so someone taken off the project while the link is open is caught when the link later closes.
+ */
+export async function slateStillReadable({ sub, fresh, may, architectureLink, read, ownerWhileTrashed, recipe }) {
+  if (!fresh) return Boolean(sub.userId) && (await ownerWhileTrashed()) === sub.userId
+  if (may) return may(sub.userId, fresh)
+  if (!architectureLink) return read(fresh)
+  const without = await read(fresh)
+  if (without) { recipe(false); return true }
+  const withLink = await read(fresh, { architectureLink: true })
+  recipe(withLink)
+  return withLink
+}
+
 /** The first end date still to come among a slate's protected link rows, as ms, or null. */
 export function nextLinkEnd(rows, now = Date.now()) {
   let next = null
@@ -85,7 +107,7 @@ function createShared(open, inTime) {
  * whatever is open, and changes close together are asked about together.
  *
  * open(key, tell) → a handle with stop(), or a promise of one: key is "<kind>:<id>" of
- *   slate     where the slate is, whose it is, its sharing's mark, and its end
+ *   slate     where the slate is, whose it is, its sharing's mark, and its end (slate-marks.mjs)
  *   named     the slate's own sharing rows
  *   person    the person's teams and claims
  *   project   one project or folder: its owner, team, place and mark
@@ -271,15 +293,17 @@ export function createLiveRecheck({ open, readSlate, driveIdOf = async () => nul
       const subject = await slateOf(seat.slateId)
       const keys = [`slate:${seat.slateId}`]
       // the owner reads their own slate whatever its sharing and its project say
+      seat.gone = !subject
       const own = Boolean(seat.userId && subject?.userId === seat.userId) && ![...seat.members].some((one) => one.whole)
       if (subject && !own) keys.push(`named:${seat.slateId}`, ...(seat.userId ? [`person:${seat.userId}`] : []), ...await projectKeys(subject.projectId))
       seat.own = own
       return { keys, subject: subject ?? null }
     })
-    // also asked again by this server's regular pass once what its answers rest on has changed, in case the notice was lost
+    // also asked again by this server's regular pass once what its answers rest on has changed, in case the notice was lost;
+    // and by every pass while the slate is gone: one that comes back is not heard (slate-marks.mjs)
     if (regular && slate && !seat.over && !seat.passed) {
       seat.passed = true
-      regular.add({ slate, userId: seat.userId, every: () => [...seat.members].some((one) => seat.unmarked.has(one.name)) }, () => again(seat, 'soon')).then((stop) => {
+      regular.add({ slate, userId: seat.userId, every: () => seat.gone || [...seat.members].some((one) => seat.unmarked.has(one.name)) }, () => again(seat, 'soon')).then((stop) => {
         if (seat.over) stop()
         else seat.unwatch = stop
       }, () => { seat.passed = false })
@@ -300,7 +324,7 @@ export function createLiveRecheck({ open, readSlate, driveIdOf = async () => nul
     const key = JSON.stringify([userId, slateId, projectId])
     let seat = seats.get(key)
     if (!seat) {
-      seat = { userId, slateId, projectId, place: slateId ? placeOfSlate : projectId ? placeOfProject : placeOfPerson, members: new Set(), watches: new Map(), turn: null, busy: false, marked: -Infinity, timer: null, over: false, limit: null, own: false, unwatch: null, passed: false, heard: 0, settled: false, known: new Map(), unmarked: new Set() }
+      seat = { userId, slateId, projectId, place: slateId ? placeOfSlate : projectId ? placeOfProject : placeOfPerson, members: new Set(), watches: new Map(), turn: null, busy: false, marked: -Infinity, timer: null, over: false, limit: null, own: false, gone: false, unwatch: null, passed: false, heard: 0, settled: false, known: new Map(), unmarked: new Set() }
       seat.close = () => {
         seat.over = true
         seats.delete(key)

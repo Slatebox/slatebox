@@ -19,6 +19,7 @@ const { ddpMethodsFor } = await import('../web/app/server/actions/ddp.mjs')
 const { getSlatesForUser } = await import('../web/app/server/methods/slates.js')
 const { projectsCore } = await import('../web/app/server/projects/meteor.js')
 const { Slates } = await import('../web/app/imports/api/common/models.js')
+const { MARK_REST_MS } = await import('../web/app/server/link-protection/live-recheck.mjs')
 const { regularPass } = await import('../web/app/server/link-protection/regular-pass-meteor.js')
 const { Meteor, db } = meteor
 Meteor.methods(ddpMethodsFor(registry, registry.list().filter((action) => action.id.startsWith('comments.')), {
@@ -164,7 +165,7 @@ test('a lowered, renewed or switched-off link stops at the next call: posting, c
 })
 
 // A drawer left open. The stand-in database gives no notices by itself: heard() is the notice of the slate's mark, given only
-// when the slate was really marked since; pass() is the regular pass half a minute on, with every notice lost.
+// when the slate was really marked since (at once, and again at most once a second); pass() is the regular pass half a minute on, with every notice lost.
 let ahead = 0
 const now = Date.now
 const wait = (ms) => new Promise((done) => { setTimeout(done, ms) })
@@ -192,7 +193,7 @@ async function opened(userId, key, whileOpening = null) {
     const marked = await markOf()
     if (marked !== mark) for (const changed of told) changed('s1', { sharingRevision: marked })
     mark = marked
-    await wait(30)
+    for (const until = now() + MARK_REST_MS + 100; !state.stopped && now() < until;) await wait(10)
     return state.stopped
   }
   state.pass = async () => { ahead += 31_000; await regularPass.look(); await wait(10); return state.stopped }
@@ -233,6 +234,13 @@ for (const way of ['heard', 'pass']) {
     assert.equal(await off[way](), true, 'switched off')
   })
 }
+
+test('the project\'s link is heard by itself too: a drawer opened by it stops at once, before the slate\'s mark is heard', async () => {
+  const state = await opened('eve', await link('commenter'))
+  await link('viewer')
+  await meteor.observed() // (the slate's own notice is not among these: opened() keeps it)
+  assert.equal(state.stopped, true)
+})
 
 test('a link switched off just as the drawer opens, before anything watches it, shows no more either', async () => {
   const key = await link('commenter')

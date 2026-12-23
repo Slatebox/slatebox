@@ -65,6 +65,21 @@ test('a change asks only the pages that follow that slate and that field, and a 
   await marks.stop()
 })
 
+test('a page is told which of its own fields changed, that the slate went, or that anything may have; a slate moved to another project is heard', async () => {
+  const { collection, marks } = world()
+  const told = []
+  await marks.follow('s1', ['sharingRevision', 'projectId', 'options.isPrivate'], (said) => { told.push(said) })
+  const [stream] = collection.opened
+  stream.send(update('s1', 'sharingRevision', 'boards.main.cards'), update('s1', 'projectId'), update('s1', 'options'), { operationType: 'replace', documentKey: { _id: 's1' }, names: [] }, { operationType: 'delete', documentKey: { _id: 's1' }, names: [] })
+  await tick()
+  assert.deepEqual(told.splice(0), [{ gone: false, names: ['sharingRevision'] }, { gone: false, names: ['projectId'] }, { gone: false, names: ['options'] }, { gone: false, names: null }, { gone: true, names: null }])
+  stream.fail(new Error('gone'))
+  await tick()
+  assert.deepEqual(told, [{ gone: false, names: null }], 'after a lost stream nothing is known of what changed')
+  assert.match(markStages()[1].$project.names.$filter.cond.$regexMatch.regex, /\bprojectId\b/)
+  await marks.stop()
+})
+
 test('one page whose question fails keeps nobody else from being asked', async () => {
   const { collection, asked, errors, marks, follow } = world()
   await marks.follow('s1', ['sharingRevision'], () => { throw new Error('at once') })

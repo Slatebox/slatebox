@@ -8,6 +8,7 @@ meteor.mock('sharp', { default: () => { throw new Error('sharp is not loaded in 
 meteor.mock('server/exec/meteor', { createMeteorExec: () => ({ service: {} }), execLimits: () => ({}), ensureExecCollections() {} }) // the sealed runner is not needed either
 await import('../web/app/server/presence/publication.js')
 await import('../web/app/server/agents/suggestions-publication.js')
+await import('../web/app/server/methods/creative-slates.js')
 const { regularPass } = await import('../web/app/server/link-protection/regular-pass-meteor.js')
 const { db } = meteor
 // the stand-in database gives its observers no changes: every notice is lost here
@@ -30,11 +31,11 @@ beforeEach(async () => {
 after(() => { regularPass.stop() }) // stop what the test opened; Meteor's stub timers are unref'd, so the process ends on its own
 afterEach(() => { Date.now = now; console.error = said })
 
-async function page(name) {
+async function page(name, shareId = 'share-s') {
   const rows = new Map()
   const stops = []
   const feed = { userId: 'ben', added: (_c, id, fields) => rows.set(id, fields), changed: (_c, id, fields) => rows.set(id, { ...rows.get(id), ...fields }), removed: (_c, id) => rows.delete(id), ready() {}, stop() {}, onStop: (fn) => stops.push(fn) }
-  await meteor.Meteor.server.publish_handlers.get(name).call(feed, 'share-s')
+  await meteor.Meteor.server.publish_handlers.get(name).call(feed, shareId)
   return { rows, stop: () => stops.forEach((fn) => fn()) }
 }
 
@@ -97,6 +98,25 @@ for (const [name, own, shown] of [['agentSuggestions.forSlate', 'agentSuggestion
     assert.ok(seen.count > 0)
     same.stop()
     moved.stop()
+  })
+}
+
+for (const name of ['agentSuggestions.forSlate', 'agentPresence.forSlate', 'creativeSlates.state']) {
+  test(`${name}: a slate that moves out of its reader's project, and nothing else about it changed: over at once`, async () => {
+    const drive = (_id) => ({ _id, rootId: _id, parentId: null, ownerId: 'owner', orgId: 'team1', name: _id, sharingRevision: 0 })
+    await db.projects.insertMany([drive('D'), drive('E')])
+    await db.projectAccess.insertOne({ _id: 'pg', projectId: 'D', kind: 'user', userId: 'ben', role: 'editor', orgId: null })
+    await db.slateAccess.deleteOne({ _id: 'g' })
+    await db.slates.updateOne({ _id: 'slate-s' }, { $set: { projectId: 'D', shareId: 'shares', creative: { revision: 0, model: { kind: 'moon-gallery', hung: [] } } } })
+    const one = await page(name, 'shares')
+    await opened()
+    // (the clock beside the agents' places is only the server's time)
+    const rows = () => [...one.rows.keys()].filter((id) => id !== 'clock')
+    assert.ok(rows().length > 0, 'open to begin with')
+    await db.slates.updateOne({ _id: 'slate-s' }, { $set: { projectId: 'E' } })
+    await meteor.observed()
+    assert.deepEqual(rows(), [])
+    one.stop()
   })
 }
 

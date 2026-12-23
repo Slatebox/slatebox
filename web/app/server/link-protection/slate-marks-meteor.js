@@ -10,7 +10,7 @@ const marks = createSlateMarks({
   clusterTime: async () => (await Slates.rawDatabase().command?.({ ping: 1 }))?.operationTime ?? null,
   // a database without change streams (one that is no replica set): each page's own observer, as Meteor does it there
   observe: (slateId, fields, onChange) => Slates.find({ _id: slateId }, { fields: Object.fromEntries(fields.map((field) => [field, 1])) })
-    .observeChangesAsync({ changed: onChange, removed: onChange }),
+    .observeChangesAsync({ changed: (id, changed) => onChange({ gone: false, names: changed ? Object.keys(changed) : null }), removed: () => onChange({ gone: true, names: null }) }),
   onError: (error) => console.warn('What open pages follow of their slates is read again:', error?.message ?? error), // eslint-disable-line no-console
 })
 
@@ -18,12 +18,14 @@ const marks = createSlateMarks({
  * Calls ask when one of these fields of the slate changes or the slate goes, and when the regular pass finds that what this
  * person's access rests on has changed. slate: the record the feed was opened with (its _id and sharingRevision); a change
  * since then asks too. ask throws when it could not read: the next pass asks again. every() → whether every pass asks.
- * → a handle with stop().
+ * pass: false when who asks has an entry of their own in the regular pass (live-recheck.mjs); ask is told what changed then
+ * (slate-marks.mjs onChange). → a handle with stop().
  */
-export async function followSlate(slate, fields, ask, { userId = null, every = () => false } = {}) {
+export async function followSlate(slate, fields, ask, { userId = null, every = () => false, pass = true } = {}) {
   let due = false
   let open = 0
   const bound = Meteor.bindEnvironment(ask)
+  if (!pass) return marks.follow(slate._id, fields, async (said) => bound(said))
   const asking = async () => {
     open += 1
     due = true

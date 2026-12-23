@@ -2,7 +2,7 @@
 // what the stored link gives now, asked at every start and at every change of the link.
 // Run: node --import ./scripts/one-engine.mjs --import ./scripts/enterprise-resolve.mjs --test scripts/project-link-agent-feed.test.mjs
 import assert from 'node:assert/strict'
-import { beforeEach, test } from 'node:test'
+import { afterEach, beforeEach, test } from 'node:test'
 import { meteor } from './meteor-stubs.mjs'
 import { SAVED_EDIT } from '../web/app/server/common/outside-names.mjs'
 import { askWhileOpen } from '../web/app/imports/api/common/slate-operation-runs.mjs'
@@ -87,6 +87,9 @@ test('a link lowered, renewed or switched off counts at the next asking', async 
 })
 
 // The open page's subscription; changed() is the notice that its slate was marked (the stand-in's observers never fire by themselves).
+// Ended by the server or left, everything it kept open goes, as Meteor does it.
+const pages = new Set()
+afterEach(() => { for (const close of pages) close() })
 async function opened(userId, key) {
   const told = []
   const find = Slates.find
@@ -96,8 +99,11 @@ async function opened(userId, key) {
     return cursor
   }
   const state = { stopped: false }
+  const stops = []
+  const close = () => { pages.delete(close); stops.splice(0).forEach((fn) => fn()) }
+  pages.add(close)
   try {
-    await meteor.publications.get('slateOperationRuns').call({ ...as(userId), ready() {}, onStop() {}, added() {}, changed() {}, removed() {}, stop() { state.stopped = true } }, 'share-s1', { revision: 1 }, ...(key ? [{ projectKey: key }] : []))
+    await meteor.publications.get('slateOperationRuns').call({ ...as(userId), ready() {}, onStop: (fn) => stops.push(fn), added() {}, changed() {}, removed() {}, stop() { state.stopped = true; close() } }, 'share-s1', { revision: 1 }, ...(key ? [{ projectKey: key }] : []))
   } finally { Slates.find = find }
   state.changed = async () => {
     for (const changed of told) changed('s1', {})

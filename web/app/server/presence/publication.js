@@ -85,7 +85,7 @@ Meteor.publish('agentPresence.forSlate', async function (shareId) {
     if (stopped) { handle.stop(); return undefined }
     handles.push(handle)
   }
-  const slate = await followSlate({ _id: first.slateId, sharingRevision: first.sharingRevision }, ['userId', 'orgId', 'sharingRevision', 'options.isPrivate', 'options.isUnlisted', 'options.isPublic'], refreshed, { userId })
+  const slate = await followSlate({ _id: first.slateId, sharingRevision: first.sharingRevision }, ['userId', 'orgId', 'projectId', 'sharingRevision', 'options.isPrivate', 'options.isUnlisted', 'options.isPublic'], refreshed, { userId })
   if (stopped) { slate.stop(); return undefined }
   handles.push(slate)
   refresh() // what changed while this was set up

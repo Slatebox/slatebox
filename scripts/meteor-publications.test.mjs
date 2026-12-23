@@ -199,10 +199,9 @@ test('slateAccess: a Share window follows its slate to another project its perso
 test('a slate\'s comments, chat, live edits, agent runs and transcripts follow its project while they are open', async () => {
   await managed()
   await db.slates.updateOne({ _id: 'slate-d' }, { $set: { options: { isPrivate: true } } })
-  await db.projectAccess.updateOne({ _id: 'grant' }, { $set: { role: 'viewer' } })
+  await db.projectAccess.updateOne({ _id: 'grant' }, { $set: { role: 'commenter' } }) // (its chat and transcripts are for whoever may comment)
   const parts = [['comments', { slateId: 'slate-d' }], ['messages', { types: ['chat'], slateShareId: 'share-d' }], ['collaboration', ['share-d'], ['tab-b'], 0], ['slateOperationRuns', 'share-d', 0], ['transcripts,', { slateShareId: 'share-d' }]]
   const open = await Promise.all(parts.map(([name, ...args]) => sub(name, 'reader', ...args)))
-  assert.ok(open.every((one) => !one.ready), 'each is open: none was turned away')
   // a change in the project that leaves them in it: they stay
   await db.projects.updateOne({ _id: 'drive' }, { $inc: { sharingRevision: 1 } })
   await meteor.observed()
@@ -211,6 +210,7 @@ test('a slate\'s comments, chat, live edits, agent runs and transcripts follow i
   await db.projectAccess.deleteOne({ _id: 'grant' })
   await db.projects.updateOne({ _id: 'drive' }, { $inc: { sharingRevision: 1 } })
   await meteor.observed()
+  // (one that had been turned away as it opened would have nothing to end)
   assert.deepEqual(parts.map(([name], i) => `${name} ${open[i].stopped()}`), parts.map(([name]) => `${name} true`))
   assert.equal(meteor.watches(), 0)
 })
@@ -219,7 +219,7 @@ test('a slate\'s comments, chat, live edits, agent runs and transcripts follow i
 const PARTS = [['comments', { slateId: 'slate-d' }], ['messages', { types: ['chat'], slateShareId: 'share-d' }], ['collaboration', ['share-d'], ['tab-b'], 0], ['slateOperationRuns', 'share-d', 0], ['transcripts,', { slateShareId: 'share-d' }]]
 const partsOf = (who) => Promise.all(PARTS.map(([name, ...args]) => sub(name, who, ...args)))
 const over = (open) => open.map((one) => one.stopped())
-async function shared(role = 'viewer') {
+async function shared(role = 'commenter') {
   await managed()
   await db.slates.updateOne({ _id: 'slate-d' }, { $set: { options: { isPrivate: true } } })
   await db.projectAccess.updateOne({ _id: 'grant' }, { $set: { role } })
@@ -227,6 +227,16 @@ async function shared(role = 'viewer') {
 // as projects.share gives and takes a grant (projects/core.mjs)
 const letIn = async (n) => { await db.projectAccess.insertOne({ _id: `new${n}`, projectId: 'drive', kind: 'user', userId: `new${n}`, role: 'viewer', orgId: null }); await db.projects.updateOne({ _id: 'drive' }, { $inc: { sharingRevision: 1 } }) }
 const takeOut = async () => { await db.projectAccess.deleteOne({ _id: 'grant' }); await db.projects.updateOne({ _id: 'drive' }, { $inc: { sharingRevision: 1 } }) }
+
+test('someone who may no longer comment, but still reads the slate: its chat and transcripts end, the rest stays', async () => {
+  await shared()
+  const open = await partsOf('reader')
+  await db.projectAccess.updateOne({ _id: 'grant' }, { $set: { role: 'viewer' } })
+  await meteor.observed()
+  assert.deepEqual(PARTS.map(([name], i) => [name, open[i].stopped()]), [['comments', false], ['messages', true], ['collaboration', false], ['slateOperationRuns', false], ['transcripts,', true]])
+  for (const one of open) one.stop()
+  assert.equal(meteor.watches(), 0)
+})
 
 test('people let into a project cost those who have its slates open nothing, and whoever is taken out meanwhile is out at once', async () => {
   await shared()
@@ -254,8 +264,8 @@ test('people let into a project cost those who have its slates open nothing, and
 test('a slate made private ends what others have open of it at once, also while its sharing changes again and again', async () => {
   await db.slates.updateOne({ _id: 'slate-o' }, { $set: { projectId: null } })
   const open = await sub('comments', 'stranger', { slateId: 'slate-o' })
-  assert.ok(!open.ready)
-  for (let i = 0; i < 2; i += 1) { await db.slates.updateOne({ _id: 'slate-o' }, { $inc: { sharingRevision: 1 } }); await meteor.observed() }
+  assert.deepEqual(ids(open), ['c2'])
+  for (let i = 0; i < 2; i += 1) { await db.slates.updateOne({ _id: 'slate-o' }, { $inc: { sharingRevision: 1 } }); await meteor.observed(30) }
   assert.equal(open.stopped(), false)
   await db.slates.updateOne({ _id: 'slate-o' }, { $set: { options: { isPrivate: true } }, $inc: { sharingRevision: 1 } })
   await meteor.observed()
@@ -290,12 +300,13 @@ test('a grant or a sharing that ends while something is being opened: it is not 
         meteor.resetDb()
         await db.users.insertMany([{ _id: 'owner', orgId: 'team1' }, { _id: 'reader', orgId: 'team1' }])
         await shared('manager')
+        await db.comments.insertOne({ _id: 'c-d', slateId: 'slate-d', nodeId: 'n1', text: 'words', timestamp: 3 })
         const opening = sub(name, 'reader', ...args)
         for (let i = 0; i < turn; i += 1) await Promise.resolve()
         await ends()
         const one = await opening
         await meteor.observed()
-        const left = name === 'comments' ? !one.stopped() && !one.ready : (await one.now()).some((row) => row.slateId === 'slate-d')
+        const left = (await one.now()).some((row) => row.slateId === 'slate-d')
         assert.equal(left, false, `${name}, ${way}, ${turn} turns in`)
         if (one.stopped()) went += 1
         one.stop()
@@ -330,8 +341,8 @@ test('slateOperationRuns: an editor made a viewer is sent no more of the words g
 
 test('a slate given to someone else: what its last owner had open of it ends', async () => {
   const open = await sub('comments', 'owner', { slateId: 'slate-p' })
-  assert.ok(!open.ready)
-  assert.equal(meteor.watches(), 1, 'an owner\'s slate is watched for whose it is, and nothing else')
+  assert.deepEqual(ids(open), ['c1'])
+  assert.equal(recheckSize().watches, 1, 'an owner\'s slate is watched for whose it is, and nothing else')
   await db.users.updateOne({ _id: 'owner' }, { $set: { orgId: 'team5' } })
   await db.slates.updateOne({ _id: 'slate-p' }, { $set: { userId: 'reader' } })
   await meteor.observed()
@@ -647,7 +658,6 @@ test('a slate\'s talk is for whoever may comment or edit there; a view right nev
   const { acceptChatLine } = await import('../web/app/server/common/chat-line.js')
   const { keepSlateReadable } = await import('../web/app/server/link-protection/live-recheck-meteor.js')
   const { canReadTalk } = await import('../web/app/server/common/slate-access.js')
-  const { Slates } = await import('../web/app/imports/api/common/models.js')
   await wrote()
   for (const [slateId, slateShareId] of [['slate-t', 'share-t'], ['slate-l', 'share-l']]) {
     await db.messages.insertOne({ _id: `talk-${slateId}`, type: 'chat', slateShareId, userId: 'wes', author: 'Wes Wrote', text: 'hi', timestamp: 1 })
@@ -667,49 +677,34 @@ test('a slate\'s talk is for whoever may comment or edit there; a view right nev
       assert.deepEqual((await all(null)).slice(0, 2), [0, 0], 'no account')
     }
     // left open while the link goes from comment to view: it stops then, though the slate can still be read
-    const find = Slates.find
     const ended = []
-    let changed
-    Slates.find = function watched(query, options) { return options?.fields?.sharingRevision && Object.keys(options.fields).length === 1 ? { observeChangesAsync: async (on) => { changed = on.changed; return { stop() {} } } } : find.call(this, query, options) }
-    try {
-      const slate = TEAM_SLATES.find((row) => row._id === slateId)
-      const hold = (name, options) => keepSlateReadable({ userId: 'out', stop: () => ended.push(name), onStop() {} }, slate, options)
-      await linkOn(slateId, 'COMMENT')
-      await hold('talk', { may: canReadTalk })
-      const talk = changed
-      await hold('comments')
-      const settle = () => new Promise((resolve) => setTimeout(resolve, 30))
-      talk(); changed(); await settle()
-      assert.deepEqual(ended, [], 'while they may comment')
-      await linkOn(slateId, 'READ')
-      talk(); changed(); await settle()
-      assert.deepEqual(ended, ['talk'], 'only the talk ends')
-      // the right went after the publication had asked and before the slate was followed: asked once more, unprompted
-      const { regularPass } = await import('../web/app/server/link-protection/regular-pass-meteor.js')
-      const opened = () => new Promise((resolve) => setTimeout(resolve, 320)) // feeds opening together are read together
-      await hold('late', { may: canReadTalk })
-      await opened()
-      assert.deepEqual(ended, ['talk'], 'nothing changed since')
-      await db.slates.updateOne({ _id: slateId }, { $inc: { sharingRevision: 1 } })
-      await hold('late', { may: canReadTalk })
-      await opened()
-      assert.deepEqual(ended, ['talk', 'late'])
-      // a change whose notice is lost, on an ordinary slate: the regular pass ends what it may, half a minute later
-      ended.length = 0
-      await linkOn(slateId, 'COMMENT')
-      slate.sharingRevision = (await db.slates.findOne({ _id: slateId })).sharingRevision
-      await hold('talk', { may: canReadTalk })
-      await hold('comments')
-      await opened()
-      await linkOn(slateId, 'READ')
-      assert.deepEqual(ended, [])
-      const real = Date.now
-      try { Date.now = () => real() + 31_000 * (slateId === 'slate-t' ? 1 : 2); await regularPass.look() } finally { Date.now = real }
-      await settle()
-      assert.deepEqual(ended.sort(), ['late', 'talk'], 'both that need the right to comment, and not the one that only reads')
-      delete slate.sharingRevision
-      await db.slates.updateOne({ _id: slateId }, { $unset: { sharingRevision: '' } })
-    } finally { Slates.find = find }
+    const slate = TEAM_SLATES.find((row) => row._id === slateId)
+    const hold = (name, options) => keepSlateReadable({ userId: 'out', stop: () => ended.push(name), onStop() {} }, slate, options)
+    await linkOn(slateId, 'COMMENT')
+    await hold('talk', { may: canReadTalk })
+    await hold('comments')
+    await meteor.observed()
+    assert.deepEqual(ended, [], 'while they may comment')
+    await linkOn(slateId, 'READ')
+    await meteor.observed()
+    assert.deepEqual(ended, ['talk'], 'only the talk ends')
+    // the right went after the publication had asked and before anything watched it: asked once more as it opens
+    const { regularPass } = await import('../web/app/server/link-protection/regular-pass-meteor.js')
+    const opened = () => new Promise((resolve) => setTimeout(resolve, 320)) // feeds opening together are read together
+    await hold('late', { may: canReadTalk })
+    assert.deepEqual(ended, ['talk', 'late'])
+    // a change whose notice is lost, on an ordinary slate: the regular pass ends what it may, half a minute later
+    ended.length = 0
+    await linkOn(slateId, 'COMMENT')
+    await hold('talk', { may: canReadTalk })
+    await hold('comments')
+    await opened()
+    await linkOn(slateId, 'READ')
+    assert.deepEqual(ended, [])
+    const real = Date.now
+    try { Date.now = () => real() + 31_000 * (slateId === 'slate-t' ? 1 : 2); await regularPass.look() } finally { Date.now = real }
+    await new Promise((resolve) => setTimeout(resolve, 60)) // changes close together are asked about together
+    assert.deepEqual(ended, ['talk'], 'the one that needs the right to comment, and not those that only read')
   }
 })
 
@@ -722,7 +717,7 @@ test('the owner keeps their feed through the trash; a former owner, given the sl
   const find = Slates.find
   // the one-stream observer is faked away; the regular pass drives the recheck here
   Slates.find = function watched(query, options) {
-    return options?.fields?.sharingRevision && Object.keys(options.fields).length === 1 ? { observeChangesAsync: async () => ({ stop() {} }) } : find.call(this, query, options)
+    return options?.fields?.sharingRevision && 'options.isPublic' in options.fields ? { observeChangesAsync: async () => ({ stop() {} }) } : find.call(this, query, options)
   }
   const real = Date.now
   let ahead = 3_600_000 // start well past any clock a sibling test left, so look() is never gated by its own half-minute
