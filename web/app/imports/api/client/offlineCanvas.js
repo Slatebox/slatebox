@@ -14,7 +14,7 @@ import { Random } from 'meteor/random'
 import { Tracker } from 'meteor/tracker'
 import CONSTANTS from '../common/constants'
 import {
-  baseBefore, changedSince, changesContent, goneFrom, hadWords, keepsOffline, refusalOf, retryWait, stillMine, takenBy, waitingAsText, withWaiting,
+  baseBefore, changedSince, changesContent, goneFrom, hadWords, keepsOffline, putBackOf, refusalOf, retryWait, stillMine, takenBy, waitingAsText, withWaiting,
 } from '../common/offline-slates.mjs'
 import { saveBaseOf } from '../common/slate-save-patch.mjs'
 import { copyOfWords, followEdits, notesWritten, ownOnly, screened } from '../common/own-words.mjs'
@@ -355,7 +355,13 @@ async function roomJoined(slate) {
  * The engine names them with every whole slate it sends (onTakenAway), or a page that joins would put them back.
  */
 export const takenAway = key => [...placeOf(key).took]
-export const tookAway = (key, ids) => ids.forEach(id => placeOf(key).took.add(id))
+export const tookAway = (key, ids, slate) => {
+  ids.forEach(id => placeOf(key).took.add(id))
+  // Where this page joined the room before it heard of the run, it may have put the note back there: it leaves the room, for
+  // everyone. (To the room alone: the server has it gone already. Who may only read writes nothing there.)
+  const live = liveOf(slate)
+  putBackOf(live?.collabMap?.entries?.() ?? [], ids, live?.getClientID?.()).forEach(id => live.writeToRoom({ type: 'onNodeDeleted', data: { id } }, `gone:${id}`))
+}
 
 /**
  * Closes a note open for writing. Its words are put on the note on this page only: not in the room, nor in a save.

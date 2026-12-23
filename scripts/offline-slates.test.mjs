@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  ACCESS, RECENT_LIMIT, UNCLAIMED_MS, accessOf, baseBefore, changedSince, goneFrom, hadWords, handedOver, keepsOffline, memoryBackend, offlineSlates, refusalOf, retryWait, stillMine, takenBy, waitingAsText, withWaiting,
+  ACCESS, RECENT_LIMIT, UNCLAIMED_MS, accessOf, baseBefore, changedSince, goneFrom, hadWords, handedOver, keepsOffline, memoryBackend, offlineSlates, putBackOf, refusalOf, retryWait, stillMine, takenBy, waitingAsText, withWaiting,
 } from '../web/app/imports/api/common/offline-slates.mjs'
 import { applySavePatch, saveBaseOf, savePatch, validSavePatch } from '../web/app/imports/api/common/slate-save-patch.mjs'
 
@@ -74,6 +74,19 @@ test('a note a whole slate names as removed, and which came back since: what the
   // the room puts the older words back on the one, and has the other
   const page = slate([note('x', 'before'), note('new', 'mine')])
   assert.deepEqual(stillMine(page, [{ saveBase: before, slate: mine, drawn: mine }], { deleted: says }).nodes, mine.nodes)
+})
+
+test('of the notes a saved run took away, those this page put back into the room as it joined', () => {
+  const added = (id, clientID = 7) => ({ type: 'onNodeAdded', data: { id, nodeOptions: [{ id }] }, clientID })
+  const room = new Map([['kept:x', added('x')], ['kept:here', added('here')], ['one', added('mine')], ['kept:z', null], ['two', null]])
+  assert.deepEqual(putBackOf(room.entries(), ['x', 'mine', 'never', 'z'], 7), ['x'])
+  assert.deepEqual(putBackOf([], ['x'], 7), [])
+  assert.deepEqual(putBackOf([], ['x'], undefined), [])
+  // another page did: this one may have slept, and a later run have added the note again
+  assert.deepEqual(putBackOf([['kept:x', added('x', 8)]], ['x'], 7), [])
+  // someone added it there since, or took it away
+  assert.deepEqual(putBackOf([...room, ['three', added('x', 8)]], ['x'], 7), [])
+  assert.deepEqual(putBackOf([...room, ['gone:x', { type: 'onNodeDeleted', data: { id: 'x' } }]], ['x'], 7), [])
 })
 
 test('the notes changes made offline took away', () => {

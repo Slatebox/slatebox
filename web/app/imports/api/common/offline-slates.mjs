@@ -153,6 +153,19 @@ export const goneFrom = (packages) => {
   return id => gone.has(id)
 }
 
+/**
+ * Of the notes a saved run took away (`ids`), those this page (`clientID`) put back into the room (its entries, by key) as it
+ * joined, before it had heard of the run: the engine writes them as `kept:<id>`. Not one that someone took away or added there
+ * since. And no other page's: one that slept may draw a run long after a later one added the note again.
+ */
+export const putBackOf = (entries, ids, clientID) => {
+  const room = [...entries], gone = goneFrom(room.map(([, pkg]) => pkg))
+  const kept = new Set(room.flatMap(([key, pkg]) => (pkg && pkg.clientID === clientID ? [key] : [])))
+  const added = new Set(room.flatMap(([key, pkg]) => (pkg?.type === 'onNodeAdded' && !String(key).startsWith('kept:')
+    ? [pkg.data?.nodeOptions].flat().map(note => note?.id) : [])))
+  return ids.filter(id => kept.has(`kept:${id}`) && !gone(id) && !added.has(id))
+}
+
 /** The notes these changes took away. */
 export const takenBy = entries => entries.flatMap((entry) => {
   const stays = new Set((entry.slate?.nodes ?? []).map(note => note?.options?.id))
