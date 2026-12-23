@@ -27,6 +27,10 @@ const errorWords = (error) => (typeof error?.reason === 'string' && error.reason
  *   view 'guest': "Join <owner>'s team to keep working here": a guest signs up first, then accepts the invitation
  *                 (teams.accept). Never an automatic join.
  */
+// On a phone or a touch screen the X keeps its look (30px) and is tapped in a 44px square: 7px out at the sides (the
+// title is 8px away), 10px up into the card's padding and 4px down, where the text below begins, so it covers no words.
+const CLOSE_TAP = { '@media (max-width:599.95px), (pointer: coarse)': { overflow: 'visible', '&::after': { content: '""', position: 'absolute', top: -10, bottom: -4, left: -7, right: -7 } } }
+
 export default function TogetherTeamCard({ shareId, data, focus = 'team', onDismiss = null, onSettled = null, elevation = 4, framed = true, kept = null, onResult = null }) {
   const [busy, setBusy] = useState(false)
   // kept/onResult: the canvas dock keeps what was saved, so the card a call took off screen comes back with it, not
@@ -85,7 +89,7 @@ export default function TogetherTeamCard({ shareId, data, focus = 'team', onDism
   const inner = <>
     <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
       <Typography variant="subtitle2" component="h2" sx={{ flex: 1, fontWeight: 700 }}>{title}</Typography>
-      {onDismiss && <IconButton size="small" aria-label={TOGETHER_COPY.dismiss} onClick={onDismiss} sx={{ mt: -.5, mr: -.5 }}><Close fontSize="small" /></IconButton>}
+      {onDismiss && <IconButton size="small" aria-label={TOGETHER_COPY.dismiss} onClick={onDismiss} sx={{ mt: -.5, mr: -.5, ...CLOSE_TAP }}><Close fontSize="small" /></IconButton>}
     </Box>
     <Typography variant="body2" color="text.secondary" sx={{ mt: .5 }} role={done ? 'status' : undefined}>
       {done ? (owner ? doneWords(result) : `You joined ${data.team || `${data.owner}'s team`}.`) : body}
