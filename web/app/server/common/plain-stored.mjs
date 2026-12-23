@@ -85,6 +85,7 @@ export class DrawingsTooSlow extends Error {
 export class DrawingUnreadable extends Error {
   constructor(why) {
     super(`This drawing can't be read, so it was not saved. ${why}`)
+    this.why = why
     this.status = 422
     this.code = 'drawing_unreadable'
   }
@@ -107,7 +108,7 @@ const HEAD = /^<\?xml[^>]*\?>\s*/
 const NAMESPACES = /^<svg(?: xmlns(?::xlink)?="http:\/\/www\.w3\.org\/(?:2000\/svg|1999\/xlink)")*/
 const sameDrawing = (one, other) => one.replace(NAMESPACES, '') === other.replace(NAMESPACES, '')
 
-const TOO_MUCH = 'It is more than a slate can draw at once.'
+export const TOO_MUCH = 'It is more than a slate can draw at once.'
 
 // A drawing as it is stored: as the reader writes it. The text itself when it is written so already.
 function* storedDrawing(svg, read) {

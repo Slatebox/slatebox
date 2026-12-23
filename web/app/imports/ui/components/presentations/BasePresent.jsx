@@ -42,7 +42,7 @@ import { playableDeck } from './presentationBake.mjs'
 import { STYLES } from './presentationStyles.mjs'
 import { frameLinkProps, inFrame } from '../../../api/common/made-with.mjs'
 import { boardDress } from './presentationPlan.mjs'
-import { slateDrawing } from './slateDrawing.mjs'
+import { DRAWING_LEFT_OUT, slateDrawingOf } from './slateDrawing.mjs'
 import { LOGO, PHONE_QUERY, captionPlaceSx, phoneBarSx } from './presenterBar.mjs'
 import { layoutBoxes, litWithGround, slateNoteBoxes } from './presentationDim.mjs'
 import { plainColor } from '../../../api/common/svg-values.mjs'
@@ -94,7 +94,7 @@ const BasePresent = forwardRef(
       }
     }, [look, curPresentation.slateJSON])
     const isLive = Boolean(liveDeck)
-    const drawing = useMemo(() => (isLive ? '' : slateDrawing(curPresentation.slateSVG)), [isLive, curPresentation.slateSVG])
+    const { svg: drawing, left: drawingLeftOut } = useMemo(() => (isLive ? { svg: '', left: false } : slateDrawingOf(curPresentation.slateSVG)), [isLive, curPresentation.slateSVG])
     // Each note's box on the live deck's slate: a phone's frame for a step (repeatsStep), as the stage frames it.
     const liveBoxes = useMemo(() => {
       if (!liveDeck) return null
@@ -1025,6 +1025,10 @@ const BasePresent = forwardRef(
               bottomInset={showControls ? controlsHeight : 0}
               onTap={() => { if (showControls) handleNavigate('next') }}
             />
+          ) : drawingLeftOut ? (
+            <Box role="status" sx={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', p: 3, textAlign: 'center' }}>
+              <Typography sx={{ maxWidth: 420, color: 'inherit' }}>{DRAWING_LEFT_OUT}</Typography>
+            </Box>
           ) : (
           <div
             className="sb-presentation-camera"

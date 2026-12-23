@@ -42,7 +42,7 @@ import { pushInDeckRecord } from '../../imports/ui/components/presentations/pres
 import { storedSlateLayout } from './presentationLayout.mjs'
 import { promptsKey } from '../ai-control/prompts/index.mjs'
 import { audit } from '../audit/recorder.mjs'
-import { plainDeckDrawingInTurns, plainSetInTurns } from '../common/plain-stored.mjs'
+import { TOO_MUCH, plainDeckDrawingInTurns, plainSetInTurns } from '../common/plain-stored.mjs'
 import { playerLogo } from './organization-settings-core.mjs'
 import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
 import { draftedNotes, withoutSpeakerNotes } from '../../imports/api/common/speaker-notes.mjs'
@@ -415,6 +415,12 @@ method[CONSTANTS.methods.presentations.publish] = async ({
     throw new Meteor.Error('presentation-not-found', 'Presentation not found')
   }
 
+  // The drawing is read before anything changes: one that is not taken leaves the version published before as it is.
+  const drawing = await plainDeckDrawingInTurns(svg).catch((error) => {
+    if (error.why === TOO_MUCH) error.message = 'This presentation was not published: its drawing is too large to show. The version published before stays published.'
+    throw error.code ? new Meteor.Error(error.code.replaceAll('_', '-'), error.message) : error
+  })
+
   const previousVersions = await SlatePresentations.find(
     { slateShareId, userId: user._id, isPublished: true }, { fields: { _id: 1 } }
   ).fetchAsync()
@@ -439,10 +445,6 @@ method[CONSTANTS.methods.presentations.publish] = async ({
   // A board's deck plays over the slate's drawing dressed in the presenter's style (BasePresent boardDress): the
   // published page wears the same dress. A known style only; a deck with its own look wears that.
   const dress = publishedBoardStyle(boardStyle, look)
-
-  const drawing = await plainDeckDrawingInTurns(svg).catch((error) => {
-    throw error.code ? new Meteor.Error(error.code.replaceAll('_', '-'), error.message) : error
-  })
 
   // now set the isPublished flag on this one
   await SlatePresentations.updateAsync(
