@@ -10,7 +10,7 @@ import CONSTANTS from '../../imports/api/common/constants'
 import { APILinks, Slates } from '../../imports/api/common/models'
 import { storeExport, storeImage } from '../common/fileStore'
 import { hostedDrawing } from '../common/hosted-drawing.mjs'
-import { oneAtATime } from '../common/turns.mjs'
+import { inHostedTurn } from '../common/hosted-turns.mjs'
 import { SvgSanitizeError } from '../../imports/api/common/export-svg-sanitize.mjs'
 import { audit } from '../audit/recorder.mjs'
 
@@ -24,19 +24,6 @@ async function hostSvg(slateId, sent, onRead) {
   const { svg, left } = await hostedDrawing(sent)
   return { url: await storeExport({ body: svg, key: `${slateId}_${Date.now()}.svg`, contentType: 'image/svg+xml', onRead }), left }
 }
-/** Characters past which a slate's SVG waits for the large one being read before it. */
-const LARGE = 1_000_000
-// One at a time for each person. And a large one holds memory while it is read, so the server reads one of those at a time,
-// whoever sent it: the next begins when only the writing of it is left.
-const hostSvgInTurn = (who, slateId, sent) => oneAtATime(`hosted link ${who}`, async () => {
-  if (sent.length <= LARGE) return hostSvg(slateId, sent)
-  let made
-  await oneAtATime('a large hosted link', () => new Promise((next) => {
-    made = hostSvg(slateId, sent, next)
-    made.then(next, next)
-  }))
-  return made
-}, { patience: 60_000 })
 
 // async function deletePriorObjects(bucket, prefix) {
 //   AWS.config.update({
@@ -100,14 +87,14 @@ const hostSvgInTurn = (who, slateId, sent) => oneAtATime(`hosted link ${who}`, a
 //   })
 // }
 
-method[CONSTANTS.methods.utils.getCloudLink] = async (
+method[CONSTANTS.methods.utils.getCloudLink] = async function (
   slateId,
   imgData,
   isSvg,
   _retiredFrame, // the template gallery's framed preview (retired)
   updateAPILink,
   forShare = false
-) => {
+) {
   check(slateId, String)
   check(imgData, String)
   const user = await Meteor.userAsync()
@@ -118,7 +105,9 @@ method[CONSTANTS.methods.utils.getCloudLink] = async (
     try {
       let slateImageUrl, left
       if (isSvg) {
-        const hosted = await hostSvgInTurn(user._id, slateId, imgData)
+        // (what this page sends next, a save for one, does not wait for it)
+        this.unblock()
+        const hosted = await inHostedTurn({ who: user._id, size: imgData.length, connection: this.connection }, (read) => hostSvg(slateId, imgData, read))
         slateImageUrl = hosted.url
         left = hosted.left
       } else {

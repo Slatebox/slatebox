@@ -12,8 +12,9 @@ meteor.mock('server/common/s3Utils', { putS3Object: async (file) => { files.push
 meteor.Meteor.settings.aws = { imageBucket: 'pictures', cloudUrl: 'https://files.example' }
 await import('../web/app/server/methods/cloudLinks.js')
 const { storeExport } = await import('../web/app/server/common/fileStore.js')
+const { MOST_WAIT, hostedTurns } = await import('../web/app/server/common/hosted-turns.mjs')
+const { newReading, plainSetInTurns } = await import('../web/app/server/common/plain-stored.mjs')
 const { sanitizeExportSvg } = await import('../web/app/imports/api/common/export-svg-sanitize.mjs')
-const { oneAtATime } = await import('../web/app/server/common/turns.mjs')
 const { default: CONSTANTS } = await import('../web/app/imports/api/common/constants.js')
 const { db } = meteor
 
@@ -95,29 +96,82 @@ test('a large picture is stored as the reader writes it, and other requests are 
   assert.ok(answered >= 3, `${answered}`)
 })
 
-test('large pictures are read one at a time on this server, whoever sent them, each while the one before is written; a small one goes ahead', { timeout: 60_000 }, async () => {
-  await db.slates.insertOne({ _id: 's2', shareId: 'share2', userId: 'stranger', options: { id: 's2', name: 'Other' }, nodes: [] })
-  const large = (id) => slate(note(id, '<rect/>') + '<rect width="9" height="9"/>'.repeat(40_000))
-  const theirs = (svg) => meteor.call(CONSTANTS.methods.utils.getCloudLink, { userId: 'stranger' }, 's2', svg, true)
-  let go
-  const before = oneAtATime('a large hosted link', () => new Promise((done) => { go = done }))
+const large = (id) => slate(note(id, '<rect/>') + '<rect width="9" height="9"/>'.repeat(40_000))
+const first = () => files.map((file) => names(file.body)[0])
+const theirs = (svg, connection) => meteor.call(CONSTANTS.methods.utils.getCloudLink, { userId: 'stranger', ...(connection && { connection }) }, 's2', svg, true)
+const another = () => db.slates.insertOne({ _id: 's2', shareId: 'share2', userId: 'stranger', options: { id: 's2', name: 'Other' }, nodes: [] })
+const waiting = (n) => until(() => hostedTurns.large.state().waiting === n)
+
+test('large pictures are read one at a time on this server, whoever sent them, each while the one before is written; a small one goes ahead', async (t) => {
+  await another()
+  const go = await hostedTurns.large.take('someone')
+  t.after(go)
   const waits = link(large('a'))
-  assert.ok((await theirs(slate(note('b', '<rect/>').repeat(5000)))).slateImageUrl)
-  // (time enough for it to be made, if it did not wait: another as large is read six times)
-  for (let i = 0; i < 6; i += 1) await storeExport({ body: large('z'), key: 'z_1.svg', contentType: 'image/svg+xml' })
-  const made = () => files.filter((file) => file.key !== 'z_1.svg').map((file) => names(file.body)[0])
-  assert.deepEqual(made(), ['b'])
-  // the writing of the one before never ends here, and the next is still made
+  await waiting(1)
+  await theirs(slate(note('b', '<rect/>').repeat(5000)))
+  assert.deepEqual(first(), ['b'])
+  assert.equal(hostedTurns.large.state().waiting, 1)
+  // the writing of the one before does not end here, and the next is still made
   let written
   stored = () => { stored = () => {}; return new Promise((done) => { written = done }) }
   go()
-  await before
+  await until(() => written)
   const next = await theirs(large('c'))
-  assert.deepEqual(made(), ['b', 'a', 'c'])
+  assert.deepEqual(first(), ['b', 'a', 'c'])
   assert.equal((await db.slates.findOne({ _id: 's2' })).options.staticImage, next.slateImageUrl)
   written()
   const mine = await waits
   assert.equal(await pictureOf(), mine.slateImageUrl)
+})
+
+test('a link that waits too long for its turn ends in words, and leaves the slate as it was', async (t) => {
+  const go = await hostedTurns.large.take('someone')
+  t.after(go)
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const said = link(large('a')).catch((error) => error)
+  for (let i = 0; i < 1000 && !hostedTurns.large.state().waiting; i += 1) await new Promise((done) => { setImmediate(done) })
+  t.mock.timers.tick(MOST_WAIT)
+  const { error, reason } = await said
+  assert.deepEqual([error, reason], ['busy', 'No link was made: other links are still being made. Nothing was changed. Try again in a minute.'])
+  assert.deepEqual([hostedTurns.large.state().waiting, hostedTurns.people.state().taken, files.length], [0, 0, 0])
+  assert.equal(await pictureOf(), 'https://files.example/before.svg')
+  go()
+})
+
+test('whoever closes the page leaves the line', async (t) => {
+  await another()
+  const go = await hostedTurns.large.take('someone')
+  t.after(go)
+  const closing = []
+  const left = theirs(large('a'), { id: 'c1', onClose: (fn) => closing.push(fn) }).catch((error) => error)
+  await waiting(1)
+  const stays = link(large('b'))
+  await waiting(2)
+  closing.forEach((fn) => fn())
+  assert.equal((await left).error, 'busy')
+  assert.equal(hostedTurns.large.state().waiting, 1)
+  go()
+  await stays
+  assert.deepEqual(first(), ['b'])
+})
+
+test('a save of a large drawing does not wait for the links in the line, nor does its own page wait for its link', async (t) => {
+  const go = await hostedTurns.large.take('someone')
+  t.after(go)
+  let free = false
+  const handler = meteor.methods.get(CONSTANTS.methods.utils.getCloudLink)
+  const call = { userId: 'owner', connection: { id: 'c1' }, unblock() { free = true } }
+  meteor.methods.set('test.link', (...args) => handler.apply(call, args))
+  const waits = meteor.call('test.link', { userId: 'owner' }, 's1', large('a'), true)
+  await waiting(1)
+  assert.equal(free, true)
+  const drawing = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9">${'<rect width="9" height="9"/>'.repeat(8000)}</svg>`
+  const read = newReading()
+  await plainSetInTurns({ nodes: [{ options: { id: 'n', svgContent: drawing } }] }, { read, who: 'owner' })
+  assert.ok(read.known.get(drawing))
+  assert.equal(hostedTurns.large.state().waiting, 1)
+  go()
+  await waits
 })
 
 test('a large picture that cannot be read does not keep the next from being made', async () => {
