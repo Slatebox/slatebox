@@ -294,6 +294,34 @@ test('a slate keeps its pictures, and one that comes to more than a browser draw
   }
 })
 
+test("a board's pictures are read where the slate keeps its boards, and the board stays whole", async () => {
+  const few = held(often(10)), many = held(often(300))
+  const card = (id, src) => ({ id, label: id, laneId: 'l', asNote: { text: id, image: { src, width: 9, height: 9 } } })
+  const board = (...cards) => ({ title: 'T', cards })
+  const sent = board(card('a', many), card('b', few), { id: 'c', label: 'c', laneId: 'l', tile: { type: 'image', image: { src: many, alt: 'A map' } } })
+  const plain = board({ id: 'a', label: 'a', laneId: 'l', asNote: { text: 'a' } }, card('b', few), { id: 'c', label: 'c', laneId: 'l', tile: { type: 'image', image: { alt: 'A map' } } })
+  for (const [path, wrap] of [['creative', (workshop) => ({ revision: 1, model: { kind: 'workshop', workshop } })], ['creative.model.workshop', (workshop) => workshop], ['boards', (workshop) => [{ id: 'b2', model: { kind: 'workshop', workshop } }]]]) {
+    const read = newReading()
+    assert.deepEqual((await plainSetInTurns({ [path]: wrap(sent) }, { read }))[path], wrap(plain), path)
+    assert.deepEqual(drawingsLeft(read).notes, ['a', 'c'])
+    const again = newReading(), moved = { [path]: wrap(board(...[...sent.cards].reverse())) }
+    assert.equal(await plainSetInTurns(moved, { read: again, stored: { holds: () => false, was: () => wrap(sent) } }), moved, 'what each card holds already stays, wherever it moved')
+    assert.equal(drawingsLeft(again), null)
+  }
+})
+
+test('pictures the slate holds that are too much do not keep a new one out', async () => {
+  const names = Array.from({ length: 3000 }, (_, i) => `a${i}`)
+  const slow = (n) => held(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><style>${names.map((name) => `.${name}{fill:red}`).join('')}</style>${`<rect class="${names.join(' ')}"/>`.repeat(170)}<g id="n${n}"/></svg>`)
+  const old = [1, 2, 3, 4].map((n) => ({ options: { id: `old${n}`, image: slow(n) } }))
+  const stored = { holds: (path, value) => old.includes(value), was: (path, value) => old.find((one) => one.options.id === value.options.id) }
+  const save = async (n) => (await plainSetInTurns({ nodes: [...old, { options: { id: 'new', image: held(often(n)) } }] }, { read: newReading(), stored })).nodes
+  await save(3)
+  const nodes = await save(4)
+  assert.ok(nodes[4].options.image, 'they are read once, not at every save')
+  assert.deepEqual(nodes.slice(0, 4), old)
+})
+
 test('a picture is a part of the drawing it is in and of the save: they have one budget', async () => {
   const rects = (n) => SVG('<rect width="1" height="1"/>'.repeat(n))
   const showing = (...pictures) => SVG(pictures.map((one) => `<image href="${held(one)}" width="9" height="9"/>`).join(''))

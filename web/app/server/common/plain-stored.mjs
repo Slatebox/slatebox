@@ -216,6 +216,33 @@ export function plainStored(value, key = '', style = '', depth = 0, read = newRe
 
 const NOTHING = { holds: () => false, was: () => undefined }
 
+// The parts of a slate that are looked into.
+const STORED = /^(?:nodes|options|creative|boards)/
+
+// A slate's boards (creative, boards): their cards and tiles hold pictures, which are drawn as notes' pictures are.
+const BOARDS = /^(?:creative|boards)(?:\.|$)/
+
+// A board with the held pictures that are not taken left out (or as they were); nothing else of it changes.
+function plainBoard(value, key, read, was, place, depth = 0) {
+  if (typeof value === 'string') return PICTURE.test(key) && HELD.test(value) ? plainStored(value, key, false, depth, read, was, place) : value
+  if (!holdsValues(value, depth)) return value
+  const old = was && typeof was === 'object' ? was : {}
+  const byId = Array.isArray(value) && Array.isArray(old) ? new Map(old.map((item) => [item?.id, item])) : null
+  let copy = null
+  for (const name of Object.keys(value)) {
+    const inner = value[name]
+    const before = byId && inner?.id !== undefined ? byId.get(inner.id) : Object.hasOwn(old, name) ? old[name] : undefined
+    const next = plainBoard(inner, Array.isArray(value) ? key : name, read, before, inner?.asNote || inner?.tile ? inner.id ?? place : place, depth + 1)
+    if (next === inner) continue
+    copy ??= Array.isArray(value) ? [...value] : { ...value }
+    if (next === undefined && !Array.isArray(value)) delete copy[name]
+    else copy[name] = next ?? ''
+  }
+  // (a card's picture is its address: without one there is no picture, only a tile's words for it)
+  if (copy && 'src' in value && !('src' in copy) && !('alt' in copy)) return undefined
+  return copy ?? value
+}
+
 /**
  * An update's $set with its notes and settings (nodes, "options.containerStyle") plain; anything else is left as it is.
  * stored: what the slate holds now. holds(path, value): this note (path "nodes") or this setting already, just as it is:
@@ -226,10 +253,11 @@ export function plainStoredSet(set, stored = NOTHING, read = newReading()) {
   let copy = null
   read.left.clear()
   for (const [path, value] of Object.entries(set)) {
-    if (!/^(?:nodes|options)/.test(path)) continue
+    if (!STORED.test(path)) continue
     const key = path.slice(path.lastIndexOf('.') + 1)
     let next
-    if (path === 'nodes' && Array.isArray(value)) {
+    if (BOARDS.test(path)) next = plainBoard(value, key, read, stored.was(path, value), path)
+    else if (path === 'nodes' && Array.isArray(value)) {
       const kept = []
       const notes = value.map((note) => {
         const id = note?.options?.id ?? ''
@@ -307,6 +335,7 @@ function drawingsIn(value, key = '', depth = 0, found = new Set(), pictures = nu
 // no second reading. It is kept in this process alone (never in a note, a slate or the database, where anyone could
 // write it), so it always speaks of the reader that is running.
 const MAX_READ = 20_000
+const refusedBefore = new Set()
 const readBefore = new Set()
 const digest = (text) => createHash('sha256').update(text).digest('base64')
 
@@ -326,7 +355,8 @@ async function readAhead(values, read, who = null) {
   const held = []
   for (const address of pictures) {
     if (read.shown.has(address)) continue
-    if (readBefore.has(digest(`picture ${address}`))) read.shown.set(address, true)
+    const name = digest(`picture ${address}`)
+    if (readBefore.has(name) || refusedBefore.has(name)) read.shown.set(address, readBefore.has(name))
     else held.push(address)
   }
   if (!left.length && !held.length) return
@@ -339,9 +369,9 @@ async function readAhead(values, read, who = null) {
     }
     // (a large one holds memory while it is read: the server reads one of those at a time, whoever sent it)
     const reading = (text, steps) => (text.length > LARGE ? oneAtATime('a large drawing', () => inTurns(steps, pause)) : inTurns(steps, pause))
-    const remember = (text) => {
-      if (readBefore.size >= MAX_READ) readBefore.delete(readBefore.values().next().value)
-      readBefore.add(digest(text))
+    const remember = (text, before = readBefore) => {
+      if (before.size >= MAX_READ) before.delete(before.values().next().value)
+      before.add(digest(text))
     }
     await pause(true)
     for (const svg of left) {
@@ -352,9 +382,12 @@ async function readAhead(values, read, who = null) {
       await pause()
     }
     for (const address of held) {
+      const had = budgetOf(read)
       const taken = await reading(address, takenPicture(address, read))
       read.shown.set(address, taken)
+      // (one refused with all a picture may have is refused whenever it comes, so it is not read at every save)
       if (taken) remember(`picture ${address}`)
+      else if (had.parts === ONE.parts && had.work === ONE.work && had.left === ONE.left) remember(`picture ${address}`, refusedBefore)
       await pause()
     }
     await pause(true) // (the walk and the write that follow are a turn of their own)
@@ -368,7 +401,7 @@ async function readAhead(values, read, who = null) {
  */
 export async function plainSetInTurns(set, { stored, read = newReading(), who = null } = {}) {
   if (!set || typeof set !== 'object') return set
-  await readAhead(Object.entries(set).filter(([path]) => /^(?:nodes|options)/.test(path)).map(([path, value]) => ({ [path.slice(path.lastIndexOf('.') + 1)]: value })), read, who)
+  await readAhead(Object.entries(set).filter(([path]) => STORED.test(path)).map(([path, value]) => ({ [path.slice(path.lastIndexOf('.') + 1)]: value })), read, who)
   return plainStoredSet(set, stored, read)
 }
 
