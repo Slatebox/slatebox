@@ -79,8 +79,7 @@ export function heldSvg(address         )                {
   return new TextDecoder(wide || named[0] || "utf-8").decode(bytes);
 }
 
-// (nbsp: an element of the page's is written with it)
-const NAMED                         = { nbsp: "\xa0", amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+const NAMED                         = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
 // (each one that is not closed ends with the text, so the text is walked once. A document type is read in the forms drawing
 // programs write: its name and address, and entities that stand for plain text.)
 const TOKEN = /<!--[^]*?(?:-->|$)|<!\[CDATA\[([^]*?)(?:\]\]>|$)|<\?[^]*?(?:\?>|$)|<!DOCTYPE\s+svg(?:\s+(?:PUBLIC\s+["']-\/\/W3C\/\/DTD SVG [^"'&<]*["']|SYSTEM)\s+(?:"[^"]*"|'[^']*'))?\s*(?:\[(?:\s|<!ENTITY\s+[\w.:-]+\s+(?:"[^"<&%]*"|'[^'<&%]*')\s*>)*\]\s*)?>|<\/([^\s<>]+)\s*>|<([^\s<>/!?]+)(?=[\s/>])((?:"[^"<]*"|'[^'<]*'|[^<>"'])*)>|([^<]+)|</gi;
@@ -150,7 +149,8 @@ function* treeInSteps(markup        , budget        )                        {
       value.replace(/&(?:#(\d+)|#x([0-9a-f]+)|([^\s;&#]+));/gi, (_, ten, hex, name) => {
         spend(5);
         if (!name) return String.fromCodePoint(Math.min(ten ? +ten : parseInt(hex, 16), 0x10ffff));
-        const its = entities[name];
+        // (nbsp: an element of the page's is written with it; a picture may give it a meaning of its own)
+        const its = entities[name] ?? (name === "nbsp" ? "\xa0" : undefined);
         // (one that is not told: a browser may leave it out)
         if (its === undefined) throw new TooMuch();
         spend(its.length);
