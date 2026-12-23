@@ -17,6 +17,7 @@ import { problem } from './errors.mjs'
 import { projectIdInput } from './project-schemas.mjs'
 import { applyToCanvas } from './slate-operations.mjs'
 import { ideasReveal } from './ideas.mjs'
+import { stickyPlan } from '../../imports/api/common/sticky-plan.mjs'
 import { atLeast } from '../../imports/api/common/project-roles.mjs'
 import { EXERCISE_TEMPLATES, SESSION_STATES, decisionKey, sessionView, voteChoices } from '../../imports/api/common/learn/exercises.mjs'
 import { IDEA_LIMITS } from '../../imports/api/common/private-ideas.mjs'
@@ -148,7 +149,7 @@ async function note(principal, slate, ctx, text, message) {
   const x = placed.length ? Math.max(...placed.map((o) => o.xPos + (Number(o.width) || 0))) + 120 : 120
   const y = placed.length ? Math.min(...placed.map((o) => o.yPos)) : 120
   await applyToCanvas(principal, {
-    plan: { message, operations: [{ kind: 'add_nodes', count: 1, shape: 'stickynote', text, x: Math.round(x), y: Math.round(y), width: 280, height: 160 }] },
+    plan: stickyPlan({ message, operations: [{ kind: 'add_nodes', count: 1, shape: 'stickynote', text, x: Math.round(x), y: Math.round(y), width: 280, height: 160 }] }),
     userMessage: message,
     expectedRevision: fresh.revision ?? 0,
   }, { ...ctx, mode: 'save', idempotencyKey: null, resource: fresh, source: 'exercise' })

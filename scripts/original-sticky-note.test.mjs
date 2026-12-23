@@ -174,6 +174,13 @@ test('a card, a step, a connected copy and a plan with none are left as they are
   assert.equal(stickyPlan(plan), plan)
 })
 
+test('a plan\'s own places are kept: sticky notes it set close together do not run into each other', () => {
+  const column = stickyPlan(planOf(...[0, 100, 190, 400].map((y, i) => sticky({ ids: ['n' + i], preset: 'sticky', y })))).operations
+  assert.deepEqual(column.map((op) => op.height), [92, 82, 150, 150])
+  const row = stickyPlan(planOf(sticky({ preset: 'sticky' }), sticky({ ids: ['b'], preset: 'sticky', x: 200, y: 90 }))).operations
+  assert.deepEqual(row.map((op) => op.height), [150, 150], 'side by side, there is room')
+})
+
 test('what is stored and drawn keeps its curl at its size; a note that was there keeps its own outline', () => {
   const board = { options: {}, nodes: [{ options: { id: 'old', shape: 'stickynote', vectorPath: 'stickynote', xPos: 500, yPos: 0, width: 300, height: 90, text: 'Old' }, relationships: { associations: [] } },
     { options: { id: 'box', shape: 'rectangle', vectorPath: 'rectangle', xPos: 900, yPos: 0, width: 300, height: 90, text: 'Box' }, relationships: { associations: [] } }] }

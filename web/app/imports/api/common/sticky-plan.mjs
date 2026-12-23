@@ -34,10 +34,27 @@ function stickyOperation(op) {
   return { ...op, shape: STICKY_SHAPE, ...size, style }
 }
 
+// The least height a sticky note is given where a plan leaves no more room (what the preset's note was before).
+const LEAST = 68
+const placed = (op) => op?.kind === 'add_nodes' && Number.isFinite(op.x) && Number.isFinite(op.y) && Number(op.count ?? 1) === 1
+
+/** A plan's own places are kept: a sticky note it gave no height ends above the note the plan puts under it. */
+function inTheRoomGiven(op, k, was, operations) {
+  if (op === was || was.height !== undefined || !placed(op)) return op
+  let { height } = op
+  operations.forEach((other, i) => {
+    if (i === k || !placed(other) || other.y < op.y + LEAST) return
+    const width = Number(other.width) || 160
+    if (other.x < op.x + op.width && op.x < other.x + width) height = Math.min(height, Math.max(LEAST, other.y - op.y - 8))
+  })
+  return height === op.height ? op : { ...op, height: Math.round(height) }
+}
+
 /** A canvas plan whose sticky notes are the sticky note: its outline, its size, its look, where the plan names none. */
 export function stickyPlan(plan) {
   if (!Array.isArray(plan?.operations)) return plan
-  const operations = plan.operations.map(stickyOperation)
+  const made = plan.operations.map(stickyOperation)
+  const operations = made.map((op, k) => inTheRoomGiven(op, k, plan.operations[k], made))
   return operations.some((op, i) => op !== plan.operations[i]) ? { ...plan, operations } : plan
 }
 
