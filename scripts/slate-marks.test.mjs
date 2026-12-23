@@ -42,10 +42,10 @@ function world(more = {}) {
 
 test('a change asks only the pages that follow that slate and that field, and a page that closed is asked nothing', async () => {
   const { collection, asked, marks, follow } = world()
-  await follow('ana', 's1')
+  const ana = await follow('ana', 's1')
   const ben = await follow('ben', 's1')
   await follow('eve', 's2')
-  await follow('boards', 's1', ['boards', 'options.isPublic'])
+  const boards = await follow('boards', 's1', ['boards', 'options.isPublic'])
   assert.equal(collection.opened.length, 1, 'one stream for all of them')
   collection.opened[0].send(update('s1', 'sharingRevision'), update('s3', 'sharingRevision'))
   await tick()
@@ -57,7 +57,10 @@ test('a change asks only the pages that follow that slate and that field, and a 
   for (const operationType of ['delete', 'replace']) collection.opened[0].send({ operationType, documentKey: { _id: 's2' }, names: [] })
   await tick()
   assert.deepEqual(asked.splice(0), ['eve', 'eve'], 'a slate that goes, or is written whole')
-  assert.equal(marks.size(), 3)
+  assert.deepEqual(marks.size(), { slates: 2, pages: 3 })
+  ana.stop()
+  boards.stop()
+  assert.deepEqual(marks.size(), { slates: 1, pages: 1 }, 'a slate nobody has open is forgotten')
   await assert.rejects(follow('x', 's1', ['options.name']), /not among the followed fields/)
   await marks.stop()
 })
@@ -90,6 +93,44 @@ test('a lost stream is opened again, and every page is asked once it is: what ch
   assert.deepEqual(asked, ['eve'], 'and it is heard again')
   await marks.stop()
   assert.equal(collection.opened[1].closed, true)
+})
+
+test('after a lost stream the pages are asked a few at a time, and one that closed meanwhile is not', async () => {
+  const { collection, marks } = world()
+  let now = 0
+  let most = 0
+  const asked = []
+  const waiting = []
+  const pages = []
+  for (let i = 0; i < 40; i += 1) {
+    pages.push(await marks.follow(`s${i}`, ['sharingRevision'], async () => {
+      asked.push(i)
+      now += 1
+      most = Math.max(most, now)
+      await new Promise((done) => { waiting.push(done) })
+      now -= 1
+    }))
+  }
+  collection.opened[0].fail(new Error('gone'))
+  await tick()
+  pages[39].stop()
+  while (waiting.length) { waiting.shift()(); await tick() }
+  assert.equal(most, 8)
+  assert.equal(asked.length, 39)
+  assert.equal(asked.includes(39), false)
+  await marks.stop()
+})
+
+test('a page that closes while its own observer is being set up leaves none behind', async () => {
+  let give
+  const observer = { stopped: false, stop() { observer.stopped = true } }
+  const { marks } = world({ clusterTime: async () => null, observe: () => new Promise((done) => { give = () => done(observer) }) })
+  const following = marks.follow('s1', ['sharingRevision'], () => {})
+  await tick()
+  await marks.stop()
+  give()
+  await following
+  assert.equal(observer.stopped, true)
 })
 
 test('a database without change streams: each page has its own observer, and it is stopped with the page', async () => {

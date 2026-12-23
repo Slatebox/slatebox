@@ -14,6 +14,7 @@
 export const FOLLOWED = Object.freeze(['sharingRevision', 'userId', 'orgId', 'options.isPrivate', 'options.isUnlisted', 'options.isPublic', 'options.workshopOrigin',
   'livePresentation', 'nativeConversationRevision', 'creative', 'boards', 'boardsRevision', 'boardSeq'])
 
+const AT_ONCE = 8 // a database that has just come back is not asked by every page in one moment
 const NO_STREAMS = new Set([40573, 40324]) // a database on its own (no replica set), or one that does not know $changeStream
 const parentsOf = (field) => field.split('.').slice(0, -1).map((_, at, parts) => parts.slice(0, at + 1).join('.'))
 const touches = (name, field) => name === field || name.startsWith(`${field}.`) || field.startsWith(`${name}.`)
@@ -39,8 +40,13 @@ export function createSlateMarks({ collection, clusterTime, observe, wait = (ms)
   let stream = null
   let stopped = false
 
-  const ask = (one) => { try { Promise.resolve(one.onChange()).catch(onError) } catch (error) { onError(error) } }
-  const everyone = () => { for (const pages of [...open.values()]) for (const one of [...pages]) ask(one) }
+  const ask = async (one) => { try { await one.onChange() } catch (error) { onError(error) } }
+  async function everyone() {
+    const queue = [...open.values()].flatMap((pages) => [...pages])
+    await Promise.all(Array.from({ length: Math.min(AT_ONCE, queue.length) }, async () => {
+      while (queue.length) { const one = queue.shift(); if (!one.gone) await ask(one) }
+    }))
+  }
 
   function heard(change) {
     const id = change.documentKey?._id
@@ -58,7 +64,8 @@ export function createSlateMarks({ collection, clusterTime, observe, wait = (ms)
 
   async function withoutStream() {
     mode = 'observe'
-    await Promise.all([...open.values()].flatMap((pages) => [...pages]).map((one) => (one.handle ? null : byObserver(one).then(() => ask(one)))))
+    await Promise.all([...open.values()].flatMap((pages) => [...pages]).map((one) => (one.handle ? null : byObserver(one))))
+    everyone()
   }
 
   // resolves once whatever changes from now on is heard; the stream itself goes on
@@ -115,7 +122,14 @@ export function createSlateMarks({ collection, clusterTime, observe, wait = (ms)
       } catch (error) { stop(); throw error }
       return { stop }
     },
-    size: () => [...open.values()].reduce((sum, pages) => sum + pages.size, 0),
-    async stop() { stopped = true; const last = stream; stream = null; await last?.close?.() },
+    size: () => ({ slates: open.size, pages: [...open.values()].reduce((sum, pages) => sum + pages.size, 0) }),
+    async stop() {
+      stopped = true
+      for (const pages of [...open.values()]) for (const one of [...pages]) { one.gone = true; one.handle?.stop?.() }
+      open.clear()
+      const last = stream
+      stream = null
+      await last?.close?.()
+    },
   }
 }

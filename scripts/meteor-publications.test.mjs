@@ -443,6 +443,12 @@ test('a slate\'s talk is for whoever may comment or edit there; a view right nev
       await linkOn(slateId, 'READ')
       talk(); changed(); await settle()
       assert.deepEqual(ended, ['talk'], 'only the talk ends')
+      // the right went after the publication had asked and before the slate was followed: asked once more, unprompted
+      await hold('late', { may: canReadTalk })
+      assert.deepEqual(ended, ['talk'], 'nothing changed since')
+      await db.slates.updateOne({ _id: slateId }, { $inc: { sharingRevision: 1 } })
+      await hold('late', { may: canReadTalk })
+      assert.deepEqual(ended, ['talk', 'late'])
     } finally { Slates.find = find }
   }
 })

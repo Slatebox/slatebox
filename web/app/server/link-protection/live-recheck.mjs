@@ -75,7 +75,8 @@ export async function watchSlateAccess({ observe, nextEnd, mayRead, stop, onStop
     handle?.stop?.()
   }
   onStop(finish)
-  handle = await observe(() => { check() })
+  // the answer is waited for by whoever asks many at once (slate-marks.mjs)
+  handle = await observe(() => check())
   if (ended) handle?.stop?.()
   else await arm()
   return { check }
