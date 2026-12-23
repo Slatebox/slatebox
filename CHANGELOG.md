@@ -22,6 +22,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ### Changed
 
+- **A project's link does on each slate what the same link on a single slate does.** With a link for commenting, people comment,
+  chat and join the call. With a link for editing, they also change the slate, lead a talk and make a copy. Once opened, the
+  slates stay open at their own addresses, for up to 30 days or until the link is switched off.
+- **The "@" list marks people who can't see a slate's comments.** If you mention them anyway, you read that they weren't told.
 - **Deleting an account also deletes what only that person had outside their slates:** library drafts, printable pages
   saved as drafts, private shapes and icon packs, scripts their agents ran, notifications and connected clusters, with
   their files, and the same for what they made as a guest before they signed in. Work published in the library and work
@@ -36,6 +40,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ### Fixed
 
+- **A project's page fits a phone.** On a narrow screen the folders no longer take up most of the page: one button names
+  the folder you are in and opens the list of folders over the page. The title, the buttons and your slates use the full
+  width. Back closes the open list first.
+- **Renaming a folder starts in its name.** Choosing Rename puts the cursor in the name field, so you can type at once.
+- **A slate's menu shows Delete only to people who can delete it:** the slate's owner and, on a project's page, the project's owner.
 - **What you type on the start page while it loads arrives whole,** in order, with the cursor where it was. If the page stalls, Try again brings your words back.
 - One Undo takes back everything you kept with Keep all, also when an agent added a lot at once.
 - **Undo after you keep an agent's change also brings back the slate's name for good.**
@@ -48,66 +57,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - The card about the people you worked with no longer opens during a call, a presentation or listening. It shows
   once that ends, with anything you already did on it.
 
-## [2.70.14] - 2026-12-23
-
-### Highlights
-
-#### Changed
-
-- **A project's link does on each slate what the same link on a single slate does.** With a link for commenting, people comment,
-  chat and join the call. With a link for editing, they also change the slate, lead a talk and make a copy. Once opened, the
-  slates stay open at their own addresses, for up to 30 days or until the link is switched off.
-- **The "@" list marks people who can't see a slate's comments.** If you mention them anyway, you read that they weren't told.
-
-#### Fixed
-
-- **A project's page fits a phone.** On a narrow screen the folders no longer take up most of the page: one button names
-  the folder you are in and opens the list of folders over the page. The title, the buttons and your slates use the full
-  width. Back closes the open list first.
-- **Renaming a folder starts in its name.** Choosing Rename puts the cursor in the name field, so you can type at once.
-- **A slate's menu shows Delete only to people who can delete it:** the slate's owner and, on a project's page, the project's owner.
-
-#### Security
+### Security
 
 - Security fixes: update as soon as you can.
-
-### Added
-
-- **projects:** comment through a project's link ([e0b802d8](https://github.com/Slatebox/slatebox/commit/e0b802d8a94fc8c26ddb8ee0dbb4ce0d4607fe88))
-- **projects:** one place that knows by which project link someone came ([66ac3898](https://github.com/Slatebox/slatebox/commit/66ac3898562d458bb62c5f97ef81780e3d4e3041))
-- **projects:** a slate opened by its project's link stays open at its own address ([0e71b62b](https://github.com/Slatebox/slatebox/commit/0e71b62b1dfe08ca9e52ccf5ca07a3dc48a5327f))
-- **projects:** voice and calls on a slate opened by its project's link ([7ab67684](https://github.com/Slatebox/slatebox/commit/7ab67684794ded7a12590e9571d7210260727b87))
-- **projects:** votes, private rounds and workshop rooms on a slate opened by its project's link ([822fc6c3](https://github.com/Slatebox/slatebox/commit/822fc6c3450c833738bbf2497333941c9203dcc0))
-- **projects:** walkthroughs, checks and Make a copy on a slate opened by its project's link ([25dccbbb](https://github.com/Slatebox/slatebox/commit/25dccbbb2d930a4f1d710412f3dd81d4bc90498f))
-- **projects:** imports, brand, security marks and sign-offs on a slate opened by its project's link ([49918a96](https://github.com/Slatebox/slatebox/commit/49918a96cb028a09d2e77558c21d9d67a35fa3d1))
-- **projects:** Make a copy in a project's list for an edit link, and a slate's settings, icon credits and download notes ([cd95bea4](https://github.com/Slatebox/slatebox/commit/cd95bea48e275ea3c846e96887d0327bd42620aa))
-- **projects:** leading a talk and a room for phones on a slate opened by its project's link ([6533f753](https://github.com/Slatebox/slatebox/commit/6533f75367d3d3c52b4e4bc85021583621396305))
-- **projects:** Present and a slate's parent on a slate opened by its project's link; nothing is published by one ([3ef5292e](https://github.com/Slatebox/slatebox/commit/3ef5292ebc565e334ea3224e117399b394c185ed))
-- **projects:** comments, chat, boards and mentions on a slate opened by its project's link ([5284d7e7](https://github.com/Slatebox/slatebox/commit/5284d7e74a93e87f31390a515e188b04b904cc60))
-
-### Changed
-
-- **server:** open pages share the rows they show instead of copying them ([31499ecd](https://github.com/Slatebox/slatebox/commit/31499ecd279085069bc90baba317d44a891a56e0))
-- **projects:** what is open by a project's link is asked by the slate marks and the regular pass ([6bfc8ee9](https://github.com/Slatebox/slatebox/commit/6bfc8ee995fe102cbd2ed727b92fd9ddc57b0aab))
-
-### Fixed
-
-- **slatebox:** install the signed 2.70.13 image ([b48d525c](https://github.com/Slatebox/slatebox/commit/b48d525c7b306d8e67016a5cf314a1b359ae2a7f))
-- **projects:** a project's page fits a narrow screen ([336b6a65](https://github.com/Slatebox/slatebox/commit/336b6a65f3c96163f8635d1e6d26237ba9d30b81))
-- **projects:** Back closes the open folders, and naming a folder keeps its place ([0405eb16](https://github.com/Slatebox/slatebox/commit/0405eb16eca97a6175cdd90f2e136d0a05155255))
-- **projects:** people who open a project through a link can open its folders ([b54829aa](https://github.com/Slatebox/slatebox/commit/b54829aabe187a7af5b486a8be531d7f5ce7ab5b))
-- **projects:** someone on a project's link sees no button that always fails ([b9da8747](https://github.com/Slatebox/slatebox/commit/b9da87478129d78d79039c813d45d0a0f2a8cbfd))
-- **projects:** Escape on Save or Cancel ends only the naming of a folder ([4d7a644d](https://github.com/Slatebox/slatebox/commit/4d7a644d67ff60f60b7796f028dd3fe028bcaac8))
-- **projects:** open a copied link with an expired session, and keep the buttons after a failed request ([1bd38d59](https://github.com/Slatebox/slatebox/commit/1bd38d595b9ec33d576cfbeca218b006e6193e89))
-- **projects:** a slate opened by a project's link waits at most 3 seconds for its guest ([587a132c](https://github.com/Slatebox/slatebox/commit/587a132c5c8a6d87c77b8a92ea0de0df956fcb16))
-- **projects:** a slate opened by a project's link stays open for viewing with no account ([7a6c7859](https://github.com/Slatebox/slatebox/commit/7a6c7859b5a00299cf8b3434875c019499f0f9a6))
-- **projects:** a slate opened by a project's link shows what an agent saves, with no reload ([eaf3466d](https://github.com/Slatebox/slatebox/commit/eaf3466db909619b6fe3e2fa03d43c8887f457f4))
-- **projects:** signing out forgets the words typed before anything else ([32cd84f3](https://github.com/Slatebox/slatebox/commit/32cd84f33ef6cfd1bfd8f73d98ba67e4e5985257))
-- **projects:** by a project's link, no button that asks the Slatebox agent and is then refused ([d6bad8a1](https://github.com/Slatebox/slatebox/commit/d6bad8a14273eac6ad978885752da6f95a590bec))
-- **comments:** a name marked in the "@" list loses its mark once the slate is shared with them ([8922d887](https://github.com/Slatebox/slatebox/commit/8922d8877308fc2dba3d6ae4fb999263136a65df))
-- **projects:** a slate's menu offers Delete only to its owner and the owner of its project ([af0aacfc](https://github.com/Slatebox/slatebox/commit/af0aacfc0591738df141bf095f99515c5310747c))
-- **comments:** the list of people after "@" can be read again ([c44ce0d2](https://github.com/Slatebox/slatebox/commit/c44ce0d2637be6656af0392a32089aa02a8ddaeb))
-- **comments:** say what is true of someone a mention does not reach, and Delete only where it works ([669645b6](https://github.com/Slatebox/slatebox/commit/669645b64e7cb20dfc1487567c385585e2aec186))
 
 ## [2.70.13] - 2026-12-23
 
@@ -5529,8 +5481,7 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.70.14...HEAD
-[2.70.14]: https://github.com/Slatebox/slatebox/compare/v2.70.13...v2.70.14
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.70.13...HEAD
 [2.70.13]: https://github.com/Slatebox/slatebox/compare/v2.70.12...v2.70.13
 [2.70.12]: https://github.com/Slatebox/slatebox/compare/v2.70.11...v2.70.12
 [2.70.11]: https://github.com/Slatebox/slatebox/compare/v2.70.10...v2.70.11
