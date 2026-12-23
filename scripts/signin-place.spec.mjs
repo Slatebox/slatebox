@@ -73,9 +73,14 @@ for (const [size, options] of [['a wide screen', desk], ['a phone', phone]]) {
     const told = page.getByRole('status').filter({ hasText: 'Link copied.' })
     await expect(told).toContainText('It opens only for people invited to this slate or its project.')
     await expect(page.getByRole('menu').or(page.getByRole('dialog'))).toHaveCount(0)
-    // nothing lies on the message: not the notice about view mode on a phone
-    expect(await told.evaluate((el) => { const box = el.getBoundingClientRect(); return [0.1, 0.5, 0.9].every((y) => el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height * y))) })).toBe(true)
+    await told.evaluate((el) => Promise.all(el.getAnimations().map((one) => one.finished)))
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/copy-link-${options.viewport.width}.png` })
+    // nothing lies on the message: not the notice about view mode on a phone
+    expect(await told.evaluate((el) => {
+      const box = el.getBoundingClientRect()
+      return [0.1, 0.5, 0.9].map((y) => document.elementFromPoint(box.x + box.width / 2, box.y + box.height * y))
+        .filter((one) => !el.contains(one)).map((one) => `${one?.outerHTML.slice(0, 200)} on ${JSON.stringify(box)}`)
+    })).toEqual([])
     expect(await page.evaluate(() => window.copied)).toEqual([`${ORIGIN}/canvas/${shareId}`])
     await page.getByRole('button', { name: "Copy the project's link" }).click()
     await expect(page.getByRole('status').filter({ hasText: "The project's link is copied." })).toBeVisible()

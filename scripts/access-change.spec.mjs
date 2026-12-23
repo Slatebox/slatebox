@@ -590,7 +590,8 @@ async function thread(browser, way) {
   await ben.page.locator('[data-cookie-notice] button').first().click({ timeout: 2000 }).catch(() => {})
   await expect(drawer(ben.page)).toContainText('Before', { timeout: 20000 })
   const close = async () => {
-    // Ana's account goes with the team she made
+    // Ana's account goes with the team she made, once Ben is no longer in it
+    if (/team/.test(way)) await deleteAccountOn(ben.page)
     const gone = await deleteAccountOn(ana.page)
     if (/team/.test(way)) expect(gone, JSON.stringify(gone)).toMatchObject({ deleted: true })
     await Promise.all([ana.context.close(), ben.context.close()])
