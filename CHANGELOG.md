@@ -20,13 +20,17 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Changed
+## [2.70.12] - 2026-12-23
+
+### Highlights
+
+#### Changed
 
 - **The start page (/new) answers sooner.** You can click and type while the rest of it is still loading.
 - **A server uses less than half the memory.** It no longer keeps the maps of its own code in memory. A server's log names lines
   of the built files; [docs/releasing.md](docs/releasing.md) says how to read them.
 
-### Fixed
+#### Fixed
 
 - **Publishing a presentation again never leaves its link empty.** The new version goes up before the one before comes down, and
   the link plays the version published last.
@@ -34,9 +38,24 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Leaving a slate also leaves its call** and turns off the microphone and camera.
 - **What teammates write while a slate is still opening isn't lost.** It appears once the slate has loaded.
 
-### Security
+#### Security
 
 - Security fixes: update as soon as you can.
+
+### Changed
+
+- **new:** the start page's code and @mui/system run in slices ([db22c70c](https://github.com/Slatebox/slatebox/commit/db22c70c0efe37d546fcdbc934e1e400a5f8b0f1))
+- **new:** the page's own code runs ahead of the enterprise code ([47cd5abc](https://github.com/Slatebox/slatebox/commit/47cd5abcc9d6a205cc7ec34baa8a5aa6d2e06b9c))
+- **new:** only the start page and the enterprise code start in a task of their own ([7e3cfbee](https://github.com/Slatebox/slatebox/commit/7e3cfbee2bc3871f205477ed648545f24fe8fbc3))
+- **new:** the enterprise code goes on once the page has drawn ([bc2d28ad](https://github.com/Slatebox/slatebox/commit/bc2d28ad9aedefb63c0b4841c1d88ccb7b1cd09c))
+
+### Fixed
+
+- **present:** publishing again puts the new version up before the one before comes down ([e622de6f](https://github.com/Slatebox/slatebox/commit/e622de6ff95f6b232ceeffab7be5ebb73283d50e))
+- **canvas:** what the live room says while a slate opens waits until the slate is loaded ([e0a43629](https://github.com/Slatebox/slatebox/commit/e0a43629500cfeec1d1f0ae360206e4547768bca))
+- **present:** a publish that is refused always says so, and that the version before stays ([0cc2ccc2](https://github.com/Slatebox/slatebox/commit/0cc2ccc2e5b9a02829285022007c5f42de613ad4))
+- **huddle:** leaving a slate leaves its call and lets go of the microphone and camera ([926197c2](https://github.com/Slatebox/slatebox/commit/926197c2f294e37e274a6bafd74e007c82777cd0))
+- **server:** the server runs without its source maps, in under half the memory ([238516cd](https://github.com/Slatebox/slatebox/commit/238516cd282086fa012a880085fb5e57aaad2477))
 
 ## [2.70.11] - 2026-12-23
 
@@ -5370,7 +5389,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.70.11...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.70.12...HEAD
+[2.70.12]: https://github.com/Slatebox/slatebox/compare/v2.70.11...v2.70.12
 [2.70.11]: https://github.com/Slatebox/slatebox/compare/v2.70.10...v2.70.11
 [2.70.10]: https://github.com/Slatebox/slatebox/compare/v2.70.9...v2.70.10
 [2.70.9]: https://github.com/Slatebox/slatebox/compare/v2.70.8...v2.70.9
