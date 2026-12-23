@@ -129,6 +129,12 @@ const SAFE = {
   'loadsNothing tests it on the line above, and it is set through CSSOM': [
     'web/app/imports/ui/components/presentations/livePresenter.mjs | style | \'--slatebox-board-display-font\' | display',
   ],
+  'the person\'s color, checked by plainColor above it in the same component; colors.ring (CallCorner.jsx) only mixes white into it': [
+    'web/app/imports/ui/components/VideoParticipant.jsx | css | boxShadow | rings(size, colors.ring?.(color) ?? color, colors, speaking)',
+  ],
+  'a width measured in the page': [
+    'web/app/imports/ui/components/huddle/CallCorner.jsx | css | maxWidth | `${room.width}px`',
+  ],
   'numbers worked out in the code': [
     'web/app/imports/ui/components/rooms/RoomChrome.jsx | css | right | `${f.left}%`',
     'web/app/imports/ui/components/rooms/RoomChrome.jsx | css | animation | `sbRoomFloat 3.2s ease-out ${f.delay}ms both`',

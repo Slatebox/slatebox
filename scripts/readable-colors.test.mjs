@@ -6,6 +6,7 @@ import { createRequire } from 'node:module'
 import { test } from 'node:test'
 import { readableColor, withReadableColors } from '../web/app/imports/api/common/readable-color.mjs'
 import { applyReadable } from '../web/app/server/common/apply-readable.mjs'
+import { stickyApply } from '../web/app/imports/api/common/sticky-plan.mjs'
 import { plainDeck } from '../web/app/server/common/plain-stored.mjs'
 import { createSlateSaveCore } from '../web/app/server/slate-save-core.mjs'
 import { memoryMongo } from './memory-mongo.mjs'
@@ -186,5 +187,12 @@ test('a plan and what open pages draw of it hold colors every canvas reads, and 
 
 test('every plan the server applies goes through it', () => {
   const mount = readFileSync(new URL('../web/app/server/actions/mount.js', import.meta.url), 'utf8')
-  assert.match(mount, /applySlateOperationPlanToJSON: applyReadable\(applyPlanToJSON\),/)
+  assert.match(mount, /applySlateOperationPlanToJSON: stickyApply\(applyReadable\(applyPlanToJSON\)\),/)
+})
+
+test('a sticky note in a plan gets its outline and a color every canvas reads', () => {
+  const given = { message: 'x', operations: [{ kind: 'add_nodes', ids: ['s'], count: 1, text: 'One', shape: 'stickynote', width: 160, height: 150, style: { backgroundColor: 'rgb(10 20 30)' } }] }
+  const { slate } = stickyApply(applyReadable(applyPlanToJSON))({ options: {}, nodes: [] }, given, { requireMatches: false })
+  const { vectorPath, backgroundColor } = slate.nodes[0].options
+  assert.deepEqual([vectorPath, backgroundColor], ['stickynote-curl', '#0a141e'])
 })
