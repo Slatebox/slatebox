@@ -44,6 +44,8 @@ test("both lists of versions restore that way, one at a time, and say when a ver
   assert.match(panel, /onRestore=\{restore\}/);
   assert.match(panel, /restoreRecent\(ssnap\.snapshot\)/);
   // the version's security properties are written only once it is drawn
+  // a failed one leaves the list where it is, to try again
+  assert.match(read("components/slate/SignedOffVersions.jsx"), /catch \(error\) \{\s*setFailed\(error\.reason \|\| error\.message\)\s*\} finally/);
   assert.match(read("components/slate/SignedOffVersions.jsx"), /if \(!await onRestore\(restorableSlate\(json\)\)\) return[\s\S]*attestations\.restoreSecurity/);
   // without returnServerResultPromise Meteor's applyAsync answers nothing at all
   assert.match(read("pages/Canvas.jsx"), /mayEdit=\{async \(\) => \(await Meteor\.applyAsync\([^{]*\{ shareId: id \}\)\],\s*\{ noRetry: true, returnServerResultPromise: true \}\)\)\?\.accessLevel ===/);

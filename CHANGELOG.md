@@ -37,6 +37,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A publish that is refused always says so,** and the version before stays up.
 - **Leaving a slate also leaves its call** and turns off the microphone and camera.
 - **What teammates write while a slate is still opening isn't lost.** It appears once the slate has loaded.
+- **Restoring an earlier version from the Versions panel is saved** and shows for everyone who has the slate open.
 
 #### Security
 

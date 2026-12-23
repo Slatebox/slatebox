@@ -25,12 +25,16 @@ export function restorableSlate(json) {
 export default function SignedOffVersions({ shareId, open, canRestore, onRestore, onMarkReviewed, reloadKey }) {
   const [state, setState] = useState({ loading: true })
   const [copied, setCopied] = useState('')
+  const [failed, setFailed] = useState('')
   const restoring = useRef(false)
+  const failedAt = useRef(null)
+  useEffect(() => { if (failed) failedAt.current?.scrollIntoView?.({ block: 'nearest' }) }, [failed])
 
   useEffect(() => {
     if (!open || !shareId) return undefined
     let live = true
     setState({ loading: true })
+    setFailed('')
     Meteor.callAsync('attestations.list', { shareId })
       .then((result) => live && setState({ loading: false, result }))
       .catch((error) => live && setState({ loading: false, error: error.reason || error.message }))
@@ -40,13 +44,14 @@ export default function SignedOffVersions({ shareId, open, canRestore, onRestore
   async function restore(id) {
     if (restoring.current) return
     restoring.current = true
+    setFailed('')
     try {
       const { json } = await Meteor.callAsync('attestations.content', { attestationId: id })
       if (!await onRestore(restorableSlate(json))) return
       // The canvas holds the notes and lines; the version's security properties are written on the server.
       await Meteor.callAsync('attestations.restoreSecurity', { attestationId: id })
     } catch (error) {
-      setState((s) => ({ ...s, error: error.reason || error.message }))
+      setFailed(error.reason || error.message)
     } finally {
       restoring.current = false
     }
@@ -65,6 +70,8 @@ export default function SignedOffVersions({ shareId, open, canRestore, onRestore
   const list = result?.attestations || []
   return (
     <Box sx={{ p: { xs: 1, sm: 2 } }}>
+      {/* above the list, which stays: they can try again. Brought into view from far down it. */}
+      {failed && <Alert severity="error" sx={{ mb: 2 }} ref={failedAt}>{failed}</Alert>}
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }} justifyContent="space-between" sx={{ mb: 2 }}>
         <Typography variant="body2" color="text.secondary">
           {result.current.reviewed
