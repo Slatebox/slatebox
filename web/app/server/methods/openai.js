@@ -17,6 +17,7 @@ import { Random } from 'meteor/random'
 // import { Configuration, OpenAIApi } from 'openai'
 // import stringSimilarity from 'string-similarity'
 import CONSTANTS from '../../imports/api/common/constants'
+import { shortName } from '../../imports/api/common/short-name.mjs'
 import processConversation from './ai/processConversation'
 import req from './ai/req'
 import { countAgentRequest, keepActionOpen, pinnedEngine, runAIAction } from '../metering/context.mjs'
@@ -983,8 +984,7 @@ method[CONSTANTS.methods.openai.welcome] = metered({ feature: 'welcome', refusal
     if (!content?.[0]) {
       // note that if content[0] exists than this was a user sent request direct via the chat
       await Messages.insertAsync({
-        author:
-          user?.profile?.name || user?.emails?.[0]?.address?.split('@')[0],
+        author: shortName(user),
         timestamp: new Date().valueOf(),
         slateShareId: shareId,
         userId: user._id,

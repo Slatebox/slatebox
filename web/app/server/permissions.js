@@ -2,6 +2,7 @@
 import { Meteor } from 'meteor/meteor'
 import AuthManager from '../imports/api/common/AuthManager'
 import CONSTANTS from '../imports/api/common/constants'
+import { acceptChatLine } from './common/chat-line'
 import { canCommentSlate, canReadSlate, findSlate } from './common/slate-access'
 import { browserMayWrite } from './common/profile-writes.mjs'
 import { unsafeKeyPath, unsafeModifierPath } from './common/document-keys.mjs'
@@ -95,9 +96,7 @@ Messages.allow({
   async insert(userId, doc) {
     if (!signedIn(userId)) return false
     if (doc.type === CONSTANTS.messageTypes.chat) {
-      // The browser posts its own line, and the line that says an AI request could not start.
-      return (doc.userId === userId || doc.userId === 'ai') &&
-        canReadSlate(userId, await findSlate({ shareId: doc.slateShareId }))
+      return acceptChatLine(userId, doc)
     }
     // A note to oneself. A mention is sent on the server (messages.recreateMessagesForComment), never from a browser.
     return doc.userId === userId && doc.type === CONSTANTS.messageTypes.system

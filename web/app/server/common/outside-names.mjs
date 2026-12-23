@@ -79,7 +79,7 @@ export function createOutsideSuggestions({ slate, viewerId = null, findUsers }) 
 // As a comment row holds a name: the same short form (short-name.mjs).
 const short = (name) => shortName({ profile: { firstName: name } })
 // Whose chat lines are no account's: the Slatebox agent's and the app's own.
-const AGENT_LINES = ['ai', 'slatebox']
+const AGENT_LINES = { __proto__: null, ai: 'Slatebox AI', slatebox: 'Slatebox' }
 // A mention as the comment box writes it: @[display](id).
 const MENTION = /@\[([^\]]*)\]\(([^)]*)\)/g
 /** A comment's words with each mention as @name, on one line. */
@@ -127,20 +127,22 @@ export function createOutsideComments({ slate, viewerId = null, findUsers, wrote
 }
 
 /**
- * → shown(rows): a slate's chat as someone outside the slate's team reads it, their own lines as they are. A line keeps the
- * name its writer's page gave it, so the name comes from the account now; an agent's line (no account) keeps its own.
+ * → shown(rows): a slate's chat as someone outside the slate's team reads it, their own lines as they are. A stored line may
+ * keep the name its writer's page gave it, so the name comes from the account now; a line with no account is "Someone"'s, and
+ * an agent's is the agent's.
  *   findUsers(ids)  → accounts (NAME_FIELDS); each person is looked up once
  */
 export function createOutsideChat({ slate, viewerId = null, findUsers }) {
   const names = new Map()
-  const person = (row) => (typeof row.userId === 'string' && !AGENT_LINES.includes(row.userId) && !(viewerId && row.userId === viewerId) ? row.userId : null)
+  const theirs = (row) => Boolean(viewerId && row.userId === viewerId)
+  const person = (row) => (typeof row.userId === 'string' && row.userId && !(row.userId in AGENT_LINES) && !theirs(row) ? row.userId : null)
   return async function shown(rows) {
     const wanted = [...new Set(rows.map(person))].filter((id) => id && !names.has(id))
     if (wanted.length) {
       const byId = new Map((await findUsers(wanted)).map((user) => [user._id, user]))
       for (const id of wanted) names.set(id, short(outsideName(byId.get(id), slate)))
     }
-    return rows.map((row) => (person(row) ? { ...row, author: names.get(person(row)) } : row))
+    return rows.map((row) => (theirs(row) ? row : { ...row, author: AGENT_LINES[row.userId] ?? names.get(person(row)) ?? SOMEONE }))
   }
 }
 

@@ -404,6 +404,32 @@ test('chat: outside the team a line goes by the name its person has now; their o
   assert.deepEqual(await read('nameless'), { ...outside, nameless: 'secret.name' })
   for (const who of ['olu', 'two']) assert.deepEqual(await read(who), stored, who)
   assert.equal((await db.messages.findOne({ _id: 'chat-hush' })).author, 'hush.hush', 'nothing stored changes')
+  // no account to ask: "Someone"; an agent's line is the agent's, whatever name was sent with it
+  for (const [_id, userId] of [['chat-none'], ['chat-null', null], ['chat-odd', 7], ['chat-empty', '']]) await db.messages.insertOne({ ...line('x', 'Hush Hush', 20), _id, userId })
+  await db.messages.updateOne({ _id: 'chat-ai' }, { $set: { author: 'Hush Hush' } })
+  const authors = async (who) => Object.fromEntries((await sub('messages', who, { types: ['chat'], slateShareId: shareId })).docs.map((row) => [row._id, row.author]))
+  for (const who of ['anon', 'out', 'sam']) {
+    const seen = await authors(who)
+    assert.deepEqual(['chat-none', 'chat-null', 'chat-odd', 'chat-empty', 'chat-ai'].map((id) => seen[id]), ['Someone', 'Someone', 'Someone', 'Someone', 'Slatebox AI'], who)
+  }
+})
+
+test('chat: a line a browser posts is stored under its account\'s name, whatever name it sends', async () => {
+  const { acceptChatLine } = await import('../web/app/server/common/chat-line.js')
+  await wrote()
+  const { shareId } = TEAM_SLATES[0]
+  const post = async (who, more = {}) => { const doc = { type: 'chat', slateShareId: shareId, userId: who, author: 'Olu Owner', text: 'hi', ...more }; return [await acceptChatLine(who, doc), doc.author] }
+  assert.deepEqual(await post('wes'), [true, 'Wes Wrote'])
+  assert.deepEqual(await post('wes', { author: undefined }), [true, 'Wes Wrote'])
+  assert.deepEqual(await post('nameless'), [true, 'secret.nam...'])
+  assert.deepEqual(await post('anon'), [true, 'Guest'])
+  assert.deepEqual(await post('wes', { userId: 'ai' }), [true, 'Slatebox AI'])
+  assert.deepEqual((await post('wes', { userId: 'olu' }))[0], false, 'nobody else\'s line')
+  assert.deepEqual((await post('wes', { slateShareId: 'no-such-slate' }))[0], false)
+  const { readFileSync } = await import('node:fs')
+  const read = (path) => readFileSync(new URL(`../web/app/server/${path}`, import.meta.url), 'utf8')
+  assert.match(read('permissions.js'), /doc\.type === CONSTANTS\.messageTypes\.chat\) \{\s+return acceptChatLine\(userId, doc\)/)
+  assert.match(read('methods/openai.js'), /author: shortName\(user\)/)
 })
 
 test('whom a project\'s recipes run for: outside its team only a first name they gave themselves', async () => {
