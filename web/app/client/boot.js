@@ -6,6 +6,8 @@
 // Plain CommonJS on purpose: the module's exports are the start itself (asMainModule).
 require('./arch-pin')
 require('slateboxjs/dist/slateboxjs.css')
+// Back from a sign-in at a provider: the page's address gets a project link's key back before any module reads it.
+require('../imports/api/client/signin-return')
 const { runInSlices, browserPause, asMainModule } = require('../imports/api/client/boot-slices.mjs')
 const { BOOT_WARM } = require('../imports/api/client/boot-warm.mjs')
 

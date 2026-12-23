@@ -49,7 +49,7 @@ import { presentTarget } from './presentations/presentTarget.mjs'
 import { CreativeStates } from '../../api/client/creativeSlateStates'
 import copySlate from '../../api/client/copySlate'
 import { SlateAccess, Slates } from '../../api/common/models'
-import { COPY_LINK_WORDS, COPY_SOURCE, copyLinkPlan, ownLinkKey, slateLinkUrl } from '../../api/common/copy-link.mjs'
+import { COPY_LINK_WORDS, COPY_SOURCE, copyByHand, copyLinkPlan, ownLinkKey, projectLinkOf, slateLinkUrl } from '../../api/common/copy-link.mjs'
 import { copyAllowed } from '../../api/common/viewer-copy.mjs'
 import { originCredit } from './library/libraryCopy.mjs'
 import confirmService from '../common/confirm'
@@ -253,8 +253,20 @@ export default function CanvasToolbar({ slate, title: appTitle, privacy: appPriv
   async function copyLink() {
     if (copyPlan === 'share') { setShareAsk(COPY_SOURCE); openShare(); return }
     const url = slateLinkUrl({ accessKey: ownKey, href: window.location.href, origin: window.location.origin })
-    try { await navigator.clipboard.writeText(url); setTold(copyPlan === 'copy-private' ? COPY_LINK_WORDS.privateCopied : COPY_LINK_WORDS.copied) }
-    catch { setTold(url === window.location.href ? COPY_LINK_WORDS.manual : COPY_LINK_WORDS.shareToCopy) }
+    // opened by its project's link: a private slate's own address does not open for others, so that link is offered beside
+    // it, as a choice of its own (it opens the whole project)
+    const projectLink = projectLinkOf(window.location.search, window.location.origin)
+    try {
+      await navigator.clipboard.writeText(url)
+      if (copyPlan === 'copy-private' && projectLink) { setTold(COPY_LINK_WORDS.projectCopied); setProjectLinkOffer(projectLink); return }
+      setTold(copyPlan === 'copy-private' ? COPY_LINK_WORDS.privateCopied : COPY_LINK_WORDS.copied)
+    } catch { setTold(url === window.location.href ? COPY_LINK_WORDS.manual : projectLink ? copyByHand(url) : COPY_LINK_WORDS.shareToCopy) }
+  }
+  const [projectLinkOffer, setProjectLinkOffer] = useState(null)
+  async function copyProjectLink() {
+    const link = projectLinkOffer
+    setProjectLinkOffer(null)
+    try { await navigator.clipboard.writeText(link); setTold(COPY_LINK_WORDS.projectLinkCopied) } catch { setTold(copyByHand(link)) }
   }
 
   async function makeCopy() {
@@ -548,8 +560,9 @@ export default function CanvasToolbar({ slate, title: appTitle, privacy: appPriv
       {roomOpen && <RoomChrome shareId={route} adopt={roomAdopted} onClose={() => { setRoomOpen(false); setRoomAdopted(null) }} />}
       {askRoomOpen && <AskTheRoomDialog shareId={route} open onClose={(added) => { setAskRoomOpen(false); if (added) setTold('Added a question for the room to the step.') }} />}
     </Suspense>}
-    <Snackbar open={Boolean(told)} autoHideDuration={4000} onClose={() => setTold('')} message={told}
-      anchorOrigin={{ vertical: 'top', horizontal: 'center' }} ContentProps={{ role: 'status' }} />
+    <Snackbar open={Boolean(told)} autoHideDuration={projectLinkOffer || told.includes('://') ? 12000 : 4000} onClose={() => { setTold(''); setProjectLinkOffer(null) }} message={told}
+      action={projectLinkOffer && told === COPY_LINK_WORDS.projectCopied && <Button color="inherit" size="small" data-copy-project-link="" onClick={copyProjectLink}>{COPY_LINK_WORDS.projectChoice}</Button>}
+      anchorOrigin={{ vertical: 'top', horizontal: 'center' }} ContentProps={{ role: 'status', sx: { '& .MuiSnackbarContent-message': { overflowWrap: 'anywhere' } } }} />
     {projection && <Dialog fullScreen open onClose={() => setProjection(null)} slotProps={{ paper: { 'aria-label': 'Slate presentation' } }}>
       <Box sx={{ display: 'flex', justifyContent: 'flex-end', p: 1 }}><Button onClick={() => setProjection(null)}>Exit presentation</Button></Box>
       <CreativeSlate shareId={projection.shareId} readOnly onExitPresentation={() => setProjection(null)} />

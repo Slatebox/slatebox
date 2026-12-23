@@ -8,6 +8,7 @@
 // The same on a wide screen and a phone (the slate menu is a sheet there; Share fills the screen).
 // Plain data and reading, shared by the page and its tests (scripts/copy-link.test.mjs).
 
+import { cleanProjectKey, withoutProjectKey } from './project-link-key.mjs'
 import { editLinkUrl } from './teammate-nudge.mjs'
 
 /** The share source counted with a link made from Copy link (growth.mjs SHARE_SOURCES). */
@@ -18,6 +19,10 @@ export const COPY_LINK_WORDS = Object.freeze({
   manual: 'Copy the link from the address bar',
   shareToCopy: 'Could not copy. Open Share to copy the link.',
   privateCopied: 'Link copied. This slate is private, so it opens only for people it is shared with.',
+  // a private slate opened through its project's link: its own address, and the project's link as a choice of its own
+  projectCopied: 'Link copied. It opens only for people invited to this slate or its project.',
+  projectChoice: "Copy the project's link",
+  projectLinkCopied: "The project's link is copied. It opens every slate in the project.",
   heading: 'This slate is private',
   body: 'Its address opens only for you and the people you added. Copy a link that opens for anyone you send it to. The slate becomes unlisted: anyone with the link can open it.',
   edit: 'Copy edit link',
@@ -48,10 +53,24 @@ export function ownLinkKey(grants, slateId, visibility) {
   return link && link.type === visibility && !link.userId && typeof link.accessKey === 'string' ? link.accessKey : null
 }
 
-/** The link Copy link copies: the slate's own link where there is one, else the page's address. */
+/**
+ * The link Copy link copies: the slate's own link where there is one, else the page's address, never with the key of a
+ * project's link the page was opened by: that key opens the whole project.
+ */
 export function slateLinkUrl({ accessKey = null, href = '', origin = '' } = {}) {
-  return editLinkUrl(accessKey, origin) || href
+  const own = editLinkUrl(accessKey, origin)
+  if (own) return own
+  return href.startsWith(`${origin}/`) && origin ? origin + withoutProjectKey(href.slice(origin.length)) : href
 }
+
+/** The project's link the page was opened by, as its Share shows it, or null. */
+export function projectLinkOf(search, origin) {
+  const key = cleanProjectKey(new URLSearchParams(search).get('p'))
+  return key && origin ? `${origin}/p/${key}` : null
+}
+
+/** When the browser refuses to copy: the address to copy by hand, never "from the address bar" when that holds a key. */
+export const copyByHand = (url) => `Could not copy. This is the link: ${url}`
 
 /**
  * The words after Share's copy step made a link, by the role it gives: copied, or (copied false) to select and copy

@@ -21,7 +21,7 @@ const REFUSALS = {
 }
 
 /** "Sign in with SSO" by address: the person types their work email and is sent to their company's sign-in. */
-function SsoByEmail({ next }) {
+function SsoByEmail({ next, kept }) {
   const [open, setOpen] = useState(false)
   const [email, setEmail] = useState('')
   const [busy, setBusy] = useState(false)
@@ -31,7 +31,7 @@ function SsoByEmail({ next }) {
     setBusy(true)
     setNone(false)
     const found = await discoverSso(email)
-    if (found) { startSso({ connectionId: found.connectionId, next, email: email.trim() }); return }
+    if (found) { startSso({ connectionId: found.connectionId, next, kept, email: email.trim() }); return }
     setBusy(false)
     setNone(true)
   }
@@ -63,6 +63,7 @@ export function SsoSignIn({ next }) {
   const refused = query.get('sso')
   // (under "SSO only" the page they asked for is in ?next=: SsoGate, sso.jsx; home is no place asked for)
   const back = next && next !== '/' ? next : query.get('next')
+  const kept = Boolean(back) && back !== next
   return (
     <Box sx={{ mb: 2, display: 'grid', gap: 1 }}>
       {refused ? (
@@ -71,11 +72,11 @@ export function SsoSignIn({ next }) {
         </Typography>
       ) : null}
       {enabled ? (
-        <Button id="ssoSignIn" type="button" fullWidth variant="contained" color="primary" onClick={() => startSso({ next: back })}>
+        <Button id="ssoSignIn" type="button" fullWidth variant="contained" color="primary" onClick={() => startSso({ next: back, kept })}>
           {label} &rarr;
         </Button>
       ) : null}
-      <SsoByEmail next={back} />
+      <SsoByEmail next={back} kept={kept} />
     </Box>
   )
 }

@@ -11,6 +11,7 @@ import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
 import { useTracker } from 'meteor/react-meteor-data'
 import { getOpenPage } from '../../api/client/offlineDevice'
+import { keepPlace, takePlace, wholePlace } from '../../api/common/signin-place.mjs'
 import { Navigate, useLocation, useNavigate } from '../router'
 import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
@@ -63,11 +64,16 @@ function takeVerifier() {
   }
 }
 
-/** Start a sign-in with a connection (none: the server's own), bound to this tab. */
-export function startSso({ connectionId, next, email } = {}) {
+const tab = () => { try { return window.sessionStorage } catch { return null } }
+
+/**
+ * Start a sign-in with a connection (none: the server's own), bound to this tab. A project link's key in `next` stays in the
+ * tab (signin-place.mjs). kept: `next` is what the gate left in the address, whose whole place this tab holds already.
+ */
+export function startSso({ connectionId, next, email, kept = false } = {}) {
   const verifier = newVerifier()
   try { window.sessionStorage.setItem(VERIFIER_KEY, verifier) } catch { /* the sign-in then fails at /sso/done */ }
-  const params = new URLSearchParams({ next: samePath(next), verifier })
+  const params = new URLSearchParams({ next: keepPlace(kept ? wholePlace(samePath(next), tab()) : samePath(next), tab()), verifier })
   if (connectionId) params.set('c', connectionId)
   if (email) params.set('email', email)
   window.location.assign('/sso/start?' + params)
@@ -96,7 +102,7 @@ export function SsoDone() {
   useEffect(() => {
     const fragment = new URLSearchParams(window.location.hash.slice(1))
     const ticket = fragment.get('ticket')
-    const next = samePath(fragment.get('next'))
+    const next = takePlace(samePath(fragment.get('next')), tab())
     // The ticket works once; keep it out of the history and of anything that reads the address.
     window.history.replaceState(null, '', '/sso/done')
     const verifier = takeVerifier()
@@ -122,6 +128,7 @@ export function SsoGate() {
   if (!only || pending) return null
   if (user && !user.isAnonymous) return null
   if (OPEN_PATHS.some(path => path.test(location.pathname))) return null
-  const next = location.pathname + location.search
+  // (the sign-in page's address names the place without a project link's key: signin-place.mjs)
+  const next = keepPlace(location.pathname + location.search, tab())
   return <Navigate replace to={'/login?next=' + encodeURIComponent(next)} />
 }

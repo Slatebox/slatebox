@@ -20,6 +20,15 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Changed
+
+- **Copy link gives the slate's own address.** When that opens only for invited people, one line says so, and on a slate
+  opened through a project's link it offers **Copy the project's link** beside it.
+
+### Security
+
+- Security fixes: update as soon as you can.
+
 ## [2.70.9] - 2026-12-23
 
 ### Highlights

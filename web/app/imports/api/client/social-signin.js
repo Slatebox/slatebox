@@ -15,6 +15,7 @@ import './microsoft-signin'
 import { handOverGuest, sessionToHandOver } from './guest-handover'
 import { isMember } from '../common/account-kind.mjs'
 import { PROVIDERS, SOCIAL_SERVICES, chooseLoginStyle, inAppBrowser, SERVED_WAIT_MS, isSocialService, rememberSocialStart, shownProviders, socialErrorText, socialStartPending, takeSocialStart } from '../common/social-signin.mjs'
+import { placeForProvider } from '../common/signin-place.mjs'
 import { readSignInHint } from '../common/sign-in-hint.mjs'
 import { rememberSignedIn } from '../../ui/common/accountCopy.mjs'
 
@@ -97,8 +98,9 @@ export function startSocialSignIn(provider, { next = '/', phone = false, onError
     Meteor[LOGIN[service]]({
       loginStyle,
       requestPermissions: provider.scopes,
-      // back to this same page: it goes on to `next` once the sign-in is done
-      ...(loginStyle === 'redirect' && { redirectUrl: window.location.href }),
+      // back to this same page: it goes on to `next` once the sign-in is done. The provider reads this address, so a project
+      // link's key stays in the tab and is put back when the page returns (signin-return.js)
+      ...(loginStyle === 'redirect' && { redirectUrl: window.location.origin + placeForProvider(`${window.location.pathname}${window.location.search}${window.location.hash}`, storage()) }),
     }, ended)
   } catch (error) {
     // a popup the browser blocked is thrown here, never given to the callback (Meteor's OAuth.showPopup: "The login

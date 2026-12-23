@@ -4,6 +4,7 @@ import { Accounts } from 'meteor/accounts-base'
 import { Tracker } from 'meteor/tracker'
 import { useLocation, useNavigationType } from '../../ui/router'
 import { deviceSlates, endSession, forgetDevice, forgetNames, getOpenPage, ownNames, stopKeeping, sweepCopies } from './offlineDevice'
+import { forgetPlace } from '../common/signin-place.mjs'
 import {
   afterLogout, clearSession, clearSignedOut, forgetMember, isSignedOut, markSignedOut, mayStartGuest, noAccountPath, noAccountTarget,
   rememberMember, signOutAndLeave, storedMember, SIGN_IN_PATH,
@@ -63,6 +64,7 @@ export async function signOut() {
 async function signOutNow() {
   leaving = true
   stopKeeping()
+  try { forgetPlace(window.sessionStorage) } catch { /* storage is blocked */ }
   // (first, and with no server: the names are gone even when this page is closed before the rest)
   forgetNames()
   let provider = null
