@@ -1081,7 +1081,10 @@ export default function Canvas() {
           verb = 'full'
         }
 
-        if (isGuest && !trackGuest.allow) {
+        // (a project's link opens a private slate for viewing with no account too: slates.open and the room token said so,
+        // and a visit is recorded only on a public or unlisted slate. It gives no more than that: a guest who comes later does)
+        const viewsByProject = Boolean(projectKeyRef.current) && accessLevel.current.isReadOnly
+        if (isGuest && !trackGuest.allow && !viewsByProject) {
           await confirmService.show({
             theme,
             title: `Slate is inaccessible`,

@@ -85,6 +85,11 @@ test('an opening that fails is still said, as on any slate', async () => {
   await assert.rejects(openWithGuest({ make: async () => {}, open: async () => { throw new Error('no such slate') }, late() {} }), /no such slate/)
 })
 
+test('with no guest the slate stays open for viewing: a project link\'s visitor is not turned away for having no visit', () => {
+  const canvas = readFileSync(new URL('../web/app/imports/ui/pages/Canvas.jsx', import.meta.url), 'utf8')
+  assert.match(canvas, /const viewsByProject = Boolean\(projectKeyRef\.current\) && accessLevel\.current\.isReadOnly\n\s*if \(isGuest && !trackGuest\.allow && !viewsByProject\) \{/)
+})
+
 test('late rights reach the open page as it is: no reload, nothing cleared', () => {
   const canvas = readFileSync(new URL('../web/app/imports/ui/pages/Canvas.jsx', import.meta.url), 'utf8')
   const body = canvas.slice(canvas.indexOf('async function rightsArrived()'), canvas.indexOf('// No connection: the slate opens from the copy'))

@@ -152,3 +152,89 @@ for (const [size, wide] of [[desk, true], [phone, false]]) for (const who of ['a
     await expect(missing(page), 'the open page too').toBeVisible({ timeout: 30000 })
   })
 }
+
+// The guest a slate's own address makes for someone with no account (/canvas/<slate>?p=<key>), by a server slow to make one:
+// the slate opens for viewing after 3 seconds at most, and what the link lets them do arrives with the guest, on the page as
+// it is. One that never answers leaves them viewing.
+/** Holds back the page's asking for a guest. release() lets it through. */
+async function holdGuest(page) {
+  const waiting = []
+  let held = true
+  await page.routeWebSocket(/websocket/, (socket) => {
+    const server = socket.connectToServer()
+    socket.onMessage((message) => {
+      if (held && /createAnonymous|createGuestFromLink/.test(String(message))) waiting.push(() => server.send(message))
+      else server.send(message)
+    })
+    server.onMessage((message) => socket.send(message))
+  })
+  return { asked: () => waiting.length, release: () => { held = false; for (const send of waiting.splice(0)) send() } }
+}
+const drawn = (page) => page.waitForFunction(() => (window.slate?.v2?.nodes?.allNodes?.length ?? 0) >= 2 && document.documentElement.classList.contains('sb-drawn'), null, { timeout: 60000 })
+const mayEdit = (page) => page.evaluate(() => !window.slate.v2.isReadOnly())
+
+for (const answers of [true, false]) {
+  test(`a slate by a project's edit link, and a server that ${answers ? 'is late to make' : 'never makes'} the guest`, async ({ browser }) => {
+    owner = await (await browser.newContext(desk)).newPage()
+    await signUp(owner, 'owner')
+    const { projectId } = await call(owner, 'projects.create', { name: 'Field school' })
+    const { shareId } = await call(owner, 'slates.importMermaid', { mermaid: 'flowchart LR\n  a[One] --> b[Two]', name: 'Plan', projectId })
+    const key = (await confirmed(owner, 'projects.share', { projectId, link: 'editor' })).link.url.split('/p/')[1]
+    const page = await (await browser.newContext(desk)).newPage()
+    const errors = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    const guest = await holdGuest(page)
+    await page.goto(`${ORIGIN}/canvas/${shareId}?p=${key}`)
+    await expect.poll(guest.asked, { timeout: 60000 }).toBeGreaterThan(0)
+    const at = Date.now()
+    await drawn(page)
+    const waited = Date.now() - at
+    console.log(`drawn ${waited} ms after the guest was asked for`)
+    expect(waited).toBeGreaterThan(2500)
+    expect(waited).toBeLessThan(9000)
+    await quiet(page)
+    expect([await mayEdit(page), await page.evaluate(() => window.Meteor.userId())]).toEqual([false, null])
+    const picked = await page.evaluate(() => {
+      window.sameLoad = true
+      const [node] = window.slate.v2.nodes.allNodes
+      window.slate.v2.selectNodes([node])
+      return window.slate.v2.getSelectedNodes().map((one) => one.options.id)
+    })
+    expect(picked).toHaveLength(1)
+    // where the picked note is on the screen
+    const place = () => page.evaluate((id) => { const { x, y, width } = window.slate.v2.nodes.one(id).svgGroup.node.getBoundingClientRect(); return [x, y, width].map(Math.round) }, picked[0])
+    // (the canvas settles for a moment after it is drawn)
+    let before = await place()
+    await expect.poll(async () => { const was = before; before = await place(); return String(was) === String(before) }, { intervals: [700], timeout: 10000 }).toBe(true)
+    // viewing, as the link lets anyone: nothing says it is not theirs to open
+    const refused = page.getByText('not shared with you', { exact: false })
+    await expect(refused).toHaveCount(0)
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/late-guest-before.png` })
+    if (answers) {
+      guest.release()
+      await expect.poll(() => mayEdit(page), { timeout: 20000 }).toBe(true)
+      expect(await page.evaluate(() => [window.sameLoad, window.Meteor.user()?.isAnonymous])).toEqual([true, true])
+      expect(await page.evaluate(() => window.slate.v2.getSelectedNodes().map((one) => one.options.id))).toEqual(picked)
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/late-guest-after.png` })
+      expect(await place()).toEqual(before)
+      await expect(refused).toHaveCount(0)
+      // and it is a real right: the owner gets what they write, live and saved
+      await owner.goto(`${ORIGIN}/canvas/${shareId}`)
+      await drawn(owner)
+      await page.evaluate(() => { window.slate.v2.addNode({ id: 'late', text: 'By a late guest', x: 160, y: 420, width: 220, height: 80 }) })
+      await expect.poll(() => owner.evaluate(() => Boolean(window.slate.v2.nodes.allNodes.some((node) => node.options.id === 'late'))), { timeout: 15000 }).toBe(true)
+      await expect.poll(async () => (await call(owner, 'slates.open', { shareId })).slateBase.nodes.some((node) => String(node.options.text).includes('By a late guest')), { timeout: 30000 }).toBe(true)
+    } else {
+      // past every limit of the wait for a guest (start-wait.mjs)
+      await page.waitForTimeout(45000)
+      expect(await page.evaluate(() => [window.sameLoad, window.Meteor.userId()])).toEqual([true, null])
+      expect(await mayEdit(page)).toBe(false)
+      await expect(refused).toHaveCount(0)
+      expect(new URL(page.url()).pathname).toBe(`/canvas/${shareId}`)
+      expect(await page.evaluate(() => window.slate.v2.nodes.allNodes.length)).toBeGreaterThanOrEqual(2)
+    }
+    expect(errors).toEqual([])
+    await page.context().close()
+    await owner.context().close()
+  })
+}
