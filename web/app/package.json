@@ -88,7 +88,7 @@
     "extract-colors": "^4.2.1",
     "fontkit": "^2.0.4",
     "gifenc": "1.0.3",
-    "googleapis": "^173.0.0",
+    "googleapis": "^191.0.0",
     "hex-rgb": "^5.0.0",
     "image-to-base64": "^2.2.0",
     "jose": "^6.2.19",
