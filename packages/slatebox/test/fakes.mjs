@@ -225,6 +225,9 @@ export async function cli(argv, { run, env = {}, home, fetch, tty = false, input
     fetch: fetch || (async () => ({ ok: true, status: 200, json: async () => ({ ok: true }) })),
     // Whether a browser can open is decided from env and platform alone, never from this machine.
     inContainer: () => false,
+    // Every port is free: test files run side by side with the same ports, and really opening one here made them fail each
+    // other at random. A test about a taken port gives the real check (src/targets/hosts.mjs portFree).
+    portFree: async () => true,
     ...io,
   })
   const events = out.split('\n').filter(Boolean).map(line => {

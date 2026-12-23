@@ -55,6 +55,7 @@ export async function richCli(argv, { run, fetch, home, env = {}, columns = 100,
     statfs: () => ({ bavail: 1e9, bsize: 4096 }),
     // Whether a browser can open is decided from env and platform alone, never from this machine.
     inContainer: () => false,
+    portFree: async () => true, // as in fakes.mjs
     ...io,
   })
   let failure = null

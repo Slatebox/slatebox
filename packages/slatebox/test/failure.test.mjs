@@ -2,11 +2,14 @@
 // failure ping that carries the code, the Docker version and a free-disk range and nothing else
 // (fix/install-failure-reason-1217: an install in Brazil stopped at 'image' and the ping said only that).
 import assert from 'node:assert/strict'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { test } from 'node:test'
 import { EXIT, InstallError } from '../src/errors.mjs'
 import { DISK_BUCKETS, NEXT_STEPS, REASONS, TROUBLESHOOTING, diskBucket, dockerVersionBucket, explains, failureReason, helpLink, nextLines, reasonOf } from '../src/failure.mjs'
 import { layerProgress, pullTimeoutMs, pullWithProgress } from '../src/image.mjs'
 import { pingBody } from '../src/telemetry.mjs'
+import { tempDir } from './temp-dir.mjs'
 
 const precondition = (message, details = {}) => new InstallError(EXIT.PRECONDITION, message, details)
 
@@ -158,7 +161,10 @@ test('the runner hands docker pull\'s lines over as they come (for the progress 
   const { makeRunner } = await import('../src/runner.mjs')
   const run = makeRunner({ debug: () => {} })
   const seen = []
-  const result = await run('sh', ['-c', 'printf "aaaaaaaaaaaa: Pulling fs layer\\n"; sleep 0.1; printf "aaaaaaaaaaaa: Pull complete\\n"'], { onStdout: text => seen.push(text) })
+  // the second line is printed only once the first has been handed over, however busy the computer is
+  const got = join(tempDir('sbx-lines-'), 'first')
+  const result = await run('sh', ['-c', 'printf "aaaaaaaaaaaa: Pulling fs layer\\n"; until [ -e "$0" ]; do sleep 0.02; done; printf "aaaaaaaaaaaa: Pull complete\\n"', got],
+    { timeout: 30_000, onStdout: text => { seen.push(text); writeFileSync(got, '') } })
   assert.equal(result.code, 0)
   assert.equal(seen.join(''), 'aaaaaaaaaaaa: Pulling fs layer\naaaaaaaaaaaa: Pull complete\n')
   assert.ok(seen.length >= 2, 'in pieces, as they came')

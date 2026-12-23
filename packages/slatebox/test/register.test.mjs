@@ -60,7 +60,7 @@ async function run(argv, { home, fetch, exec, env = {}, tty = false }) {
   stderr.on('data', (c) => { err += c })
   const stdin = new PassThrough()
   if (tty) { stdin.isTTY = true; stderr.isTTY = true }
-  const code = await main([...argv, '--home', home], { env: { HOME: home, ...env }, stdin, stdout, stderr, fetch, registrationExec: exec, platform: 'linux', arch: 'x64' })
+  const code = await main([...argv, '--home', home], { env: { HOME: home, ...env }, stdin, stdout, stderr, fetch, registrationExec: exec, platform: 'linux', portFree: async () => true, arch: 'x64' })
   return { code, out, err }
 }
 

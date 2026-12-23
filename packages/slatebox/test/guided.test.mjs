@@ -6,6 +6,7 @@ import { createServer } from 'node:net'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { HELP } from '../src/cli.mjs'
+import { portFree } from '../src/targets/hosts.mjs'
 import { cli, FakeDocker, sandbox } from './fakes.mjs'
 import { tempDir } from './temp-dir.mjs'
 
@@ -115,7 +116,7 @@ test('the chosen port is taken: exit 4 names the port and --port, nothing starte
   const { docker, home } = setup()
   const { server, port } = await heldPort()
   try {
-    const result = await cli([...BASE, '--port', String(port), '--yes', '--json'], { run: docker.run, home })
+    const result = await cli([...BASE, '--port', String(port), '--yes', '--json'], { run: docker.run, home, io: { portFree } })
     assert.equal(result.code, 4)
     assert.match(result.events.at(-1).message, new RegExp(`Port ${port} on this computer is taken.*--port`))
     assert.equal(ups(docker), 0)
