@@ -694,6 +694,25 @@ test("a drawing that can't be read is left out of a save, everything else is kep
   assert.equal((await core.check({ current: await slates.findOne({ _id: "s2" }), set: { nodes: [drawnNote("a", cut)] }, expectedRevision: 1 })).refused.notes.length, 1);
 });
 
+test("a drawing larger than a slate draws at once is left out of a save; the note, the rest of the slate and a stored drawing stay", async () => {
+  const { slates, core } = setup();
+  const good = '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h9"/></svg>';
+  const pattern = `<defs><pattern id="p" width="10" height="10" patternUnits="userSpaceOnUse">${'<rect width="1" height="1"/>'.repeat(200)}</pattern></defs>`;
+  const large = `<svg xmlns="http://www.w3.org/2000/svg">${pattern}${'<rect fill="url(#p)" width="9" height="9"/>'.repeat(300)}</svg>`;
+  const stored = async () => Object.fromEntries((await slates.findOne({ _id: "s1" })).nodes.map((one) => [one.options.id, one.options.svgContent]));
+  await seed(core, [drawnNote("a", good), note("b", "Beta")]);
+  let saved = await core.save({ slateId: "s1", actor: person, source: "save", build: setNodes([drawnNote("a", large), drawnNote("n", large), note("b", "Later")]) });
+  assert.deepEqual(saved.refused.notes, ["a", "n"]);
+  assert.match(saved.refused.message, /more than a slate can draw at once/);
+  assert.deepEqual(await stored(), { a: good, n: undefined, b: undefined });
+  assert.equal((await slates.findOne({ _id: "s1" })).nodes[2].options.text, "Later");
+  // one the slate held already stays in its own note, through later saves
+  await slates.updateOne({ _id: "s1" }, { $set: { nodes: [drawnNote("old", large)] } });
+  saved = await core.save({ slateId: "s1", actor: person, source: "save", build: setNodes([drawnNote("old", large), note("b", "Beta")]) });
+  assert.equal(saved.refused, undefined);
+  assert.deepEqual(await stored(), { old: large, b: undefined });
+});
+
 test("a drawing that is not quite XML is repaired as it is saved", async () => {
   const { slates, core } = setup();
   await seed(core, [drawnNote("a", '<svg viewBox="0 0 9 9"><title>Fish & chips</title><path fill=red d="M0 0h9"/></svg>'), drawnNote("b", '<path onclick="go()" d="M0 0h9"/>')]);

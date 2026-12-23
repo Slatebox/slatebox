@@ -22,6 +22,7 @@
 //
 // MIT, runs without Meteor, on the server and in the browser (scripts/hosted-export-inline.test.mjs).
 
+import { stylePieces } from './drawing-parts.mjs'
 import { sheetLimits, sheetsOntoShapes } from './svg-sheet.mjs'
 import { finish } from './steps.mjs'
 import { LOCAL_REF, loadsNothing, sheetLoadsNothing } from './svg-values.mjs'
@@ -145,6 +146,10 @@ export function safeStyle(css, tight = typeof css === 'string' ? squeezed(css) :
   return sheetLoadsNothing(css, (target) => LOCAL_REF.test(target) || DATA_STYLE.test(target))
 }
 
+// A style without its custom properties that point at a part of the drawing (--p: url(#a)), as the canvas draws it.
+const LINKED_PROPERTY = /^\s*--[^:]*:[^]*url\(/i
+export const withoutLinkedProperties = (css) => (/--/.test(css) && /url\(/i.test(css) ? stylePieces(css).filter((one) => !LINKED_PROPERTY.test(one)).join(';') : css)
+
 // The value an attribute is written with, or null when it is left out.
 function keptAttribute(element, name, value, counts, pictures, tight = squeezed(value)) {
   const drop = () => {
@@ -167,7 +172,7 @@ function keptAttribute(element, name, value, counts, pictures, tight = squeezed(
     if (LOCAL_HREF.has(element) && LOCAL_REF.test(target)) return target
     return drop()
   }
-  if (local === 'style') return safeStyle(value, tight) ? value : drop()
+  if (local === 'style') return safeStyle(value, tight) ? withoutLinkedProperties(value) : drop()
   // (Names and words are kept in attributes too, a note's in aria-label and data-*: no browser reads those as a value.)
   if (/^(?:aria-|data-|(?:id|class|role|rel|lang)$)/.test(local)) return value
   if (/javascript:|vbscript:|data:/.test(tight) || !loadsNothing(value)) return drop()
@@ -425,7 +430,7 @@ export function* readExportSvg(input, { pictures = 'data', limits = sheetLimits(
       const css = styles.get(shape) ?? ''
       if (!css && own === shape.wrote) continue
       // (the text as it is written, checked last)
-      if (safeStyle(css + own)) out[at] = `${before} style="${escapeAttribute(css + own)}"${after}`
+      if (safeStyle(css + own)) out[at] = `${before} style="${escapeAttribute(withoutLinkedProperties(css + own))}"${after}`
       else counts.attributes += 1
     }
     const kept = [fonts, moves].filter((one) => one && safeStyle(one)).join('')

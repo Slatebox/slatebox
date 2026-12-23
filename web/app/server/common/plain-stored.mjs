@@ -13,6 +13,7 @@
 // A server stores through plainSetInTurns, plainDeckInTurns and plainValueInTurns: every drawing is read, whatever its
 // size, in turns that let other requests be answered (turns.mjs), and only then is the value walked.
 import { createHash } from 'node:crypto'
+import { drawsTooMuchOf } from '../../imports/api/common/drawing-parts.mjs'
 import { finish } from '../../imports/api/common/steps.mjs'
 import { sheetLimits } from '../../imports/api/common/svg-sheet.mjs'
 import { SvgSanitizeError } from '../../imports/api/common/export-svg-sanitize.mjs'
@@ -106,6 +107,8 @@ const HEAD = /^<\?xml[^>]*\?>\s*/
 const NAMESPACES = /^<svg(?: xmlns(?::xlink)?="http:\/\/www\.w3\.org\/(?:2000\/svg|1999\/xlink)")*/
 const sameDrawing = (one, other) => one.replace(NAMESPACES, '') === other.replace(NAMESPACES, '')
 
+const TOO_MUCH = 'It is more than a slate can draw at once.'
+
 // A drawing as it is stored: as the reader writes it. The text itself when it is written so already.
 function* storedDrawing(svg, read) {
   const whole = /^\s*(?:<\?xml[^>]*\?>\s*)?<svg[\s>]/i.test(svg)
@@ -116,6 +119,8 @@ function* storedDrawing(svg, read) {
     read.added -= most - limits.written
     if (unstyled) read.unstyled.add(svg)
     yield
+    // (one that comes to more than a browser draws at once is not taken, as the canvas would not draw it)
+    if (yield* drawsTooMuchOf(clean)) throw new SvgSanitizeError(TOO_MUCH)
     const kept = clean.replace(HEAD, '').trimEnd()
     const again = whole ? kept : kept.replace(/^<svg[^>]*>/, '').slice(0, -'</svg>'.length)
     yield
