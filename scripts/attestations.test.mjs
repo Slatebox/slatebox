@@ -499,7 +499,7 @@ for (const [title, saves, ownChange, revision] of [
   ['someone else\'s agent, through their own chat and conversation', [{ ...ANAS_AGENT, tokenId: 'chat:c1' }, { ...ANAS_AGENT, tokenId: 'session:c1' }, { ...ANAS_AGENT, source: 'settings' }], 'no'],
   ...['cards:linear', 'agent:live:s1', 'agent:slatebox:t1', 'recipe:r1', 'connector:slack:ana', 'something-new:1', undefined]
     .map((tokenId) => [`an agent that may pass on other people's work saved (${tokenId})`, [{ ...ANAS_AGENT, tokenId }], 'unconfirmed']),
-  ...['copy', 'import', 'library', 'mermaid', 'workshop', 'restore', 'reveal', 'exercise', 'something-new', undefined]
+  ...['copy', 'import', 'library', 'mermaid', 'workshop', 'restore', 'reveal', 'exercise', 'brand', 'undo', 'something-new', undefined]
     .map((source) => [`an agent brought something in (${source})`, [{ kind: 'agent', userId: 'ana', tokenId: 't1', source: source ?? 'none' }], 'unconfirmed']),
   ['an agent of nobody known saved', [{ kind: 'agent', userId: null, tokenId: 't1' }], 'unconfirmed'],
   ['the server saved something that is not its own upkeep', [{ ...SERVER, source: 'learn-publish' }], 'unconfirmed'],

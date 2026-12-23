@@ -38,8 +38,9 @@ export const DOWNLOAD_TTL_MS = 60 * 60 * 1000
 export const RECORD_VERSION = 2
 // The only saves known to hold their own maker's changes and nobody else's. Whatever is not listed here, a new connector
 // or a new writer included, leaves the answer at 'unconfirmed': a page's save (it carries what others did in the live
-// room), a copy, an import or a library item (someone else may have made what it brings), a workshop, and an agent that
-// passes on other people's work or words (synced cards, Slatebox Live, recipes, connectors, @Slatebox tasks).
+// room), a copy, an import, a library item, a shape from the shape library or the team's brand kit (someone else may
+// have made what it brings), an undo or redo (it puts back what was there, whoever made it), a workshop, and an agent
+// that passes on other people's work or words (synced cards, Slatebox Live, recipes, connectors, @Slatebox tasks).
 const AGENT_VIA = new Set(['token', 'chat', 'session'])
 const AGENT_SOURCES = new Set(['create', 'operations', 'settings'])
 const ownWorkOnly = ({ userId, kind, source, via }) => (kind === 'agent' && typeof userId === 'string' && userId !== '' && AGENT_VIA.has(via) && AGENT_SOURCES.has(source))

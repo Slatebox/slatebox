@@ -105,7 +105,8 @@ export default function SignedOffVersions({ shareId, open, canRestore, onRestore
               )}
               {(item.ownChange === 'unconfirmed' || item.ownChange === 'no') && (
                 <Tooltip title={ownChangeWords(item)}>
-                  <Chip size="small" variant="outlined" label={item.ownChange === 'no' ? OWN_CHANGE_NO_CHIP : OWN_CHANGE_UNCONFIRMED_CHIP} />
+                  {/* read in full on a phone: the words go on a second line, never cut */}
+                  <Chip size="small" variant="outlined" data-testid="own-change-chip" label={item.ownChange === 'no' ? OWN_CHANGE_NO_CHIP : OWN_CHANGE_UNCONFIRMED_CHIP} sx={{ maxWidth: '100%', height: 'auto', minHeight: 24, '& .MuiChip-label': { whiteSpace: 'normal', py: 0.25 } }} />
                 </Tooltip>
               )}
             </Stack>

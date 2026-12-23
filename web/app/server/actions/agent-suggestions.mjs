@@ -44,7 +44,7 @@ const loadFor = (write) => async (principal, input, ctx) => {
 // Saves a kept suggestion or an undo through the edit path, as whoever kept or undid it.
 const saverFor = (ctx) => async (principal, slate, plan, attribution) => {
   const result = await applyToCanvas(principal, { plan, userMessage: '', expectedRevision: slate.revision ?? 0 }, {
-    ...ctx, mode: 'save', idempotencyKey: null, resource: slate, attribution,
+    ...ctx, mode: 'save', idempotencyKey: null, resource: slate, attribution, ...(attribution?.undo && { source: 'undo' }),
   })
   return { revision: result.body.revision }
 }

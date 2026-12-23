@@ -102,7 +102,9 @@ export const brandApply = defineAction({
     // A preview reads; it never saves (and a plan with nothing in it saves nothing either).
     if (mode === 'preview' || !plan.operations.length) return { ...base, mode: mode === 'preview' ? 'preview' : 'save', revision: slate.revision ?? 0 }
     const edit = { plan: { message: 'Apply the brand kit', operations: plan.operations }, userMessage: 'Apply our brand kit: its colors, fonts and background', expectedRevision: input.expectedRevision ?? slate.revision ?? 0 }
-    const result = principal.kind === 'agent' ? await canvasEdit(principal, edit, ctx) : await applyToCanvas(principal, edit, ctx)
+    // The team's admins made the kit, not the caller: the save log says so (a sign-off reads it).
+    const saving = { ...ctx, source: 'brand' }
+    const result = principal.kind === 'agent' ? await canvasEdit(principal, edit, saving) : await applyToCanvas(principal, edit, saving)
     return { ...base, mode: 'save', revision: result.body?.revision ?? slate.revision ?? 0, outcome: result.body?.outcome === 'suggested' || result.status === 202 ? 'suggested' : 'saved' }
   },
 })

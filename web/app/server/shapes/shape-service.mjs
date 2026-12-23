@@ -50,11 +50,12 @@ export function createShapeService(deps) {
     })
     if (!doc) return null
     const candidate = doc.candidates.find((c) => c.candidateId === candidateId)
-    return candidate ? { candidate, describe: doc.describe, model: doc.model } : null
+    return candidate ? { candidate, describe: doc.describe, model: doc.model, own: doc.userId === principal.userId } : null
   }
 
   /**
-   * What `shape` names → { builtin: 'ellipse' } | { custom: { name, d, fillRule, ref }, libraryId }
+   * What `shape` names → { builtin: 'ellipse' } | { custom: { name, d, fillRule, ref }, libraryId, shared? }
+   * shared: a teammate may have drawn it (it was in the shape library before this call, or they asked for the drawing).
    * A candidate is saved to the person's library when it is used (save: true).
    */
   async function resolve(principal, shape, { save = true } = {}) {
@@ -77,13 +78,14 @@ export function createShapeService(deps) {
     else {
       const found = await findCandidate(principal, value)
       if (found) {
-        const { candidate, describe, model } = found
+        const { candidate, describe, model, own } = found
         const saved = save
           ? await library.save(principal, { name: candidate.name, d: candidate.d, fillRule: candidate.fillRule, describe, model, source: 'generated' })
           : { id: null, ...candidate }
         return {
           custom: { name: candidate.name, d: candidate.d, fillRule: candidate.fillRule, aspect: candidate.aspect, ...(saved.id ? { ref: { id: saved.id, name: candidate.name } } : {}) },
           libraryId: saved.id,
+          ...(!own && { shared: true }),
         }
       }
       // A library name: exact first, then a pack shape of that name, then the newest library
@@ -99,7 +101,7 @@ export function createShapeService(deps) {
     }
     if (!doc)
       throw new ShapeProblem('not_found', `There is no shape called ${value.slice(0, 60)} here. shapes.list names your shapes; shapes.generate draws new ones.`, 404)
-    return { custom: { name: doc.name, d: doc.d, fillRule: doc.fillRule, aspect: doc.aspect, ref: { id: doc._id, name: doc.name } }, libraryId: doc._id }
+    return { custom: { name: doc.name, d: doc.d, fillRule: doc.fillRule, aspect: doc.aspect, ref: { id: doc._id, name: doc.name } }, libraryId: doc._id, shared: true }
   }
 
   const noun = deps.icons || {

@@ -240,7 +240,8 @@ export const shapesApply = defineAction({
       plan,
       userMessage: `Shape: ${input.shape}`.slice(0, 200),
       expectedRevision: input.expectedRevision ?? slate.revision ?? 0,
-    }, ctx)
+      // a shape a teammate may have drawn: the save log says it came from the library
+    }, resolved.shared ? { ...ctx, source: 'library' } : ctx)
     if (ctx.mode !== 'preview' && resolved.libraryId) await service(deps).library.used(who, resolved.libraryId, input.ids.length)
     if (ctx.mode !== 'preview' && legend?.record) await deps.iconCredits.set(slate._id, legend.record)
     const name = resolved.builtin || resolved.custom?.name || resolved.picture?.name

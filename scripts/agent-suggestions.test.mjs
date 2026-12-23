@@ -254,8 +254,12 @@ test("undo is per agent action: it never undoes another agent's work, and leaves
   // A person changes the note A changed (its words), through the same edit path.
   const slate = w.slate("demo");
   await applyToCanvas(person(), { plan: { message: "Mine", operations: [{ kind: "update_nodes", target: { ids: ["second"] }, changes: { text: "Ada's words" } }] }, expectedRevision: slate.revision }, { deps: w.deps, mode: "save", now: () => 9000, resource: slate });
+  const sources = [];
+  const { save } = w.deps.saveCore;
+  w.deps.saveCore.save = (request) => (sources.push(request.source), save(request));
   const undone = await decide(w, person(), { decision: "undo", actionId: a.body.suggestion.actionId });
   assert.equal(undone.body.undone.length, 2, "A's note and A's colour");
+  assert.deepEqual(sources, ["undo"], "it puts back what was there: a sign-off never takes this save for its maker's own work");
   assert.ok(!ids(w).includes(fromA));
   const second = w.slate("demo").nodes.find((node) => node.options.id === "second").options;
   assert.equal(second.text, "Ada's words", "the person's later edit stays");
