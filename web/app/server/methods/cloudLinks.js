@@ -10,10 +10,33 @@ import CONSTANTS from '../../imports/api/common/constants'
 import { APILinks, Slates } from '../../imports/api/common/models'
 import { storeExport, storeImage } from '../common/fileStore'
 import { hostedDrawing } from '../common/hosted-drawing.mjs'
+import { oneAtATime } from '../common/turns.mjs'
 import { SvgSanitizeError } from '../../imports/api/common/export-svg-sanitize.mjs'
 import { audit } from '../audit/recorder.mjs'
 
 const method = {}
+
+// A slate's SVG at its hosted link: { url, left }. It opens in the browser (stored-file-headers.mjs). It came from the browser, so
+// it is written again from an allowlist before it is stored (export-svg-sanitize.mjs): only drawing, nothing that runs or
+// loads from outside the file, and without the drawings that are more than a slate can draw at once (hosted-drawing.mjs). A
+// picture that is too much as a whole stops here, and the one stored before stays.
+async function hostSvg(slateId, sent, onRead) {
+  const { svg, left } = await hostedDrawing(sent)
+  return { url: await storeExport({ body: svg, key: `${slateId}_${Date.now()}.svg`, contentType: 'image/svg+xml', onRead }), left }
+}
+/** Characters past which a slate's SVG waits for the large one being read before it. */
+const LARGE = 1_000_000
+// One at a time for each person. And a large one holds memory while it is read, so the server reads one of those at a time,
+// whoever sent it: the next begins when only the writing of it is left.
+const hostSvgInTurn = (who, slateId, sent) => oneAtATime(`hosted link ${who}`, async () => {
+  if (sent.length <= LARGE) return hostSvg(slateId, sent)
+  let made
+  await oneAtATime('a large hosted link', () => new Promise((next) => {
+    made = hostSvg(slateId, sent, next)
+    made.then(next, next)
+  }))
+  return made
+}, { patience: 60_000 })
 
 // async function deletePriorObjects(bucket, prefix) {
 //   AWS.config.update({
@@ -93,12 +116,10 @@ method[CONSTANTS.methods.utils.getCloudLink] = async (
     await requireEditableSlate(user._id, { slateId }, { inPage: true })
     if (imgData.length > 30 * 1024 * 1024) throw new Meteor.Error('too-large', 'That image is too large.')
     try {
-      let imgBuffer = '', left
+      let slateImageUrl, left
       if (isSvg) {
-        // (without the drawings that are more than a slate can draw at once: hosted-drawing.mjs. A picture that is too much as
-        // a whole stops here, and the one stored before stays)
-        const hosted = await hostedDrawing(imgData)
-        imgBuffer = hosted.svg
+        const hosted = await hostSvgInTurn(user._id, slateId, imgData)
+        slateImageUrl = hosted.url
         left = hosted.left
       } else {
         // A PNG by its first bytes, as every client sends (up to 64 megapixels: slatePdf.js MAX_PNG_PIXELS).
@@ -107,15 +128,10 @@ method[CONSTANTS.methods.utils.getCloudLink] = async (
           throw new Meteor.Error('invalid-image', 'That preview is not a PNG image.')
         }
         // A share card's picture (a public slate's link): small enough for every crawler (some stop at 5 MB).
-        imgBuffer = (await drawPicture(bytes, { who: user._id, maxPngInOrder: 68_000_000, failOn: 'warning', ...(forShare === true && { maxSide: 1200 }) })).data
+        const { data } = await drawPicture(bytes, { who: user._id, maxPngInOrder: 68_000_000, failOn: 'warning', ...(forShare === true && { maxSide: 1200 }) })
+        slateImageUrl = await storeImage(data, slateId, false, undefined, undefined, false, { asExport: true })
       }
 
-      // A hosted link opens in the browser (stored-file-headers.mjs). The SVG came from the browser, so
-      // it is written again from an allowlist before it is stored (export-svg-sanitize.mjs): only drawing,
-      // nothing that runs or loads from outside the file.
-      const slateImageUrl = isSvg
-        ? await storeExport({ body: imgBuffer, key: `${slateId}_${Date.now()}.svg`, contentType: 'image/svg+xml' })
-        : await storeImage(imgBuffer, slateId, false, undefined, undefined, false, { asExport: true })
       const slateUpdate = {
         'options.staticImage': slateImageUrl,
         'options.staticImageTimestamp': Date.now(),

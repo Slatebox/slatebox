@@ -110,7 +110,7 @@ test('source: the hosted link is made of it, and the page shows what was left ou
   const link = read('server/methods/cloudLinks.js')
   const order = ['await hostedDrawing(', 'await storeExport(', 'await Slates.updateAsync('].map((step) => link.indexOf(step))
   assert.ok(order[0] > 0 && order[0] < order[1] && order[1] < order[2])
-  assert.match(read('server/methods/cloudLinks.js'), /const hosted = await hostedDrawing\(imgData\)\n\s+imgBuffer = hosted\.svg\n\s+left = hosted\.left/)
+  assert.match(link, /const \{ svg, left \} = await hostedDrawing\(sent\)\n\s+return \{ url: await storeExport\(\{ body: svg, [^\n]*\), left \}/)
   assert.match(link, /err\?\.code === 'too-much'\) throw new Meteor\.Error\(err\.code, err\.message\)/)
   assert.match(read('server/methods/cloudLinks.js'), /return \{ slateImageUrl, \.\.\.\(left && \{ left \}\) \}/)
   assert.match(read('imports/ui/components/slate/SlateExport.jsx'), /'Copied the hosted link\.', missingPicturesWords\(pictures\.missing\), urlDetails\.left\]/)

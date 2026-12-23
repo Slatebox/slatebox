@@ -281,12 +281,12 @@ test('the one-off over existing SVG links: a dry run writes nothing; --apply rew
 
 test('source: the hosted SVG link is stored only as the sanitized export; nothing else picks its own disposition', () => {
   const links = read('web/app/server/methods/cloudLinks.js')
-  assert.match(links, /storeExport\(\{ body: imgBuffer, key: `\$\{slateId\}_\$\{Date\.now\(\)\}\.svg`, contentType: 'image\/svg\+xml' \}\)/)
+  assert.match(links, /storeExport\(\{ body: svg, key: `\$\{slateId\}_\$\{Date\.now\(\)\}\.svg`, contentType: 'image\/svg\+xml', onRead \}\)/)
   assert.doesNotMatch(links, /contentDisposition|'attachment'/)
   assert.match(links, /err instanceof SvgSanitizeError\) throw new Meteor\.Error\('invalid-image'/)
   const store = read('web/app/server/common/fileStore.js')
   assert.match(store, /export function storeFile\(\{ body, key, contentType \}\) \{\n {2}return writeFile\(\{ body, key, contentType \}\)/)
-  assert.match(store, /const \{ svg \} = sanitizeExportSvg\(/)
+  assert.match(store, /const \{ svg \} = await inTurns\(readExportSvg\([^\n]*\n\s+const written = writeFile\(\{ body: Buffer\.from\(svg, 'utf8'\)/)
   assert.match(store, /const contentDisposition = storedDisposition\(\{ contentType, kind \}\)/)
   assert.match(read('web/app/server/common/s3Utils.js'), /Metadata: \{ \[KIND_METADATA\]: kind \}/)
   assert.match(read('web/app/server/sbImages.js'), /res\.writeHead\(200, storedFileHeaders\(\{ \.\.\.file, length: file\.bytes\.length \}\)\)/)

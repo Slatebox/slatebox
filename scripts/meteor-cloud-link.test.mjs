@@ -6,10 +6,14 @@ import { meteor } from './meteor-stubs.mjs'
 import { OVER } from './drawing-samples.mjs'
 
 const files = []
+let stored = () => {}
 meteor.mock('sharp', { default: () => { throw new Error('sharp is not loaded in this test') } })
-meteor.mock('server/common/s3Utils', { putS3Object: async (file) => { files.push(file) }, deleteS3Object() {}, listS3Keys() {}, readS3Object() {}, s3ObjectExists() {}, createCloudFrontInvalidation() {} })
+meteor.mock('server/common/s3Utils', { putS3Object: async (file) => { files.push(file); await stored() }, deleteS3Object() {}, listS3Keys() {}, readS3Object() {}, s3ObjectExists() {}, createCloudFrontInvalidation() {} })
 meteor.Meteor.settings.aws = { imageBucket: 'pictures', cloudUrl: 'https://files.example' }
 await import('../web/app/server/methods/cloudLinks.js')
+const { storeExport } = await import('../web/app/server/common/fileStore.js')
+const { sanitizeExportSvg } = await import('../web/app/imports/api/common/export-svg-sanitize.mjs')
+const { oneAtATime } = await import('../web/app/server/common/turns.mjs')
 const { default: CONSTANTS } = await import('../web/app/imports/api/common/constants.js')
 const { db } = meteor
 
@@ -24,6 +28,7 @@ const pictureOf = async () => (await db.slates.findOne({ shareId: 'share1' })).o
 beforeEach(async () => {
   meteor.resetDb()
   files.length = 0
+  stored = () => {}
   await db.users.insertMany(['owner', 'stranger'].map((_id) => ({ _id, emails: [{ address: `${_id}@example.com`, verified: true }], profile: {} })))
   await db.slates.insertOne({ _id: 's1', shareId: 'share1', userId: 'owner', options: { id: 's1', name: 'Plan', staticImage: 'https://files.example/before.svg' }, nodes: [] })
 })
@@ -52,6 +57,74 @@ test('a picture that is too much as a whole is not stored: the one from before s
   assert.equal(files.length, 0)
   assert.equal(await pictureOf(), 'https://files.example/before.svg')
   assert.equal((await db.apiLinks.findOne({ _id: 'l1' })).imageUrl, 'https://files.example/before.svg')
+})
+
+const until = async (is) => { for (let i = 0; i < 500 && !is(); i += 1) await new Promise((done) => { setTimeout(done, 2) }) }
+
+test('one person\'s links are made one at a time, in order; another person\'s does not wait for them', async () => {
+  await db.slates.insertOne({ _id: 's2', shareId: 'share2', userId: 'stranger', options: { id: 's2', name: 'Other' }, nodes: [] })
+  const ends = []
+  stored = () => new Promise((done) => { ends.push(done) })
+  const mine = ['a', 'b', 'c'].map((id) => link(slate(note(id, '<rect/>'))))
+  await until(() => files.length)
+  const other = meteor.call(CONSTANTS.methods.utils.getCloudLink, { userId: 'stranger' }, 's2', slate(note('z', '<rect/>')), true)
+  await until(() => files.length > 1)
+  await new Promise((done) => { setTimeout(done, 30) })
+  assert.deepEqual(files.map((file) => names(file.body)), [['a'], ['z']])
+  for (let i = 0; i < 4; i += 1) { await until(() => ends.length > i); ends[i]() }
+  const made = await Promise.all([...mine, other])
+  assert.deepEqual(files.map((file) => names(file.body)), [['a'], ['z'], ['b'], ['c']])
+  assert.equal(await pictureOf(), made[2].slateImageUrl)
+})
+
+test('one that fails does not keep the next from being made', async () => {
+  const [first, next] = await Promise.allSettled([link(slate(OVER)), link(slate(note('a', '<rect/>')))])
+  assert.equal(first.reason.error, 'too-much')
+  assert.equal(await pictureOf(), next.value.slateImageUrl)
+})
+
+test('a large picture is stored as the reader writes it, and other requests are answered while it is read', async () => {
+  const large = slate(Array.from({ length: 40_000 }, (_, i) => note(`n${i}`, '<rect x="1" y="1" width="9" height="9" fill="red"/>')).join(''))
+  let answered = 0, open = true
+  const others = (async () => { while (open) { await new Promise((done) => { setImmediate(done) }); answered += 1 } })()
+  const url = await storeExport({ body: large, key: 's1_1.svg', contentType: 'image/svg+xml' })
+  open = false
+  await others
+  assert.equal(url, 'https://files.example/s1_1.svg')
+  assert.ok(files[0].body.equals(Buffer.from(sanitizeExportSvg(large).svg)))
+  assert.ok(answered >= 3, `${answered}`)
+})
+
+test('large pictures are read one at a time on this server, whoever sent them, each while the one before is written; a small one goes ahead', { timeout: 60_000 }, async () => {
+  await db.slates.insertOne({ _id: 's2', shareId: 'share2', userId: 'stranger', options: { id: 's2', name: 'Other' }, nodes: [] })
+  const large = (id) => slate(note(id, '<rect/>') + '<rect width="9" height="9"/>'.repeat(40_000))
+  const theirs = (svg) => meteor.call(CONSTANTS.methods.utils.getCloudLink, { userId: 'stranger' }, 's2', svg, true)
+  let go
+  const before = oneAtATime('a large hosted link', () => new Promise((done) => { go = done }))
+  const waits = link(large('a'))
+  assert.ok((await theirs(slate(note('b', '<rect/>').repeat(5000)))).slateImageUrl)
+  // (time enough for it to be made, if it did not wait: another as large is read six times)
+  for (let i = 0; i < 6; i += 1) await storeExport({ body: large('z'), key: 'z_1.svg', contentType: 'image/svg+xml' })
+  const made = () => files.filter((file) => file.key !== 'z_1.svg').map((file) => names(file.body)[0])
+  assert.deepEqual(made(), ['b'])
+  // the writing of the one before never ends here, and the next is still made
+  let written
+  stored = () => { stored = () => {}; return new Promise((done) => { written = done }) }
+  go()
+  await before
+  const next = await theirs(large('c'))
+  assert.deepEqual(made(), ['b', 'a', 'c'])
+  assert.equal((await db.slates.findOne({ _id: 's2' })).options.staticImage, next.slateImageUrl)
+  written()
+  const mine = await waits
+  assert.equal(await pictureOf(), mine.slateImageUrl)
+})
+
+test('a large picture that cannot be read does not keep the next from being made', async () => {
+  const filler = '<rect width="9" height="9"/>'.repeat(40_000)
+  const [first, next] = await Promise.allSettled([link(`<svg>${filler}<`), link(slate(note('a', '<rect/>') + filler))])
+  assert.equal(first.reason.error, 'invalid-image')
+  assert.equal(await pictureOf(), next.value.slateImageUrl)
 })
 
 test('someone who may not edit the slate makes no link', async () => {

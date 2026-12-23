@@ -11,7 +11,8 @@ import { accountFileKeyFor, bucketUploadsOf } from './upload-removal.mjs'
 import { cdnDistributionOf } from './cdn-invalidation.mjs'
 import { createCloudFrontInvalidation, deleteS3Object, listS3Keys, putS3Object, readS3Object, s3ObjectExists } from './s3Utils'
 import { EXPORT_KIND, baseType, storedDisposition } from './stored-file-headers.mjs'
-import { sanitizeExportSvg } from '../../imports/api/common/export-svg-sanitize.mjs'
+import { readExportSvg } from '../../imports/api/common/export-svg-sanitize.mjs'
+import { inTurns } from './turns.mjs'
 
 const inBucket = () => Boolean(Meteor.settings.aws?.imageBucket)
 
@@ -71,12 +72,15 @@ export function storeFile({ body, key, contentType }) {
 
 // A picture the app made from a slate for a hosted link: it opens in the browser. An SVG is written
 // again from the allowlist first (export-svg-sanitize.mjs) and stored only as that; one that cannot
-// be read throws SvgSanitizeError and nothing is stored.
-export function storeExport({ body, key, contentType }) {
+// be read throws SvgSanitizeError and nothing is stored. It is read in turns, so that
+// other requests are answered meanwhile. onRead: called once only the writing is left.
+export async function storeExport({ body, key, contentType, onRead }) {
   const type = baseType(contentType)
   if (type === 'image/svg+xml') {
-    const { svg } = sanitizeExportSvg(Buffer.isBuffer(body) ? body.toString('utf8') : String(body))
-    return writeFile({ body: Buffer.from(svg, 'utf8'), key, contentType: 'image/svg+xml', kind: EXPORT_KIND })
+    const { svg } = await inTurns(readExportSvg(Buffer.isBuffer(body) ? body.toString('utf8') : String(body)))
+    const written = writeFile({ body: Buffer.from(svg, 'utf8'), key, contentType: 'image/svg+xml', kind: EXPORT_KIND })
+    onRead?.()
+    return written
   }
   return writeFile({ body, key, contentType, kind: EXPORT_KIND })
 }
