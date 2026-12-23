@@ -15,6 +15,7 @@ import { STICKY_CURL, STICKY_OUTLINE, STICKY_SHAPE, isStickyShape, stickyOutline
 import { stickyApply, stickyCanvas, stickyPackages, stickyPlan } from '../web/app/imports/api/common/sticky-plan.mjs'
 import { lookRequest } from '../web/app/imports/api/common/look-requests.mjs'
 import { plainRequest } from '../web/app/imports/api/common/plain-requests.mjs'
+import { growForWords, settleWords } from '../web/app/imports/api/client/stickyTyping.mjs'
 import { alignPackage, BORDER_WIDTHS, NOTE_SHADOWS, borderChange, isBorderless, moreRows, selectionStyle, stickyShapePackages } from '../web/app/imports/api/common/note-style.mjs'
 import { noteAt, presetNoteStyle } from '../web/app/imports/ui/common/noteStyle.mjs'
 import { wearNoteStyle } from '../web/app/imports/ui/common/newNote.mjs'
@@ -350,6 +351,28 @@ test('words sent to the lower left stand clear of the curl, and go back when sen
   assert.deepEqual(alignPackage({ y: 'middle' }, { ...note, ...corner }).data, { textYAlign: 'middle', textOffset: { x: 0, y: 0 } })
   assert.equal(alignPackage({ x: 'left' }, { ...note, textOffset: { x: 0, y: 30 } }).data.textOffset, undefined, 'words someone placed stay where they are')
   assert.equal(alignPackage({ x: 'left' }, { textYAlign: 'bottom', shape: 'rounded' }).data.textOffset, undefined, 'only a sticky note has a curl')
+})
+
+test('the note grows as words are typed, and only what is drawn changes', () => {
+  const sizes = []
+  const node = { options: { ...noteOptions(), width: 160, height: 150 }, svgGroup: {}, setSize(width, height) { Object.assign(this.options, { width, height }); sizes.push(height) } }
+  let words = 40
+  const foreign = { setAttribute: (name, value) => { foreign[name] = value } }
+  const box = { style: {}, parentNode: foreign, get offsetHeight() { return this.style.height === 'auto' ? words : 0 } }
+  growForWords(node, box)
+  assert.deepEqual(sizes, [], 'a few words leave it as it is')
+  words = 212
+  growForWords(node, box)
+  assert.deepEqual([sizes.at(-1), node.options.height, box.style.height, foreign.height], [212, 150, '212px', '212'], 'drawn taller, its own height untouched')
+  words = 180
+  growForWords(node, box)
+  assert.equal(sizes.at(-1), 180, 'and shorter again as words go')
+  settleWords(box)
+  assert.deepEqual([sizes.at(-1), node.options.height], [150, 150], 'as it was, for the engine to keep the words and fit it')
+  settleWords(box)
+  assert.equal(sizes.length, 3, 'once')
+  const card = { options: { shape: 'rounded', width: 160, height: 68 }, setSize() { assert.fail('only a sticky note') } }
+  growForWords(card, box)
 })
 
 test('a PowerPoint export holds the note as its own shape, with its shadow', async () => {

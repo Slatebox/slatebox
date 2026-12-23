@@ -4,6 +4,7 @@
 //   cd scripts && SLATEBOX_ORIGIN=http://127.0.0.1:3911 npx playwright test original-sticky-note.spec.mjs
 // SLATEBOX_SHOTS=<dir> saves pictures. SLATEBOX_BEFORE=1 only takes them (an older build, for comparing).
 import { expect, test } from '@playwright/test'
+import { alignPackage } from '../web/app/imports/api/common/note-style.mjs'
 import { deleteDisposableAccounts } from './spec-cleanup.mjs'
 
 deleteDisposableAccounts(test)
@@ -69,7 +70,7 @@ const select = async (page, ids) => {
 
 /** A press on empty canvas: words being typed are kept, and nothing is selected. */
 const pressEmpty = async (page) => {
-  await page.mouse.click(...(page.viewportSize().width > 600 ? [700, 170] : [200, 130]))
+  await page.mouse.click(...(page.viewportSize().width > 600 ? [700, 170] : [40, 100]))
   await page.waitForTimeout(500)
 }
 
@@ -141,6 +142,20 @@ for (const viewport of SIZES) for (const scheme of ['light', 'dark']) {
     await pressEmpty(page)
     const long = 'A longer idea keeps growing its note as it is typed, and every word stays inside the curl'
     const typed = await doubleClickNote(page, wide ? { x: 300, y: 620 } : { x: 195, y: 190 }, long)
+    if (!BEFORE) {
+      // While they are typed, too.
+      const [words, paper] = await slateRun(page, (slate, key) => {
+        const group = slate.nodes.one(key).svgGroup.node
+        const range = document.createRange()
+        range.selectNodeContents(group.querySelector('.sb-inline-editor'))
+        const paper = [...group.querySelectorAll('path')].map((p) => p.getBoundingClientRect()).sort((a, b) => b.height - a.height)[0]
+        return [range.getBoundingClientRect(), paper].map((r) => ({ top: r.top, bottom: r.bottom, left: r.left, right: r.right }))
+      }, typed.id)
+      expect(words.top).toBeGreaterThan(paper.top)
+      expect(words.bottom).toBeLessThan(paper.bottom)
+      expect(words.left).toBeGreaterThan(paper.left)
+      expect(words.right).toBeLessThan(paper.right)
+    }
     await shot(page, `long-words-typing-${name}`)
     await pressEmpty(page)
     await check(typed.id, long)
@@ -168,9 +183,9 @@ for (const viewport of SIZES) for (const scheme of ['light', 'dark']) {
       given.rows.forEach(([text, width, height, x, y], i) => {
         const o = {}
         for (const k of ['shape', 'vectorPath', 'shapeHint', 'backgroundColor', 'fontColor', 'foregroundColor', 'fontFamily', 'fontSize', 'borderWidth', 'borderOpacity', 'borderColor', 'filters']) if (base[k] !== undefined) o[k] = base[k]
-        slate.addNode({ ...o, id: 'size' + i, text, width, height, x: at.x + x, y: at.y + y, ...(i === 5 && { textXAlign: 'left', textYAlign: 'bottom' }) })
+        slate.addNode({ ...o, id: 'size' + i, text, width, height, x: at.x + x, y: at.y + y, ...(i === 5 && given.corner) })
       })
-    }, { first: first.id, rows })
+    }, { first: first.id, rows, corner: alignPackage({ x: 'left', y: 'bottom' }, { shape: 'stickynote', textXAlign: 'center' }).data })
     await page.waitForTimeout(600)
     await page.getByRole('button', { name: 'Fit to screen' }).first().click()
     await page.waitForTimeout(900)

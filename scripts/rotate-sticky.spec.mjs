@@ -203,8 +203,8 @@ test('desktop 1440: the rotate knob is a visible rotate control; drag turns the 
     await selectNote(page, note.id)
     const k = await knobOf(page)
     expect(k.icon).toBe(true)
-    // A 68-tall note is 34px on screen at 50%: it gets the small knob (20px), so the knob never dwarfs it.
-    expect(Math.abs(k.size - (zoom === 0.5 ? 20 : 28))).toBeLessThan(2)
+    // The note is 150 tall (owner 2026-12-23), 75px on screen at 50%: room for the whole knob. A low one gets the small knob, below.
+    expect(Math.abs(k.size - 28)).toBeLessThan(2)
     expect(k.x).toBeGreaterThan(k.corner.x)
     expect(k.y).toBeLessThan(k.corner.y)
     if (zoom === 1) await shot(page, 'after-knob-1440')
@@ -226,7 +226,16 @@ test('desktop 1440: the rotate knob is a visible rotate control; drag turns the 
       slate.nodes.one(key).resizeRotate.rotateTo(0)
     }, note.id)
   }
-  await page.evaluate(() => window.__slateboxInstances.find((s) => s.element.id === 'slateCanvas').zoom(1))
+  // A 68-tall note is 34px on screen at 50%: it gets the small knob (20px), so the knob never dwarfs it.
+  const low = (height, zoom) => page.evaluate(([key, h, z]) => {
+    const slate = window.__slateboxInstances.find((s) => s.element.id === 'slateCanvas')
+    slate.nodes.one(key).setSize(160, h)
+    slate.zoom(z)
+  }, [note.id, height, zoom])
+  await low(68, 0.5)
+  await selectNote(page, note.id)
+  expect(Math.abs((await knobOf(page)).size - 20)).toBeLessThan(2)
+  await low(150, 1)
   await selectNote(page, note.id)
   const k = await knobOf(page)
   await page.mouse.move(k.x, k.y)
