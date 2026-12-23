@@ -12,8 +12,10 @@ import { priorityMessageOf } from '../../imports/api/common/priority-messages.mj
 import { audienceLabel, audienceOf, sentRow } from '../../imports/api/common/priority-messages-admin.mjs'
 import { withMembers } from '../teams/memberships.mjs'
 import { mentionRecipients } from './mention-recipients.mjs'
+import { seesTeamList, VIEWER_FIELDS } from '../common/slate-people.mjs'
+import { isStudentAccount } from '../../imports/api/common/classroom.mjs'
 import { isInstanceAdmin } from '../permissions'
-import { canCommentSlate, findSlate } from '../common/slate-access'
+import { canCommentSlate, canReadSlate, findSlate } from '../common/slate-access'
 import { shownName } from '../../imports/api/common/person-name.mjs'
 
 const method = {}
@@ -22,30 +24,38 @@ const SEND_BATCH = 500
 const SENT_LIST_MAX = 50
 
 // After its author posts or edits a comment, the mention messages are made again from the stored comment:
-// while they may comment on the slate, the recipients are the people it names on the author's team or the slate's (mention-recipients.mjs), the
-// text is its text.
+// while they may comment on the slate, the recipients are the people it names whom its author may name (mention-recipients.mjs), the
+// text is its text. Answers true, whoever was told and however many: the answer is never a way to ask who is in a team.
 method[CONSTANTS.methods.messages.recreateMessagesForComment] = async function recreateMessagesForComment(opts) {
   check(opts, Match.ObjectIncluding({ commentId: String, text: Match.Maybe(String) }))
-  const author = this.userId && await Meteor.users.findOneAsync(this.userId, { fields: { orgId: 1, profile: 1, emails: 1 } })
+  const author = this.userId && await Meteor.users.findOneAsync(this.userId, { fields: { ...VIEWER_FIELDS, profile: 1, emails: 1 } })
   if (!author) return null
   const comment = await Comments.findOneAsync({ _id: opts.commentId, createdByUserId: author._id })
-  if (!comment || !await canCommentSlate(author._id, await findSlate({ slateId: comment.slateId }))) return null
+  const placed = comment && await findSlate({ slateId: comment.slateId })
+  if (!placed || !await canCommentSlate(author._id, placed)) return null
   await Messages.removeAsync({ commentId: comment._id })
   const slate = await Slates.findOneAsync({ _id: comment.slateId }, { fields: { 'options.name': 1, orgId: 1, userId: 1 } })
   const recipients = await mentionRecipients({
     authorId: author._id,
-    authorOrgId: author.orgId,
+    teams: isStudentAccount(author) ? [] : [author.orgId, ...(seesTeamList(author, slate?.orgId) ? [slate.orgId] : [])],
     named: comment.mentionedTeamMembers,
     slate,
     membersOf: async (orgId, ids) => (await Meteor.users.find(withMembers(orgId, { _id: { $in: ids } }), { fields: { _id: 1 } }).fetchAsync()).map((u) => u._id),
+    commentersOf: async (ids) => {
+      const wrote = (await Comments.find({ slateId: comment.slateId, createdByUserId: { $in: ids } }, { fields: { createdByUserId: 1 } }).fetchAsync()).map((c) => c.createdByUserId)
+      // a guest is offered to nobody and has no bell to read; someone the slate is no longer shared with reads none of it
+      const people = wrote.length ? await Meteor.users.find({ _id: { $in: [...new Set(wrote)] }, isAnonymous: { $ne: true } }, { fields: { _id: 1 } }).fetchAsync() : []
+      const told = []
+      for (const { _id } of people) if (await canReadSlate(_id, placed)) told.push(_id)
+      return told
+    },
   })
   const userName = shownName(author) || author.emails?.[0]?.address?.split('@')[0] || 'Someone'
   const slateName = slate?.options?.name || 'a slate'
   const text = typeof opts.text === 'string' ? opts.text.slice(0, 5000) : comment.text
   const note = `[${slateName}] from ${userName}: ${text}`
-  const updates = []
   for (const userId of recipients) {
-    updates.push(await Messages.insertAsync({
+    await Messages.insertAsync({
       timestamp: new Date().valueOf(),
       commentId: comment._id,
       userId,
@@ -59,9 +69,9 @@ method[CONSTANTS.methods.messages.recreateMessagesForComment] = async function r
         type: CONSTANTS.messageActionTypes.slate,
         toolTip: `Go to the slate to reply to this comment`,
       },
-    }))
+    })
   }
-  return updates
+  return true
 }
 
 // The bell's "Mark all as read": the caller's own unread notifications (system messages, the set

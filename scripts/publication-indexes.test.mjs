@@ -29,7 +29,7 @@ const PUBLICATION_READS = {
   'CONSTANTS.publications.organizations': { none: 'by _id' },
   'CONSTANTS.publications.orgUsers': [['users', ['orgId']], ['users', ['teams.orgId']]],
   TEAM_PEOPLE: [['users', ['orgId']], ['users', ['teams.orgId']]],
-  'CONSTANTS.publications.orgUsersForGuest': [['users', ['orgId']], ['users', ['teams.orgId']]],
+  'CONSTANTS.publications.orgUsersForGuest': [['users', ['orgId']], ['users', ['teams.orgId']], ['comments', ['slateId'], 'timestamp']],
   'CONSTANTS.publications.claims': { none: 'the fixed claims catalog' },
   'CONSTANTS.publications.permissions': [['permissions', ['orgId']]],
   'CONSTANTS.publications.approvalRequests': [['approvalRequests', ['type', 'slateId', 'userId']]],

@@ -79,6 +79,14 @@ test('get answers the way up, the folders in it and its slate count', async () =
   await refuses(w.core.get(w.person('ana'), 'nope'), 404)
 })
 
+test('an owner with no name: their team reads the start of their address as before, someone outside it never does', async () => {
+  const w = projectWorld({ users: [{ _id: 'nan', orgId: 't1', emails: [{ address: 'nan.private@example.com', verified: true }] }] })
+  const drive = await w.core.create(w.person('nan'), { name: 'Plans' })
+  for (const userId of ['ben', 'eve']) await w.core.share(w.person('nan'), drive.projectId, { userId, role: 'viewer' })
+  assert.equal((await w.core.get(w.person('ben'), drive.projectId)).ownerName, 'nan.private')
+  assert.equal((await w.core.get(w.person('eve'), drive.projectId)).ownerName, 'A Slatebox user')
+})
+
 test('list: owned drives first, then shared, each with the caller\'s role; parentId lists folders', async () => {
   const w = projectWorld()
   const mine = await w.core.create(w.person('ben'), { name: 'Zeta' })

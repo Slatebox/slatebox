@@ -1,5 +1,5 @@
-// Who the comment drawer offers after "@": the people on the page (the team's names, or the slate's
-// team for a visitor, orgUsersForGuest), never the person writing, never a guest account. Read
+// Who the comment drawer offers after "@": the people on the page (the team's names, or for a
+// visitor the slate's own people, its owner and who commented: orgUsersForGuest), never the person writing, never a guest account. Read
 // synchronously from the client's users, so the drawer's tracker gives back the list itself (an async
 // tracker only ever gave back a promise, and the mention list stayed empty).
 
@@ -13,7 +13,7 @@ export function mentionMembers(users, selfId) {
     .sort((a, b) => a.display.localeCompare(b.display))
 }
 
-/** A visitor needs the slate's team's names (orgUsersForGuest): no account, a guest account, or another team's. */
+/** A visitor asks for the slate's people (orgUsersForGuest): no account, a guest account, or another team's. */
 export function needsGuestNames(user, orgId, slateId) {
   if (!orgId || !slateId) return false
   return !user || user.isAnonymous === true || user.orgId !== orgId

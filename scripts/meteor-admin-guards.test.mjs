@@ -332,7 +332,7 @@ test('messages.recreateMessagesForComment: a mention tells the named people on t
     { _id: 'c1', slateId: 's-team1', createdByUserId: 'visitor', text: 'hi', mentionedTeamMembers: named },
     { _id: 'c-other', slateId: 's-team1', createdByUserId: 'eve', text: 'hi', mentionedTeamMembers: ['owner1'] },
   ])
-  await call('messages.recreateMessagesForComment', 'visitor', { commentId: 'c1', text: 'Look @Olu' })
+  assert.equal(await call('messages.recreateMessagesForComment', 'visitor', { commentId: 'c1', text: 'Look @Olu' }), true)
   const rows = await db.messages.find({ commentId: 'c1' }).toArray()
   assert.deepEqual(rows.map((row) => row.userId).sort(), ['mate', 'owner1', 'pal1'])
   for (const row of rows) assert.equal(row.text, '[Plan] from Val: Look @Olu')
@@ -343,6 +343,36 @@ test('messages.recreateMessagesForComment: a mention tells the named people on t
   const before = meteor.snapshot()
   assert.equal(await call('messages.recreateMessagesForComment', 'visitor', { commentId: 'c-other' }), null)
   assert.equal(meteor.snapshot(), before)
+})
+
+test('messages.recreateMessagesForComment: from outside the team a mention reaches only the slate\'s own people, and never says who is in the team', async () => {
+  await db.users.insertMany([
+    { _id: 'outsider', orgId: 'team2', profile: { firstName: 'Out' } },
+    { _id: 'pupil', orgId: 'team1', profile: { firstName: 'Pia' }, classroom: { student: true } },
+    { _id: 'owner1', orgId: 'team1', profile: { firstName: 'Olu' } },
+    { _id: 'pal1', orgId: 'team1', profile: { firstName: 'Pal' } },
+    { _id: 'wrote1', orgId: 'team1', profile: { firstName: 'Wes' } },
+    { _id: 'guest1', isAnonymous: true, profile: { firstName: 'Gus' } },
+  ])
+  await db.slates.insertOne({ _id: 's-team1', shareId: 'sh-team1', userId: 'owner1', orgId: 'team1', options: { name: 'Plan', isUnlisted: true } })
+  await db.slateAccess.insertOne({ _id: 'link', slateId: 's-team1', type: 'unlisted', userId: null, accessKey: 'k', slateAccessPermissionId: 'COMMENT' })
+  await db.comments.insertMany([
+    { _id: 'w1', slateId: 's-team1', createdByUserId: 'wrote1', text: 'first' },
+    { _id: 'w2', slateId: 's-team1', createdByUserId: 'guest1', text: 'second' },
+    { _id: 'w3', slateId: 'another', createdByUserId: 'pal1', text: 'elsewhere' },
+  ])
+  // one id at a time, as someone asking who is in the team would: a member, nobody, the owner, a commenter
+  for (const [author, comment] of [['outsider', 'o1'], ['pupil', 'p1']]) {
+    const told = {}
+    for (const named of ['pal1', 'no-such-person', 'owner1', 'wrote1', 'guest1']) {
+      await db.comments.deleteMany({ _id: comment })
+      await db.messages.deleteMany({})
+      await db.comments.insertOne({ _id: comment, slateId: 's-team1', createdByUserId: author, text: 'hi', mentionedTeamMembers: [named] })
+      assert.equal(await call('messages.recreateMessagesForComment', author, { commentId: comment, text: 'hi' }), true, `${author} names ${named}`)
+      told[named] = (await db.messages.find({ commentId: comment }).toArray()).map((row) => row.userId)
+    }
+    assert.deepEqual(told, { pal1: [], 'no-such-person': [], owner1: ['owner1'], wrote1: ['wrote1'], guest1: [] }, author)
+  }
 })
 
 // ---------------------------------------------------------------- users.delete

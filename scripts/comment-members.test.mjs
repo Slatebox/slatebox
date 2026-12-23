@@ -29,7 +29,7 @@ test('the mention list: everyone on the page but the writer and guest accounts, 
   assert.deepEqual(mentionMembers(undefined, 'me'), [])
 })
 
-test('who asks for the slate\'s team\'s names: a visitor, a guest account or another team\'s member; not a teammate', () => {
+test('who asks for the slate\'s people: a visitor, a guest account or another team\'s member; not a teammate', () => {
   assert.equal(needsGuestNames(null, 'org1', 's1'), true)
   assert.equal(needsGuestNames({ _id: 'g', isAnonymous: true }, 'org1', 's1'), true)
   assert.equal(needsGuestNames({ _id: 'o', orgId: 'org2' }, 'org1', 's1'), true)
@@ -50,18 +50,22 @@ test('every name imported from getUserName, on the server too, is still exported
   for (const name of wanted) assert.ok(exported.includes(name), `getUserName exports ${name}`)
 })
 
-test('a mention tells the named people on the author\'s team or the slate\'s, or its owner; never the author or anyone else', async () => {
+test('a mention tells the named people on the author\'s teams, the slate\'s owner and who commented on it; never the author or anyone else', async () => {
   const { mentionRecipients } = await import('../web/app/server/methods/mention-recipients.mjs')
   const teams = { mine: ['me', 'tea'], theirs: ['own', 'pal'] }
   const membersOf = async (orgId, ids) => (teams[orgId] || []).filter((id) => ids.includes(id))
   const slate = { userId: 'own', orgId: 'theirs' }
-  // a visitor (another team) names the slate's people and someone from nowhere
-  assert.deepEqual(await mentionRecipients({ authorId: 'me', authorOrgId: 'mine', named: ['pal', 'own', 'eve', 'me', 'pal'], slate, membersOf }), ['pal', 'own'])
+  const commentersOf = async (ids) => ['wrote'].filter((id) => ids.includes(id))
+  const tell = (more) => mentionRecipients({ authorId: 'me', teams: ['mine'], slate, membersOf, commentersOf, ...more })
+  // a visitor (another team): the owner and who commented, never someone only in the slate's team (pal), nor from nowhere
+  assert.deepEqual(await tell({ named: ['pal', 'own', 'eve', 'me', 'wrote', 'pal'] }), ['own', 'wrote'])
+  // someone in the slate's team too
+  assert.deepEqual(await tell({ teams: ['mine', 'theirs'], named: ['pal', 'own', 'eve', 'me', 'pal'] }), ['pal', 'own'])
   // a teammate is told on any slate
-  assert.deepEqual(await mentionRecipients({ authorId: 'me', authorOrgId: 'mine', named: ['tea'], slate: { userId: 'x' }, membersOf }), ['tea'])
-  // no team at all: only the slate's owner and team
-  assert.deepEqual(await mentionRecipients({ authorId: 'me', authorOrgId: null, named: ['own', 'tea'], slate, membersOf }), ['own'])
-  assert.deepEqual(await mentionRecipients({ authorId: 'me', authorOrgId: 'mine', named: undefined, slate, membersOf }), [])
+  assert.deepEqual(await tell({ named: ['tea'], slate: { userId: 'x' } }), ['tea'])
+  // no team at all: only the slate's own people
+  assert.deepEqual(await tell({ teams: [null], named: ['own', 'tea'] }), ['own'])
+  assert.deepEqual(await tell({ named: undefined }), [])
   // the rule is the server's: the browser sends no mention messages of its own
   const { readFileSync } = await import('node:fs')
   const drawer = readFileSync(new URL('../web/app/imports/ui/components/CommentDrawer.jsx', import.meta.url), 'utf8')

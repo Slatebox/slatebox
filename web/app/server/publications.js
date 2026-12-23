@@ -34,6 +34,7 @@ import { asMemberOf, memberSelector } from './teams/memberships.mjs'
 import { TEAM_PEOPLE } from '../imports/api/common/team-people.mjs'
 import { publicationLimit } from './publication-limits.mjs'
 import { publishPeople } from './common/publish-people.mjs'
+import { publishSlatePeople, seesTeamList, SHOWN_FIELDS, VIEWER_FIELDS } from './common/slate-people.mjs'
 
 // Every .find( here has a limit, finds by _id, or says on its line why it is bounded ("// bounded: <why>"), and
 // every selector has an index (server/indexes): scripts/publication-bounds.test.mjs and
@@ -304,14 +305,24 @@ Meteor.publish(TEAM_PEOPLE, async function teamPeople() {
   return undefined
 })
 
-// The names a visitor of a public or unlisted team slate sees beside its comments: the slate's
-// own team, names only.
+// The people offered after "@" in the comments of a public or unlisted team slate, names only: to someone in the
+// slate's team who has another team open, the team; to anyone else (no account, a guest, another team's person, a
+// student account), only the people the slate itself shows: its owner and who commented (common/slate-people.mjs).
 Meteor.publish(CONSTANTS.publications.orgUsersForGuest, async function (opts) {
   if (!Match.test(opts, Match.ObjectIncluding({ slateId: String }))) return this.ready()
   const slate = await findSlate({ slateId: opts.slateId })
   // An unlisted slate behind a link password or end date: only for whoever it is open to.
   if (slate?.orgId && (slate.options?.isPublic || (slate.options?.isUnlisted && await canReadSlate(this.userId, slate)))) {
     await keepSlateReadable(this, slate)
+    const viewer = this.userId ? await Meteor.users.findOneAsync({ _id: this.userId }, { fields: VIEWER_FIELDS }) : null
+    if (!seesTeamList(viewer, slate.orgId)) {
+      return publishSlatePeople(this, {
+        ownerId: slate.userId,
+        // the comments this person is sent (publications.comments)
+        comments: Comments.find({ slateId: slate._id }, { fields: { createdByUserId: 1 }, sort: { timestamp: -1 }, limit: publicationLimit('comments') }),
+        findUser: (id) => Meteor.users.findOneAsync({ _id: id }, { fields: SHOWN_FIELDS }),
+      })
+    }
     return publishPeople(this, Meteor.users.find( // bounded: one team's people, names only
       memberSelector(slate.orgId),
       { fields: { 'profile.firstName': 1, 'profile.lastName': 1, isAnonymous: 1 } }

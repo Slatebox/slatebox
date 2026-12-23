@@ -173,8 +173,9 @@ test('your old comment is yours to edit while you may comment on the slate, and 
 test('a comment tells the people it names while its author may comment on the slate', async () => {
   await db.comments.insertOne(comment)
   const tell = () => call('lee', 'messages.recreateMessagesForComment', { commentId: 'c1', text: 'Hi @pat' })
-  assert.equal((await tell()).length, 1)
-  assert.equal((await db.messages.find({ commentId: 'c1' }).toArray())[0].userId, 'pat')
+  // the answer never says whether anyone was told (messages.js)
+  assert.equal(await tell(), true)
+  assert.deepEqual((await db.messages.find({ commentId: 'c1' }).toArray()).map((row) => row.userId), ['pat'])
   await loseAccess()
   await db.messages.deleteMany({})
   assert.equal(await tell(), null)

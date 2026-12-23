@@ -128,7 +128,8 @@ test('organizations.create cannot name someone else as the owner', live, async (
   g.close()
 })
 
-test('orgUsersForGuest publishes only the names of the slate\'s own team', live, async () => {
+// (the owner; the rest of the team never: meteor-publications.test.mjs)
+test('orgUsersForGuest tells a visitor only the names the slate itself shows', live, async () => {
   const c = await connect()
   // An operator anywhere in the arguments refuses the whole subscription (server/argument-guard.js).
   assert.match(await c.subscribe('orgUsersForGuest', { slateId: slates.public._id, orgId: { $ne: 'x' } }), /^error/)

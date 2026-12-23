@@ -47,6 +47,7 @@ import { PROJECT_ITEM_FIELDS, PROJECT_ITEM_KINDS, projectItemKind } from '../../
 import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
 import { forgetLeft } from './left-shares.mjs'
 import { shownName } from '../../imports/api/common/person-name.mjs'
+import { authorNameOf } from '../common/slate-authors.mjs'
 
 /** How long a drive that changed teachers remembers the team-wide role it had (handOver). */
 export const TEAM_GRANT_DAYS = 30
@@ -307,8 +308,9 @@ export function createProjectsCore({
 
   const folderIds = (projectId, options) => access.folderIds(projectId, options)
 
+  const personOf = async (userId) => userId && await users.findOne({ _id: userId }, { projection: { profile: 1, emails: 1, isAnonymous: 1 } })
   async function nameOf(userId) {
-    const user = userId && await users.findOne({ _id: userId }, { projection: { profile: 1, emails: 1 } })
+    const user = await personOf(userId)
     if (!user) return ''
     return personName(user)
   }
@@ -375,7 +377,8 @@ export function createProjectsCore({
       totalCount: counts.total.get(project._id) || slateCount,
       // how this person lists the project's slates (projects.view.set)
       view: who.user.isAnonymous ? { ...DEFAULT_PROJECT_VIEW } : await viewFor(who.user._id, drive._id),
-      ownerName: await nameOf(drive.ownerId),
+      // to someone outside the project's team (a shared project, or its link), never the start of their email address
+      ownerName: drive.orgId && who.user.orgId === drive.orgId ? await nameOf(drive.ownerId) : authorNameOf(await personOf(drive.ownerId), who.user._id),
       sharedByLink: Boolean(link?.role && link.role !== 'none'),
       // a course (Slatebox Learn): its title, version and how many steps; learn.progress reads the rest
       course: drive.course ? { title: drive.course.title, version: drive.course.version || 0, steps: (drive.course.path || []).length } : null,

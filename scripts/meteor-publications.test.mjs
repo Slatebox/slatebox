@@ -137,3 +137,83 @@ test('aiContent: person B subscribing with A\'s aid gets nothing; the owner and 
   assert.deepEqual(ids(await sub('aiContent', 'stranger', 'aid-open')), ['a4'])
   assert.deepEqual(ids(await sub('aiContent', 'stranger', { $ne: null })), [], 'an aid is a string')
 })
+
+// ---------- orgUsersForGuest: who is offered after "@" on a shared slate
+const TEAM_SLATES = [
+  { _id: 'slate-t', shareId: 'share-t', userId: 'olu', orgId: 'team9', options: { name: 'Team plan', isPublic: true } },
+  { _id: 'slate-l', shareId: 'share-l', userId: 'olu', orgId: 'team9', options: { name: 'By link', isUnlisted: true } },
+  { _id: 'slate-h', shareId: 'share-h', userId: 'olu', orgId: 'team9', options: { name: 'Hidden', isPrivate: true } },
+]
+const named = (firstName, lastName, more = {}) => ({ profile: { firstName, lastName, about: 'my own words' }, emails: [{ address: `${firstName.toLowerCase()}@school.example` }], ...more })
+async function teamOfNine() {
+  await db.slates.insertMany(TEAM_SLATES)
+  await db.users.insertMany([
+    { _id: 'olu', orgId: 'team9', ...named('Olu', 'Owner') },
+    { _id: 'wes', orgId: 'team9', ...named('Wes', 'Wrote') },
+    { _id: 'quiet', orgId: 'team9', ...named('Quinn', 'Quiet') },
+    { _id: 'pia', orgId: 'team9', ...named('Pia', 'Pupilson', { classroom: { student: true, ageBand: 'under13' } }) },
+    { _id: 'sam', orgId: 'team9', ...named('Sam', 'Silent', { classroom: { student: true } }) },
+    { _id: 'off', orgId: 'team9', ...named('Otto', 'Off', { isDisabled: true }) },
+    { _id: 'two', orgId: 'team2', teams: [{ orgId: 'team2' }, { orgId: 'team9' }], ...named('Tia', 'Twoteams') },
+    { _id: 'left', orgId: 'team2', teams: [{ orgId: 'team2' }, { orgId: 'team9', disabled: true }], ...named('Lea', 'Left') },
+    { _id: 'cot', orgId: 'team9', teams: [{ orgId: 'team9', role: 'coteacher' }], ...named('Cory', 'Coteacher') },
+    { _id: 'cot2', orgId: 'team2', teams: [{ orgId: 'team2' }, { orgId: 'team9', role: 'coteacher' }], ...named('Cody', 'Coteacher') },
+    { _id: 'out', orgId: 'team2', ...named('Uma', 'Outside') },
+    { _id: 'anon', isAnonymous: true },
+    { _id: 'nameless', orgId: 'team2', emails: [{ address: 'secret.name@school.example' }] },
+  ])
+  let at = 0
+  for (const slateId of ['slate-t', 'slate-l', 'slate-h']) {
+    for (const who of ['wes', 'wes', 'pia', 'off', 'anon', 'nameless', 'slatebox-agent']) await db.comments.insertOne({ _id: `${slateId}-${at += 1}`, slateId, nodeId: 'n', createdByUserId: who, createdByUserName: who, text: 'hi', timestamp: at })
+  }
+}
+const peopleOf = async (userId, slateId) => Object.fromEntries((await sub('orgUsersForGuest', userId, { orgId: 'team9', slateId })).docs.map(({ _id, _collection, ...rest }) => [_id, rest]))
+
+test('orgUsersForGuest: outside the team only the slate\'s owner and who commented on it, by name alone; never the rest of the team', async () => {
+  await teamOfNine()
+  const olu = { profile: { firstName: 'Olu', lastName: 'Owner' } }
+  const wes = { profile: { firstName: 'Wes', lastName: 'Wrote' } }
+  const pia = { profile: { firstName: 'Pia', lastName: 'P.' } } // a student: as classmates see them
+  for (const slateId of ['slate-t', 'slate-l']) {
+    for (const who of [null, 'anon', 'out', 'left']) assert.deepEqual(await peopleOf(who, slateId), { olu, wes, pia }, `${who} on ${slateId}`)
+    // a co-teacher of one class, whichever team they have open, sees no list of the teacher's team
+    for (const who of ['cot', 'cot2']) assert.deepEqual(await peopleOf(who, slateId), { olu, wes, pia }, `${who} on ${slateId}`)
+    // a student in the teacher's team is told no more, and their own row is never narrowed
+    assert.deepEqual(await peopleOf('pia', slateId), { olu, wes }, slateId)
+    assert.deepEqual(await peopleOf('sam', slateId), { olu, wes, pia }, slateId)
+  }
+  // a private slate: nothing, as before
+  for (const who of [null, 'out', 'two']) assert.deepEqual(await peopleOf(who, 'slate-h'), {}, `${who}`)
+})
+
+test('orgUsersForGuest: someone in the slate\'s team, with another team open, still gets the team', async () => {
+  await teamOfNine()
+  assert.deepEqual(Object.keys(await peopleOf('two', 'slate-t')).sort(), ['cot', 'cot2', 'off', 'olu', 'pia', 'quiet', 'sam', 'two', 'wes'])
+})
+
+test('the people of a slate follow its comments: a new author appears, and one with no comment left goes', async () => {
+  const { publishSlatePeople } = await import('../web/app/server/common/slate-people.mjs')
+  const people = { olu: named('Olu', 'Owner'), wes: named('Wes', 'Wrote'), uma: named('Uma', 'New') }
+  const log = []
+  let watch
+  let stop
+  const tick = () => new Promise((resolve) => { setImmediate(resolve) })
+  await publishSlatePeople({ userId: 'me', added: (_c, id) => log.push(`+${id}`), removed: (_c, id) => log.push(`-${id}`), ready: () => log.push('ready'), onStop: (fn) => { stop = fn } }, {
+    ownerId: 'olu',
+    comments: { observeChangesAsync: async (callbacks) => { watch = callbacks; callbacks.added('c1', { createdByUserId: 'wes' }); callbacks.added('c2', { createdByUserId: 'me' }); return { stop() { log.push('stopped') } } } },
+    findUser: async (id) => people[id] ?? null,
+  })
+  assert.deepEqual(log.splice(0), ['+olu', '+wes', 'ready'])
+  watch.added('c3', { createdByUserId: 'uma' })
+  watch.added('c4', { createdByUserId: 'wes' })
+  watch.removed('c1')
+  await tick()
+  assert.deepEqual(log.splice(0), ['+uma'])
+  watch.removed('c4')
+  await tick()
+  assert.deepEqual(log.splice(0), ['-wes'])
+  stop()
+  watch.added('c5', { createdByUserId: 'wes' })
+  await tick()
+  assert.deepEqual(log, ['stopped'])
+})
