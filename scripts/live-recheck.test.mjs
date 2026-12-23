@@ -168,13 +168,26 @@ test('what changed while it was being opened is not missed', async () => {
   for (const slow of ['slate:S', 'named:S', 'person:ana', 'project:F', 'project:D', 'grants:D']) {
     const w = world()
     // taken out after the watch was asked for and before it is there: nobody is told
-    w.opening = async (key) => { if (key === slow) { w.may.delete('ana'); await settle() } }
+    w.opening = async (key) => { if (key === slow) { await settle(); w.may.delete('ana'); await settle() } }
     const ana = w.keep('ana')
     await w.pass(10)
-    await settle()
+    for (let i = 0; i < 10; i += 1) await settle()
     assert.equal(ana.ended, 1, slow)
     assert.deepEqual([w.size().seats, w.listening()], [0, []])
   }
+})
+
+test('a slate that moves between being read and being watched is asked about where it is', async () => {
+  const w = world()
+  const places = []
+  w.opening = async (key) => { if (key === 'slate:S') { await settle(); w.slates.set('S', { _id: 'S', userId: 'own', projectId: 'G' }) } }
+  const ana = w.keep('ana', 'reads', { ask: async (slate) => { places.push(slate.projectId); return true } })
+  await w.pass(10)
+  for (let i = 0; i < 10; i += 1) await settle()
+  assert.deepEqual(places, ['G'])
+  assert.deepEqual(w.listening(), ['grants:E', 'named:S', 'person:ana', 'project:E', 'project:G', 'slate:S'])
+  ana.leave()
+  assert.deepEqual(w.listening(), [])
 })
 
 test('one that comes while the others are being asked is asked itself', async () => {

@@ -238,7 +238,7 @@ test('people let into a project cost those who have its slates open nothing, and
   const { find } = db.projectAccess
   db.projectAccess.find = (query, ...rest) => { if (query.projectId === 'drive' && rest[0]?.projection) asked += 1; return find.call(db.projectAccess, query, ...rest) }
   try {
-    for (let i = 0; i < 20; i += 1) { await letIn(i); await meteor.observed(0) }
+    for (let i = 0; i < 20; i += 1) { await letIn(i); await meteor.observed(i === 19 ? 60 : 0) }
     assert.equal(asked, 0, 'nobody was asked again')
     await letIn('last')
     await takeOut()
@@ -344,7 +344,8 @@ test('aiContent: person B subscribing with A\'s aid gets nothing; the owner and 
     { _id: 'a4', aid: 'aid-open', userId: 'owner', slateShareId: 'share-o', aiDerived: true, prompt: { role: 'user', content: 'open words' } },
   ])
   for (const aid of ['aid-private', 'aid-unsaved']) {
-    assert.deepEqual(ids(await sub('aiContent', 'stranger', aid)), [], `stranger read ${aid}`)
+    const refused = await sub('aiContent', 'stranger', aid)
+    assert.deepEqual([ids(refused), refused.sent], [[], []], `stranger read ${aid}`)
     assert.deepEqual(ids(await sub('aiContent', 'stranger', aid, true)), [], `stranger read ${aid} (conversation)`)
   }
   assert.deepEqual(ids(await sub('aiContent', null, 'aid-private')), [])

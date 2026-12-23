@@ -174,7 +174,7 @@ const MUTATIONS = [
   ['meteor-publications', 'server/link-protection/live-recheck-meteor.js', "tell({ when: 'now', who: row.userId })", "tell({ when: 'now' })"],
   ['meteor-publications', 'server/link-protection/live-recheck-meteor.js', "else if (row.kind !== 'user') tell", 'else tell'],
   ['meteor-publications', 'server/link-protection/live-recheck-meteor.js', '  await kept.ready\n', ''],
-  ['meteor-publications', 'server/link-protection/live-recheck.mjs', 'if (!(await listenTo(seat, keys))) return out', 'listenTo(seat, keys)\n      return out'],
+  ['live-recheck', 'server/link-protection/live-recheck.mjs', 'if (!(await listenTo(seat, keys))) return out', 'listenTo(seat, keys)\n      return out'],
   ['live-recheck', 'server/link-protection/live-recheck.mjs', 'let seat = seats.get(key)', 'let seat = null'],
   ['live-recheck', 'server/link-protection/live-recheck.mjs', 'const line = lines.find((one) => one.size)', 'const line = lines.findLast((one) => one.size)'],
   ['live-recheck', 'server/link-protection/live-recheck.mjs', "when === 'mark' ? Math.max(now() + SOON_MS, seat.marked + MARK_REST_MS) : ", "when === 'mark' ? now() : "],
