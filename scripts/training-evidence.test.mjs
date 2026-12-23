@@ -160,6 +160,8 @@ test('a revoked certificate never counts as completed; a past period reads every
 test('the PDF keeps who a name is when its font cannot draw it (the account id beside it); action items take an owner and a due date', async () => {
   assert.equal(pdfName('Ana', 'u1'), 'Ana')
   assert.match(pdfName('李雷', 'u2'), /\(account u2\)$/)
+  assert.equal(pdfName('a'.repeat(500), 'u3'), 'a'.repeat(500))
+  assert.equal(pdfName('a'.repeat(1_000_000), 'u3'), `${'a'.repeat(500)} (account u3)`)
   const drive = { _id: 'p1', course: { title: 'Security awareness', version: 1 } }
   const record = trainingRecord({ team: { id: 't1' }, drive, period: { from: '2026-01-01', to: '2026-12-31' }, rows: [], members: [{ userId: 'u2', name: '李雷' }], signedBy: { userId: 'u1', name: 'Ana' }, madeBy: { kind: 'agent', name: 'CI' }, at: Date.parse('2026-12-06T00:00:00Z') })
   const pdf = await recordPdf(record, 'a'.repeat(64))

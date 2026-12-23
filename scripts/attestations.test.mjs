@@ -814,6 +814,11 @@ test('a PDF holds at most 5,000 paragraphs of one text, and says where the rest 
   const more = pdfLines('a\n'.repeat(20_000), font, 11, 504)
   assert.equal(more.length, 5001)
   assert.equal(more.at(-1), '(The rest is in the record itself.)')
+  // and at most 120,000 letters of it
+  const all = pdfLines('W'.repeat(120_000), font, 11, 504)
+  assert.equal(all.join(''), 'W'.repeat(120_000))
+  const long = pdfLines('W'.repeat(1_000_000), font, 11, 504)
+  assert.deepEqual(long, [...all, '(The rest is in the record itself.)'])
 })
 
 test('the files of a signed-off version are always made: photos too large together are labelled boxes, and it says so', { timeout: 60_000 }, async () => {

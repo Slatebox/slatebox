@@ -71,9 +71,10 @@ const iso = (value) => {
 const day = (value) => iso(value)?.slice(0, 10) || ''
 export const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex')
 // A name the PDF's font cannot draw (pdfSafe turned a letter into "?"): the account id goes beside it, so the person is
-// still known. record.json and the CSV files keep the name as it is.
+// still known. So for a name of more than NAME_MOST letters, which is cut. record.json and the CSV files keep the name as it is.
+const NAME_MOST = 500
 export const pdfName = (name, userId) => {
-  const safe = pdfSafe(name)
+  const safe = pdfSafe(String(name ?? '').slice(0, NAME_MOST))
   return safe !== String(name ?? '') && userId ? `${safe} (account ${userId})` : safe
 }
 const scoreOf = (row) => {

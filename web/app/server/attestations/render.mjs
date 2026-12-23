@@ -242,15 +242,19 @@ export function pdfSafe(value) {
 
 // More paragraphs than a review note may have (NOTE_MAX letters). What goes on past them is in the record itself.
 const PDF_PARAGRAPHS = 5000
+// Far more letters than any text the app takes.
+const PDF_LETTERS = 120_000
 
 /**
  * A record's words as the lines a PDF page holds (the sign-off's here, the training and exercise reports'): all of them,
- * however many lines that is, with every empty line kept, up to PDF_PARAGRAPHS paragraphs.
+ * however many lines that is, with every empty line kept, up to PDF_PARAGRAPHS paragraphs
+ * and PDF_LETTERS letters.
  */
 export function pdfLines(text, font, size, maxWidth) {
   const width = (line) => font.widthOfTextAtSize(line, size)
-  const paragraphs = pdfSafe(text).split('\n')
-  const kept = paragraphs.length > PDF_PARAGRAPHS ? [...paragraphs.slice(0, PDF_PARAGRAPHS), '(The rest is in the record itself.)'] : paragraphs
+  const words = String(text ?? '')
+  const paragraphs = pdfSafe(words.slice(0, PDF_LETTERS)).split('\n')
+  const kept = words.length > PDF_LETTERS || paragraphs.length > PDF_PARAGRAPHS ? [...paragraphs.slice(0, PDF_PARAGRAPHS), '(The rest is in the record itself.)'] : paragraphs
   return kept.flatMap((paragraph) => {
     const lines = wrapWords(paragraph, maxWidth, Infinity, width)
     return lines.length ? lines : ['']
