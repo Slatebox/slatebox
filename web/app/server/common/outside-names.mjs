@@ -45,6 +45,9 @@ export const givenFirstName = (account) => {
   return first === SOMEONE ? null : first
 }
 
+// A label that names whose agent it is: "Ada's agent", "Ada's agent · Claude".
+const PERSON = /^(.*?)('s agent(?: · .*)?)$/s
+
 /**
  * What agents suggested on a slate, as someone outside its team reads it (suggestions.mjs): an agent is named after its
  * person's own first name, and who kept, discarded, paused or let one edit directly is not said (only a name is on those
@@ -52,7 +55,6 @@ export const givenFirstName = (account) => {
  *   findUsers(ids)  → accounts (NAME_FIELDS)
  */
 export function createOutsideSuggestions({ slate, viewerId = null, findUsers }) {
-  const PERSON = /^(.*?)('s agent(?: · .*)?)$/s
   const RUNS_FOR = /^(.* · runs for )(.*)$/s
   const named = (first, was) => (was === first || (was.startsWith(first + ' ') && /^ \S+\.$/.test(was.slice(first.length))) ? was : first)
   return {
@@ -73,6 +75,35 @@ export function createOutsideSuggestions({ slate, viewerId = null, findUsers }) 
       })
     },
     controls: (controls) => ({ ...controls, pausedBy: null, modeBy: {} }),
+  }
+}
+
+/**
+ * → shown(docs): a slate's agent tasks (agents/agentTasks.mjs) as someone outside its team reads them. Who asked, who is on
+ * it and who wrote each line go by the first name that account gave itself, else "Teammate" or "Someone"; a line from before
+ * its account was kept is "Someone"'s. One's own, and the Slatebox agent's, stay. Nothing stored changes.
+ *   findUsers(ids)  → accounts (NAME_FIELDS); each person is looked up once
+ */
+export function createOutsideTasks({ slate, viewerId = null, findUsers }) {
+  const firsts = new Map()
+  const OURS = ['Slatebox', 'Slatebox agent']
+  const label = (was, userId) => {
+    if (was === undefined || was === null || (viewerId && userId === viewerId) || (!userId && OURS.includes(was))) return was
+    return (firsts.get(userId) ?? SOMEONE) + (PERSON.exec(String(was))?.[2] ?? '')
+  }
+  return async function shown(docs) {
+    const ids = [...new Set(docs.flatMap((doc) => [doc.askedBy?.userId, doc.claim?.userId, ...(doc.log || []).map((line) => line.userId)]))]
+      .filter((id) => typeof id === 'string' && id && id !== viewerId && !firsts.has(id))
+    if (ids.length) {
+      const byId = new Map((await findUsers(ids)).map((user) => [user._id, user]))
+      for (const id of ids) firsts.set(id, givenFirstName(byId.get(id)) ?? (byId.has(id) && ofTheTeam(byId.get(id), slate) ? TEAMMATE : SOMEONE))
+    }
+    return docs.map((doc) => ({
+      ...doc,
+      ...(doc.askedBy && { askedBy: { ...doc.askedBy, label: label(doc.askedBy.label, doc.askedBy.userId) } }),
+      ...(doc.claim && { claim: { ...doc.claim, label: label(doc.claim.label, doc.claim.userId) } }),
+      log: (doc.log || []).map((line) => ({ ...line, by: label(line.by, line.userId) })),
+    }))
   }
 }
 

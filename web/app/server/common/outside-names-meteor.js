@@ -1,7 +1,7 @@
 // The accounts behind outside-names.mjs: comments, suggestions, authors and invited agents as one person may read them.
 import { Meteor } from 'meteor/meteor'
 import { Comments } from '../../imports/api/common/models'
-import { createOutsideChat, createOutsideComments, createOutsideSuggestions, givenFirstName, NAME_FIELDS, outsideAuthor } from './outside-names.mjs'
+import { createOutsideChat, createOutsideComments, createOutsideSuggestions, createOutsideTasks, givenFirstName, NAME_FIELDS, outsideAuthor } from './outside-names.mjs'
 import { inSlateTeam, VIEWER_FIELDS } from './slate-people.mjs'
 
 const findUsers = (ids) => Meteor.users.find({ _id: { $in: ids } }, { fields: NAME_FIELDS }).fetchAsync()
@@ -23,6 +23,10 @@ export const commentsReader = async (slate, readerId) =>
 /** → shown(rows) for this reader of the slate's chat (createOutsideChat), or null in the team. */
 export const chatReader = async (slate, readerId) =>
   (await readsAsTeam(slate, readerId) ? null : createOutsideChat({ slate, viewerId: readerId ?? null, findUsers }))
+
+/** → shown(docs) for this reader of the slate's agent tasks (createOutsideTasks), or null in the team. */
+export const tasksReader = async (slate, readerId) =>
+  (await readsAsTeam(slate, readerId) ? null : createOutsideTasks({ slate, viewerId: readerId ?? null, findUsers }))
 
 /** → { actions(docs), controls(row) } for this reader (createOutsideSuggestions), or null in the team. */
 export const suggestionsReader = async (slate, readerId) =>

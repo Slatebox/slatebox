@@ -64,7 +64,12 @@ export function publicTask(doc, { callerKey = null, now = Date.now() } = {}) {
 export function createAgentTasks({ collection, now = Date.now, newId }) {
   if (!collection || typeof newId !== 'function') throw new Error('agent tasks need a collection and newId')
 
-  const entry = (by, kind, text) => ({ at: new Date(now()), by, kind, text: cleanTaskText(text) })
+  // by: who did it ({ label, userId }). The account is kept beside the name, never shown: someone outside the slate's team
+  // is told the name that account gave itself (common/outside-names.mjs createOutsideTasks).
+  const entry = (by, kind, text) => ({ at: new Date(now()), by: by.label, ...(by.userId && { userId: by.userId }), kind, text: cleanTaskText(text) })
+  const claimOf = (claimant, until) => ({ key: claimant.key, label: claimant.label, ...(claimant.userId && { userId: claimant.userId }), until })
+  // who holds a task, as a refusal tells it to this actor
+  const holder = (doc, actor) => (actor.outside ? 'Another agent' : doc.claim.label)
   const leaseLive = (doc) => Boolean(doc.claim && new Date(doc.claim.until).getTime() > now())
 
   async function load(slateId, taskId) {
@@ -115,7 +120,7 @@ export function createAgentTasks({ collection, now = Date.now, newId }) {
       commentId: typeof commentId === 'string' ? commentId.slice(0, 64) : null,
       ...(draft === true && { draft: true }),
       claim: null,
-      log: [entry(by.label, 'asked', cleaned)],
+      log: [entry(by, 'asked', cleaned)],
       rev: 0,
       createdAt: at,
       updatedAt: at,
@@ -140,12 +145,12 @@ export function createAgentTasks({ collection, now = Date.now, newId }) {
     if (!OPEN_STATES.includes(doc.status)) throw problem(409, 'task_closed', 'This task is finished.')
     if (doc.status === 'input-required') throw problem(409, 'task_waiting', 'This task is waiting for a person to approve or cancel it.')
     if (leaseLive(doc) && doc.claim.key !== claimant.key)
-      throw problem(409, 'task_claimed', `${doc.claim.label} is on this task.`, { details: { claimedBy: doc.claim.label } })
+      throw problem(409, 'task_claimed', `${holder(doc, claimant)} is on this task.`, { details: { claimedBy: holder(doc, claimant) } })
     const wanted = claimant.builtin ? 'slatebox' : 'any'
     if (doc.assignee !== wanted)
       throw problem(409, 'task_assigned', doc.assignee === 'slatebox' ? 'This task is for the Slatebox agent. Hand-offs come back as open tasks.' : 'This task is open to outside agents.')
     const until = new Date(now() + TASK_LIMITS.leaseMs)
-    return change(doc, { status: 'working', claim: { key: claimant.key, label: claimant.label, until } }, entry(claimant.label, 'claimed', 'Started on it'))
+    return change(doc, { status: 'working', claim: claimOf(claimant, until) }, entry(claimant, 'claimed', 'Started on it'))
   }
 
   const holds = (doc, claimant) => leaseLive(doc) && doc.claim.key === claimant.key
@@ -155,7 +160,7 @@ export function createAgentTasks({ collection, now = Date.now, newId }) {
     const doc = await load(slateId, taskId)
     if (!holds(doc, claimant)) throw problem(409, 'not_claimed', 'Claim the task before writing to it.')
     if (!cleanTaskText(text)) throw problem(400, 'invalid_request', 'Write a note of 1 to 500 characters.')
-    return change(doc, { claim: { ...doc.claim, until: new Date(now() + TASK_LIMITS.leaseMs) } }, entry(claimant.label, 'note', text))
+    return change(doc, { claim: { ...doc.claim, until: new Date(now() + TASK_LIMITS.leaseMs) } }, entry(claimant, 'note', text))
   }
 
   /** The claimant is still at it: its lease runs on, with nothing written to the log. */
@@ -185,7 +190,7 @@ export function createAgentTasks({ collection, now = Date.now, newId }) {
       const done = await change(
         doc,
         builtin ? { status: 'failed', claim: null } : { status: 'submitted', claim: null },
-        entry(doc.claim?.label || 'Slatebox', builtin ? 'failed' : 'expired', builtin ? 'The agent stopped before it finished. Ask again.' : 'The claim lapsed; open for any agent again.')
+        entry(doc.claim ?? { label: 'Slatebox' }, builtin ? 'failed' : 'expired', builtin ? 'The agent stopped before it finished. Ask again.' : 'The claim lapsed; open for any agent again.')
       ).catch(() => null)
       if (done) expired.push(done)
     }
@@ -209,13 +214,13 @@ export function createAgentTasks({ collection, now = Date.now, newId }) {
     if (!OPEN_STATES.includes(doc.status) || doc.status === 'input-required')
       throw problem(409, 'task_closed', 'Only a task that is waiting for an agent or being worked on can be handed on.')
     if (leaseLive(doc) ? doc.claim.key !== actor.key : !actor.person)
-      throw problem(409, 'not_claimed', leaseLive(doc) ? `${doc.claim.label} is on this task.` : 'Claim the task before handing it on.')
+      throw problem(409, 'not_claimed', leaseLive(doc) ? `${holder(doc, actor)} is on this task.` : 'Claim the task before handing it on.')
     const said = cleanTaskText(text)
     const where = to === 'slatebox' ? 'the Slatebox agent' : 'any agent'
     return change(
       doc,
       { status: 'submitted', assignee: to, claim: null, assignedBy: actor.userId },
-      entry(actor.label, 'handoff', said ? `Handed to ${where}: ${said}` : `Handed to ${where}`)
+      entry(actor, 'handoff', said ? `Handed to ${where}: ${said}` : `Handed to ${where}`)
     )
   }
 
@@ -226,7 +231,7 @@ export function createAgentTasks({ collection, now = Date.now, newId }) {
   async function hold(slateId, taskId, claimant, { summary, held }) {
     const doc = await load(slateId, taskId)
     if (!holds(doc, claimant)) throw problem(409, 'not_claimed', 'Claim the task before holding it.')
-    return change(doc, { status: 'input-required', claim: null, waiting: cleanTaskText(summary), held: JSON.stringify(held ?? null) }, entry(claimant.label, 'held', `Waiting for you: ${summary}`))
+    return change(doc, { status: 'input-required', claim: null, waiting: cleanTaskText(summary), held: JSON.stringify(held ?? null) }, entry(claimant, 'held', `Waiting for you: ${summary}`))
   }
 
   /** The claimant finishes: completed or failed, with what happened. */
@@ -234,7 +239,7 @@ export function createAgentTasks({ collection, now = Date.now, newId }) {
     if (!['completed', 'failed'].includes(outcome)) throw problem(400, 'invalid_request', 'outcome is completed or failed.')
     const doc = await load(slateId, taskId)
     if (!holds(doc, claimant)) throw problem(409, 'not_claimed', 'Claim the task before finishing it.')
-    return change(doc, { status: outcome, claim: null }, entry(claimant.label, outcome === 'completed' ? 'done' : 'failed', text || (outcome === 'completed' ? 'Done' : 'Could not finish')), { waiting: '', held: '' })
+    return change(doc, { status: outcome, claim: null }, entry(claimant, outcome === 'completed' ? 'done' : 'failed', text || (outcome === 'completed' ? 'Done' : 'Could not finish')), { waiting: '', held: '' })
   }
 
   /**
@@ -248,7 +253,7 @@ export function createAgentTasks({ collection, now = Date.now, newId }) {
     const updated = await change(
       doc,
       { status: 'working', claim: { key: SLATEBOX_AGENT.key, label: SLATEBOX_AGENT.label, until }, assignedBy: person.userId },
-      entry(person.label, 'approved', 'Approved'),
+      entry(person, 'approved', 'Approved'),
       { waiting: '', held: '' }
     )
     let held = null
@@ -265,7 +270,7 @@ export function createAgentTasks({ collection, now = Date.now, newId }) {
     const doc = await load(slateId, taskId)
     if (!OPEN_STATES.includes(doc.status)) throw problem(409, 'task_closed', 'This task is finished.')
     if (!actor.person && !holds(doc, actor)) throw problem(409, 'not_claimed', 'Only a person, or the agent on it, can cancel this task.')
-    return change(doc, { status: 'canceled', claim: null }, entry(actor.label, 'canceled', text || 'Canceled'), { waiting: '', held: '' })
+    return change(doc, { status: 'canceled', claim: null }, entry(actor, 'canceled', text || 'Canceled'), { waiting: '', held: '' })
   }
 
   async function ensureIndexes() {

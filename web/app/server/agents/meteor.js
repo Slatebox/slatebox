@@ -16,6 +16,7 @@ import { renderExecTool } from '../actions/client-render.mjs'
 import { createMeteorExec, readSlateByShareId } from '../exec/meteor'
 import { aiQualifies, createCanvasConversation, sessionAuthorization } from '../exec/conversation.mjs'
 import { resolvePresentationSlate } from '../methods/creative-slates'
+import { tasksReader } from '../common/outside-names-meteor'
 import { modelFor } from '../methods/canvas-conversation'
 import { canStartAI } from '../metering/meteor'
 import { runAIAction } from '../metering/context.mjs'
@@ -142,6 +143,8 @@ deps.agentTasks = {
       : null
     return agentLabel(first, token?.lastClient)
   },
+  // as someone outside the slate's team reads them (common/outside-names.mjs), or null in the team
+  reader: tasksReader,
   onAssigned: (task) => runTask(task),
   onApproved: (approved) => enqueue(approved.task._id, approved.task.assignedBy, () => teammate.resume(approved), approved.task),
   // A canceled task that had not started leaves the queue; a running one stops before it saves.
@@ -158,18 +161,24 @@ Meteor.publish('agentTasks.forSlate', async function (shareId) {
   await keepSlateReadable(this, access.slateBase)
   const callerKey = this.userId ? 'user:' + this.userId : null
   const since = new Date(Date.now() - RECENT_MS)
-  const shown = (doc) => {
-    const { id: _id, ...fields } = publicTask(doc, { callerKey })
-    return fields
+  const asRead = await tasksReader(access.slateBase, this.userId)
+  // sent in the order things happen: a name may have to be looked up first
+  let last = Promise.resolve()
+  const send = (doc, how) => {
+    last = last.then(async () => {
+      const { id: _id, ...fields } = publicTask(asRead ? (await asRead([doc]))[0] : doc, { callerKey })
+      how(fields)
+    }).catch((error) => console.error('[agents] publication', error?.message))
   }
   const handle = await AgentTasks.find({ slateId: access.slateBase._id, $or: [{ status: { $in: [...OPEN_STATES] } }, { updatedAt: { $gte: since } }] })
     .observeAsync({
-      added: (doc) => this.added('agentTasks', doc._id, shown(doc)),
+      added: (doc) => send(doc, (fields) => this.added('agentTasks', doc._id, fields)),
       // A field a task no longer has (what it waited for) is cleared on screens too.
-      changed: (doc) => this.changed('agentTasks', doc._id, { waiting: undefined, nodeId: undefined, ...shown(doc) }),
-      removed: (doc) => this.removed('agentTasks', doc._id),
+      changed: (doc) => send(doc, (fields) => this.changed('agentTasks', doc._id, { waiting: undefined, nodeId: undefined, ...fields })),
+      removed: (doc) => { last = last.then(() => this.removed('agentTasks', doc._id)) },
     })
   this.onStop(() => handle.stop())
+  await last
   this.ready()
   return undefined
 })

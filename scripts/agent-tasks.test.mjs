@@ -4,6 +4,7 @@
 // sealed runner, presence store and in-app conversation path.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { createOutsideTasks } from "../web/app/server/common/outside-names.mjs";
 import { TASK_LIMITS, cleanTaskText, createAgentTasks, publicTask } from "../web/app/server/agents/agentTasks.mjs";
 import { createTeammate, heldSummary, requestText, teammatePrincipal } from "../web/app/server/agents/teammate.mjs";
 import { createDailyCap, createRunQueue, runLimits } from "../web/app/server/agents/queue.mjs";
@@ -204,6 +205,66 @@ test("the panel's methods: a person asks (the Slatebox agent starts) and only an
   await assert.rejects(w.registry.run(person(), "agentTasks.update", { shareId: "demo", taskId: made.body.task.id, action: "claim" }), (e) => e.code === "agent_required");
   const listed = await w.registry.run(person(), "agentTasks.list", { shareId: "demo" });
   assert.equal(listed.body.tasks.length, 1);
+});
+
+test("an editor from outside the slate's team reads the names people gave themselves, never one from an address", async (t) => {
+  const { w, tasks } = world(t);
+  const team = { orgId: "org-t" };
+  const people = [
+    { _id: "hush", ...team, profile: {} }, { _id: "wes", ...team, profile: { firstName: "Wes", lastName: "Wrote" } },
+    { _id: "far", orgId: "org-f", profile: {} }, { _id: "sam", ...team, profile: { firstName: "Sam", lastName: "Silent" }, classroom: { student: true } },
+  ];
+  const slate = { _id: "s", shareId: "demo", userId: "olu", orgId: "org-t" };
+  const by = (userId, label, more = {}) => ({ key: `token:${userId}`, userId, label, person: false, builtin: false, ...more });
+  // what each account's label is made of: hush.hush@, far.away@
+  const one = await tasks.create({ slate, by: by("hush", "Hush"), text: "Sort" });
+  await tasks.claim("s", one._id, by("far", "Far's agent \u00b7 Claude"));
+  await tasks.note("s", one._id, by("far", "Far's agent \u00b7 Claude"), "halfway");
+  const two = await tasks.create({ slate, by: by("wes", "Wes's agent"), text: "Draw", assignee: "slatebox" });
+  await tasks.claim("s", two._id, { key: "slatebox", label: "Slatebox agent", builtin: true });
+  await tasks.create({ slate, by: by("sam", "Sam"), text: "Count" });
+  const listed = async () => (await tasks.list("s")).sort((a, b) => a._id.localeCompare(b._id));
+  const stored = structuredClone(await listed());
+  const old = { ...structuredClone(stored[0]), log: [{ at: new Date(), by: "Hush's agent", kind: "note", text: "x" }] };
+  const looked = [];
+  const outside = (viewerId) => createOutsideTasks({ slate, viewerId, findUsers: async (ids) => { looked.push(...ids); return people.filter((p) => ids.includes(p._id)); } });
+  const read = (docs) => docs.map((doc) => publicTask(doc)).map((task) => [task.askedBy, task.claimedBy, task.log.map((line) => line.by)]);
+  const seen = await outside("out")(await listed());
+  assert.deepEqual(read(seen), [
+    ["Teammate", "Someone's agent \u00b7 Claude", ["Teammate", "Someone's agent \u00b7 Claude", "Someone's agent \u00b7 Claude"]],
+    ["Wes's agent", "Slatebox agent", ["Wes's agent", "Slatebox agent"]],
+    ["Sam", null, ["Sam"]],
+  ]);
+  assert.doesNotMatch(JSON.stringify(seen.map((doc) => publicTask(doc))), /Hush|Far|hush|"far|userId/);
+  assert.deepEqual(looked.sort(), ["far", "hush", "sam", "wes"], "each person looked up once");
+  // one's own stay; a line from before accounts were kept has none to ask
+  assert.deepEqual(read(await outside("hush")([stored[0]]))[0][0], "Hush");
+  assert.deepEqual(read(await outside("out")([old]))[0][2], ["Someone's agent"]);
+  assert.deepEqual(await listed(), stored, "nothing stored changes");
+  // a refusal does not name who is on it either
+  await assert.rejects(tasks.claim("s", one._id, by("out", "Out's agent", { outside: true })), (e) => e.message === "Another agent is on this task." && !JSON.stringify(e.details ?? {}).includes("Far"));
+  await assert.rejects(tasks.handoff("s", one._id, by("out", "Out's agent", { outside: true }), { to: "any" }), (e) => e.message === "Another agent is on this task.");
+  await assert.rejects(tasks.claim("s", one._id, by("wes", "Wes's agent")), (e) => e.message.startsWith("Far's agent"));
+});
+
+test("every task answer goes through the reader's own names; in the team nothing changes", async (t) => {
+  const { w } = world(t);
+  const asked = [];
+  w.deps.agentTasks.reader = async (slate, userId) => { asked.push([slate.shareId, userId]); return async (docs) => docs.map((doc) => ({ ...doc, askedBy: { label: "Teammate" }, log: doc.log.map((line) => ({ ...line, by: "Teammate" })) })); };
+  const made = await w.registry.run(person(), "agentTasks.create", { shareId: "demo", text: "Sort", assignee: "any" });
+  const id = made.body.task.id;
+  const listed = await w.registry.run(person(), "agentTasks.list", { shareId: "demo" });
+  const canceled = await w.registry.run(person(), "agentTasks.update", { shareId: "demo", taskId: id, action: "cancel" });
+  for (const task of [made.body.task, listed.body.tasks[0], canceled.body.task]) assert.deepEqual([task.askedBy, ...new Set(task.log.map((line) => line.by))], ["Teammate", "Teammate"]);
+  assert.ok(asked.length >= 3 && asked.every(([shareId, userId]) => shareId === "demo" && userId === "owner"));
+  w.deps.agentTasks.reader = async () => null;
+  assert.equal((await w.registry.run(person(), "agentTasks.list", { shareId: "demo", all: true })).body.tasks[0].askedBy, "Ada");
+  // the live list and the server's wiring use the same reader
+  const server = (await import("node:fs")).readFileSync(new URL("../web/app/server/agents/meteor.js", import.meta.url), "utf8");
+  const live = server.slice(server.indexOf("Meteor.publish('agentTasks.forSlate'"), server.indexOf("Meteor.startup("));
+  assert.match(server, /reader: tasksReader,/);
+  assert.match(live, /const asRead = await tasksReader\(access\.slateBase, this\.userId\)/);
+  assert.equal(live.match(/publicTask\(/g).length, 1);
 });
 
 test("exec, typed tools and the CLI all carry the three task actions", async (t) => {

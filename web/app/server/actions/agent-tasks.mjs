@@ -64,10 +64,16 @@ async function actorOf(principal, deps, slate) {
     userId: principal.userId,
     person: principal.kind !== 'agent',
     builtin: false,
+    outside: Boolean(await tasksOf(deps).reader?.(slate, principal.userId)),
   }
 }
 
-const shown = (doc, actor, deps) => publicTask(doc, { callerKey: actor?.key ?? null, now: (deps.agentTasks?.now ?? Date.now)() })
+// Tasks as this person, or their agent, may read them: outside the slate's team, with the names people gave themselves.
+async function shownAll(docs, actor, { deps, principal, slate }) {
+  const asRead = await tasksOf(deps).reader?.(slate, principal.userId)
+  return (asRead ? await asRead(docs) : docs).map((doc) => publicTask(doc, { callerKey: actor?.key ?? null, now: (deps.agentTasks?.now ?? Date.now)() }))
+}
+const shown = async (doc, actor, who) => (await shownAll([doc], actor, who))[0]
 
 export const agentTasksList = defineAction({
   id: 'agentTasks.list',
@@ -94,7 +100,7 @@ export const agentTasksList = defineAction({
     const { store } = tasksOf(deps)
     const actor = { key: principal.kind === 'agent' ? 'token:' + principal.tokenId : 'user:' + principal.userId }
     const docs = await store.list(slate._id, { open: !input.all })
-    return { shareId: slate.shareId, tasks: docs.map((doc) => shown(doc, actor, deps)) }
+    return { shareId: slate.shareId, tasks: await shownAll(docs, actor, { deps, principal, slate }) }
   },
 })
 
@@ -135,7 +141,7 @@ export const agentTasksCreate = defineAction({
     }
     const doc = await tasks.store.create({ slate, by: actor, text: input.text, assignee: input.assignee, nodeId: input.nodeId })
     if (doc.assignee === 'slatebox') tasks.onAssigned?.(doc)
-    return { ok: true, task: shown(doc, actor, deps) }
+    return { ok: true, task: await shown(doc, actor, { deps, principal, slate }) }
   },
 })
 
@@ -183,7 +189,7 @@ export const agentTasksUpdate = defineAction({
     if (input.action === 'approve' && principal.kind === 'agent')
       throw problem(403, 'person_required', 'Only a person can approve what an agent held.')
     if (input.action === 'handoff' && !input.to) throw problem(400, 'invalid_request', 'Say who to hand it to: to "slatebox" or "any".')
-    if (mode === 'preview') return { ok: true, task: shown(await store.load(slate._id, input.taskId), actor, deps) }
+    if (mode === 'preview') return { ok: true, task: await shown(await store.load(slate._id, input.taskId), actor, { deps, principal, slate }) }
     let doc
     switch (input.action) {
       case 'claim':
@@ -212,7 +218,7 @@ export const agentTasksUpdate = defineAction({
         break
       }
     }
-    return { ok: true, task: shown(doc, actor, deps) }
+    return { ok: true, task: await shown(doc, actor, { deps, principal, slate }) }
   },
 })
 
