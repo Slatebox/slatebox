@@ -291,6 +291,8 @@ test('the school docs are there: student privacy, the DPA draft and the IT guide
     assert.match(words, /the record of a version the student signed off, or changed before someone signed it off/)
     assert.match(words, /keeps their name(,)? for the slate's team( only,)? for 24 months after the sign-off/)
     assert.match(words, /course certificates the student earned, with the name on them;/)
+    assert.match(words, /training reports made for a course, which name the people who took it;/)
+    assert.match(words, /notices to other people that name the student, such as "Sam P joined your slate";/)
     assert.match(words, /the team's activity log, which names who did what, for (a|one) year\./)
   }
   assert.match(dpa.replace(/\s+/g, ' '), /which names who did what, for one year\. \[Under review\.\]/)

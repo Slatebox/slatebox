@@ -68,7 +68,9 @@ do not roll off on that schedule. [Under review.] Some records stay in the live 
 account is deleted: what the student added to slates that belong to someone else, their comments with their
 name included; the record of a version the student signed off, or changed before someone signed it off, which
 keeps their name for the slate's team for 24 months after the sign-off; course certificates the student earned,
-with the name on them; and the team's activity log, which names who did what, for one year. [Under review.]
+with the name on them; training reports made for a course, which name the people who took it; notices to
+other people that name the student, such as "Sam P joined your slate"; and the team's activity log, which
+names who did what, for one year. [Under review.]
 Provider will confirm deletion in writing on request.
 
 ## 5. Term

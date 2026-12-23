@@ -52,6 +52,8 @@ Details for every kind of data are in the [privacy policy](https://slatebox.com/
     only how many people made changes. On a version signed off by a student whose account was deleted before
     we added this, in December 2026, others may still see the name;
   - course certificates the student earned, with the name on them;
+  - training reports made for a course, which name the people who took it;
+  - notices to other people that name the student, such as "Sam P joined your slate";
   - the team's activity log, which names who did what, for a year.
 - Anyone can delete their own slates in the app, except in a class from a past term, which is read-only.
 - Someone who is in no team and no class can delete their whole account in the app. For a student in
