@@ -7,6 +7,10 @@ import { beforeEach, test } from 'node:test'
 import { meteor } from './meteor-stubs.mjs'
 
 meteor.mock('server/exec/meteor', { createMeteorExec: () => ({}), ensureExecCollections() {}, execLimits: () => ({}), readSlateByShareId: async () => null, audienceOf: async () => null })
+// sign-offs first and alone: their startup makes the key their download addresses are signed with
+const { attestations } = await import('../web/app/server/attestations/meteor.js')
+meteor.db.slateEvents.aggregate = () => ({ toArray: async () => [] }) // who changed the slate since: nobody
+await meteor.startup()
 await import('../web/app/server/methods/slates.js')
 const { registry } = await import('../web/app/server/actions/mount.js')
 const { ddpMethodsFor } = await import('../web/app/server/actions/ddp.mjs')
@@ -14,7 +18,7 @@ const { principalFromUser } = await import('../web/app/server/actions/principal.
 const { projectsCore } = await import('../web/app/server/projects/meteor.js')
 const { Meteor, db } = meteor
 const SCOPES = ['slates:read', 'slates:write', 'slates:delete']
-Meteor.methods(ddpMethodsFor(registry, registry.list().filter(({ id }) => /^(walkthroughs|learn)\.|^slates\.copy$/.test(id)), {
+Meteor.methods(ddpMethodsFor(registry, registry.list().filter(({ id }) => /^(walkthroughs|learn|security|attestations)\.|^slates\.(copy|attest|importMermaid|importDiagram)$|^brand\.apply$/.test(id)), {
   makeError: (code, reason, details) => new Meteor.Error(code, reason, details),
   loadUser: (userId) => Meteor.users.findOneAsync(userId, { fields: { _id: 1, isAnonymous: 1 } }),
   scopes: SCOPES,
@@ -32,6 +36,14 @@ const DOORS = [
   ['walkthroughs.delete', { id: 'walk' }],
   ['learn.attempts', {}],
   ['learn.getKey', {}],
+  ['security.get', {}],
+  ['security.set', { notes: { n1: { element: 'process' } } }],
+  ['security.draw', { what: 'stride' }],
+  ['slates.attest', { note: 'I read all of it.' }],
+  ['attestations.list', {}],
+  ['slates.importMermaid', { mermaid: 'flowchart LR\n  a[Ask] --> b[Answer]' }],
+  ['slates.importDiagram', { text: 'digraph { a -> b }', format: 'dot' }],
+  ['brand.apply', {}],
 ]
 const PERMISSION = { viewer: 'READ', commenter: 'COMMENT', editor: 'EDIT' }
 
@@ -62,9 +74,20 @@ async function link(role) {
 async function answer(userId, id, input, slateId) {
   if (input.id) input = { ...input, id: `${input.id}${slateId}` }
   try { return { yes: Object.keys(await meteor.call(id, as(userId), { shareId: `share-${slateId}`, ...input })).sort() } }
-  catch (error) { return { no: error.error, said: error.reason } }
+  catch (error) {
+    // a request a door cannot read, or one that breaks, says nothing about who may come in
+    assert.ok(error.error !== 'invalid_request' && !/_failed$/.test(error.error), `${id}: ${error.error}, ${error.reason}`)
+    return { no: error.error, said: error.reason }
+  }
 }
-const closed = async (userId) => { for (const [id, input] of DOORS) assert.equal((await answer(userId, id, input, 'inProject')).no, 'not_found', `${userId} ${id}`) }
+// closed: the very answer a slate that does not exist gives
+const closed = async (userId) => {
+  for (const [id, input] of DOORS) {
+    const said = await answer(userId, id, input, 'inProject')
+    assert.ok(said.no, `${userId} ${id}`)
+    assert.deepEqual(said, await answer(userId, id, input, 'nowhere'), `${userId} ${id}`)
+  }
+}
 
 for (const role of ['viewer', 'commenter', 'editor']) {
   test(`a ${role} link: every door answers as the slate's own ${role} link does`, async () => {
@@ -84,3 +107,42 @@ for (const role of ['viewer', 'commenter', 'editor']) {
     for (const who of ['eve', 'gus']) await closed(who)
   })
 }
+
+test('a signed-off version, its files and Restore, by an editor link', async () => {
+  const key = await link('editor')
+  await meteor.call('slates.open', as('eve'), { shareId: 'share-inProject', projectKey: key })
+  const { attestation } = await meteor.call('slates.attest', as('eve'), { shareId: 'share-inProject', note: 'I read all of it.' })
+  const attestationId = attestation.attestationId
+  const record = await meteor.call('attestations.get', as('eve'), { attestationId })
+  assert.equal(record.access, 'full')
+  assert.match((await meteor.call('attestations.content', as('eve'), { attestationId })).json, /^{/)
+  assert.equal((await meteor.call('attestations.restoreSecurity', as('eve'), { attestationId })).ok, true)
+  // a download address is opened by the browser on its own: one the page was given works for as long as the link does
+  const asked = Object.fromEntries(new URL(record.downloads['slate.json']).searchParams)
+  const get = (query = asked) => attestations.download(attestationId, 'slate.json', query)
+  assert.match(String((await get()).bytes), /^{/)
+  const { page: _page, ...plain } = asked
+  await assert.rejects(get(plain), { status: 403 })
+  // work without the page is not let in, and an address given to it does not say it is a page's
+  const eve = principalFromUser(await Meteor.users.findOneAsync('eve'), SCOPES)
+  const outside = await registry.run(eve, 'attestations.get', { attestationId })
+  assert.equal((outside.body ?? outside).access, 'public')
+  const own = principalFromUser(await Meteor.users.findOneAsync('owner'), SCOPES)
+  const given = await registry.run(own, 'attestations.get', { attestationId })
+  assert.equal(new URL((given.body ?? given).downloads['slate.json']).searchParams.has('page'), false)
+
+  await link('none')
+  await assert.rejects(get(), { status: 404 })
+  assert.equal((await meteor.call('attestations.get', as('eve'), { attestationId })).access, 'public')
+  for (const door of ['attestations.content', 'attestations.restoreSecurity']) await assert.rejects(meteor.call(door, as('eve'), { attestationId }), (error) => error.error === 'not_found', door)
+})
+
+test('by an editor link a diagram file comes in; what the agent reads asks for a right of their own', async () => {
+  const key = await link('editor')
+  await meteor.call('slates.open', as('eve'), { shareId: 'share-inProject', projectKey: key })
+  const png = Buffer.from('89504e470d0a1a0a', 'hex').toString('base64')
+  const read = [{ url: 'https://example.com/board.png' }, { data: png, fileName: 'board.png' }, { text: 'A plan in words.', format: 'document' }]
+  for (const what of read) await assert.rejects(meteor.call('slates.importDiagram', as('eve'), { shareId: 'share-inProject', ...what }), (error) => error.error === 'own_right_required' && /shared with by name/.test(error.reason), JSON.stringify(what))
+  await projectsCore.share(owner, 'drive', { userId: 'eve', role: 'editor' })
+  await assert.rejects(meteor.call('slates.importDiagram', as('eve'), { shareId: 'share-inProject', data: png, fileName: 'board.png' }), (error) => error.error !== 'own_right_required')
+})

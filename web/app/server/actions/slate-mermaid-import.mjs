@@ -89,8 +89,8 @@ function syncDrawn(slate, model, input) {
   }
 }
 
-async function importInto(principal, input, model, { deps, mode, now, idempotencyKey }) {
-  const slate = await editableSlate(principal, input.shareId, deps)
+async function importInto(principal, input, model, { deps, mode, now, idempotencyKey, inPage }) {
+  const slate = await editableSlate(principal, input.shareId, deps, { inPage })
   refuseOwnDrawing(slate, 'Mermaid')
   const drawn = input.sync ? syncDrawn(slate, model, input) : planned(model, placementOn(slate, { preset: await teamLook(deps, slate.orgId) }))
   const url = new URL('/canvas/' + slate.shareId, deps.appOrigin()).href

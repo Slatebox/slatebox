@@ -11,13 +11,14 @@ import { runExpiry } from '../../imports/api/common/slate-operation-runs.mjs'
 
 // The slate the caller may add to. A token is checked as every token write is (slate-access.mjs);
 // a person in the app as the canvas checks them (resolveSlateForUser).
-export async function editableSlate(principal, shareId, deps) {
+// inPage: a page asks, so an edit link of the slate's project counts too.
+export async function editableSlate(principal, shareId, deps, { inPage = false } = {}) {
   if (principal.kind === 'agent') {
     const { slate, authorized } = await deps.authorizeTokenForSlate(tokenLike(principal), shareId, true)
     if (authorized) return slate
     throw slate ? problem(403, 'forbidden', 'Slate not found or unavailable.') : problem(404, 'not_found', 'Slate not found or unavailable.')
   }
-  const found = await deps.resolveSlateForUser(shareId, principal.userId)
+  const found = await deps.resolveSlateForUser(shareId, principal.userId, { inPage: inPage === true })
   if (!found?.canEdit) throw problem(404, 'not_found', 'Slate not found or unavailable.')
   return found.slate
 }

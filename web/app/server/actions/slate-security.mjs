@@ -62,13 +62,13 @@ const REPORT = {
 
 // The slate the caller may read (write: edit). A token is checked as every token call is; a
 // person in the app as the canvas checks them.
-async function securitySlate(principal, shareId, deps, write) {
+async function securitySlate(principal, shareId, { deps, inPage }, write) {
   if (principal.kind === 'agent') {
     const { slate, authorized } = await deps.authorizeTokenForSlate(tokenLike(principal), shareId, write)
     if (authorized) return slate
     throw slate ? problem(403, 'forbidden', 'Slate not found or unavailable.') : problem(404, 'not_found', 'Slate not found or unavailable.')
   }
-  const found = await deps.resolveSlateForUser(shareId, principal.userId)
+  const found = await deps.resolveSlateForUser(shareId, principal.userId, { inPage: inPage === true })
   if (!(write ? found?.canEdit : found?.canRead)) throw problem(404, 'not_found', 'Slate not found or unavailable.')
   return found.slate
 }
@@ -122,8 +122,8 @@ export const securityGet = defineAction({
     required: ['shareId', 'revision', 'security', 'findings', 'stride', 'markdown'],
   },
   tool: { name: 'get_slate_security', title: 'Read a slate\'s security properties', description: 'Read what each note and line on a slate is in security terms (data, protocol, encryption, sign-in, trust boundaries), with plain checks, STRIDE prompts and tables for a threat model or technical documentation.' },
-  async handler(principal, input, { deps }) {
-    const slate = await securitySlate(principal, input.shareId, deps, false)
+  async handler(principal, input, { deps, inPage }) {
+    const slate = await securitySlate(principal, input.shareId, { deps, inPage }, false)
     return { shareId: slate.shareId, revision: slate.revision ?? 0, ...securityReport(slate) }
   },
 })
@@ -160,8 +160,8 @@ export const securitySet = defineAction({
     required: ['ok', 'shareId', 'revision', 'security', 'findings'],
   },
   tool: { name: 'set_slate_security', title: 'Set security properties on a slate', description: 'Say what notes and lines are in security terms: a service, data store or trust boundary; what data a line carries, its protocol, encryption and sign-in. Answers the checks and STRIDE prompts that follow.', annotations: { destructiveHint: true } },
-  async handler(principal, input, { deps, mode, now, idempotencyKey }) {
-    const slate = await securitySlate(principal, input.shareId, deps, true)
+  async handler(principal, input, { deps, mode, now, idempotencyKey, inPage }) {
+    const slate = await securitySlate(principal, input.shareId, { deps, inPage }, true)
     plainSlate(slate)
     const patch = { notes: input.notes || {}, lines: input.lines || {} }
     let model
@@ -308,7 +308,7 @@ export const securityDraw = defineAction({
     required: ['ok', 'shareId', 'notes', 'message'],
   },
   tool: { name: 'draw_security_slate', title: 'Draw a threat model or security architecture', description: 'Draw a threat model (data-flow diagram with STRIDE prompts), an EU Cyber Resilience Act Annex VII technical documentation slate, the FDA premarket security architecture views, a component architecture from a repository\'s model, or STRIDE prompts beside an existing slate\'s parts.' },
-  async handler(principal, input, { deps, mode, now, idempotencyKey }) {
+  async handler(principal, input, { deps, mode, now, idempotencyKey, inPage }) {
     if (input.shareId !== undefined && input.projectId !== undefined)
       throw problem(400, 'invalid_request', 'projectId is for a new slate: leave out shareId.')
     const fromCode = input.architecture !== undefined || input.files !== undefined
@@ -321,7 +321,7 @@ export const securityDraw = defineAction({
     // Who draws, and where: a slate they may write to, or a new one of their own (in a project they may add to).
     const drawsOn = async () => {
       if (input.shareId !== undefined) {
-        const slate = await securitySlate(principal, input.shareId, deps, true)
+        const slate = await securitySlate(principal, input.shareId, { deps, inPage }, true)
         plainSlate(slate)
         return { slate }
       }

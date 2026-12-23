@@ -49,8 +49,8 @@ const origin = () => Meteor.settings.public?.baseUrl || Meteor.absoluteUrl()
 
 export const attestations = createAttestations({
   store,
-  resolveSlateForUser: async (shareId, userId) => {
-    const access = await resolvePresentationSlate(shareId, userId)
+  resolveSlateForUser: async (shareId, userId, { inPage = false } = {}) => {
+    const access = await resolvePresentationSlate(shareId, userId, true, null, { inPage })
     return access ? { slate: access.slateBase, canRead: Boolean(access.accessLevel), canEdit: access.canEdit } : null
   },
   authorizeTokenForSlate: apiTokenService.authorizeTokenForSlate,

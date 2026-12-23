@@ -80,8 +80,8 @@ export const slatesAttest = defineAction({
   },
   output: { type: 'object', properties: { ok: { type: 'boolean' }, attestation: record }, required: ['ok', 'attestation'] },
   failure: { code: 'attest_failed', message: 'The version could not be signed off. Try again.' },
-  handler(principal, input, { deps }) {
-    return deps.attestations.attest(principal, input)
+  handler(principal, input, { deps, inPage }) {
+    return deps.attestations.attest(principal, input, { inPage })
   },
 })
 
@@ -115,8 +115,8 @@ export const attestationsList = defineAction({
     },
     required: ['shareId', 'current', 'chain', 'attestations'],
   },
-  handler(principal, input, { deps }) {
-    return deps.attestations.list(principal, input)
+  handler(principal, input, { deps, inPage }) {
+    return deps.attestations.list(principal, input, { inPage })
   },
 })
 
@@ -134,8 +134,8 @@ export const attestationsGet = defineAction({
   tool: { name: 'get_signed_off_version', title: 'Check a signed-off version', description: 'Check one signed-off version by its id: its hash, who signed it off and when, and whether its chain of sign-offs checks out.' },
   input: { type: 'object', properties: { attestationId }, required: ['attestationId'], additionalProperties: false },
   output: record,
-  handler(principal, input, { deps }) {
-    return deps.attestations.get(principal, input)
+  handler(principal, input, { deps, inPage }) {
+    return deps.attestations.get(principal, input, { inPage })
   },
 })
 
@@ -150,8 +150,8 @@ export const attestationsContent = defineAction({
   mounts: { ddp: true },
   input: { type: 'object', properties: { attestationId }, required: ['attestationId'], additionalProperties: false },
   output: { type: 'object', properties: { json: { type: 'string' }, contentHash: hash }, required: ['json'] },
-  async handler(principal, input, { deps }) {
-    const json = await deps.attestations.content(principal, input.attestationId)
+  async handler(principal, input, { deps, inPage }) {
+    const json = await deps.attestations.content(principal, input.attestationId, { inPage })
     return { json, contentHash: fileSha256(Buffer.from(json, 'utf8')) }
   },
 })
@@ -171,9 +171,9 @@ export const attestationsRestoreSecurity = defineAction({
   audit: { inside: 'the save core records the slate edited (server/audit/slate-entries.mjs)' },
   input: { type: 'object', properties: { attestationId }, required: ['attestationId'], additionalProperties: false },
   output: { type: 'object', properties: { ok: { type: 'boolean' }, shareId: { type: 'string' }, revision: { type: 'integer' } }, required: ['ok', 'shareId'] },
-  async handler(principal, input, { deps }) {
-    const { json, shareId } = await deps.attestations.contentFor(principal, input.attestationId)
-    const found = await deps.resolveSlateForUser(shareId, principal.userId)
+  async handler(principal, input, { deps, inPage }) {
+    const { json, shareId } = await deps.attestations.contentFor(principal, input.attestationId, { inPage })
+    const found = await deps.resolveSlateForUser(shareId, principal.userId, { inPage: inPage === true })
     if (!found?.canEdit || !found.slate) throw problem(404, 'not_found', 'Slate not found or unavailable.')
     const { slate } = found
     const kept = JSON.parse(json)?.slate?.security

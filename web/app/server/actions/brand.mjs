@@ -93,7 +93,7 @@ export const brandApply = defineAction({
     },
     required: ['shareId', 'mode', 'revision', 'operations', 'summary'],
   },
-  load: loadSlateForCaller(true),
+  load: loadSlateForCaller(true, { byProjectLink: true }),
   async handler(principal, input, ctx) {
     const { deps, mode, resource: slate } = ctx
     const kit = await kitFor(principal, null, deps)

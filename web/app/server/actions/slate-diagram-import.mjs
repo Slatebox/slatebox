@@ -14,6 +14,7 @@
 import { createHash } from 'node:crypto'
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
+import { ownRightRequired } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { applyAll, createImportedSlate, editableSlate, placementOn, refuseOwnDrawing, saveIntoSlate } from './slate-import-core.mjs'
 import { DiagramImportError, FORMAT_IDS, IMPORT_FORMATS, IMPORT_LIMITS, IMPORT_ORIGIN, formatOf, importPlans, readDiagram, UNSUPPORTED } from '../diagram-import/index.mjs'
@@ -88,7 +89,7 @@ export async function drawImport(principal, input, model, source, ctx, checked =
   }
   const told = (drawn) => ({ ...summary(source.label, drawn), format: source.format, ...(source.sha256 && { fileSha256: source.sha256 }) })
   // Who may draw where is settled before a picture is fetched or stored.
-  const slate = input.shareId !== undefined ? checked.slate || (await editableSlate(principal, input.shareId, deps)) : null
+  const slate = input.shareId !== undefined ? checked.slate || (await editableSlate(principal, input.shareId, deps, { inPage: ctx.inPage })) : null
   if (slate) refuseOwnDrawing(slate, 'a diagram')
   const user = slate ? null : checked.user || (await deps.loadUser(principal.userId))
   if (!slate && (!user || user.isAnonymous)) throw problem(403, 'registration_required', 'Create an account to do this.')
@@ -223,6 +224,7 @@ async function sourceFor(principal, format, bytes, deps) {
 
 /** A picture or document read by the agent: its plan (planOnly), or drawn on a new slate or as suggestions on one. */
 async function readByAgent(principal, input, { format, bytes, fileName }, ctx, checked) {
+  if (checked.byLink) throw ownRightRequired()
   const source = bytes ? await sourceFor(principal, format, bytes, ctx.deps) : null
   const { draft, cost } = await agentDraft(principal, input, source, ctx.deps, format)
   const sha256 = bytes ? createHash('sha256').update(bytes).digest('hex') : undefined
@@ -351,8 +353,11 @@ export default defineAction({
     // Who may draw where is settled before the file is read: reading is the costly part.
     const checked = {}
     if (input.shareId !== undefined) {
-      checked.slate = await editableSlate(principal, input.shareId, ctx.deps)
+      checked.slate = await editableSlate(principal, input.shareId, ctx.deps, { inPage: ctx.inPage })
       refuseOwnDrawing(checked.slate, 'a diagram')
+      // Someone here by the project's link alone brings in diagram files; what the agent reads (every url is that) asks for a right of their own.
+      checked.byLink = ctx.inPage === true && !(await ctx.deps.resolveSlateForUser(input.shareId, principal.userId))?.canEdit
+      if (checked.byLink && input.url !== undefined) throw ownRightRequired()
     } else {
       checked.user = await ctx.deps.loadUser(principal.userId)
       if (!checked.user || checked.user.isAnonymous) throw problem(403, 'registration_required', 'Create an account to do this.')

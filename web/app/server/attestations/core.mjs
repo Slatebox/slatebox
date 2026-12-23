@@ -201,7 +201,7 @@ export function sourcesOf(slate, given = []) {
 /**
  * deps:
  *   store                 store.mjs createAttestationStore
- *   resolveSlateForUser(shareId, userId) → { slate, canRead, canEdit } | null
+ *   resolveSlateForUser(shareId, userId, { inPage }) → { slate, canRead, canEdit } | null
  *   authorizeTokenForSlate(token, shareId, write) → { slate, authorized }
  *   loadUser(userId)      → { _id, orgId, isAnonymous, profile, emails } | null
  *   loadUsers(ids)        → [user]
@@ -219,7 +219,8 @@ export function createAttestations(deps) {
   const now = () => (deps.now ? deps.now() : Date.now())
   const verifyUrl = (id) => new URL(`/verify/${id}`, deps.origin()).href
 
-  async function readable(principal, shareId) {
+  // inPage: a page asks, so the link of the slate's project counts too.
+  async function readable(principal, shareId, { inPage = false } = {}) {
     if (principal?.kind === 'agent') {
       const { slate, authorized } = await deps.authorizeTokenForSlate({ _id: principal.tokenId, userId: principal.userId, name: principal.tokenName }, shareId, false)
       if (!authorized || !slate) throw problem(404, 'not_found', WORDS.noAccess)
@@ -228,28 +229,29 @@ export function createAttestations(deps) {
       return { slate, canRead: true, canEdit: own?.canEdit === true }
     }
     if (!principal?.userId) throw problem(404, 'not_found', WORDS.noAccess)
-    const access = await deps.resolveSlateForUser(shareId, principal.userId)
+    const access = await deps.resolveSlateForUser(shareId, principal.userId, { inPage: inPage === true })
     if (!access?.canRead || !access.slate) throw problem(404, 'not_found', WORDS.noAccess)
     return access
   }
 
   // Download addresses: signed for an hour, so a browser (and a link in an email) can fetch the
-  // files without a session. sig = HMAC(key, id|file|expires|for). for: the account that asked,
+  // files without a session. sig = HMAC(key, id|file|expires|for[|page]). for: the account that asked,
   // whose access is asked again at the download; empty on a public record, which anyone may open.
-  function sign(id, file, expires, by) {
-    return createHmac('sha256', deps.signingKey()).update(`${id}|${file}|${expires}|${by}`).digest('base64url')
+  // page: the address was given to a page, so the download asks as that page would.
+  function sign(id, file, expires, by, page) {
+    return createHmac('sha256', deps.signingKey()).update(`${id}|${file}|${expires}|${by}${page ? '|page' : ''}`).digest('base64url')
   }
-  function downloads(id, by) {
+  function downloads(id, by, page) {
     const expires = now() + DOWNLOAD_TTL_MS
     const out = {}
-    for (const file of Object.keys(FILES)) out[file] = new URL(`/attestations/${id}/${file}?expires=${expires}${by ? `&for=${encodeURIComponent(by)}` : ''}&sig=${sign(id, file, expires, by)}`, deps.origin()).href
+    for (const file of Object.keys(FILES)) out[file] = new URL(`/attestations/${id}/${file}?expires=${expires}${by ? `&for=${encodeURIComponent(by)}` : ''}${page ? '&page=1' : ''}&sig=${sign(id, file, expires, by, page)}`, deps.origin()).href
     return { ...out, expiresAt: new Date(expires).toISOString() }
   }
-  function checkSignature(id, file, expires, sig, by = '') {
+  function checkSignature(id, file, expires, sig, by = '', page = false) {
     if (!ID_PATTERN.test(id) || !Object.hasOwn(FILES, file)) return false
     const at = Number(expires)
     if (!Number.isInteger(at) || at < now() || at > now() + DOWNLOAD_TTL_MS + 60_000) return false
-    const want = Buffer.from(sign(id, file, at, by))
+    const want = Buffer.from(sign(id, file, at, by, page))
     const got = Buffer.from(String(sig || ''))
     return want.length === got.length && timingSafeEqual(want, got)
   }
@@ -280,9 +282,9 @@ export function createAttestations(deps) {
   /**
    * What a record (as shownRows gives it) shows. full: for someone who can open the slate (the note, the sources, the
    * name). files: the signed download addresses, for someone who may have this version's files;
-   * by: that person's account ('' on a public record).
+   * by: that person's account ('' on a public record). page: they asked in a page.
    */
-  function view(row, { full = false, chain = null, files = false, by = '' } = {}) {
+  function view(row, { full = false, chain = null, files = false, by = '', page = false } = {}) {
     const base = {
       attestationId: row._id,
       contentHash: row.contentHash,
@@ -314,7 +316,7 @@ export function createAttestations(deps) {
         : { changedBy: (row.changedBy || []).map((p) => ({ name: p.name, ...(p.agent && { agent: true }) })) }),
       ...(row.imported && { imported: row.imported }),
       contentBytes: row.contentBytes,
-      ...(files && !row.slateDeleted && { downloads: downloads(row._id, by) }),
+      ...(files && !row.slateDeleted && { downloads: downloads(row._id, by, page) }),
     }
   }
 
@@ -395,12 +397,12 @@ export function createAttestations(deps) {
     return [...(guests ? [{ userId: null, name: 'A guest' }] : []), ...named].slice(0, 50)
   }
 
-  async function attest(principal, input) {
+  async function attest(principal, input, { inPage = false } = {}) {
     if (!principal?.userId) throw problem(401, 'unauthorized', WORDS.signIn)
     if (principal.kind !== 'person') throw problem(403, 'forbidden', WORDS.person)
     const user = await deps.loadUser(principal.userId)
     if (!user || user.isAnonymous) throw problem(403, 'registration_required', WORDS.signIn)
-    const access = await deps.resolveSlateForUser(input.shareId, principal.userId)
+    const access = await deps.resolveSlateForUser(input.shareId, principal.userId, { inPage: inPage === true })
     if (!access?.canRead || !access.slate) throw problem(404, 'not_found', WORDS.noAccess)
     const { slate } = access
     const inTeam = Boolean(slate.orgId && user.orgId && slate.orgId === user.orgId)
@@ -468,13 +470,13 @@ export function createAttestations(deps) {
         details: { attestationId: row._id, hash: row.contentHash, revision: row.revision, selfReview: row.selfReview, ownChange, ...(row.reviewer.statement && { statedNoChanges: true }), seq: row.seq, chain: row.chain },
       })
       const [shown] = await shownRows([row], principal.userId, slate)
-      return { ok: true, attestation: view(shown, { full: true, files: true, by: principal.userId }) }
+      return { ok: true, attestation: view(shown, { full: true, files: true, by: principal.userId, page: inPage === true }) }
     }
     throw problem(409, 'slate_changed', 'Someone else signed off this slate at the same moment. Try again.')
   }
 
-  async function list(principal, input) {
-    const access = await readable(principal, input.shareId)
+  async function list(principal, input, { inPage = false } = {}) {
+    const access = await readable(principal, input.shareId, { inPage })
     const { slate } = access
     const rows = await deps.store.allForSlate(slate._id)
     const chain = await chainFor({ slateId: slate._id, shareId: slate.shareId, orgId: slate.orgId }, rows)
@@ -490,13 +492,13 @@ export function createAttestations(deps) {
       current: { revision: slate.revision ?? 0, contentHash: current.hash, reviewed: Boolean(latest && latest.contentHash === current.hash), ...(mine && { ownChange: mine.ownChange, statement: noChangesStatement((latest?.seq ?? 0) + 1) }) },
       chain: { ok: chain.ok, checked: chain.checked, problem: chain.problem },
       keptDays: deps.retention(),
-      attestations: shown.map((row) => view(row, { full: true, files: allFiles || row.contentHash === current.hash, by: principal.userId })),
+      attestations: shown.map((row) => view(row, { full: true, files: allFiles || row.contentHash === current.hash, by: principal.userId, page: inPage === true })),
     }
   }
 
   // The record by its id: the public part for anyone; all of it for someone who can open the
   // slate, and for anyone when the slate is public now and was public when it was signed off.
-  async function get(principal, input) {
+  async function get(principal, input, { inPage = false } = {}) {
     if (!ID_PATTERN.test(input.attestationId || '')) throw problem(404, 'not_found', WORDS.notFound)
     const row = await deps.store.byId(input.attestationId)
     if (!row) throw problem(404, 'not_found', WORDS.notFound)
@@ -507,7 +509,7 @@ export function createAttestations(deps) {
     if (!row.slateDeleted) {
       if (principal?.userId || principal?.kind === 'agent') {
         try {
-          const access = await readable(principal, row.shareId)
+          const access = await readable(principal, row.shareId, { inPage })
           full = true
           files = await mayHaveFiles(principal, access, row)
           by = principal.userId
@@ -519,7 +521,7 @@ export function createAttestations(deps) {
     }
     // by: only someone who can open the slate is read as themselves
     const [shown] = await shownRows([row], by)
-    return { ...view(shown, { full, chain, files, by }), access: full ? 'full' : 'public' }
+    return { ...view(shown, { full, chain, files, by, page: Boolean(by) && inPage === true }), access: full ? 'full' : 'public' }
   }
 
   // A version's file as this person may have it: the frozen slate is the same for everyone.
@@ -568,14 +570,14 @@ export function createAttestations(deps) {
   }
 
   /** A download a signed address asks for. → { bytes, type, fileName } or throws. */
-  async function download(id, file, { expires, sig, for: by = '' }) {
-    if (typeof by !== 'string' || !checkSignature(id, file, expires, sig, by)) throw problem(403, 'forbidden', 'This download address has expired. Open the version again for a new one.')
+  async function download(id, file, { expires, sig, for: by = '', page = '' }) {
+    if (typeof by !== 'string' || !checkSignature(id, file, expires, sig, by, page === '1')) throw problem(403, 'forbidden', 'This download address has expired. Open the version again for a new one.')
     const row = await deps.store.byId(id)
     if (!row) throw problem(404, 'not_found', WORDS.notFound)
     if (!row.slateDeleted && !await isPublicRecord(row)) {
       const user = by ? await deps.loadUser(by) : null
       if (!user || user.isDisabled === true) throw problem(404, 'not_found', WORDS.noAccess)
-      await rowWithFiles({ kind: 'person', userId: by }, id)
+      await rowWithFiles({ kind: 'person', userId: by }, id, { inPage: page === '1' })
     }
     return { bytes: await fileBytes(row, file, by), type: FILES[file].type, fileName: fileName(row, file) }
   }
@@ -588,11 +590,11 @@ export function createAttestations(deps) {
   }
 
   // A version's frozen files, for someone who may have them (mayHaveFiles).
-  async function rowWithFiles(principal, attestationId) {
+  async function rowWithFiles(principal, attestationId, { inPage = false } = {}) {
     if (!ID_PATTERN.test(attestationId || '')) throw problem(404, 'not_found', WORDS.notFound)
     const row = await deps.store.byId(attestationId)
     if (!row) throw problem(404, 'not_found', WORDS.notFound)
-    const access = await readable(principal, row.shareId)
+    const access = await readable(principal, row.shareId, { inPage })
     if (!(await mayHaveFiles(principal, access, row))) throw problem(403, 'forbidden', WORDS.olderFiles)
     return row
   }
@@ -646,15 +648,15 @@ export function createAttestations(deps) {
   }
 
   /** The frozen JSON of a version, for someone who may have its files (Versions › Restore). */
-  async function content(principal, attestationId) {
-    const row = await rowWithFiles(principal, attestationId)
+  async function content(principal, attestationId, { inPage = false } = {}) {
+    const row = await rowWithFiles(principal, attestationId, { inPage })
     checkContent(row)
     return row.content
   }
 
   /** content(), with the slate it belongs to: { json, shareId } (Versions › Restore). */
-  async function contentFor(principal, attestationId) {
-    const row = await rowWithFiles(principal, attestationId)
+  async function contentFor(principal, attestationId, { inPage = false } = {}) {
+    const row = await rowWithFiles(principal, attestationId, { inPage })
     checkContent(row)
     return { json: row.content, shareId: row.shareId, contentHash: row.contentHash }
   }

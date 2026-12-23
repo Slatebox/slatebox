@@ -9,7 +9,7 @@ import { tokenLike } from './principal.mjs'
 // byProjectLink: the action also takes the project link the page was opened with (ctx.projectKey, server/actions/ddp.mjs).
 export const loadSlateForCaller = (write, { byProjectLink = false } = {}) => async (principal, input, ctx) => {
   if (principal.kind !== 'person') return loadSlate(write)(principal, input, ctx)
-  const found = await ctx.deps.resolveSlateForUser(input.shareId, principal.userId, { projectKey: byProjectLink ? ctx.projectKey : null })
+  const found = await ctx.deps.resolveSlateForUser(input.shareId, principal.userId, { projectKey: byProjectLink ? ctx.projectKey : null, inPage: byProjectLink && ctx.inPage === true })
   if (!found?.slate || !found.canRead) throw problem(404, 'not_found', 'Slate not found or unavailable.')
   if (write && !found.canEdit) throw problem(403, 'forbidden', 'Slate not found or unavailable.')
   ctx.access = { canEdit: Boolean(found.canEdit), isOwner: found.slate.userId === principal.userId, role: found.canEdit ? 'EDIT' : found.role || 'VIEW' }
