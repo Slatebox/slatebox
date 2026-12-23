@@ -42,14 +42,20 @@ function argsAt(src, i) {
 /** The calls in one file's source that hand an element to an equality check: [{ line, method, arg }]. */
 export function handedElements(src) {
   if (!REACT.test(src)) return []
-  // names given an element straight away: const card = host.querySelector('…')
+  // names given an element straight away: const card = host.querySelector('…') (a comment after it allowed), and
+  // helpers that look one up: const box = () => document.querySelector('…'), handed over as box()
   const names = new Set()
+  const lookups = new Set()
   for (const m of src.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*([^\n;]+)/g)) {
-    if (ELEMENT.test(m[2].trim())) names.add(m[1])
+    const value = m[2].replace(/\s+\/\/.*$/, '').trim()
+    const helper = /^\(\)\s*=>\s*(.+)$/.exec(value)
+    if (helper && ELEMENT.test(helper[1].trim())) lookups.add(m[1])
+    else if (ELEMENT.test(value)) names.add(m[1])
   }
+  const isLookup = (arg) => /^[A-Za-z_$][\w$]*\(\)$/.test(arg) && lookups.has(arg.slice(0, -2))
   const found = []
   for (const m of src.matchAll(ASSERT)) {
-    const bad = argsAt(src, m.index + m[0].length).find((arg) => ELEMENT.test(arg) || names.has(arg))
+    const bad = argsAt(src, m.index + m[0].length).find((arg) => ELEMENT.test(arg) || names.has(arg) || isLookup(arg))
     if (bad) found.push({ line: src.slice(0, m.index).split('\n').length, method: m[1], arg: bad.slice(0, 80) })
   }
   return found
@@ -76,6 +82,10 @@ test('the check itself: it finds an element handed over, and lets booleans, stri
   assert.equal(handedElements(`${react}assert.deepEqual(a, el.closest('[aria-hidden="true"]'))`).length, 1)
   assert.equal(handedElements(`${react}const card = host.querySelector('[data-card]')\nassert.equal(card, null)`).length, 1, 'kept in a name first')
   assert.equal(handedElements(`${react}assert.equal(card.parentElement, root)`).length, 1)
+  assert.equal(handedElements(`${react}const box = () => document.querySelector('textarea')\nassert.equal(box(), null)`).length, 1, 'a helper that looks one up')
+  assert.equal(handedElements(`${react}const c = host.querySelector('.a') // the card\nassert.equal(c, null)`).length, 1, 'a comment after the lookup')
+  assert.equal(handedElements(`${react}const says = () => host.querySelector('[role="alert"]').textContent\nassert.equal(says(), 'Hi')`).length, 0, 'a helper that reads words')
+  assert.equal(handedElements(`${react}const box = () => document.querySelector('textarea')\nassert.equal(Boolean(box()), false)`).length, 0)
   assert.equal(handedElements(`${react}assert.equal(Boolean(host.querySelector('[data-x]')), false)`).length, 0)
   assert.equal(handedElements(`${react}assert.equal(host.querySelector('h2').textContent, 'Hi')`).length, 0)
   assert.equal(handedElements(`${react}assert.equal(el.getAttribute('aria-label'), 'Close')`).length, 0)

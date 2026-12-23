@@ -1,6 +1,7 @@
 import './pay-sheet-render-hooks.mjs'
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
+import { none } from './dom-assert.mjs'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 
@@ -90,7 +91,7 @@ test('a priority message opens once, closing marks it read, Open goes to its pag
   await draw()
   assert.equal(await settled(null), null, 'a closed message never shows twice in a page')
   await wait(200)
-  assert.equal(dialog(), null)
+  none(dialog())
 
   // a new one arrives later: it opens; OK marks it read
   messages = [...messages, msg({ _id: 'third', title: 'Third', timestamp: NOW - 500 })]
@@ -120,6 +121,6 @@ test('Escape closes it and marks it read; a bell-only message (no title, an old 
   ]
   await draw()
   await wait(300)
-  assert.equal(dialog(), null)
+  none(dialog())
   assert.deepEqual(reads, ['esc'])
 })

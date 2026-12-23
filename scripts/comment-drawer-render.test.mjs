@@ -7,6 +7,7 @@
 import './pay-sheet-render-hooks.mjs'
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
+import { none } from './dom-assert.mjs'
 import { createRequire, registerHooks } from 'node:module'
 import { pathToFileURL } from 'node:url'
 
@@ -172,7 +173,7 @@ const press = async (el) => { await act(async () => { el.click() }); await wait(
 test('a guest who may comment sees one line and a button in the box\'s place, which makes an account over the same slate', async () => {
   world.me = { _id: 'g1', isAnonymous: true }
   await draw({ projectKey: KEY })
-  assert.equal(box(), null, 'nothing to type in')
+  none(box(), 'nothing to type in')
   assert.equal(document.querySelectorAll('input[type="checkbox"]').length, 0, 'no switch the server would refuse')
   assert.match(document.body.textContent, /Commenting needs a free account\./)
   assert.match(document.body.textContent, /A later one.*First thought/, 'the comments are read')
@@ -195,7 +196,7 @@ test('a guest who may comment sees one line and a button in the box\'s place, wh
 test('a visitor with no session at all gets the same line, and a sign-up page that names the slate and never the key', async () => {
   world.me = null
   await draw({ projectKey: KEY })
-  assert.equal(box(), null)
+  none(box())
   assert.equal(button('Create a free account').getAttribute('href'), '/signup?slate=share1')
 })
 
@@ -251,7 +252,7 @@ test('typed words are never lost: refused, on another note, after a reload, and 
   assert.equal(dom.window.sessionStorage.getItem(key), 'Half a thought', 'kept in the tab, for a reload')
   assert.equal(readDraft(draftKey({ userId: 'max', slateId: 's1', nodeId: 'n1' })), '', 'and shown to nobody else')
   await draw({ canComment: false })
-  assert.equal(box(), null)
+  none(box())
   assert.match(document.querySelector('[data-comment-kept]').textContent, /Half a thought/)
   await draw()
   await press(button('Go'))
@@ -290,7 +291,7 @@ test('by a project link for viewing: no comments, one line that says how to get 
   try {
     // the link was lowered while the drawer was open: the comments go (Canvas.jsx commentsStopped)
     await draw({ projectKey: KEY, canComment: false, commentsHidden: true })
-    assert.equal(box(), null)
+    none(box())
     assert.match(document.body.textContent, /This link does not show comments\. To read and write them, ask for a link for commenting, or an invitation to the project\./)
     assert.doesNotMatch(document.body.textContent, /You can read the comments here/)
     assert.match(document.querySelector('[data-comment-kept]').textContent, /Almost sent/)

@@ -1,6 +1,7 @@
 import './pay-sheet-render-hooks.mjs'
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
+import { none } from './dom-assert.mjs'
 import { createRequire } from 'node:module'
 import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
@@ -43,7 +44,7 @@ test('the panel updates as icons are added and removed, without remounting', () 
   const credits = () => host.querySelector('[data-icon-credits]')
 
   show(slateWith())
-  assert.equal(credits(), null, 'no vendor icon, no credits')
+  none(credits(), 'no vendor icon, no credits')
   show(slateWith('/sbimages/icons/aws-icons/simple-storage-service.png'))
   assert.equal(credits()?.getAttribute('data-icon-credits'), 'aws-icons')
   assert.match(host.textContent, /AWS Architecture Icon.*License: https:\/\/creativecommons\.org\/licenses\/by-nd\/2\.0\//)
@@ -51,7 +52,7 @@ test('the panel updates as icons are added and removed, without remounting', () 
   assert.equal(credits().getAttribute('data-icon-credits'), 'kubernetes-icons aws-icons')
   assert.match(host.textContent, /Kubernetes Icons Set/)
   show(slateWith())
-  assert.equal(credits(), null, 'the icons gone, the credits go')
+  none(credits(), 'the icons gone, the credits go')
   assert.equal(mounts, 1, 'one mount throughout')
   root.unmount()
   host.remove()

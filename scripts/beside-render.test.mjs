@@ -3,6 +3,7 @@
 // ui/components/AskStopped.jsx, ui/common/ready-part.mjs, and where the canvas page and the app's shell use them.
 import './pay-sheet-render-hooks.mjs'
 import assert from 'node:assert/strict'
+import { none } from './dom-assert.mjs'
 import test from 'node:test'
 import { readFileSync, readdirSync } from 'node:fs'
 import { createRequire, registerHooks } from 'node:module'
@@ -103,7 +104,7 @@ test('Ask Slatebox says so beside the slate, and Try again brings it back; its c
   online = true
   await press('Try again')
   await settle()
-  assert.equal(panel(), null)
+  none(panel())
   assert.match(page.at.textContent, /What are you working on\?/)
   assert.deepEqual(page.gone, [])
   await page.end()
