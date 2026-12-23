@@ -181,24 +181,42 @@ function project(doc, fields) {
   return out
 }
 
-// Observers see a change only when a test asks for it: await meteor.notice() reads each one's cursor again and tells it.
+// Observers see a change only when a test asks for it: await meteor.notice(), or meteor.observed(), reads each one's cursor
+// again and tells it. page: what follows a cursor a publication handed back, as Meteor itself does.
 const observers = new Set()
-async function observe(cursor, tell) {
+async function observe(cursor, tell, { page = false } = {}) {
   const seen = new Map()
-  const look = async () => {
-    const rows = new Map((await cursor.fetchAsync()).map((doc) => [doc._id, doc]))
-    for (const [id, doc] of [...seen]) if (!rows.has(id)) { seen.delete(id); tell.removed(doc) }
-    for (const [id, doc] of rows) {
-      const before = seen.get(id)
-      seen.set(id, doc)
-      if (!before) tell.added(doc)
-      else if (!isDeepStrictEqual(before, doc)) tell.changed(doc, before)
-    }
+  const one = {
+    cursor,
+    page,
+    async look() {
+      const rows = new Map((await cursor.fetchAsync()).map((doc) => [doc._id, doc]))
+      for (const [id, doc] of [...seen]) if (!rows.has(id)) { seen.delete(id); tell.removed(doc) }
+      for (const [id, doc] of rows) {
+        const before = seen.get(id)
+        seen.set(id, doc)
+        if (!before) tell.added(doc)
+        else if (!isDeepStrictEqual(before, doc)) tell.changed(doc, before)
+      }
+    },
+    /** The row is gone, and nobody is told: a notice that was lost. */
+    forget(id) { seen.delete(id) },
+    stop() { observers.delete(one) },
   }
-  await look()
-  observers.add(look)
-  return { stop() { observers.delete(look) } }
+  await one.look()
+  observers.add(one)
+  return one
 }
+const byChanges = (callbacks) => ({
+  added: ({ _id, ...rest }) => callbacks.added?.(_id, rest),
+  // as Meteor does: only the fields that changed, one that is gone as undefined
+  changed: (doc, before) => callbacks.changed?.(doc._id, Object.fromEntries([...new Set([...Object.keys(before), ...Object.keys(doc)])]
+    .filter((key) => !isDeepStrictEqual(before[key], doc[key])).map((key) => [key, doc[key]]))),
+  removed: (doc) => callbacks.removed?.(doc._id),
+})
+
+// What meteor.subscribe opened and nobody has left yet: what ends each.
+const subscribed = new Set()
 
 class Cursor {
   constructor(collection, selector, options = {}) {
@@ -221,14 +239,7 @@ class Cursor {
       added: (doc) => callbacks.added?.(doc), changed: (doc, before) => callbacks.changed?.(doc, before), removed: (doc) => callbacks.removed?.(doc),
     })
   }
-  async observeChangesAsync(callbacks = {}) {
-    return observe(this, {
-      added: ({ _id, ...rest }) => callbacks.added?.(_id, rest),
-      changed: (doc, before) => callbacks.changed?.(doc._id, Object.fromEntries([...new Set([...Object.keys(before), ...Object.keys(doc)])]
-        .filter((key) => !isDeepStrictEqual(before[key], doc[key])).map((key) => [key, doc[key]]))),
-      removed: (doc) => callbacks.removed?.(doc._id),
-    })
-  }
+  async observeChangesAsync(callbacks = {}) { return observe(this, byChanges(callbacks)) }
 }
 
 class Collection {
@@ -449,49 +460,66 @@ export const meteor = {
     const self = { ...store, isSimulation: false, unblock() {}, setUserId(id) { store.userId = id } }
     return invocation.run(store, () => handler.apply(self, args))
   },
-  /** Tells every observer still going what changed in the database, and lets them finish. */
-  async notice() {
-    for (const look of [...observers]) await look() // eslint-disable-line no-await-in-loop
-    for (let i = 0; i < 5; i += 1) await new Promise((resolve) => { setImmediate(resolve) }) // eslint-disable-line no-await-in-loop
+  /** Tells every observer still going what changed in the database since it last looked, and lets what follows from that run:
+   * changes close together are asked about together, 25 ms after the first (link-protection/live-recheck.mjs SOON_MS). */
+  async observed(ms = 60) {
+    for (const one of [...observers]) if (observers.has(one)) await one.look() // eslint-disable-line no-await-in-loop
+    const until = Date.now() + ms
+    while (Date.now() < until) await new Promise((resolve) => { setTimeout(resolve, 5) }) // eslint-disable-line no-await-in-loop
+    for (let i = 0; i < 20; i += 1) await new Promise((resolve) => { setImmediate(resolve) }) // eslint-disable-line no-await-in-loop
   },
-  observing: () => observers.size,
-  /** Runs a publication as a person. Answers { docs, page, ready, handled, stop }: docs from the cursor(s) it returned and from
-   * this.added, which follow this.changed; page: _id → what the page has now; stop() ends it as leaving the page does. */
+  notice() { return this.observed() },
+  /** How many observers are open; with a collection's name, those on it. */
+  observing: (name) => (name === undefined ? observers.size : [...observers].filter((one) => one.cursor.collection._name === name)),
+  /** How many of them the server keeps for itself (not a page's own cursors). */
+  watches: () => [...observers].filter((one) => !one.page).length,
+  /** Runs a publication as a person. Answers { docs, page, sent, ready, handled, stop, stopped, now }: docs from the cursor(s) it
+   * returned and from this.added, which follow this.changed; page: _id → what the page has now; stop() ends it as leaving the
+   * page does; stopped() is whether the publication ended it; now() what it sends at this moment: this.added's rows and its
+   * cursor(s)' (none once it is over); sent: every row this.added ever sent. */
   async subscribe(name, ctx = {}, ...args) {
     const handler = publications.get(name)
     if (!handler) throw new Error(`meteor-stubs: no publication named ${name}`)
     const store = { userId: ctx.userId ?? null, connection: ctx.connection ?? { id: ctx.connectionId ?? 'connection-test', clientAddress: '127.0.0.1', httpHeaders: {} } }
     const added = []
+    const sent = []
     const page = new Map() // what the page has now
     const stops = []
     let ready = false
+    let over = false
+    let byItself = false
+    const end = () => { over = true; subscribed.delete(end); stops.splice(0).forEach((fn) => fn()) }
+    subscribed.add(end)
+    const at = (collection, id) => added.findIndex((doc) => doc._collection === collection && doc._id === id)
     const self = {
       ...store,
       ready() { ready = true },
-      onStop(fn) { stops.push(fn) },
-      stop() { stops.splice(0).forEach((fn) => fn()); page.clear() }, // ended by the publication: the page loses its rows
+      onStop(fn) { if (over) fn(); else stops.push(fn) },
+      stop() { if (!over) byItself = true; end(); page.clear() }, // ended by the publication: the page loses its rows
       error(error) { throw error },
-      added(collection, id, fields) { added.push({ _collection: collection, _id: id, ...fields }); page.set(id, { _id: id, ...fields }) },
-      changed(collection, id, fields) { page.set(id, { ...page.get(id), ...fields }); Object.assign(added.find((doc) => doc._collection === collection && doc._id === id), fields) },
-      removed(_collection, id) { page.delete(id) },
+      added(collection, id, fields) { sent.push(id); added.push({ _collection: collection, _id: id, ...fields }); page.set(id, { _id: id, ...fields }) },
+      changed(collection, id, fields) { page.set(id, { ...page.get(id), ...fields }); Object.assign(added[at(collection, id)], fields) },
+      removed(collection, id) { page.delete(id); if (at(collection, id) >= 0) added.splice(at(collection, id), 1) },
     }
     const result = await invocation.run(store, () => handler.apply(self, args))
     const cursors = Array.isArray(result) ? result : result && typeof result.fetchAsync === 'function' ? [result] : []
     const docs = [...added]
     for (const cursor of cursors) {
       docs.push(...await cursor.fetchAsync())
+      if (over) continue
       // a cursor handed back is followed to the page, as Meteor does
-      const handle = await cursor.observeChangesAsync({ added: (id, fields) => page.set(id, { _id: id, ...fields }), changed: (id, fields) => page.set(id, { ...page.get(id), ...fields }), removed: (id) => page.delete(id) })
-      stops.push(() => handle.stop())
+      const handle = await observe(cursor, byChanges({ added: (id, fields) => page.set(id, { _id: id, ...fields }), changed: (id, fields) => page.set(id, { ...page.get(id), ...fields }), removed: (id) => page.delete(id) }), { page: true })
+      self.onStop(() => handle.stop())
     }
-    return { docs, page, ready, handled: cursors.length > 0 || ready || added.length > 0, stop() { stops.splice(0).forEach((fn) => fn()) } }
+    const now = async () => (over ? [] : [...added, ...(await Promise.all(cursors.map((cursor) => cursor.fetchAsync()))).flat()])
+    return { docs, page, sent, ready, handled: cursors.length > 0 || ready || added.length > 0, stop: end, stopped: () => byItself, now }
   },
   /** Runs what Meteor.startup collected so far. */
   async startup() { while (startups.length) await startups.shift()() },
   /** The login token's hash on a DDP connection (what Accounts._getLoginToken answers). */
   loginToken(connectionId, hash) { if (hash === null) loginTokens.delete(connectionId); else loginTokens.set(connectionId, hash) },
-  /** Empties the database (collections stay bound to it). */
-  resetDb() { for (const collection of collectionsSeen()) collection.docs.clear() },
+  /** Empties the database (collections stay bound to it), and whoever has something open leaves. */
+  resetDb() { for (const end of [...subscribed]) end(); observers.clear(); for (const collection of collectionsSeen()) collection.docs.clear() },
   /** Every row of every collection used so far, as one string: two equal snapshots mean nothing was written between them. */
   snapshot() {
     const out = {}

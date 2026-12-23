@@ -159,7 +159,14 @@ const MUTATIONS = [
   ['meteor-publications', 'server/publications.js', 'if (slate && await canReadTalk(this.userId, slate, { inPage: true })) {', 'if (slate) {'],
   ['meteor-publications', 'server/sharing/access-publication.mjs', '$or: [', '$or: [{},'],
   // the managed slate's rows only for someone who may manage it (sharing/link-owner.js)
-  ['meteor-publications', 'server/publications.js', 'slateId && await linkOwnerFor(slateId, this.userId) ? slateId : null', 'slateId'],
+  ['meteor-publications', 'server/publications.js', 'slateId && await keepSlateManaged(this, slateId) ? slateId : null', 'slateId'],
+  ['meteor-publications', 'server/link-protection/live-recheck-meteor.js', 'if (!await linkOwnerFor(slateId, userId)) return false', ''],
+  ['meteor-publications', 'server/link-protection/live-recheck-meteor.js', 'Boolean(await linkOwnerFor(slateId, userId)) && ', ''],
+  ['meteor-publications', 'server/link-protection/live-recheck-meteor.js', " && await driveIdOf(await findSlate({ slateId })) === driveId", ''],
+  ['meteor-publications', 'server/link-protection/live-recheck-meteor.js', 'ProjectAccess.find({ projectId: driveId }', "ProjectAccess.find({ projectId: 'none' }"],
+  ['meteor-publications', 'server/link-protection/live-recheck-meteor.js', 'Projects.find({ _id: { $in: [...new Set([slate.projectId, driveId])] } }', "Projects.find({ _id: 'none' }"],
+  ['meteor-publications', 'server/link-protection/live-recheck-meteor.js', 'Permissions.find({ userId }', "Permissions.find({ userId: 'none' }"],
+  ['meteor-publications', 'server/link-protection/live-recheck-meteor.js', 'Meteor.users.find({ _id: userId }', "Meteor.users.find({ _id: 'none' }"],
   ['meteor-publications', 'server/publications.js', 'return Slates.find({ _id: slateId, userId: Meteor.userId() })', 'return Slates.find({ _id: slateId })'],
   ['meteor-publications', 'server/publications.js', '  ) {\n    msearch.userId = this.userId\n  } else if', '  ) {\n  } else if'],
   // aiContent (edges A3): an aid alone is not a key

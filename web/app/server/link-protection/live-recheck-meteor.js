@@ -1,59 +1,76 @@
 // The Meteor side of live-recheck.mjs: a slate's subscription (comments, chat, agent runs,
 // transcripts, the names beside comments) stops when the slate's sharing changes so that this
-// person may no longer read it, or when its link's end date passes. A change whose notice was lost is found by the regular
-// pass (slate-marks-meteor.js).
+// person may no longer read it, or when its link's end date passes.
 import { Meteor } from 'meteor/meteor'
-import { SlateAccess } from '../../imports/api/common/models'
+import { Permissions, ProjectAccess, Projects, SlateAccess, Slates } from '../../imports/api/common/models'
 import { canReadSlate, findSlate } from '../common/slate-access'
-import { nextLinkEnd, slateStillReadable, watchSlateAccess } from './live-recheck.mjs'
-import { followSlate } from './slate-marks-meteor'
+import { projectAccess } from '../projects/access-meteor'
+import { linkOwnerFor } from '../sharing/link-owner'
+import { nextLinkEnd, watchSlateAccess } from './live-recheck.mjs'
+import { regularPass } from './regular-pass-meteor'
+
+const driveIdOf = async (slate) => (slate?.projectId ? (await projectAccess.driveOf(slate.projectId))?._id ?? null : null)
+
+/**
+ * Whether sub's person may manage this slate's sharing (sharing/link-owner.js) and, while they may, a watch on all that
+ * rests on: the slate, its project with its grants, and the person's teams. Once they may not, or the slate is in another
+ * project (what is watched is then another's), sub stops; the page asks again and is sent what it may have now.
+ */
+export async function keepSlateManaged(sub, slateId) {
+  const userId = sub.userId
+  if (!await linkOwnerFor(slateId, userId)) return false
+  const slate = await findSlate({ slateId })
+  const driveId = await driveIdOf(slate)
+  let ended = false
+  sub.onStop(() => { ended = true })
+  const watcher = await watchSlateAccess({
+    observe: async (onChange) => {
+      let started = false
+      const heard = () => { if (started) onChange() }
+      const each = { added: heard, changed: heard, removed: heard }
+      const handles = await Promise.all([
+        Slates.find({ _id: slateId }, { fields: { userId: 1, orgId: 1, projectId: 1, sharingRevision: 1 } }),
+        Meteor.users.find({ _id: userId }, { fields: { orgId: 1, teams: 1 } }),
+        ...(driveId ? [
+          Projects.find({ _id: { $in: [...new Set([slate.projectId, driveId])] } }, { fields: { ownerId: 1, orgId: 1, rootId: 1, lastTerm: 1, sharingRevision: 1 } }),
+          ProjectAccess.find({ projectId: driveId }, { fields: { kind: 1, role: 1, userId: 1, orgId: 1 } }), // bounded: a project's grants (projects/core.mjs grantsPerDrive)
+          Permissions.find({ userId }, { fields: { claimId: 1, orgId: 1 } }), // bounded: one person's claims
+        ] : []),
+      ].map((cursor) => cursor.observeChangesAsync(each)))
+      started = true
+      return { stop: () => handles.forEach((handle) => handle.stop()) }
+    },
+    nextEnd: async () => null,
+    mayRead: async () => Boolean(await linkOwnerFor(slateId, userId)) && await driveIdOf(await findSlate({ slateId })) === driveId,
+    stop: () => sub.stop(),
+    onStop: (fn) => sub.onStop(fn),
+  })
+  const unwatch = await regularPass.add({ slate, userId }, watcher.check)
+  sub.onStop(unwatch)
+  // what changed while the watch was set up
+  await watcher.check()
+  return !ended
+}
 
 /** Call from a publication that has just let sub read slate (the record findSlate answers). */
 // architectureLink: the publication let a Living architecture slate's link in (canReadSlate's option).
-// may: the right the publication asked for when it is more than reading: (userId, slate, how) => whether they still have it.
-// projectKey, inPage: how the person came, as the publication asked with it (the key of a project's link, or that a page
-// asks, so the project link they came by before counts). Every question is asked the same way. A project's link that is
-// switched off, lowered or made new marks the project's slates, and the link and the visit are both in the print
-// (common/relay-seat-prints.mjs), so neither needs a watch of its own; a visit that ends by its date shows there too.
-export async function keepSlateReadable(sub, slate, { architectureLink = false, projectKey = null, inPage = false, may = null } = {}) {
+export async function keepSlateReadable(sub, slate, { architectureLink = false } = {}) {
   if (!slate?._id) return
-  const how = { projectKey, inPage }
+  // the owner always reads their own slate (until it is deleted: the publication then has nothing)
+  if (sub.userId && slate.userId === sub.userId) return
   const slateId = slate._id
-  // In only by a Living architecture slate's link alone rests on its recipe's own record, which marks no slate and shows in
-  // no print, so every regular pass must ask. byRecipe stays current through the questions (slateStillReadable's recipe());
-  // the one-shot seed makes a feed that is link-only from the start asked before its first question, but it writes only
-  // while no question has answered yet, so a slow seed cannot undo what a question already settled.
-  let byRecipe = false
-  let answered = false
-  const recipe = (onlyByLink) => { byRecipe = onlyByLink; answered = true }
-  if (architectureLink && !may && slate.projectId && !slate.options?.isPublic) {
-    canReadSlate(sub.userId, slate, how).then((without) => { if (!answered) byRecipe = !without }, () => { if (!answered) byRecipe = true })
-  }
-  // While the slate is in the trash it is missing from findSlate, so its print does not change from pass to pass and the
-  // print alone would never ask again. Ask every pass while it is gone, so an owner who keeps their own page through the
-  // trash is re-confirmed, and a former owner (the slate taken by someone else, or deleted for good) ends at the next pass.
-  let trashed = false
-  const ownerWhileTrashed = async () =>
-    (await SlateAccess.rawDatabase().collection('slateTrash').findOne({ _id: slateId }, { projection: { userId: 1 } }))?.userId ?? null
-  await watchSlateAccess({
-    observe: (check) => followSlate(slate, ['sharingRevision'], check, { userId: sub.userId || null, every: () => byRecipe || trashed }),
+  const watcher = await watchSlateAccess({
+    observe: (onChange) => Slates.find({ _id: slateId }, { fields: { sharingRevision: 1 } })
+      .observeChangesAsync({ changed: onChange, removed: onChange }),
     nextEnd: async () => nextLinkEnd(await SlateAccess.find({ slateId, userId: null }, { fields: { guard: 1, userId: 1 } }).fetchAsync()),
-    mayRead: async () => {
-      const fresh = await findSlate({ slateId })
-      trashed = !fresh
-      return slateStillReadable({
-        sub,
-        fresh,
-        may: may && ((userId, record) => may(userId, record, how)),
-        architectureLink,
-        read: (record, options) => canReadSlate(sub.userId, record, { ...how, ...options }),
-        ownerWhileTrashed,
-        recipe,
-      })
-    },
+    mayRead: async () => canReadSlate(sub.userId, await findSlate({ slateId }), { architectureLink }),
     stop: () => sub.stop(),
     onStop: (fn) => sub.onStop(fn),
     setTimer: (fn, ms) => Meteor.setTimeout(fn, ms),
     clearTimer: (handle) => { if (handle) Meteor.clearTimeout(handle) },
   })
+  // on a school's slate, also asked again by this server's regular pass, in case the notice of a change was lost
+  // (regular-pass.mjs)
+  const unwatch = await regularPass.add({ slate, userId: sub.userId || null }, watcher.check)
+  sub.onStop(unwatch)
 }

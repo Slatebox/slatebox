@@ -10,6 +10,7 @@ import { meteor } from './meteor-stubs.mjs'
 meteor.mock('sharp', { default: () => { throw new Error('sharp is not loaded in this test') } })
 for (const key of ['server/presence/publication', 'server/agents/suggestions-publication', 'server/learn/in-flight']) meteor.mock(key, {})
 await import('../web/app/server/publications.js')
+const { default: CONSTANTS } = await import('../web/app/imports/api/common/constants.js')
 const { db } = meteor
 
 const PRIVATE = { _id: 'slate-p', shareId: 'share-p', userId: 'owner', orgId: 'team1', options: { name: 'Private plan', isPrivate: true } }
@@ -122,6 +123,72 @@ test('slateAccess: the Share window\'s slate, for whoever may manage it: every o
   assert.deepEqual(ids(await sub('slateAccess', null, { slateId: 'slate-p' })), [])
   assert.deepEqual(ids(await sub('slateAccess', 'owner', { slateId: 'slate-x' })), ['private_commenter', 'private_reader'], 'a slate it does not own sends nothing more')
   assert.deepEqual(ids(await sub('slateAccess', 'owner', { slateId: { $ne: null } })), ['private_commenter', 'private_reader'], 'an id that is not a string is ignored')
+})
+
+// The Share window left open: it follows the slate for as long as its person may manage it, and ends when they may not.
+const DRIVE = { _id: 'drive', rootId: 'drive', parentId: null, ownerId: 'lead', orgId: 'team1', name: 'Plans', sharingRevision: 0 }
+async function managed() {
+  await db.projects.insertMany([DRIVE, { ...DRIVE, _id: 'folder', parentId: 'drive', name: 'Notes' }, { ...DRIVE, _id: 'other', rootId: 'other', name: 'Elsewhere' }])
+  await db.projectAccess.insertMany([
+    { _id: 'grant', projectId: 'drive', kind: 'user', userId: 'reader', role: 'manager', orgId: null },
+    { _id: 'team', projectId: 'drive', kind: 'team', orgId: 'team9', userId: null, role: 'manager' },
+    { _id: 'elsewhere', projectId: 'other', kind: 'user', userId: 'reader', role: 'manager', orgId: null },
+  ])
+  await db.users.insertMany([{ _id: 'mate', orgId: 'team9', teams: [{ orgId: 'team9' }] }, { _id: 'lead', orgId: 'team3' }, { _id: 'admin', orgId: 'team1' }])
+  await db.permissions.insertOne({ _id: 'claim', userId: 'admin', orgId: 'team1', claimId: CONSTANTS.claims.admin._id })
+  await db.slates.insertOne({ _id: 'slate-d', shareId: 'share-d', userId: 'owner', orgId: 'team1', projectId: 'folder', sharingRevision: 0, options: { isUnlisted: true } })
+  await db.slateAccess.insertOne({ _id: 'slate-d', slateId: 'slate-d', type: 'unlisted', userId: null, owningUserId: 'owner', slateAccessPermissionId: 'READ', accessKey: 'k-1' })
+}
+const LEAVES = {
+  'their grant is taken away': ['reader', () => db.projectAccess.deleteOne({ _id: 'grant' })],
+  'their role is lowered': ['reader', () => db.projectAccess.updateOne({ _id: 'grant' }, { $set: { role: 'editor' } })],
+  'the slate goes to a project they have no role in': ['mate', () => db.slates.updateOne({ _id: 'slate-d' }, { $set: { projectId: 'other' } })],
+  'the slate leaves its project': ['reader', () => db.slates.updateOne({ _id: 'slate-d' }, { $set: { projectId: null } })],
+  'their team\'s grant ends': ['mate', () => db.projectAccess.deleteOne({ _id: 'team' })],
+  'they leave the team it was given to': ['mate', () => db.users.updateOne({ _id: 'mate' }, { $set: { orgId: 'team2', teams: [{ orgId: 'team2' }] } })],
+  'the project goes to another owner': ['lead', () => db.projects.updateOne({ _id: 'drive' }, { $set: { ownerId: 'x' } })],
+  'they are no longer an admin of its team': ['admin', () => db.permissions.deleteOne({ _id: 'claim' })],
+  'the slate goes to another owner': ['owner', () => db.slates.updateOne({ _id: 'slate-d' }, { $set: { userId: 'x' } })],
+}
+for (const [what, [who, happens]] of Object.entries(LEAVES)) {
+  test(`slateAccess: an open Share window ends when ${what}`, async () => {
+    await managed()
+    const open = await sub('slateAccess', who, { slateId: 'slate-d' })
+    assert.ok(ids(open).includes('slate-d'))
+    // the owner's change of the link reaches it while they manage it
+    await db.slateAccess.updateOne({ _id: 'slate-d' }, { $set: { slateAccessPermissionId: 'COMMENT' } })
+    await db.slates.updateOne({ _id: 'slate-d' }, { $inc: { sharingRevision: 1 } })
+    await meteor.observed()
+    assert.equal(open.stopped(), false)
+    assert.equal((await open.now()).find((row) => row._id === 'slate-d').slateAccessPermissionId, 'COMMENT')
+    await happens()
+    await meteor.observed()
+    assert.equal(open.stopped(), true)
+    assert.equal(meteor.watches(), 0, 'and nothing of it is still watched')
+    // asked again, as the page does: their own rows
+    const again = await sub('slateAccess', who, { slateId: 'slate-d' })
+    assert.ok(again.docs.every((row) => row.userId === who || row.owningUserId === who))
+    again.stop()
+  })
+}
+
+test('slateAccess: a Share window of a slate that moves between projects its person manages is asked again, and left watches nothing', async () => {
+  await managed()
+  const open = await sub('slateAccess', 'reader', { slateId: 'slate-d' })
+  await db.slates.updateOne({ _id: 'slate-d' }, { $set: { projectId: 'other' } })
+  await meteor.observed()
+  assert.equal(open.stopped(), true)
+  const again = await sub('slateAccess', 'reader', { slateId: 'slate-d' })
+  assert.ok(ids(again).includes('slate-d'))
+  await db.projectAccess.deleteOne({ _id: 'grant' })
+  await meteor.observed()
+  assert.equal(again.stopped(), false, 'the project it left says nothing about it now')
+  assert.ok(meteor.watches() > 0)
+  again.stop()
+  assert.equal(meteor.watches(), 0)
+  // someone who manages nothing has nothing watched, and their subscription stays (one that ended would be asked for again and again)
+  const stays = await sub('slateAccess', 'stranger', { slateId: 'slate-d' })
+  assert.deepEqual([stays.stopped(), meteor.watches()], [false, 0])
 })
 
 test('shareableSlate: only the subscriber\'s own slate', async () => {
