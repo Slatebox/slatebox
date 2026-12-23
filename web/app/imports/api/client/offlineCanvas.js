@@ -471,10 +471,19 @@ export function saveUnsaved(key, { getSlate, save, look, mayWrite, tell, onLost 
    * given back to them, and a server that does not answer is asked again. No answer at all is never taken for no access:
    * then it is what the server said unasked (`role`), and the page goes on asking.
    */
-  async function accessEnded({ role = null } = {}) {
+  function accessEnded({ role = null } = {}) {
     if (role) seat = role
-    if (stopped || ended) return
+    if (stopped || ended) return closing
     ended = true
+    closing = closeWriting().finally(() => { closing = null })
+    return closing
+  }
+  // accessEnded at work: until it has kept what they wrote and told them, nothing else may lead the page away (noSeat)
+  let closing = null
+  // the page was led away from the slate (onLost, onGone): it may stay a moment longer, and is not led away again
+  let away = false
+  const lost = (now) => { away = away || now === null || Boolean(now?.inTrash); onLost(now) }
+  async function closeWriting() {
     clearTimeout(timer)
     const slate = getSlate()
     const extra = closeNote(slate)
@@ -506,7 +515,7 @@ export function saveUnsaved(key, { getSlate, save, look, mayWrite, tell, onLost 
     if (stopped) return
     const left = answer?.inTrash ? 'trash' : access(answer)
     tell('ended', mine, { kept: kept && hasIndexedDB(), access: left })
-    if (answer !== undefined || left === null) { onLost(answer ?? null); return }
+    if (answer !== undefined || left === null) { lost(answer ?? null); return }
     // view only, by the server's own word: the page stays, and learns the rest (comments too, say) when it is answered
     onLost()
     while (!stopped && ended) {
@@ -515,23 +524,25 @@ export function saveUnsaved(key, { getSlate, save, look, mayWrite, tell, onLost 
       if (heard === undefined) continue
       if (stopped || !ended || mayEdit(heard)) return
       if (!heard?.slateBase || heard.inTrash) tell('ended', mine, { kept: kept && hasIndexedDB(), access: heard?.inTrash ? 'trash' : null })
-      onLost(heard)
+      lost(heard)
       return
     }
   }
   // Someone who may only view or comment is told they have no access (seatSays): the page asks what opens for them now, and
-  // leaves only when the server answers with no slate. No answer never takes them off it: it is asked again.
+  // leaves only when the server answers with no slate. No answer never takes them off it: it is asked again. Someone who could
+  // edit a moment ago has their words kept first (accessEnded, still at work then).
   let asksGone = false
   async function noSeat() {
     if (stopped || asksGone) return
     asksGone = true
-    const over = () => stopped || seat !== 'none'
+    const over = () => stopped || away || seat !== 'none'
     try {
+      while (closing) await closing.catch(() => {}) // eslint-disable-line no-await-in-loop
       while (!over()) {
         const answer = await looked(over) // eslint-disable-line no-await-in-loop
         if (over()) return
         if (answer !== undefined) {
-          if (!answer?.slateBase || answer.inTrash) onGone(answer ?? null)
+          if (!answer?.slateBase || answer.inTrash) { away = true; onGone(answer ?? null) }
           return
         }
         await new Promise((resolve) => { setTimeout(resolve, ASK_AGAIN_MS) }) // eslint-disable-line no-await-in-loop
@@ -696,7 +707,7 @@ export function saveUnsaved(key, { getSlate, save, look, mayWrite, tell, onLost 
   })
   // After a disconnect, not all pages at once; a slate just drawn, as soon as its room is there (settle), unless the
   // server could not take its changes a moment ago.
-  Object.assign(place, { mayWrite, tell, failed, refused, accessEnded, accessBack, seatIs: (role) => { seat = role; if (role === 'none') noSeat() }, connected: () => later(500 + 2500 * Math.random()), drew: () => later(place.entries.some(entry => !entry.sent) ? 1500 : 300) })
+  Object.assign(place, { mayWrite, tell, failed, refused, accessEnded, accessBack, seatIs: (role) => { seat = role; if (role === 'none') noSeat() }, closing: () => closing, connected: () => later(500 + 2500 * Math.random()), drew: () => later(place.entries.some(entry => !entry.sent) ? 1500 : 300) })
   if (place.owes) later(500)
   const holds = () => { const slate = getSlate(); return slate?.saveBase && mayWrite() ? { saveBase: slate.saveBase, slate: exportForSave(slate) } : null }
   const page = {
@@ -721,7 +732,7 @@ export function saveUnsaved(key, { getSlate, save, look, mayWrite, tell, onLost 
     session.stop()
     stopped = true
     clearTimeout(timer)
-    Object.assign(place, { mayWrite: null, tell: null, failed: null, refused: null, accessEnded: null, accessBack: null, seatIs: null, connected: null, drew: null })
+    Object.assign(place, { mayWrite: null, tell: null, failed: null, refused: null, accessEnded: null, accessBack: null, seatIs: null, closing: null, connected: null, drew: null })
   }
 }
 
@@ -757,6 +768,9 @@ export function unsavedFailed(key, error) {
   place.owes = true
   place.failed(error)
 }
+
+/** When what the person wrote here is kept and they are told, if their right to edit is just ending: a way off the slate waits for it. */
+export const wordsKept = async (key) => { await places.get(key)?.closing?.()?.catch(() => {}) }
 
 /** The server says what this person may do in the open slate now (liveSeat.js): 'write', 'read' or 'none'. */
 export function seatSays(key, role) {

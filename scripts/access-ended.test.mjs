@@ -5,21 +5,22 @@ import { mock, test } from 'node:test'
 import { meteor } from './meteor-stubs.mjs'
 
 const kept = []
+let saving = false
 const quiet = { async keepPending(entry) { kept.push(entry); return true }, async refuse() { return [] }, async waits() { return [] } }
 meteor.mock('imports/api/client/offlineDevice', { deviceSlates: quiet, deviceUserId: () => 'ben', forgetOwnName() {}, getOpenPage: () => null, setOpenPage() {}, hasIndexedDB: () => true, signingOut: () => false })
-meteor.mock('imports/api/client/connectionWatch', { savesWaiting: () => false, trackSave: (save) => save, setWaitingCheck() {} })
+meteor.mock('imports/api/client/connectionWatch', { savesWaiting: () => saving, trackSave: (save) => save, setWaitingCheck() {} })
 Object.assign(meteor.Meteor, { userId: () => 'ben', loggingIn: () => false, status: () => ({ connected: true }) })
 
 const listeners = { addEventListener() {}, removeEventListener() {} }
 Object.assign(globalThis, { window: globalThis, document: { ...listeners, documentElement: { classList: { contains: () => false } } } }, listeners)
-const { editsOf, saveUnsaved, seatSays } = await import('../web/app/imports/api/client/offlineCanvas.js')
+const { editsOf, saveUnsaved, seatSays, wordsKept } = await import('../web/app/imports/api/client/offlineCanvas.js')
 const { saveBaseOf } = await import('../web/app/imports/api/common/slate-save-patch.mjs')
 
 const note = (id, text) => ({ options: { id, text, xPos: 1 }, relationships: { associations: [] } })
 /** Ben's page on a slate he may edit. look: what the server answers when the page asks (a promise). */
-function page(look) {
+function page(look, { shown = null } = {}) {
   const held = { options: { id: 's', name: 'Plan' }, nodes: [note('a', 'A')] }
-  const slate = { exportJSON: () => JSON.stringify(held), saveBase: saveBaseOf(held), options: held.options }
+  const slate = { exportJSON: () => JSON.stringify(shown ?? held), saveBase: saveBaseOf(held), options: held.options }
   const seen = { told: [], lost: [], gone: [], back: 0, writes: true, asked: 0 }
   const key = `k${Math.random()}`
   const stop = saveUnsaved(key, {
@@ -28,7 +29,7 @@ function page(look) {
     onGone: (now) => seen.gone.push(now),
     onLost: (now) => { seen.writes = false; seen.lost.push(now) }, onBack: () => { seen.writes = true; seen.back += 1 },
   })
-  return { key, seen, stop }
+  return { key, seen, stop, slate }
 }
 const never = () => new Promise(() => {})
 async function pass(ms) {
@@ -148,4 +149,62 @@ test('someone who only views, told they have no access: the page stays where the
   answer = () => Promise.resolve(null)
   await pass(60000)
   assert.deepEqual(back.seen.gone, [])
+})
+
+/** Ben changed note a and the server has not: his page on it, taken down as soon as it is led away, as the canvas is. */
+function writing(t, look) {
+  const shown = { options: { id: 's', name: 'Plan' }, nodes: [note('a', 'A by Ben')] }
+  const one = page(look, { shown })
+  editsOf(one.key).mine({ type: 'onNodeTextChanged', data: { id: 'a', text: 'A by Ben' } })
+  const leave = (to) => (now) => { to.push(now); if (now === null) { one.seen.keptByThen = kept.length; one.stop() } }
+  for (const way of ['lost', 'gone']) { const list = one.seen[way]; one.seen[way] = { list, push: leave(list), at: (i) => list.at(i) } }
+  t.after(() => { saving = false; one.stop() })
+  kept.length = 0
+  return one
+}
+
+test('lowered to viewing and removed half a second later, with a save on its way: the words are kept, they are told once, then the page leaves', async (t) => {
+  clock(t)
+  const { key, seen } = writing(t, () => Promise.resolve(null))
+  saving = true
+  seatSays(key, 'read')
+  await pass(500)
+  seatSays(key, 'none')
+  await pass(1000)
+  assert.deepEqual([seen.gone.list, seen.lost.list.filter((now) => now === null)], [[], []], 'nothing leads away while the save is on its way')
+  await pass(60000)
+  assert.deepEqual(kept.map((entry) => entry.slate.nodes.map((one) => one.options.text)), [['A by Ben']])
+  assert.equal(seen.keptByThen, 1, 'kept before the page leaves')
+  assert.deepEqual(seen.told, [['ended', null]])
+  assert.equal(seen.gone.list.length + seen.lost.list.filter((now) => now === null).length, 1, 'led away once')
+})
+
+test('lowered to viewing, and removed an hour later: the page leaves', async (t) => {
+  clock(t)
+  const { default: CONSTANTS } = await import('../web/app/imports/api/common/constants.js')
+  let answer = { slateBase: { options: {} }, accessLevel: CONSTANTS.slateAccessPermissions.read.id }
+  const { key, seen, stop } = page(() => Promise.resolve(answer))
+  t.after(stop)
+  seatSays(key, 'read')
+  await pass(3600000)
+  assert.deepEqual([seen.told, seen.gone], [[['ended', 'read']], []])
+  answer = null
+  seatSays(key, 'none')
+  await pass(10000)
+  assert.deepEqual(seen.gone, [null])
+})
+
+test('another way out waits until what they wrote is kept: a workshop that is gone while the save is on its way', async (t) => {
+  clock(t)
+  const { key, seen } = writing(t, never)
+  await wordsKept(key) // nothing at work: no wait
+  await wordsKept('no such page')
+  saving = true
+  seatSays(key, 'none')
+  let free = false
+  wordsKept(key).then(() => { free = true })
+  await pass(1000)
+  assert.deepEqual([free, kept.length], [false, 0])
+  await pass(60000)
+  assert.deepEqual([free, kept.length, seen.told], [true, 1, [['ended', null]]])
 })

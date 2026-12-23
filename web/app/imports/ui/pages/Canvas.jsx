@@ -32,7 +32,7 @@ import { recalledLearning } from '../../api/client/learn'
 // Slates kept on this device: opened with no connection, edits kept until the server has them (docs/offline.md).
 import {
   drawWaiting, editsOf, keepWhileOffline, keptForGone, keptWords, openKept, placedHereNotice, rememberLoaded, rememberSaved, saveUnsaved, seatSays, sendKept, settleName,
-  takenAway, tookAway, unsavedDrawn, unsavedFailed, unsavedNotice, waitsHere, watchRoom, wordsSeen,
+  takenAway, tookAway, unsavedDrawn, unsavedFailed, unsavedNotice, waitsHere, watchRoom, wordsKept, wordsSeen,
 } from '../../api/client/offlineCanvas'
 import { handedOver, refusalOf } from '../../api/common/offline-slates.mjs'
 import { carryOn, followSeat } from '../../api/client/liveSeat'
@@ -252,6 +252,7 @@ import useBoardLoaded from './useBoardLoaded.mjs'
 import { slicedImport } from '../../api/client/sliced-import-meteor'
 import { noAccessFor, withUnposted } from '../../api/common/no-access.mjs'
 import { draftsOn } from '../components/comment-drafts.mjs'
+import { leavesOnce } from './leaves-once.mjs'
 import { agentMadeFor } from '../../api/common/agent-made.mjs'
 
 // The live-editing link (yjs, y-websocket), fetched at start (client/canvas-prefetch.js), runs in slices while the slate
@@ -351,6 +352,8 @@ export default function Canvas() {
 
   const theme = useTheme()
   const slate = React.useRef(null)
+  const leaves = React.useRef(null)
+  leaves.current ??= leavesOnce()
   // A slate whose notes carry facts (an infographic slate): Facts and sources, a panel over it (FactsPanel). Editing the
   // slate is ordinary editing: nothing listens to the edits, lays the page out again or puts a deleted note back.
   const [factsHere, setFactsHere] = React.useState(false)
@@ -1500,6 +1503,7 @@ export default function Canvas() {
   // Signed out (or a guest), signing in comes back here (noAccessFor: an agent's link opened in another browser).
   async function leaveWithoutAccess() {
     settleName(id, null)
+    if (!leaves.current(id)) return
     const keptHere = tellUnsavedGone()
     // by its id (the account's row can arrive a moment after the login): a guest's row says isAnonymous
     const told = noAccessFor({ signedIn: Boolean(Meteor.userId() && !Meteor.user()?.isAnonymous), shareId: id })
@@ -1748,7 +1752,12 @@ export default function Canvas() {
     onGone: (now) => {
       setHuddleEnabled(false)
       leavePageCall({ tell: (callId) => Meteor.callAsync(CONSTANTS.methods.daily.leave, { callId }), release: true })
-      if (now?.inTrash) { settleName(id, null); history('/trash'); return }
+      if (now?.inTrash) {
+        settleName(id, null)
+        if (!leaves.current(id)) return
+        history('/trash')
+        return
+      }
       leaveWithoutAccess()
     },
     // no right to edit any more: view only (or comments only) from here, as it would open now. `now` null (or its
@@ -1759,6 +1768,7 @@ export default function Canvas() {
         setHuddleEnabled(false)
         leavePageCall({ tell: (callId) => Meteor.callAsync(CONSTANTS.methods.daily.leave, { callId }), release: true })
         settleName(id, null)
+        if (!leaves.current(id)) return
         if (now) { history('/trash'); return }
         history(noAccessFor({ signedIn: Boolean(Meteor.userId() && !Meteor.user()?.isAnonymous), shareId: id }).place)
         return
@@ -2069,7 +2079,9 @@ export default function Canvas() {
     const timer = setTimeout(async () => {
       let found
       try { found = await Meteor.callAsync(CONSTANTS.methods.slates.open, withProjectKey({ shareId: id })) } catch { return }
-      if (active && !found?.slateBase) leaveWithoutAccess()
+      if (!active || found?.slateBase) return
+      await wordsKept(id)
+      if (active) leaveWithoutAccess()
     }, 600)
     return () => { active = false; clearTimeout(timer) }
   }, [lostWorkshop, id])
