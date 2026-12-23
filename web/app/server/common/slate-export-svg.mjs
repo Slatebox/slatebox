@@ -73,7 +73,7 @@ export function pictureBounds(picture, hide = null) {
 
 function shapeFor(node) {
   const { x, y, w, h } = node
-  const paint = { fill: node.fill || '#ffffff', stroke: node.stroke || '#9aa3ae', 'stroke-width': node.strokeWidth === null || node.strokeWidth === undefined ? 1 : node.strokeWidth }
+  const paint = { fill: node.fill || '#ffffff', stroke: node.stroke || '#9aa3ae', 'stroke-width': node.strokeWidth === null || node.strokeWidth === undefined ? 1 : node.strokeWidth, 'stroke-opacity': node.borderOpacity ?? null, opacity: node.opacity ?? null }
   if (node.dash === 'dashed') paint['stroke-dasharray'] = '8 5'
   if (node.dash === 'dotted') paint['stroke-dasharray'] = '2 4'
   if (node.shape === 'ellipse' || node.shape === 'circle') return `<ellipse${attrs({ cx: f(x + w / 2), cy: f(y + h / 2), rx: f(w / 2), ry: f(h / 2), ...paint })}/>`
@@ -202,25 +202,31 @@ export function wrapWords(text, maxWidth, maxLines, width) {
 // a note is ever left out for it.
 export const MAX_NOTE_LINES = 600
 
+// Signs that take no room and show nothing (a zero-width space keeps an empty paragraph on the canvas): a face without them
+// would draw each as an empty box.
+const NO_WIDTH = /[\u200B\u2060\uFEFF]/g
+
 function textFor(node, failed) {
-  if (!node.text) return ''
+  const text = String(node.text || '').replace(NO_WIDTH, '')
+  if (!text) return ''
   const size = Number.isFinite(node.fontSize) ? node.fontSize : 16
   const lineHeight = size * 1.25
   const pad = 8
   const family = node.fontFamily || 'Roboto'
   const weight = weightOf(node)
   const width = (t) => measure(t, size, family, weight)
-  const lines = wrapWords(node.text, Math.max(1, node.w - pad * 2), Math.min(MAX_NOTE_LINES, Math.max(1, Math.floor((node.h - pad) / lineHeight))), width)
+  const lines = wrapWords(text, Math.max(1, node.w - pad * 2), Math.min(MAX_NOTE_LINES, Math.max(1, Math.floor((node.h - pad) / lineHeight))), width)
   if (!lines.length) return ''
   const block = lines.length * lineHeight
   const top = node.alignY === 'top' ? node.y + pad : node.alignY === 'bottom' ? node.y + node.h - pad - block : node.y + (node.h - block) / 2
   const fill = node.color || '#1f2328'
-  return lines.map((line, i) => {
+  const words = lines.map((line, i) => {
     const w = width(line)
     const x = node.alignX === 'left' ? node.x + pad : node.alignX === 'right' ? node.x + node.w - pad - w : node.x + (node.w - w) / 2
     // The baseline: a line's top plus about four fifths of the size.
     return ogCardText({ text: line, x: r(x), y: r(top + i * lineHeight + size * 0.8), size, family, weight, fill, failed })
   }).join('')
+  return node.textOpacity === null || node.textOpacity === undefined || node.textOpacity === 1 ? words : `<g opacity="${node.textOpacity}">${words}</g>`
 }
 
 function edgePoint(box, toward) {
@@ -398,7 +404,7 @@ function noteSvg(node, picture) {
   if (kept.notes.has(node)) return kept.notes.get(node)
   const cx = node.x + node.w / 2
   const cy = node.y + node.h / 2
-  const svg = `<g${attrs({ transform: node.rotate ? `rotate(${f(node.rotate)} ${f(cx)} ${f(cy)})` : null, opacity: node.opacity ?? null, 'data-note': node.id })}>${shapeFor(node)}${textFor(node, (error) => kept.wordless.set(node.id, String(error?.message)))}</g>`
+  const svg = `<g${attrs({ transform: node.rotate ? `rotate(${f(node.rotate)} ${f(cx)} ${f(cy)})` : null, 'data-note': node.id })}>${shapeFor(node)}${textFor(node, (error) => kept.wordless.set(node.id, String(error?.message)))}</g>`
   if (svg.length <= kept.left) {
     kept.notes.set(node, svg)
     kept.left -= svg.length

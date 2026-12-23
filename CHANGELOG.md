@@ -27,6 +27,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ### Fixed
 
+- **Pictures and files an agent makes of a slate show every note's words.** Text without a box around it was left out, so an
+  infographic came out as an empty page. A slate or a course shown in a conversation has it too.
 - Slates open more reliably.
 
 ### Security

@@ -247,7 +247,11 @@ export function slateViewModel(slate) {
       alignX: ['left', 'middle', 'right'].includes(o.textXAlign) ? o.textXAlign : 'middle',
       alignY: ['top', 'middle', 'bottom'].includes(o.textYAlign) ? o.textYAlign : 'middle',
       rotate: num(o.rotate?.rotationAngle, 0, -360, 360),
+      // As the canvas reads them (Node.ts): opacity is the box's and its edge's, the words have their own. A plain text
+      // note is a box of opacity 0 around words of 1.
       opacity: unit(o.opacity),
+      borderOpacity: unit(o.borderOpacity),
+      textOpacity: unit(o.textOpacity),
       picture: Boolean(o.image),
       under: Boolean(drawn?.under.has(id)),
     })

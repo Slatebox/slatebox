@@ -280,6 +280,15 @@ test("a slate's own dark canvas is kept with light ink on it; a small slate is s
   assert.match(d, / 320,40$/);
 });
 
+test("a plain text note, a box of opacity 0, shows its words; the box and its edge fade by their own numbers", { timeout: 60000 }, async (t) => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const note = (id, x, look) => ({ options: { id, text: id, xPos: x, yPos: 0, width: 200, height: 80, fontSize: 18, backgroundColor: "#ffffff", borderColor: "#333333", ...look } });
+  const { frame } = await showIn(t, browser, slateViewModel({ options: {}, nodes: [note("Words", 0, { opacity: 0, borderOpacity: 0, textOpacity: 1 }), note("Faint", 300, { opacity: 0.5, borderOpacity: 0.4, textOpacity: 0.3 })] }));
+  const drawn = await frame.$$eval("#world .note", (notes) => notes.map((g) => [g, g.querySelector(".shape"), g.querySelector("text")].map((e) => [e.getAttribute("opacity"), e.getAttribute("stroke-opacity")])));
+  assert.deepEqual(drawn, [[[null, null], ["0", "0"], ["1", null]], [[null, null], ["0.5", "0.4"], ["0.3", null]]]);
+});
+
 test("a large mind map opens on its root and the branches beside it, never on the root alone", { timeout: 60000 }, async (t) => {
   const browser = await chromium.launch();
   t.after(() => browser.close());

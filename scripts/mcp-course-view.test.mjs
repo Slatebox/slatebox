@@ -360,6 +360,10 @@ window.addEventListener("message", (e) => {
   const fonts = await frame.$$eval('#world .note text', (nodes) => nodes.map((n) => n.getAttribute('font-family')))
   assert.ok(fonts.length && fonts.every((f) => /sans-serif$/.test(f)), 'the slate viewer\'s drawing: no font loaded')
   assert.equal(await frame.isDisabled('#open'), false)
+  // every note's words can be seen: a plain text note is a box of opacity 0, never words of 0
+  const shown = await frame.$$eval('#world .note', (notes) => notes.map((g) => ({ box: g.querySelector('.shape').getAttribute('opacity'), words: [g, g.querySelector('text')].map((e) => e?.getAttribute('opacity') ?? null) })))
+  assert.ok(shown.some((n) => n.box === '0'), 'the course has plain text notes')
+  assert.deepEqual(shown.filter((n) => n.words.includes('0')), [])
 
   // Next flies the camera to the next stop's frame, and tells the model which stop the person looks at
   const before = await frame.getAttribute('#world', 'transform')

@@ -108,7 +108,7 @@ function noteSvg(node, { photos = true } = {}) {
   const dash = o.borderStyle === 'dashed' || o.borderStyle === '-' ? '8 5' : o.borderStyle === 'dotted' || o.borderStyle === '.' ? '2 4' : null
   const { d, transform } = shapePath(o, box)
   const parts = [`<g>`]
-  parts.push(`<path d="${esc(d)}" transform="${transform}" fill="${fill}" fill-opacity="${opacity}" stroke="${stroke}" stroke-opacity="${strokeWidth ? Math.max(0, Math.min(1, num(o.borderOpacity, 1))) : 0}" stroke-width="${strokeWidth}" vector-effect="non-scaling-stroke"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`)
+  parts.push(`<path d="${esc(d)}" transform="${transform}" fill="${fill}" fill-opacity="${opacity}" stroke="${stroke}" stroke-opacity="${strokeWidth ? opacity * Math.max(0, Math.min(1, num(o.borderOpacity, 1))) : 0}" stroke-width="${strokeWidth}" vector-effect="non-scaling-stroke"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`)
   const image = typeof o.image === 'string' ? o.image : ''
   if (photos && isDrawn(image)) {
     parts.push(`<image href="${esc(image)}" x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}" preserveAspectRatio="xMidYMid meet"/>`)
@@ -127,7 +127,7 @@ function noteSvg(node, { photos = true } = {}) {
     const top = o.textYAlign === 'top' ? box.y + 8 : o.textYAlign === 'bottom' ? box.y + box.height - total - 6 : box.y + (box.height - total) / 2
     const color = colorOr(o.foregroundColor ?? o.fontColor, '#000000')
     const family = esc(`${String(o.fontFamily || 'Arial').replace(/[^A-Za-z0-9 ,-]/g, '')}, Arial, sans-serif`)
-    parts.push(`<text font-size="${fontSize}" font-family="${family}" fill="${color}" text-anchor="${xAlign}">`)
+    parts.push(`<text font-size="${fontSize}" font-family="${family}" fill="${color}" fill-opacity="${Math.max(0, Math.min(1, num(o.textOpacity, 1)))}" text-anchor="${xAlign}">`)
     lines.forEach((line, k) => parts.push(`<tspan x="${tx}" y="${(top + lineHeight * (k + 0.8)).toFixed(1)}">${esc(line)}</tspan>`))
     parts.push('</text>')
   }

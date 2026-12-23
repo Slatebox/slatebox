@@ -729,6 +729,16 @@ test('an agent reads sign-offs over HTTP with slates:read; without it, refused b
 
 // ------------------------------------------------------------------ the picture and the PDF
 
+test('the picture of a version fades a note\'s box, edge and words each by their own opacity, as the canvas does', () => {
+  const drawn = (look) => {
+    const { svg } = slateSvg({ nodes: [note('x', 'Words', { width: 200, height: 80, borderWidth: 2, ...look })] })
+    return [/ fill-opacity="([^"]*)" stroke=/, / stroke-opacity="([^"]*)" stroke-width="2"/, /<text [^>]* fill-opacity="([^"]*)"[^>]*><tspan[^>]*>Words/].map((at) => Number(at.exec(svg)[1]))
+  }
+  assert.deepEqual(drawn({}), [1, 1, 1])
+  assert.deepEqual(drawn({ opacity: 0 }), [0, 0, 1], 'a plain text note')
+  assert.deepEqual(drawn({ opacity: 0.5, borderOpacity: 0.5, textOpacity: 0.3 }), [0.5, 0.25, 0.3])
+})
+
 test('the server draws the version itself: an SVG with no outside address, a real PNG and a two-page PDF', async () => {
   const slate = applyPlanToJSON({ options: { name: 't' }, nodes: [] }, { message: 'x', operations: [
     { kind: 'add_nodes', count: 1, ids: ['a'], shape: 'rectangle', text: 'Web <app> & "API"', x: 5000, y: 5000, width: 160, height: 80 },

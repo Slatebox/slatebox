@@ -371,7 +371,7 @@ ${SLATE_DRAWING_JS}
     for (var k = 0; k < nodes.length; k++) {
       var node = nodes[k];
       var cx = node.x + node.w / 2, cy = node.y + node.h / 2;
-      var g = el("g", { "class": "note", transform: node.rotate ? "rotate(" + node.rotate + " " + cx + " " + cy + ")" : null, opacity: node.opacity === null ? null : node.opacity }, node.under ? underLayer : noteLayer);
+      var g = el("g", { "class": "note", transform: node.rotate ? "rotate(" + node.rotate + " " + cx + " " + cy + ")" : null }, node.under ? underLayer : noteLayer);
       shapeFor(node, g);
       textFor(node, g);
     }

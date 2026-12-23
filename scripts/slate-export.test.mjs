@@ -7,7 +7,7 @@
 // one module (api/common/export-pdf.mjs, the grid sheet's too). Every export is free on every plan and
 // carries no footer and no mark (owner, 2026-11-30: no "made with" on downloads).
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { beforeEach, test } from 'node:test'
 import express from 'express'
@@ -33,6 +33,8 @@ import {
   DECK_PAGE, exportFileName, fitPage, MARGIN_PT, MAX_TILES, PAPERS, pageSize, slatePages, SMALLER_TILES_NOTE, tilePages,
 } from '../web/app/imports/api/common/export-layout.mjs'
 import { slidePage } from '../web/app/imports/ui/components/presentations/presentationCamera.mjs'
+import { CATALOG_DECKS } from '../web/app/imports/api/common/library-decks/index.mjs'
+import { buildDeck } from '../web/app/imports/api/common/library-decks/kit.mjs'
 import { memoryDriverCollection, memoryMeteorCollection } from './action-test-stores.mjs'
 
 const webApp = createRequire(new URL('../web/app/package.json', import.meta.url))
@@ -1092,4 +1094,72 @@ test('words the font code cannot draw are left out alone: the export says in whi
 test('a text cut to its longest ends in a whole emoji or none', () => {
   const picture = slateViewModel({ ...slateRow(), nodes: [note('a', 'x'.repeat(599) + '🚀🚀', 0, 0), note('b', 'x'.repeat(598) + '🚀🚀', 0, 0), note('c', 'half \uD83D', 0, 0)] })
   assert.deepEqual(picture.nodes.map((n) => n.text), ['x'.repeat(599), 'x'.repeat(598) + '🚀', 'half \uD83D'])
+})
+
+// ─── A note's box, edge and words each have their own opacity ──────────
+// On the canvas (engine Node.ts) `opacity` is the box's, with its edge; the words have `textOpacity`. A plain text note is a
+// box of opacity 0 around its words.
+
+const LIBRARY = new URL('../self-host/rootfs/opt/slatebox/library-snapshot/packages/', import.meta.url)
+const libraryNotes = (name) => {
+  const found = []
+  const look = (value) => {
+    if (!value || typeof value !== 'object') return
+    if (Array.isArray(value.nodes) && value.nodes.some((n) => n?.options)) found.push(value)
+    else Object.values(value).forEach(look)
+  }
+  look(JSON.parse(readFileSync(new URL(name, LIBRARY), 'utf8')).content)
+  return found
+}
+/** The notes of a picture whose words are not in its SVG, or are there but see-through. */
+const wordsMissing = (slate) => {
+  const picture = slateViewModel(slate)
+  const drawn = new Map(slateSvg(picture).split('<g').join('\n<g').split(/(?=\n<g[^>]* data-note=")/).slice(1).map((part) => [/ data-note="([^"]*)"/.exec(part)[1], part]))
+  return picture.nodes.filter((n) => n.text.trim() && !/^[\s\u200b]*$/.test(n.text)).filter((n) => {
+    const part = drawn.get(n.id)
+    return !part || !/<path [^>]*d="M/.test(part) || /<g[^>]* opacity="0"/.test(part)
+  }).map((n) => n.id)
+}
+
+test('every note with words has them in the picture: the library\'s infographics, a course, a presentation, and the engine\'s own text note', () => {
+  const names = readdirSync(LIBRARY).filter((name) => name.endsWith('.json'))
+  const infographics = names.filter((name) => name.startsWith('builtin-infographic-'))
+  assert.ok(infographics.length >= 16)
+  const { applyPlanToJSON } = webApp('slateboxjs/operations')
+  const drawings = [...infographics, 'builtin-course-accessibility-for-product-teams.slatebox.json'].map((name) => [name, libraryNotes(name)])
+  drawings.push(['a presentation', [buildDeck(CATALOG_DECKS[0], applyPlanToJSON).slate]])
+  for (const [name, slates] of drawings) {
+    assert.ok(slates.length, name)
+    assert.ok(slates.some((slate) => slate.nodes.some((n) => n.options.opacity === 0 && n.options.text)), `${name} has plain text notes`)
+    for (const slate of slates) assert.deepEqual(wordsMissing(slate), [], name)
+  }
+  const { slate } = applyPlanToJSON({ options: {}, nodes: [] }, { message: 'x', operations: [{ kind: 'add_nodes', count: 1, ids: ['t'], preset: 'text', text: 'A heading' }] }, { userMessage: 'x', requireMatches: true })
+  assert.equal(slate.nodes[0].options.opacity, 0)
+  assert.deepEqual(wordsMissing(slate), [])
+})
+
+test('the box, its edge and the words each fade by their own number', async () => {
+  const ink = async (look) => {
+    const { bytes } = await exportSlateFile(slateViewModel({ options: {}, nodes: [note('a', 'Read me', 0, 0, { backgroundColor: '#ff0000', borderColor: '#0000ff', borderWidth: 10, foregroundColor: '#000000', fontSize: 40, ...look })] }), { format: 'png', scale: 1 })
+    const data = await sharp(bytes).flatten({ background: '#fff' }).raw().toBuffer()
+    const seen = { box: 0, edge: 0, words: 0 }
+    for (let i = 0; i < data.length; i += 3) {
+      const [r, g, b] = [data[i], data[i + 1], data[i + 2]]
+      if (r > 240 && g < 15 && b < 15) seen.box += 1
+      if (b > 240 && r < 15 && g < 15) seen.edge += 1
+      if (r < 15 && g < 15 && b < 15) seen.words += 1
+    }
+    return Object.keys(seen).filter((part) => seen[part] > 50).join(' ')
+  }
+  assert.equal(await ink({}), 'box edge words')
+  assert.equal(await ink({ opacity: 0 }), 'words')
+  assert.equal(await ink({ opacity: 0, borderOpacity: 1 }), 'words', 'the edge goes with its box')
+  assert.equal(await ink({ borderOpacity: 0 }), 'box words')
+  assert.equal(await ink({ textOpacity: 0 }), 'box edge')
+  assert.equal(await ink({ opacity: 0.5 }), 'words')
+})
+
+test('a zero-width space takes no room and is not drawn', () => {
+  const drawn = (text) => slateSvg(slateViewModel({ options: {}, nodes: [note('a', text, 0, 0, { width: 400, height: 200, fontFamily: 'Fraunces' })] }))
+  assert.equal(drawn('One\n\u200b\nTwo\ufeff'), drawn('One\n\nTwo'))
 })

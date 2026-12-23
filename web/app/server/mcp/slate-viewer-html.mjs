@@ -45,7 +45,7 @@ export const SLATE_DRAWING_JS = String.raw`  var POLYGONS = {
 
   function shapeFor(node, g) {
     var x = node.x, y = node.y, w = node.w, h = node.h;
-    var paint = { "class": "shape", fill: node.fill || "#ffffff", stroke: node.stroke || "#9aa3ae", "stroke-width": node.strokeWidth === null ? 1 : node.strokeWidth };
+    var paint = { "class": "shape", fill: node.fill || "#ffffff", stroke: node.stroke || "#9aa3ae", "stroke-width": node.strokeWidth === null ? 1 : node.strokeWidth, opacity: node.opacity, "stroke-opacity": node.borderOpacity };
     if (node.dash === "dashed") paint["stroke-dasharray"] = "8 5";
     if (node.dash === "dotted") paint["stroke-dasharray"] = "2 4";
     if (node.shape === "ellipse" || node.shape === "circle") {
@@ -144,7 +144,7 @@ export const SLATE_DRAWING_JS = String.raw`  var POLYGONS = {
     var block = lines.length * lineHeight;
     var top = node.alignY === "top" ? node.y + pad : node.alignY === "bottom" ? node.y + node.h - pad - block : node.y + (node.h - block) / 2;
     var t = el("text", { x: tx, y: top, "text-anchor": anchor, "font-size": size, fill: node.color || "#1f2328",
-      "font-family": (node.fontFamily ? node.fontFamily + ", " : "") + SANS, "font-weight": node.bold ? "700" : null, "font-style": node.italic ? "italic" : null }, g);
+      "font-family": (node.fontFamily ? node.fontFamily + ", " : "") + SANS, "font-weight": node.bold ? "700" : null, "font-style": node.italic ? "italic" : null, opacity: node.textOpacity }, g);
     for (var i = 0; i < lines.length; i++) {
       var span = el("tspan", { x: tx, dy: i === 0 ? size : lineHeight }, t);
       span.textContent = lines[i];
@@ -595,7 +595,7 @@ ${SLATE_DRAWING_JS}
     for (var k = 0; k < nodes.length; k++) {
       var node = nodes[k];
       var cx = node.x + node.w / 2, cy = node.y + node.h / 2;
-      var g = el("g", { "class": "note" + (state.selected === node.id ? " selected" : ""), transform: node.rotate ? "rotate(" + node.rotate + " " + cx + " " + cy + ")" : null, opacity: node.opacity === null ? null : node.opacity }, node.under ? underLayer : noteLayer);
+      var g = el("g", { "class": "note" + (state.selected === node.id ? " selected" : ""), transform: node.rotate ? "rotate(" + node.rotate + " " + cx + " " + cy + ")" : null }, node.under ? underLayer : noteLayer);
       g.setAttribute("data-id", node.id);
       shapeFor(node, g);
       textFor(node, g);

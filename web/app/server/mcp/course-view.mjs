@@ -169,7 +169,7 @@ function sectionsOutline(sections, steps) {
 
 // What a picture's note or line says when a key is left out: the view draws a missing key as it draws its empty value
 // (a line's width is kept: an empty one is drawn 2 wide, a missing one 1).
-const DEFAULTS = { shape: 'rectangle', alignX: 'middle', alignY: 'middle', rotate: 0, opacity: 1 }
+const DEFAULTS = { shape: 'rectangle', alignX: 'middle', alignY: 'middle', rotate: 0, opacity: 1, borderOpacity: 1, textOpacity: 1 }
 const KEEP_NULL = new Set(['width'])
 const round = (value) => (typeof value === 'number' ? Math.round(value * 10) / 10 : value)
 
