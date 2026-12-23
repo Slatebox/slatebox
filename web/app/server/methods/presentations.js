@@ -160,10 +160,18 @@ const publicationChanged = () => new Meteor.Error('stale', 'The published versio
 
 // A presentation is made and published only by someone who may edit the slate it presents.
 // A slate with a workshop is presented like any other: its lanes open the presentation.
-async function guardPresentation(shareId, userId) {
+// inPage: asked by the slate's page, so an edit link of its project counts too.
+async function guardPresentation(shareId, userId, { inPage = false } = {}) {
   if (typeof shareId !== 'string' || !shareId) throw new Meteor.Error('invalid-presentation', 'Choose a slate to present.')
   const slate = await Slates.findOneAsync({ shareId }, { fields: { _id: 1, userId: 1, orgId: 1, shareId: 1, options: 1, 'creative.model': 1 } })
-  if (!slate || !await canEditSlate(userId, slate)) throw new Meteor.Error('slate-denied', 'You do not have permission to present this slate.')
+  if (!slate || !await canEditSlate(userId, slate, { inPage })) throw new Meteor.Error('slate-denied', 'You do not have permission to present this slate.')
+  return slate
+}
+
+// What is published stays when a link is switched off: someone here by the project's link alone publishes nothing.
+async function guardPublishing(shareId, userId) {
+  const slate = await guardPresentation(shareId, userId, { inPage: true })
+  if (!await canEditSlate(userId, slate)) throw new Meteor.Error('own_right_required', 'Only people this project is shared with by name can publish from it.')
   return slate
 }
 
@@ -299,6 +307,9 @@ method[CONSTANTS.methods.presentations.forPlayer] = async ({
     ? { _id: playing._id, author: (await withShownAuthor(playing, slateDetails, user._id)).author || null }
     : null
 
+  // here by the project's link alone: they present it and publish nothing (guardPublishing), so the page offers none of it
+  const mayPublish = !slateDetails || await canEditSlate(user._id, slateDetails) || !await canEditSlate(user._id, slateDetails, { inPage: true })
+
   const slateHasChangedSincePresentationWasCreated =
     presentations[0]?.timestamp <= slateDetails?.lastSaved
 
@@ -314,6 +325,7 @@ method[CONSTANTS.methods.presentations.forPlayer] = async ({
     presentationMenuBgColorKey,
     presentationControlsColorKey,
     publishedByOther,
+    mayPublish,
     slateHasChangedSincePresentationWasCreated,
   }
 }
@@ -424,7 +436,7 @@ method[CONSTANTS.methods.presentations.publish] = async ({
   check(boardStyle, Match.Maybe(String))
   check(direction, Match.Maybe(Object))
   check(style, Match.Maybe(Match.OneOf(String, Object)))
-  const slateOf = await guardPresentation(slateShareId, user._id)
+  const slateOf = await guardPublishing(slateShareId, user._id)
   // A published deck plays at /present/<shareId> to anyone with the link: the one sharing rule
   // (sharing/sharing-refusal.mjs) asks first, so a student account (Slatebox Classes) publishes nothing.
   // Last term's class is refused by guardPresentation (canEditSlate). Unpublishing stays open.
@@ -845,7 +857,7 @@ method[CONSTANTS.methods.presentations.analyze] = async function analyze(args) {
   if (!user) return null
   check(args?.slate, Match.ObjectIncluding({ shareId: String }))
   check(args.refinementMessage, Match.Maybe(String))
-  const stored = await guardPresentation(args.slate.shareId, user._id)
+  const stored = await guardPresentation(args.slate.shareId, user._id, { inPage: true })
   const { layout, count, tooMany } = sanitizeLayout(args.presentationData)
   if (tooMany) return { automatic: true, viewpoints: [], reason: TOO_MANY_NOTES }
   if (!count) return { empty: true, automatic: true, viewpoints: [], reason: EMPTY_SLATE }

@@ -239,7 +239,9 @@ test('every Meteor wiring of the rule hands it the project input', () => {
   // (wave-1 review) publishing a presentation plays it at /present/<shareId> to anyone: the same rule refuses a student
   const publish = between(source('server/methods/presentations.js'), 'method[CONSTANTS.methods.presentations.publish]', 'const previousVersions')
   assert.match(source('server/methods/presentations.js'), /import \{ sharingRefusal \} from '\.\.\/sharing\/sharing-refusal\.mjs'/)
-  assert.match(publish, /await guardPresentation\(slateShareId, user\._id\)[\s\S]*sharingRefusal\(\{ user: account, kind: 'publish' \}\)[\s\S]*if \(refusal\) throw new Meteor\.Error\(refusal\.code, refusal\.message\)[\s\S]*SlatePresentations\.findOneAsync/)
+  // (guardPublishing is guardPresentation, and then a right of their own: 2026-12-23)
+  assert.match(source('server/methods/presentations.js'), /async function guardPublishing\(shareId, userId\) \{\s+const slate = await guardPresentation\(shareId, userId, \{ inPage: true \}\)\s+if \(!await canEditSlate\(userId, slate\)\) throw/)
+  assert.match(publish, /await guardPublishing\(slateShareId, user\._id\)[\s\S]*sharingRefusal\(\{ user: account, kind: 'publish' \}\)[\s\S]*if \(refusal\) throw new Meteor\.Error\(refusal\.code, refusal\.message\)[\s\S]*SlatePresentations\.findOneAsync/)
   assert.match(publish, /Meteor\.users\.findOneAsync\(\{ _id: user\._id \}, \{ fields: \{ classroom: 1 \} \}\)/)
   assert.match(between(source('server/actions/mount.js'), 'manageInvite: createSlateInviteOperation', 'createPrivateSlate'), /inArchive: slateInArchive/)
   assert.match(source('server/api-token-auth.mjs'), /projectRoleOf: \(slate, user\) => slateProjectRoleOf\(slate, user, \{ token: true \}\)/)

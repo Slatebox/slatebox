@@ -26,8 +26,8 @@ const seen = (slate, edit) => {
   return { readable: true, edit, name: String(o.name || '').slice(0, 120), level: levelOf(o.level), up: o.up || null, notes: nodes.length, inside }
 }
 
-/** look(shareId) for the walk, as this caller sees each slate. */
-function lookFor(principal) {
+/** look(shareId) for the walk, as this caller sees each slate. inPage: a page asks, so the link of a slate's project counts. */
+function lookFor(principal, { inPage = false } = {}) {
   const cache = new Map()
   const agent = principal?.kind === 'agent'
   let user
@@ -40,7 +40,7 @@ function lookFor(principal) {
       else if (slate) answer = { readable: false }
     } else {
       if (user === undefined) user = principal?.userId ? await Meteor.users.findOneAsync({ _id: principal.userId }) : null
-      const opened = await openSlateRole(slateOpenStores, shareId, user).catch(() => null)
+      const opened = await openSlateRole(slateOpenStores, shareId, user, { inPage }).catch(() => null)
       if (opened?.slate && opened.accessLevel && opened.accessLevel !== 'NONE') answer = seen(opened.slate, opened.accessLevel === 'EDIT')
       else if (await Slates.findOneAsync({ shareId }, { fields: { _id: 1 } })) answer = { readable: false }
     }

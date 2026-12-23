@@ -15,13 +15,16 @@ process.env.SLATEBOX_ROOMS = '1'
 const { rooms } = await import('../web/app/server/rooms/meteor.js')
 await import('../web/app/server/methods/slates.js')
 await import('../web/app/server/vendor-icon-credits.js')
+const { relayAccess } = await import('../web/app/server/common/relay-access.mjs')
+const { relayStores } = await import('../web/app/server/common/relay-seats-meteor.js')
+await import('../web/app/server/methods/presentations.js')
 const { registry } = await import('../web/app/server/actions/mount.js')
 const { ddpMethodsFor } = await import('../web/app/server/actions/ddp.mjs')
 const { principalFromUser } = await import('../web/app/server/actions/principal.mjs')
 const { projectsCore } = await import('../web/app/server/projects/meteor.js')
 const { Meteor, db } = meteor
 const SCOPES = ['slates:read', 'slates:write', 'slates:delete', 'projects:read']
-Meteor.methods(ddpMethodsFor(registry, registry.list().filter(({ id }) => /^(walkthroughs|learn|security|attestations)\.|^slates\.(copy|attest|importMermaid|importDiagram|updateSettings)$|^brand\.apply$|^audit\.recordDownload$|^projects\.get$|^rooms\./.test(id)), {
+Meteor.methods(ddpMethodsFor(registry, registry.list().filter(({ id }) => /^(walkthroughs|learn|security|attestations)\.|^slates\.(copy|attest|importMermaid|importDiagram|updateSettings)$|^brand\.apply$|^audit\.recordDownload$|^projects\.get$|^rooms\.|^trail\.|^presentations\.notes\.set$/.test(id)), {
   makeError: (code, reason, details) => new Meteor.Error(code, reason, details),
   loadUser: (userId) => Meteor.users.findOneAsync(userId, { fields: { _id: 1, isAnonymous: 1 } }),
   scopes: SCOPES,
@@ -48,9 +51,11 @@ const DOORS = [
   ['slates.importDiagram', { text: 'digraph { a -> b }', format: 'dot' }],
   ['brand.apply', {}],
   ['slates.updateSettings', { showGrid: true }],
+  ['trail.setParent', { parent: null }],
   ['iconCredits.get', {}],
   ['iconCredits.set', { record: { created: true, deleted: false, sets: ['aws'] } }],
 ]
+const NOTES = { notes: [{ step: 0, text: 'Smile.' }] }
 const PERMISSION = { viewer: 'READ', commenter: 'COMMENT', editor: 'EDIT' }
 
 // a walkthrough the owner recorded, with its sound
@@ -166,6 +171,45 @@ test('leading a talk and a room for phones: by an editor link, for as long as it
   await meteor.call('slates.open', as('eve'), { shareId: 'sharein', projectKey: await link('editor') })
   await rooms.open({ slate: await db.slates.findOne({ _id: 'inProject' }), hostUserId: 'eve' })
   assert.equal((await rooms.sweep()).length, 1)
+})
+
+test('speaker notes ask for a right of their own, with either kind of link', async () => {
+  await db.slateAccess.insertOne({ _id: 'own', slateId: 'alone', type: 'unlisted', userId: null, accessKey: 'share-alone', slateAccessPermissionId: 'EDIT' })
+  await meteor.call('slates.open', as('eve'), { shareId: 'share-inProject', projectKey: await link('editor') })
+  const alone = await answer('eve', 'presentations.notes.set', NOTES, 'alone')
+  assert.ok(alone.no)
+  assert.deepEqual(await answer('eve', 'presentations.notes.set', NOTES, 'inProject'), alone)
+})
+
+test('the picture of a slate in the project\'s list follows its room, read only, while the link stands', async () => {
+  const seat = async () => {
+    const access = await relayAccess(relayStores, { user: await Meteor.users.findOneAsync('eve'), shareId: 'share-inProject', readOnly: true, inPage: true })
+    return access.code === 'ok' ? access.role : access.code
+  }
+  assert.equal(await seat(), 'no-access')
+  await meteor.call('projects.get', as('eve'), { projectId: 'drive', linkKey: await link('editor') })
+  const inside = await seat()
+  assert.notEqual(inside, 'no-access')
+  assert.notEqual(inside, 'edit')
+  await link('none')
+  assert.equal(await seat(), 'no-access')
+})
+
+test('Present by an editor link: the plan is theirs to make, and nothing is published', async () => {
+  const analyze = (who) => meteor.call('presentations.analyze', as(who), { slate: { shareId: 'share-inProject' }, presentationData: JSON.stringify({ nodes: [] }) })
+  const publish = (who) => meteor.call('presentations.publish', as(who), { slateShareId: 'share-inProject', version: 1 })
+  const offered = async (who) => (await meteor.call('presentations.forPlayer', as(who), { slateShareId: 'share-inProject', asPublished: false })).mayPublish
+  await assert.rejects(analyze('eve'), (error) => error.error === 'slate-denied')
+  await meteor.call('slates.open', as('eve'), { shareId: 'share-inProject', projectKey: await link('commenter') })
+  await assert.rejects(analyze('eve'), (error) => error.error === 'slate-denied')
+  await link('editor')
+  assert.equal((await analyze('eve')).empty, true) // (past the door: it found no notes to plan)
+  await assert.rejects(publish('eve'), (error) => error.error === 'own_right_required' && error.reason === 'Only people this project is shared with by name can publish from it.')
+  assert.equal(await offered('eve'), false)
+  assert.equal(await offered('owner'), true)
+  await projectsCore.share(owner, 'drive', { userId: 'eve', role: 'editor' })
+  await assert.rejects(publish('eve'), (error) => error.error !== 'own_right_required' && error.error !== 'slate-denied')
+  assert.equal(await offered('eve'), true)
 })
 
 test('a signed-off version, its files and Restore, by an editor link', async () => {

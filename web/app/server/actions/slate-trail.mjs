@@ -10,9 +10,9 @@ import { trailAnswer, parentAllowed, validShareId } from '../common/slate-trail.
 import { shareIdInput } from './slate-schemas.mjs'
 import { slateTarget } from '../audit/action-specs.mjs'
 
-const lookOf = (deps, principal) => {
+const lookOf = (deps, principal, inPage = false) => {
   if (!deps.slateTrail?.lookFor) throw problem(501, 'not_available', 'Slate trails are not available on this server.')
-  return deps.slateTrail.lookFor(principal)
+  return deps.slateTrail.lookFor(principal, { inPage })
 }
 const entry = {
   type: 'object',
@@ -53,9 +53,9 @@ export const slatesTrail = defineAction({
     required: ['trail', 'links'],
   },
   tool: { name: 'get_slate_trail', title: 'Read a slate\'s trail', description: 'Read the slates above a slate (its parents, top first) and whether the slates it links to are open to you.' },
-  async handler(principal, input, { deps }) {
+  async handler(principal, input, { deps, inPage }) {
     if (!validShareId(input.shareId)) throw problem(400, 'invalid_request', 'A slate is named by its share id.')
-    return trailAnswer(lookOf(deps, principal), { shareId: input.shareId, links: input.links || [] })
+    return trailAnswer(lookOf(deps, principal, inPage === true), { shareId: input.shareId, links: input.links || [] })
   },
 })
 
@@ -82,10 +82,10 @@ export const slatesSetParent = defineAction({
   output: { type: 'object', properties: { ok: { type: 'boolean' }, shareId: { type: 'string' }, parent: { type: ['string', 'null'] } }, required: ['ok', 'shareId', 'parent'] },
   audit: { action: 'slate.parent_set', target: slateTarget, details: (input) => ({ to: input.parent || 'none' }) },
   tool: { name: 'set_slate_parent', title: 'Set a slate\'s parent', description: 'Nest a slate under another (the parent shown above it in the trail), or take it out (null).' },
-  async handler(principal, input, { deps }) {
+  async handler(principal, input, { deps, inPage }) {
     const parent = input.parent ?? null
     if (!validShareId(input.shareId) || (parent !== null && !validShareId(parent))) throw problem(400, 'invalid-argument', 'A slate is named by its share id.')
-    const look = lookOf(deps, principal)
+    const look = lookOf(deps, principal, inPage === true)
     const here = await look(input.shareId)
     if (!here?.edit) throw problem(here?.readable ? 403 : 404, here?.readable ? 'edit_role_required' : 'not_found', here?.readable ? 'Only people who can edit this slate can set its parent.' : 'Slate not found or unavailable.')
     if (!(await parentAllowed(look, input.shareId, parent))) throw problem(400, 'invalid-argument', 'That slate cannot be the parent: it is this slate, one below it, or not shared with you.')

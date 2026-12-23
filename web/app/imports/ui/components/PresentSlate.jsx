@@ -172,6 +172,8 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
   const [slatePresentations, setSlatePresentations] = useState([])
   // The deck the public link plays when someone else published it, for whoever may take it down.
   const [publishedByOther, setPublishedByOther] = useState(null)
+  // false: here by the project's link alone, which publishes nothing (the server's answer)
+  const [mayPublish, setMayPublish] = useState(true)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [refinementAnchorEl, setRefinementAnchorEl] = useState(null)
   // The style sheet: one-click styles and the chat that refines the deck.
@@ -262,6 +264,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
       const sps = getPrezis.presentations
       setSlatePresentations(sps)
       setPublishedByOther(getPrezis.publishedByOther ?? null)
+      setMayPublish(getPrezis.mayPublish !== false)
 
       setSlateHasChangedSincePresentationWasCreated(
         refineGlow(analyzedChange.current, getPrezis.slateHasChangedSincePresentationWasCreated)
@@ -1563,7 +1566,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         />
       </FormGroup>
       {/* The library: anyone who uses Slatebox can open a copy of this presentation once it is reviewed. */}
-      {authoring && (
+      {authoring && mayPublish && (
         <Box data-testid="present-library" sx={{ mt: 2, pt: 2, borderTop: 1, borderColor: 'divider', display: 'grid', gap: 1 }}>
           <Typography variant="subtitle2">Library</Typography>
           <Typography variant="body2" color="text.secondary">
@@ -1741,7 +1744,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
               </Button>
             </Tooltip>
 
-            <Tooltip
+            {mayPublish && <Tooltip
               title={offer.tooltip}
             >
               <span>
@@ -1759,11 +1762,11 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
                   {offer.label}
                 </Button>
               </span>
-            </Tooltip>
+            </Tooltip>}
 
             {/* Sharing the published link: on wider screens, where the bar has room. Until a version
                 is published there is no public link, so the controls are disabled. */}
-            <Box sx={{ display: { xs: 'none', sm: 'contents' } }}>
+            {mayPublish && <Box sx={{ display: { xs: 'none', sm: 'contents' } }}>
               {[
                 { key: 'copy', label: 'Copy presentation link', bg: '#2196f3', icon: <ContentCopyIcon sx={{ fontSize: 15 }} /> },
                 { key: 'facebook', label: 'Share on Facebook', bg: '#3b5998', path: 'M18.77 7.46H14.5v-1.9c0-.9.6-1.1 1-1.1h3V.5h-4.33C10.24.5 9.5 3.44 9.5 5.32v2.15h-3v4h3v12h5v-12h3.85l.42-4z' },
@@ -1807,7 +1810,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
                   </Tooltip>
                 )
               })}
-            </Box>
+            </Box>}
     </>
   )
 
