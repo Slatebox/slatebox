@@ -167,6 +167,7 @@ test('a browser\'s SVG for Canva is refused when it could run or reach out', () 
     ['<svg><animate attributeName="href" values="https://x.example/"/></svg>', /the element <animate>/],
     ['<svg><style>@import "https://x.example/a.css";</style></svg>', /an outside url/],
     ['<svg><style>@font-face{src:url(https://x.example/f.woff2)}</style></svg>', /an outside url/],
+    ['<svg><style/><rect fill="red"/></svg>', /a broken style sheet/],
     ['<svg><use href="javascript&#58;alert(1)"/></svg>', /encoded attribute value|outside link/],
     ['<svg><rect style="fill:url(https://x.example/)"/></svg>', /an outside url/],
   ]) assert.throws(() => checkGraphicSvg(bad), why)
@@ -175,7 +176,7 @@ test('a browser\'s SVG for Canva is refused when it could run or reach out', () 
 
 test('a browser\'s SVG for Canva that is taken holds no script, no event and no address outside it, to an XML reader and to an HTML one', () => {
   const next = numbers(17)
-  const parts = ['<g>', '</g>', '<title>', '</title>', '<style>', '</style>', '<script>', '</script>', '<rect fill="red"/>', '<rect fill="url(#a)"/>', '<rect fill="url(https://x.example/a)"/>', '<use href="#a"/>',
+  const parts = ['<g>', '</g>', '<title>', '</title>', '<style>', '</style>', '<style/>', '<script>', '</script>', '<rect fill="red"/>', '<rect fill="url(#a)"/>', '<rect fill="url(https://x.example/a)"/>', '<use href="#a"/>',
     '<image href="https://x.example/a.png"/>', '<rect onload="x()"/>', '<rect id="a"', '<!--', '-->', '<![CDATA[', ']]>', '<?', '?>', '>', '/>', '"', 'words', ' ', 'rect{fill:red}', '@import "https://x.example/a.css";']
   const wrong = (name, attributes) => /(?:^|:)script$/i.test(name) || attributes.some(([key, value]) => /^on/i.test(key) || (/href$/i.test(key) && !/^(?:#|data:)/.test(value)) || /https:/.test(value.replace(/^http:\/\/www\.w3\.org.*/, '')))
   let taken = 0

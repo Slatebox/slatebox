@@ -500,7 +500,11 @@ export function checkGraphicSvg(svg) {
         if (!closing || name !== 'style') throw unsafe('a broken style sheet')
         checkSheet(sheet)
         sheet = null
-      } else if (name === 'style' && !closing && !end[1]) sheet = ''
+      } else if (name === 'style' && !closing) {
+        // (a sheet has an end tag of its own)
+        if (end[1]) throw unsafe('a broken style sheet')
+        sheet = ''
+      }
     }
   }
   if (sheet !== null) throw unsafe('a broken style sheet')
