@@ -24,8 +24,8 @@ import {
 } from '../jotai/atoms'
 import CONSTANTS from '../../api/common/constants'
 
-// The huddle: one labelled switch ("Huddle"), and while it is on, its settings and the AI listening
-// toggle. `variant="bar"` is the phone's bottom bar, where it keeps the same label.
+// The huddle: one labelled switch ("Huddle"), and while it is on, its settings and whether the agent
+// listens. `variant="bar"` is the phone's bottom bar, where it keeps the same label.
 export default function HuddleUp({ variant = 'header' }) {
   const slate = useAtomValue(currentSlate)
   const canTranscribe = useAtomValue(canManageHuddleTranscription)
@@ -69,9 +69,9 @@ export default function HuddleUp({ variant = 'header' }) {
               <SettingsIcon fontSize="small" />
             </IconButton>
           </Tooltip>
-          <Tooltip title={isTranscribing ? 'Stop the AI listening to the huddle' : 'Let the AI listen to the huddle and help'}>
+          <Tooltip title={isTranscribing ? 'Stop the agent listening to the huddle' : 'Let the agent listen to the huddle and help'}>
             <span>
-              <IconButton aria-label="AI listens to the huddle" aria-pressed={Boolean(isTranscribing)} size="small"
+              <IconButton aria-label="The agent listens to the huddle" aria-pressed={Boolean(isTranscribing)} size="small"
                 sx={{ color: isTranscribing ? '#f7c073' : 'inherit' }} disabled={!canTranscribe} onClick={manageTranscription}>
                 {isTranscribing ? <Pulse><RecordVoiceOverIcon fontSize="small" /></Pulse> : <VoiceOverOffIcon fontSize="small" />}
               </IconButton>
