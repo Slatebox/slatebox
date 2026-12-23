@@ -1,11 +1,10 @@
+import { slateVisibility } from './slate-role.mjs'
+
 // Both the Share dialog and authenticated owner API use the same grant and visibility mutations.
-export function sharingVisibility(board) {
-  return board.options?.isUnlisted
-    ? 'unlisted'
-    : board.options?.isPrivate
-      ? 'private'
-      : 'public'
-}
+// A slate's visibility here is the one every door opens it by, whatever its three flags say together.
+export { slateVisibility as sharingVisibility }
+
+const flagsOf = (type) => ({ isPublic: type === 'public', isUnlisted: type === 'unlisted', isPrivate: type === 'private' })
 
 export const generalGrantSelector = (slateId) => ({
   slateId,
@@ -21,7 +20,7 @@ export async function configureGeneralLink(
   { board, boards, grants, owner, session, secrets = null },
   { type, permission, initialize = false, generateKey }
 ) {
-  const current = sharingVisibility(board)
+  const current = slateVisibility(board)
   if (initialize && (current !== type || type === 'private')) return null
   const slateId = owner._id
   const general = generalGrantSelector(slateId)
@@ -75,18 +74,10 @@ export async function configureGeneralLink(
       await grants.insertOne(link, { session })
     }
   }
-  if (!initialize && current !== type) {
-    await boards.updateOne(
-      owner,
-      {
-        $set: {
-          'options.isPublic': type === 'public',
-          'options.isUnlisted': type === 'unlisted',
-          'options.isPrivate': type === 'private',
-        },
-      },
-      { session }
-    )
+  // (flags that say something else beside the same visibility are put right too)
+  const flags = Object.entries(flagsOf(type))
+  if (!initialize && flags.some(([flag, on]) => board.options?.[flag] !== on)) {
+    await boards.updateOne(owner, { $set: Object.fromEntries(flags.map(([flag, on]) => [`options.${flag}`, on])) }, { session })
   }
   return link
 }
@@ -102,12 +93,11 @@ export async function configureGeneralLink(
  */
 export async function recipeLinkSharing({ board, boards, grants, secrets = null, session }, { open, generateKey }) {
   if (!board?._id || !board.userId) return false
-  const visibility = board.options?.isPublic ? 'public' : board.options?.isUnlisted ? 'unlisted' : 'private'
+  const visibility = slateVisibility(board)
   const owner = { _id: board._id, userId: board.userId }
   if (open) {
     if (visibility !== 'private') return false
-    const asPrivate = { ...board, options: { ...(board.options || {}), isPrivate: true, isUnlisted: false, isPublic: false } }
-    await configureGeneralLink({ board: asPrivate, boards, grants, owner, session, secrets }, { type: 'unlisted', permission: 'READ', generateKey })
+    await configureGeneralLink({ board, boards, grants, owner, session, secrets }, { type: 'unlisted', permission: 'READ', generateKey })
     return true
   }
   if (visibility !== 'unlisted') return false

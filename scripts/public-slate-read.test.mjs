@@ -16,8 +16,8 @@ import { openSlateRole } from '../web/app/server/common/slate-open-role.mjs'
 import { canEditNativeSlate, saveNativeSlate } from '../web/app/server/methods/native-slate-save.mjs'
 import { relayAccess } from '../web/app/server/common/relay-access.mjs'
 import { createSlateSaveCore } from '../web/app/server/slate-save-core.mjs'
-import { SLATE_ADMIN, deckAuthorRole, resolveSlateRole } from '../web/app/server/methods/slate-role.mjs'
-import { configureGeneralLink } from '../web/app/server/methods/general-slate-link.mjs'
+import { SLATE_ADMIN, deckAuthorRole, resolveSlateRole, slateVisibility } from '../web/app/server/methods/slate-role.mjs'
+import { configureGeneralLink, sharingVisibility } from '../web/app/server/methods/general-slate-link.mjs'
 import { slateAccessSelector } from '../web/app/server/sharing/access-publication.mjs'
 import { handOverLinks } from '../web/app/server/sharing/hand-over-links.mjs'
 import { sharedLink, shownVisibility } from '../web/app/imports/api/common/shared-link.mjs'
@@ -213,6 +213,23 @@ test('the Share window, the slate menu and the chat card: the link they make giv
     const slate = await boards.findOne({ _id: 'w' }), rows = await grants.find({}).toArray()
     assert.equal(shown(slate, rows, 'own'), 'public, ' + role, role)
     assert.deepEqual(await given(slate, rows), expect, role)
+  }
+})
+
+test('whatever a slate\'s flags said before, what its owner picks is what everyone is given and what the window shows', async () => {
+  const flags = [true, false, undefined]
+  for (const isPublic of flags) for (const isUnlisted of flags) for (const isPrivate of flags) for (const type of ['private', 'unlisted', 'public']) {
+    const options = JSON.parse(JSON.stringify({ isPublic, isUnlisted, isPrivate }))
+    const boards = memoryCollection([{ _id: 'w', shareId: 'sw', userId: 'own', options }]), grants = memoryCollection([])
+    const store = { board: await boards.findOne({ _id: 'w' }), boards, grants, owner: { _id: 'w', userId: 'own' } }
+    const was = JSON.stringify([options, type])
+    assert.equal(sharingVisibility(store.board), slateVisibility(store.board), was)
+    await configureGeneralLink(store, { type, permission: 'COMMENT', generateKey: () => 'kk' })
+    const slate = await boards.findOne({ _id: 'w' }), rows = await grants.find({}).toArray()
+    assert.deepEqual(slate.options, { isPublic: type === 'public', isUnlisted: type === 'unlisted', isPrivate: type === 'private' }, was)
+    assert.equal(slateVisibility(slate), type, was)
+    assert.equal(shown(slate, rows, 'own'), type === 'private' ? 'private, READ' : `${type}, COMMENT`, was)
+    assert.equal(rows.length, type === 'private' ? 0 : 1, was)
   }
 })
 
