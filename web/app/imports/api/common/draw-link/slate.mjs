@@ -4,6 +4,7 @@
 // is saved or the server makes the slate a person keeps (server/methods/draw-link.js builds it again from the text: it
 // never takes notes from the page). Pure: the same text always gives the same slate.
 import { applyPlanToJSON } from 'slateboxjs/operations'
+import { stickyApply } from '../sticky-plan.mjs'
 import { diagramPlans, FRAME_STYLE, OPERATIONS_PER_PLAN } from '../mermaid/plan.mjs'
 import { sha1Hex } from '../mermaid/canonical.mjs'
 import { DrawLinkError } from './read.mjs'
@@ -23,7 +24,7 @@ function* drawSteps(draw) {
     const { model: dressed, parts } = dressModel(model)
     yield
     const drawn = diagramPlans(dressed, { origin: ORIGIN, ...(parts.length && { arrange }) })
-    const apply = (at, plan) => applyPlanToJSON(at, plan, { requireMatches: true }).slate
+    const apply = (at, plan) => stickyApply(applyPlanToJSON)(at, plan, { requireMatches: true }).slate
     yield
     slate = { options: { name, description: '', ...(drawn.mindMap && { mindMapMode: true }) }, nodes: [] }
     for (const plan of drawn.plans) slate = apply(slate, plan)

@@ -1,0 +1,85 @@
+// One sticky note everywhere: what an agent, a chat or an import calls a sticky note (the add_nodes preset "sticky", or
+// the shape "stickynote") is the note a person makes on the canvas (noteStyle.mjs), its curl kept at its size.
+//   - stickyPlan: the plan as it is asked for, before anything is laid out. A look, a size, a border or a color the plan
+//     names is kept: this only fills in what it leaves out.
+//   - stickyApply (the server) and stickyPackages (a canvas in the browser): the outline a plan's sticky notes are stored
+//     and drawn with. Notes the plan does not make, or give the shape, keep the outline they have.
+// Pure: the plan is never changed in place.
+import { DARK_TEXT, STICKY_PAPER, stickyStyle } from './note-look.mjs'
+import { STICKY_CURL, STICKY_SHAPE, stickySizeFor } from './sticky-shape.mjs'
+
+const isSticky = (shape) => typeof shape === 'string' && shape.trim().toLowerCase() === STICKY_SHAPE
+const BORDER_KEYS = ['borderWidth', 'borderColor', 'borderOpacity', 'borderStyle']
+const RATIO = 0.94
+
+function stickyOperation(op) {
+  if (op?.kind !== 'add_nodes' || op.media !== undefined || op.photo !== undefined || op.ink !== undefined) return op
+  // A note connected to another copies that note, whatever it is, unless it asks for the shape.
+  const asked = isSticky(op.shape) || (op.preset === 'sticky' && op.shape === undefined && op.placement?.connect !== true)
+  if (!asked) return op
+  const given = op.style && typeof op.style === 'object' ? op.style : {}
+  const { borderWidth, borderOpacity, effect, fontFamily } = stickyStyle()
+  const style = {
+    ...(given.backgroundColor === undefined && { backgroundColor: STICKY_PAPER, foregroundColor: DARK_TEXT }),
+    fontFamily,
+    fontSize: 18,
+    effect,
+    ...(!BORDER_KEYS.some((key) => given[key] !== undefined) && { borderWidth, borderOpacity }),
+    ...given,
+  }
+  const usual = stickySizeFor(op.text, Number(style.fontSize) > 0 ? Number(style.fontSize) : undefined)
+  const size = {}
+  if (op.width === undefined) size.width = op.height === undefined ? usual.width : Math.round(op.height / RATIO)
+  if (op.height === undefined) size.height = op.width === undefined ? usual.height : Math.round(op.width * RATIO)
+  return { ...op, shape: STICKY_SHAPE, ...size, style }
+}
+
+/** A canvas plan whose sticky notes are the sticky note: its outline, its size, its look, where the plan names none. */
+export function stickyPlan(plan) {
+  if (!Array.isArray(plan?.operations)) return plan
+  const operations = plan.operations.map(stickyOperation)
+  return operations.some((op, i) => op !== plan.operations[i]) ? { ...plan, operations } : plan
+}
+
+const idOf = (node) => node?.options?.id
+const storedPlain = (options) => isSticky(options?.shape) && isSticky(options?.vectorPath)
+
+/** The engine's applier (applyPlanToJSON), its sticky notes stored with the outline that keeps its curl. */
+export const stickyApply = (apply) => (slate, plan, options) => {
+  // (an applier may work on the slate it is given, so what was there is read first)
+  const had = new Set((slate?.nodes || []).map(idOf))
+  const result = apply(slate, plan, options)
+  const shaped = new Set()
+  for (const op of result?.materializedPlan?.operations || []) {
+    if (op.kind === 'update_nodes' && isSticky(op.changes?.shape)) for (const id of op.target?.ids || []) shaped.add(id)
+  }
+  for (const node of result?.slate?.nodes || []) {
+    if (storedPlain(node?.options) && (!had.has(idOf(node)) || shaped.has(idOf(node)))) node.options.vectorPath = STICKY_CURL
+  }
+  return result
+}
+
+const withCurl = (options) => (storedPlain(options) ? { ...options, vectorPath: STICKY_CURL } : options)
+
+/** The same for the packages a canvas is sent when it draws a plan (a note added, a note given the shape). */
+export function stickyPackages(packages) {
+  const one = (pkg) => {
+    if (pkg?.type === 'onNodeShapeChanged') return { ...pkg, data: withCurl(pkg.data) }
+    if (pkg?.type === 'onNodeAdded' && pkg.data?.nodeOptions && !Array.isArray(pkg.data.nodeOptions))
+      return { ...pkg, data: { ...pkg.data, nodeOptions: withCurl(pkg.data.nodeOptions) } }
+    return pkg
+  }
+  return Array.isArray(packages) ? packages.map(one) : one(packages)
+}
+
+/** The canvas a plan is drawn on, taking those packages: everything else of it is the slate itself. */
+export function stickyCanvas(slate) {
+  const { collab } = slate
+  if (!collab) return slate
+  return Object.create(slate, {
+    collab: { value: {
+      invoke: (packages, ...rest) => collab.invoke(stickyPackages(packages), ...rest),
+      send: (packages, ...rest) => collab.send(stickyPackages(packages), ...rest),
+    } },
+  })
+}

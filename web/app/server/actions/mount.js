@@ -21,6 +21,7 @@ import { getExternalUserName } from '../../imports/api/common/getUserName'
 import { commentsReader } from '../common/outside-names-meteor'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { applyReadable } from '../common/apply-readable.mjs'
+import { stickyApply } from '../../imports/api/common/sticky-plan.mjs'
 import { createWorkshopOperations } from '../workshop-operation-api.mjs'
 import { createSlateReader } from '../slate-read.mjs'
 import { oembed } from '../oembed/meteor'
@@ -176,7 +177,8 @@ export const deps = {
     }),
     // embeds.get: oEmbed for a pasted link (server/oembed)
     oembed,
-    applySlateOperationPlanToJSON: applyReadable(applyPlanToJSON),
+    // (the outline of a sticky note is stored over what the applier made, its colors already readable)
+    applySlateOperationPlanToJSON: stickyApply(applyReadable(applyPlanToJSON)),
     applyWorkshopOperations: createWorkshopOperations(store),
     manageInvite: createSlateInviteOperation({
       ...store,

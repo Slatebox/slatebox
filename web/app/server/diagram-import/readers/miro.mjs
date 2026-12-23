@@ -6,6 +6,8 @@
 // the items and connectors in, the graph model out (the fetching is the Miro connection's,
 // enterprise/server/miro).
 import { checkCounts, color, plainText, safeLink, textOn } from '../common.mjs'
+import { STICKY_SHAPE } from '../../../imports/api/common/sticky-shape.mjs'
+import { stickyStyle } from '../../../imports/api/common/note-look.mjs'
 import { pictureTaker } from '../pictures.mjs'
 
 /** An image's address on Miro's own API (fetched with the person's Miro token), or null. */
@@ -73,7 +75,8 @@ export function readMiroBoard({ items = [], connectors = [], board = null } = {}
     const words = plainText(data.content ?? '')
     if (item.type === 'sticky_note') {
       const fill = MIRO_STICKY_COLORS[style.fillColor] || color(style.fillColor) || MIRO_STICKY_COLORS.light_yellow
-      notes.push({ key, text: words, shape: 'rectangle', ...box, height: box.height || box.width, fill, color: textOn(fill) })
+      // Slatebox's own sticky note, on the paper Miro drew it on.
+      notes.push({ key, text: words, shape: STICKY_SHAPE, ...box, height: box.height || box.width, slateStyle: { ...stickyStyle(fill), foregroundColor: textOn(fill) } })
     } else if (item.type === 'shape') {
       const fill = style.fillColor && style.fillColor !== 'transparent' ? color(style.fillColor) : undefined
       notes.push({ key, text: words, shape: SHAPES[data.shape] || 'rectangle', ...box, fill: fill ?? '#ffffff', stroke: color(style.borderColor), color: color(style.color) || (fill ? textOn(fill) : '#1a1a1a') })

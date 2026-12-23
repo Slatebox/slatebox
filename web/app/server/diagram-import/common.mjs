@@ -148,7 +148,7 @@ function decodeHtml(text) {
 /** A link a note may carry: https only. */
 export const safeLink = (value) => (typeof value === 'string' && /^https:\/\/[^\s"<>]{1,2000}$/.test(value.trim()) ? value.trim() : undefined)
 
-const SLATE_SHAPES = new Set(['rectangle', 'roundedrectangle', 'ellipse', 'circle', 'diamond', 'hexagon', 'parallelogram', 'trapezium', 'triangle', 'star', 'rarrow'])
+const SLATE_SHAPES = new Set(['rectangle', 'roundedrectangle', 'ellipse', 'circle', 'diamond', 'hexagon', 'parallelogram', 'trapezium', 'triangle', 'star', 'rarrow', 'stickynote'])
 /** A slate shape name, or rectangle. */
 export const slateShape = (shape) => (SLATE_SHAPES.has(shape) ? shape : 'rectangle')
 

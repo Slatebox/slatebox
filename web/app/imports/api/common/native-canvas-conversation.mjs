@@ -5,7 +5,7 @@ import {workshopOrigin} from './workshop-look.mjs'
 import {slateBoards} from './slate-boards.mjs'
 import {designHere} from './design/flag.mjs'
 import {nextPage} from './design/next-page.mjs'
-import {nativeBriefPaths,nativeSlateFromBrief} from './native-diagram-brief.mjs'
+import {listPlaces,nativeBriefPaths,nativeSlateFromBrief,stickyOptions} from './native-diagram-brief.mjs'
 import {workshopFromTeamBrief} from './team-map-brief.mjs'
 
 import {workshopFromLaneBrief} from './native-lane-brief.mjs'
@@ -132,14 +132,10 @@ function boardBoxes(board) {
 function notesDraft(board,labels,prefix) {
   const boxes=[...(board.nodes||[]).map(n=>frame(n.options)),...boardBoxes(board)].filter(Boolean)
   const left=boxes.length ? Math.min(...boxes.map(b=>b.x)):36
-  let y=boxes.length ? Math.max(...boxes.map(b=>b.y+b.h))+48:32
-  const nodes=labels.map((text,i)=>{
-    const node=nativeSlateFromBrief('Note').nodes[0]
-    const width=text.length>60 ? 292:218
-    Object.assign(node.options,{id:prefix+(i+1),text,width,height:Math.max(76,Math.ceil(text.length/(width/12))*24+30),xPos:left+i*(width+48),yPos:y,backgroundColor:'#f2d695'})
-    node.relationships={associations:[]}
-    return node
-  })
+  const y=boxes.length ? Math.max(...boxes.map(b=>b.y+b.h))+48:32
+  // Notes asked for are sticky notes, side by side.
+  const nodes=listPlaces(labels,{x:left,y},labels.length).map(({text,width,height,x:xPos,y:yPos},i)=>(
+    {options:{id:prefix+(i+1),text,xPos,yPos,width,height,...stickyOptions()},relationships:{associations:[]}}))
   return {mode:'draw',nodes,labels,...placed(board)}
 }
 

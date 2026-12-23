@@ -1,7 +1,9 @@
 import signInOutage from './sign-in-outage.mjs'
 import interviews from './interview-notes-slate.mjs'
 import callStatus from './call-status-slate.mjs'
-import { cardOptions } from './note-look.mjs'
+import { cardOptions, stickyStyle } from './note-look.mjs'
+import { STICKY_OUTLINE, STICKY_SHAPE, stickySizeFor } from './sticky-shape.mjs'
+import { stickyApply } from './sticky-plan.mjs'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { diagramPlans } from './mermaid/plan.mjs'
 
@@ -154,6 +156,30 @@ const fillOf = (step, k) => {
   return k === 0 ? START_FILL : STEP_FILL
 }
 
+// A list (rows with no arrow between any of them) is ideas, not steps: sticky notes side by side, in about a square.
+const LIST_GAP = 32
+const LIST_FONT = 18
+/** Where each of a list's sticky notes goes, all of one size: the size its wordiest one needs. */
+export function listPlaces(texts, origin = ORIGIN, columns = Math.min(6, Math.ceil(Math.sqrt(texts.length * 1.4)))) {
+  const sizes = texts.map((text) => stickySizeFor(text, LIST_FONT))
+  const width = Math.max(...sizes.map((s) => s.width))
+  const height = Math.max(...sizes.map((s) => s.height))
+  return texts.map((text, k) => ({
+    text, width, height, x: origin.x + (k % columns) * (width + LIST_GAP), y: origin.y + Math.floor(k / columns) * (height + LIST_GAP),
+  }))
+}
+/** The sticky note's look as a stored note's options (stickyStyle is an operation's). */
+export function stickyOptions() {
+  const { effect, ...look } = stickyStyle()
+  return { ...look, ...STICKY_OUTLINE, fontSize: LIST_FONT, filters: { vect: effect } }
+}
+function listPlans(graph) {
+  const notes = listPlaces(graph.steps.map((step) => step.text))
+  return { plans: [{ message: 'Drew the list as sticky notes.', operations: notes.map((note, k) => ({
+    kind: 'add_nodes', count: 1, ids: [graph.steps[k].id], shape: STICKY_SHAPE, ...note, style: { ...stickyStyle(), fontSize: LIST_FONT },
+  })) }] }
+}
+
 /** A brief's graph as a Mermaid flowchart model (mermaid/parse.mjs), in `direction`. */
 function flowchartModel(graph, direction) {
   return {
@@ -180,6 +206,7 @@ function flowchartModel(graph, direction) {
  * curve round each other). Returns the plans (mermaid/plan.mjs).
  */
 export function nativeBriefPlans(graph) {
+  if (!graph.edges.length && !graph.steps.some((step) => step.decision)) return listPlans(graph)
   const drawn = ['TB', 'LR'].map(direction => diagramPlans(flowchartModel(graph, direction), { origin: ORIGIN }))
   const off = ({ bounds: b }) => Math.abs(Math.log(Math.max(1, b.width) / Math.max(1, b.height) / VIEW_ASPECT))
   // Top-down unless left to right is clearly nearer the view.
@@ -206,6 +233,17 @@ export function nativeSlateFromBrief(input, source = null) {
     // The source already supplies the drawing. A single unstructured brief opens
     // the conversation. Explicit paths and pasted rows add content to the source.
     if (paths.length === 1 && paths[0].length === 1) return board
+  }
+
+  // A list with no source beside it is sticky notes, as it is on a new slate (nativeBriefPlans).
+  if (!source && paths.every((path) => path.length === 1)) {
+    const texts = [...new Map(paths.map(([text]) => [text.replace(/\s+/g, ' ').trim().toLowerCase(), text])).values()]
+    if (texts.length > MAX_STEPS) throw new Error('Use up to 24 distinct steps per brief.')
+    board.nodes = listPlaces(texts).map(({ text, width, height, x, y }, k) => ({
+      options: { id: 'step-' + (k + 1), text, xPos: x, yPos: y, width, height, ...stickyOptions() },
+      relationships: { associations: [] },
+    }))
+    return board
   }
 
   // A step names a source note by its words, however that note wraps its lines.
@@ -273,7 +311,7 @@ export function nativeFlowchartFromBrief(input, source = null, { name } = {}) {
   const graph = nativeBriefGraph(brief)
   const { plans } = nativeBriefPlans(graph)
   const start = { options: { name: given ?? graph.title ?? graph.steps[0].text.slice(0, 120) }, nodes: [] }
-  const board = plans.reduce((slate, plan) => applyPlanToJSON(slate, plan, { requireMatches: true }).slate, start)
+  const board = plans.reduce((slate, plan) => stickyApply(applyPlanToJSON)(slate, plan, { requireMatches: true }).slate, start)
   board.options.creationBrief = brief
   return board
 }

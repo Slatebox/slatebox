@@ -238,7 +238,13 @@ export function drawingOf(model, base = NOTE_STYLE, { dress = base === NOTE_STYL
       const shape = MIND_TO_SLATE[item.shape] || 'rectangle'
       // A mind-map app's picture (an imported XMind topic's image, stored as a photo): a photo note.
       if (item.photo) notes.push({ name: item.id, text: '', shape: 'rectangle', style: {}, photo: item.photo, ...photoLeafSize(item.photo) })
-      else notes.push({ name: item.id, text: item.text, shape, style: wear(noteStyle(item.style), mindLook(shape)), ...noteSize(item.text, shape) })
+      else {
+        const style = wear(noteStyle(item.style), mindLook(shape))
+        // An idea with no shape of its own is a sticky note, outline and all (it is written back as the plain idea it
+        // was, export.mjs); one drawn as a rounded box stays one.
+        const sticky = shape === 'rectangle' && style.effect === 'postItNote'
+        notes.push({ name: item.id, text: item.text, shape: sticky ? 'stickynote' : shape, style, ...noteSize(item.text, shape) })
+      }
       for (const child of item.children) {
         lines.push({ from: item.id, to: child.id, style: { showParentArrow: false, showChildArrow: false } })
         walk(child)

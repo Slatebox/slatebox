@@ -20,8 +20,12 @@ function styleOf(source) {
   return style
 }
 
+const EFFECTS = opSchema.style.properties.effect?.enum || []
 const noteStyle = (options) => {
+  // (a stored note keeps its shadow in filters.vect; an operation names it effect)
+  const effect = options?.filters?.vect
   const { lineColor: _a, lineWidth: _b, lineType: _c, showChildArrow: _d, showParentArrow: _e, ...rest } = styleOf(options)
+  if (effect && EFFECTS.includes(effect)) rest.effect = effect
   return rest
 }
 

@@ -30,6 +30,7 @@ import { undoRecord } from './slate-undo-record.mjs'
 import { conflictWords, SlateSaveConflict } from '../slate-save-core.mjs'
 import { drawingsIn, TOO_MUCH } from '../common/plain-stored.mjs'
 import { normalizePlan } from 'slateboxjs/operations'
+import { stickyPlan } from '../../imports/api/common/sticky-plan.mjs'
 import { forgivePlan, teachPlanError } from './plan-grammar.mjs'
 import { architecturePlan } from '../../imports/api/common/architecture-look.mjs'
 import { fitModelPlan } from './model-plan-fit.mjs'
@@ -584,7 +585,8 @@ export default defineAction({
     // (architecture-look.mjs), with the slate's icon credit legend. Keep replays the same input
     // on the same slate, so it saves what the preview showed. On a slate with boards, the drawing lands beside them.
     const canvas = async (inputs) => {
-      if (!principal.modelPlans) return canvasEdit(principal, inputs, ctx)
+      // A sticky note an agent or a chat asks for is the one a person makes here (sticky-plan.mjs).
+      if (!principal.modelPlans) return canvasEdit(principal, { ...inputs, plan: stickyPlan(inputs.plan) }, ctx)
       // Its words and notes land as the model meant them: line breaks it escaped twice read as line
       // breaks, and each note it places is as tall as its words, the notes below flowed down so none
       // overlaps (model-plan-fit.mjs).
@@ -596,7 +598,7 @@ export default defineAction({
       if (mended.changes.length) console.info('[slates.applyOperations] model plan mended:', mended.changes.slice(0, 6).join(' ')) // eslint-disable-line no-console
       // The welcome page's own notes (its chips, title and landscape) are not the model's to move, resize or delete
       // (drawing-keep-clear.mjs): those changes are taken out, and a plan that asked only for them is refused.
-      const guarded = protectedPagePlan(normalizePlan(mended.plan).plan, slate, { apply: onCopy })
+      const guarded = protectedPagePlan(stickyPlan(normalizePlan(mended.plan).plan), slate, { apply: onCopy })
       if (guarded.refused) throw problem(409, 'edit_refused', 'The welcome page stays as it is, so its chips keep working. Ask for a drawing beside it instead.')
       const normalized = fitModelPlan(guarded.plan, slate.nodes || []).plan
       const credits = ctx.deps.iconCredits

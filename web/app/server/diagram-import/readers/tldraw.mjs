@@ -6,6 +6,8 @@
 // address) are photo notes where they sit (pictures.mjs); videos, embeds, bookmarks and drawings are
 // left out and counted.
 import { checkCounts, cleanText, readJson, refuse, safeLink, sideBySide, tint } from '../common.mjs'
+import { STICKY_SHAPE } from '../../../imports/api/common/sticky-shape.mjs'
+import { stickyStyle } from '../../../imports/api/common/note-look.mjs'
 import { pictureTaker } from '../pictures.mjs'
 
 // tldraw's light theme: each named color's solid shade.
@@ -97,7 +99,7 @@ export function readTldraw(input) {
       })
     } else if (shape.type === 'note') {
       const scale = num(props.scale, 1) || 1
-      page.notes.push({ key: shape.id, text: wordsOf(props), shape: 'rectangle', x: at.x, y: at.y, width: 200 * scale, height: Math.max(200, num(props.growY) + 200) * scale, fill: tint(solid, 0.55), stroke: tint(solid, 0.3), color: '#1d1d1d' })
+      page.notes.push({ key: shape.id, text: wordsOf(props), shape: STICKY_SHAPE, x: at.x, y: at.y, width: 200 * scale, height: Math.max(200, num(props.growY) + 200) * scale, slateStyle: { ...stickyStyle(tint(solid, 0.55)), foregroundColor: '#1d1d1d' } })
     } else if (shape.type === 'text') {
       const text = wordsOf(props)
       if (!text) continue

@@ -2,6 +2,7 @@ import { Meteor } from 'meteor/meteor'
 import { SlateOperations } from 'slateboxjs'
 import { noteLeast } from '../common/solids/flag.mjs'
 import { knowsFonts } from './planFonts.mjs'
+import { stickyCanvas } from '../common/sticky-plan.mjs'
 
 // The engine's live applier. It resolves once every operation has reached the
 // canvas, including those that wait for a note the plan made to be drawn.
@@ -19,7 +20,7 @@ export default async function executeSlateOperations({
   // `as`: whose undo step a saved run is on this page ("own" or "others", see SlateOperationListener).
   // A plan that says what a note is in a design waits for the engine's design part, which only such slates load.
   await Promise.all([knowsFonts(plan), SlateOperations.designReady?.(plan)])
-  const result = SlateOperations.applySlateOperations(slate, plan, { ...noteLeast(), userMessage, replay, send, ...(as ? { as } : {}) })
+  const result = SlateOperations.applySlateOperations(stickyCanvas(slate), plan, { ...noteLeast(), userMessage, replay, send, ...(as ? { as } : {}) })
   await result.applied
   return result
 }

@@ -4,7 +4,7 @@
 // through diagram-import/vision.mjs modelOf, and so through diagram-import/sticky.mjs:
 //   - the agent says what each thing is (role: sticky, frame, label, shape) and each sticky's color by name; arrows
 //     are lines; the layout code applies the look, so a look never depends on the agent getting it right
-//   - a sticky is the + menu's Sticky Note (its own definition, noteStyle.mjs stickyNoteLook: rounded, no border, the
+//   - a sticky is the + menu's Sticky Note (its own definition, noteStyle.mjs stickyNoteLook: its corner curling up, no border, the
 //     post-it shadow, dark Manrope words) in a vivid sticky color (yellow when none is named), one size for the
 //     picture (as big as the photo drew them, or their columns have room for), words centered
 //   - frames stay frames with their heading at the top, labels are words on the canvas (the title larger than the
@@ -29,6 +29,7 @@ import { capsPlaceholders } from '../web/app/server/ai-control/lint.mjs'
 import { promptText } from '../web/app/server/ai-control/prompts/index.mjs'
 
 const { applyPlanToJSON } = createRequire(new URL('../web/app/package.json', import.meta.url))('slateboxjs/operations')
+import { stickyApply } from '../web/app/imports/api/common/sticky-plan.mjs'
 const fixture = (name) => readFileSync(new URL(`./fixtures/photo-import/${name}`, import.meta.url))
 const answerOf = (name) => JSON.parse(fixture(`${name}.answer.json`)).response
 const PHOTO = fixture('whiteboard-retro.jpg')
@@ -37,7 +38,7 @@ const UNLABELLED = answerOf('whiteboard-unlabelled')
 
 /** The plans drawn on an empty slate (or the one given): its notes' options. */
 function drawnNotes(drawn, slate = { options: { name: 'x' }, nodes: [] }) {
-  for (const plan of drawn.plans) slate = applyPlanToJSON(slate, plan, { requireMatches: true }).slate
+  for (const plan of drawn.plans) slate = stickyApply(applyPlanToJSON)(slate, plan, { requireMatches: true }).slate
   return slate
 }
 
@@ -68,7 +69,7 @@ test('a sticky is the + menu\'s Sticky Note, from the definition the + menu uses
   // The dock's own Sticky Note (addNote.js: stickyNoteLook), not a copy of it: shape, no border, its effect, its words.
   const menu = stickyNoteLook(null)
   assert.deepEqual(MENU_STICKY, menu)
-  assert.equal(STICKY_SHAPE, menu.vectorPath)
+  assert.equal(STICKY_SHAPE, menu.shape)
   assert.equal(menu.filters.vect, STICKY_EFFECT)
   for (const name of STICKY_COLOR_NAMES) {
     assert.deepEqual(stickyNoteStyle(name, 24), {
@@ -387,7 +388,7 @@ function world(answer) {
   const slate = { _id: 'slate-1', shareId: 'board', userId: 'ana', revision: 3, options: { name: 'Board' }, nodes: [] }
   const deps = {
     loadUser: async (id) => ({ _id: id, orgId: 'org' }),
-    applySlateOperationPlanToJSON: applyPlanToJSON,
+    applySlateOperationPlanToJSON: stickyApply(applyPlanToJSON),
     generateShareId: async () => 'newshare',
     newId: () => 'slateid',
     appOrigin: () => 'https://app.example',

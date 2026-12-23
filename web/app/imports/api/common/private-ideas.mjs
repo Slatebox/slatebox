@@ -17,6 +17,7 @@
 //     is a draft: suggestions people keep or discard; nothing is saved until they keep it.
 
 import { withoutTags } from './mermaid/text-scan.mjs'
+import { stickyStyle } from './note-look.mjs'
 export const IDEA_LIMITS = Object.freeze({
   // ideas one person (with their agents) keeps in one round
   perPerson: 20,
@@ -31,8 +32,8 @@ export const IDEA_LIMITS = Object.freeze({
 export const IDEA_ROUND_STATES = Object.freeze(['open', 'revealing', 'revealed'])
 
 // How revealed ideas are drawn: sticky notes in a grid beside the slate's notes.
-export const IDEA_NOTE = Object.freeze({ width: 220, height: 120, gap: 24, columns: 6 })
-export const IDEA_NOTE_STYLE = Object.freeze({ backgroundColor: '#fff2a8', foregroundColor: '#1f2a22' })
+export const IDEA_NOTE = Object.freeze({ width: 220, height: 160, gap: 24, columns: 6 })
+export const IDEA_NOTE_STYLE = Object.freeze({ ...stickyStyle('#fff2a8'), foregroundColor: '#1f2a22', fontSize: 18 })
 const EMPTY_ORIGIN = Object.freeze({ x: 5000, y: 5000 })
 
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`

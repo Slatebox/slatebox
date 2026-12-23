@@ -48,7 +48,7 @@ export const PICTURE_SOURCES = Object.freeze(['whiteboard', 'diagram', 'document
  * real sticky: about a sixth of it, up to maxFontSize) when they fit.
  */
 export const STICKY_SIZE = Object.freeze({ min: 180, max: 320, step: 20, fontSize: 18, maxFontSize: 48, words: 0.15, gap: 24 })
-export const STICKY_SHAPE = MENU_STICKY.vectorPath
+export const STICKY_SHAPE = MENU_STICKY.shape
 
 /**
  * The words written on the board, sized from its stickies' side as a photo of one shows them: a heading (a column's
