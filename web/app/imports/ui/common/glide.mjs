@@ -18,7 +18,23 @@ export class BeforeChange extends Component {
 export function glide(box, places) {
   const last = (places ?? []).filter(({ turn }) => turn.isConnected).at(-1)
   if (!last || typeof box?.animate !== 'function' || window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return null
-  const by = last.top - last.turn.getBoundingClientRect().top
+  return from(box, last.top - last.turn.getBoundingClientRect().top)
+}
+
+/**
+ * A card under a reply came, or grew, by itself, after the panel was drawn: what was said would stand `by` px higher now, and goes there.
+ * While a glide is still on its way (`running`) the box keeps the height it had, `height`, so nothing jumps under it, and lets go when the
+ * glide is done (`letGo`, then this once more). → the glide on its way, or null.
+ */
+export function glideOn(box, by, height, running = null) {
+  if (!by || typeof box?.animate !== 'function' || window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return running
+  if (running?.playState !== 'running') return from(box, by)
+  Object.assign(box.style, { height: `${height}px`, overflow: 'clip' })
+  return running
+}
+export const letGo = (box) => { const held = Boolean(box?.style?.height); if (held) Object.assign(box.style, { height: '', overflow: '' }); return held }
+
+function from(box, by) {
   if (Math.abs(by) < 1) return null
   return box.animate([{ transform: `translateY(${by}px)` }, { transform: 'none' }], { duration: MS, easing: 'cubic-bezier(.2, 0, 0, 1)' })
 }

@@ -10,7 +10,7 @@ import Typography from '@mui/material/Typography'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import CloseIcon from '@mui/icons-material/Close'
 import { newestTop } from '../common/newestTurn.mjs'
-import { BeforeChange, glide, placesOf } from '../common/glide.mjs'
+import { BeforeChange, glide, glideOn, letGo, placesOf } from '../common/glide.mjs'
 import { useSetAtom } from 'jotai'
 import { conversationArrival, conversationIntroSlot } from '../jotai/atoms'
 import { arrivalShown } from '../../api/common/conversation-toggle.mjs'
@@ -94,6 +94,21 @@ export default function ConversationPanel({ onClose, children, composer, anchor 
   const turns = useRef(null)
   const stood = useRef(null)
   const gliding = useRef(null)
+  const rest = useRef(null)
+  // Where the turns stand in the conversation, and how high they are, whatever glides. move: they go to where they stand now from where they stood.
+  const settle = (move) => {
+    const el = turns.current
+    if (!el) return
+    const where = () => ({ at: el.offsetTop - (el.offsetParent === history.current ? 0 : history.current.offsetTop), height: el.offsetHeight })
+    const was = rest.current, now = where()
+    if (move && was) started(glideOn(el, was.at - now.at, was.height, gliding.current))
+    rest.current = el.style.height ? where() : now
+  }
+  const started = (glide) => {
+    gliding.current = glide
+    // a card that grew meanwhile was held back: now it has its room, and the newest is brought in sight again (design/useNewest.mjs)
+    if (glide) glide.onfinish = () => { if (letGo(turns.current)) { settle(true); history.current?.dispatchEvent(new window.Event('scroll')) } }
+  }
   // While designs are spoken about, the message box keeps its place: what goes with it (the sentences to try, the tag, why it waits)
   // stands on it, over the foot of the conversation, which ends above it. In the row it pushed the box's edge about with every reply.
   const steady = designHere() && !inline && room === 'talk' && !previewRoom && !checking
@@ -104,7 +119,7 @@ export default function ConversationPanel({ onClose, children, composer, anchor 
     if (standing.current?.of !== over) {
       standing.current?.watch?.disconnect()
       if (standing.current) standing.current.of.style.maxHeight = ''
-      const watch = over && window.ResizeObserver ? new window.ResizeObserver(() => makeRoom()) : null
+      const watch = over && window.ResizeObserver ? new window.ResizeObserver(() => { makeRoom(); settle(false) }) : null
       standing.current = over ? { of: over, watch } : null
       watch?.observe(over)
     }
@@ -119,6 +134,15 @@ export default function ConversationPanel({ onClose, children, composer, anchor 
     else el.scrollTop = top
   }
   useEffect(() => () => standing.current?.watch?.disconnect(), [])
+  // A card under a reply (the ones to choose from, Undo) comes and grows after the panel is drawn: what was said glides then too.
+  // Told of the change itself, before the page is painted; a new size is told after the browser has counted the jump.
+  useEffect(() => {
+    if (!designHere() || anchor !== 'bottom' || !window.ResizeObserver || !window.MutationObserver) return undefined
+    const changed = new window.MutationObserver((changes) => { if (changes.some(({ target, type }) => target !== turns.current || type === 'childList')) settle(true) }), size = new window.ResizeObserver(() => settle(false))
+    changed.observe(turns.current, { childList: true, subtree: true, attributes: true, characterData: true })
+    size.observe(history.current)
+    return () => { changed.disconnect(); size.disconnect() }
+  }, [anchor])
   // Where designs are on, under the canvas: the message box and its button stay in sight (what goes with them scrolls), above
   // a phone's keyboard too, where the panel stands on the keyboard and leaves its starters out.
   const underRoom = designHere() && !inline
@@ -145,10 +169,12 @@ export default function ConversationPanel({ onClose, children, composer, anchor 
   }
   useLayoutEffect(() => {
     gliding.current?.cancel()
+    letGo(turns.current)
     makeRoom()
     follow()
-    gliding.current = anchor === 'bottom' && designHere() ? glide(turns.current, stood.current) : null
+    started(anchor === 'bottom' && designHere() ? glide(turns.current, stood.current) : null)
     stood.current = null
+    if (designHere()) settle(false)
   })
   const wide = '@media (min-width:1000px)'
   // Closed with ×: focus goes back to the "Ask Slatebox" button that opens it (the header's, or the

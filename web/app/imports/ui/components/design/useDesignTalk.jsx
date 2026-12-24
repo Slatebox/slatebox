@@ -205,7 +205,8 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
     placeholder: choice ? (['keep', 'drawing'].includes(choice.source) ? 'Say “do it”, or what to change' : choice.source === 'ops' ? 'The first one' : 'The second one, in green') : selected ? 'Say what to change' : null,
     /** What the button says: what is typed here changes the page at once, or picks one. Nothing is a preview then. */
     submitLabel: choice ? 'Send' : selected ? 'Change it' : undefined,
-    hold: waiting ? { reason: designStepWords(choice.step), actions: null } : finishing ? { reason: designStepWords(choice.step), actions: choice.step === 'keep' ? <></> : <Button size="small" onClick={() => talk.current?.enough()}>Keep it as it is</Button> } : null,
+    // (once it is being kept the button is off, not gone: the line over the message box keeps its height)
+    hold: waiting ? { reason: designStepWords(choice.step), actions: null } : finishing ? { reason: designStepWords(choice.step), actions: <Button size="small" disabled={choice.step === 'keep'} onClick={() => talk.current?.enough()}>Keep it as it is</Button> } : null,
     /** The sentences and the tag above the message box. card: a card stands under the newest reply, and on a phone it needs the room. */
     above: (send, card = false) => (selected && !choice ? <Box data-design-about="" sx={{ display: 'grid', gap: 1.25, gridTemplateColumns: 'minmax(0, 1fr)' }}>
       {selected.sentences.length > 0 && !(phone && card) && <Box role="group" aria-label="Changes to try" sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, '@media (max-width:599.95px)': { flexWrap: 'nowrap', overflowX: 'auto', scrollbarWidth: 'none', mx: -2.5, px: 2.5 } }}>
