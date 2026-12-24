@@ -41,6 +41,11 @@ const page = (method, args) => oldPage(method, ['update', 'publish'].includes(me
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 40"><g data-node-id="two"><text>Second</text></g></svg>'
 beforeEach(() => meteor.resetDb())
 
+// the page's layout of the slate, with a caption a style wrote out of the answer: a note of its own there (presentationCompose.mjs)
+const pageLayout = (caption) => {
+  const { layout } = slateLayout({ options: {}, nodes: nodes() })
+  return JSON.parse(JSON.stringify({ ...layout, nodes: [...layout.nodes, { nodeId: 'sb-stage-9-quote', description: caption, metrics: { rotation: 0, bbox: { x: 0, y: 0, width: 100, height: 50 } }, childrenNodes: [] }] }))
+}
 // a deck planned while the board was answered, changed by its owner: captions, a step's own look, the presenter's notes
 async function ready({ styled = true } = {}) {
   meteor.resetDb()
@@ -48,7 +53,7 @@ async function ready({ styled = true } = {}) {
   await db.organizations.insertOne({ _id: 'A', name: 'A' })
   await db.slates.insertOne({ _id: 'plan', shareId: 'planShare', userId: 'own', orgId: 'A', revision: 1, options: { name: 'Plan', isPrivate: true }, nodes: nodes(), ...held('yes') })
   await createPresentationFor({ userId: 'own', shareId: 'planShare' })
-  const layout = JSON.parse(JSON.stringify(slateLayout({ options: {}, nodes: nodes() }).layout)), made = deckRecord({ layout, name: 'Plan', style: { id: 'editorial' } })
+  const layout = pageLayout('Quokka sales tripled'), made = deckRecord({ layout, name: 'Plan', style: { id: 'editorial' } })
   const viewpoints = [['intro'], ['two'], ['answer'], ['three']].map((nodeIds, i) => ({ nodeIds, narrative: ['Your turn', 'Before the quokka story', 'Quokka sales tripled', 'Third'][i], duration: 3000 }))
   const direction = { ...made.direction, steps: made.direction.steps.concat({ nodeIds: ['two'], layout: 'statement', headline: 'It tripled!', caption: 'And the merger did it' }) }
   await db.slatePresentations.updateMany({}, { $set: { automatic: false, name: ANSWER, description: 'Why it tripled', presentationData: layout, viewpoints, ...(styled ? { style: { id: 'editorial' }, direction } : { style: null, direction: null }),
@@ -65,7 +70,7 @@ const stored = async () => {
 const opened = () => page('load', { slate: { shareId: 'planShare', name: 'Plan' } })
 // the publish dialog's yes: every line it asked about, left empty
 const leftEmpty = async (send) => { try { return await send(null) } catch (error) { if (error?.error !== 'lines-left-out') throw error; return send(error.details.lines.map(({ line }) => ({ line, text: '' }))) } }
-const publish = (deck, more = {}) => (more.leftOut === 'empty' ? leftEmpty((leftOut) => publish(deck, { ...more, leftOut })) : page('publish', { slateShareId: 'planShare', version: 1, svg: SVG, rawSVG: '', presentationData: slateLayout({ options: {}, nodes: nodes() }).layout, viewpoints: deck.viewpoints, direction: deck.direction, style: deck.style, manualViewpointChanges: undefined, ...more }))
+const publish = (deck, more = {}) => (more.leftOut === 'empty' ? leftEmpty((leftOut) => publish(deck, { ...more, leftOut })) : page('publish', { slateShareId: 'planShare', version: 1, svg: SVG, rawSVG: '', presentationData: pageLayout(''), viewpoints: deck.viewpoints, direction: deck.direction, style: deck.style, manualViewpointChanges: undefined, ...more }))
 const visitor = async () => (await meteor.call('presentations.forPlayer', { userId: null }, { slateShareId: 'planShare', asPublished: true })).presentation
 const ctx = async () => ({ deps, now: () => Date.now(), resource: await db.slates.findOne({}) })
 const shot = async (id) => deps.latestPresentation('planShare', id ?? 'own')

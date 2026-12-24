@@ -228,13 +228,13 @@ export function revertedSteps(steps, sources, told) {
   })
 }
 /**
- * A layout as it is kept: a note a board can hide (held: forgetHeldOf), which the page could only see without its words and
- * picture, has those it is stored with, unless the note itself (nodes: the slate's) says nothing any more. Same type as sent.
+ * A layout as it is kept: a note a board can hide (held: forgetHeldOf), or what a style wrote out of one, which the page could
+ * only see without its words and picture, has those it is stored with, unless the note itself (nodes: the slate's) says nothing any more. Same type as sent.
  */
 export function layoutKept(was, sent, held, nodes) {
   if (!was || !sent || !held) return sent
   const has = new Map(), empty = new Set((nodes || []).filter((node) => !String(node?.options?.text ?? '').trim() && !node?.options?.image).map((node) => String(node?.options?.id)))
-  const read = (list) => (list || []).forEach((node) => { const id = String(node?.nodeId); if (held.hidden.has(id) && !empty.has(id)) has.set(id, node); read(node?.childrenNodes) })
+  const read = (list) => (list || []).forEach((node) => { const id = String(node?.nodeId); if (held.undrawn.has(id) && !empty.has(id)) has.set(id, node); read(node?.childrenNodes) })
   reading(was, (one) => { read(one?.nodes); return null })
   if (!has.size) return sent
   const kept = (node) => { const old = node.description ? null : has.get(String(node.nodeId)); return old ? { description: old.description, ...(old.image && { image: old.image }) } : {} }
