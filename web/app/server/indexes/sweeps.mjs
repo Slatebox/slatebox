@@ -9,11 +9,28 @@ export const FILE_KEY_COLLECTIONS = Object.freeze(['slates', 'slateSnapshots', '
 /** How long a slate's snapshots are kept: 3 rolling days. */
 export const SNAPSHOT_TTL_SECONDS = 3 * 24 * 60 * 60
 
+const PART_FIELDS = [
+  ['aiContent', 'slateShareId'],
+  ['googleDocLinks', 'slateId'],
+  ['googleSlateFiles', 'slateId'],
+  ['guestViews', 'slateId'],
+  ['messages', 'slateId'],
+  ['pendingChatCards', 'slateId'],
+  ['slateLinkUnlocks', 'slateId'],
+  ['workshopRooms', 'slateId'],
+]
+
 export default [
   // trash: a person's trash newest first, a drive's, what is due, by share id and by url name (trash.lookup)
   ['slateTrash', { userId: 1, trashedAt: -1 }],
   ['slateTrash', { projectId: 1 }],
   ['slateTrash', { purgeAt: 1 }],
+  // ... and those being deleted for good, whose server may have stopped (trash/core.mjs due); only they are in it
+  ['slateTrash', { purgingAt: 1 }, { sparse: true }],
+  // what goes with a slate deleted for good (trash/core.mjs purgeSelectors), where no other index leads with the field: each
+  // of these deletes read the whole collection (2026-12-24: 150,565 aiContent rows for one slate). Sparse: only rows that
+  // name a slate that way are in it.
+  ...PART_FIELDS.map(([name, field]) => [name, { [field]: 1 }, { sparse: true }]),
   ['slateTrash', { shareId: 1 }],
   ['slateTrash', { 'slate.options.url_name': 1 }, { sparse: true }],
   // slates deleted for good (server/deleted-slates): ids only, by share id (holds), gone after DELETED_SLATE_DAYS

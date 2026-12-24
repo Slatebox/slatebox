@@ -1,11 +1,13 @@
 // Deleting slates for good against a real MongoDB (2026-12-24: "Delete all" asked the database some 50 to 65 times a slate,
-// and eight of its deletes read a whole collection). A count of the calls, and the activity log's numbers when many entries are written at once: the memory stores can't show these.
+// and eight of its deletes read a whole collection). A count of the calls, what each delete reads with the declared
+// indexes, and the activity log's numbers when many entries are written at once: the memory stores can't show these.
 // Run: node --import ./scripts/one-engine.mjs --test scripts/trash-fast-mongo.test.mjs
 import assert from 'node:assert/strict'
 import { after, test } from 'node:test'
 import * as trashCore from '../web/app/server/trash/core.mjs'
 import { createDeletedSlates } from '../web/app/server/deleted-slates/core.mjs'
 import { createAuditStore, ensureAuditIndexes } from '../web/app/server/audit/store.mjs'
+import { ALL_INDEXES } from '../web/app/server/indexes/all.mjs'
 import { mongoUnavailable, openDatabase } from './rooms-mongo.mjs'
 
 const skip = mongoUnavailable()
@@ -45,6 +47,26 @@ test('fifty slates take a bounded number of database calls, not fifty times one 
   assert.equal(await db.collection('deletedSlates').countDocuments({}), 50)
   console.log(`database calls for 50 slates: ${calls}`)
   assert.ok(calls <= 40, `${calls} calls`)
+})
+
+// Six more have an index on the field that their own store makes when it starts, not in the declared lists; the running app
+// used each of them (read off a test database, 2026-12-24).
+const OWN_STORES = ['slateLinkSecrets', 'agentTasks', 'slateEvents', 'mcpConnections', 'syncedCards', 'recipeNotes']
+
+test('no delete of a slate\'s parts reads a whole collection, nor does the look for unfinished ones', { skip }, async () => {
+  const { db } = shared
+  const names = new Set(purgeSelectors({ _id: 's', shareId: 'x' }).map((one) => one.collection)).add('slateTrash')
+  for (const [name, keys, options] of ALL_INDEXES) if (names.has(name)) await db.collection(name).createIndex(keys, options || {})
+  const stages = (plan) => (plan ? [plan.stage, ...stages(plan.inputStage), ...(plan.inputStages || []).flatMap(stages)] : [])
+  const reads = async (name, filter) => stages((await db.collection(name).find(filter).explain()).queryPlanner.winningPlan)
+  const whole = []
+  for (const { collection, selector } of purgeSelectors({ _id: 's', shareId: 'x' })) {
+    if (OWN_STORES.includes(collection)) continue
+    const [[field, value]] = Object.entries(selector)
+    if ((await reads(collection, { [field]: { $in: [value, 'other'] } })).includes('COLLSCAN')) whole.push(`${collection}.${field}`)
+  }
+  assert.deepEqual(whole, [])
+  assert.ok(!(await reads('slateTrash', { $or: [{ purgeAt: { $lte: new Date() }, purgingAt: { $exists: false } }, { purgingAt: { $lt: new Date() } }] })).includes('COLLSCAN'))
 })
 
 test('many entries at once keep the activity log\'s numbers whole, beside entries written one by one', { skip }, async () => {
