@@ -409,3 +409,18 @@ test('one everyday word finds what makes, checks, draws or presents a slate in 3
     assert.equal(found(off, q).includes(id), false)
   }
 })
+
+test('an ask of several words that says 3D finds the 3D methods first; with 3D off no ask finds one', async () => {
+  const { describeClient: packaged } = await import('../packages/slatebox-mcp/src/describe.js')
+  const [on, off] = [true, false].map((solids) => buildClientManifest(createAppRegistry({ deps: {}, solids })))
+  const id = new Map(on.methods.map((method) => [method.name, method.id]))
+  const asked = (manifest, q, by = describeClient) => by(manifest, { q }).methods.map(({ name }) => id.get(name) ?? name)
+  const in3d = (name) => name.startsWith('solids.') || name === 'presentations.setLift'
+  const says = { 'present in 3D': 'presentations.setLift', 'Can I present this in 3D?': 'presentations.setLift', 'lift the boxes off the slide': 'presentations.setLift', 'CAD file': 'solids.export', 'make a 3D model of the slate': 'solids.export', 'export an STL for a 3D printer': 'solids.export' }
+  for (const [q, method] of Object.entries(says)) {
+    assert.equal(asked(on, q)[0], method, q)
+    assert.deepEqual(asked(on, q, packaged), asked(on, q), `${q}: the package answers alike`)
+    assert.equal(asked(off, q).some(in3d), false, `${q}, 3D off`)
+  }
+  for (const q of ['move a note', 'share the slate with my team', 'a slide deck', 'download as a PDF']) assert.deepEqual(asked(on, q), asked(off, q), `${q}: 3D changes nothing in it`)
+})
