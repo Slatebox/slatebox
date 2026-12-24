@@ -80,6 +80,23 @@ test('the public reference (openapi.json, client.json) names nothing of the stud
   assert.deepEqual(on.paths.filter((path) => /photo-link/.test(path)), [], 'photo links have a switch of their own')
 })
 
+test('GET /openapi.json and GET /client.json, as a server answers them, say nothing of the studio while it is off, and change the moment it is turned on', async (t) => {
+  const w = makeExecWorld()
+  t.after(() => w.close())
+  const call = await w.serve(t)
+  const studio = /designs?\.|drawings?\.|fonts\.|photoLinks|\/designs|\/drawings|\/fonts|\/pictures|photo-link/
+  const read = async () => { const doc = await call('/api/v1/openapi.json'), client = await call('/api/v1/client.json'); assert.deepEqual([doc.status, client.status], [200, 200]); return { paths: Object.keys(doc.body.paths), names: client.body.methods.map(({ id }) => id) } }
+  const off = await read()
+  assert.ok(off.paths.length > 50 && off.names.length > 50)
+  assert.deepEqual([off.paths.filter((path) => studio.test(path)), off.names.filter((id) => studio.test(id))], [[], []])
+  turn(true)
+  const on = await read()
+  for (const path of ['/designs/starters', '/drawings', '/fonts', '/pictures']) assert.ok(on.paths.includes(path), path)
+  assert.ok(on.names.includes('designs.start'))
+  turn(false)
+  assert.deepEqual(await read(), off, 'and back')
+})
+
 test('on: the same calls pass the switch, for everyone at once', async () => {
   const registry = createAppRegistry()
   turn(true)

@@ -109,7 +109,8 @@ const readAs = (value) => value
   .replace(/\/\*[\s\S]*?(?:\*\/|$)/g, '')
   .replace(/\\(?:([0-9a-f]{1,6})\s?|([\s\S]))/gi, (_, hex, plain) => (hex ? letter(parseInt(hex, 16)) : plain))
 const OWN_PART = /url\(\s*["']?#[^)"']*["']?\s*\)/gi
-function staysInside(svg) {
+/** The second look at what sanitizeArtwork (the engine's) passed, so a hole in the one is not a hole in the other. */
+export function staysInside(svg) {
   for (const [tag, name] of svg.matchAll(/<([A-Za-z][\w:.-]*)[^>]*>/g)) {
     if (/^(?:style|script|foreignObject|iframe|animate\w*|set)$/i.test(name.replace(/^.*:/, ''))) return false
     for (const [, key, double, single] of tag.matchAll(/([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {

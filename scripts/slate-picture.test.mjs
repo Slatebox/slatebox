@@ -11,7 +11,7 @@ import { SvgRenderError } from '../web/app/server/common/render-svg.mjs'
 import { exportDeckFile, exportSlateFile } from '../web/app/server/common/slate-export.mjs'
 import { layoutOf, lineSvg, noteSvg, slateSvg, wordSteps } from '../web/app/server/common/slate-export-svg.mjs'
 import { noteFont, partsOf } from '../web/app/server/common/note-fonts.mjs'
-import { slatePicture, PICTURE_LIMITS, VIEW_LIMITS } from '../web/app/server/common/slate-picture.mjs'
+import { slatePicture, staysInside, PICTURE_LIMITS, VIEW_LIMITS } from '../web/app/server/common/slate-picture.mjs'
 import { turns } from '../web/app/server/common/turns.mjs'
 import { slateLineLayout } from '../web/app/node_modules/slateboxjs/dist/lines.mjs'
 import { slateViewModel, viewModelSteps } from '../web/app/server/mcp/slate-view.mjs'
@@ -313,6 +313,19 @@ test('a drawing’s references stay inside it: one that names anything else is l
   assert.match(picture.warnings[0], /^28 drawings are left out/)
   const own = await slatePicture(slateOf(drawing('a', 0, 0, { svgContent: inner('fill="url(#g)"') }), drawing('b', 200, 0, { svgContent: inner(`fill="url('#g')"`) })))
   assert.ok(own.nodes.every((n) => n.drawing))
+})
+
+test('the second look at a drawing refuses what reaches outside it by itself, whatever the first let by', () => {
+  const home = 'https://pics.example.com/a'
+  const rect = (attributes) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><rect width="9" height="9" ${attributes}/></svg>`
+  for (const own of ['fill="#c00"', 'fill="url(#g)"', `fill="url('#g')"`, 'mask="url( &quot;#g&quot; )"', `aria-label="see ${home}"`]) assert.equal(staysInside(rect(own)), true, own)
+  assert.equal(staysInside('<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><use href="#a"/><use xlink:href="&#35;a"/></svg>'), true)
+  const ways = [`url(${home})`, `url('${home}')`, `URL(${home})`, `u\\72l(${home})`, `ur/**/l(${home})`, `&#117;rl(${home})`, `&#x75;rl&lpar;${home}&rpar;`, `url(#g) url(${home})`, `image-set('${home}' 1x)`, `-webkit-image-set('${home}' 1x)`, `src('${home}')`, `image('${home}')`, `cross-fade(${home})`, 'element(#page)']
+  for (const way of ways) for (const name of ['fill', 'filter', 'style', 'cursor', 'data-x']) assert.equal(staysInside(rect(`${name}="${way}"`)), false, `${name} ${way}`)
+  for (const more of [`href="${home}"`, `xlink:href="${home}"`, 'href="javascript:0"', 'href="&#104;ttps://pics.example.com"', 'href="data:image/png;base64,AA"', 'src="x"', `xml:base="${home}"`, "href='//pics.example.com'"]) assert.equal(staysInside(rect(more)), false, more)
+  for (const tag of ['style', 'script', 'foreignObject', 'iframe', 'animate', 'animateTransform', 'set', 'svg:script', 'STYLE']) assert.equal(staysInside(`<svg><${tag}>x</${tag}></svg>`), false, tag)
+  // and it is asked about every drawing the first one passed
+  assert.match(readFileSync(new URL('../web/app/server/common/slate-picture.mjs', import.meta.url), 'utf8'), /made\?\.ok && staysInside\(made\.svg\) \?/)
 })
 
 test('the canvas behind the notes: its gradient and glows are drawn, its picture and grain are said', async () => {

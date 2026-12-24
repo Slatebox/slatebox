@@ -373,6 +373,39 @@ test('off, as shipped: every drawing and every action is refused, nothing is ask
   assert.equal(designDrawing([], { from: { svg: ART.logo, tokens: {} } }), null)
 })
 
+test('a teammate\'s drawing is theirs until they share it: not listed, read, placed, changed or removed by anyone else on the team', async (t) => {
+  on(t)
+  const { w, demo, asked, service } = world(t)
+  const [mia, ben, eve] = [['mia', 't1'], ['ben', 't1'], ['eve', 't2']].map(([userId, teamId]) => ({ userId, teamId }))
+  const { id } = await service.library.saveDrawing(mia, { ...candidate('logo'), describe: 'a fox for my surprise party' })
+  // Ben runs his own agent on a slate of his: the drawing's id is all he has of it
+  w.deps.loadUser = async (userId) => ({ _id: userId, orgId: 't1' })
+  demo.userId = 'ben'
+  w.users.docs.push({ _id: 'ben', emails: [{ address: 'ben@example.test' }] })
+  const principal = await w.principalFor(['slates:read', 'slates:write'], 'ben')
+  const run = async (method, input) => (await w.registry.run(principal, method, input)).body
+  const nobody = async (who) => {
+    for (const q of [undefined, 'fox', 'party']) assert.deepEqual((await service.library.listDrawings(who, { q })).drawings, [], `${who.userId} ${q}`)
+    assert.equal(await service.library.getDrawing(who, id), null)
+    await assert.rejects(service.drawing(who, `lib:${id}`), { code: 'not_found' })
+    await assert.rejects(service.library.update(who, id, { title: 'Mine' }), { code: 'not_found' })
+    await assert.rejects(service.library.remove(who, id), { code: 'not_found' })
+  }
+  await nobody(ben)
+  await nobody(eve)
+  assert.deepEqual((await run('drawings.list', {})).drawings, [])
+  for (const [method, input] of [['drawings.place', { shareId: 'demo', candidateId: `lib:${id}` }], ['drawings.create', { describe: 'bigger ears', candidateId: `lib:${id}` }], ['drawings.update', { id: `lib:${id}`, title: 'Mine' }], ['drawings.remove', { id: `lib:${id}` }]])
+    await assert.rejects(run(method, input), { code: 'not_found' }, method)
+  assert.deepEqual([demo.nodes.length, asked.length], [design().length, 0])
+  // shared, it is the team's to use, and still hers to change; another team has none of it
+  await service.library.update(mia, id, { visibility: 'team' })
+  assert.deepEqual((await run('drawings.list', { q: 'fox' })).drawings.map((d) => [d.id, d.mine]), [[`lib:${id}`, false]])
+  await run('drawings.place', { shareId: 'demo', candidateId: `lib:${id}` })
+  assert.equal(demo.nodes.length, design().length + 1)
+  await nobody(eve)
+  assert.equal((await service.library.getDrawing(mia, id)).title.length > 0, true)
+})
+
 test('a deleted account takes its drawings and the words they were asked for in with it; what a team was given stays the team\'s', async () => {
   const [shapes, generations, places] = [memoryCollection(), memoryCollection(), memoryCollection()]
   const service = createShapeService({ shapes, generations, newId: (() => { let n = 0; return () => `kept${n++}` })() })
