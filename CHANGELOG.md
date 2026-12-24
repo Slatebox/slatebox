@@ -20,7 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Fixed
+## [2.70.18] - 2026-12-24
+
+### Highlights
+
+#### Fixed
 
 - Words you send to a new slate end in a drawing, or Slatebox says what went wrong and keeps your words.
 - While the agent draws on a new slate, the slate says that it is drawing.
@@ -28,6 +32,15 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - The agent is told about searched pictures only when your slate can have them.
 - Asking a new slate for exact notes and lines gets a drawing again. Before, it ended with one empty note.
 - Security fixes: update as soon as you can.
+
+### Fixed
+
+- **slatebox:** install the signed 2.70.17 image ([ba20d72e](https://github.com/Slatebox/slatebox/commit/ba20d72e9c3c2f9f46a62bda40476bca9b086be8))
+- **agent:** words on a new slate end in a drawing or in plain words, never in an empty slate ([81b7d9d5](https://github.com/Slatebox/slatebox/commit/81b7d9d592ba9bd0933778863b8dc58247a59d31))
+- **agent:** a finished drawing too wide to read whole opens at its beginning ([4bdfa76c](https://github.com/Slatebox/slatebox/commit/4bdfa76c2e7fc965ceb365f3d7b61dc8786cccce))
+- **agent:** searched pictures are offered to the agent only where this person can have them ([e02b22e0](https://github.com/Slatebox/slatebox/commit/e02b22e08c547bb4b63125e5a7e6304c0debab0c))
+- **agent:** a slate that begins with one note of its own is drawn ([5669a96c](https://github.com/Slatebox/slatebox/commit/5669a96c0a838a1302da095f6337112e4b419bfd))
+- **agent:** a drawing that is only late is still drawn on the open slate ([a625e3a3](https://github.com/Slatebox/slatebox/commit/a625e3a317615f9b9e21cf78099867b1320b4817))
 
 ## [2.70.17] - 2026-12-24
 
@@ -5710,7 +5723,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.70.17...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.70.18...HEAD
+[2.70.18]: https://github.com/Slatebox/slatebox/compare/v2.70.17...v2.70.18
 [2.70.17]: https://github.com/Slatebox/slatebox/compare/v2.70.16...v2.70.17
 [2.70.16]: https://github.com/Slatebox/slatebox/compare/v2.70.15...v2.70.16
 [2.70.15]: https://github.com/Slatebox/slatebox/compare/v2.70.14...v2.70.15
