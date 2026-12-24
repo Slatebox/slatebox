@@ -14,6 +14,8 @@ import {
 import { fitFrame, overviewBox, WORN_OVERVIEW } from '../web/app/imports/ui/components/presentations/presentationFraming.mjs'
 import { PREVIEW_ASPECT, previewFrame } from '../web/app/imports/ui/components/presentations/previewFrame.mjs'
 import { slateDrawing } from '../web/app/imports/ui/components/presentations/slateDrawing.mjs'
+import { composeDeck, localDirection } from '../web/app/imports/ui/components/presentations/presentationCompose.mjs'
+import { layoutOfNodes } from '../web/app/imports/api/common/slate-layout-core.mjs'
 import { STYLES, STYLE_IDS } from '../web/app/imports/ui/components/presentations/presentationStyles.mjs'
 import { emphasis, presentedSlate } from '../web/app/imports/ui/components/presentations/livePresenter.mjs'
 import { playerSlateCopy, sanitizeBakedDeck } from '../web/app/server/methods/presentationDeck.mjs'
@@ -295,6 +297,39 @@ test('a talk planned before its slate got a style opens on the notes: its openin
       assert.deepEqual([opening.box.x, opening.box.y, opening.box.width, opening.box.height], [x, y, width, height], `${id}, ${nodeIds}`)
     }
   }
+})
+
+const composeSteps = (slate, direction, id) => {
+  const boxes = slate.nodes.map(boxOf), left = Math.min(...boxes.map((box) => box.x)), top = Math.min(...boxes.map((box) => box.y))
+  const nodes = slate.nodes.map((node, at) => ({ nodeId: node.options.id, description: node.options.text || '', childrenNodes: [],
+    metrics: { rotation: 0, bbox: { ...boxes[at], x: boxes[at].x - left, y: boxes[at].y - top } } }))
+  return composeDeck({ nodes }, direction, { style: id }).steps
+}
+
+test('a talk laid out again on a slate that got a style since: a step that names the decoration with the notes frames the notes', () => {
+  let named = 0
+  for (const id of STYLE_IDS) for (const plain of [grid(4, 4), grid(40, 8)]) {
+    const { slate } = wearStyle(plain, { id }, { ambient: true })
+    // as the presenter composes a kept plan: from the engine's layout, every note the slate draws, its decoration included
+    const steps = composeSteps(slate, localDirection(layoutOfNodes(plain.nodes).layout, { name: 'Plan', style: id }), id)
+    const decoration = new Set(slate.nodes.filter(isDecoration).map((node) => node.options.id))
+    const { x, y, width, height } = overviewBox(parts(plain)).box
+    const played = playableDeck({ viewpoints: steps, slateJSON: slate }).steps
+    steps.forEach((step, at) => {
+      if (!step.nodeIds?.some((one) => decoration.has(String(one)))) return
+      named += 1
+      const { box, lit, nodeIds } = played[at]
+      assert.ok(box.x >= x && box.y >= y && box.x + box.width <= x + width && box.y + box.height <= y + height, `${id}, step ${at}: nothing beside the notes`)
+      assert.ok(nodeIds.length && !nodeIds.some((one) => decoration.has(one)), 'a phone holds only the notes in its frame')
+      assert.ok(lit.some((one) => decoration.has(one)), 'the decoration stays lit behind them')
+    })
+  }
+  assert.ok(named >= 6, `${named} steps that name decoration`)
+  // Nothing but decoration named: that is what the step shows.
+  const { slate } = wearStyle(grid(4, 4), { id: 'voyage' }, { ambient: true })
+  const star = slate.nodes.find(isDecoration).options
+  const alone = playableDeck({ viewpoints: [{ nodeIds: [star.id] }], slateJSON: slate }).steps[0].box
+  assert.ok(Math.abs(alone.width - star.width) < 1e-6 && Math.abs(alone.x - star.xPos) < 1e-6)
 })
 
 test('the first page of a file, and a step whose notes are gone, frame the notes and not the decoration', () => {
