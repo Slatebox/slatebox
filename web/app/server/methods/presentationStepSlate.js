@@ -25,7 +25,7 @@ Meteor.methods({
       return await readStepSlate({
         findSlate: async (id) => {
           const slate = await Slates.findOneAsync({ shareId: id }, { fields: FIELDS }), own = await checkCopies.start(slate)
-          return own === slate || await canEditSlate(this.userId, slate) ? slate : own
+          return own === slate || await canEditSlate(this.userId, slate, { inPage: true }) ? slate : own
         },
         canRead: (userId, slate) => canReadSlate(userId, slate, { inPage: true }),
       }, { userId: this.userId, shareId, ...(parts != null && { part: part ?? 0, parts }) })
