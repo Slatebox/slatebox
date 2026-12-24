@@ -17,6 +17,40 @@ export function wholeInView(v2) {
   })
 }
 
+/**
+ * With designs on, the small map also makes way for a page: a design is looked at whole, and the map lay over the headline of the
+ * second one (1440, 2026-12-24). So do Undo and Redo on a phone while Ask Slatebox is open (undo): a page fills the strip over it,
+ * and each change says Undo in the conversation. Marked data-map-over-page and data-undo-over-page (main.css keeps their place, so
+ * where they would be can still be read).
+ */
+export function overPage(v2, element, pages, what = '.slateboxjs-birdseye') {
+  const map = element.querySelector(what)?.getBoundingClientRect()
+  return Boolean(map?.width) && pages(v2).some((page) => page.left < map.right && page.right > map.left && page.top < map.bottom && page.bottom > map.top)
+}
+export function useMapOffDesigns(v2, element, pages, undo = false) {
+  useEffect(() => {
+    const svg = v2?.canvas?.node
+    if (!pages || !v2 || !element || !svg || typeof MutationObserver !== 'function') return undefined
+    let frame = 0
+    const mark = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => {
+      element.toggleAttribute('data-map-over-page', overPage(v2, element, pages))
+      element.toggleAttribute('data-undo-over-page', undo && overPage(v2, element, pages, '.sb-undo-redo'))
+    }) }
+    const seen = [new MutationObserver(mark), new MutationObserver(mark)]
+    seen[0].observe(svg, { attributes: true, attributeFilter: ['viewBox'] })
+    seen[1].observe(svg, { childList: true, subtree: true, attributes: true, attributeFilter: ['transform'] })
+    window.addEventListener('resize', mark)
+    mark()
+    return () => {
+      cancelAnimationFrame(frame)
+      for (const one of seen) one.disconnect()
+      window.removeEventListener('resize', mark)
+      element.removeAttribute('data-map-over-page')
+      element.removeAttribute('data-undo-over-page')
+    }
+  }, [v2, element, Boolean(pages), undo]) // eslint-disable-line react-hooks/exhaustive-deps
+}
+
 export default function useMinimapWhenNeeded(v2, element, enabled) {
   useEffect(() => {
     const svg = v2?.canvas?.node

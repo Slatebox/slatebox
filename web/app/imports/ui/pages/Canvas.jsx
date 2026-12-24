@@ -220,6 +220,9 @@ import { loadOnce, whenIdle } from '../common/later-parts.mjs'
 const loadPresence = loadOnce(() => slicedImport(module, '../components/presence/CanvasPresence', () => import('../components/presence/CanvasPresence')))
 const loadComments = loadOnce(() => import('../components/CommentDrawer'))
 import CanvasCornerDock from '../components/CanvasCornerDock'
+import { hasAskDraft } from '../../api/client/ask-draft.mjs'
+import AskAfterSignIn from '../components/AskAfterSignIn'
+import { designsOnScreen } from '../common/designsOnScreen.mjs'
 import EnterpriseSlot from '../common/EnterpriseSlot'
 import { CreativeStates, livePresentationTicket, NativePresentationStates } from '../../api/client/creativeSlateStates'
 import { nameTeammates, presentPeople } from '../../api/common/presence.mjs'
@@ -236,7 +239,7 @@ import createAnonymousUser from '../../api/client/createAnonymousUser'
 import { guestByLink, openWithGuest } from '../../api/client/guest-by-link.mjs'
 import { useMayStartGuest } from '../../api/client/signOut'
 import { DATA_MS } from '../../api/common/start-wait.mjs'
-import useMinimapWhenNeeded from '../common/useMinimapWhenNeeded'
+import useMinimapWhenNeeded, { useMapOffDesigns } from '../common/useMinimapWhenNeeded'
 import usePhoneView from '../common/usePhoneView'
 import { mergeNoteLimits, roleNoteLimits } from '../../api/common/group-edit.mjs'
 import { PHONE_CONNECT_COPY, connectNotes, connectableNote, phoneConnectStep } from '../common/phoneConnect.mjs'
@@ -1429,6 +1432,8 @@ export default function Canvas() {
     setNativeChatOpen(openConversationNow)
     // Opened by the slate itself: its button opens it, not closes it, until it is in sight (conversation-toggle.mjs).
     setConversationArrival(openConversationNow ? { shownAt: null } : null)
+    // back from signing in with words typed before it: they wait in the box (SignInToAsk.jsx)
+    if (hasAskDraft(id)) setNativeChatOpen(true)
     setCreativeKind(slate.current.creativeKind || null)
 
     // for outside access
@@ -2268,6 +2273,9 @@ export default function Canvas() {
   }
   // Agent chat works in view mode too (the owner, 2026-12-01): what it proposes is kept through the conversation.
   const canShowConversation = boardLoaded && (workshopSlate ? Boolean(workshop.editable && workshop.ready) : !creativeKind && nativeBoard.canConverse)
+  // Somebody not signed in who may edit this slate by its link: in the conversation's place, that signing in brings it
+  // (AskAfterSignIn). With designs off the page is as it was.
+  const askAfterSignIn = Boolean(designHere() && boardLoaded && !canShowConversation && !Meteor.userId() && !asEmbed && !nativeBoard?.options?.isEmbedded && accessLevel.current.isEditable && (workshopSlate || !creativeKind))
   // A start conversation (firstSlate.open) is its owner's, and only while the switch is on (settings.public.start.textTalk):
   // anyone else, or with it off, gets Ask Slatebox as usual, with the slate's first note as its brief.
   const startTalking = nativeBoard?.options?.startTalk?.state === 'talk' && Meteor.settings.public?.start?.textTalk === true &&
@@ -2282,10 +2290,11 @@ export default function Canvas() {
   // board kept in focus. Let go where the sheet won't cover it, the sheet comes back. Never while a proposal
   // waits for Keep or Discard: the board refuses moves then, and Keep stays in sight.
   const minimised = narrow && chatMinimised
-  const conversationVisible = canShowConversation && nativeChatOpen && !minimised
+  const conversationVisible = (canShowConversation || askAfterSignIn) && nativeChatOpen && !minimised
   const proposing = Boolean(drawingPreview) || Boolean(workshopSlate && workshop.previewing)
   // A plain slate shows its minimap only while some of it is off screen (a workshop slate decides its own).
   useMinimapWhenNeeded(boardLoaded && !creativeKind && !asEmbed ? slate.current?.v2 : null, canvasRef.current, boardLoaded && !creativeKind && !asEmbed)
+  useMapOffDesigns(boardLoaded && !asEmbed ? slate.current?.v2 : null, canvasRef.current, designHere() ? designsOnScreen : null, phone && Boolean(conversationVisible))
   // A double-click on empty canvas makes the note Add a note makes, open for typing.
   useNoteOnDoubleClick(boardLoaded && !creativeKind && !asEmbed ? slate.current : null, containerId)
   // One press, a tap or Enter on a bubble opens its comments, for everybody who may read them (bubble-press.mjs).
@@ -2509,7 +2518,7 @@ export default function Canvas() {
   // The fit keeps the diagram clear of the chips docked over the canvas (a recipe's, Listen to a call).
   useFitClear(boardLoaded && !creativeKind && !asEmbed ? slate.current?.v2 : null, canvasRef.current)
   // Heard while the chat is open, minimised or not: the drop that may bring it back comes after it went down.
-  const sheetOpen = canShowConversation && nativeChatOpen
+  const sheetOpen = (canShowConversation || askAfterSignIn) && nativeChatOpen
   React.useEffect(() => {
     if (!narrow || !sheetOpen || proposing) return undefined
     const canvas = document.getElementById(containerId)
@@ -2523,7 +2532,7 @@ export default function Canvas() {
   // Beside the canvas (1000px and wider) and on another slate, nothing is minimised.
   React.useEffect(() => { if (!narrow) setChatMinimised(false) }, [narrow])
   React.useEffect(() => { setChatMinimised(false) }, [id])
-  React.useEffect(() => { setConversationAvailable(canShowConversation) }, [canShowConversation])
+  React.useEffect(() => { setConversationAvailable(canShowConversation || askAfterSignIn) }, [canShowConversation || askAfterSignIn])
   React.useEffect(() => () => {
     setConversationAvailable(false); setNativeChatOpen(false); setSlateDrawerOpen(false); setSlateOutput(null)
   }, [])
@@ -2865,6 +2874,7 @@ export default function Canvas() {
             onClose={(_, reason) => { if (reason !== 'clickaway') setMediaNotice(null) }} autoHideDuration={5000}
             anchorOrigin={{ vertical: phone ? 'top' : 'bottom', horizontal: 'center' }} sx={phone ? { top: '64px !important' } : undefined} />
         </div>
+        {askAfterSignIn && nativeChatOpen && !minimised && <Beside again={id}><AskAfterSignIn shareId={id} onClose={() => setNativeChatOpen(false)} /></Beside>}
         {canShowConversation && (nativeChatOpen || askKept || conversationMounted) && <div style={{ display: nativeChatOpen && !minimised ? 'contents' : 'none' }}><Beside again={`${id} ${nativeChatOpen}`} onBreak={() => { for (const part of [workshopTalk, nativeTalk, startTalk]) part.again() }}
           instead={({ error, tryAgain }) => <AskStopped error={error} onTryAgain={tryAgain} onClose={() => setNativeChatOpen(false)} />}>{startTalking
           ? <React.Suspense fallback={null}><StartTalkPanel key={'talk-' + id} shareId={id} startTalk={nativeBoard.options.startTalk}
@@ -2885,7 +2895,9 @@ export default function Canvas() {
                 const how = kept?.note && slate.current?.v2?.getNode?.(kept.note.id)
                 if (how && how.options?.text !== kept.note.text) updateNode([{ type: 'onNodeTextChanged', data: { text: kept.note.text } }], [how])
                 if (kept?.boardId) setRevealing(kept.boardId)
+                if (kept === null) setAwaitingOwn(true)
               }} onClose={()=>setNativeChatOpen(false)} onPreview={setDrawingPreview} onStay={stayAtKept}
+              selection={selectionFrame} slateNow={() => slate.current} readFrame={() => slate.current?.v2?.canvas?.viewbox?.()}
               canvasBar={!conversationVisible ? canvasBody.current : null} onOpen={() => setNativeChatOpen(true)}
               readNodes={()=>JSON.stringify(JSON.parse(slate.current.exportJSON()).nodes)} /></React.Suspense>
           : <React.Suspense fallback={<ConversationRoom />}><NativeCanvasConversation key={id} shareId={id} board={nativeBoard} library={libraryRequest}
@@ -2930,8 +2942,8 @@ export default function Canvas() {
         {!asEmbed && <LibrarySlot slate={nativeBoard} />}
         {/* On a phone the tool dock folds into "+ Add", first in the bar under the canvas (a touch phone on its side too). */}
         <Guarded what="The bar under your slate" again={id}>
-        {narrow && !asEmbed && !overlayKind && (canShowConversation || showHuddle || (addInBar && showTools) || phoneModeControl) &&
-          <CanvasBottomBar conversation={canShowConversation} huddle={showHuddle} mode={phoneModeControl}
+        {narrow && !asEmbed && !overlayKind && (canShowConversation || askAfterSignIn || showHuddle || (addInBar && showTools) || phoneModeControl) &&
+          <CanvasBottomBar conversation={canShowConversation || askAfterSignIn} huddle={showHuddle} mode={phoneModeControl}
             comment={viewComment ? addViewComment : null}
             add={addInBar && showTools ? <AddTools slate={slate.current} onAdded={handleNodeCreated} selectedNotes={shapeableNotes} onShapeNotes={shapeNotes} commentOnly={commentOnly}
               canComment={mayStartComments(Meteor.user())} onStartComment={commentOnly ? startComment : null} simple={onPhone} onDraw={onPhone ? null : () => setDrawAsked(true)} holding={holdAdd} /> : null} />}
@@ -3122,7 +3134,7 @@ export default function Canvas() {
           over each other (CanvasCornerDock.jsx). Out of the way while a narrow window shows the chat's sheet; back
           as soon as it is minimised (the sheet is gone then, as the guest card and the recipe row always assumed). */}
       <Beside again={id}>
-      {slate.current && !asEmbed && <CanvasCornerDock hidden={narrow && Boolean(conversationVisible)} />}
+      {slate.current && !asEmbed && <CanvasCornerDock hidden={narrow && Boolean(conversationVisible)} designs={designHere() ? () => designsOnScreen(slate.current?.v2) : null} />}
       </Beside>
       {/* Outside agents invited onto this slate (enterprise code: Slatebox Cloud and every self-hosted install whose build carries it): they join the corner's agents, and "+ Invite agent" there opens its panel. Empty where the build has no enterprise code. */}
       <Guarded what="Your invited agents" again={id}>

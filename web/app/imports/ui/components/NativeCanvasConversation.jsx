@@ -18,7 +18,9 @@ import {drawingsHere} from '../../api/common/design/parts.mjs'
 import {DRAFT_WAIT_GAVE_WAY,DRAFT_WAIT_TRIES,PREVIEW_WAIT_STEPS,REDRAWING_WORDS,designStepWords,designWordNotes,draftWaitWords,drawingWaitWords,eitherWaitWords,keptReply,previewWaitWords} from '../../api/common/chat-words.mjs'
 import {loadLibrary} from './library/libraryBus'
 import BoardRules from './workshop/BoardRules'
-import {previewAsksForCards,previewCheck,previewHeading,previewKeepSentence,previewSaidLine,previewShownLine} from '../../api/common/conversation-preview.mjs'
+import {previewAsksForCards,previewCheck,KEEP_GONE,NOTHING_MADE,previewHeading,previewIsEmpty,previewKeepSentence,previewSaidLine,previewShownLine} from '../../api/common/conversation-preview.mjs'
+import SignInToAsk from './SignInToAsk'
+import {takeAskDraft} from '../../api/client/ask-draft.mjs'
 import {useAtom,useAtomValue,useSetAtom,useStore} from 'jotai'
 import {agentStarterRun,askableAgentsAtom,chatAskAtom,feedbackOpenAtom,huddleEnabled,importDiagramDialog,openChatWithAtom} from '../jotai/atoms'
 import {agentChatReply,agentErrorReply,agentOfTurn,mentionItems,routeMessage,sameAgentName} from '../../api/common/agent-mention.mjs'
@@ -36,6 +38,7 @@ import {FEEDBACK_WORDS,KINDS as FEEDBACK_KINDS,feedbackDraft,isFeedbackRequest} 
 import {infographicsHere} from '../../api/common/infographics/flag.mjs'
 import {designHere} from '../../api/common/design/flag.mjs'
 import held from '../../api/common/design/held.mjs'
+import {NO_TALK} from '../../api/common/design/no-talk.mjs'
 import {DOC_QUESTIONS,GOAL_ANSWER_MAX,goalMessage,infographicStartChipHere,makeRequest,startGoal} from '../../api/common/start-goals.mjs'
 import useDrawnEmpty from './useDrawnEmpty.mjs'
 import {readAddToProjectRequest} from '../../api/common/project-items.mjs'
@@ -91,7 +94,6 @@ ChatIntentCard.what = 'This card'
 const Seen=({on,children})=>on ? <held.ask.Newest>{children}</held.ask.Newest> : children
 // The studio's part of the conversation (ui/studioParts.js hands it in as held.ask before this page is drawn), and what stands in
 // for it where the studio is off: nothing is selected, answered or shown.
-const NO_TALK=Object.freeze({on:false,choice:null,selected:null,answer:async()=>null,refused:async()=>null,leave(){},canvas:null,ignores:false,room:null,placeholder:null,hold:null,above:()=>null,under:()=>null})
 const NO_ASK=Object.freeze({useDesignTalk:()=>NO_TALK,useMakeTurn:()=>({all:false}),settledDesign:()=>null,firstAsk:()=>null})
 
 // What landed for an agent's turn, as counts only (null when nothing did).
@@ -126,7 +128,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   const {useDesignTalk,useMakeTurn,settledDesign,firstAsk,followRun,paneMessage,paneNext,DOOR}=held.ask ?? NO_ASK
   // The library view, when it is open in place of the conversation (Back returns to the chat).
   const [view,setView]=useState(null)
-  const [text,setText]=useState(''), [draft,setDraft]=useState(null), [error,setError]=useState('')
+  const [text,setText]=useState(()=>takeAskDraft(shareId)), [draft,setDraft]=useState(null), [error,setError]=useState('')
   // What is in flight: 'asking' while a preview is prepared, 'keeping' while it is saved.
   const [busy,setBusy]=useState(null)
   // The preview whose next drawing is being made (DrawingPicks): Keep waits for it.
@@ -274,7 +276,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   function store(next) {
     historyNow.current=next
     setHistory(next)
-    try {localStorage.setItem(historyKey,JSON.stringify(next.filter(turn=>!turn.pending && !turn.waiting).map(({next:_n,hint:_h,pending:_p,...turn})=>keptTurn(turn))))} catch {}
+    try {localStorage.setItem(historyKey,JSON.stringify(next.filter(turn=>!turn.pending && !turn.waiting).map(({signIn:_s,...turn})=>turn).map(({next:_n,hint:_h,pending:_p,...turn})=>keptTurn(turn))))} catch {}
   }
   // A turn kept in the conversation (and on this device), with what it shows; it replaces a turn of the same id.
   function remember(entry) {
@@ -535,6 +537,12 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
         // A launch plan, pipeline or budget is previewed by its own rules, loaded only now.
         if(BOARD_FORMATS.includes(res.format)) await import('slateboxjs/workshops/rules')
         if(turn!==asked.current) return
+        // Nothing in it: said plainly, never offered to keep, and the box is free with their words in it.
+        if(previewIsEmpty(res)) {
+          remember({id,message,reply:NOTHING_MADE,failed:true,next:{kind:'retry'}})
+          if(!outside) setText(now=>now.trim() ? now : message)
+          return {text:NOTHING_MADE,ok:false}
+        }
         // The preview carries the message itself (Review the preview), so the waiting turn goes.
         forget(id)
         setDraft({...res,message,via,...(made?.brief && {present:{brief:made.brief,...(made.style && {style:made.style}),...(made.near && {near:made.near}),...(made.unknown && {unknown:made.unknown})}})})
@@ -554,7 +562,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
           // used up: finished designs to choose from, and the ways on under them
           setRefusal(isCreditRefusal(e.error) || Boolean(e.details?.pay) || isGuestRefusal(e) ? {error:e.error,reason:e.reason,details:e.details,message,beside:true} : null)
           const {keep:unread,...kept}=without
-          remember({id,message,...kept})
+          remember({id,message,...kept,...(e.details?.signIn && {signIn:true})})
           // what nobody read is theirs to say another way: it goes back in the box, unless they have begun something new
           if(unread && !outside) setText(now=>now.trim() ? now : message)
           return replyAnswer(without.reply)
@@ -566,7 +574,12 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
         setRefusal(paying ? {error:e.error,reason:e.reason,details:e.details,message} : null)
         // The refused request is said once, in the refusal's own block: its waiting turn goes.
         if(paying) {forget(id);setText('')}
-        else remember({id,message,reply:e.reason || e.message || 'That did not work.',failed:true,next:{kind:'retry'}})
+        else {
+          // told to sign in: the button is right there, and their words are in the box
+          const signIn=Boolean(e.details?.signIn)
+          if(signIn && !outside) setText(now=>now.trim() ? now : message)
+          remember({id,message,reply:e.reason || e.message || 'That did not work.',failed:true,...(signIn ? {signIn} : {next:{kind:'retry'}})})
+        }
         return {text:e.reason || e.message || 'That did not work.',ok:false}
       }
     }
@@ -654,7 +667,11 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       requestAnimationFrame(()=>input.current?.focus())
       return replyAnswer(reply)
     }
-    catch(e){setError(e.reason || e.message);inFlight.current=false;setBusy(null);return {text:e.reason || e.message || 'That could not be kept.',ok:false}}
+    catch(e){
+      // it was made for the slate as it was, so Keep can never take it now: it goes, and the box is free to ask again
+      if(e?.error==='stale') {setDraft(null);setText(now=>now.trim() ? now : draft.message);remember({id:draft.id,message:draft.message,reply:KEEP_GONE,failed:true,next:{kind:'retry'}})}
+      else setError(e.reason || e.message)
+      inFlight.current=false;setBusy(null);return {text:e.reason || e.message || 'That could not be kept.',ok:false}}
     finally {keepAsked.current=false}
   }
   function discard() {leaveDesign();setDraft(null);setError('')}
@@ -882,7 +899,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
               {/* The person's words back in the box, to say it another way (never lost to a failed turn). */}
               <Button size="small" data-turn-next="edit" disabled={Boolean(busy)} onClick={()=>{setText(turn.message);requestAnimationFrame(()=>input.current?.focus())}}>Edit request</Button>
             </Box>
-            : null}>{turn.reply}</ChatTurn>}
+            : null}>{turn.reply}{turn.signIn && turn===history[history.length-1] && <Box sx={{mt:1}}><SignInToAsk shareId={shareId} words={text.trim() || turn.message} /></Box>}</ChatTurn>}
       </Box>)}
     </Box>}
     {/* The refused request and the refusal, with Pro or a balance as buttons in the message (the same pay sheet); it runs again once paid. */}

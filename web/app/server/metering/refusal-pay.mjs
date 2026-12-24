@@ -55,10 +55,10 @@ const usedUpPart = ({ allowance, limit, next } = {}) => (allowance === 'used-up'
  * as the arguments of the Meteor.Error a method throws: details { pay } only when there is a pay action, and
  * { allowance, limit, next } when a free allowance is used up (the next step as links, next-step.mjs).
  */
-export const refusalErrorArgs = ({ error, reason, pay, allowance, limit, next } = {}) => {
+export const refusalErrorArgs = ({ error, reason, pay, allowance, limit, next, signIn } = {}) => {
   const usedUp = usedUpPart({ allowance, limit, next })
-  if (!pay && !usedUp.allowance) return [error, reason, undefined]
-  return [error, reason, { ...(pay && { pay }), ...usedUp }]
+  if (!pay && !usedUp.allowance && !signIn) return [error, reason, undefined]
+  return [error, reason, { ...(pay && { pay }), ...usedUp, ...(signIn === true && { signIn }) }]
 }
 
 /**

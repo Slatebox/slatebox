@@ -42,6 +42,7 @@ import { aiRefusal, canStartAI } from '../metering/meteor'
 import { refusalErrorArgs } from '../metering/refusal-pay.mjs'
 import { validSelection } from '../../imports/api/common/chat-selection.mjs'
 import { promptText } from '../ai-control/prompts/index.mjs'
+import { answersOnly, NOTHING_TO_PICK } from '../../imports/api/common/short-answers.mjs'
 import { chatUnavailableWords, draftWaitWords } from '../../imports/api/common/chat-words.mjs'
 import { drawingChangeAsk, drawingRead, drawingRequest, selectedDrawing, slatePalette } from '../../imports/api/common/drawings.mjs'
 import { drawingsHere } from '../../imports/api/common/design/parts.mjs'
@@ -396,6 +397,8 @@ Meteor.methods({
     }
     if (does && !canGenerate) throw new Meteor.Error(...refusalErrorArgs(await noAgentHere()))
     const useAI = design || does || change ? Boolean(canGenerate) : !noteRequest(message) && !lines && aiQualifies({ canGenerate, message, page: designHere() && Boolean(view?.pageId) && Boolean(designAt(board.nodes, { pageId: view.pageId })) })
+    // "the third one", "yes": an answer, with nothing here to answer. Never a note of those words.
+    if (!useAI && !design && !does && !lines && answersOnly(message)) return { id, mode: 'draw', format: 'drawing', provider: 'direct', reply: NOTHING_TO_PICK, labels: [], links: 0, changes: [], removed: [], warnings: [], calls: [] }
     // A part an administrator turned off says so in their words before the meter or the
     // draft lock is taken (a request past the burst still gets their message).
     const off = useAI ? await surfaceOffFor({ feature: 'canvas', userId: this.userId }) : null

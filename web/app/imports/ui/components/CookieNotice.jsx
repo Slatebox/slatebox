@@ -31,14 +31,15 @@ export default function CookieNotice({ sx }) {
   }, [])
   // One popup at the foot at a time (bottom-popups.mjs): the architecture bar and Made with wait until the notice is
   // answered; it waits itself for what answers something the person just did (a guest's save card, a Pro offer). Then it
-  // waits hidden but in its place (the room the pages keep for it stays, so nothing moves when it shows).
+  // is out of the page and the room kept for it goes back to the canvas: kept, it was an empty strip under the slate for as
+  // long as the card stood there (2026-12-24, 1440 and 390).
   const turn = useBottomTurn('cookie', !answered)
   if (answered) return null
   // A press on the notice is the notice's own: the canvas under it never starts a pan or a selection from it.
   const own = event => event.stopPropagation()
   return (
-    <Box className="CookieConsent sb-cookie" role="region" aria-label="Cookie notice" data-cookie-notice="" data-cookie-waiting={turn ? undefined : ''}
-      sx={[...(Array.isArray(sx) ? sx : [sx]), !turn && { visibility: 'hidden' }]}
+    <Box className={turn ? 'CookieConsent sb-cookie' : 'CookieConsent'} role="region" aria-label="Cookie notice" data-cookie-notice="" data-cookie-waiting={turn ? undefined : ''}
+      sx={[...(Array.isArray(sx) ? sx : [sx]), !turn && { display: 'none' }]}
       onPointerDown={own} onTouchStart={own} onMouseDown={own}>
       <p className="sb-cookie-text">Cookies keep you signed in.</p>
       <button id="rcc-confirm-button" type="button"

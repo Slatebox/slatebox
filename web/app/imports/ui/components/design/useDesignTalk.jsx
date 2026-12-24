@@ -11,7 +11,8 @@ import { watchDesign } from '../../../api/common/design/watch.mjs'
 import executeSlateOperations from '../../../api/client/executeSlateOperations'
 import { askForPhotos, PHOTO_WORDS_LATER } from '../photos/photoBus'
 import { PREVIEW_GONE, PREVIEW_SHOWN } from '../../../api/client/kept-view.mjs'
-import { inSight, showPage } from '../../common/showPage.mjs'
+import { inClear, showPage } from '../../common/showPage.mjs'
+import { pageMostSeen } from '../../../api/common/design/bar-place.mjs'
 import { lazyQuiet as lazy } from '../../common/guarded'
 import { markAgentKept } from '../GuestSaveNudge'
 import MakeTag from '../make/MakeTag'
@@ -36,9 +37,9 @@ const onDesign = (o) => Boolean(o?.page || o?.pageId || o?.sbRole === 'backgroun
 /**
  * made() → the ready-made design this slate was opened with: { make, starter, text }.
  * slateNow() → the open slate; readNodes() → its notes as stored, as JSON; frame: what is selected (Canvas selectionFrame);
- * pageInView(nodes) → id; onTurn(id, { reply, attach }) says something under a turn; onKeeping, onKeep, onStay: Canvas's own Keep.
+ * nearby: with nothing selected, the page that fills the view is spoken about as if it were; onTurn(id, { reply, attach }) says something under a turn; onKeeping, onKeep, onStay: Canvas's own Keep.
  */
-export default function useDesignTalk({ shareId, slateNow, readNodes, selection, readFrame, onTurn, onKeeping, onKeep, onStay, made = null, busy = false }) {
+export default function useDesignTalk({ shareId, slateNow, readNodes, selection, readFrame, onTurn, onKeeping, onKeep, onStay, made = null, busy = false, nearby = true }) {
   const on = designHere() && Boolean(slateNow)
   const phone = useMediaQuery('(max-width:599.95px)')
   const [lib, setLib] = useState(null)
@@ -47,9 +48,12 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
   const [whole, setWhole] = useState(null) // the selection whose tag was taken off: they mean the whole slate
   const setName = useSetAtom(currentSlateName)
   const talk = useRef(null), props = useRef({}), lib_ = useRef(null)
-  props.current = { slateNow, readNodes, readFrame, onTurn, onKeeping, onKeep, onStay, made, phone, whole }
-  const ids = selection?.kind === 'node' || selection?.kind === 'nodes' ? selection.ids ?? [] : []
-  const key = ids.join()
+  props.current = { slateNow, readNodes, readFrame, onTurn, onKeeping, onKeep, onStay, made, phone, whole, near: null }
+  const pressed = selection?.kind === 'node' || selection?.kind === 'nodes' ? selection.ids ?? [] : []
+  // nothing selected, and one page fills the view (it was opened from "What should we make?"): that one, with the same tag and chips
+  const near = usePageNear(on && nearby && !pressed.length ? slateNow : null, readFrame)
+  const ids = pressed.length ? pressed : near ? [near] : []
+  const key = near && !pressed.length ? `near ${near}` : ids.join()
   const tagged = useRef([])
 
   const open = useCallback(async () => {
@@ -62,7 +66,7 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
     const mark = () => props.current.readNodes()
     talk.current = mod.createDesignTalk({
       shareId, nodes, memory: memoryOf(shareId), selected: () => (tagged.current.length ? tagged.current : null),
-      pageInView: () => mod.pageInView(nodes(), props.current.readFrame?.()),
+      pageInView: () => props.current.near ?? mod.pageInView(nodes(), props.current.readFrame?.()),
       can: { cutOut: false }, phone: () => props.current.phone, made: () => props.current.made?.() ?? null,
       prepare: (plan) => SlateOperations.designReady?.(plan),
       kit: () => Meteor.callAsync('brand.get', {}).catch(() => ({ hasKit: false })),
@@ -82,7 +86,7 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
         for (let i = 0, was = null; i < 12; i += 1) { const now = mark(); if (was === now) return; was = now; await pause(90) }
       },
       look(box) {
-        const now = engine(), show = () => { if (!inSight(now, box)) showPage(now, box) }, el = now?.element
+        const now = engine(), show = () => { if (!inClear(now, box)) showPage(now, box) }, el = now?.element
         show()
         // what was shown to choose from goes a moment later, and takes the view back to where it was before: look again then
         el?.addEventListener(PREVIEW_GONE, show, { once: true })
@@ -137,22 +141,25 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
     const pages = lib.readPages(notes), found = lib.readSelected(notes, ids, pages)
     return found?.page ? { ...found, sentences: lib.sentencesFor(found, { pages, can: { cutOut: false } }).slice(0, phone ? 3 : 4), small: found.kind === 'words' ? null : lib.smallOf(notes, found) } : null
   }, [on, lib, key, whole, phone, state.last, as]) // eslint-disable-line react-hooks/exhaustive-deps
-  tagged.current = whole === key ? [] : ids
+  tagged.current = whole === key ? [] : pressed
+  props.current.near = pressed.length ? null : near
   // a phone shows little of the slate over the conversation: what is spoken about is brought into it, unless it is all there already
   useEffect(() => {
     // (while some are shown to choose from, the one that is pressed is looked at: TakesCard onLook)
-    if (!phone || !selected?.page || choice) return undefined
+    if (!phone || !selected?.page || choice || !pressed.length) return undefined
     const { page, kind, notes } = selected
     const wait = setTimeout(() => {
       const of = kind === 'words' ? lib.boxOf(notes[0]) : page.box
-      if (!inSight(engine, of)) showPage(engine, kind === 'words' ? { x: page.box.x, width: page.box.width, y: Math.max(page.box.y, of.y - 24), height: of.height + 48 } : page.box, { pad: 16 })
+      if (inClear(engine, of)) return
+      if (kind === 'words') showPage(engine, { x: page.box.x, width: page.box.width, y: Math.max(page.box.y, of.y - 24), height: of.height + 48 }, { pad: 16 })
+      else showPage(engine, page.box)
     }, 250)
     return () => clearTimeout(wait)
   }, [phone, Boolean(selected), key, Boolean(choice)]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // on a phone the one that is marked stays the one in view: each that comes draws the row again, and the row brings itself into view
   const marked = useRef(null)
-  const lookAt = () => { if (marked.current) showPage(slateNow()?.v2, marked.current, { pad: 16 }) }
+  const lookAt = () => { if (marked.current) showPage(slateNow()?.v2, marked.current) }
   useEffect(() => {
     const el = phone && choice && engine?.element
     if (!el) { marked.current = null; return undefined }
@@ -188,7 +195,7 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
     leave() { talk.current?.drop() },
     canvas: useMemo(() => (choice ? talk.current?.canvas() ?? null : null), [choice]),
     /** What is selected, when it is not to be told to the agent. */
-    ignores: whole === key && key !== '',
+    ignores: whole === key && pressed.length > 0,
     room: choice?.items.length && !finishing ? 'choose' : selected ? 'talk' : null,
     placeholder: choice ? (['keep', 'drawing'].includes(choice.source) ? 'Say “do it”, or what to change' : choice.source === 'ops' ? 'The first one' : 'The second one, in green') : selected ? 'Say what to change' : null,
     /** What the button says: what is typed here changes the page at once, or picks one. Nothing is a preview then. */
@@ -212,6 +219,24 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
         onLook={(one) => { if (phone) { marked.current = one.page; lookAt() } }} /></Suspense> : null
     },
   }
+}
+/** The page that takes the most of the canvas (bar-place.mjs pageMostSeen), looked at a little more than once a second. slateNow: null for none. */
+function usePageNear(slateNow, readFrame) {
+  const [near, setNear] = useState(null), now = useRef({})
+  now.current = { slateNow, readFrame }
+  const on = Boolean(slateNow)
+  useEffect(() => {
+    if (!on) { setNear(null); return undefined }
+    const look = () => {
+      const v2 = now.current.slateNow?.()?.v2, view = now.current.readFrame?.()
+      const pages = v2 && view?.width ? (v2.getAllNodes?.() ?? []).map((node) => node.options).filter((o) => o?.page && !String(o.id).startsWith('preview-')) : []
+      setNear(pages.length ? pageMostSeen(pages, view)?.id ?? null : null)
+    }
+    look()
+    const every = setInterval(look, 700)
+    return () => clearInterval(every)
+  }, [on])
+  return on ? near : null
 }
 /** What can be seen of the page something is on, as words to compare. */
 const looksOf = (engine, ids) => {

@@ -106,6 +106,7 @@ export const SHARE_PRESENT_ROWS = Object.freeze([
   {
     intent: 'share.invite',
     patterns: [/^(?:invite|add)\s+(?:people|someone|others|teammates|my team|collaborators|a collaborator)\b/i,
+      /^invite\s+(?:(?:the|our|my)\s+(?:whole\s+|entire\s+|rest of the\s+)?(?:team|group|others|class|colleagues|co-?workers|teammates|family)|everyone|everybody|a\s+(?:teammate|colleague|friend))(?:\s+(?:to|on|onto|in)\s+(?:this|the|my|our)\s+(?:slate|board|canvas|page|design))?(?:\s+to\s+(?:view|see|look|edit|comment|help))?[.!\s]*$/i,
       /^share\s+(?:this|the|my)?\s*(?:slate|board|canvas|it)?$/i, /^share\s+(?:it\s+|this\s+)?with\s+(?:my\s+|the\s+|our\s+)?(?:team|everyone|everybody|people|others|colleagues|co-?workers)\b/i,
       /^open\s+(?:the\s+)?(?:share|sharing)\s*(?:settings|dialog|options|panel)?$/i, /^share\s+(?:this|the|my|it)\b(?!.*\bdiagram)/i, /^(?:open\s+)?(?:share|sharing)(?:\s+(?:settings|dialog|options))?$/i],
     actionId: 'slates.issueInvite',

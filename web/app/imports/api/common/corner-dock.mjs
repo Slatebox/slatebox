@@ -14,19 +14,32 @@ export const DOCK_ORDER = Object.freeze({
   recipes: 30, // the recipe row (CanvasRecipes): the Synced chip and "Kept up to date by N recipes", side by side
 })
 
-// The growth cards (fun P2-7, posture 2026-12-11): on a phone two of them covered most of a 390px canvas. There at most
-// one shows, in this order; the rest wait (mounted, kept as they are) until it goes.
+// The growth cards (fun P2-7, posture 2026-12-11): on a phone two of them covered most of a 390px canvas. At most one
+// shows, in this order; the rest wait (mounted, kept as they are) until it goes. On every screen since 2026-12-24: at 1440
+// "Make one of your own" stood on top of "Keep weekly board" (one card at the foot at a time, owner 2026-12-17).
 // (viewerCopy, viewer-to-signup 2026-12-13: a guest's Make this slate your own, last: it waits for any other.)
 // (joinerKeep, shared-link sign-up 2026-12-13: the joiner's keep card, right after the save card: they took part here.)
 // (ownSlate, activation P5 2026-12-14: Make your own slate on an untouched ready-made board, last: it waits for any other.)
 export const GROWTH_CARDS = Object.freeze(['guestSave', 'joinerKeep', 'together', 'teammate', 'viewerCopy', 'ownSlate'])
 
-/** The dock items that show: every item, but on a phone only the first growth card of GROWTH_CARDS that is up. */
-export function visibleCards({ phone = false, cards = [] } = {}) {
+/** The dock items that show: every item, but only the first growth card of GROWTH_CARDS that is up. */
+export function visibleCards({ cards = [] } = {}) {
   const up = [...new Set(Array.isArray(cards) ? cards : [])]
-  if (!phone) return up
   const first = GROWTH_CARDS.find((card) => up.includes(card))
   return up.filter((card) => !GROWTH_CARDS.includes(card) || card === first)
+}
+
+/** The room a growth card takes, at most: the widest is 320 px, a phone's the width of the screen less its edges. */
+const GROWTH_ROOM = Object.freeze({ width: 336, height: 200, edge: 16 })
+/**
+ * Whether a growth card in the dock would lie over a design somebody is working on (its words, or a picture of it). It waits
+ * then, and shows once that part of the canvas is free. pages: the designs on the screen as { left, top, right, bottom };
+ * dockBottom: the dock's lower edge.
+ */
+export function overDesign({ pages = [], dockBottom, innerWidth }) {
+  if (!Number.isFinite(dockBottom) || !Number.isFinite(innerWidth)) return false
+  const right = Math.min(GROWTH_ROOM.edge + GROWTH_ROOM.width, innerWidth), top = dockBottom - GROWTH_ROOM.height
+  return pages.some((page) => page.left < right && page.right > GROWTH_ROOM.edge && page.top < dockBottom && page.bottom > top)
 }
 
 /**

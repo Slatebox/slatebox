@@ -14,11 +14,10 @@
 //
 // Z-order in the corner (low to high): the canvas SVG (agent pointer, tag, steps) < the Pen 6 <
 // Undo/Redo 1000 < this dock and CornerPresence 1200 < popovers, menus and the Listen gate 1300 < dialogs.
-import React, { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
+import React, { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import Box from '@mui/material/Box'
-import { DOCK_BOTTOM, DOCK_MAX_WIDTH, DOCK_MOVE, DOCK_ORDER, DOCK_RIGHT_VAR, dockReserve, dockRightRoom, visibleCards } from '../../api/common/corner-dock.mjs'
-import usePhoneView from '../common/usePhoneView'
+import { DOCK_BOTTOM, DOCK_MAX_WIDTH, DOCK_MOVE, DOCK_ORDER, DOCK_RIGHT_VAR, dockReserve, dockRightRoom, overDesign, visibleCards } from '../../api/common/corner-dock.mjs'
 import { canvasReserve } from '../../api/client/canvas-reserve.mjs'
 import { useBottomTurn } from '../../api/client/bottom-popups.mjs'
 
@@ -26,6 +25,7 @@ export { DOCK_ORDER }
 
 // The dock's element while a canvas shows it (one at a time), for the items to render into.
 let dockElement = null
+let dockHidden = false
 const listeners = new Set()
 const setDock = (element) => {
   if (dockElement === element) return
@@ -37,6 +37,7 @@ const subscribe = (listener) => {
   return () => listeners.delete(listener)
 }
 const useDock = () => useSyncExternalStore(subscribe, () => dockElement, () => null)
+const useDockHidden = () => useSyncExternalStore(subscribe, () => dockHidden, () => false)
 
 /** Fired on window when the dock changes size: agent pointers resting in a corner move with it. */
 export const DOCK_RESIZED = 'sb-corner-dock-resized'
@@ -46,8 +47,18 @@ export const DOCK_RESIZED = 'sb-corner-dock-resized'
  * row (21px off the canvas's foot, 38px tall, above any board footer; on a phone 8px above Undo/Redo's
  * taller column), or 8px above a huddle's row of call tiles while one shows, its items stacked upward.
  */
-export default function CanvasCornerDock({ hidden = false }) {
+// designs: () → the pages of designs on the screen, where the design studio is on (Canvas.jsx).
+export default function CanvasCornerDock({ hidden = false, designs = null }) {
   const ref = useRef(null)
+  designsHere = designs
+  useLayoutEffect(() => () => { designsHere = null }, [])
+  // out of sight (a phone's conversation is open), its cards hold no turn at the foot: the cookie notice waited for a card
+  // nobody could see, over an empty strip
+  useLayoutEffect(() => {
+    dockHidden = hidden
+    for (const listener of listeners) listener()
+    return () => { dockHidden = false }
+  }, [hidden])
   // The items render into it for as long as it is mounted (hiding it keeps them, and their state).
   useLayoutEffect(() => {
     const node = ref.current
@@ -125,7 +136,22 @@ export default function CanvasCornerDock({ hidden = false }) {
   )
 }
 
-// The growth cards up now (guestSave, together, teammate: corner-dock.mjs GROWTH_CARDS), for the phone's one-at-a-time.
+// A growth card never lies over a design being worked on (corner-dock.mjs overDesign): looked at while one wants to show.
+let designsHere = null
+function useOverDesign(wanted, dock) {
+  const [over, setOver] = useState(false)
+  const watching = Boolean(wanted && dock && designsHere)
+  useLayoutEffect(() => {
+    if (!watching) { setOver(false); return undefined }
+    const look = () => setOver(overDesign({ pages: designsHere?.() ?? [], dockBottom: dock.getBoundingClientRect().bottom, innerWidth: window.innerWidth }))
+    look()
+    const every = setInterval(look, 500)
+    return () => clearInterval(every)
+  }, [watching, dock])
+  return watching && over
+}
+
+// The growth cards up now (guestSave, together, teammate: corner-dock.mjs GROWTH_CARDS), for one at a time.
 const growthUp = new Map()
 const growthListeners = new Set()
 let growthSnapshot = []
@@ -142,12 +168,11 @@ const useGrowthUp = () => useSyncExternalStore(subscribeGrowth, () => growthSnap
 /**
  * One item in the dock, at its place in the stack (DOCK_ORDER: lower is nearer Undo/Redo). Where
  * no canvas shows the dock (another page), it sits where it always did: fallback, a fixed place.
- * growth: a growth card's kind (corner-dock.mjs GROWTH_CARDS): on a phone only the first one up shows; the others
+ * growth: a growth card's kind (corner-dock.mjs GROWTH_CARDS): only the first one up shows; the others
  * stay mounted, hidden, until it goes (fun P2-7).
  */
 export function CornerDockItem({ order, fallback = null, growth = null, children }) {
   const dock = useDock()
-  const phone = usePhoneView()
   const up = useGrowthUp()
   useLayoutEffect(() => {
     if (!growth) return undefined
@@ -158,11 +183,13 @@ export function CornerDockItem({ order, fallback = null, growth = null, children
       growthChanged()
     }
   }, [growth])
-  const queued = Boolean(growth) && !visibleCards({ phone, cards: up }).includes(growth)
+  const queued = Boolean(growth) && !visibleCards({ cards: up }).includes(growth)
+  const covered = useOverDesign(Boolean(growth) && !queued, dock)
+  const unseen = useDockHidden() && Boolean(dock)
   // a growth card is the foot of the screen's save card (bottom-popups.mjs saveCard): it waits while a Pro offer is up,
   // and the architecture bar and the Made with mark wait for it
-  const turn = useBottomTurn('saveCard', Boolean(growth) && !queued)
-  const waiting = queued || (Boolean(growth) && !turn)
+  const turn = useBottomTurn('saveCard', Boolean(growth) && !queued && !covered && !unseen)
+  const waiting = queued || covered || (Boolean(growth) && !turn)
   const hide = waiting ? { display: 'none' } : null
   if (dock) return createPortal(<Box data-corner-dock-item="" data-growth-card={growth || undefined} sx={{ order, ...hide }}>{children}</Box>, dock)
   return fallback ? <Box sx={{ ...fallback, ...hide }}>{children}</Box> : <>{children}</>

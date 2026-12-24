@@ -13,7 +13,7 @@ const intentOf = (words, here = ALL_ON) => matchSharePresent(words, here)?.inten
 
 const PHRASINGS = {
   'share.email': ['share with ana@example.com as editor', 'invite ben@example.org to comment', 'Please share this with ana@example.com'],
-  'share.invite': ['invite people', 'share this slate', 'invite my team'],
+  'share.invite': ['invite people', 'share this slate', 'invite my team', 'invite the team', 'invite everyone to this slate'],
   'share.viewLink': ['make a view link', 'create an edit link', 'get a view-only link'],
   'share.copyLink': ['copy the link', 'copy the slate link'],
   'share.private': ['make it private', 'stop sharing'],

@@ -4,6 +4,7 @@ import { holdParts } from '../api/common/design/held.mjs'
 import { DOOR } from '../api/common/make/list.mjs'
 import { firstAsk, paneMessage, paneNext } from '../api/common/make/pane.mjs'
 import { wordsLostLine } from '../api/common/design/words-lost.mjs'
+import { besideBoard } from '../api/common/design/beside-board.mjs'
 import settledDesign from '../api/common/design/settled.mjs'
 import useMakeTurn from './components/make/useMakeTurn.mjs'
 import Newest from './components/design/Newest'
@@ -16,5 +17,5 @@ import { altOf, altPackage, takesPicture } from '../api/common/photos/photo-note
 import '../api/common/drawings.mjs'
 import '../api/common/chat-intents/studio-rows.mjs'
 
-holdParts({ ask: { DOOR, Newest, firstAsk, followRun, paneMessage, paneNext, settledDesign, useDesignTalk, useMakeTurn, wordsLostLine },
+holdParts({ ask: { DOOR, Newest, besideBoard, firstAsk, followRun, paneMessage, paneNext, settledDesign, useDesignTalk, useMakeTurn, wordsLostLine },
   bar: { Fonts, altOf, altPackage, besideControls, offPage, takesPicture, useSheetView, useTalkView, wordsOnPage } })

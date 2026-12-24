@@ -473,7 +473,7 @@ test('the canvas wires Edit and Done into the bar under it, through the engine\'
   assert.match(canvas, /const mayJoinBoard = Boolean\(workshopSlate && workshop\.canJoin && !asEmbed\)/)
   assert.match(canvas, /const phoneMode = phoneCanvasMode\(\{ phone: onPhone, editing: phoneEditing, readOnly: Boolean\(accessLevel\.current\.isReadOnly\) && !mayJoinBoard \}\)/)
   assert.match(canvas, /<PhoneModeButton editing=\{phoneMode\.offerDone\} onChange=\{setPhoneEditing\} \/>/)
-  assert.match(canvas, /\(canShowConversation \|\| showHuddle \|\| \(addInBar && showTools\) \|\| phoneModeControl\) &&\n\s*<CanvasBottomBar conversation=\{canShowConversation\} huddle=\{showHuddle\} mode=\{phoneModeControl\}/)
+  assert.match(canvas, /\(canShowConversation \|\| askAfterSignIn \|\| showHuddle \|\| \(addInBar && showTools\) \|\| phoneModeControl\) &&\n\s*<CanvasBottomBar conversation=\{canShowConversation \|\| askAfterSignIn\} huddle=\{showHuddle\} mode=\{phoneModeControl\}/)
   // Comments: the drawer posts for a commenter in view mode, a tap on a comment note opens its thread, and Comment adds one.
   // (accountMayComment: a visitor on a project's comment link, whom the drawer offers an account: comment-drawer-render.test.mjs)
   assert.match(canvas, /canComment: Boolean\(!accessLevel\.current\.isReadOnly \|\| accessLevel\.current\.accountMayComment\),/)

@@ -31,8 +31,11 @@ import { loadLibrary } from '../library/libraryBus'
 import { pickBoard, whichBoard } from '../../../api/common/board-pick.mjs'
 import { MAX_BOARDS } from '../../../api/common/slate-boards.mjs'
 import BoardRules from './BoardRules'
-import { drawingHeading, previewCheck, previewKeepSentence } from '../../../api/common/conversation-preview.mjs'
+import { KEEP_GONE, NOTHING_MADE, drawingHeading, previewCheck, previewIsEmpty, previewKeepSentence } from '../../../api/common/conversation-preview.mjs'
 import held from '../../../api/common/design/held.mjs'
+import { NO_TALK } from '../../../api/common/design/no-talk.mjs'
+import SignInToAsk from '../SignInToAsk'
+import { takeAskDraft } from '../../../api/client/ask-draft.mjs'
 import { proposalWords, settlePreviewTurns } from '../../../api/common/preview-words.mjs'
 import { ANSWER, previewAnswer, replyAnswer } from '../../../api/common/voice-answers.mjs'
 import { reloadPage } from '../../voice/voiceReload'
@@ -74,6 +77,10 @@ const libraryModule = () => import('../../../api/common/library.mjs')
 const ownButtons = (turn, payRefusal) => Boolean(turn?.role === 'assistant' && ((turn.pay && payRefusal) || turn.choices?.length || turn.boards?.length))
 const isPhone = () => typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 600px)').matches
 // "Add a retro" typed on a slate that holds 8 boards (the most for now): the same question the Add buttons ask.
+// Designs beside the board (design/useDesignTalk.jsx, design/beside-board.mjs), handed in where the studio is on.
+const NO_ASK = Object.freeze({ useDesignTalk: () => NO_TALK, besideBoard: () => null })
+/** What a design's answer is, as this conversation's turn: its cards stand under it (design), or an action's card does (routed). */
+const designTurn = (id, { reply, attach, failed }) => ({ role: 'assistant', id, content: reply || '', ...(attach?.type === 'design' ? { design: true } : attach ? { routed: attach } : {}), ...(failed && { retry: true }) })
 const newSlateTurnOf = (lib, id, said) => ({ ...lib.newSlateTurn(lib.catalogEntry(id)), opens: said })
 // A library entry on a slate that holds 8 boards opens on a new slate, with its add message as the
 // new slate's opening message. Below that it is added beside the boards here (boards S4a).
@@ -121,7 +128,8 @@ function loadHistory(key, drawingKey, keep) {
 // `canvasBar`: while the conversation is out of sight (closed with a preview waiting, or covered by the settings), the
 // element over the canvas where the preview's own Keep and Discard are drawn (PreviewBar); `onOpen` brings it back.
 export default function WorkshopConversation({ board: shown, boards: all, onChangeBoard, onKept, onKeeping = null, shareId, onClose, onPreview, onStay = null, readNodes, library = null, firstRun = null, creationBrief = null,
-  canvasBar = null, onOpen = null }) {
+  canvasBar = null, onOpen = null, selection: pressedOn = null, slateNow = null, readFrame = null }) {
+  const { useDesignTalk, besideBoard } = held.ask ?? NO_ASK
   const boards = all?.length ? all : [shown]
   // The board a person picked for a message ("Which board?"), until another is focused or selected.
   const [picked, setPicked] = useState(null)
@@ -131,7 +139,9 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   const full = boards.length >= MAX_BOARDS
   const map = Boolean(model.lanes[0].station)
   const storageKey = (map ? 'slatebox-map-studio:' : 'slatebox-workshop-studio:') + Meteor.userId() + ':' + shareId
-  const keep = turns => turns.slice(map ? -8 : -10).map(({ role, content, catalog, opens, adds, boards: asked, again, choices, pay, feedback, example, routed, pendingPreview, kept, agent }) => ({ role, content: content.slice(0, map ? 800 : 1000),
+  const keep = turns => turns.slice(map ? -8 : -10).map(({ role, content, catalog, opens, adds, boards: asked, again, choices, pay, feedback, example, routed, pendingPreview, kept, agent, id, design: ofDesign, retry, signIn }) => ({ role, content: content.slice(0, map ? 800 : 1000),
+    // A reply about a design: its own cards stand under it, found by its id; Try again, and Sign in, under the newest reply.
+    ...(typeof id === 'string' && { id: id.slice(0, 40) }), ...(ofDesign === true && { design: true }), ...(retry === true && { retry: true }), ...(signIn === true && { signIn: true }),
     // An invited agent's answer: its turn carries its name and colour, as on a plain slate's Ask Slatebox (agentOfTurn).
     ...(role === 'assistant' && agentOfTurn(agent) && { agent: agentOfTurn(agent) }),
     // The turn of a preview waiting for Keep: Keep says it in the past tense (`kept`), Discard marks it (preview-words.mjs).
@@ -157,7 +167,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   const spoken = turns => turns.map(turn => ({ role: turn.role, content: agentHeard(turn) }))
   // A preview does not outlive the page: a turn still waiting for Keep when it was left was never kept.
   const [history, setHistory] = useState(() => loadHistory(storageKey, 'slatebox:native-chat:' + Meteor.userId() + ':' + shareId, turns => keep(settlePreviewTurns(turns, 'discarded'))))
-  const [request, setRequest] = useState('')
+  const [request, setRequest] = useState(() => takeAskDraft(shareId))
   // Feedback said here ("feedback: …", "I wish Slatebox could …") is answered with a card to send, never an agent call.
   const openFeedback = useSetAtom(feedbackOpenAtom)
   const [access, setAccess] = useState(null)
@@ -251,8 +261,14 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     const timer = setInterval(check, 600)
     return () => clearInterval(timer)
   }, [drawing])
+  // Designs beside the board, as on a slate of plain notes: what is selected, what a sentence does to it, the cards under its
+  // reply. A page is spoken about without being pressed only while the talk is about designs: else the board is.
+  const talkingDesign = Boolean(history.findLast(turn => turn.role === 'assistant')?.design)
+  const design = useDesignTalk({ shareId, slateNow, readNodes, selection: pressedOn, readFrame, busy, onKeeping, onStay: () => onStay?.(), onKeep: kept => onKept?.(kept),
+    nearby: talkingDesign && !board.focus && !board.selection,
+    onTurn: (id, said) => setHistory(prev => keep(prev.map(turn => (turn.role === 'assistant' && turn.id === id ? { ...turn, retry: false, content: said.reply || turn.content, ...(said.attach?.type === 'design' && { design: true, routed: null }) } : turn)))) })
   // A drawing proposal is drawn on the canvas while it waits for Keep or Discard.
-  useEffect(() => { onPreview?.(drawing?.canvas && !drawingStale ? { canvas: drawing.canvas } : null) }, [drawing, drawingStale])
+  useEffect(() => { onPreview?.(drawing?.canvas && !drawingStale ? { canvas: drawing.canvas } : design.canvas ? { canvas: design.canvas } : null) }, [drawing, drawingStale, design.canvas])
   useEffect(() => () => onPreview?.(null), [])
 
   useEffect(() => {
@@ -298,23 +314,36 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     setMoves(lib.boardMoves(model, actor))
   }
   // The slate's own conversation: what a slate without a workshop does with a message.
-  async function drawOnSlate(message) {
+  // Where designs are on, a design may be what it makes: made in steps, chosen and landed as on a slate of plain notes.
+  // page: the words are about a design (the page in view goes along); does: what a sentence already chose to change on it;
+  // id: the turn the reply will be.
+  async function drawOnSlate(message, { page = false, does = null, id = 'turn-' + Date.now() } = {}) {
     const turns = []
     for (let i = 0; i + 1 < history.length; i++) {
       if (history[i].role === 'user' && history[i + 1].role === 'assistant') turns.push({ message: history[i].content, reply: agentHeard(history[i + 1]).slice(0, 4000) })
     }
     // Notes and steps for the slate are drawn through exec (canvasConversation.*); an interactive
     // route keeps its own methods (nativeCanvas.*).
-    const via = nativeRequestKind(message) === 'draw' ? 'canvasConversation' : 'nativeCanvas'
+    const via = page || nativeRequestKind(message) === 'draw' ? 'canvasConversation' : 'nativeCanvas'
+    const seen = design.on && via === 'canvasConversation' ? await seenHere({ page, does }) : null
     let before
     try { before = readNodes?.() } catch { /* Checked again on Keep by the server. */ }
     const draft = await viaAgent(Meteor.callAsync(via + '.preview', shareId, message, turns.slice(-6),
       // The board in focus is context for nativeCanvas only: canvasConversation takes a card, lane, line or notes
       // (chat-selection.mjs validSelection) and refused { kind: 'board' } with "Reload the conversation".
-      selected ? { kind: context.kind, label: selected.label.slice(0, 120) } : context?.kind === 'board' && via === 'nativeCanvas' ? { kind: 'board', label: model.title.slice(0, 120) } : null))
+      selected ? { kind: context.kind, label: selected.label.slice(0, 120) } : context?.kind === 'board' && via === 'nativeCanvas' ? { kind: 'board', label: model.title.slice(0, 120) } : null, ...(seen ? [seen] : [])))
+    if (design.on && (draft.run || draft.action || draft.drawing?.on)) return { design: { id, ...(await design.take(draft, { turn: id, message })) } }
     // A question answered in words: nothing to keep.
     if (draft.reply) return { reply: draft.reply }
+    // Nothing in it: said plainly, never offered to keep.
+    if (previewIsEmpty(draft)) return { nothing: true }
     return { drawing: { ...draft, message, via, before } }
+  }
+
+  // What a design is made for: a phone's width, the page in view, and that there may be some to choose from.
+  async function seenHere({ page, does }) {
+    const pageId = page ? (await import('../../../api/common/design-art/brief.mjs')).pageInView(JSON.parse(readNodes()), readFrame?.()) : null
+    return { ...(window.innerWidth < 600 && { narrow: true }), ...(pageId && { pageId }), choose: true, ...(does && { does }) }
   }
 
   // The board's sentences read a pasted drawing ask as an edit and refused it (HN desktop walk on PROD, 2026-12-06: "Make a
@@ -488,6 +517,15 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       setReplyingTo(route.replyingTo)
       if (route.kind === 'agent') return askAgent(route, said, userTurn)
     }
+    // A design, beside the board: a new one, or what is said of the one there is (design/beside-board.mjs).
+    if (design.on && !chosenId && !byAgent) {
+      await loadGrammar()
+      const about = besideBoard(said, { boards, reads: boardReads, choosing: Boolean(design.choice), selected: Boolean(design.selected), held: Boolean(focus || selection), talking: talkingDesign })
+      if (about) {
+        const out = await askDesign(said, about, userTurn, waits)
+        if (out !== null) return out
+      }
+    }
     // Connect, import, export or download, share, present, rooms, Live, votes, facilitation: the card Ask Slatebox shows on a
     // plain slate, BEFORE any board edit or drawing ("connect PostHog" never drafts a card on the board). No agent call; only
     // the person's click on the card runs its registry action. A board's own print and PDF stay its own (route.mjs).
@@ -546,13 +584,20 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       // A change the person typed that the board's agent answered in words only (audit t60: the reorg sandbox's "add two
       // made-up people, each under their manager" was explained, not drafted) is asked once more, plainly; its words stand
       // only when that try proposes nothing either. A question keeps its words (agent-starters.mjs wordsOnlyChange).
-      if (!byExample && !onSlate && mounted.current && turn === asked.current && wordsOnlyChange(message, proposal, { agent: askedAgent.current, model: target.model })) {
+      if (!byExample && !onSlate && !proposal.design && !proposal.nothing && mounted.current && turn === asked.current && wordsOnlyChange(message, proposal, { agent: askedAgent.current, model: target.model })) {
         const again = await propose(changeRetryRequest(message), target).catch(() => null)
         if (again && (again.workshop || again.drawing) && !wordsOnlyChange(message, again, { agent: true, model: target.model })) proposal = again
       }
       if (!mounted.current || turn !== asked.current) return undefined
       if (askedAgent.current) checkAgentLeft()
+      // Nothing came of it: said plainly, with their words back in the box. Never a preview to keep.
+      if (proposal.nothing) {
+        append(userTurn(said), { role: 'assistant', content: NOTHING_MADE, retry: true })
+        setRequest(said)
+        return { text: NOTHING_MADE, ok: false }
+      }
       setRequest('')
+      if (proposal.design) { append(userTurn(said), designTurn(proposal.design.id, proposal.design)); return replyAnswer(proposal.design.reply) }
       // The agent's own example: its preview carries its kind, for the words beside Keep and the growth count.
       const example = starterAsk.current?.text === said ? starterAsk.current.kind : null
       starterAsk.current = null
@@ -599,20 +644,79 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       // Drafting this is not available to this person now (signed out, no Pro or own AI, the included amount used up, or
       // no AI on this install): said as a turn of the conversation, with the way on.
       if (['sign-in', 'guest', 'drafting-off'].includes(err.error) || isCreditRefusal(err.error)) {
-        setRequest('')
+        // (told to sign in: the button is right there, and their words are back in the box)
+        const signIn = Boolean(err.details?.signIn)
+        setRequest(signIn ? said : '')
         // A guest's turn carries Save your work (GuestSaveTurn) in place of the pay buttons.
         const pays = isCreditRefusal(err.error) || err.details?.pay || isGuestRefusal(err)
         // The refusing turn is marked: only it carries the ways on, never a later turn ("Which board?", "what can it do?").
-        append(userTurn(message), { role: 'assistant', content: err.reason, ...(pays && { pay: true }) })
+        append(userTurn(message), { role: 'assistant', content: err.reason, ...(pays && { pay: true }), ...(signIn && { signIn: true }) })
         setPayRefusal(pays ? { error: err.error, reason: err.reason, details: err.details, message } : null)
       } else setError(err.reason || err.message || 'Could not prepare this change. Try again.')
       return { text: err.reason || err.message || 'Could not prepare this change. Try again.', ok: false }
     } finally { if (turn === asked.current) { running.current = false; if (mounted.current) setBusy(false) } }
   }
 
+  // A design, new or already there, as on a slate of plain notes (NativeCanvasConversation ask): what the page reads by rule is
+  // done at once, the rest goes to the agent with the page it is about. → what a voice session hears, or null when it is the
+  // board's or another card's after all.
+  const echoed = useRef(null)
+  async function askDesign(said, about, userTurn, waits) {
+    const id = 'turn-' + Date.now(), turn = ++asked.current, typed = request
+    running.current = true
+    setBusy(true)
+    setError('')
+    setPayRefusal(null)
+    const here = () => mounted.current && turn === asked.current
+    // Their words stand in the conversation while it is made, and are back in the box if it is stopped.
+    const echo = () => { echoed.current = { id, said }; setRequest(''); append({ ...userTurn(said), id }) }
+    const unecho = () => { if (!echoed.current) return; const { id: gone } = echoed.current; echoed.current = null; setHistory(prev => prev.filter(row => !(row.role === 'user' && row.id === gone))) }
+    const answer = (...turns) => { const told = Boolean(echoed.current); echoed.current = null; append(...(told ? [] : [{ ...userTurn(said), id }]), ...turns) }
+    try {
+      const changed = await design.answer(said, { turn: id })
+      if (!here()) return undefined
+      if (changed?.reply) { setRequest(''); answer(designTurn(id, changed)); return replyAnswer(changed.reply) }
+      if (!changed) {
+        // a card (Share, Download, Connect …) before a drawing, as everywhere; and what the board reads of itself is the board's
+        if (about === 'talk' && boardReads(said)) return null
+        const routed = await intentRouter.current.route(said, { board: model, boardOwns: boardReads, onSlate: slateAgentsForIntents(agents) })
+        if (routed || !here()) return routed ? null : undefined
+      }
+      echo()
+      const res = await drawOnSlate(changed?.send || said, { page: true, does: changed?.does ?? null, id })
+      if (!here()) return undefined
+      checkAgentLeft()
+      if (res.design) { answer(designTurn(id, res.design)); return replyAnswer(res.design.reply) }
+      if (res.reply) { answer({ role: 'assistant', id, content: res.reply }); return replyAnswer(res.reply) }
+      if (res.nothing) { answer({ role: 'assistant', id, content: NOTHING_MADE, retry: true }); setRequest(now => now.trim() ? now : said); return { text: NOTHING_MADE, ok: false } }
+      // the preview says their words itself
+      unecho()
+      setDrawing({ ...res.drawing, message: said })
+      return spokenDrawing(res.drawing)
+    } catch (err) {
+      if (!here()) return undefined
+      const ms = draftWait.begin(err, waits, [said, null])
+      if (ms) { unecho(); setRequest(said); return { text: draftWaitWords(ms), ok: false } }
+      const why = err.reason || err.message || 'Could not prepare this change. Try again.'
+      const pays = isCreditRefusal(err.error) || err.details?.pay || isGuestRefusal(err), signIn = err.details?.signIn === true
+      // no agent here: finished designs in their words, or how to do it by hand
+      const without = await design.refused(err, said, { turn: id }).catch(() => null)
+      if (!here()) return undefined
+      answer(...(without ? [{ ...designTurn(id, without), ...(signIn && { signIn }) }] : []), ...(pays ? [{ role: 'assistant', content: err.reason || why, pay: true }] : without ? [] : [{ role: 'assistant', id, content: why, ...(signIn ? { signIn } : { retry: true }) }]))
+      setPayRefusal(pays ? { error: err.error, reason: err.reason, details: err.details, message: said } : null)
+      if (without?.keep || signIn) setRequest(now => now.trim() ? now : said)
+      return { text: without?.reply || why, ok: false }
+    } finally {
+      if (turn === asked.current) { running.current = false; if (mounted.current) setBusy(false) }
+      if (typed.trim() && typed.trim() !== said) setRequest(now => now.trim() ? now : typed)
+    }
+  }
+
   // Leaving a proposal that is still being prepared: its answer, when it comes, is dropped.
   function cancel() {
     asked.current++
+    design.leave()
+    if (echoed.current) { const { id, said } = echoed.current; echoed.current = null; setHistory(prev => prev.filter(row => !(row.role === 'user' && row.id === id))); setRequest(said) }
     running.current = false
     setBusy(false)
   }
@@ -709,7 +813,9 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       setTimeout(reloadPage, 50)
       return replyAnswer(said.replace(/ · /g, ': '))
     } catch (err) {
-      if (mounted.current) setError(err.reason || err.message || 'Could not add this to the slate. Try again.')
+      // it was made for the slate as it was, so Keep can never take it now: it goes, and the box is free to ask again
+      if (err?.error === 'stale' && mounted.current) { append(drawingAsk(drawing), { role: 'assistant', content: KEEP_GONE, retry: true }); setRequest(now => now.trim() ? now : drawing.message); setDrawing(null) }
+      else if (mounted.current) setError(err.reason || err.message || 'Could not add this to the slate. Try again.')
       running.current = false
       if (mounted.current) setBusy(false)
       return { text: err.reason || err.message || 'Could not add this to the slate. Try again.', ok: false }
@@ -777,7 +883,8 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   const starterButtons = starters.map(item => <Button size="small" key={item.text} sx={{ textAlign: 'left', textTransform: 'none' }}
     onClick={() => focus && asksWhatElse(item.text) ? whatCanItDo(item.text) : suggest(item)}>{item.text}</Button>)
 
-  const hold = busy && !preview && !drawing ? { reason: 'Preparing the preview…', actions: <Button size="small" onClick={cancel}>Cancel</Button> }
+  const hold = design.hold && !preview && !drawing ? { ...design.hold, actions: design.hold.actions ?? <Button size="small" onClick={cancel}>Stop</Button> }
+    : busy && !preview && !drawing ? { reason: 'Preparing the preview…', actions: <Button size="small" onClick={cancel}>Cancel</Button> }
     : draftWait.left > 0 && !preview && !drawing ? { reason: draftWaitWords(draftWait.left), actions: <Button size="small" onClick={draftWait.drop}>Cancel</Button> }
     : drawing ? {
       reason: busy ? 'Adding the preview to the slate…' : redrawing ? REDRAWING_WORDS : drawingStale ? 'Your drawing changed after this preview. Discard it and ask again.'
@@ -859,12 +966,13 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     notice={agentLeft && !payRefusal ? <Typography variant="body2" color="text.secondary" role="status" data-agent-left="">{agentLeft}</Typography> : null}
     voice={{ surface: 'voice.chat', shareId, run: voiceRun }}
     canSubmit={Boolean(request.trim()) && !busy && !locked && access !== null} maxLength={1000} error={error}
-    placeholder={replying ? `Reply to ${replying.name}, or @Slatebox` : focus ? focusPlaceholder(model, actor) : starters[0]?.text ?? (map ? 'First step → Next step' : 'Add a card called New idea')}
+    submitLabel={design.submitLabel}
+    placeholder={design.placeholder && !replying ? design.placeholder : replying ? `Reply to ${replying.name}, or @Slatebox` : focus ? focusPlaceholder(model, actor) : starters[0]?.text ?? (map ? 'First step → Next step' : 'Add a card called New idea')}
     // Said once there are words to send: the answer is mostly there before the panel is read, and the line coming and going
     // moved the message box under every board a computer opened (2026-12-19).
     helperText={access === null && request.trim() ? 'Checking editing access. You can type while you wait.' : undefined}
-    prompt={history.length && isPhone() ? null : "What should happen on this slate?"}
-    extra={(focus || !hold || replying) && <>
+    prompt={(history.length && isPhone()) || design.selected || design.choice ? null : "What should happen on this slate?"}
+    extra={(!hold && !design.choice && design.above(value => submit(value), Boolean(history.at(-1)?.routed))) || (focus || !hold || replying) && !design.choice && <>
       {/* Who the next message goes to, after "@name" or its chip's Ask in chat: × hands the conversation back to Slatebox. */}
       {replying && <Box data-replying-to={replying.name} sx={{ display: 'inline-flex', alignItems: 'center', gap: .5, px: 1, py: .25, mb: .5, borderRadius: '12px', border: '1px solid', borderColor: plainColor(replying.color), typography: 'caption' }}>
         <span>Replying to <b style={{ color: plainColor(replying.color) }}>{replying.name}</b></span>
@@ -884,7 +992,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     </>}
     // On a phone the newest turn's own buttons (Pro and a balance, looks to choose from, which board) need the room: the
     // starters wait until it is answered.
-    starters={!hold && ownButtons(history.at(-1), payRefusal) && isPhone() ? null : <Box role="group" aria-label="Starter messages" sx={{ display: 'flex', flexWrap: 'wrap', gap: .5, my: 1 }}>
+    starters={design.selected || design.choice || !hold && ownButtons(history.at(-1), payRefusal) && isPhone() ? null : <Box role="group" aria-label="Starter messages" sx={{ display: 'flex', flexWrap: 'wrap', gap: .5, my: 1 }}>
       {/* Where a phone (no hover, no gear) finds "Change this board": first, unless a lane or card is
           selected, whose own phrases ("Make this 3 days") come first. */}
       {!focus && !context && changeBoard}
@@ -903,7 +1011,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     </Suspense>
   </ConversationPanel></>
 
-  return <>{bar}<ConversationPanel onClose={onClose} composer={composer} checking={Boolean(hold?.check)}>
+  return <>{bar}<ConversationPanel room={design.room} onClose={onClose} composer={composer} checking={Boolean(hold?.check)}>
     <Box component="ol" role="log" aria-label="Conversation" sx={{ listStyle: 'none', p: 0, my: 1 }}>
       {/* A first-run slate's welcome, until the first message. */}
       {!history.length && creationBrief && <ChatTurn who="you">{'You asked for: ' + creationBrief}</ChatTurn>}
@@ -912,7 +1020,11 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
         const last = index === history.length - 1
         return turn.role === 'user'
           ? <ChatTurn who={turn.example ? 'example' : 'you'} key={index}>{turn.content}</ChatTurn>
-          : <ChatTurn who={turn.agent ? 'agent' : 'slatebox'} agent={turn.agent ?? null} key={index} after={(turn.opens || turn.catalog || turn.feedback || turn.routed || (last && (turn.adds || turn.boards || turn.choices))) && <>
+          : <ChatTurn who={turn.agent ? 'agent' : 'slatebox'} agent={turn.agent ?? null} key={index} after={(turn.opens || turn.catalog || turn.feedback || turn.routed || turn.design || (last && (turn.retry || turn.signIn)) || (last && (turn.adds || turn.boards || turn.choices))) && <>
+            {/* A reply about a design: the ones to choose from, or Undo and the way back to the others. */}
+            {turn.design && design.under(turn.id)}
+            {last && turn.retry && !busy && <Button size="small" variant="outlined" data-turn-next="retry" sx={{ textTransform: 'none' }} onClick={() => submit(history.findLast(row => row.role === 'user')?.content)}>Try again</Button>}
+            {last && turn.signIn && <SignInToAsk shareId={shareId} words={request.trim() || (history.findLast(row => row.role === 'user')?.content ?? '')} />}
             {/* A routed action's card: the same card Ask Slatebox shows on a plain slate (RoutedIntentCard). */}
             {turn.routed && <RoutedIntentCard routed={turn.routed} shareId={shareId} host={cardHost} context={routedContext}
               onChange={next => settleRouted(index, next)} onSuggestion={actionId => revealSuggestion(shareId, actionId)} />}

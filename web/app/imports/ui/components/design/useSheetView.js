@@ -2,7 +2,7 @@
 // pan, half of it went out at the top: a Look was picked for an invitation nobody could see), words and pictures just
 // above it, above the keyboard too; and when the sheet closes the view is the one it was, unless somebody has moved it.
 import React from 'react'
-import { inSight, showAbove, showPage, viewOf } from '../../common/showPage.mjs'
+import { inClear, showAbove, showPage, viewOf } from '../../common/showPage.mjs'
 import { sameView } from '../../../api/common/fit-clear.mjs'
 import { pageMostSeen } from '../../../api/common/design/bar-place.mjs'
 
@@ -58,8 +58,8 @@ export function useTalkView(v2, talking) {
     // the canvas gives up its lower half a moment after the conversation is there
     const timer = setInterval(() => {
       tries += 1
-      if (!inSight(v2, box)) { showPage(v2, box); shown = viewOf(v2) }
-      if (shown || tries > 8) clearInterval(timer)
+      if (!inClear(v2, box) && (!shown || sameView(middle(shown), middle(viewOf(v2)), 1))) { showPage(v2, box); shown = viewOf(v2) }
+      if (tries > 8) clearInterval(timer)
     }, 120)
     return () => { clearInterval(timer); setTimeout(() => back(v2, from, shown), 160) }
   }, [v2, talking])

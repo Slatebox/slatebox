@@ -97,6 +97,7 @@ export function drawingHeading(drawing) {
   if (drawing.mode === 'play') return 'Interactive route'
   if (drawing.drawing) return drawing.drawing.change ? 'This drawing, changed' : 'A drawing for the slate'
   const count = drawing.labels?.length ?? 0
+  if (!count) return 'A drawing for the slate'
   return count === 1 ? '1 note for the slate' : count + ' notes for the slate'
 }
 
@@ -348,6 +349,19 @@ export function previewShownLine(draft) {
   if (!draft?.repaints) return 'Shown on the canvas with dashed outlines. Nothing is added until you keep it.'
   return `Shown on the canvas in ${draft.repaints === 1 ? 'its' : 'their'} new colors, with dashed outlines. Nothing changes until you keep it.`
 }
+
+/**
+ * Whether a preview holds nothing at all: no note, line, board or picture, and no change. It is never offered to keep (Keep
+ * could only fail, and the message box waited for it, 2026-12-24): the conversation says so (NOTHING_MADE), their words in the box.
+ */
+export function previewIsEmpty(draft) {
+  if (!draft || draft.reply || draft.run || draft.action || draft.component || draft.beside || draft.replace || draft.imported || draft.drawing || draft.picker || draft.repaints || draft.mode === 'play') return false
+  const canvas = draft.canvas ?? {}
+  return !draft.links && !canvas.workshop && ![draft.labels, draft.changes, draft.removed, canvas.nodes, canvas.links, canvas.changed].some((list) => list?.length > 0)
+}
+/** What Keep says of a preview that was made for the slate as it was before somebody changed it. */
+export const KEEP_GONE = 'Your slate changed after this preview, so nothing was added. Ask again and it is made for the slate as it is now.'
+export const NOTHING_MADE = 'Nothing came of that, so there is nothing to keep and your slate is as it was. Say it another way, or try again.'
 
 /**
  * The preview's heading: who made it (the agent, or Slatebox from the words) and what it is. A smart component

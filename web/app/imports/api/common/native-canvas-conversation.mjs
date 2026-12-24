@@ -99,11 +99,12 @@ export function draftingRefusal({selfHosted,aiOn=false,guest=false,meter=null,pi
     if(picture) return {error:'ai-unavailable',reason:'Drawing a picture needs the agent, which is not available just now. Try again in a moment.'}
     return {error:'ai-unavailable',reason:before ? 'AI drafting is not available just now. Try again in a moment.' : 'The agent is not available just now. Try again in a moment.'}
   }
-  if(before) return {error:'drafting-off',reason:aiOn && guest ? 'Drafting from a request is for signed-in members of this install. Sign in to use it.'
+  // (signIn: the conversation puts Sign in right under it)
+  if(before) return {error:'drafting-off',...(aiOn && guest && {signIn:true}),reason:aiOn && guest ? 'Drafting from a request is for signed-in members of this install. Sign in to use it.'
     : 'Drafting from a request needs an AI model, and this install does not have one turned on. Ask your administrator to turn on AI drafting.'}
   // (a guest is never told that there is no agent here: a member's own connection, or their team's, may well be one)
   const what=picture ? 'Drawing a picture' : 'Making something from your words'
-  if(guest) return {error:'drafting-off',reason:aiOn ? `${what} needs the agent, which is for signed-in members of this install. Sign in to use it.`
+  if(guest) return {error:'drafting-off',signIn:true,reason:aiOn ? `${what} needs the agent, which is for signed-in members of this install. Sign in to use it.`
     : `${what} needs the agent, and guests cannot use it on this install. Sign in if you have an account here.`}
   return {error:'drafting-off',reason:`${what} needs the agent, and it is not turned on for this install. Ask your administrator to turn it on.`}
 }
