@@ -152,7 +152,7 @@ export const presentationsLiveGet = defineAction({
     if (!live) return { live: null }
     const { deck: given, ...rest } = live
     // (its name may give away a note a board hides now: hidden-decks.mjs)
-    const [deck] = access.canEdit ? [given] : decksWithoutHidden([given], access.slateBase)
+    const [deck] = access.canEdit ? [given] : decksWithoutHidden([given], deps.checkCopies ? await deps.checkCopies.start(access.slateBase) : access.slateBase)
     return { live: { ...rest, name: deck.name || '', steps: deck.viewpoints.length } }
   },
 })

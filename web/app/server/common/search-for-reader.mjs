@@ -30,15 +30,18 @@ export function findsIn(row, asked) {
 
 /**
  * query: the parts of a list's query (slateFilter), one of them { $text }. find(parts, projection) → rows; mayEdit(row) of
- * the person who searches. → the parts to ask instead; the same ones when no such slate is among those listed.
+ * the person who searches; start(row): the slate as whoever only reads it gets it (learn/check-copy.mjs). → the parts to ask instead; the same ones when no such slate is among those listed.
  */
-export async function searchForReader({ query, asked, userId, find, mayEdit }) {
+export async function searchForReader({ query, asked, userId, find, mayEdit, start = (row) => row }) {
   const listed = query.filter((part) => !part.$text)
   if (!asked || listed.length === query.length) return query
   const boards = await find([...listed, { userId: { $ne: userId } }, { $or: [{ 'creative.model.workshop.behaviour.rules.kind': 'reveal' }, { boards: { $exists: true } }] }],
     { 'options.styleOriginal': 0, 'options.searchText': 0 })
   const judged = []
-  for (const row of boards) if (waitingNotes(row).size && !await mayEdit(row)) judged.push(row)
+  for (const stored of boards) {
+    const row = await start(stored) // eslint-disable-line no-await-in-loop
+    if (waitingNotes(row).size && !await mayEdit(stored)) judged.push(row) // eslint-disable-line no-await-in-loop
+  }
   if (!judged.length) return query
   const others = [...query, { _id: { $nin: judged.map((row) => row._id) } }]
   const found = judged.filter((row) => findsIn(rowForCard(row), asked)).map((row) => row._id)

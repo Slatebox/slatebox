@@ -15,7 +15,7 @@ import { drawnWithout, forgetting } from '../../imports/ui/components/presentati
 import { sanitizeLayout } from './presentationRequest.mjs'
 
 /** The fields of a slate this reads: what a caller fetches. */
-export const HIDING_FIELDS = Object.freeze({ nodes: 1, 'creative.model': 1, boards: 1 })
+export const HIDING_FIELDS = Object.freeze({ nodes: 1, 'creative.model': 1, boards: 1, projectId: 1 })
 // What a kept deck says in words, and what of it a visitor of a published one is sent.
 const SAID_IN = ['name', 'description', 'viewpoints', 'direction', 'deck', 'viewpointsManuallyChanged', 'speakerNotes', 'quality']
 const SHOWN_IN = ['name', 'description', 'viewpoints', 'deck', 'direction'] // (a line in several is named by the step it plays in)

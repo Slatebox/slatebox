@@ -30,6 +30,7 @@ import { HOW_NOTE_ID, howItWorksText, rebuiltNoteLines } from '../first-slate-bo
 import { rulesSetBy } from '../../imports/api/common/workshop-marks.mjs'
 import { storeFile } from '../common/fileStore'
 import { decksWithoutHidden } from './hidden-decks.mjs'
+import { checkCopies } from '../learn/check-copy-meteor.js'
 import { MAIN_BOARD, recordsGone, boardIdPattern, boardRecordId, boardSaveWrite, boardRecords, boardsCounter, boardsCounterRecordId, slateAsBoard, slateAsCreative, slateBoards } from '../../imports/api/common/slate-boards.mjs'
 import { PERSON_FIELDS } from '../sharing/named-access.mjs'
 import { forgetNameShown, nameOnBoard, nameShownOnBoard } from '../roster/board-names-meteor'
@@ -446,6 +447,8 @@ async function publishPresentationState(shareId, native, opts = null) {
       while (!stopped) {
         const pass = sequence
         const state = await resolve()
+        // (a course's knowledge check: as every learner starts it, never with the chips where its author left them)
+        if (state && !state.canEdit) state.slateBase = await checkCopies.start(state.slateBase)
         // the name a board keeps of this person here: their page draws a move anyway before the server has stored it
         const nameHere = !native && userId && state?.canEdit ? await nameShownOnBoard(userId, state.slateBase) : null
         if (stopped) return

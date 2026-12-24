@@ -10,6 +10,7 @@ import app from './expressApp'
 import { withoutTrailingSlashes } from '../imports/api/common/trailing-slashes.mjs'
 import { presentationMeta } from './common/presentationMeta.mjs'
 import { SHARE_IMAGE_FIELDS, slateShareImage, slateShareText } from './common/share-image.mjs'
+import { checkCopies } from './learn/check-copy-meteor.js'
 import { DOC_TITLE as COURSES_DOC_TITLE } from '../imports/ui/components/learn/catalog/catalogCopy.mjs'
 import { coursesAppHead, infographicsIndexHead, libraryItemHead, libraryItemTitle, libraryPlayHead, librarySlugOf, withPageTitle } from './library/item-meta.mjs'
 import { publicSources } from '../imports/api/common/infographics/public-sources.mjs'
@@ -489,7 +490,7 @@ onPageLoad(async (sink) => {
             { fields: { 'options.id': 1, 'options.name': 1, 'options.description': 1, 'options.isPublic': 1, 'options.isPrivate': 1, 'options.isUnlisted': 1, 'options.staticImage': 1, ...SHARE_IMAGE_FIELDS } }
           ).catch(() => null)
         : null
-    const boardImage = shared && slateShareImage(shared, storedFileBase())
+    const boardImage = shared && slateShareImage(await checkCopies.start(shared), storedFileBase())
     const sharedText = shared && slateShareText(shared)
 
     const imageUrl =
@@ -653,7 +654,7 @@ async function shellBoardOf(shareId) {
     { shareId, 'options.isPublic': true, 'options.isPrivate': { $ne: true }, 'options.isUnlisted': { $ne: true } },
     { fields: { ...SHELL_BOARD_FIELDS } }
   )
-  return canvasShellBoard(slate)
+  return canvasShellBoard(await checkCopies.start(slate))
 }
 
 // A slate its Living architecture opens to anyone with the link: { repo, indexable (its owner let search engines list

@@ -279,7 +279,7 @@ export async function getSlatesForUser(opts, user, { inPage = false } = {}) {
     // A search finds nothing by a note a board still keeps back, for somebody who may not edit that slate (their own always).
     const queryable = opts.type === 'mine' ? sFilter : await searchForReader({
       query: sFilter, asked: opts.filterString, userId: user._id,
-      find: (parts, projection) => Slates.rawCollection().find({ $and: parts }, { projection }).toArray(),
+      find: (parts, projection) => Slates.rawCollection().find({ $and: parts }, { projection }).toArray(), start: checkCopies.start,
       mayEdit: (row) => canEditSlate(user._id, row, { projectKey: opts.linkKey || opts.projectKey || null, inPage: true }),
     })
     // const start = new Date().valueOf()
@@ -307,7 +307,7 @@ export async function getSlatesForUser(opts, user, { inPage = false } = {}) {
       )
     // console.log('duration to get both', (new Date().valueOf() - start) / 1000)
     // Somebody else's slate: its card draws no words of a note its board still keeps back.
-    const slates = found.map((row) => (row.userId === user._id ? row : rowForCard(row)))
+    const slates = await Promise.all(found.map(async (row) => (row.userId === user._id ? row : rowForCard(await checkCopies.start(row)))))
     // Each card names the slate's owner, not the viewer (a shared project lists other people's slates).
     const named = await withAuthorNames(slates, {
       viewerId: user._id,

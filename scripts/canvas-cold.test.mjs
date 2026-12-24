@@ -494,7 +494,7 @@ test('the first view is only a public slate\'s, and only what anyone who opens i
   assert.equal((canvasShellHtml('S', { board: null }).match(/class="sb-canvas-note"/g) || []).length, SHELL_NOTES.length)
   // the server reads it with the public-slate rule and only the fields it draws from
   const startup = read('server/startup.js')
-  assert.match(startup, /async function shellBoardOf\(shareId\) \{\s*const slate = await Slates\.findOneAsync\(\s*\{ shareId, 'options\.isPublic': true, 'options\.isPrivate': \{ \$ne: true \}, 'options\.isUnlisted': \{ \$ne: true \} \},\s*\{ fields: \{ \.\.\.SHELL_BOARD_FIELDS \} \}\s*\)\s*return canvasShellBoard\(slate\)/)
+  assert.match(startup, /async function shellBoardOf\(shareId\) \{\s*const slate = await Slates\.findOneAsync\(\s*\{ shareId, 'options\.isPublic': true, 'options\.isPrivate': \{ \$ne: true \}, 'options\.isUnlisted': \{ \$ne: true \} \},\s*\{ fields: \{ \.\.\.SHELL_BOARD_FIELDS \} \}\s*\)\s*return canvasShellBoard\(await checkCopies\.start\(slate\)\)/)
   assert.match(startup, /import \{ SHELL_BOARD_FIELDS, canvasShellBoard \} from '\.\/first-load\/canvas-shell-board\.mjs'/)
 })
 

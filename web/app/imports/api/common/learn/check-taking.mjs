@@ -37,6 +37,19 @@ export function submittedBoard(board) {
   return { ...board, behaviour: { ...board.behaviour, rules: board.behaviour.rules.map((rule) => (waits(rule) ? { ...rule, after: 'answer' } : rule)) } }
 }
 
+/**
+ * A check's board as every learner starts it: the chips of its questions in the tray, wherever its author, trying the check,
+ * left them. A card that belongs to no question stays where it is. The same board when nothing has to move, and for a board
+ * that is no graded check (it has no answer of one's own: where its cards are is everybody's).
+ */
+export function startingBoard(board) {
+  const tray = board?.quiz?.tray, questions = tray ? checkQuestions(board) : null
+  if (!questions || !quizAnswerRule(board)) return board
+  const chips = new Set(questions.flatMap((question) => question.cards ?? []))
+  const moved = (card) => chips.has(card.id) && card.laneId !== tray
+  return board.cards?.some(moved) ? { ...board, cards: board.cards.map((card) => (moved(card) ? { ...card, laneId: tray } : card)) } : board
+}
+
 /** The board as this learner sees one question of it: their chips where they put them, ringed once graded. `submitted`: their attempt is in. */
 export function checkStageView(board, { placements = [], perQuestion = null, qid, submitted = false } = {}) {
   const questions = checkQuestions(board)

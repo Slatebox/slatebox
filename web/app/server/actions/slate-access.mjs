@@ -11,6 +11,10 @@ import { slateForReader } from '../common/slate-for-reader.mjs'
 export const slateForPage = async (found, principal, { deps }) =>
   (found.canEdit || !deps.checkCopies ? found.slate : (await deps.checkCopies.open(found.slate, { _id: principal.userId, isAnonymous: principal.kind === 'guest' })).slate)
 
+// What a read that is no page's is given: without the notes a board keeps back, and a course's knowledge check as every learner
+// starts it (learn/check-copy.mjs). access: { canEdit, isOwner }.
+export const slateForRead = async (slate, access, { deps }) => (deps.checkCopies ? deps.checkCopies.forReader(slate, access) : slateForReader(slate, access))
+
 // A person in the app (Ask Slatebox) by the session's rule, an agent by its token's: the same slate either way.
 // ctx.access carries canEdit and isOwner for the handler, as loadSlate leaves them for a token.
 // byProjectLink: the action also takes the project link the page was opened with (ctx.projectKey, server/actions/ddp.mjs).
@@ -20,7 +24,7 @@ export const loadSlateForCaller = (write, { byProjectLink = false } = {}) => asy
   if (!found?.slate || !found.canRead) throw problem(404, 'not_found', 'Slate not found or unavailable.')
   if (write && !found.canEdit) throw problem(403, 'forbidden', 'Slate not found or unavailable.')
   ctx.access = { canEdit: Boolean(found.canEdit), isOwner: found.slate.userId === principal.userId, role: found.canEdit ? 'EDIT' : found.role || 'VIEW' }
-  if (ctx.inPage !== true) return slateForReader(found.slate, ctx.access)
+  if (ctx.inPage !== true) return slateForRead(found.slate, ctx.access, ctx)
   return slateForPage(found, principal, ctx)
 }
 
@@ -35,7 +39,7 @@ export const loadSlate = (write) => async (principal, input, ctx) => {
   )
   if (authorized) {
     ctx.access = access
-    return slateForReader(slate, access)
+    return slateForRead(slate, access, ctx)
   }
   // A visitor reads public slates only, and learns nothing about any other.
   if (principal.kind === 'visitor')

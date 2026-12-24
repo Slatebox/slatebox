@@ -10,7 +10,7 @@ import { waitingNotes } from '../../imports/api/common/waiting-notes.mjs'
 export const publicSlate = slate => Boolean(slate?.options?.isPublic && !slate.options.isPrivate && !slate.options.isUnlisted)
 
 /** What the picture is judged by, beside its options: which notes the slate's boards keep back now, and which it left out (previewHid). */
-export const SHARE_IMAGE_FIELDS = Object.freeze({ 'creative.model': 1, boards: 1, previewHid: 1 })
+export const SHARE_IMAGE_FIELDS = Object.freeze({ 'creative.model': 1, boards: 1, previewHid: 1, projectId: 1 })
 
 /**
  * The board picture a public slate's share card shows, or null (the card then shows the logo): also while a board keeps a

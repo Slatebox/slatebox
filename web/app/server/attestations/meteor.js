@@ -25,6 +25,7 @@ import { attestationPdf, signedOffPicture, slateSvg } from './render.mjs'
 import { writeZip } from '../diagram-import/zip.mjs'
 import { mountAttestationRoutes as mountRoutes } from './routes.mjs'
 import { EvidenceRefused, registerEvidenceBundles } from '../evidence/bundles.mjs'
+import { checkCopies } from '../learn/check-copy-meteor.js'
 import { learn } from '../learn/meteor'
 import { publicCatalog } from '../learn/public-catalog-meteor'
 import { madeWith } from '../made-with/meteor'
@@ -61,11 +62,11 @@ export const attestations = createAttestations({
   slateChangers: slateChangersFrom(SlateEvents.rawCollection()),
   lastAttested: lastAttestedFrom(AuditEvents.rawCollection(), { cloud: isCloudEdition(Meteor.settings) }),
   findSlate: (shareId) => Slates.rawCollection().findOne({ shareId }, { projection: { userId: 1, orgId: 1, studentTouched: 1, 'options.isPublic': 1 } }),
-  // Whether a board of the slate hides notes now from whoever only reads it.
-  // (a slate that cannot be found may hide some)
+  // Whether a board of the slate hides notes now from whoever only reads it: on a course's knowledge check by how every learner
+  // starts it, never by its author's own try (learn/check-copy.mjs). (a slate that cannot be found may hide some)
   heldBack: async (slate) => {
     const whole = slate.nodes ? slate : await Slates.rawCollection().findOne({ shareId: slate.shareId }, { projection: HIDING_FIELDS })
-    return !whole || waitingNotes(whole).size > 0
+    return !whole || waitingNotes(await checkCopies.start(whole)).size > 0
   },
   record: (entry) => audit.record(entry),
   render,

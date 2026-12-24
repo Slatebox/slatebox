@@ -4,6 +4,7 @@ import { deckSaved } from '../tips/deck.mjs'
 import { Meteor } from 'meteor/meteor'
 import { check, Match } from 'meteor/check'
 import { canEditSlate, deckAuthorMayKeep, findSlate } from '../common/slate-access'
+import { checkCopies } from '../learn/check-copy-meteor.js'
 import { withShownAuthor } from '../common/outside-names-meteor'
 import { slateInArchive, slateProjectRoleOf } from '../projects/access-meteor'
 import { PUBLISHED_ORDER, playingDeck, replacedDecks } from './published-deck.mjs'
@@ -101,7 +102,7 @@ async function publishedLook({ slateShareId, presentation, presentationData, dir
   if (!direction || typeof direction !== 'object' || !Array.isArray(direction.steps)) return null
   const { layout: planned } = sanitizeLayout(presentation.presentationData ?? presentationData)
   if (!planned) return null
-  const saved = await Slates.findOneAsync({ shareId: slateShareId }, { fields: { nodes: 1, 'options.name': 1, 'options.viewPort': 1, 'options.space3d': 1, 'creative.model': 1, boards: 1 } })
+  const saved = await checkCopies.start(await Slates.findOneAsync({ shareId: slateShareId }, { fields: { ...HIDING_FIELDS, 'options.name': 1, 'options.viewPort': 1, 'options.space3d': 1 } }))
   // The saved slate, when it has every note the deck shows; otherwise (an edit not saved yet) the
   // editor's own copy, cut down the same way to what the player draws.
   const wanted = [], hidden = saved ? waitingNotes(saved) : new Set(), art = quotingArt(saved?.nodes, hidden)
@@ -697,7 +698,9 @@ method[CONSTANTS.methods.presentations.updateLinks] = async ({ slateShareId }) =
 const asLayout = (stored) => { try { return typeof stored === 'string' ? JSON.parse(stored) : stored } catch { return null } }
 // What takes the words of the notes the slate's boards hide now out of a kept deck (hidden-decks.mjs), or null.
 const noteIds = (slate) => new Set((slate?.nodes || []).map((node) => String(node?.options?.id)))
-const hidingSlate = (shareId) => Slates.findOneAsync({ shareId }, { fields: HIDING_FIELDS })
+// (a course's knowledge check hides what it hides from a learner who starts it, for its author's own decks too: where the chips
+// lie on the author's slate says nothing. learn/check-copy.mjs)
+export const hidingSlate = async (shareId) => checkCopies.start(await Slates.findOneAsync({ shareId }, { fields: HIDING_FIELDS }))
 const forgetHidden = async (shareId, kept, sent = null) => forgetHiddenOf(await hidingSlate(shareId), kept, sent)
 /** One slate's decks as they are shown or read now, unpublished ones too: without what its boards hide by now. Never what is saved. */
 // marked: for whoever edits them, each line left out says that it is hidden (hidden-lines.mjs)

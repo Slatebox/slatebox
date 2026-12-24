@@ -34,7 +34,7 @@ test('while a board keeps a note back, only a picture that left it out is shown;
   assert.equal(shown({ ...main('tray'), previewHid: ['answer', 'gone'] }), png)
   for (const previewHid of [undefined, [], ['answer']]) assert.equal(shown({ ...main('yes'), previewHid }), png, 'answered')
   assert.equal(shown({ ...main('tray'), boards: { b2: { model: workshop('tray', 'more') } }, previewHid: ['answer'] }), null, 'a further board hides another')
-  assert.deepEqual(Object.keys(SHARE_IMAGE_FIELDS), ['creative.model', 'boards', 'previewHid']); assert.match(app('server/startup.js'), /'options\.staticImage': 1, \.\.\.SHARE_IMAGE_FIELDS \}/)
+  assert.deepEqual(Object.keys(SHARE_IMAGE_FIELDS), ['creative.model', 'boards', 'previewHid', 'projectId']); assert.match(app('server/startup.js'), /'options\.staticImage': 1, \.\.\.SHARE_IMAGE_FIELDS \}/)
   // the page says what its picture left out as it is drawn, and the server keeps that beside the picture, or that nothing was said
   assert.match(app('imports/ui/pages/Canvas.jsx'), /const hid = \[\.\.\.hiddenNotes\(drawing\)\][^\n]*\n[^\n]*\n[^\n]*previewFrame\([^\n]*\.filter\(\(node\) => !hid\.includes\(node\.options\?\.id\)\)\)\n\s+slatePng\(drawing,/)
 })

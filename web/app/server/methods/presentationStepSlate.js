@@ -4,7 +4,8 @@ import { Meteor } from 'meteor/meteor'
 import { check, Match } from 'meteor/check'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import { Slates } from '../../imports/api/common/models'
-import { canReadSlate } from '../common/slate-access'
+import { canEditSlate, canReadSlate } from '../common/slate-access'
+import { checkCopies } from '../learn/check-copy-meteor.js'
 import { readStepSlate } from './presentationStepSlateRead.mjs'
 
 const NAME = 'presentations.stepSlate'
@@ -22,7 +23,10 @@ Meteor.methods({
     this.unblock()
     try {
       return await readStepSlate({
-        findSlate: (id) => Slates.findOneAsync({ shareId: id }, { fields: FIELDS }),
+        findSlate: async (id) => {
+          const slate = await Slates.findOneAsync({ shareId: id }, { fields: FIELDS }), own = await checkCopies.start(slate)
+          return own === slate || await canEditSlate(this.userId, slate) ? slate : own
+        },
         canRead: (userId, slate) => canReadSlate(userId, slate, { inPage: true }),
       }, { userId: this.userId, shareId, ...(parts != null && { part: part ?? 0, parts }) })
     } catch (error) {

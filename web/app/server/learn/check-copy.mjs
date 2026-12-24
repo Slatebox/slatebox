@@ -3,11 +3,13 @@
 // submitted an attempt that answers the board, and from then on whenever they open it. Nothing is stored for it.
 //   who takes it   whoever may not edit the slate, and an editor whose page came from the course (?learn=<projectId>)
 //   where          only a slate that is a check step of its own project's course; any other slate opens as it is stored
+//   by what        this learner's own answers alone. Where the chips lie on the stored slate (its author tried the check) says
+//                  nothing: whoever only reads gets the slate as every learner starts it (start), before any other rule is asked
 // No Meteor here: the stores are handed in (check-copy-meteor.js).
 import { applyPlacements, revealRule } from 'slateboxjs/workshops/model'
 import { revealDue } from 'slateboxjs/workshops/learn'
 import { slateBoards } from '../../imports/api/common/slate-boards.mjs'
-import { submittedBoard } from '../../imports/api/common/learn/check-taking.mjs'
+import { startingBoard, submittedBoard } from '../../imports/api/common/learn/check-taking.mjs'
 import { waitingOn } from '../../imports/api/common/waiting-notes.mjs'
 import { slateForReader } from '../common/slate-for-reader.mjs'
 import { learnerOf } from './attempts.mjs'
@@ -21,18 +23,43 @@ function answers(workshop, attempt) {
   } catch { return false }
 }
 
+const started = (record) => {
+  const workshop = record?.model?.workshop, board = workshop && startingBoard(workshop)
+  return board === workshop ? record : { ...record, model: { ...record.model, workshop: board } }
+}
+/** The slate with every check on it as a learner starts it, or the same slate when they all lie so. */
+function asStarted(slate) {
+  const creative = started(slate.creative)
+  const boards = Object.entries(slate.boards || {}).map(([id, record]) => [id, started(record)])
+  const same = creative === slate.creative && boards.every(([id, record]) => record === slate.boards[id])
+  return same ? slate : { ...slate, creative, ...(slate.boards && { boards: Object.fromEntries(boards) }) }
+}
+
 /**
  * driveOf(projectId) → the project with its course, whichever of its folders projectId names.
  * attempts: { mine(slateId, boardId, learner) } (attempts.mjs). principalOf(user) → who answers.
  * canEdit: whether they may edit the slate, or a function that says so (asked only where it matters).
  */
 export function createCheckCopies({ driveOf, attempts, principalOf }) {
+  // the project whose course has this slate as a check step, or null
+  async function courseOf(slate) {
+    const drive = slate?.projectId ? await driveOf(slate.projectId) : null
+    return drive?.course?.path?.some((step) => step.kind === 'check' && step.slateId === slate._id) ? drive : null
+  }
+  /**
+   * The slate for whoever only reads it: on a check step as every learner starts it, any other as it is stored. The very same
+   * object when there is nothing to change. Its _id, projectId, creative and boards have to be read with it.
+   */
+  async function start(slate) {
+    const own = slate?.projectId ? asStarted(slate) : slate
+    return own === slate || !(await courseOf(slate)) ? slate : own
+  }
   async function hiddenFrom(slate, user, { canEdit = false, learn = null } = {}) {
     if (!slate?.projectId || (canEdit === true && !learn)) return null
-    const boards = slateBoards(slate).map((board) => ({ id: board.id, workshop: board.model.workshop, waiting: waitingOn(board.model.workshop) })).filter((board) => board.waiting.length)
+    const boards = slateBoards(asStarted(slate)).map((board) => ({ id: board.id, workshop: board.model.workshop, waiting: waitingOn(board.model.workshop) })).filter((board) => board.waiting.length)
     if (!boards.length) return null
-    const drive = await driveOf(slate.projectId)
-    if (!drive?.course?.path?.some((step) => step.kind === 'check' && step.slateId === slate._id)) return null
+    const drive = await courseOf(slate)
+    if (!drive) return null
     if (learn !== drive._id && (typeof canEdit === 'function' ? await canEdit() : canEdit)) return null
     const principal = principalOf(user), learner = principal?.userId ? learnerOf(principal) : null
     const hidden = new Set()
@@ -43,12 +70,18 @@ export function createCheckCopies({ driveOf, attempts, principalOf }) {
     return hidden.size ? hidden : null
   }
   return {
+    start,
+    /** The slate for a read that is no page's (an agent's, a file's): whole for whoever may edit it. access: { canEdit, isOwner } */
+    async forReader(slate, access = {}) {
+      return access.canEdit || access.isOwner ? slate : slateForReader(await start(slate), access)
+    },
     /** The ids of the notes this person still waits for, or null: the slate is theirs whole. */
     hiddenFrom,
     /** → { slate, copy }: copy is null when the slate is whole, else what the page is told of it. */
     async open(slate, user, { canEdit = false, learn = null } = {}) {
       const hidden = await hiddenFrom(slate, user, { canEdit, learn })
-      return hidden ? { slate: slateForReader(slate, { hidden }), copy: { mayEdit: canEdit } } : { slate, copy: null }
+      if (hidden) return { slate: slateForReader(asStarted(slate), { hidden }), copy: { mayEdit: canEdit } }
+      return { slate: canEdit ? slate : await start(slate), copy: null }
     },
   }
 }

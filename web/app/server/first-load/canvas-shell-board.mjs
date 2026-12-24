@@ -24,7 +24,7 @@
 // a workshop board's rules, which drawing its notes needs (server/main.js loads them too)
 import 'slateboxjs/workshops/behaviour'
 import { publicSlate } from '../common/share-image.mjs'
-import { waitingNotes } from '../../imports/api/common/waiting-notes.mjs'
+import { quotingArt, waitingNotes } from '../../imports/api/common/waiting-notes.mjs'
 import { displayText } from '../common/note-words.mjs'
 import { safeColor, slateViewModel } from '../mcp/slate-view.mjs'
 import { slatePreview } from '../../imports/api/common/slate-preview.mjs'
@@ -56,10 +56,13 @@ export const SHELL_BOARD = Object.freeze({
 const NOTE_FIELDS = Object.freeze(['id', 'x', 'y', 'xPos', 'yPos', 'width', 'height', 'text', 'shape', 'shapeHint', 'vectorPath',
   'backgroundColor', 'borderColor', 'borderWidth', 'borderStyle', 'fontColor', 'foregroundColor', 'fontSize', 'fontFamily',
   'fontWeight', 'fontStyle', 'textXAlign', 'textYAlign', 'lineHeight', 'rotate', 'opacity', 'image', 'isComment', 'hidden',
-  'groupId', 'filters.vect', 'textTransform', 'borderOpacity', 'artwork.fit'])
+  'groupId', 'filters.vect', 'textTransform', 'borderOpacity', 'artwork.fit', 'styleRole'])
 // A further board's id is 'b' and its number (slate-boards.mjs nextBoardId; numbers are never given out twice): its model
 // and its place, never its undo history or trades.
 const FURTHER_BOARDS = Array.from({ length: 63 }, (_, i) => `b${i + 2}`)
+
+// The notes a board still hides, and what a style wrote on the slate out of their words (waiting-notes.mjs quotingArt).
+const waitingIn = (slate) => { const hidden = waitingNotes(slate); return new Set([...hidden, ...quotingArt(slate.nodes, hidden)]) }
 
 /**
  * The Slates fields server/startup.js reads for the first view (a find projection): the public-slate rule, the canvas
@@ -67,7 +70,7 @@ const FURTHER_BOARDS = Array.from({ length: 63 }, (_, i) => `b${i + 2}`)
  */
 export const SHELL_BOARD_FIELDS = Object.freeze(Object.fromEntries([
   'options.isPublic', 'options.isPrivate', 'options.isUnlisted', 'options.containerStyle.backgroundColor', 'options.workshopOrigin', 'options.openOn',
-  'created', 'creative.model',
+  'created', 'projectId', 'creative.model',
   ...FURTHER_BOARDS.flatMap((id) => [`boards.${id}.model`, `boards.${id}.origin`]),
   ...NOTE_FIELDS.map((field) => `nodes.options.${field}`),
   'nodes.relationships.associations',
@@ -258,7 +261,7 @@ function phoneBoardOf(input, limits) {
     const half = Math.max(PHONE_VIEW.under / 2, region.width / 2 + PHONE_VIEW.pad)
     const middle = region.x + region.width / 2
     const drawn = drawnSlate({ ...preview, options: { ...preview.options, containerStyle: input.options.containerStyle } }, limits,
-      (x, w) => x < middle + half && x + w > middle - half, waitingNotes(input))
+      (x, w) => x < middle + half && x + w > middle - half, waitingIn(input))
     if (!drawn?.notes.length) return null
     // The board's name, where its title row draws it (its legend's chips stay the canvas's).
     const title = engineModel.boardChromeShapes(workshop, size, chromeOptions()).find((shape) => shape.t === 'text' && shape.role === 'board-title')
@@ -337,7 +340,7 @@ export function canvasShellBoard(input, limits = SHELL_BOARD) {
       return null
     }
   }
-  const drawn = drawnSlate(slate, limits, undefined, waitingNotes(input))
+  const drawn = drawnSlate(slate, limits, undefined, waitingIn(input))
   if (!drawn?.notes.length) return null
   const { minX, minY, maxX, maxY } = drawn.box
   const pad = limits.padding

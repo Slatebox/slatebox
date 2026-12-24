@@ -6,7 +6,10 @@ import { after, before, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { meteor } from './meteor-stubs.mjs'
 meteor.mock('server/exec/meteor', { createMeteorExec: () => ({}), ensureExecCollections() {}, execLimits: () => ({}), readSlateByShareId: async () => null, audienceOf: async () => null })
+meteor.mock('server/common/rawMongoSearch', { default: async (collection, query, op) => { const rows = await collection.rawCollection().find(query).toArray(); return op === 'count' ? rows.length : rows } })
 meteor.db.slateEvents.aggregate = () => ({ toArray: async () => [] })
+meteor.db.slateEvents.distinct = async () => []
+const { attestations } = await import('../web/app/server/attestations/meteor.js')
 await meteor.startup()
 await import('../web/app/server/methods/slates.js')
 await import('../web/app/server/methods/collaborators.js')
@@ -20,12 +23,16 @@ const { relaySeats } = await import('../web/app/server/common/relay-seats-meteor
 after(() => relaySeats.stop())
 const { registry } = await import('../web/app/server/actions/mount.js')
 process.chdir(fileURLToPath(new URL('../web/app', import.meta.url)))
+const { default: tokens } = await import('../web/app/server/api-token-auth.mjs')
+const { checkCopies } = await import('../web/app/server/learn/check-copy-meteor.js')
 const { db } = meteor
+// where the check's chips lie on the stored slate: in the tray, or (check-step-tried.test.mjs) where its author's own try left them
+const LIE = globalThis.chipsLieIn ?? 'tray'
 const WORD = /quokka|zanzibar|giraffe|tripled after/i
-const board = (more = {}) => ({ version: 1, title: 'Guess', lanes: ['tray', 'yes', 'no'].map((id) => ({ id, label: id })), cards: ['chip', 'chip2'].map((id) => ({ id, label: id, laneId: 'tray' })),
+const board = (more = {}) => ({ version: 1, title: 'Guess', lanes: ['tray', 'yes', 'no'].map((id) => ({ id, label: id })), cards: ['chip', 'chip2'].map((id) => ({ id, label: id, laneId: LIE })),
   quiz: { mode: 'practice', tray: 'tray', questions: [{ qid: 'q', prompt: 'Well?', lanes: ['yes', 'no'], cards: ['chip', 'chip2'] }] },
   behaviour: { version: 1, rev: 1, rules: [
-    { id: 'a', kind: 'answer', on: true, severity: 'warn', set: { by: 'own', at: '2026-12-01T00:00:00.000Z', via: 'canvas' }, questions: [{ qid: 'q', type: 'sort', keyRef: 'k1', points: 1 }] },
+    { id: 'a', kind: 'answer', on: true, severity: 'warn', set: { by: 'own', at: '2026-12-01T00:00:00.000Z', via: 'canvas' }, questions: [{ qid: 'q', type: 'match', keyRef: 'k1' }] },
     { id: 'r', kind: 'reveal', on: true, severity: 'warn', set: { by: 'own', at: '2026-12-01T00:00:00.000Z', via: 'canvas' }, after: 'all-placed', notes: ['answer'], ...more }] } })
 const line = (id, parentId, childId, label) => ({ id, parentId, childId, label })
 const note = (id, text, associations = [], more = {}) => ({ options: { id, text, xPos: 0, yPos: 0, width: 200, height: 80, ...more }, relationships: { associations } })
@@ -179,6 +186,58 @@ test('nor a presentation of it: its plan, its published version, a talk given li
   } finally {
     await db.slatePresentations.deleteMany({}); await db.slates.updateOne({ _id: 'quiz' }, { $unset: { livePresentation: '' } })
   }
+})
+
+test('nor does an agent, a list card, a search, a public slate\'s picture and first paint, or a sign-off', async () => {
+  const { token: secret } = await tokens.createApiToken({ userId: 'learner', name: 'agent', scopes: ['slates:read'] })
+  const { token } = await tokens.authenticateApiRequest({ headers: { authorization: `Bearer ${secret}` } })
+  const agent = { kind: 'agent', userId: 'learner', tokenId: token._id, tokenName: token.name, scopes: token.scopes }, page = (userId) => ({ ...agent, kind: 'person', userId, tokenId: null, tokenName: null, scopes: ['slates:read', 'slates:write'] })
+  for (const [id, input] of [['slates.get', { include: 'full' }], ['slates.exportMermaid', {}], ['comments.list', {}]]) {
+    const { body } = await registry.run(agent, id, { shareId: 'sharequiz', ...input }, {})
+    assert.ok(!says(body), id)
+    assert.ok(id === 'comments.list' || JSON.stringify(body).includes('Your turn'), id)
+  }
+  const cards = async (userId) => (await meteor.call('slates.open', as(userId), { type: 'project', projectId: 'folder', linkKey: 'viewkey-0001', skip: 0, limit: 20 })).slates.filter((row) => row.shareId === 'sharequiz')
+  const [[card], [own]] = [await cards('learner'), await cards('owner')]
+  assert.ok(card.nodes.length === 4 && !says(card))
+  assert.ok(says(own))
+  // a search, asked the way the list asks it: what the slate says is judged as this learner may read it
+  const { searchForReader } = await import('../web/app/server/common/search-for-reader.mjs'), slate = await db.slates.findOne({ _id: 'quiz' })
+  const finds = async (asked) => JSON.stringify(await searchForReader({ query: [{ projectId: 'folder' }, { $text: { $search: asked } }], asked, userId: 'learner', find: async (_parts, projection) => (projection._id === 1 ? [] : [slate]), mayEdit: async () => false, start: checkCopies.start })).includes('"$in":["quiz"]')
+  assert.deepEqual([await finds('quokka'), await finds('second')], [false, true])
+  const { slateShareImage } = await import('../web/app/server/common/share-image.mjs'), { canvasShellBoard } = await import('../web/app/server/first-load/canvas-shell-board.mjs')
+  const open = await checkCopies.start({ ...slate, options: { ...slate.options, isPrivate: false, isPublic: true, staticImage: 'https://files.x.example/quiz_1.png' } })
+  assert.equal(slateShareImage(open, 'https://files.x.example'), null)
+  assert.ok(!says(canvasShellBoard(open) ?? {}))
+  // a sign-off's files are the slate whole: its record is told, its files are not given, from a page or to an agent
+  const { attestationId } = (await registry.run(page('editor'), 'slates.attest', { shareId: 'sharequiz', note: 'Checked against the plan' }, { inPage: true })).body.attestation
+  for (const [caller, inPage] of [[page('learner'), true], [page('other'), true], [agent, false]]) {
+    const { body } = await registry.run(caller, 'attestations.get', { attestationId }, { inPage })
+    assert.ok(body.contentHash && !body.downloads, caller.kind)
+    await assert.rejects(attestations.content(caller, attestationId, { inPage }), (error) => error.code === 'notes_hidden')
+  }
+  assert.ok(says(await attestations.content(page('editor'), attestationId, { inPage: true })))
+  await db.slateAttestations.deleteMany({})
+})
+
+test('a learner starts with every chip in the tray, and a half finished answer comes back as they left it', async () => {
+  const lies = (docs) => docs.flatMap((doc) => (doc.model?.workshop?.cards ?? []).map((one) => one.laneId))
+  const { checkStageView, startingBoard } = await import('../web/app/imports/api/common/learn/check-taking.mjs')
+  assert.deepEqual(lies(await read('creativeSlates.state', 'learner', 'sharequiz')), ['tray', 'tray'])
+  assert.deepEqual((await open('learner')).slateBase.creative.model.workshop.cards.map((one) => one.laneId), ['tray', 'tray'])
+  // its author's own slate shows their chips where they left them
+  assert.deepEqual(lies(await read('creativeSlates.state', 'editor', 'sharequiz')), [LIE, LIE])
+  const learner = { kind: 'person', userId: 'learner', tokenId: null, tokenName: null, scopes: ['slates:read', 'slates:write'] }
+  const fresh = (await registry.run(learner, 'learn.startAttempt', { shareId: 'sharequiz' }, { inPage: true })).body
+  assert.deepEqual(fresh.placements, [])
+  const half = [{ cardId: 'chip2', laneId: 'no', index: 0 }]
+  await db.learnAttempts.updateOne({ learner: 'user:learner', state: 'open' }, { $set: { placements: half } })
+  const again = (await registry.run(learner, 'learn.startAttempt', { shareId: 'sharequiz' }, { inPage: true })).body
+  assert.deepEqual(again.placements.map(({ cardId, laneId }) => ({ cardId, laneId })), [{ cardId: 'chip2', laneId: 'no' }])
+  const view = checkStageView(startingBoard(board()), { placements: again.placements, qid: 'q' })
+  assert.deepEqual(Object.fromEntries(view.cards.map((one) => [one.id, one.laneId])), { chip: 'tray', chip2: 'no' })
+  assert.ok(!says(await open('learner')))
+  await db.learnAttempts.deleteMany({})
 })
 
 test('nor is it named in the results of a vote', async () => {

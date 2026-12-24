@@ -5,7 +5,7 @@ import { useTracker } from 'meteor/react-meteor-data'
 import { workshopNodeIds } from 'slateboxjs/workshops/model'
 import { CreativeStates } from '../../../api/client/creativeSlateStates'
 import { LANE_DROP_KINDS, delightContext, delightFor, delightKindOf, dropDelight, gradedDelight, gradedInteractionDelight, rankClassOf, rankNeed, revealDelight } from '../../../api/common/delight.mjs'
-import { answeredCount, checkErrorWords, checkQuestions, checkStageView, createAnswerSync, nextQuestionIndex, placementsAfterMove, PRACTICE_WORDS, questionDone, questionsLeft, questionsLeftWords, questionType, submitWord, takesCheck } from '../../../api/common/learn/check-taking.mjs'
+import { answeredCount, checkErrorWords, checkQuestions, checkStageView, createAnswerSync, nextQuestionIndex, placementsAfterMove, PRACTICE_WORDS, questionDone, questionsLeft, questionsLeftWords, questionType, startingBoard, submitWord, takesCheck } from '../../../api/common/learn/check-taking.mjs'
 import { answeredOnce, answerShape, answersWhenWhole, applyResponse, componentErrorWords, courseAttempt, courseTransport, earlierOnBoard, isGraded, isRound2, responseAnswered, responseOfBoard, reopenedAttempt, retriesOnMove, revealChanges, round2Qid, ONCE_WORDS, wantsTally, withoutTruth, withTally, withTruth, writeRule, wrongWords } from '../../../api/common/learn/component-taking.mjs'
 import { hintShape, practiceHint, shuffledForAttempt } from '../../../api/common/learn/assessment.mjs'
 import { callKept, watchLeave } from '../../../api/client/leaveSave'
@@ -57,7 +57,10 @@ export default function useComponentTaking({ source = null, shareId = null, enab
   const course = from?.kind === 'course'
   const slateId = course ? null : from?.shareId ?? null
   const record = useTracker(() => (enabled && slateId ? CreativeStates.findOne(slateId, { fields: { model: 1, canEdit: 1 } }) ?? null : null), [enabled, slateId])
-  const slateBoard = record?.model?.kind === 'workshop' ? record.model.workshop : null
+  // a course's check step: as every learner starts it, wherever its author's own try left the chips
+  const fresh = !course && learnStepKind === 'check'
+  const stored = record?.model?.kind === 'workshop' ? record.model.workshop : null
+  const slateBoard = React.useMemo(() => (fresh ? startingBoard(stored) : stored), [fresh, stored])
   const board = course ? (from.board ?? null) : slateBoard
   const questions = checkQuestions(board)
   const write = writeRule(board)
@@ -282,11 +285,11 @@ export default function useComponentTaking({ source = null, shareId = null, enab
     }
     // a badge check's chips wait in a new order each attempt; a practice board rings which chips are right only once all
     // are right or its third hint says so (practiceHint showRight); before that the strip's hint is the help
-    const asked = fromRef.current?.assessment ? shuffledForAttempt(workshop, `${fromRef.current.componentId}:${fromRef.current.assessment.attempt ?? 1}`) : workshop
+    const asked = fromRef.current?.assessment ? shuffledForAttempt(workshop, `${fromRef.current.componentId}:${fromRef.current.assessment.attempt ?? 1}`) : fresh ? startingBoard(workshop) : workshop
     const rings = !course || fromRef.current?.assessment || now?.correct === true || triesRef.current >= 3
     const staged = checkStageView(asked, { placements: now?.placements ?? [], perQuestion: now?.state === 'submitted' && rings ? now.perQuestion : null, qid, submitted: now?.state === 'submitted' })
     return withTally(staged, tally)
-  }, [qid, tally, release, tries])
+  }, [qid, tally, release, tries, fresh])
 
   // A chip moved on the canvas: the learner's placements for this question as the canvas now has them. They are
   // theirs at once (drawn where they let go) and go to their answer in turn. False puts the chip back (a right answer,

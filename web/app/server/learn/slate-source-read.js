@@ -2,7 +2,7 @@
 // resolvePresentationSlate), and the child slates its drill links open that they may open too, as the course builder's
 // source (slate-source.mjs slateCourseSource). Read only: a recipe-kept slate is read, never changed.
 import { Meteor } from 'meteor/meteor'
-import { slateForReader } from '../common/slate-for-reader.mjs'
+import { checkCopies } from './check-copy-meteor.js'
 import { drillTargets, slateCourseSource, tooManyNotes } from './slate-source.mjs'
 
 const SHARE_ID = /^[A-Za-z0-9_-]{1,64}$/
@@ -13,7 +13,7 @@ async function openable(shareId, userId) {
   const { resolvePresentationSlate } = await import('../methods/creative-slates')
   const access = await resolvePresentationSlate(shareId, userId || null).catch(() => null)
   // the course builder's agent reads it, as this person may read it
-  return slateForReader(access?.slateBase || null, { canEdit: access?.canEdit, isOwner: Boolean(userId) && access?.slateBase?.userId === userId })
+  return checkCopies.forReader(access?.slateBase || null, { canEdit: access?.canEdit, isOwner: Boolean(userId) && access?.slateBase?.userId === userId })
 }
 
 /** (principal, shareId) → slateCourseSource() | null (null: not a slate the person may open). */
