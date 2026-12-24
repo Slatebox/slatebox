@@ -1,7 +1,7 @@
 // Made by scripts/draw-page.mjs (that script says what these are). Do not edit by hand: node scripts/draw-page.mjs --write
 export const DRAW_FILES = Object.freeze({
   'page': '/draw-link/page.4c46b416d7.js',
-  'layout': '/draw-link/layout.db5128ab37.js',
+  'layout': '/draw-link/layout.ca061c185d.js',
   'code': '/draw-link/code.a8802747fb.js',
 })
 /** Each source and a hash of it: the check (scripts/draw-page.mjs) compares them. */
@@ -18,7 +18,7 @@ export const DRAW_SOURCES = Object.freeze({
   'imports/api/common/architecture/geometry.mjs': 'e9a0a09c17d6',
   'imports/api/common/architecture/layout-c4.mjs': 'b3358ecb8aec',
   'imports/api/common/architecture/ortho-elbows.mjs': '280f3995e1e7',
-  'imports/api/common/architecture/ortho-route.mjs': '8903e531f299',
+  'imports/api/common/architecture/ortho-route.mjs': '375fa18c3a4d',
   'imports/api/common/architecture/role-icons.mjs': 'd794ff6fbf51',
   'imports/api/common/architecture/roles.mjs': '5c319d22e758',
   'imports/api/common/architecture/routes.mjs': 'ca19e9c1b84a',
@@ -58,4 +58,4 @@ export const DRAW_SOURCES = Object.freeze({
   'imports/ui/common/canvasTheme.mjs': 'd5f1d46bdc6f',
 })
 /** A hash of the part of the engine they hold. */
-export const DRAW_ENGINE = 'cda89ef77c46'
+export const DRAW_ENGINE = 'cbdd515ed245'
