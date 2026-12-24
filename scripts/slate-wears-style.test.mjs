@@ -314,7 +314,14 @@ test('a talk laid out again on a slate that got a style since: a step that names
     const steps = composeSteps(slate, localDirection(layoutOfNodes(plain.nodes).layout, { name: 'Plan', style: id }), id)
     const decoration = new Set(slate.nodes.filter(isDecoration).map((node) => node.options.id))
     const { x, y, width, height } = overviewBox(parts(plain)).box
-    const played = playableDeck({ viewpoints: steps, slateJSON: slate }).steps
+    const deck = playableDeck({ viewpoints: steps, slateJSON: slate }), played = deck.steps, everyId = slate.nodes.map((node) => node.options.id)
+    // Someone who follows is sent each step's notes and words (PresentSlate.jsx onDeck) and plays them the same way.
+    const sent = steps.map(({ nodeIds, narrative, duration }) => ({ nodeIds, narrative, duration }))
+    const followed = playableDeck({ viewpoints: JSON.parse(JSON.stringify(sent)), slateJSON: slate })
+    played.forEach((step, at) => {
+      assert.deepEqual(followed.steps[at].box, step.box, `${id}, step ${at}: the same frame`)
+      assert.deepEqual([...emphasis(followed, at, everyId)], [...emphasis(deck, at, everyId)], `${id}, step ${at}: as bright as for the presenter`)
+    })
     steps.forEach((step, at) => {
       if (!step.nodeIds?.some((one) => decoration.has(String(one)))) return
       named += 1
@@ -322,6 +329,7 @@ test('a talk laid out again on a slate that got a style since: a step that names
       assert.ok(box.x >= x && box.y >= y && box.x + box.width <= x + width && box.y + box.height <= y + height, `${id}, step ${at}: nothing beside the notes`)
       assert.ok(nodeIds.length && !nodeIds.some((one) => decoration.has(one)), 'a phone holds only the notes in its frame')
       assert.ok(lit.some((one) => decoration.has(one)), 'the decoration stays lit behind them')
+      assert.ok([...emphasis(deck, at, everyId)].every(([one, light]) => light === 1 || !decoration.has(one)), 'and is not dimmed')
     })
   }
   assert.ok(named >= 6, `${named} steps that name decoration`)
