@@ -33,6 +33,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 - **Words an agent wrote stay when you open the slate again,** also when the change was accepted from another page. This
   holds for changes made from this release on.
+- **A presentation is saved with the style you ask for.** "Make a presentation in the neon style" in Ask Slatebox saves Neon,
+  whatever the agent would have picked. This works for all eight styles. If Slatebox has no such style, the answer says which
+  one it used.
+- **An agent's change stays when you open the slate again,** also when it was accepted from another page. This holds for
+  changes made from this release on.
 - **The older three-container kit now makes an encryption key at `./run init`,** so agent keys and sign-in secrets can be saved
   there. An existing server gets one with a line from [COMPOSE-KIT.md](self-host/COMPOSE-KIT.md). A server without a key still
   starts, and its log says what doesn't work.

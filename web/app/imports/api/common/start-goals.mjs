@@ -9,6 +9,8 @@
 // A kind a server has turned off (infographics without SLATEBOX_INFOGRAPHICS) is shown nowhere: not as a chip, not in
 // describe. Pure: no Meteor, no React.
 
+import { styleAsked } from './presentation-style-words.mjs'
+
 /**
  * The first turn's goals, in the order they show. kind:
  *   browse  opens the library at a group          open   opens a library entry
@@ -146,18 +148,22 @@ const OF_THIS = /^(?:this|the|my|our)\s+(?:slate|board|drawing|diagram|canvas|ma
 /**
  * What a free-text message asks Ask Slatebox to make, where the usual routes need help: a presentation of a TOPIC on an
  * empty slate (presentations.create needs notes to present, so the topic is drawn first and presented after Keep).
- * → { kind: 'presentation', brief, draw } or null. Everything else routes as before (infographicAsk on the server,
+ * → { kind: 'presentation', brief, draw, style?, near?, unknown? (presentation-style-words.mjs) } or null. Everything else routes as before (infographicAsk on the server,
  * chat-intents for courses, the present card on a slate with notes).
  *   empty: the slate holds no notes
  */
 export function makeRequest(message, { empty = false } = {}) {
   const words = tidy(message).replace(/\s+/g, ' ')
   if (!words || words.length > TURN_MAX || !empty) return null
-  if (!PRESENTATION.test(words)) return null
-  const about = words.match(ABOUT)
+  // the style they name goes with the presentation, never into the topic that is drawn
+  const asked = styleAsked(words)
+  const plain = asked ? asked.rest : words
+  if (!PRESENTATION.test(plain)) return null
+  const about = plain.match(ABOUT)
   const brief = about ? about[1].trim().replace(/[.!?]+$/, '') : ''
   if (!brief || OF_THIS.test(brief)) return null
-  return { kind: 'presentation', brief: brief.slice(0, 400), draw: presentationDraw(brief) }
+  const { style, near, unknown } = asked ?? {}
+  return { kind: 'presentation', brief: brief.slice(0, 400), draw: presentationDraw(brief), ...(style && { style }), ...(near && { near }), ...(unknown && { unknown }) }
 }
 
 /** What the drawing step of a presentation asks for: points worth presenting, grouped so each group is a step. */

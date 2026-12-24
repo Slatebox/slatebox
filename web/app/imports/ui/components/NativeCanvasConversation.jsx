@@ -484,7 +484,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
         if(turn!==asked.current) return
         // The preview carries the message itself (Review the preview), so the waiting turn goes.
         forget(id)
-        setDraft({...res,message,via,...(made && {present:made.brief})})
+        setDraft({...res,message,via,...(made && {present:{brief:made.brief,...(made.style && {style:made.style}),...(made.near && {near:made.near}),...(made.unknown && {unknown:made.unknown})}})})
         return spokenPreview(res)
       }
     } catch(e) {
@@ -561,7 +561,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       // what connected tools offer after a reply (ask.suggest: "Make a Gamma deck"), under it while it is the newest
       remember({id:draft.id,message:draft.message,reply,suggest:!draft.present})
       // A presentation asked for on an empty slate: its points are on the slate now, so the presentation is made of them.
-      if(draft.present) remember({id:'present-'+draft.id,message:'',reply:'Now the presentation.',attach:{type:'sharePresent',match:{intent:'present.create',params:{brief:draft.present},typed:true}}})
+      if(draft.present) remember({id:'present-'+draft.id,message:'',reply:'Now the presentation.',attach:{type:'sharePresent',match:{intent:'present.create',params:draft.present,typed:true}}})
       setText('')
       // A board kept here is drawn on this page as it is (no reload): the board's own chat takes over.
       if(draft.mode==='play' && kept?.kept) {

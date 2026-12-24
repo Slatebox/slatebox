@@ -18,12 +18,16 @@
 // press(card, buttonId, { run, client, values }) → the next state (a promise). run(actionId, input) and
 // client(step, args) are the host's; values are the card's fields as the person left them.
 
+import { STYLE_NAMES, styleSentence } from '../presentation-style-words.mjs'
+
 export const ROLE_LABELS = Object.freeze({ read: 'Can view', comment: 'Can comment', edit: 'Can edit' })
 const ROLE_OF_WORDS = Object.freeze({ view: 'read', read: 'read', comment: 'comment', edit: 'edit' })
 export const ROOM_ASK_KINDS = Object.freeze({ poll: 'Poll', rating: 'Rating (1 to 5)', pulse: 'Pace check' })
 const DEFAULT_POLL = Object.freeze(['Yes', 'No', 'Not sure'])
 
 const errorWords = (error) => error?.reason || error?.message || 'That did not work. Try again.'
+// The style the words named, as styleAsked answered it (params: { style?, near?, unknown? }).
+const askedOf = ({ style, near, unknown } = {}) => (STYLE_NAMES[style] ? { style, near } : typeof unknown === 'string' ? { unknown } : null)
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`
 /** The most coaching suggestions a presentation card offers at once (the rest stay in the checklist). */
 export const MAX_COACHING = 4
@@ -31,6 +35,10 @@ export const MAX_COACHING = 4
 const coachingOf = (result, gone = []) => (Array.isArray(result?.checklist?.coaching) ? result.checklist.coaching : [])
   .filter((entry) => entry && typeof entry.id === 'string' && typeof entry.ask === 'string' && !gone.includes(entry.id))
   .slice(0, MAX_COACHING).map((entry) => ({ id: entry.id, ask: entry.ask }))
+// The style asked for, as the card says it: it is saved with the presentation, and nothing promises how it looks at first
+// (until the slate wears the style, the first play shows the notes as they are).
+const styleSaid = (asked, made) => styleSentence(asked, made) || (asked?.style ? `Its style is saved as ${STYLE_NAMES[asked.style]}.` : '')
+const after = (sentence) => (sentence ? ` ${sentence}` : '')
 const stepWords = (steps) => steps.map((s) => s.caption || s.kicker || s.title || '').filter(Boolean).slice(0, 12)
 const coachingLine = (count) => (count ? (count === 1 ? ' One idea to make it more striking: keep it or discard it.' : ` ${count} ideas to make it more striking: keep or discard each.`) : '')
 
@@ -125,8 +133,9 @@ function cardFor(match, here) {
     case 'present.create':
       return {
         ...base, kind: 'present', title: 'A presentation of this slate',
-        words: 'The agent is grouping the notes into steps.',
-        autoRun: { actionId: 'presentations.create', input: { shareId, ...(params.brief && { brief: params.brief }) } },
+        words: STYLE_NAMES[params.style] ? `The agent is grouping the notes into steps. The style is ${STYLE_NAMES[params.style]}.` : 'The agent is grouping the notes into steps.',
+        data: { shareId, asked: askedOf(params) },
+        autoRun: { actionId: 'presentations.create', input: { shareId, ...(params.brief && { brief: params.brief }), ...(STYLE_NAMES[params.style] && { style: params.style }) } },
       }
     case 'present.here':
       return {
@@ -308,7 +317,7 @@ export function settle(card, actionId, result, session = createCardSession()) {
       return {
         ...card, error: null, autoRun: null,
         data: { ...card.data, presentationId: result.presentationId, link: result.link, steps: stepWords(steps), coaching, kept: [], discarded: [] },
-        words: `${plural(steps.length, 'step')}, saved for you. Present it here or to everyone with this slate open.${coachingLine(coaching.length)}`,
+        words: `${plural(steps.length, 'step')}, saved for you.${after(styleSaid(card.data?.asked, result?.style ?? null))} Present it here or to everyone with this slate open.${coachingLine(coaching.length)}`,
         buttons: [
           // with ideas to keep or discard on the card, the card's own close is Done (Keep is each idea's)
           { id: 'keep', label: coaching.length ? 'Done' : 'Keep' },

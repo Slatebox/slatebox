@@ -224,7 +224,8 @@ test('the conversation wires it: the question is Slatebox\'s turn, the answer go
   assert.match(view, /const said=goalMessage\(goal\.id,text\)/)
   assert.match(view, /const made=board\.library\?\.mode==='build' \? null : makeRequest\(message,\{empty\}\)/, 'never on a board builder slate')
   assert.match(view, /const via=made \? 'canvasConversation' : methodsFor\(message,board\)/, 'the words a person typed choose the path')
-  assert.match(view, /if\(draft\.present\) remember\(\{id:'present-'\+draft\.id[^\n]*intent:'present\.create',params:\{brief:draft\.present\},typed:true/)
+  assert.match(view, /if\(draft\.present\) remember\(\{id:'present-'\+draft\.id[^\n]*intent:'present\.create',params:draft\.present,typed:true/)
+  assert.match(view, /present:\{brief:made\.brief,\.\.\.\(made\.style && \{style:made\.style\}\)/, 'its topic, and the style its words name')
   // a document: a diagram (the agent reads it), an infographic (only where on) or a presentation
   assert.match(view, /Turn a picture or document into/)
   assert.match(view, /\{infographicsHere\(\) && infographicStartChipHere\(\) && <Button size="small" data-from-document-goal="infographic"/)

@@ -20,6 +20,8 @@
 //
 // Nothing here calls anything: a match is only words → { intent, row, params }. Pure.
 
+import { styleAsked } from '../presentation-style-words.mjs'
+
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,24}/
 // "draw a sharing diagram", "map our presentation flow": a drawing about sharing, not a share
 const DRAWING = /\b(?:draw|diagram|flow ?chart|map|sketch|chart|mind ?map|timeline|swim ?lanes?|notes? (?:about|on))\b/i
@@ -66,6 +68,9 @@ const step = (text) => {
   const named = String(text ?? '').match(/\b(?:slide|step)\s+(\d{1,3})\b/i)
   return named ? Math.max(0, Number(named[1]) - 1) : null
 }
+
+// The style a request names, as a card's params carry it (presentation-style-words.mjs).
+const styleParams = (asked) => ({ ...(asked?.style && { style: asked.style }), ...(asked?.near && { near: asked.near }), ...(asked?.unknown && { unknown: asked.unknown }) })
 
 export const SHARE_PRESENT_ROWS = Object.freeze([
   // ── Share ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -166,9 +171,10 @@ export const SHARE_PRESENT_ROWS = Object.freeze([
     actionId: 'presentations.create',
     card: 'present',
     mcpTool: 'create_presentation',
-    read: (text) => {
+    // text: the words without the style they name (matchSharePresent), which travels on its own, never as a brief
+    read: (text, _original, asked) => {
       const brief = String(text).match(/\b(?:about|on|focus(?:ing)? on|for)\s+(.{3,200})$/i)
-      return brief ? { brief: brief[1].trim() } : {}
+      return { ...(brief ? { brief: brief[1].trim() } : asked?.unknown ? { brief: `in a ${asked.unknown} style` } : {}), ...styleParams(asked) }
     },
   },
   {
@@ -295,6 +301,12 @@ export const SHARE_PRESENT_ROWS = Object.freeze([
 export function matchSharePresent(text, here = {}) {
   const words = plainWords(text)
   if (!words || words.length > 400) return null
+  // "make a presentation in the sketch style": the style's words are read first and taken out, so its name is never read
+  // as a drawing to make, or left behind
+  const asked = styleAsked(words)
+  const plain = asked ? plainWords(asked.rest) : words
+  const create = SHARE_PRESENT_ROWS.find((row) => row.intent === 'present.create')
+  if (asked && !DRAWING.test(plain) && create.patterns.some((re) => re.test(plain))) return { intent: create.intent, row: create, params: create.read(plain, words, asked) }
   // "draw a sharing diagram", "map how we present": a drawing about these things
   if (DRAWING.test(words) && !CALL_NOTES.test(words)) return null
   for (const row of SHARE_PRESENT_ROWS) {
