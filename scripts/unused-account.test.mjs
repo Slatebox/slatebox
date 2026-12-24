@@ -226,7 +226,12 @@ test('every session is stored through the one step that takes the mark off', () 
   const handlers = []
   for (const path of [...files('web/app/server'), ...files('enterprise/server')]) {
     const code = read(path)
-    for (const [, name] of code.matchAll(/Accounts\.registerLoginHandler\('([^']+)'/g)) handlers.push(name)
+    // (a line that is a comment registers nothing)
+    const lines = code.split('\n').filter((line) => !/^\s*(\/\/|\/?\*)/.test(line)).join('\n')
+    // every handler is found by its name: one registered in another way fails here
+    const names = [...lines.matchAll(/registerLoginHandler\('([^']+)'/g)].map(([, name]) => name)
+    assert.equal(names.length, lines.split('registerLoginHandler(').length - 1, `${path}: a login handler without its name written there`)
+    handlers.push(...names)
     assert.doesNotMatch(code, /\$(push|addToSet): \{ '?services\.resume/, `${path}: a session is stored by Accounts._insertLoginToken only`)
     // written elsewhere only to end them: all ([]), or some ($pull); $elemMatch and 1 read
     for (const [, value] of code.matchAll(/(.{0,9}'services\.resume\.loginTokens': .{0,12})/g)) assert.match(value, /': \[\]|\$pull: \{ '|': \{ \$elemMatch|': 1 /, path)
