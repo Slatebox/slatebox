@@ -1,0 +1,97 @@
+// Words on a new slate, from the page's own call on: openai.chat, the pipeline and the request itself, all real, against a
+// provider that answers from a list. How often it is asked, how often the person is charged, and what the page is told.
+import assert from 'node:assert/strict'
+import { createServer } from 'node:http'
+import { after, beforeEach, test } from 'node:test'
+import { meteor } from './meteor-stubs.mjs'
+
+const call = (args) => ({ role: 'assistant', content: null, tool_calls: [{ id: 'c1', type: 'function', function: { name: 'respond', arguments: args } }] })
+const WHOLE = JSON.stringify({ notes: [{ id: 'n1', parentId: 'main', description: 'Book the hall' }] })
+const ANSWERS = {
+  drawn: ['stop', call(WHOLE)],
+  empty: ['stop', call(JSON.stringify({ notes: [], suggestion: '' }))],
+  words: ['stop', call(JSON.stringify({ notes: [], suggestion: 'Here is your plan.' }))],
+  cut: ['length', call(WHOLE.slice(0, 40))],
+  // the thinking took the whole answer (TEST, 2026-12-24)
+  silent: ['length', { role: 'assistant', content: '' }],
+  broken: ['stop', call(WHOLE.slice(0, 40))],
+}
+let answers = []
+const seen = []
+const charged = []
+const server = createServer((request, response) => {
+  let body = ''
+  request.on('data', (chunk) => { body += chunk })
+  request.on('end', () => {
+    const json = JSON.parse(body)
+    seen.push(json)
+    const say = (status, out) => { response.writeHead(status, { 'content-type': 'application/json' }); response.end(JSON.stringify(out)) }
+    // as Meta answers: a request that ends with the agent's own words is refused
+    if (json.messages.at(-1).role === 'assistant') return say(400, { error: { message: 'the last message must be from the user' } })
+    const name = answers.shift() ?? 'drawn'
+    if (name === 'refused') return say(400, { error: { message: 'no' } })
+    const [finish, message] = ANSWERS[name]
+    return say(200, { id: 'x', object: 'chat.completion', created: 1, model: json.model, choices: [{ index: 0, finish_reason: finish, message }], usage: { prompt_tokens: 100, completion_tokens: 50, total_tokens: 150 } })
+  })
+})
+await new Promise((resolve) => { server.listen(0, '127.0.0.1', resolve) })
+after(() => { server.closeAllConnections(); server.close() })
+
+meteor.mock('sharp', { default: () => { throw new Error('sharp is not loaded in this test') } })
+meteor.mock('server/methods/images', { picturesOpen: async () => true, searchGoogleImages: async () => ({ items: [] }) })
+meteor.mock('server/methods/ai/getNounPaths', { default: async () => 'M0,0' })
+const { endpointRules } = await import('../web/app/server/methods/ai/endpoint-policy.mjs')
+const { setProviderSource } = await import('../web/app/server/methods/ai/connections.mjs')
+const baseUrl = `http://127.0.0.1:${server.address().port}/v1`
+meteor.mock('server/methods/ai/ai-settings', { aiSettings: {}, auxCredential: async () => null, guardedFetch: () => fetch, hosted: false, isServerAdmin: () => false, setAISettingsAudit() {}, surfaceOffFor: async () => null, resolveRequestConnection: async ({ useDefault, useFallback } = {}) => (useDefault || useFallback ? null : {
+  ref: 'server:stub', scope: 'server', own: false, feature: 'generation', surface: 'generation', provider: 'stub', modelId: 'stub:muse-ember-1.0', rules: endpointRules({ hosted: false, level: 'server' }), label: 'muse-ember-1.0',
+  connection: { name: 'stub', type: 'stub', baseUrl, model: 'muse-ember-1.0', apiKey: 'sk-test-road-0000', capabilities: { tools: true } } }) })
+const { installMeter } = await import('../web/app/server/metering/context.mjs')
+await import('../web/app/server/methods/openai.js')
+setProviderSource(() => ({ stub: { _id: 'stub', preset: 'other', label: 'stub', baseUrl, protocol: 'openai-chat', auth: { style: 'bearer' }, toolChoice: 'auto', extraHeaders: {}, status: 'active' } }))
+const { db } = meteor
+
+beforeEach(async () => {
+  meteor.resetDb()
+  for (const list of [seen, charged]) list.length = 0
+  installMeter({ enabled: () => true, begin: async () => ({ hold: null, route: 'balance' }), finish: async () => {}, absorbedCapReached: async () => false, giveBack: async () => {},
+    record: async (action, entry) => { charged.push(entry.absorbed === true ? 'slatebox' : 'person'); return { costMicros: 1 } } })
+  await db.users.insertOne({ _id: 'u1', orgId: null, emails: [{ address: 'a@qa.slatebox.invalid', verified: true }] })
+  await db.slates.insertOne({ _id: 's1', shareId: 'sh1', userId: 'u1', options: {} })
+})
+async function draw(...list) {
+  answers = [...list]
+  const quiet = ['log', 'warn', 'error'].map((how) => [how, console[how]])
+  for (const [how] of quiet) console[how] = () => {}
+  try {
+    await meteor.call('openai.chat', { userId: 'u1' }, {
+      content: ['draw a plan for a school fair'], shareId: 'sh1', type: 'conversation', errorChecks: [], isConversation: { id: 'timeline-visualizer' },
+      functions: [{ name: 'respond', parameters: { type: 'object', properties: { notes: { type: 'array', items: { type: 'object' } } } } }], function_call: { name: 'respond' },
+    })
+    const until = Date.now() + 8000
+    let still = -1
+    while (Date.now() < until && still !== seen.length + charged.length) { still = seen.length + charged.length; await new Promise((resolve) => { setTimeout(resolve, 500) }) }
+  } finally { for (const [how, real] of quiet) console[how] = real }
+  const told = (await db.aiContent.find({ abort: true, aiDerived: true }).toArray()).map((row) => row.text)
+  return { asked: seen.length, person: charged.filter((who) => who === 'person').length, told }
+}
+const UNUSABLE = 'The agent’s answer could not be used. Try again, or say it another way.'
+const RAN_OUT = 'The agent ran out of room before it finished. Try again, or ask for something smaller.'
+
+// Live charged, before: empty, words, cut and broken 1 each; silent 2 or 3. Never more than one now, and always told.
+for (const [name, words] of [['empty', UNUSABLE], ['words', 'Here is your plan.'], ['cut', RAN_OUT], ['silent', RAN_OUT], ['broken', UNUSABLE]]) {
+  test(`a first drawing answered ${name}: asked once, charged once, and told to the page`, async () => {
+    assert.deepEqual(await draw(name, 'drawn'), { asked: 1, person: 1, told: [words] })
+    assert.equal(await db.aiContent.countDocuments({ nodeId: { $exists: true } }), 0)
+  })
+}
+
+test('a request the provider refuses is told and charges nobody', async () => {
+  const { person, told } = await draw('refused', 'refused')
+  assert.deepEqual([person, told.length], [0, 1])
+})
+
+test('a drawing is asked for once and drawn', async () => {
+  assert.deepEqual(await draw('drawn'), { asked: 1, person: 1, told: [] })
+  assert.equal(await db.aiContent.countDocuments({ nodeId: { $exists: true } }), 1)
+})

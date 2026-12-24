@@ -77,3 +77,42 @@ test('a meter refusal is posted to the slate, offering its action only to the pe
   assert.deepEqual([abort.aid, abort.userId, abort.slateShareId, abort.refusal?.userId], ['aid-1', 'ana', 'share-a', 'ana'])
   assert.equal(asked.length, 1)
 })
+
+// 2026-12-24, TEST: words on an empty slate ended with nothing drawn, and the page that asked was never told: its feed
+// holds only the agent's own rows (aiDerived), and the row that said so was not one.
+test('a drawing that could not be made is told to the page that asked', async () => {
+  answers.push({ abort: true, abortMessage: 'The agent ran out of room before it finished.' })
+  assert.equal(await run({ firstDrawing: true }), false)
+  const rows = await db.aiContent.find({ aid: 'aid-1', aiDerived: true }).toArray()
+  assert.deepEqual(rows.map((row) => [row.abort, row.text, row.userId, row.slateShareId]), [[true, 'The agent ran out of room before it finished.', 'ana', 'share-a']])
+})
+
+test('a first drawing that holds nothing is told to the page, without another try; a later turn may have nothing to add', async () => {
+  const empty = { provider: 'openai', toolCall: { arguments: { notes: [], suggestion: ' ', waiting: false } } }
+  const said = async () => (await db.aiContent.find({ abort: true }).toArray()).map((row) => [row.answered, row.aiDerived, row.text])
+  answers.push(empty)
+  await run({ firstDrawing: true })
+  assert.deepEqual([asked.length, asked[0].validateResponse], [1, undefined])
+  assert.deepEqual(await said(), [[undefined, true, 'The agent’s answer could not be used. Try again, or say it another way.']])
+  answers.push(empty)
+  await run({ firstDrawing: false, id: 'aid-2', aid: 'aid-2' })
+  assert.equal((await said()).length, 1)
+})
+
+test('an answer that keeps breaking its kind\'s rules ends in words, not in asking for ever', async () => {
+  const errorChecks = [{ type: 'noteWordCount', limit: 1 }]
+  answers.push(...Array(12).fill({ provider: 'openai', json: {}, toolCall: { arguments: { notes: [{ id: 'n1', description: 'far too many words' }] } } }))
+  assert.equal(await run({ firstDrawing: true, errorChecks }), false)
+  assert.equal(asked.length, 3)
+  assert.equal((await db.aiContent.find({ abort: true, aiDerived: true }).toArray()).length, 1)
+})
+
+test('a new slate answered in words alone is told to the page that waits for a drawing; an answer with notes is not', async () => {
+  answers.push({ provider: 'openai', toolCall: { arguments: { notes: [], suggestion: 'Which month is it?' } } })
+  await run({ firstDrawing: true })
+  const said = async () => (await db.aiContent.find({ abort: true }).toArray()).map((row) => [row.answered, row.aiDerived, row.text])
+  assert.deepEqual(await said(), [[true, true, 'Which month is it?']])
+  answers.push({ provider: 'openai', toolCall: { arguments: { notes: [{ id: 'n1', parentId: 'main', description: 'Book the venue' }], suggestion: 'Here is a start.' } } })
+  await run({ firstDrawing: true, id: 'aid-2', aid: 'aid-2' })
+  assert.equal((await said()).length, 1)
+})

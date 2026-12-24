@@ -21,6 +21,7 @@ import { outsideSearchRefusal } from '../../classroom/outside-search-meteor.js'
 import { getNormalizedAssistantContent } from './provider.mjs'
 import { keepActionOpen } from '../../metering/context.mjs'
 import {
+  drawsSomething,
   normalizeGenerationParentIds,
   shouldAttachGenerationOrphansToMain,
 } from './generation-response.mjs'
@@ -31,8 +32,58 @@ let queuePostProcessing = null
 // ends the hold a queued rerun keeps open when that rerun is replaced before it runs
 let releaseQueuedRerun = () => {}
 let currentlyProcessing = false
+// how often an answer that breaks a kind's own rules is asked for again
+const KIND_RETRIES = 2
+
+const UNUSABLE = 'The agent’s answer could not be used. Try again, or say it another way.'
+
+// The end of a drawing that came to nothing, said in the slate's chat and to the page that asked.
+async function saidNothing(aiOpts, { text, refusal, skynet = false, answered = false }) {
+  if (!answered) await Messages.insertAsync({
+    author: `Slatebox AI`,
+    timestamp: new Date().valueOf(),
+    slateShareId: aiOpts.shareId,
+    userId: `ai`,
+    text,
+    type: CONSTANTS.messageTypes.chat,
+    // a meter refusal handed to the pipeline: the person refused is offered the pay sheet's action
+    ...(refusal && { refusal: { code: refusal.code, userId: aiOpts.userId } }),
+  })
+  await AIContent.insertAsync({
+    _id: `${aiOpts.id}_${answered ? 'answered' : 'abort'}_${Random.id()}`,
+    aid: aiOpts.id,
+    userId: aiOpts.userId,
+    orgId: aiOpts.orgId,
+    created: Date.now(),
+    abort: true,
+    ...(answered && { answered: true }),
+    // the page that asked hears it too (its feed holds the agent's own rows): it says so where the drawing would be
+    ...(!skynet && { aiDerived: true }),
+    text,
+    ...(refusal && { refusal: { code: refusal.code, userId: aiOpts.userId } }),
+    type: CONSTANTS.ai.types.conversation,
+    slateShareId: aiOpts.shareId,
+    role: CONSTANTS.ai.role.node,
+  })
+}
+
+// A first drawing that broke off on a fault of ours: unless some of it is on the slate already, that is nothing too.
+async function brokeOff(aiOpts) {
+  if (await AIContent.findOneAsync({ aid: aiOpts.id, nodeId: { $exists: true } }, { fields: { _id: 1 } })) return
+  await saidNothing(aiOpts, { text: 'Slatebox could not finish this drawing.' })
+}
 
 export default async function processConversation(aiOpts, skynet) {
+  try {
+    return await converse(aiOpts, skynet)
+  } catch (fault) {
+    if (aiOpts.firstDrawing && !skynet) await brokeOff(aiOpts).catch((error) => console.error('a drawing that broke off could not be told', error?.message))
+    throw fault // (openai.js logs it with its stack)
+  }
+}
+
+async function converse(aiOpts, skynet) {
+  const first = aiOpts.firstDrawing === true && !skynet
   const useClaude = aiOpts?.provider
     ? aiOpts.provider === 'anthropic'
     : aiOpts?.engine?.includes('claude')
@@ -267,8 +318,10 @@ export default async function processConversation(aiOpts, skynet) {
     await AIContent.insertAsync(aiContent)
   }
 
+  let kindRetries = 0
   async function kickoff() {
-    const response = await req({ ...aiOpts, sdkChat: true })
+    // (a new slate's first drawing is asked for once: the person decides on another try, on the slate)
+    const response = await req({ ...aiOpts, sdkChat: true, ...(first && { askOnce: true }) })
     const responseUsesClaude = response?.provider
       ? response.provider === 'anthropic'
       : useClaude
@@ -442,6 +495,10 @@ export default async function processConversation(aiOpts, skynet) {
           content: pendingErrors[aiOpts.id].join(', '),
         })
       }
+      kindRetries += 1
+      if (kindRetries > KIND_RETRIES) {
+        return { response: { abort: true, abortMessage: UNUSABLE }, parsedResponse: null }
+      }
       return kickoff()
     }
     return { response, parsedResponse }
@@ -487,30 +544,9 @@ export default async function processConversation(aiOpts, skynet) {
   // console.log('parsedResponse is', parsedResponse)
 
   if (response.abort) {
-    await Messages.insertAsync({
-      author: `Slatebox AI`,
-      timestamp: new Date().valueOf(),
-      slateShareId: aiOpts.shareId,
-      userId: `ai`,
-      text: response.abortMessage,
-      type: CONSTANTS.messageTypes.chat,
-      // a meter refusal handed to the pipeline: the person refused is offered the pay sheet's action
-      ...(response.refusal && { refusal: { code: response.refusal.code, userId: aiOpts.userId } }),
-    })
-    const abortNode = {
-      _id: `${aiOpts.id}_abort_${Random.id()}`,
-      aid: aiOpts.id,
-      userId: aiOpts.userId,
-      orgId: aiOpts.orgId,
-      created: Date.now(),
-      abort: true,
-      text: response.abortMessage,
-      ...(response.refusal && { refusal: { code: response.refusal.code, userId: aiOpts.userId } }),
-      type: CONSTANTS.ai.types.conversation,
-      slateShareId: aiOpts.shareId,
-      role: CONSTANTS.ai.role.node,
-    }
-    await AIContent.insertAsync(abortNode)
+    // (which model it was says nothing to someone who waits for a drawing)
+    if (first && response.shape && !response.cut) response.abortMessage = UNUSABLE
+    await saidNothing(aiOpts, { text: response.abortMessage, refusal: response.refusal, skynet })
     return false
   }
 
@@ -618,6 +654,13 @@ export default async function processConversation(aiOpts, skynet) {
         `**error finding nodes to delete: ${JSON.stringify(delQuery)}`
       )
     }
+  }
+
+  // A new slate's first answer that draws nothing, in words alone (a question back) or with nothing in it: the page waits for
+  // a drawing, so it is told there is none.
+  if (first && !drawsSomething(parsedResponse)) {
+    const words = typeof parsedResponse.suggestion === 'string' && parsedResponse.suggestion.trim()
+    await saidNothing(aiOpts, words ? { text: words, answered: true } : { text: UNUSABLE })
   }
 
   const attachOrphansToMain = shouldAttachGenerationOrphansToMain(aiOpts)

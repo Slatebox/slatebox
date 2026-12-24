@@ -51,6 +51,12 @@ export const isAIActivelySpeaking = atom(false)
 
 export const outstandingAIRequests = atom(false)
 
+// The drawing the agent was asked for on this slate, until its first note is here (ai/SlateAIRunner.jsx):
+// { state: 'drawing' | 'nothing', words, aid?, text?, action?, retry? }. Said on the empty slate's own card
+// (SlateWelcome.jsx), which tells here that it shows it; anywhere else the runner says it.
+export const slateDrawing = atom(null)
+export const slateDrawingOnCard = atom(false)
+
 export const currentUploadedFiles = atom([])
 
 

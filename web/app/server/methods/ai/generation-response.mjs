@@ -1,3 +1,10 @@
+const isNothing = (value) => value == null || value === false || (typeof value === 'string' && !value.trim())
+  || (typeof value === 'object' && Object.values(value).every(isNothing))
+
+/** Whether an answer holds a note or category the page can draw: one with an id, and words or a picture. */
+export const drawsSomething = (args) => [args?.notes, args?.categories].some((list) => Array.isArray(list)
+  && list.some((one) => one?.id && !one.templateDetails && !isNothing([one.description, one.noun, one.imageSearch, one.textLines])))
+
 function validationError(code, retryPrompt) {
   return { code, retryPrompt }
 }

@@ -1108,9 +1108,12 @@ method[CONSTANTS.methods.openai.welcome] = metered({ feature: 'welcome', refusal
     // console.log('resp is', aid, JSON.stringify(resp, null, 2))
     // console.log('got json msg', resp.json?.content?.[0]?.text)
 
+    // Words sent to a new slate want a drawing: when this first call failed, the page is told, which would wait for nothing.
+    const failed = Boolean(initialPrompt && resp.abort)
     return {
       ...(await answered(initResult)),
       slateAid: aid,
+      ...(failed && { drewNothing: resp.abortMessage }),
     }
   }
   return null
@@ -1406,6 +1409,11 @@ method[CONSTANTS.methods.openai.chat] = metered({ feature: 'generation' }, async
           }
         }
 
+        // The first turn of a conversation that draws on a slate (initUsage has just added the person's words, and nothing
+        // was said before), never a note's own action.
+        const firstDrawing = existingConversation.length === 1 && opts.type === CONSTANTS.ai.types.conversation
+          && Boolean(opts.isConversation) && opts.isConversation.id !== 'adhoc'
+
         const exactEchoId = opts.content
           .join('')
           .split('[exactEchoId:')?.[1]
@@ -1430,6 +1438,7 @@ method[CONSTANTS.methods.openai.chat] = metered({ feature: 'generation' }, async
           errorChecks: opts.errorChecks,
           rootProperty: opts.rootProperty,
           isNew: existingConversation.length === 0,
+          firstDrawing,
           // the server chooses the model; a browser's engine is ignored
           engine: pinnedEngine(generationConfig),
           provider: generationConfig?.provider,

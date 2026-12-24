@@ -13,6 +13,7 @@ import { carriesImages, featureTitle, surfaceFor } from './connections.mjs'
 import { chosenShapeAbort } from './shape-abort.mjs'
 import { auditRejection } from './rejection.mjs'
 import { aiDeadlineMessage } from './ai-deadline.mjs'
+import { answerCut, effortFor, lessEffort, unusableAnswer } from './effort.mjs'
 import { fallbackFits, forFallback, ownFallback, providerFailureKind } from './ai-fallback.mjs'
 import utils from '../../../imports/api/common/utils'
 import {
@@ -145,6 +146,8 @@ function requestUserId(aiOpts) {
   }
 }
 
+const RAN_OUT = 'The agent ran out of room before it finished. Try again, or ask for something smaller.'
+
 async function requestFromProvider({ prompts, system, maxSize, userId: askedFor, ...aiOpts }, operatorWorkshop) {
   let errs = aiOpts?.errorCount || 0
   let responseValidationErrors = 0
@@ -192,6 +195,9 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
   // a personalization allowance turn served on the person's own connection: Slatebox paid nothing, so its use comes
   // back when nothing else in the turn was paid (metering/allowance.mjs releaseAllowance)
   if (aiOpts.unpaid && currentAIAction()?.route === 'allowance' && currentAIAction().hold) currentAIAction().hold.ownServed = true
+  // how hard it thinks: what AI control says, else the part's own default (effort.mjs)
+  const saidEffort = chosenConnection?.reasoningEffort ?? null
+  let effort = chosenConnection ? effortFor({ said: saidEffort, model: chosenConnection.model, surface: aiOpts.surface, feature: aiOpts.feature }) : null
   const viaConnection = chosenConnection ? { ...connectionRequest(chosenConnection), fetcher: connectionFetch(chosenConnection.baseUrl, chosen.rules) } : null
   const anthropicConnection = viaConnection?.provider === 'anthropic' ? viaConnection : null
   // a person's endpoint on hosted Slatebox is reached only through a lookup that refuses private
@@ -205,6 +211,14 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
   // This model's maximum context length is 4097 tokens. However, your messages resulted in 4121 tokens. Please reduce the length of the messages.
   // so prompts must be culled at times
   // rolling curation of the prompts
+
+  // an answer that stopped at its cap is never asked for the same way again: with less thinking, or not at all
+  let plainEffort = false
+  const thinkLess = () => {
+    const less = viaConnection && !anthropicConnection && !plainEffort ? lessEffort(effort, viaConnection.model) : null
+    if (less) effort = less
+    return Boolean(less)
+  }
 
   async function invoke() {
     // always keep it at 18 or less -- this cuts off the oldest two sub ideas after the initial ideaPlan was received
@@ -246,7 +260,7 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
     if (anthropicConnection) payload.maxTokens = anthropicConnection.maxTokens
     // A feature's own cap on the answer (a presentation plan never needs more), within a connection's.
     if (aiOpts.maxTokens) payload.maxTokens = Math.min(payload.maxTokens || Infinity, aiOpts.maxTokens)
-    const ai = localWorkshop ? localWorkshopRequest(localWorkshop, payload) : {
+    const ai = localWorkshop ? localWorkshopRequest({ ...localWorkshop, ...(viaConnection && { reasoningEffort: effort ?? undefined }) }, payload) : {
       method: 'POST',
       body: JSON.stringify(buildProviderBody(payload)),
     }
@@ -412,6 +426,12 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
         structured = false
         return invoke()
       }
+      // an endpoint that does not take an effort nobody asked for (the part's default): once more without it
+      if (effort && !saidEffort && !plainEffort && responseStatus === 400 && /reasoning/i.test(`${providerDetail} ${responseError.message || ''}`)) {
+        plainEffort = true
+        effort = null
+        return invoke()
+      }
 
       await recordProviderTelemetry({
         aiOpts, capSent,
@@ -470,6 +490,7 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
     const normalized = normalizeProviderResponse({ provider, response: response || {}, textTools: aiOpts.textToolCalls ? aiOpts.functions || [] : [] })
     const { message, toolCall, usage } = normalized
     if (toolCall) calledTool = true
+    const cut = answerCut(response)
     const validationError = aiOpts.validateResponse?.({
       message,
       toolCall,
@@ -494,11 +515,13 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
 
       if (charged.stop) return { abort: true, abortMessage: charged.abortMessage, fallbackBlocked: true, provider, model }
       lastRejection = validationError
+      if (cut) thinkLess()
       if (responseValidationErrors >= maxResponseValidationRetries) {
         return {
           abort: true,
-          abortMessage: 'The agent’s answer could not be used. Try again, or say it another way.',
+          abortMessage: cut ? RAN_OUT : 'The agent’s answer could not be used. Try again, or say it another way.',
           shape: true,
+          ...(cut && { cut: true }),
           // What the feature's check said of the last answer (its code, and a sentence for the person when it has one).
           rejected: { code: validationError.code || 'responseValidationFailed', ...(typeof validationError.reason === 'string' && { reason: validationError.reason }) },
           calledTool,
@@ -514,7 +537,8 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
       }
 
       responseValidationErrors += 1
-      prompts.push({
+      // (a cut answer is asked for as it was: what it lacked is room, not advice)
+      if (!cut) prompts.push({
         role: 'user',
         content:
           validationError.retryPrompt ||
@@ -584,46 +608,34 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
         responseStatus,
         usage,
         errCount: errs,
-        error: 'invalidJSON',
+        error: cut ? 'answerCut' : 'invalidJSON',
         invalidPayloadLength:
           typeof jsonString === 'string' ? jsonString.length : undefined,
       })
 
       if (charged.stop) return { abort: true, abortMessage: charged.abortMessage, fallbackBlocked: true, provider, model }
       errs += 1
-      console.log(
-        'errs are ',
-        // { fullResponse: response },
-        // { jsonString },
-        { errCount: errs }
-      )
-      if (errs >= (aiOpts.shapeRetries ?? SHAPE_RETRY_LIMIT)) {
+      console.warn('[ai] unusable answer', JSON.stringify({ part: aiOpts.surface ?? aiOpts.feature ?? null, model, try: errs, cut, effort, ...unusableAnswer({ message, toolCall, text: jsonString }) }))
+      const again = !aiOpts.askOnce && (!cut || thinkLess())
+      if (!again || errs >= (aiOpts.shapeRetries ?? SHAPE_RETRY_LIMIT)) {
         // Return (not throw): a throw here re-entered the infra-failure
         // catch, which classified shape exhaustion as a transient failure
         // and re-ran the FULL ladder against the fallback model. Degrade
         // instead, with the fallback gated per-feature (provider.mjs).
         return {
           abort: true,
-          abortMessage:
-            'Slatebox could not get a valid JSON response from the AI.',
+          abortMessage: cut
+            ? RAN_OUT
+            : 'The agent’s answer could not be used. Try again, or say it another way.',
           shape: true,
+          ...(cut && { cut: true }),
           fallbackBlocked: !keepsFallbackAfterShapeExhaustion(aiOpts.feature),
           provider,
           model,
         }
       }
-      if (jsonString) {
-        prompts.push(
-          {
-            role: 'assistant',
-            content: jsonString,
-          },
-          {
-            role: 'system',
-            content: `The last message you sent is invalid JSON. Do not apologize or explain yourself. Please send it again, but only send valid JSON. Remember, all responses must be in JSON format and should not include any additional text or explanations.`,
-          }
-        )
-      }
+      // The first request again, as it was: a broken answer sent back as the agent's own last message is refused by the
+      // provider (HTTP 400, TEST 2026-12-24), and a cut one only takes room from the next.
       return invoke()
     }
 
@@ -690,7 +702,8 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
   const named = { ...result, chosen: chosen.ref, chosenLabel }
   // Only a model that never called a tool is said to be unable to: one that called it with a change the feature
   // turned down is named with that reason, and keeps its capability (shape-abort.mjs).
-  const said = chosenShapeAbort({ result, label: chosenLabel, feature: featureTitle(chosen.feature).toLowerCase(),
+  // (nor one whose answer was cut off before the call was whole)
+  const said = result?.cut ? null : chosenShapeAbort({ result, label: chosenLabel, feature: featureTitle(chosen.feature).toLowerCase(),
     tools: Boolean(aiOpts.functions?.length), calledTool, rejection: lastRejection })
   if (said) Object.assign(named, said)
   return named

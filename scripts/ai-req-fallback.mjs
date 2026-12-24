@@ -113,9 +113,9 @@ export async function run(appRoot) {
   await scenario('hedgeBothFail', withFallback('slowbusy', 'slowbusy-model'), route('busy', 'busy-2', FALLBACK_KEY), { hedgeAfterMs: 100 })
   await scenario('hedgeFirstFailsEarly', withFallback('busy', 'busy-model'), fallbackRoute, { hedgeAfterMs: 5000 })
   // a presentation plan's race (fallbackDeadline): the part's model stops at its own deadline (0.8 s), the fallback, slow
-  // (1.6 s) and asked at low effort, runs to the later one and answers; without the later deadline it could not
+  // (1.6 s) and asked at its own effort, runs to the later one and answers; without the later deadline it could not
   const slowSecond = route('slow', 'gemini-4-neon', FALLBACK_KEY)
-  slowSecond.connection.reasoningEffort = 'low'
+  slowSecond.connection.reasoningEffort = 'medium'
   await scenario('racingExtended', withFallback('slow', 'muse-ember-1.0'), slowSecond, { hedgeAfterMs: 200, deadline: Date.now() + 800, timeoutMs: 800, fallbackDeadline: Date.now() + 4000, onFallback: true })
   await scenario('racingNotExtended', withFallback('slow', 'muse-ember-1.0'), slowSecond, { hedgeAfterMs: 200, deadline: Date.now() + 800, timeoutMs: 800 })
   // today's absorbed ceiling: under it, a failed attempt is retried (each retry its own row) and goes to the default model

@@ -130,7 +130,7 @@ const SHEET = call('record_facts', { facts: [{ id: 'f1', text: 'Hybrid share', v
 const GOOD = { title: 'Remote work', keyMessage: 'K', sections: [{ id: 'hero', kind: 'hero', data: { concept: 'a desk' } }, { id: 's', kind: 'stat', data: { items: [{ label: 'Hybrid', value: { fact: 'f1' } }] } }, { id: 'footer', kind: 'footer', data: { sources: true } }] }
 // what Muse Ember sent for the bill brief: JSON that stops at the cap, mid-object
 const CUT = (cap) => ({ message: { content: '{"title":"How a bill becomes law","sections":[{"id":"hero","kind":"hero","data":{"concept":"the Capi' }, json: { content: 'x' }, usage: { outputTokens: cap } })
-const REQ_ABORT = { abort: true, abortMessage: 'Slatebox could not get a valid JSON response from the AI.', shape: true }
+const REQ_ABORT = { abort: true, abortMessage: 'The agent’s answer could not be used. Try again, or say it another way.', shape: true }
 
 test('2: a cut-off plan is seen as cut off: req gave up on its JSON, it used its whole cap, or its object never closes', () => {
   assert.equal(cutOff(REQ_ABORT, 6000), true)

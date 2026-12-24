@@ -98,7 +98,8 @@ test('every server path in design §3.4 sends the pay action', () => {
   assert.match(openai, /text: error\.reason, type: CONSTANTS\.messageTypes\.chat,\s*\.\.\.row,/)
   assert.match(openai, /return answer\n/)
   // the conversation pipeline's abort row and node, and the scratch node, carry a refusal handed to them
-  assert.match(read('server/methods/ai/processConversation.js'), /\.\.\.\(response\.refusal && \{ refusal: \{ code: response\.refusal\.code, userId: aiOpts\.userId \} \}\)/)
+  assert.match(read('server/methods/ai/processConversation.js'), /saidNothing\(aiOpts, \{ text: response\.abortMessage, refusal: response\.refusal, skynet \}\)/)
+  assert.match(read('server/methods/ai/processConversation.js'), /\.\.\.\(refusal && \{ refusal: \{ code: refusal\.code, userId: aiOpts\.userId \} \}\)/)
   assert.match(read('server/methods/ai/processScratch.js'), /\.\.\.\(response\?\.refusal && \{ refusal: \{ code: response\.refusal\.code, userId: aiOpts\.userId \} \}\)/)
 })
 
@@ -215,7 +216,9 @@ test('the nine surfaces offer the action in place, each with its retry (§4.1)',
   assert.match(read('imports/api/common/initAIConversation.js'), /return \{ abort, abortMessage, refusal \}/)
   const adhoc = read('imports/ui/components/AdHocAINodes.jsx')
   assert.match(adhoc, /payAction\(refusal, \{ from: 'draft', retry: \(\) => adhocAINodes\(pkgs\), reason: abortMessage \}\)/)
-  assert.match(read('imports/ui/components/ai/SlateAIRunner.jsx'), /payAction\(initResult\.refusal, \{ from: 'draft', retry: \(\) => handleWelcome\(resp, userMessage\), reason: text \}\)/)
+  assert.match(read('imports/ui/components/ai/SlateAIRunner.jsx'), /saidNothing\(userMessage, text, \{ retry: \(\) => draw\(resp, userMessage\), refusal: initResult\.refusal \}\)/)
+  // the slate's own card and the notice over notes take the one button from the same place
+  for (const file of ['imports/ui/components/ai/SlateAIRunner.jsx', 'imports/ui/components/SlateWelcome.jsx']) assert.match(read(file), /drawingWayOn\(drawing, payAction\)/, file)
   // image generation: the meter's reason with the action, never "check your prompt" for money
   assert.match(adhoc, /payAction\(err, \{ from: 'image', retry: \(\) => adhocAINodes\(pkgs\) \}\)/)
   assert.match(adhoc, /text: paid \? err\.reason :/)
@@ -303,4 +306,18 @@ test('a student account (Slatebox Classes) is offered nothing to buy, whatever t
   assert.ok(refusalAction(refusal, { summary: null }))
   assert.equal(refusalAction(refusal, { summary: null, student: true }), null)
   assert.equal(refusalAction({ code: 'credits_exhausted', pay: { action: 'topup', wallet: 'me' } }, { student: true }), null)
+})
+
+test('a drawing that came to nothing goes on by the meter\'s way when it was refused, else by asking again', async () => {
+  const { drawingWayOn } = await import('../web/app/imports/ui/components/ai/drawing.mjs')
+  const retry = () => 'again'
+  const asked = []
+  const payAction = (refusal, options) => { asked.push([refusal, options]); return refusal.pay ? { label: 'Get Slatebox Pro', run: () => 'pay' } : null }
+  assert.deepEqual(drawingWayOn({ text: 'x', retry }, payAction), { label: 'Try again', run: retry })
+  assert.equal(asked.length, 0)
+  const refusal = { code: 'pro', pay: 'pro' }
+  assert.equal(drawingWayOn({ text: 'No requests left.', retry, refusal }, payAction).run(), 'pay')
+  assert.deepEqual(asked, [[refusal, { from: 'draft', retry, reason: 'No requests left.' }]])
+  assert.equal(drawingWayOn({ text: 'x', retry, refusal: { code: 'busy' } }, payAction).run, retry, 'a refusal with no button of its own')
+  assert.equal(drawingWayOn({ text: 'x' }, payAction), null)
 })

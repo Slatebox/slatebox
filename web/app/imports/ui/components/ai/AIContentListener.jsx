@@ -4,7 +4,7 @@
 /* eslint-disable no-restricted-syntax */
 import React from 'react'
 import { Meteor } from 'meteor/meteor'
-import { useAtom, useSetAtom, useAtomValue } from 'jotai'
+import { useAtom, useSetAtom, useAtomValue, useStore } from 'jotai'
 import uniq from 'lodash.uniq'
 import { useTracker } from 'meteor/react-meteor-data'
 import { dailyCall } from '../huddle/daily-call.mjs'
@@ -17,6 +17,7 @@ import {
   huddleEnabled,
   currentSlateAudioUrl,
   outstandingAIRequests,
+  slateDrawing,
 } from '../../jotai/atoms'
 import {
   updateAINode,
@@ -52,6 +53,7 @@ export default function AIContentListener({
   const setAllowance = useSetAtom(allowance)
   const [message, setGlobalMessage] = useAtom(globalMessage)
   const setOutstandingAIRequests = useSetAtom(outstandingAIRequests)
+  const store = useStore()
 
   // pin the slate to a ref so it is available in the observe below
   // const slateRef = React.useRef(slate)
@@ -259,7 +261,15 @@ export default function AIContentListener({
               }
               case CONSTANTS.ai.types.conversation: {
                 //
-                if (doc.abort) {
+                const drawing = store.get(slateDrawing)
+                if (doc.abort && drawing?.aid && drawing.aid === doc.aid) {
+                  // Nothing was drawn: the card (or the runner) says so, with the words kept and Try again. A call going
+                  // on beside it is left alone.
+                  setCurrentAIContext(null)
+                  store.set(slateDrawing, { ...drawing, state: 'nothing', text: doc.text, answered: doc.answered === true, ...(doc.refusal && { refusal: doc.refusal }) })
+                } else if (doc.abort && currentAIContext?.isConversation) {
+                  // a later turn that came to nothing: the slate's chat has said it
+                } else if (doc.abort) {
                   // need to shut down the AI context
                   // and the microphone if it is on
                   if (
@@ -295,6 +305,7 @@ export default function AIContentListener({
                   )
                   redoLayout()
                 } else if (doc.nodeId && doc.description?.trim() !== '') {
+                  store.set(slateDrawing, null)
                   doc.id = doc.nodeId
                   delete doc.nodeId
                   const nodeToCreate = {

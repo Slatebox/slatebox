@@ -211,7 +211,7 @@ test('#6 a new slate starts with no note; a designed welcome invites the first a
   assert.match(welcome, /Pick a board/)
   assert.match(welcome, /aria-labelledby/)
   // The tile mark arrives, its tiles settling in once; on a short canvas (a phone's, above the sheet) the card is compact.
-  assert.match(welcome, /<TileLoader once/)
+  assert.match(welcome, /<TileLoader key=\{drawing\?\.state \?\? 'ready'\} once=\{drawing\?\.state !== 'drawing'\}/)
   assert.match(welcome, /@container \(max-height/)
   // It goes as soon as the slate holds anything, and it never covers the canvas around it.
   assert.match(welcome, /MutationObserver/)

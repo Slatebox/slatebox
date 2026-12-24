@@ -67,7 +67,7 @@ test('aiAudit: the thinking tokens where the provider says, and the cap a call w
   assert.equal(capSentOf(JSON.stringify({ model: 'm' })), null)
   // req.js: worked out from the body it sends, once, and on every audit row the call writes after it
   const req = readFileSync(new URL('../web/app/server/methods/ai/req.js', import.meta.url), 'utf8')
-  assert.match(req, /const ai = localWorkshop \? localWorkshopRequest\(localWorkshop, payload\) : \{[\s\S]{0,120}\n    \}\n    const capSent = capSentOf\(ai\.body\)\n/)
+  assert.match(req, /const ai = localWorkshop \? localWorkshopRequest\(\{ \.\.\.localWorkshop, [^\n]*\}, payload\) : \{[\s\S]{0,120}\n    \}\n    const capSent = capSentOf\(ai\.body\)\n/)
   const after = req.slice(req.indexOf('const capSent = capSentOf(ai.body)'))
   const calls = after.match(/recordProviderTelemetry\(\{\s*aiOpts,[^\n]*/g) || []
   assert.ok(calls.length >= 8, `${calls.length} audit rows after the request is built`)

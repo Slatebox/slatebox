@@ -20,6 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Fixed
+
+- Words you send to a new slate end in a drawing, or Slatebox says what went wrong and keeps your words.
+- While the agent draws on a new slate, the slate says that it is drawing.
+
 ## [2.70.17] - 2026-12-24
 
 ### Highlights

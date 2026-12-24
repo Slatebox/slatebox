@@ -216,17 +216,13 @@ export default async function initAIConversation({
         nodeCount: slate?.nodes?.allNodes?.length ?? null,
         cats: Object.keys(templateCategories || {}).length,
         leftover,
+        droppedPrompts,
+        probe,
       })
     )
     return {
       abort: true,
-      abortMessage: `I'm missing the template content this assistant needs to start${
-        droppedPrompts
-          ? ` (${droppedPrompts} instruction set${
-              droppedPrompts > 1 ? 's' : ''
-            } had unresolved placeholders${leftover ? `: ${leftover}` : ''})`
-          : ''
-      }${probe ? ` [dbg ${probe}]` : ''}. Try a plain mindmap, or pick a template that ships with content.`,
+      abortMessage: 'Slatebox could not start this drawing. Try again, or say it another way.',
     }
   }
 

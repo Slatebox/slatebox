@@ -163,7 +163,7 @@ test('the real req(): error and unusable answer go to the fallback once; our dea
   assert.equal(out.racingExtended.result.abort, false, JSON.stringify(out.racingExtended.result))
   assert.equal(out.racingExtended.result.fallbackFrom.role, 'hedge')
   assert.equal(out.racingExtended.racingNotices, 1)
-  assert.deepEqual(out.racingExtended.seen.map((s) => s.effort), [null, 'low'], 'the fallback alone is asked at low effort')
+  assert.deepEqual(out.racingExtended.seen.map((s) => s.effort), ['low', 'medium'], 'the part at its default effort, the fallback at its own')
   assert.equal(out.racingNotExtended.result.abort, true)
   // today's absorbed ceiling (metering/absorbed.mjs). Under it, nothing changes: a failed attempt is retried, each
   // retry has its own audit row and is absorbed, and the default model is asked after the last

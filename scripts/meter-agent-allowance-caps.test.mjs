@@ -146,9 +146,11 @@ test('openai.welcome throws a refusal (code, words, pay action) after the chat s
   // the app: the welcome turn's refusal is said with its way on, and the request stops waiting
   const runner = read('web/app/imports/ui/components/ai/SlateAIRunner.jsx')
   const caught = runner.slice(runner.indexOf('} catch (refused) {'), runner.indexOf('} catch (refused) {') + 900)
-  assert.match(caught, /setOutstandingAIRequests\(false\)/)
-  assert.match(caught, /setProblem\(text\)/)
-  assert.match(caught, /payAction\(\{ code: refused\.error, pay: refused\.details\.pay \}/)
+  assert.match(caught, /saidNothing\(words, refused\?\.reason \|\|/)
+  assert.match(caught, /refusal: refused\?\.details\?\.pay \? \{ code: refused\.error, pay: refused\.details\.pay \}/)
+  const saying = runner.slice(runner.indexOf('const saidNothing ='), runner.indexOf('const handleWelcome ='))
+  assert.match(saying, /setOutstandingAIRequests\(false\)/)
+  assert.match(saying, /state: 'nothing', words, text, retry, \.\.\.\(refusal && \{ refusal \}\)/)
 })
 
 test('Ask Slatebox and the board conversations keep the allowance notice in sight', () => {

@@ -6,6 +6,7 @@ import Snackbar from '@mui/material/Snackbar'
 import Alert from '@mui/material/Alert'
 import Button from '@mui/material/Button'
 import { usePayAction } from '../PayNotice'
+import { drawingWayOn } from './drawing.mjs'
 import SlateAudioPlayer from '../SlateAudioPlayer'
 import CONSTANTS from '../../../api/common/constants'
 import initAIConversation from '../../../api/common/initAIConversation'
@@ -17,6 +18,8 @@ import {
   createSlateWithAIContent,
   currentSlateAudioUrl,
   outstandingAIRequests,
+  slateDrawing,
+  slateDrawingOnCard,
   currentUploadedFiles,
   initialPrompt,
   slateBackgroundColorAtom,
@@ -26,6 +29,9 @@ import {
 // get-started page, /ai/...), its welcome turn, the plan the server answers with, and the voice
 // the AI speaks in. It draws no window: the slate's one AI surface is the "Ask Slatebox" panel,
 // and the work shows on the canvas. Its progress is announced to screen readers here.
+// Longer than every try of the server's together: past it, nothing is coming.
+const DRAWING_LIMIT_MS = 4 * 60 * 1000
+
 export default function SlateAIRunner({
   slate,
   possibleInitialPrompt,
@@ -40,11 +46,18 @@ export default function SlateAIRunner({
   const latestAudioUrl = useAtomValue(currentSlateAudioUrl)
   const [uploadedFiles, setUploadedFiles] = useAtom(currentUploadedFiles)
   const setSlateBackgroundColor = useSetAtom(slateBackgroundColorAtom)
-  const [problem, setProblem] = React.useState('')
-  const [problemAction, setProblemAction] = React.useState(null)
+  const [drawing, setDrawing] = useAtom(slateDrawing)
+  const saidOnCard = useAtomValue(slateDrawingOnCard)
   const [notRun, setNotRun] = React.useState('')
   const payAction = usePayAction()
   const [requestStatus, setRequestStatus] = React.useState(null)
+
+  // Nothing was drawn: said where the drawing would be, the words kept, with a way to ask again (or the meter's own way on).
+  const saidNothing = (words, text, { retry, refusal } = {}) => {
+    setOutstandingAIRequests(false)
+    setRequestStatus(null)
+    setDrawing({ shareId: slate.shareId, state: 'nothing', words, text, retry, ...(refusal && { refusal }) })
+  }
 
   const handleWelcome = async (resp, userMessage = '') => {
     if (resp?.operationPlan) {
@@ -102,11 +115,15 @@ export default function SlateAIRunner({
         }
       }
 
-      const result = resp.intentionItems.reduce((acc, item) => {
+      const result = (resp.intentionItems ?? []).reduce((acc, item) => {
         acc[item.key] = item.value
         acc[`${item.key}_unchecked`] = item.value
         return acc
       }, {})
+      // the agent named the kind of slate but left out what it is about: the person's own words say it
+      for (const item of resp.intention.gather?.items ?? []) {
+        if (item.required && !result[item.key]) result[item.key] = result[`${item.key}_unchecked`] = userMessage
+      }
       result.val = true
       result.dedicated = true
       result.instructions = resp.instructions
@@ -158,16 +175,14 @@ export default function SlateAIRunner({
         // meter offers its way on (Get Pro, top up) and asks again after.
         const text = initResult.abortMessage ||
             'Slatebox could not start this request. Try again from Ask Slatebox.'
-        setProblem(text)
-        setProblemAction(initResult.refusal ? payAction(initResult.refusal, { from: 'draft', retry: () => handleWelcome(resp, userMessage), reason: text }) : null)
-        setOutstandingAIRequests(false)
-        setRequestStatus(null)
+        saidNothing(userMessage, text, { retry: () => draw(resp, userMessage), refusal: initResult.refusal })
         return
       }
       const { entireAIContext } = initResult
       // outstanding requqests will be set to false in AIContentListener.jsx
       setAIContext(entireAIContext)
       onAIContextReady?.(entireAIContext)
+      setDrawing({ shareId: slate.shareId, state: 'drawing', words: userMessage, aid: entireAIContext?.aid, retry: () => draw(resp, userMessage) })
     } else if (resp.slateTemplateId && !hasNotes(slate)) {
       // the user wants to see the template but maybe not use it yet...
       try {
@@ -178,12 +193,37 @@ export default function SlateAIRunner({
       }
       setOutstandingAIRequests(false)
       setRequestStatus(null)
+      setDrawing(null)
     } else {
       // Plain conversation replies are already persisted by the server.
       setOutstandingAIRequests(false)
       setRequestStatus(null)
+      setDrawing(null)
     }
   }
+
+  // What the agent chose to make, drawn; a fault on the way is said, never left as a slate that stays empty.
+  async function draw(resp, words) {
+    setDrawing({ shareId: slate.shareId, state: 'drawing', words })
+    try {
+      await handleWelcome(resp, words)
+    } catch (fault) {
+      // eslint-disable-next-line no-console
+      console.error('The drawing could not be started', fault)
+      saidNothing(words, 'Slatebox could not start this drawing.', { retry: () => draw(resp, words) })
+    }
+  }
+
+  // A drawing whose end never came (the server restarted, the connection was lost) is said too.
+  useEffect(() => {
+    if (drawing?.state !== 'drawing' || drawing.shareId !== slate?.shareId) return undefined
+    const late = setTimeout(() => {
+      setAIContext(null)
+      onAIContextReady?.(null)
+      saidNothing(drawing.words, 'No drawing has arrived.', { retry: drawing.retry })
+    }, DRAWING_LIMIT_MS)
+    return () => clearTimeout(late)
+  }, [drawing, slate])
 
   useEffect(() => {
     if (!areAIRequestsOutstanding) setRequestStatus(null)
@@ -260,40 +300,47 @@ export default function SlateAIRunner({
         if (possibleInitialPrompt) {
           onInitialPromptConsumed?.()
         }
-        setOutstandingAIRequests(true)
-        setRequestStatus('Understanding your request…')
-
-        let resp
-        try {
-          resp = await Meteor.callAsync(CONSTANTS.methods.openai.welcome, {
-            templateId: slate.options.basedOnTemplate,
-            shareId: slate.shareId,
-            initialPrompt: usePrompt,
-            currentSlate: summarizeSlateForAI(slate),
-          })
-        } catch (refused) {
-          // The welcome turn throws a refusal (its code, its words, the pay sheet's action): the slate's
-          // chat already says it; here it is said once more with its way on (save your work, Pro, a balance).
-          setOutstandingAIRequests(false)
-          setRequestStatus(null)
-          const text = refused?.reason || 'Slatebox could not start this request. Try again from Ask Slatebox.'
-          setProblem(text)
-          setProblemAction(refused?.details?.pay ? payAction({ code: refused.error, pay: refused.details.pay }, { from: 'draft', reason: text }) : null)
-          return
-        }
-
-        setOutstandingAIRequests(false)
-        if (slate.shareId && resp.slateAid) {
-          await Meteor.callAsync('slates.updateSettings', {
-            shareId: slate.shareId,
-            welcomeAid: resp.slateAid,
-          })
-        }
-        await handleWelcome(resp, usePrompt)
+        await ask(usePrompt)
       }
     }
     initWelcome()
   }, [slate])
+
+  async function ask(words) {
+    setOutstandingAIRequests(true)
+    setRequestStatus('Understanding your request…')
+    setDrawing({ shareId: slate.shareId, state: 'drawing', words })
+
+    let resp
+    try {
+      resp = await Meteor.callAsync(CONSTANTS.methods.openai.welcome, {
+        templateId: slate.options.basedOnTemplate,
+        shareId: slate.shareId,
+        initialPrompt: words,
+        currentSlate: summarizeSlateForAI(slate),
+      })
+      setOutstandingAIRequests(false)
+      if (slate.shareId && resp.slateAid) {
+        await Meteor.callAsync('slates.updateSettings', {
+          shareId: slate.shareId,
+          welcomeAid: resp.slateAid,
+        })
+      }
+    } catch (refused) {
+      // The welcome turn throws a refusal (its code, its words, the pay sheet's action): the slate's
+      // chat already says it; here it is said once more with its way on (save your work, Pro, a balance).
+      saidNothing(words, refused?.reason || 'Slatebox could not start this request.', {
+        retry: () => ask(words),
+        refusal: refused?.details?.pay ? { code: refused.error, pay: refused.details.pay } : undefined,
+      })
+      return
+    }
+    if (resp.drewNothing) {
+      saidNothing(words, resp.drewNothing, { retry: () => ask(words) })
+      return
+    }
+    await draw(resp, words)
+  }
 
   useEffect(() => {
     async function updatedAttachedFiles() {
@@ -309,6 +356,17 @@ export default function SlateAIRunner({
     updatedAttachedFiles()
   }, [slate, uploadedFiles])
 
+  const undone = drawing?.state === 'nothing' && drawing.shareId === slate?.shareId
+  const wayOn = undone ? drawingWayOn(drawing, payAction) : null
+  // The empty slate's card says it; the notice waits a moment for that card, so the two never show together.
+  const [noCard, setNoCard] = React.useState(false)
+  useEffect(() => {
+    setNoCard(false)
+    if (!undone || saidOnCard) return undefined
+    const wait = setTimeout(() => setNoCard(true), 1200)
+    return () => clearTimeout(wait)
+  }, [undone, saidOnCard])
+
   return (
     <>
       {requestStatus && (
@@ -316,9 +374,14 @@ export default function SlateAIRunner({
           {requestStatus}
         </span>
       )}
-      <Snackbar open={Boolean(problem)} onClose={() => setProblem('')} anchorOrigin={{ vertical: 'top', horizontal: 'center' }}>
-        <Alert severity={problemAction ? 'warning' : 'error'} onClose={() => setProblem('')}
-          action={problemAction ? <Button color="inherit" size="small" onClick={() => { setProblem(''); problemAction.run() }}>{problemAction.label}</Button> : undefined}>{problem}</Alert>
+      {/* An empty slate's own card says what the agent is doing and what came of it (SlateWelcome.jsx); over notes, here. */}
+      <Snackbar open={undone && !saidOnCard && noCard} anchorOrigin={{ vertical: 'top', horizontal: 'center' }}>
+        <Alert severity="warning" onClose={() => setDrawing(null)} action={wayOn ? (
+          <>
+            <Button color="inherit" size="small" onClick={wayOn.run}>{wayOn.label}</Button>
+            <Button color="inherit" size="small" onClick={() => setDrawing(null)}>Close</Button>
+          </>
+        ) : undefined}>{drawing?.text}</Alert>
       </Snackbar>
       <Snackbar open={Boolean(notRun)} autoHideDuration={12000} onClose={() => setNotRun('')} anchorOrigin={{ vertical: 'top', horizontal: 'center' }}>
         <Alert severity="info" onClose={() => setNotRun('')}>{notRun}</Alert>
