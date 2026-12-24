@@ -17,6 +17,7 @@ import { nudgeSeenKey, slateNoteCount } from '../../api/common/guest-save.mjs'
 import { TEAMMATE_COPY, TEAMMATE_KEPT_EVENT, TEAMMATE_SEEN_KEY, agentMadeAway, agentMadeAwayKey, editLinkUrl, quietOver, teammateCopy, teammateKeptAt, teammateKeptKey, teammateReason, teammateWaitMs } from '../../api/common/teammate-nudge.mjs'
 import { growthOn, privacySignal } from '../../api/common/growth.mjs'
 import { SEND_LABEL, canSendLink, sendLink } from '../../api/client/send-link.mjs'
+import useOnceDrawn from '../common/useOnceDrawn'
 import { cardSurface } from './cards/BalancedCard'
 import { CARD } from '../../api/common/card-tokens.mjs'
 

@@ -18,7 +18,7 @@ const AWAY = {
   '../passkeys/passkeys': 'export const passkeysAvailable = async () => false; export const saveAccountWithPasskey = async () => false',
 }
 registerHooks({
-  resolve: (specifier, context, next) => (AWAY[specifier] && /GuestSaveNudge\.jsx$/.test(context.parentURL || '') ? { url: 'away:' + specifier, shortCircuit: true } : next(specifier, context)),
+  resolve: (specifier, context, next) => (AWAY[specifier] && /(GuestSaveNudge|TeammateNudge)\.jsx$/.test(context.parentURL || '') ? { url: 'away:' + specifier, shortCircuit: true } : next(specifier, context)),
   load: (url, context, next) => (url.startsWith('away:') ? { format: 'module', source: AWAY[url.slice(5)], shortCircuit: true } : next(url, context)),
 })
 
@@ -107,4 +107,30 @@ test('the card comes after Keep changes, whenever between the last key and the e
     mock.timers.reset()
     assert.ok(!host.isConnected)
   }
+})
+
+// As MainPaper draws them: both cards in one Beside, where one that stops takes the other off the page with it.
+test('the save card comes with "Bring a teammate" beside it, and neither stops the other', async () => {
+  localStorage.clear(); sessionStorage.clear()
+  mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 1_800_000_000_000 })
+  const { slatePrivacy } = await import('../web/app/imports/ui/jotai/atoms.js')
+  const { default: TeammateNudge } = await import('../web/app/imports/ui/components/TeammateNudge.jsx')
+  const { default: Beside } = await import('../web/app/imports/ui/common/Beside.jsx')
+  const store = createStore()
+  store.set(slatePrivacy, { isPrivate: true })
+  store.set(currentSlate, { shareId: 'share1', userId: 'g1', nodes: [], options: { name: 'Launch plan' } })
+  store.set(conversationOpen, true)
+  const { done } = await mount(h(Provider, { store }, h(BrowserRouter, null, h(Beside, null, h(GuestSaveNudge), h(TeammateNudge)))))
+  const pass = async (ms) => { for (let gone = 0; gone < ms; gone += 50) await act(async () => { mock.timers.tick(50) }) }
+  await pass(1000)
+  await act(async () => { markAgentKept('share1') })
+  await pass(3000)
+  const card = document.querySelector('[data-guest-save-nudge="kept"]')
+  assert.ok(card, 'the save card came')
+  await act(async () => { card.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+  // (the canvas draws again all the time; here a resize does)
+  for (let k = 0; k < 36; k++) { await pass(5000); await act(async () => { win.dispatchEvent(new win.Event('resize')) }) }
+  assert.ok(document.querySelector('[data-teammate-nudge]'), 'and once it was put away, Bring a teammate')
+  await done()
+  mock.timers.reset()
 })

@@ -14,6 +14,7 @@ import {
   firstLook, startersDue,
 } from '../../api/common/agent-starters.mjs'
 import { agentStarterRun, conversationIntroSlot, conversationOpen, exampleDecision } from '../jotai/atoms'
+import useOnceDrawn from '../common/useOnceDrawn'
 
 const read = (key) => { try { return localStorage.getItem(key) } catch { return null } }
 const write = (key, value) => { try { localStorage.setItem(key, value) } catch { /* private mode: shown this visit only */ } }
@@ -161,7 +162,8 @@ export default function AgentStarters({ shareId = null, slate = null, available 
     origin,
   })
   // Shown once per slate: marked as they show, so a reload does not show them again.
-  useEffect(() => {
+  // (useOnceDrawn: due is read from the page and the browser's storage while drawing)
+  useOnceDrawn(due, () => {
     if (!due) return
     write(starterSeenKey(shareId), new Date().toISOString().slice(0, 10))
     setShown(shareId)
@@ -181,7 +183,7 @@ export default function AgentStarters({ shareId = null, slate = null, available 
       // the board it ran on: its plainer second try and its ready-made example (growth tick 60) are that board's
       setRun({ shareId, text: item.text, example: autoKind(item.id), board: base.itemId, nonce: Date.now() })
     })
-  }, [due])
+  })
   // Its preview still waiting when the page goes, or when this slate is left for another: abandoned (and one an earlier
   // page left waiting is sent as this one opens).
   useEffect(() => {

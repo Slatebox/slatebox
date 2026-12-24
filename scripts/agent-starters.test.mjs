@@ -388,7 +388,7 @@ test('the page: the agent\'s own run asks the allowance first, is marked once pe
   assert.match(page, /import \{ automatedBrowser, growthOn, privacySignal \} from '\.\.\/\.\.\/api\/common\/growth\.mjs'/)
   assert.match(page, /const item = autoStarter\(\{ \.\.\.base, done: Boolean\(read\(STARTER_AUTO_KEY\)\), left \}\)\n\s*if \(!item\) return\n\s*write\(STARTER_AUTO_KEY, shareId\)\n\s*report\('used', autoKind\(item\.id\)\)\n\s*setAuto\(shareId\)\n(?:\s*\/\/.*\n)?\s*setRun\(\{ shareId, text: item\.text, example: autoKind\(item\.id\), board: base\.itemId, nonce: Date\.now\(\) \}\)/)
   // never opens Ask Slatebox by itself: only setRun (the panel is already open: place 'panel')
-  const effect = page.slice(page.indexOf('agentRequestsLeft().then'), page.indexOf('}, [due])'))
+  const effect = page.slice(page.indexOf('agentRequestsLeft().then'), page.indexOf('// Its preview still waiting when the page goes'))
   assert.doesNotMatch(effect, /setOpen/)
   // the note: inside Ask Slatebox, kept while the preview waits, gone after Keep or Discard, closable
   assert.match(page, /if \(here && auto === shareId && away !== shareId && available && place === 'panel' && slot\) \{\n(?:\s*\/\/.*\n)?\s*const fallback = busy && decision\?\.shareId === shareId && decision\.fallback === true\n\s*const \[heading, noteBody\] = noteWords\(busy, fallback\)\n\s*return createPortal\(<Box role="status" aria-label=\{heading\} data-agent-starters="auto"/)
