@@ -140,4 +140,5 @@ test('the reply is true: a place that is printed was found, and a dropped weekda
   const off = await tell('invitation', 'housewarming sat 2 may from 18h30, 3 rue des Lilas, Lyon, code 24B7')
   assert.match(off.told, /^May 2 is a Sunday, not a Saturday\. Every other word you gave me is on it\./)
   assert.doesNotMatch((await tell('invitation', 'team offsite invite, March 3-4 Austin, flights by Feb 10')).told, /“4”/)
+  assert.match((await tell('invitation', 'Launch party for Project Falcon v2.0, Friday 29 January, 16:30 CET, rooftop')).told, /^Every word you gave me is on it\./)
 })

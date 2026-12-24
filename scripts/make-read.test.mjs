@@ -83,6 +83,6 @@ test('a sentence that names the thing gets its designs, and one that only sounds
   for (const [text, want] of [
     ['valentines card for daddy from Lily and Sam', 'card'], ['get well card for Joe', 'card'], ['mothers day card for Mom', 'card'], ['sympathy card', 'card'], ['WELCOME BACK STUDENTS poster', 'poster'], ['flyer yoga studio first class free', 'flyer'],
     ['Together with their families, Hannah Cole and Marcus Webb invite you to celebrate their marriage on Saturday, May 22, 2027 at half past four in the afternoon, Rosewood Barn, Hudson NY. Dinner and dancing to follow', 'invitation'],
-    ['invitation dinner party with Mom, May 5 at 7', 'invitation'], ['flyer distribution plan for the spring launch', 'plan'], ['invitation only event for our donors next week', null], ['poster contest for the kids', null], ['sign up card for each student', null],
+    ['invitation dinner party with Mom, May 5 at 7', 'invitation'], ['Launch party for Project Falcon v2.0, Friday 29 January, 16:30 CET, rooftop', 'invitation'], ['launch party Friday 29 January 4:30 pm, Rooftop', 'invitation'], ['launch party', 'ship'], ['plan the launch party for Friday', 'plan'], ['launch party tasks by Friday: book the room, send invites', 'ship'], ['flyer distribution plan for the spring launch', 'plan'], ['invitation only event for our donors next week', null], ['poster contest for the kids', null], ['sign up card for each student', null],
   ]) assert.equal(kind(text), want, text)
 })

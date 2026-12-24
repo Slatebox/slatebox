@@ -110,7 +110,9 @@ const inUnits = ({ width, height, said }) => {
 export function readMake(text, { tag = null, now = new Date() } = {}) {
   const words = String(text ?? '').slice(0, 1200)
   const tagged = makeOf(tag)
-  const named = kindsIn(words)
+  // ("Launch party for Falcon, Friday 29 January, 16:30" is a party with a day, and no plan of a launch)
+  const plain = kindsIn(words), party = !tagged && plain.length === 1 && plain[0].id === 'ship' && /(?<!\p{L})launch party(?!\p{L})/iu.test(words) && dayIn(words, now) ? announced(words, now) : []
+  const named = party.length ? party : plain
   const kinds = [...new Set([...(tagged ? [tagged] : []), ...(tagged || named.length ? named : announced(words, now))])]
   // ("a talk about our retro", asked for as a talk: the retro is what it is about)
   const itself = tagged ? kinds.filter((row) => row === tagged || (row.group === tagged.group && row.opens === tagged.opens && tagged.opens === 'design')) : kinds

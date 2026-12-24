@@ -148,6 +148,8 @@ export function leftOff(said, shown, { occasion = null } = {}) {
   // "dress code garden party" is one thing they said, though a party is what the picture shows
   for (const run of runs) for (const [from, to] of pictured) if (from > run.end - 1 && /^ *$/.test(words.slice(run.end, from))) run.end = to
   const left = [...new Set(runs.map(({ start, end }) => { const lead = LEADS.exec(words.slice(Math.max(0, start - 30), start).split(/[,;:.!?\n()]/).at(-1)); return full(words.slice(start - (lead?.[0].length ?? 0), end)).trim() }))]
+    // ("v2.0" is a letter and a number here, and one word on the page)
+    .filter((words) => !has(words))
   return Object.assign(left, { small })
 }
 /** The parts a page of their own words goes without, and what somebody who made one would miss. */
