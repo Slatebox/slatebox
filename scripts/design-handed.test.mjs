@@ -134,6 +134,19 @@ test('a menu of many lines gets a post, a story and a poster too, as one step to
   assert.equal(w.nodes().length, before)
 })
 
+test('on a page so large that the largest line would pass the largest letters there are, the lines keep their shares', async () => {
+  const { w, pages } = await open('post', 'a-lot'), shares = (page) => { const sizes = page.parts.filter((o) => o.text).map((o) => o.fontSize), most = Math.max(...sizes); return { most, each: sizes.map((size) => size / most) } }
+  await w.ask('a poster of this'); await w.ask('keep it')
+  const was = shares(pages[0]), now = shares(readPages(w.nodes()).find((page) => page.name === 'Poster'))
+  assert.ok(now.most <= 500 && now.most > 350, String(now.most))
+  now.each.forEach((share, i) => assert.ok(Math.abs(share - was.each[i]) < 0.03, `${share} and ${was.each[i]}`))
+})
+test('a headline leaves no number alone on its last line', async () => {
+  const { pages } = await designOn('post', 'quiet-frame', '')
+  const title = pages[0].parts.filter((o) => o.text).sort((a, b) => b.fontSize - a.fontSize)[0]
+  assert.match(title.text, /from May 2$/)
+})
+
 for (const kind of KINDS) test(`“make the words bigger”, on every ready-made ${kind}: every page of it, inside its margin, and the reply says which`, async () => {
   await pageWords()
   const problems = []

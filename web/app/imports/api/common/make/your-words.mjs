@@ -35,6 +35,8 @@ function headlineIn(style, text, { w, h }, most, least) {
     let low = widest, high = whole
     for (let i = 0; i < 18; i += 1) { const middle = (low + high) / 2; if (broken(own, text, middle, each).length <= n) high = middle; else low = middle }
     const lines = broken(own, text, high, each)
+    // (a number or a short word is not left alone at the end: "from May / 2")
+    if (best.size >= least && lines.length > 2 && lines.at(-1).length < 3) continue
     const size = Math.min(most, 480, (w - 16) / Math.max(...lines.map((line) => wide({ ...style, size: 1 }, line))), (h - 18) / (lines.length * style.tall + reach(style, 1)))
     // (of two sizes nearly the same, the one with fewer lines)
     if (size > best.size * 1.06) best = { size, lines }

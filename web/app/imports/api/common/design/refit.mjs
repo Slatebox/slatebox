@@ -48,6 +48,8 @@ export function refit(page, to, parts, { split = true, paper = null, least = nul
 }
 // (no letters are drawn smaller)
 const SMALLEST = 4
+// (nor larger: one word held at it while the others grow would no longer be the large one)
+const LARGEST = 500
 const SHARES = [1, 0.94, 0.88, 0.82, 0.76, 0.7, 0.64, 0.58, 0.52]
 
 /** The page read once: what is words, what is a picture, what runs off which edge, what is only ground. All from the page's own corner. */
@@ -373,6 +375,7 @@ function judgeOf(model, to, paper) {
     for (const [a, b, before] of crossing) { if (!before && meets(inkOf(a), inkOf(b), 0.5)) wrong(3, 'on words', a, b); else if (!before && (close(a, b) || tight(a, b))) wrong(1, 'close', a, b) }
     for (const word of words) {
       const ink = inkOf(word), gap = gapOf(ink, to.width, to.height), before = gapOf(word.ink, W, H), now = read(under(word, boxes, ink), word), old = was.get(word)
+      if ((word.size ?? 0) * at(word).scale > LARGEST) wrong(0.5, 'larger than letters get', word)
       if (gap < Math.min(0.034, before * 0.95)) wrong(gap < 0 ? 4 : 1, 'at the edge', word)
       if (now.lost > Math.max(0.03, old.lost)) wrong(3, 'cannot be read', word)
       if (now.crossed > Math.max(0.12, old.crossed + 0.08)) wrong(2, 'across an edge', word)
