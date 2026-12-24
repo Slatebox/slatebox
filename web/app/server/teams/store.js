@@ -9,6 +9,7 @@ import { Organizations, Permissions, SlateApiTokens } from '../../imports/api/co
 import { membersChanged } from '../methods/business'
 import { audit } from '../audit/recorder.mjs'
 import { createTeamsCore } from './teams-core.mjs'
+import { createRemovals } from './removals.mjs'
 import { multiTeamOn, ownerSelector } from './memberships.mjs'
 import { isClassesTeam } from './classes-team.mjs'
 import { endTeamSignOn, rememberTeam } from './leave-traces.mjs'
@@ -19,9 +20,6 @@ import { handOverWork } from './hand-over-work-meteor'
 import { keepPublishedDecks } from '../methods/published-deck-meteor'
 
 const db = () => MongoInternals.defaultRemoteCollectionDriver().mongo.db
-/** Whether the team's activity log has this about this person already, since then (a way out that stopped is written down once). */
-export const inLogSince = async ({ action, orgId, personId, since }) => Boolean(await db().collection('auditEvents')
-  .findOne({ scope: orgId, at: { $gte: since }, action, 'target.id': personId }, { projection: { _id: 1 } }))
 
 /** Whether people may be in more than one team on this server (SLATEBOX_MULTI_TEAM=1 or settings.teams.multi). */
 export const multiTeam = () => multiTeamOn(process.env, Meteor.settings)
@@ -35,6 +33,13 @@ export const teamInvitations = () => db().collection('teamInvitations')
  * or LMS of a deleted team counts as gone wherever it is read. A failed read throws.
  */
 export const teamExists = async (orgId) => typeof orgId === 'string' && orgId !== '' && Boolean(await Organizations.rawCollection().findOne({ _id: orgId }, { projection: { _id: 1 } }))
+
+/** Who was removed from a team, and what went to whom (removals.mjs). */
+let removalRecords = null
+export const removals = () => removalRecords || (removalRecords = createRemovals({ collection: db().collection('teamRemovals'), newId: () => Random.id() }))
+/** Whether the team's activity log has this about this person already, since then (a way out that stopped is written down once). */
+export const inLogSince = async ({ action, orgId, personId, since }) => Boolean(await db().collection('auditEvents')
+  .findOne({ scope: orgId, at: { $gte: since }, action, 'target.id': personId }, { projection: { _id: 1 } }))
 
 /** The team's owner (whichever team is their current one), or null. */
 export const teamOwner = (orgId, projection = { _id: 1 }) => Meteor.users.rawCollection().findOne(ownerSelector(orgId), { projection })

@@ -53,6 +53,12 @@ export default [
   ['teamImportMap', { importId: 1, section: 1 }],
   ['teamImports', { state: 1, updatedAt: 1 }],
   ['teamTransferTickets', { expiresAt: 1 }, { expireAfterSeconds: 7 * 86400 }],
+  // removals from a team (server/teams/removals.mjs): gone at expiresAt, one person's, and the ones not finished; and the few
+  // people on their way out of a team (teams/finish-leaving.mjs)
+  ['teamRemovals', { expiresAt: 1 }, { expireAfterSeconds: 0 }],
+  ['teamRemovals', { orgId: 1, from: 1 }],
+  ['teamRemovals', { doneAt: 1, at: 1 }],
+  ['users', { 'leavingTeams.at': 1 }, { sparse: true }],
   // feedback: the review queue, keep-until dates, a person's, repeats by text and by address
   ['feedback', { status: 1, createdAt: -1 }],
   ['feedback', { deleteAfter: 1 }, { expireAfterSeconds: 0 }],

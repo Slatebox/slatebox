@@ -19,7 +19,7 @@ import Typography from '@mui/material/Typography'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { useTheme } from '@mui/material/styles'
 import CONSTANTS from '../../../api/common/constants'
-import { CHANGED, PREVIEW_WAIT_MS, REMOVAL_WORDS, REMOVE_WAITS, accountLine, callOnce, isOpenInvitation, projectsLine, removalPlan, removalState, slatesLine } from './remove-member-model.mjs'
+import { CHANGED, PREVIEW_WAIT_MS, REMOVAL_WORDS, REMOVE_WAITS, accountLine, callOnce, handOverLines, isOpenInvitation, projectsLine, removalPlan, removalState, slatesLine } from './remove-member-model.mjs'
 import { ADMIN, SERVER_ADMIN, claimWords, displayName, roleOf, sortClaims } from './team-roles.mjs'
 
 const useFullScreen = () => useMediaQuery(useTheme().breakpoints.down('sm'))
@@ -139,7 +139,7 @@ export function RemoveMemberDialog({ member, teamId, teamName, onClose, say, wai
         end(() => {
           setBusy(false)
           setOpen(null)
-          setError(state === 'refused' ? press.error.reason || 'They were not removed. Try again.' : REMOVAL_WORDS.stopped(name, team))
+          setError(state === 'refused' ? (press.error.error === 400 ? REMOVAL_WORDS.updating(name) : press.error.reason || 'They were not removed. Try again.') : REMOVAL_WORDS.stopped(name, team, Boolean(plan.slatesTo)))
           // what is left to delete has changed
           if (state === 'stopped') again()
         })
@@ -154,10 +154,11 @@ export function RemoveMemberDialog({ member, teamId, teamName, onClose, say, wai
     setError('')
     setOpen(null)
     press.timer = setTimeout(look, waits.answer)
-    // one server call: it checks this person may be removed, then removes their slates here (never the account, a school-made
-    // student account and one nobody ever used that the team made excepted)
-    // and refuses, with nothing removed, when more would go than is said here
-    callOnce(Meteor.applyAsync.bind(Meteor), 'organizations.removeMember', [member._id, { teamId, slateCount: plan.slateCount, account: plan.account, projectCount: plan.projects?.length || 0 }], { dataMs: waits.data })
+    // one server call: it checks this person may be removed, then hands their slates and projects here to who is named above
+    // (never the account, a school-made student account and one nobody ever used that the team made excepted) and refuses,
+    // with nothing removed, when more would go, or to somebody else, than is said here. slatesTo: a server from before slates
+    // were handed over deletes them, and refuses a confirmation that has it
+    callOnce(Meteor.applyAsync.bind(Meteor), 'organizations.removeMember', [member._id, { teamId, slateCount: plan.slateCount, account: plan.account, projectCount: plan.projects?.length || 0, ...(plan.slatesTo && { slatesTo: plan.slatesTo.id }) }], { dataMs: waits.data })
       .then(gone, (err) => {
         if (press.done) return
         if (err?.error === 'removal-changed') {
@@ -183,13 +184,14 @@ export function RemoveMemberDialog({ member, teamId, teamName, onClose, say, wai
         </Typography>
         {changed && plan.state === 'ready' && <Alert severity="warning" sx={{ mt: 1.5 }} data-team-remove-changed="">{CHANGED}</Alert>}
         <Box aria-live="polite" data-team-remove-plan={plan.state}>
-          {plan.state === 'loading' && <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>Checking what is deleted with them…</Typography>}
+          {plan.state === 'loading' && <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>Checking what happens to their slates…</Typography>}
           {plan.state === 'ready' && (
             <>
-              {!isOpenInvitation(plan) && <Typography variant="body2" sx={{ mt: 1.5, overflowWrap: 'anywhere' }}>{slatesLine(plan.slateCount, team)}</Typography>}
-              {plan.projects && <Typography variant="body2" sx={{ mt: 1.5, overflowWrap: 'anywhere' }} data-team-remove-projects="">{projectsLine(plan.projects, team)}</Typography>}
+              {plan.slatesTo && handOverLines(plan, team).map((line) => <Typography key={line} variant="body2" sx={{ mt: 1.5, overflowWrap: 'anywhere' }} data-team-remove-goes-to="">{line}</Typography>)}
+              {!plan.slatesTo && !isOpenInvitation(plan) && <Typography variant="body2" sx={{ mt: 1.5, overflowWrap: 'anywhere' }}>{slatesLine(plan.slateCount, team)}</Typography>}
+              {!plan.slatesTo && plan.projects && <Typography variant="body2" sx={{ mt: 1.5, overflowWrap: 'anywhere' }} data-team-remove-projects="">{projectsLine(plan.projects, team)}</Typography>}
               <Typography variant="body2" sx={{ mt: 1.5, overflowWrap: 'anywhere' }} data-team-remove-account={plan.account}>{accountLine(plan.account, team, plan.why, plan.off)}</Typography>
-              {!isOpenInvitation(plan) && <Typography variant="body2" sx={{ mt: 1.5, fontWeight: 700 }}>This can&apos;t be undone.</Typography>}
+              {!plan.slatesTo && !isOpenInvitation(plan) && <Typography variant="body2" sx={{ mt: 1.5, fontWeight: 700 }}>This can&apos;t be undone.</Typography>}
             </>
           )}
         </Box>

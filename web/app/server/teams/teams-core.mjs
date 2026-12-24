@@ -36,7 +36,8 @@ export const OWNER_STAYS = 'The owner stays with the team. Delete the team in Te
 export const ONE_TEAM_ONLY = 'You are in a team already, and an account here is in one team only. Nothing was changed.'
 export const INVITATION_GONE = 'This invitation is no longer open. Ask the team admin to invite you again.'
 
-// leavingTeams: teams they are out of while the rest of their leaving is still being done (leave)
+// leavingTeams: [{ orgId, at }], teams they are out of while the rest of their leaving is still being done (leave;
+// finish-leaving.mjs finishes one that stopped)
 const ACCOUNT_FIELDS = { ...MEMBERSHIP_FIELDS, isAnonymous: 1, isDisabled: 1, emails: 1, profile: 1, leavingTeams: 1 }
 const name = (user) => shownName(user) || user?.emails?.[0]?.address || ''
 

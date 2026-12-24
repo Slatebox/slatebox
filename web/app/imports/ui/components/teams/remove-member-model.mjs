@@ -1,5 +1,7 @@
 // What the Remove dialog says before anyone confirms (MemberDialogs.jsx RemoveMemberDialog), from the
-// server's organizations.removalPreview: { slateCount, account: 'kept' | 'deleted', why?, off?, projects? }. An answer that
+// server's organizations.removalPreview: { slateCount, slatesTo?: { id, name, you? }, account: 'kept' | 'deleted', why?, off?,
+// projects? }. slatesTo: who gets their slates and projects in the team; without it they are deleted (a student's, and any on
+// a server from before they were handed over). An answer that
 // could not be read is said to be unread, never shown as 0 slates. Pure (scripts/remove-member.test.mjs).
 
 /** How long the dialog waits for the answer before it says it could not check. */
@@ -12,20 +14,38 @@ export const PREVIEW_WAIT_MS = 15000
  */
 export const REMOVE_WAITS = Object.freeze({ answer: 20000, check: 10000, again: 5000, data: 2000 })
 
-const UNREAD = 'We could not check what is deleted with them, so you can\'t remove them yet.'
+const UNREAD = 'We could not check what happens to their slates, so you can\'t remove them yet.'
 
-/** Said over the new answer when the server refused because more would go than the dialog had said. */
+/** Said over the new answer when the server refused because more would go, or to somebody else, than the dialog had said. */
 export const CHANGED = 'This changed while the dialog was open, so nothing was removed. Read it again before you remove them.'
 
 /** The dialog's state from the answer or the error: ready with what goes, or failed with why. */
 export function removalPlan(answer, error) {
-  const { slateCount, account, why, off, projects } = answer || {}
+  const { slateCount, slatesTo, account, why, off, projects } = answer || {}
   if (!error && Number.isInteger(slateCount) && slateCount >= 0 && ['kept', 'deleted'].includes(account)) {
     const names = Array.isArray(projects) ? projects.filter((name) => typeof name === 'string' && name) : []
-    return { state: 'ready', slateCount, account, ...(account === 'deleted' && why && { why }), ...(account === 'kept' && off === true && { off }), ...(names.length && { projects: names }) }
+    const to = typeof slatesTo?.id === 'string' && typeof slatesTo.name === 'string' && slatesTo.id && slatesTo.name
+      ? { id: slatesTo.id, name: slatesTo.name, ...(slatesTo.you === true && { you: true }) } : null
+    return { state: 'ready', slateCount, ...(to && { slatesTo: to }), account, ...(account === 'deleted' && why && { why }), ...(account === 'kept' && off === true && { off }), ...(names.length && { projects: names }) }
   }
   // the server's refusal says why; anything else (no connection, a server error) is not theirs to read
   return { state: 'failed', message: (error?.error === 'remove-denied' && error.reason) || UNREAD }
+}
+
+const counted = (n, one, many) => (n === 1 ? `1 ${one}` : `${n} ${many}`)
+
+/** Their slates and projects in the team go to someone (slatesTo), as when they leave by themselves. */
+export function handOverLines({ slateCount, projects, slatesTo }, teamName) {
+  const drives = projects?.length || 0
+  if (!slateCount && !drives) return [`They own no slates in ${teamName}.`]
+  const what = [...(slateCount ? [counted(slateCount, 'slate', 'slates')] : []), ...(drives ? [counted(drives, 'project', 'projects')] : [])].join(' and ')
+  const one = slateCount + drives === 1
+  const to = slatesTo.you ? 'you' : slatesTo.name
+  const also = !slateCount ? '' : one ? ', private or not,' : ', private ones too,'
+  const lines = [`Their ${what} in ${teamName}${also} ${one ? 'goes' : 'go'} to ${to}.`]
+  if (drives) lines.push(`Slates other people put in ${drives === 1 ? 'that project' : 'those projects'} stay with those people.`)
+  lines.push(`If they come back to ${teamName}, ${one ? 'it stays' : 'these stay'} with ${to}.`)
+  return lines
 }
 
 export function slatesLine(slateCount, teamName) {
@@ -80,7 +100,7 @@ export const callOnce = (apply, name, args, { dataMs = REMOVE_WAITS.data } = {})
  * could not be read either):
  *   gone      they are out of the team
  *   refused   the server said no, and nothing was removed: its words
- *   stopped   it failed part way: they are still in the team, and some of what goes with them may be deleted
+ *   stopped   it failed part way: not everything is done, and trying again does the rest
  *   waiting   still in the team, and the removal may still be running
  *   unknown   nobody could say
  */
@@ -93,7 +113,11 @@ export function removalState(error, inTeam) {
 }
 
 export const REMOVAL_WORDS = Object.freeze({
+  // a server from before a field the page sends: it takes nothing it does not know, and changes nothing
+  updating: (name) => `Slatebox is being updated, so ${name} was not removed. Nothing was changed. Try again in a minute.`,
   waiting: (name, team) => `${name} is still in ${team}. The server has not said that the removal is done, and it may still be running. This is checked again every few seconds. If nothing changes in a minute, close this and try again.`,
   unknown: (name, team) => `We could not check whether ${name} was removed from ${team}. Your connection may be down. This is checked again every few seconds.`,
-  stopped: (name, team) => `${name} is still in ${team}. The removal stopped part way, so some of what goes with them may be deleted already. Read what is left, then try again.`,
+  stopped: (name, team, handedOver) => (handedOver
+    ? `Removing ${name} from ${team} stopped part way, so some of their slates may have moved already. Read what is left, then try again.`
+    : `${name} is still in ${team}. The removal stopped part way, so some of what goes with them may be deleted already. Read what is left, then try again.`),
 })

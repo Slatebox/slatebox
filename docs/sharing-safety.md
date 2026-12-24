@@ -69,19 +69,28 @@ away, and never makes a new slate there. Open **Trash** in the side menu:
 After 30 days a slate in the trash is deleted for good (an hourly job). Deleting an account or a team empties
 its trash at once.
 
-**Removing a member from a team** deletes the slates they own in that team at once, not through the trash. Their
-Slatebox account stays, and so do the slates they made outside the team; the team's slates in their trash go to
-the team's owner. If the company signed them in, their next sign-in is their own again: a new password, Google or
-any other way. The projects they own in the team are deleted too, and slates other people put in those stay with those
-people. Two kinds of account are deleted with the removal: a student account a school made, and an account the
-team's invitation or its company directory made that nobody ever signed in to and that owns nothing. An
-account from before Slatebox kept track of this always stays. The dialog says how many slates go, names the
-projects and says what becomes of the account before you confirm. If that changes while the dialog is open and more
-would be deleted, nothing is removed and the dialog asks you again. A removal can't be undone.
+**Removing a member from a team** hands the slates and projects they own in that team to the team's owner, private
+slates too, as when they leave by themselves. Links, names and comments on those slates stay as they are. The owner
+sees them in their own list. Slates other people put in those projects stay with those people, and the team's slates
+in the person's trash go to the owner's trash. Their Slatebox account stays, and so do the slates they made outside
+the team; one of those that sat in a project of the team comes out of it. If the company signed them in, their next
+sign-in is their own again: a new password, Google or any other way. The dialog says how many slates and projects go,
+and to whom, before you confirm. If more would go by then, or to somebody else, nothing is removed and the dialog asks
+you again. A team without an owner can't remove anyone.
+
+For 30 days Slatebox keeps a record of each removal: who was removed, who did it, who got their slates and projects,
+and which ones, by id. It holds no names or titles.
+
+If the server stops while someone is being removed or is leaving, it finishes the rest by itself within minutes of being
+back. Until a removal has ended their membership, they are still in the member list.
+
+Two kinds of account are deleted with the removal: a student account a school made, with the slates it owns in the
+team, and an account the team's invitation or its company directory made that nobody ever signed in to and that owns
+nothing. An account from before Slatebox kept track of this always stays. The dialog says so, and that can't be undone.
 
 Someone who was removed can be invited again with the same address. They sign in to the account they have and accept the
-invitation from their account menu or the Team page. They come back as a new member: slates deleted with the removal,
-their role and slates that were shared with them by name don't come back. Where people can be in one team only, this
+invitation from their account menu or the Team page. They come back as a new member: the slates that went
+to the team's owner stay with the owner, and their role and slates that were shared with them by name don't come back. Where people can be in one team only, this
 works for anyone who is in no team.
 
 An account that a company's directory turned off is turned on again on Slatebox Cloud when it leaves its last team. On a

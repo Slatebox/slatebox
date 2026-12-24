@@ -1,5 +1,5 @@
 // hand-over-work.mjs on this server's collections: the one way someone's work in a team goes to who takes over (they
-// left: teams/store.js, or the directory turned them off: scim/meteor.js).
+// left: teams/store.js, were removed: methods/team-member-slates.js, or the directory turned them off: scim/meteor.js).
 import { Projects, SlateAccess, Slates } from '../../imports/api/common/models'
 import { projectsCore } from '../projects/meteor'
 import { releaseHeldSlates } from '../roster/held-slates-meteor'

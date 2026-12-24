@@ -237,6 +237,7 @@ export const ACCOUNT_DATA = Object.freeze({
   organizationSettings: row('a team\'s look', ['userId'], stays('the team\'s')),
   orgPreferences: row('an earlier team setting', [], stays('nothing reads or writes it any more')),
   teamInvitations: row('an invitation to a team, with their address', ['userId', 'email', 'invitedBy'], stays('the team\'s managers see it; it stops counting when it ends')),
+  teamRemovals: row('someone was removed from a team: ids of them, of who did it and of who got their slates and projects there', ['from', 'to', 'by'], expires('30 days after the removal (expiresAt)')),
   teamJoinRequests: row('someone asked to join a team, with name, address and note', ['userId', 'email'], stays('the team\'s managers see it')),
   teamImports: row('a team moved here', ['createdBy'], stays('how a team came here')),
   teamImportMap: row('old ids to new ones while a team moves', [], nobody()),

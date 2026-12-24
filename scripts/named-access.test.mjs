@@ -441,12 +441,12 @@ test('a removal by an admin that stops part way: nothing a school\'s roster ende
   await namedAccess.membershipEnded('person', 'A', 'the roster', { until })
   const kept = async () => [(await db.projects.findOne({ _id: 'plan' })).leftShares?.length || 0, await db.slateAccess.countDocuments({ endedUntil: { $exists: true } })]
   assert.deepEqual(await kept(), [1, 1])
-  // a step well after the names end (the slates' comments now go in the shared deletion, deleted-slates/core.mjs)
-  const real = db.slateSnapshots.deleteMany
-  db.slateSnapshots.deleteMany = async () => { throw new Error('server stopped') }
+  // a step after the names end, before anything moves (the removal's record)
+  const real = db.teamRemovals.insertOne
+  db.teamRemovals.insertOne = async () => { throw new Error('server stopped') }
   try {
     await assert.rejects(meteor.call('organizations.removeMember', { userId: 'owner' }, 'person'), /server stopped/)
-  } finally { db.slateSnapshots.deleteMany = real }
+  } finally { db.teamRemovals.insertOne = real }
   assert.deepEqual(await kept(), [0, 0])
 })
 

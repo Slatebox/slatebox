@@ -91,6 +91,10 @@ function apply(doc, update, inserting) {
         const list = Array.isArray(get(doc, path)) ? get(doc, path) : []
         const items = value && typeof value === 'object' && Array.isArray(value.$each) ? value.$each : [value]
         put(doc, path, [...list, ...items.map(clone)])
+      } else if (op === '$addToSet') {
+        const list = Array.isArray(get(doc, path)) ? get(doc, path) : []
+        const items = value && typeof value === 'object' && Array.isArray(value.$each) ? value.$each : [value]
+        put(doc, path, items.reduce((all, item) => (all.some((one) => same(one, item)) ? all : [...all, clone(item)]), list))
       } else if (op === '$pull') {
         const list = get(doc, path)
         if (Array.isArray(list)) {

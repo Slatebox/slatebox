@@ -226,7 +226,7 @@ meteor.mock('server/trash/meteor', { purgeTrashOf: noop, handOverTrash: noop })
 await import('../web/app/server/methods/team-member-slates.js')
 const { deletedSlates } = await import('../web/app/server/deleted-slates/meteor.js')
 
-test('a removed teammate\'s slates are recorded as they go: a page of theirs still open never makes one again', async () => {
+test('a removed teammate\'s slates are the owner\'s: a page of theirs still open changes nothing on one', async () => {
   const { db } = meteor
   meteor.resetDb()
   const team = (orgId, more = {}) => ({ orgId, owner: false, via: 'invite', ...more })
@@ -241,14 +241,15 @@ test('a removed teammate\'s slates are recorded as they go: a page of theirs sti
     { _id: 's2', shareId: 'share2', userId: 'both', orgId: 'B', options: {} },
   ])
   assert.equal(await meteor.call('organizations.removeMember', { userId: 'owner' }, 'both'), 1)
-  assert.equal(await db.slates.findOne({ _id: 's1' }), null)
-  assert.ok(await db.slates.findOne({ _id: 's2' }), 'their slate in the other team stays')
-  assert.deepEqual((await db.deletedSlates.find({}).toArray()).map(({ _id, shareId }) => ({ _id, shareId })), [{ _id: 's1', shareId: 'share1' }])
+  const handed = await db.slates.findOne({ _id: 's1' })
+  assert.equal(handed.userId, 'owner')
+  assert.equal((await db.slates.findOne({ _id: 's2' })).userId, 'both', 'their slate in the other team stays')
+  assert.deepEqual(await db.deletedSlates.find({}).toArray(), [], 'nothing was deleted')
   // their page's autosave arrives after the removal, as them, now in team B
   const { deps, made } = saveDeps(db.slates, { wasDeleted: deletedSlates.holds })
   await assert.rejects(saveNativeSlate(deps, { _id: 'both', orgId: 'B' }, request('s1', 'share1', [{ options: { id: 'n1' } }])), /save-denied/)
   assert.deepEqual(made, [])
-  assert.equal(await db.slates.findOne({ _id: 's1' }), null, 'slates.open finds nothing there')
+  assert.deepEqual(await db.slates.findOne({ _id: 's1' }), handed)
 })
 
 // ---------------------------------------------------------------- every delete for good is recorded

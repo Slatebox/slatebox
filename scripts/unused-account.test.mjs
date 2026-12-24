@@ -310,7 +310,7 @@ test('the preview names the projects of the team that go, and a project more tha
     { _id: 'p3', rootId: 'p3', parentId: null, ownerId: 'lee', orgId: 'B', name: 'Elsewhere' },
     { _id: 'p4', rootId: 'p4', parentId: null, ownerId: 'manager', orgId: 'A', name: 'Not theirs' },
   ])
-  assert.deepEqual(await preview('lee'), { slateCount: 0, account: 'kept', projects: ['Leaflets', 'Posters'] })
+  assert.deepEqual(await preview('lee'), { slateCount: 0, slatesTo: { id: 'owner', name: 'o@example.com' }, account: 'kept', projects: ['Leaflets', 'Posters'] })
   await assert.rejects(call('organizations.removeMember', 'lee', { teamId: 'A', slateCount: 0, account: 'kept', projectCount: 1 }), { error: 'removal-changed' })
   await call('organizations.removeMember', 'lee', { teamId: 'A', slateCount: 0, account: 'kept', projectCount: 2 })
   assert.equal((await db.users.findOne({ _id: 'lee' })).orgId, undefined)

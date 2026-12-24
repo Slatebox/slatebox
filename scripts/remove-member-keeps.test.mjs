@@ -1,6 +1,6 @@
 // Removing someone from a team never deletes their Slatebox account (1224): an account belongs to its person, also one
-// they had long before the invitation. Without another team they end as someone who never had one; only the slates they
-// own in this team go. Two exceptions: a school-made student account, and one the team made that nobody ever used and that
+// they had long before the invitation. Without another team they end as someone who never had one; the slates they own in
+// this team go to its owner. Two exceptions: a school-made student account, and one the team made that nobody ever used and that
 // owns nothing (its whole rule: unused-account.test.mjs). The real server methods
 // (organizations.removalPreview, organizations.removeMember) run over the database the stubs give (in memory, or a real
 // MongoDB for the throwaway-database run), and every collection is counted before and after.
@@ -105,16 +105,17 @@ test('removing a member never deletes their account: every kind, the preview and
     calls.length = 0
     const preview = await as('manager')('organizations.removalPreview', id)
     // (this server is self-hosted: the one turned off stays off, and the window says so)
-    assert.deepEqual(preview, { slateCount: 1, account: 'kept', ...(id === 'directoryOff' && { off: true }) }, id)
+    assert.deepEqual(preview, { slateCount: 1, slatesTo: { id: 'owner', name: 'owner Lee' }, account: 'kept', ...(id === 'directoryOff' && { off: true }) }, id)
     const before = await counts()
     assert.equal(await as('manager')('organizations.removeMember', id, { slateCount: 1, account: 'kept' }), 1, id)
     const after = await counts()
     console.log(`COUNTS ${id} | ${said(before, after)}`)
     const left = await db.users.findOne({ _id: id })
     assert.ok(left, `${id}: the account stays`)
-    assert.deepEqual([after.users, after.slates, after.slateSnapshots], [before.users, before.slates - 1, before.slateSnapshots - 1], `${id}: only their slate in the team and its snapshot go`)
-    assert.equal(await db.slates.findOne({ _id: `${id}-team` }), null)
-    for (const slate of [`${id}-own`, `${id}-other`]) assert.ok(await db.slates.findOne({ _id: slate }), `${id}: ${slate} stays`)
+    assert.deepEqual([after.users, after.slates, after.slateSnapshots], [before.users, before.slates, before.slateSnapshots], `${id}: nothing is deleted`)
+    const [handed, ...theirs] = await Promise.all([`${id}-team`, `${id}-own`, `${id}-other`].map((slate) => db.slates.findOne({ _id: slate })))
+    assert.deepEqual([handed.userId, handed.formerOwnerId], ['owner', id], `${id}: their slate in the team is its owner's`)
+    for (const slate of theirs) assert.equal(slate.userId, id, `${id}: ${slate._id} stays theirs`)
     // out of this team, in no way still in it
     assert.equal((left.teams || []).some((m) => m.orgId === 'A'), false, `${id}: no membership of the team`)
     assert.notEqual(left.orgId, 'A', `${id}: not their current team`)
@@ -168,10 +169,10 @@ test('an older open page that still says the account is deleted: the removal goe
 test('the rule in the code: only a student account or one the team made that nobody ever used goes; the kept way runs for everyone else', async () => {
   const { readFileSync } = await import('node:fs')
   const code = readFileSync(new URL('../web/app/server/methods/team-member-slates.js', import.meta.url), 'utf8')
-  assert.match(code, /async function goesBecause\(person, orgId\) \{\n  if \(isStudentAccount\(person\)\) return 'student'\n  const madeBy = await unusedAccountOf\(person, orgId\)\n  if \(!madeBy\) return null\n/)
+  assert.match(code, /async function goesBecause\(person, orgId\) \{\n  if \(!asMemberOf\(person, orgId\)\) return null [^\n]*\n  if \(isStudentAccount\(person\)\) return 'student'\n  const madeBy = await unusedAccountOf\(person, orgId\)\n  if \(!madeBy\) return null\n/)
   assert.match(code, /const why = await goesBecause\(removed, orgId\)\n/)
   assert.match(code, /const going = why && why !== 'student' \? await startRemoving\(memberId, orgId\) : null\n\s+const keepsAccount = !why \|\| \(why !== 'student' && !going\)/)
-  assert.match(code, /if \(keepsAccount\) return outOfTeam\(\)/)
+  assert.match(code, /if \(keepsAccount\) \{\n\s+await outOfTeam\(\{ orgId, memberId, by: this\.userId \}\)\n\s+return ids\.length\n/)
   // the last write asks once more: an account signed in to meanwhile stays
   assert.match(code, /const goes = why === 'student' \? \{ _id: memberId \} : stillUnused\(memberId, orgId\)/)
   assert.doesNotMatch(code, /keepsAccountWithout/)
@@ -191,7 +192,7 @@ test('an invitation never accepted (the account the team made, nobody ever got i
 
 test('Slatebox Cloud: a directory account turned off by this team, in no other team: kept, out of the team, and turned on again (theirs, as one that never had a team)', async () => {
   cloud()
-  assert.deepEqual(await as('manager')('organizations.removalPreview', 'directoryOff'), { slateCount: 1, account: 'kept' }, 'nothing is said of it being off')
+  assert.deepEqual(await as('manager')('organizations.removalPreview', 'directoryOff'), { slateCount: 1, slatesTo: { id: 'owner', name: 'owner Lee' }, account: 'kept' }, 'nothing is said of it being off')
   await as('manager')('organizations.removeMember', 'directoryOff')
   const left = await db.users.findOne({ _id: 'directoryOff' })
   assert.ok(left)

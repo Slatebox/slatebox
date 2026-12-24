@@ -533,7 +533,7 @@ test("every path that removes a saved account removes its uploads after the acco
   // a removal from a team deletes this one account, and only one it may (teams/unused-account.mjs); an account that is still
   // there after that keeps its uploads
   const member = app("server/methods/team-member-slates.js");
-  const steps = ["const goes = why === 'student' ? { _id: memberId } : stillUnused(memberId, orgId)\n", "const deleted = await Meteor.users.removeAsync({ ...goes, ", "if (!deleted && why !== 'student' && await Meteor.users.findOneAsync(memberId, { fields: { _id: 1 } })) return outOfTeam()\n", "await removeUploadsOfAccount(removed)"].map((step) => member.indexOf(step));
+  const steps = ["const goes = why === 'student' ? { _id: memberId } : stillUnused(memberId, orgId)\n", "const deleted = await Meteor.users.removeAsync({ ...goes, ", "if (!deleted && why !== 'student' && await Meteor.users.findOneAsync(memberId, { fields: { _id: 1 } })) {\n        await outOfTeam(", "await removeUploadsOfAccount(removed)"].map((step) => member.indexOf(step));
   assert.ok(steps[0] > 0 && steps.every((at, i) => i === 0 || at > steps[i - 1]), String(steps));
   assert.equal(member.split("Meteor.users.removeAsync(").length, 2, "the one delete");
   // queuing never throws and never waits on the store

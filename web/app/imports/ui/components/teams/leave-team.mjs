@@ -13,3 +13,6 @@ export async function leaveTeam({ leave, hold, say, go }) {
   say()
   go()
 }
+
+/** What to say when leaving failed: the server's own reason; when it broke off part way it gives none, and leaving again finishes it. */
+export const leaveFailedWords = (error) => (typeof error?.error === 'string' && error.reason) || 'Leaving the team did not finish. Try again.'

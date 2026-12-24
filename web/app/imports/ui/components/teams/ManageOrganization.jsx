@@ -59,7 +59,7 @@ import { TeamPeople } from './team-people'
 import { teamMembersOf } from '../../../api/common/team-people.mjs'
 import { leftTeamWords, sayAfterReload } from '../../common/after-reload-message.mjs'
 import { holdTeamReload } from '../../common/team-reload'
-import { leaveTeam } from './leave-team.mjs'
+import { leaveFailedWords, leaveTeam } from './leave-team.mjs'
 
 // The calm card the new pages share (Integrations, the AI control plane), from the shell palette.
 export const teamCard = (theme) => ({
@@ -361,7 +361,7 @@ export default function ManageOrganization() {
         go: () => window.location.assign('/'),
       })
     } catch (error) {
-      say(error.reason || error.message || 'You did not leave the team. Try again.', 'error')
+      say(leaveFailedWords(error), 'error')
       setLeaveBusy(false)
       setLeaving(false)
     }

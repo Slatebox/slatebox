@@ -749,5 +749,5 @@ test('someone who leaves a team is asked again on the slates they had through it
   await w.core.personLeftTeam('ben', 't1', { keepDrives: true, keepUntil: new Date(Date.now() + 1000) })
   assert.equal(await seen('t'), 2)
   const removal = readFileSync(new URL('../web/app/server/methods/team-member-slates.js', import.meta.url), 'utf8')
-  assert.match(removal, /updateOne\(\{ _id: memberId \}, modifier\)[\s\S]{0,250}await projectsCore\.teamAskedAgain\(orgId\)/)
+  assert.match(removal, /updateOne\(\{ _id: memberId \}, \{ \.\.\.modifier, [\s\S]{0,350}await projectsCore\.teamAskedAgain\(orgId\)/)
 })
