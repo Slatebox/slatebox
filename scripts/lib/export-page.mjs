@@ -1,6 +1,6 @@
 // The page's own Export dialog (SlateExport.jsx, its 3D section included), its talk and its pictures, over a real slate with real
 // boards, for the checks of what a file holds (hidden-in-3d-*.test.mjs): the app's modules as they are, in one bundle, served
-// on this machine and opened in Chromium. Only Meteor is stood in for: its settings, and the answer to presentations.forPlayer.
+// on this machine and opened in Chromium. Only Meteor is stood in for: its settings, its tracker, and the answer to presentations.forPlayer.
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -33,6 +33,7 @@ import { mountPresentation } from '${UI}/components/presentations/liveDeckStack.
 import { loadLift } from '${UI}/components/presentations/liftLoader.mjs'
 import { publishedLook } from '${UI}/components/presentations/libraryPlay.mjs'
 import { previewFrame } from '${UI}/components/presentations/previewFrame.mjs'
+import FollowPresentation from '${UI}/components/presentations/FollowPresentation.jsx'
 
 // slate: a stored one; boards: { id: { workshop, origin, drawn } }, saved as they are now; row: its talk, as presentations.forPlayer has it
 window.openSlate = async ({ slate: stored, boards, row }) => {
@@ -58,7 +59,16 @@ window.openSlate = async ({ slate: stored, boards, row }) => {
     // the picture a public slate's link shows (Canvas.jsx sharePreviewLater)
     link: async () => { const hid = [...hiddenNotes(slate)], frame = slate.options.style && previewFrame(slate.nodes.allNodes.filter((node) => !hid.includes(node.options?.id))); let out; await slatePng(slate, { base64: true, ...(frame && { frame }) }, (data) => { out = data }); return [base64(out)] },
   }
+  window.slateHere = slate
+  // the boards saved anew while the page is open
+  window.turnBoards = async (now) => { for (const [id, { workshop }] of Object.entries(now)) { saved[id] = { workshop }; live[id].update(workshop) }; hiddenSettled(slate); await new Promise((resolve) => setTimeout(resolve, 2500)) }
   return [...hiddenNotes(slate)].sort()
+}
+// somebody follows a live talk on that slate: deck, as slates.presentationState gives it to them (useLivePresentation.jsx)
+window.follow = async ({ deck, step }) => {
+  window.following ??= createRoot(document.getElementById('stage'))
+  window.deck ??= deck
+  window.following.render(React.createElement(FollowPresentation, { slate: window.slateHere, deck: window.deck, step, workshop: null }))
 }
 // a published talk as a visitor's page plays it (PresentPublishedSlate.jsx, LiveStage.jsx): row, as presentations.forPlayer gives it
 window.playTalk = async ({ row, step }) => {
@@ -78,12 +88,13 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8"><link rel="icon" 
 <body><div id="slate"></div><div id="dialog"></div><div id="stage"></div><script type="module" src="/entry.js"></script></body></html>`
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm' }
 
-/** → { page(): a tab with window.openSlate and window.playTalk, errors, graphics: the renderer's name, close() } */
+/** → { page(): a tab with window.openSlate, window.follow and window.playTalk, errors, graphics: the renderer's name, close() } */
 export async function openExportPage() {
   const work = mkdtempSync(join(tmpdir(), 'export-page-'))
   writeFileSync(join(work, 'entry.jsx'), ENTRY)
   writeFileSync(join(work, 'meteor.mjs'), 'export const Meteor = globalThis.Meteor\n')
-  execFileSync(esbuild, ['entry.jsx', '--bundle', '--splitting', '--format=esm', '--outdir=.', '--log-level=error', '--loader:.js=jsx', '--loader:.svg=dataurl', '--loader:.png=dataurl', '--external:node:*', '--external:module', '--alias:meteor/meteor=./meteor.mjs', '--define:process.env.NODE_ENV="production"'],
+  writeFileSync(join(work, 'tracker.mjs'), 'export const useTracker = (read) => read()\n')
+  execFileSync(esbuild, ['entry.jsx', '--bundle', '--splitting', '--format=esm', '--outdir=.', '--log-level=error', '--loader:.js=jsx', '--loader:.svg=dataurl', '--loader:.png=dataurl', '--external:node:*', '--external:module', '--alias:meteor/meteor=./meteor.mjs', '--alias:meteor/react-meteor-data=./tracker.mjs', '--define:process.env.NODE_ENV="production"'],
     { cwd: work, stdio: 'inherit', env: { ...process.env, NODE_PATH: [join(APP, 'node_modules'), join(REPO, 'node_modules')].join(':') } })
   const server = createServer((req, res) => {
     const path = decodeURIComponent(new URL(req.url, 'http://x').pathname)

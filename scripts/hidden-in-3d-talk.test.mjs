@@ -9,13 +9,14 @@ import { meteor } from './meteor-stubs.mjs'
 import { deckRecord } from '../web/app/server/methods/presentationDeck.mjs'
 import { slateLayout } from '../web/app/server/methods/presentationLayout.mjs'
 import { hues, missing, openExportPage } from './lib/export-page.mjs'
-import { ALL, HUES, SEEN, held, slateOf } from './lib/hidden-3d-slate.mjs'
+import { ALL, HUES, SEEN, boards, held, slateOf } from './lib/hidden-3d-slate.mjs'
 import { browserSkip } from './lib/test-skips.mjs'
 
 process.env.SLATEBOX_3D = '1'
 process.chdir(fileURLToPath(new URL('../web/app', import.meta.url)))
 await import('../web/app/server/permissions.js')
 const { createPresentationFor } = await import('../web/app/server/methods/presentations.js')
+await import('../web/app/server/methods/creative-slates.js')
 
 const sharp = createRequire(new URL('../web/app/package.json', import.meta.url))('sharp'), { db } = meteor
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 40"><g data-node-id="clue"><text>Clue</text></g></svg>'
@@ -83,5 +84,64 @@ test('the visitor\'s page shows nothing of it in 3D, nor has it behind the pictu
     assert.deepEqual(SEEN.filter((thing) => seen[thing] > 0), [], JSON.stringify(seen))
     assert.ok(seen.clue > 100, 'and the rest is there')
   }
+  assert.deepEqual(site.errors, [])
+})
+
+// A talk without a style, live: a line that quotes the note over a flat step and one in 3D, and a line that gives nothing away.
+const QUOTE = 'Quokkas grew 42% last year', PLAIN = 'Look at the clue'
+const LIVE = [{ nodeIds: ALL, narrative: QUOTE, duration: 3000 }, { nodeIds: ALL, narrative: QUOTE, duration: 3000, lift: {} }, { nodeIds: ['clue'], narrative: PLAIN, duration: 3000, lift: {} }]
+/** What the server hands on to whoever follows it: started by the slate's owner while its boards stood at `at`, followed once they stand at `then`. */
+async function liveDeck(at, then) {
+  await publish()
+  await turn(at)
+  // (after "Revert to original" a talk keeps the direction it was styled with, whose words quote the note too)
+  const direction = { title: QUOTE, steps: LIVE.map(({ nodeIds }) => ({ layout: 'group', nodeIds, headline: 'Quokkas', caption: QUOTE })) }
+  await meteor.call('creativeSlates.startPresentation', { userId: 'own' }, 'planShare', { name: 'Plan', viewpoints: LIVE, style: null, direction, stage: true })
+  await turn(then)
+  const page = await meteor.subscribe('slates.presentationState', { userId: null }, 'planShare')
+  page.stop()
+  return JSON.parse(JSON.stringify(page.docs.find((doc) => doc.liveDeck).liveDeck))
+}
+/** What is on the follower's page at a step: its hues, every word it holds, and the lines a person can read there. */
+async function followedAt(tab, step, deck) {
+  await tab.evaluate((all) => window.follow(all), { deck, step })
+  await tab.waitForTimeout(4000)
+  const { said, read } = await tab.evaluate(() => {
+    const all = [], lines = []
+    for (const el of document.querySelectorAll('#stage, #stage *')) {
+      for (const { value } of el.attributes) all.push(value)
+      const own = [...el.childNodes].filter((child) => child.nodeType === 3).map(({ data }) => data).join('').trim(), { width, height } = el.getBoundingClientRect()
+      if (own) all.push(own)
+      if (own && width > 40 && height > 10 && el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) lines.push(own)
+    }
+    return { said: all.join('\n'), read: lines }
+  })
+  return { ...await hues(sharp, await tab.screenshot(), HUES), said: tells(said), read }
+}
+
+test('who follows a live talk without a style in 3D reads the words of its steps, and none that quote a note a board hides', { skip, timeout: 240000 }, async (t) => {
+  if (!site.graphics || /swiftshader|llvmpipe|software/i.test(site.graphics)) return t.skip(browserSkip(`this browser has no graphics chip (${site.graphics || 'no WebGL2'})`))
+  const all = {}
+  // cleared before the talk, during it before they come, and during it while they follow
+  for (const [name, at, then, later] of [['answered', 'yes', 'yes'], ['cleared before', 'tray', 'tray'], ['cleared since', 'yes', 'tray'], ['cleared while they follow', 'yes', 'yes', 'tray']]) {
+    const deck = await liveDeck(at, then), tab = await site.page(), seen = all[name] = { deck: tells(deck), at: {} }
+    await tab.evaluate((given) => window.openSlate(given), { slate: slateOf(true), boards: boards(then) })
+    if (later) { await followedAt(tab, 1, deck); await tab.evaluate((now) => window.turnBoards(now), boards(later)) }
+    for (const step of [1, 0, 2]) seen.at[step] = await followedAt(tab, step, deck)
+    await tab.context().close()
+  }
+  if (process.env.HIDDEN_3D_SAY) console.log(JSON.stringify(all, null, 1))
+  const { answered, ...hidden } = all
+  assert.equal(answered.deck, true)
+  for (const step of [0, 1]) { assert.ok(answered.at[step].read.includes(QUOTE), `step ${step + 1}, answered: its words: ${answered.at[step].read}`); for (const thing of ['shape', 'words', 'clue']) assert.ok(answered.at[step][thing] > 100, `step ${step + 1}, answered: ${thing}`) }
+  for (const [name, { deck, at }] of Object.entries(hidden)) {
+    if (name !== 'cleared while they follow') assert.equal(deck, false, `${name}: they are not sent it`)
+    for (const [step, seen] of Object.entries(at)) {
+      assert.equal(seen.said, false, `${name}, step ${+step + 1}: ${seen.read}`)
+      assert.deepEqual(SEEN.filter((thing) => seen[thing] > 0), [], `${name}, step ${+step + 1}: ${JSON.stringify(seen)}`)
+      assert.ok(seen.clue > 100, `${name}, step ${+step + 1}: and the rest is there`)
+    }
+  }
+  for (const [name, { at }] of Object.entries(all)) assert.ok(at[2].read.includes(PLAIN), `${name}: a line that gives nothing away is there: ${at[2].read}`)
   assert.deepEqual(site.errors, [])
 })
