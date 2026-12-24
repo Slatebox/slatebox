@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
-import { nodeSuites, runTests, selectTests } from './changed-tests.mjs'
+import { foldersRead, nodeSuites, runTests, selectTests } from './changed-tests.mjs'
 
 /** A small repo: { path: text }, package.json given as an object. */
 function fixture(files) {
@@ -84,6 +84,72 @@ test('a change reaches the tests that name it by path, and a test that changed r
   } finally { rmSync(root, { recursive: true, force: true }) }
 })
 
+test('a change reaches the tests that read its folder, by the folders their text and their helpers name', () => {
+  const root = fixture({
+    'package.json': { scripts: { 'test:r': 'node --test scripts/*.test.mjs' } },
+    // from the root, from web/app, from its own place, as a glob with braces, through a helper, through git
+    'scripts/root.test.mjs': "const FOLDERS = ['web/app/server', 'enterprise']\nfor (const name of readdirSync(join(root, dir))) {}\n",
+    'scripts/app.test.mjs': "const walk = (dir) => readdirSync(join(app, dir))\nwalk('imports/ui')\n",
+    'scripts/own.test.mjs': "readdirSync(new URL('../web/app/private/icons/', import.meta.url))\n",
+    'scripts/glob.test.mjs': "globSync('web/app/{imports,client}/**/*.{js,jsx}', { cwd: root })\n",
+    'scripts/helped.test.mjs': "import { every } from './lib/every.mjs'\n",
+    'scripts/lib/every.mjs': "export const every = () => readdirSync('enterprise/recipes')\n",
+    'scripts/git.test.mjs': "execFileSync('git', ['ls-files', 'web/app/client'], { cwd: root })\n",
+    // which folder cannot be told: '.' and '..' name no folder of the repo
+    'scripts/untold.test.mjs': "for (const name of readdirSync(new URL('..', import.meta.url))) if (name !== '.') {}\n",
+    // names a folder and lists none
+    'scripts/plain.test.mjs': "const place = 'web/app/server'\n",
+    'web/app/server/a.js': '', 'web/app/imports/ui/A.jsx': '', 'web/app/imports/api/b.js': '', 'web/app/client/c.js': '',
+    'web/app/private/icons/x.svg': '', 'enterprise/recipes/r.mjs': '',
+  })
+  try {
+    const reached = (...changed) => files(selectTests({ root, changed })).map((file) => file.slice('scripts/'.length, -'.test.mjs'.length))
+    // files no test has heard of: new ones
+    assert.deepEqual(reached('web/app/server/teams/new.js'), ['root', 'untold'])
+    assert.deepEqual(reached('web/app/imports/ui/New.jsx'), ['app', 'glob', 'untold'])
+    assert.deepEqual(reached('web/app/imports/api/new.js'), ['glob', 'untold'])
+    assert.deepEqual(reached('web/app/client/new.js'), ['git', 'glob', 'untold'])
+    assert.deepEqual(reached('enterprise/recipes/new.mjs'), ['helped', 'root', 'untold'])
+    // of any kind: a folder's pictures, templates and texts count too
+    assert.deepEqual(reached('web/app/private/icons/new.svg'), ['own', 'untold'])
+    assert.deepEqual(reached('web/app/server-notes/new.js'), ['untold'], 'a folder is not the start of another one\'s name')
+    assert.deepEqual(reached(), [])
+    const why = Object.fromEntries(selectTests({ root, changed: ['web/app/server/teams/new.js'] }).map((t) => [t.file, t.why]))
+    assert.deepEqual(why, { 'scripts/root.test.mjs': 'reads the folder web/app/server', 'scripts/untold.test.mjs': 'reads folders its text does not name' })
+    assert.equal(foldersRead('scripts/plain.test.mjs', { root }), null)
+    assert.deepEqual([...foldersRead('scripts/untold.test.mjs', { root })], [])
+  } finally { rmSync(root, { recursive: true, force: true }) }
+})
+
+test('a folder outside the repo is not one a test reads, and any doubt is a yes', () => {
+  const listing = (...lines) => `${lines.join('\n')}\n`
+  const root = fixture({
+    'package.json': { scripts: { 'test:r': 'node --test scripts/*.test.mjs' } },
+    // a helper that looks for a program in the home folder; a parameter of the same name further down says nothing about it
+    'scripts/finds.mjs': listing('export function find() {', "  const tools = join(homedir(), '.meteor/tools')", '  for (const version of readdirSync(tools)) {',
+      '    const dir = join(tools, version)', '    for (const one of existsSync(dir) ? readdirSync(dir) : []) return one', '  }', '}', 'export async function stop(child, dir) {', '  rmSync(dir)', '}'),
+    'scripts/database.test.mjs': "import { find } from './finds.mjs'\nconst reads = 'web/app/server'\n",
+    'scripts/temporary.test.mjs': listing("const dir = mkdtempSync(join(tmpdir(), 'a-'))", "readdirSync(dir)", "const app = 'web/app/server'"),
+    'scripts/package.test.mjs': listing("const dist = new URL('../web/app/node_modules/engine/dist/', import.meta.url)", "readdirSync(dist).map((name) => 'web/app/server')"),
+    // what is done with the names afterwards says nothing about the folder
+    'scripts/filtered.test.mjs': "readdirSync(join(root, 'web/app/server')).filter((name) => !name.includes('node_modules'))\n",
+    // the temporary folder of another block, a parameter, a let: each can be any folder
+    'scripts/block.test.mjs': listing("const dir = join(root, 'web/app/server')", 'function other() {', "  const dir = mkdtempSync('a-')", '}', 'readdirSync(dir)'),
+    'scripts/given.test.mjs': listing("const dir = mkdtempSync('a-')", 'const walk = (dir) => readdirSync(dir)', "walk('web/app/server')"),
+    'scripts/later.test.mjs': listing("let dir = mkdtempSync('a-')", "dir = 'web/app/server'", 'readdirSync(dir)'),
+    // a test in a folder of its own that lists that folder names no path
+    'scripts/kept/own.test.mjs': listing('const here = dirname(fileURLToPath(import.meta.url))', 'readdirSync(here)'),
+    'web/app/server/a.js': '', 'scripts/kept/a.json': '',
+  })
+  try {
+    writeFileSync(join(root, 'package.json'), JSON.stringify({ scripts: { 'test:r': 'node --test scripts/*.test.mjs scripts/kept/own.test.mjs' } }))
+    const reached = (path) => files(selectTests({ root, changed: [path] })).map((file) => file.slice('scripts/'.length, -'.test.mjs'.length))
+    assert.deepEqual(reached('web/app/server/new.js'), ['block', 'filtered', 'given', 'later'])
+    assert.deepEqual(reached('scripts/kept/new.txt'), ['kept/own'])
+    for (const name of ['database', 'temporary', 'package']) assert.equal(foldersRead(`scripts/${name}.test.mjs`, { root }), null, name)
+  } finally { rmSync(root, { recursive: true, force: true }) }
+})
+
 test('the run: one node --test per suite with its flags; a red test is a failed run', async () => {
   const root = fixture({
     'package.json': { scripts: {} },
@@ -156,4 +222,15 @@ test('on this repo: a change to the rooms server core reaches its server tests; 
   for (const file of ['scripts/rooms-server.test.mjs', 'scripts/rooms-http.integration.test.mjs']) assert.ok(rooms.includes(file), file)
   const cache = files(selectTests({ changed: ['web/app/server/launch/static-cache.mjs'] }))
   for (const file of ['scripts/launch-hardening.test.mjs', 'scripts/fonts-css-hash.test.mjs']) assert.ok(cache.includes(file), file)
+})
+
+test('on this repo: a new file reaches the rules kept over every file of its folder', () => {
+  const reached = (path) => files(selectTests({ changed: [path] }))
+  const server = reached('web/app/server/teams/a-new-file.js')
+  for (const file of ['scripts/server-timers.test.mjs', 'scripts/module-name-case.test.mjs', 'scripts/no-import-meta-server.test.mjs', 'scripts/db-scans.test.mjs']) assert.ok(server.includes(file), file)
+  assert.ok(reached('enterprise/server/a-new-file.js').includes('scripts/server-timers.test.mjs'))
+  assert.ok(reached('web/app/imports/ui/components/A-new-file.jsx').includes('scripts/dialog-button-order.test.mjs'))
+  // tests that only look for a database to start read no folder of the repo; those always chosen stay few
+  assert.equal(foldersRead('scripts/audit-store.test.mjs'), null)
+  assert.ok(reached('a-new-folder/a-new-file.txt').length <= 6, reached('a-new-folder/a-new-file.txt').join(', '))
 })

@@ -9,7 +9,11 @@
 //   - a changed file is in its import closure (relative imports and Meteor's root paths /server, /imports, /client,
 //     which tests reach through scripts/enterprise-resolve.mjs; helpers under scripts/ count like any file), or
 //   - its text names a changed file by path (the shape tests that read a source with readFileSync: 'server/x.js',
-//     '../web/app/server/x.js', 'enterprise/server/x.mjs').
+//     '../web/app/server/x.js', 'enterprise/server/x.mjs'), or
+//   - it reads folders (it or a helper of it under scripts/ lists a folder, or asks git for the files) and a changed file of
+//     any kind lies in one its text names ('server', '../web/app/imports/', 'enterprise/**/*.mjs'). Where no folder can be
+//     found in its text it is always chosen: a rule kept over every file must see a new one (2026-12-24: a new server
+//     timer without its reason reached no gate, for server-timers.test.mjs names no file).
 // Each chosen test runs with its suite's own flags (--import ..., --test-concurrency=1). Suites that need a live
 // service or a container (*:live, test:self-host-image) and package-local suites (cd packages/... && ...) are left to
 // the full post-ship run. Suites run side by side (JOBS at once, a quarter of the machine's cores and at most six): one
@@ -125,14 +129,129 @@ function namedIn(text, file) {
   })
 }
 
+const LISTS_FOLDERS = /\b(readdirSync|readdir|opendirSync|opendir)\s*\(|\b(?:globSync|glob)\s*\(|\bls-files\b|\bgit grep\b|['"]grep['"]/g
+// a folder that is none of the repo's: the home folder, a temporary one, an installed package
+const ELSEWHERE = /^(?:(?:os\.)?(?:homedir|tmpdir)\(|(?:fs\.)?mkdtempSync\(|import\.meta\.resolve\(|(['"`])[^'"`()]*\bnode_modules\b)/
+const WRAPPED = /^(?:(?:path\.)?(?:join|resolve|dirname)|new URL|(?:fs\.)?realpathSync|fileURLToPath)\(/
+// the folder the source itself is in
+const OWN_PLACE = /^(?:(?:path\.)?dirname\(fileURLToPath\(import\.meta\.url\)\)|import\.meta\.dirname|(?:fileURLToPath\()?new URL\(['"]\.\/?['"], import\.meta\.url\)\)?)$/
+const QUOTED = /'([^'\n]{1,200})'|"([^"\n]{1,200})"|`([^`\n]{1,200})`/g
+
+/** 'a/{b,c}/x' → ['a/b/x', 'a/c/x'] (the shell's braces, as globs write them). */
+function braces(text) {
+  const m = /^([^{}]*)\{([^{}]*)\}(.*)$/.exec(text)
+  return m ? m[2].split(',').flatMap((one) => braces(m[1] + one + m[3])) : [text]
+}
+
+/** The arguments of a call, from what follows its opening bracket; none when it does not end there. */
+function argumentsOf(rest) {
+  const out = []
+  let depth = 0
+  for (let i = 0, from = 0; i < rest.length; i += 1) {
+    if ('([{'.includes(rest[i])) depth += 1
+    else if (depth && ')]}'.includes(rest[i])) depth -= 1
+    else if (!depth && (rest[i] === ',' || rest[i] === ')')) {
+      out.push(rest.slice(from, i).trim())
+      if (rest[i] === ')') return out
+      from = i + 1
+    }
+  }
+  return []
+}
+
+/**
+ * Where a folder a source lists on line `at` surely is: 'elsewhere' (none of the repo's: a test that looks for a database to
+ * start reads such ones), 'own' (the folder the source is in), or null when it cannot be told or is any other.
+ */
+function placeOf(what, lines, at, depth = 0) {
+  if (OWN_PLACE.test(what)) return 'own'
+  if (ELSEWHERE.test(what)) return 'elsewhere'
+  if (depth > 6) return null
+  const call = WRAPPED.exec(what)
+  if (call) {
+    const parts = argumentsOf(what.slice(call[0].length))
+    // (join(root, 'web/app/node_modules'))
+    if (parts.some((part) => ELSEWHERE.test(part))) return 'elsewhere'
+    // (new URL('dist/', base): the base says where)
+    const place = placeOf((what.startsWith('new URL') ? parts[1] : parts[0]) ?? '', lines, at, depth + 1)
+    return place === 'own' && !/^(?:fs\.)?realpathSync|^fileURLToPath/.test(what) ? null : place
+  }
+  const said = /^[A-Za-z_$][\w$]*$/.test(what) && saidOf(what, lines, at)
+  return said ? placeOf(said.value, lines, said.at, depth + 1) : null
+}
+
+/**
+ * What a name is on line `at`: the `const` that holds there, found upwards through the blocks around it by their indent.
+ * null when something else gives it (a parameter, a loop, a `let`): it can be any folder then.
+ */
+function saidOf(name, lines, at) {
+  const word = `(?<![\\w$.])${name.replace(/\$/g, '\\$&')}(?![\\w$])`
+  const constant = new RegExp(`\\bconst\\s+${word}\\s*=\\s*(.+?);?\\s*$`)
+  const other = new RegExp(`\\([^()]*${word}[^()]*\\)\\s*(?:=>|\\{)|${word}\\s*=>|\\b(?:const|let|var)\\s+(?:${word}|[{[][^=]*${word})|\\bfunction\\b.*${word}`)
+  const indent = (line) => line.search(/\S/)
+  let edge = indent(lines[at])
+  for (let i = at; i >= 0; i -= 1) {
+    const here = indent(lines[i])
+    if (here < 0 || here > edge) continue
+    edge = here
+    if (!lines[i].includes(name) || /^\s*(?:\}\s*(?:else\s+)?)?(?:if|while|switch)\b/.test(lines[i])) continue
+    const value = i < at && constant.exec(lines[i])?.[1]
+    if (value) return { value, at: i }
+    if (other.test(lines[i])) return null
+  }
+  return null
+}
+
+/** What a source lists: null when nothing of the repo's, else whether its own folder is in it. */
+function listingIn(text) {
+  const lines = text.split('\n')
+  const places = lines.flatMap((line, at) => [...line.matchAll(LISTS_FOLDERS)]
+    .map((m) => (m[1] ? placeOf(argumentsOf(line.slice(m.index + m[0].length))[0] ?? '', lines, at) : null))).filter((place) => place !== 'elsewhere')
+  return places.length ? { own: places.includes('own') } : null
+}
+
+/** The folders of the repo a source names in quotes, from the root, from web/app or from its own place; never the whole repo. */
+function foldersNamedIn(text, from, root) {
+  const out = new Set()
+  for (const m of text.matchAll(QUOTED)) {
+    for (const one of braces(m[1] ?? m[2] ?? m[3])) {
+      const still = /[*?$]/.test(one) ? one.slice(0, one.search(/[*?$]/)).replace(/[^/]*$/, '') : one
+      if (!/[a-z]/i.test(still) || !/^[\w@./-]+$/.test(still)) continue
+      const plain = still.replace(/^(?:\.{1,2}\/)+/, '')
+      for (const path of [plain && join(root, plain), plain && join(root, 'web/app', plain), resolve(dirname(join(root, from)), still)]) {
+        const folder = path && posix(relative(root, path)).replace(/\/$/, '')
+        if (!folder || folder.startsWith('..') || folder.includes('node_modules') || out.has(folder)) continue
+        if (existsSync(path) && statSync(path).isDirectory()) out.add(folder)
+      }
+    }
+  }
+  return out
+}
+
+/**
+ * What a test that lists folders reads: null when it lists none of the repo's, else the folders its text and its helpers' name (an empty
+ * set: it lists folders, and which ones cannot be told from the text).
+ */
+export function foldersRead(file, { root = ROOT, closure = importGraph(root) } = {}) {
+  const read = (path) => { try { return readFileSync(join(root, path), 'utf8') } catch { return '' } }
+  const beside = file.startsWith('scripts/') ? 'scripts/' : `${file.split('/').slice(0, 2).join('/')}/`
+  const listing = [file, ...[...closure(file)].filter((dep) => dep.startsWith('scripts/') || dep.startsWith(beside))]
+    .map((path) => ({ path, lists: listingIn(read(path)) })).filter((one) => one.lists)
+  if (!listing.length) return null
+  // (the test's own words too: it may hand its helper the folder)
+  const named = [...new Set([file, ...listing.map((one) => one.path)])].flatMap((path) => [...foldersNamedIn(read(path), path, root)])
+  return new Set([...named, ...listing.filter((one) => one.lists.own).map((one) => posix(dirname(one.path)))])
+}
+
 /**
  * The suite tests a change reaches.
  * @param {{ root?: string, changed: string[] }} options changed: repo-relative paths (deleted ones too)
  * @returns {{ suite: string, flags: string[], file: string, why: string }[]}
  */
 export function selectTests({ root = ROOT, changed }) {
-  const wanted = new Set((changed || []).map(posix).filter((file) => CODE.test(file) || /\.(html|css|json)$/.test(file)))
-  if (!wanted.size) return []
+  const all = [...new Set((changed || []).map(posix))]
+  if (!all.length) return []
+  const wanted = new Set(all.filter((file) => CODE.test(file) || /\.(html|css|json)$/.test(file)))
   const closure = importGraph(root)
   const chosen = new Map()
   for (const suite of nodeSuites(root)) {
@@ -150,6 +269,14 @@ export function selectTests({ root = ROOT, changed }) {
         try { text = readFileSync(join(root, file), 'utf8') } catch { /* listed, missing: check-suites says so */ }
         const hit = [...wanted].find((path) => namedIn(text, path))
         if (hit) why = `names ${hit}`
+      }
+      if (!why) {
+        const folders = foldersRead(file, { root, closure })
+        if (folders && !folders.size) why = 'reads folders its text does not name'
+        else if (folders) {
+          const folder = [...folders].find((one) => all.some((path) => path.startsWith(`${one}/`)))
+          if (folder) why = `reads the folder ${folder}`
+        }
       }
       if (why) chosen.set(file, { suite: suite.name, flags: suite.flags, file, why })
     }
