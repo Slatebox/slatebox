@@ -25,6 +25,7 @@ import EnterpriseSlot from '../../common/EnterpriseSlot'
 import noteDownload from '../../../api/client/noteDownload'
 import { exportFileName, SMALLER_TILES_NOTE } from '../../../api/common/export-layout.mjs'
 import { missingPicturesWords, slatePictures, withPictures } from '../../common/slatePicture.mjs'
+import { hiddenWords, withoutHidden } from '../../common/hiddenNotes.mjs'
 import { contentBounds, deckPdfBytes, deckPptxBytes, drawableScale, drawnDataUrl, presentationSteps, saveFile, slatePdfBytes } from './slatePdf'
 import { slateToDiagram } from '../../../api/common/diagram-export/index.mjs'
 import { PPTX_MIME } from '../../../api/common/export-pptx.mjs'
@@ -77,6 +78,8 @@ export default function SlateExport({ onExport, slate: canvasSlate }) {
   }
 
   const engine = () => canvasSlate?.v2 ?? canvasSlate
+  // What a saved file does not show: photos that could not be read, and notes a board still hides.
+  const notShown = (missing) => [missingPicturesWords(missing), hiddenWords(engine())].filter(Boolean).join(' ')
   // The slate as saved ({ options, nodes }): the engine hands it back as JSON text.
   const slateJSONOf = (e) => {
     const json = e?.exportJSON?.()
@@ -111,7 +114,7 @@ export default function SlateExport({ onExport, slate: canvasSlate }) {
       saveFile(made.bytes, fileName('pdf', kind === 'deck' ? 'presentation' : ''), 'application/pdf')
       noteDownload(slate?.shareId, 'pdf')
       const saved = made.pages === 1 ? 'Saved the PDF (1 page).' : `Saved the PDF (${made.pages} pages).`
-      const gray = missingPicturesWords(made.missing)
+      const gray = notShown(made.missing)
       if (made.trueSize === false) msg(SMALLER_TILES_NOTE, `${saved} ${gray}`.trim())
       else msg(saved, gray)
     } catch (error) {
@@ -126,10 +129,11 @@ export default function SlateExport({ onExport, slate: canvasSlate }) {
   const downloadDiagram = (format) => {
     if (busy || !engine()) return
     try {
-      const out = slateToDiagram({ ...slateJSONOf(engine()), shareId: slate?.shareId }, format)
+      const out = slateToDiagram({ ...withoutHidden(slateJSONOf(engine()), engine()), shareId: slate?.shareId }, format)
       saveFile(new TextEncoder().encode(out.content), fileName(out.extension), out.mimeType)
       noteDownload(slate?.shareId, format)
-      if (out.warnings.length) msg(`Saved the ${format === 'drawio' ? 'draw.io' : 'Excalidraw'} file.`, out.warnings.join(' '))
+      const said = [...out.warnings, notShown()].join(' ').trim()
+      if (said) msg(`Saved the ${format === 'drawio' ? 'draw.io' : 'Excalidraw'} file.`, said)
       else msg(`Saved the ${format === 'drawio' ? 'draw.io' : 'Excalidraw'} file.`)
     } catch (error) {
       msg(error?.code === 'diagram_empty' ? 'Add a note first: there is nothing to save as a diagram yet.' : 'The file could not be made.')
@@ -147,7 +151,7 @@ export default function SlateExport({ onExport, slate: canvasSlate }) {
       const made = await deckPptxBytes(engine(), await stepsNow(), { title: slate?.options?.name || 'Presentation', onPage })
       saveFile(made.bytes, fileName('pptx', 'presentation'), PPTX_MIME)
       noteDownload(slate?.shareId, 'pptx')
-      msg(made.pages === 1 ? 'Saved the PowerPoint file (1 slide).' : `Saved the PowerPoint file (${made.pages} slides).`, missingPicturesWords(made.missing))
+      msg(made.pages === 1 ? 'Saved the PowerPoint file (1 slide).' : `Saved the PowerPoint file (${made.pages} slides).`, notShown(made.missing))
     } catch (error) {
       msg(error?.message || 'The PowerPoint file could not be made.')
     } finally {
@@ -167,7 +171,7 @@ export default function SlateExport({ onExport, slate: canvasSlate }) {
             base64
           )
           navigator.clipboard.writeText(urlDetails.slateImageUrl)
-          msg(`Copied the hosted link. ${missingPicturesWords(said?.missing)}`.trim(), urlDetails.slateImageUrl)
+          msg(`Copied the hosted link. ${notShown(said?.missing)}`.trim(), urlDetails.slateImageUrl)
         })
         break
       }
@@ -201,7 +205,7 @@ export default function SlateExport({ onExport, slate: canvasSlate }) {
             dl.download = fileName('png', Number.isInteger(scale) && scale > 1 ? `${scale}x` : '')
             dl.click()
             noteDownload(slate?.shareId, 'png')
-            const gray = missingPicturesWords(said?.missing)
+            const gray = notShown(said?.missing)
             if (scale < pngScale) msg(`This slate is too large for ${pngScale}x here. Saved it at ${scaleWord(scale)}.`, gray)
             else if (gray) msg('Saved the PNG.', gray)
           })).then(failed, failed)
@@ -235,7 +239,7 @@ export default function SlateExport({ onExport, slate: canvasSlate }) {
             return
           }
           navigator.clipboard.writeText(urlDetails.slateImageUrl)
-          msg(['Copied the hosted link.', missingPicturesWords(pictures.missing), urlDetails.left].filter(Boolean).join(' '), urlDetails.slateImageUrl)
+          msg(['Copied the hosted link.', notShown(pictures.missing), urlDetails.left].filter(Boolean).join(' '), urlDetails.slateImageUrl)
         })
         break
       }
@@ -252,6 +256,7 @@ export default function SlateExport({ onExport, slate: canvasSlate }) {
           dl.download = fileName('svg')
           dl.click()
           noteDownload(slate?.shareId, 'svg')
+          if (notShown()) msg('Saved the SVG.', notShown())
         })
         break
       }
@@ -284,6 +289,7 @@ export default function SlateExport({ onExport, slate: canvasSlate }) {
         onExport={onExport}
         save={saveFile}
         say={msg}
+        hidden={() => hiddenWords(engine())}
       />
     )}
     <ExportCards

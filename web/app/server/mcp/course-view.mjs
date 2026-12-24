@@ -212,6 +212,7 @@ export function cropPicture(picture, frames, limit = COURSE_VIEW_LIMITS.nodes) {
     nodes,
     lines: (picture?.lines || []).filter((line) => ids.has(line.from) && ids.has(line.to)),
     truncated: ordered.length > nodes.length,
+    ...(picture?.waiting && { waiting: picture.waiting }),
   }
 }
 

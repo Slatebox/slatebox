@@ -868,12 +868,15 @@ export function placeActions(service) {
         if (!row) throw problem(404, 'no_presentation', 'You have no presentation of this slate yet. Press Present to make one, then add this note as a step.')
         // Loaded when used: it frames the step with the presentation code (and so the engine's shapes).
         const { withNoteStep } = await import('./place-step.mjs')
-        const made = withNoteStep(row, resource, input.nodeId)
+        // (added to the deck as it is stored: the one read may leave out lines a board hides)
+        const stored = deps.storedPresentation ? await deps.storedPresentation(row._id) : { row }
+        if (!stored) throw problem(409, 'conflict', 'This presentation was removed in the meantime. Press Present to make one, then add this note as a step.')
+        const made = withNoteStep(stored.row, resource, input.nodeId)
         if (made.missing) throw problem(404, 'not_found', 'That note is not on this slate.')
         if (made.full) throw problem(409, 'conflict', 'This presentation has as many steps as it can hold.')
         const steps = Array.isArray(row.viewpoints) ? row.viewpoints.length : 0
         if (made.already) return { status: 200, body: { presentationId: row._id, step: made.already, steps, already: true } }
-        await deps.savePresentation(row._id, made.set)
+        if (await deps.savePresentation(row._id, made.set, stored.since) === null) throw problem(409, 'conflict', 'This presentation was changed in the meantime. Add this note as a step again.')
         return { status: 200, body: { presentationId: row._id, step: made.step, steps: made.steps, already: false } }
       },
     }),

@@ -205,6 +205,15 @@ export function boardRecords(state, shareId) {
 }
 
 /**
+ * The records (by id) that were published and are not any more, in the order a page hears of it: the boards' counter
+ * first. A page that has lost a board and still has the counter takes that board as taken off the slate (useWorkshopOnCanvas).
+ */
+export function recordsGone(shown, kept, shareId) {
+  const counter = boardsCounterRecordId(shareId)
+  return [...shown].filter(id => !kept.has(id)).sort((a, b) => Number(b === counter) - Number(a === counter))
+}
+
+/**
  * The write that stores one board's model (creativeSlates.save and play): fenced on that board's own
  * revision and, on a slate of many boards, on the slate's counter for all of them, which goes up in the
  * same write. Nothing of any other board is touched, so a card moved on Sprint leaves Retro's revision and

@@ -18,6 +18,7 @@ import { summarizeWorkshop } from './workshop-operation-api.mjs'
 import { MAIN_BOARD, boardSummary, slateAsBoard, slateBoards } from '../imports/api/common/slate-boards.mjs'
 import { boardEmbed } from '../imports/api/common/slate-embed.mjs'
 import { readableFont } from '../imports/api/common/offered-font.mjs'
+import { leftOutOfRead, readerNotices } from './common/slate-for-reader.mjs'
 
 const LIST = /^[^,]+(,[^,]+)*$/
 export const SELECTION_INPUT = {
@@ -92,7 +93,7 @@ const NO_EMBED = Object.freeze({ embedUrl: null, oembedUrl: null })
  */
 export function createSlateReader({ listComments, findPresentation, appOrigin, embedOrigin, embedOf = async () => NO_EMBED, now = Date.now }) {
   async function commentCounts(slate) {
-    const rows = slate.options?.id ? await listComments(slate.options.id) : []
+    const rows = (slate.options?.id ? await listComments(slate.options.id) : []).filter((row) => !leftOutOfRead(slate, row.nodeId))
     const byNote = new Map()
     let unresolved = 0
     for (const row of rows) {
@@ -172,6 +173,8 @@ export function createSlateReader({ listComments, findPresentation, appOrigin, e
         starters: workshop ? [] : canvasStarters(Array.isArray(slate.nodes) ? slate.nodes : []),
       },
     }
+    const notices = readerNotices(slate)
+    if (notices.length) body.warnings = notices
     if (workshop) {
       try {
         body.workshop = summarizeWorkshop(slate, { now: now() })

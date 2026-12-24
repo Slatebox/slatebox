@@ -13,6 +13,7 @@ import { DEFAULT_STYLE, STYLES, STYLE_IDS, cleanStyleRef, resolveStyle, textOn }
 import { groupNotes } from './presentationPlan.mjs'
 import { pollPart, roomDrawingKey } from '../../../api/common/rooms/layout.mjs'
 import { rotatedBounds } from './presentationFraming.mjs'
+import { HIDDEN_LINES, carried, heldBlank, isHiddenLine, marksOf } from '../../../api/common/hidden-lines.mjs'
 import { phraseOf, voiceCaption, voiceKicker } from './presentationVoice.mjs'
 import { autoFixDirection, betterQuality, presentationQuality, qualityFeedback, stampQuality } from '../../../api/common/presentation-quality.mjs'
 
@@ -400,6 +401,8 @@ function quoteFrom(ids, graph) {
  * the slate. The steps keep their notes in their order; the words Slatebox wrote (a local
  * direction) are written again in the style's voice; the AI's words stay. → a direction
  */
+// (a line written anew is no longer the hidden one)
+const fresh = (one, fields) => ({ ...one, [HIDDEN_LINES]: Object.fromEntries(Object.entries(marksOf(one)).filter(([field]) => !fields.includes(field))) })
 export function remixDirection(direction, layout, styleRef, { name = '' } = {}) {
   const graph = slateGraph(layout)
   const groups = slateGroups(layout, graph)
@@ -415,7 +418,7 @@ export function remixDirection(direction, layout, styleRef, { name = '' } = {}) 
     const ids = [...new Set([step?.nodeIds ?? []].flat().map(String))].filter((id) => graph.notes.has(id))
     if (!ids.length) return null
     if (index === 0 && step.layout === 'overview') {
-      return { ...step, nodeIds: ids, ...(local ? { kicker: voiceKicker(styleId, 0), caption: captionFor(styleId, 'overview', ids, graph, groups, texts) } : {}) }
+      return { ...(local ? fresh(step, ['kicker', 'caption']) : step), nodeIds: ids, ...(local ? { kicker: voiceKicker(styleId, 0), caption: captionFor(styleId, 'overview', ids, graph, groups, texts) } : {}) }
     }
     // A push-in stays a push-in into its note, with its detail, in every style.
     if (step.layout === 'focus') return { ...step, nodeIds: ids.slice(0, 1) }
@@ -430,7 +433,7 @@ export function remixDirection(direction, layout, styleRef, { name = '' } = {}) 
         break
       }
     }
-    const out = { ...step, nodeIds: ids, layout: layoutId }
+    const out = { ...fresh(step, ['number', 'quote', ...(local && !step.lane ? ['kicker', 'caption'] : []), ...(local && ['trace', 'hero'].includes(layoutId) ? ['headline'] : [])]), nodeIds: ids, layout: layoutId }
     delete out.lane
     delete out.number
     delete out.quote
@@ -454,7 +457,7 @@ export function remixDirection(direction, layout, styleRef, { name = '' } = {}) 
       out.headline = short(child?.text, 40)
     }
     if (step.detail) {
-      out.detail = local ? { ...step.detail, caption: captionFor(styleId, 'deep', ids, graph, groups, texts) } : step.detail
+      out.detail = local ? { ...fresh(step.detail, ['caption']), caption: captionFor(styleId, 'deep', ids, graph, groups, texts) } : step.detail
       detailUsed = true
     } else if (!detailUsed && layoutId === 'dive' && !step.lane && ids.length >= 2) {
       const fine = ids.slice(1).map((id) => graph.notes.get(id)?.text).filter(Boolean).join(' · ')
@@ -469,7 +472,7 @@ export function remixDirection(direction, layout, styleRef, { name = '' } = {}) 
     return out
   }).filter(Boolean)
   const closing = local ? captionFor(styleId, 'finale', graph.list.map((note) => note.id), graph, groups, texts) || direction.closing : direction?.closing
-  return normalizeDirection({ ...direction, closing, style: direction?.style?.overrides ? { id: styleId, overrides: direction.style.overrides } : styleId, steps }, layout, { name })
+  return normalizeDirection({ ...(local ? fresh(direction, ['closing']) : direction), closing, style: direction?.style?.overrides ? { id: styleId, overrides: direction.style.overrides } : styleId, steps }, layout, { name })
 }
 
 /**
@@ -581,8 +584,8 @@ const cleanImage = (image) => {
   const role = ['backdrop', 'hero', 'icon'].includes(image.role) ? image.role : 'hero'
   const source = ['search', 'generated', 'upload'].includes(image.source) ? image.source : 'search'
   // No reason, no picture: an image the AI cannot tie to the slate is the style's own art.
-  if (!why) return { art: true, query: query || prompt, role, mask }
-  return { query, prompt, why, role, mask, ...(url ? { url, source, ...(typeof image.credit === 'string' ? { credit: short(image.credit, 120) } : {}) } : { art: !query && !prompt }) }
+  if (!why && !isHiddenLine(image, 'why')) return heldBlank({ art: true, query: query || prompt, role, mask }, image)
+  return heldBlank({ query, prompt, why, role, mask, ...(url ? { url, source, ...(typeof image.credit === 'string' ? { credit: short(image.credit, 120) } : {}) } : { art: !query && !prompt && !image[HIDDEN_LINES] }) }, image)
 }
 
 const queryKey = (query) => String(query || '').toLowerCase().replace(/\s+/g, ' ').trim()
@@ -647,13 +650,13 @@ export function normalizeDirection(raw, layout, { name = '' } = {}) {
       }
       const detailLine = detailOf(step.detailLine)
       const alternates = (Array.isArray(step.alternates) ? step.alternates : []).slice(0, 4)
-        .map((option) => ({ id: String(option?.id ?? ''), detailLine: detailOf(option?.detailLine) }))
+        .map((option) => ({ id: String(option?.id ?? ''), detailLine: detailOf(option?.detailLine), ...carried(option, { detailLine: 'detailLine' }) }))
         .filter((option) => known(option.id) && option.id !== named[0] && !roomDrawingKey(option.id))
-        .map((option) => (option.detailLine ? option : { id: option.id }))
+        .map((option) => (option.detailLine || option[HIDDEN_LINES] ? option : { id: option.id }))
       const out = { layout: 'focus', nodeIds: [named[0]], kicker: short(step.kicker, 48), caption: '', ...(detailLine ? { detailLine } : {}), ...(alternates.length ? { alternates } : {}) }
       if (Number.isFinite(Number(step.roll))) out.roll = Number(step.roll)
       if (Number.isFinite(Number(step.duration))) out.duration = Math.round(Math.min(10000, Math.max(1500, Number(step.duration))))
-      return out
+      return heldBlank(out, step)
     }
     const nodeIds = wholeDrawingIds(named.slice(0, 200), graph)
     // A room drawing is shown whole and plain, whatever layout was asked for.
@@ -670,14 +673,14 @@ export function normalizeDirection(raw, layout, { name = '' } = {}) {
       out.numberLabel = short(step.numberLabel, 60)
     }
     if (!drawing && step.detail && typeof step.detail === 'object') {
-      out.detail = { label: short(step.detail.label, 8) || '★', fine: short(step.detail.fine, 120), caption: cleanCaption(step.detail.caption) || captionFor(styleId, 'deep', nodeIds, graph, groups, texts) }
+      out.detail = heldBlank({ label: short(step.detail.label, 8) || '★', fine: short(step.detail.fine, 120), caption: cleanCaption(step.detail.caption) || captionFor(styleId, 'deep', nodeIds, graph, groups, texts) }, step.detail)
     }
     const image = cleanImage(step.image)
     if (image) out.image = image
     if (Array.isArray(step.images)) out.images = step.images.slice(0, 3).map(cleanImage).filter(Boolean)
     if (Number.isFinite(Number(step.roll))) out.roll = Number(step.roll)
     if (Number.isFinite(Number(step.duration))) out.duration = Math.round(Math.min(10000, Math.max(1500, Number(step.duration))))
-    return out
+    return heldBlank(out, step.caption === undefined ? { ...step, ...carried(step, { caption: 'narrative' }) } : step)
   }).filter((step) => step?.nodeIds.length)
   steps.forEach((step) => {
     // Honest big numbers only.
@@ -721,7 +724,7 @@ export function normalizeDirection(raw, layout, { name = '' } = {}) {
   if (closing && closing.toLowerCase().includes(cta.toLowerCase())) closing = ''
   if (repeatsNote(closing, texts)) closing = HONEST_CLOSE
   const overrides = raw?.style?.overrides
-  return {
+  return heldBlank({
     version: DECK_VERSION,
     style: cleanStyleRef(overrides ? { id: styleId, overrides } : styleId),
     title: short(raw?.title || name || 'This slate', 80),
@@ -732,8 +735,10 @@ export function normalizeDirection(raw, layout, { name = '' } = {}) {
     ...(raw?.local === true ? { local: true } : {}),
     ...(raw?.pushIns === true ? { pushIns: true } : {}),
     ...(cleanImage(raw?.cover) ? { cover: cleanImage(raw.cover) } : {}),
+    // (what its title card says while the title is hidden)
+    ...(isHiddenLine(raw, 'title') && name ? { named: short(name, 80) } : {}),
     steps,
-  }
+  }, raw || {})
 }
 
 // ─── composition ────────────────────────────────────────────────────────────
@@ -836,7 +841,7 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
     ...(rawDirection && typeof rawDirection === 'object' ? rawDirection : {}),
     steps: (Array.isArray(rawDirection?.steps) ? rawDirection.steps : []).filter((step) => step && typeof step === 'object'),
   }
-  direction.title = typeof direction.title === 'string' && direction.title ? direction.title : 'This slate'
+  direction.title = typeof direction.title === 'string' && direction.title ? direction.title : direction.named || 'This slate'
   direction.cta = typeof direction.cta === 'string' && direction.cta ? direction.cta : DEFAULT_CTA
   const ref = cleanStyleRef(styleRef || direction?.style || DEFAULT_STYLE)
   const style = resolveStyle(ref)
@@ -1336,6 +1341,7 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
     const leadBox = boxes.get(lead)
     const kicker = typeof s.kicker === 'string' ? s.kicker : ''
     const narrative = typeof s.caption === 'string' ? s.caption : ''
+    const held = carried(s, { kicker: 'kicker', narrative: 'caption' })
     const roll = Number.isFinite(Number(s.roll)) && s.roll !== null ? Number(s.roll) : null
     const own = []
     const avoid = []
@@ -1388,17 +1394,20 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
       const chosen = pushInSpots.get(index)
       if (!chosen) return
       const { id, size, spot, text, fill } = chosen
+      const from = id === String(s.nodeIds[0]) ? s : (s.alternates || []).find((option) => String(option?.id) === id)
+      const marks = { ...marksOf(carried(s, { kicker: 'kicker' })), ...(from && !text ? marksOf(carried(from, { narrative: 'detailLine' })) : {}) }
+      const focusHeld = Object.keys(marks).length ? { [HIDDEN_LINES]: marks } : {}
       const panel = style.chrome.panel && style.chrome.panel !== 'transparent' ? { backgroundColor: style.chrome.panel } : {}
       const detailId = spot ? add('detail', spot, textNote(text, style.fonts.body, size, style.chrome.ink, { ...panel, textXAlign: 'left' }), [at]) : null
       focusCount += 1
       const tilt = Math.round(rollMax * 0.25) * (focusCount % 2 ? 1 : -1)
       const frame = detailId ? [id, detailId] : [id]
-      pushStep({ layout: 'focus', nodeIds: [id], lit: frame, kicker, narrative: text || graph.notes.get(id)?.text || '', camera: { frame, roll: roll ?? tilt, fill }, phone: { frame, fill: FOCUS_PHONE_FILL }, focus: true, duration: s.duration || 3000 })
+      pushStep({ layout: 'focus', nodeIds: [id], lit: frame, kicker, narrative: text || (isHiddenLine(from, 'detailLine') ? '' : graph.notes.get(id)?.text) || '', ...focusHeld, camera: { frame, roll: roll ?? tilt, fill }, phone: { frame, fill: FOCUS_PHONE_FILL }, focus: true, duration: s.duration || 3000 })
       if (detailId) stepNotes.push(detailId)
       return
     }
     if (L === 'overview') {
-      pushStep({ layout: 'overview', nodeIds: allIds, lit: allIds, kicker, narrative, camera: { frame: allIds, roll: roll ?? -Math.min(4, rollMax / 3), fill: 0.92 }, duration: 3600 })
+      pushStep({ layout: 'overview', nodeIds: allIds, lit: allIds, kicker, narrative, ...held, camera: { frame: allIds, roll: roll ?? -Math.min(4, rollMax / 3), fill: 0.92 }, duration: 3600 })
       return
     }
     if (L === 'dive' || L === 'split' || L === 'group' || L === 'hero' || L === 'bigNumber' || L === 'quote' || L === 'treeBuild') {
@@ -1480,7 +1489,7 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
           : L === 'quote' ? { frame: [...own, ...ids], roll: roll ?? -Math.min(2, rollMax) }
             : L === 'bigNumber' ? { frame: [...own, ...ids], roll: roll ?? 0 }
               : ownCamera()
-      pushStep({ layout: L, nodeIds: ids, lit: [...ids, ...own], kicker, narrative, camera, duration: s.duration || (L === 'hero' || L === 'bigNumber' ? 4200 : 3400), reveal: L === 'treeBuild' ? 'stagger' : style.motion.reveal, ...(foldedHeadline ? { foldedHeadline } : {}) })
+      pushStep({ layout: L, nodeIds: ids, lit: [...ids, ...own], kicker, narrative, ...held, camera, duration: s.duration || (L === 'hero' || L === 'bigNumber' ? 4200 : 3400), reveal: L === 'treeBuild' ? 'stagger' : style.motion.reveal, ...(foldedHeadline ? { foldedHeadline } : {}) })
       stepNotes.push(...own)
       // A nested detail: a speck in the overview, legible only when the camera dives into it.
       // Every style keeps this step (a switch keeps the steps); the style decides how the camera gets there.
@@ -1496,7 +1505,7 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
         // The speck shows on every step: nothing placed later sits on it, on any screen.
         blockers.push(inflate(spot, U * 0.2))
         // Only the detail is lit: everything else falls far back, so nothing sits behind the caption.
-        pushStep({ layout: 'dive', deep: true, dim: 0.05, nodeIds: [lead], lit: [sticker, fine], kicker: 'Look closer', narrative: s.detail.caption || '', camera: { frame: [sticker, fine], fill: 0.6, roll: -rollMax, deep: true }, duration: 3600 })
+        pushStep({ layout: 'dive', deep: true, dim: 0.05, nodeIds: [lead], lit: [sticker, fine], kicker: 'Look closer', narrative: s.detail.caption || '', ...carried(s.detail, { narrative: 'caption' }), camera: { frame: [sticker, fine], fill: 0.6, roll: -rollMax, deep: true }, duration: 3600 })
       }
       return
     }
@@ -1531,7 +1540,7 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
           own.push(add('heading', placed[0], textNote(text, kit.headline.font, fitFont(text, placed[0].w, placed[0].h, U * 1.3, kit.headline.font), k ? style.chrome.accent : kit.headline.color, fontWeight(kit.headline)), [at], { ...pPlaced[0], fontSize: fitFont(text, pPlaced[0].w, pPlaced[0].h, U * 1.6, kit.headline.font) }))
         }
       })
-      pushStep({ layout: L, nodeIds: ids, lit: [...ids, ...own], kicker, narrative, camera: { frame: [...ids, ...own], roll: roll ?? Math.round(rollMax * 0.2), fill: 0.9 }, duration: s.duration || 3800, reveal: 'stagger' })
+      pushStep({ layout: L, nodeIds: ids, lit: [...ids, ...own], kicker, narrative, ...held, camera: { frame: [...ids, ...own], roll: roll ?? Math.round(rollMax * 0.2), fill: 0.9 }, duration: s.duration || 3800, reveal: 'stagger' })
       stepNotes.push(...own)
       return
     }
@@ -1557,7 +1566,7 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
       const { placed, pPlaced } = placeColumn([{ key: 'label', w: U * 13, h: U * 1.8, pScale: 1.8 }], { x: rib.box.x, y: rib.box.y, width: rib.box.width, height: rib.box.height }, { sides: ['below', 'above', 'right', 'left'] })
       own.push(add('label', placed[0], textNote(label, kit.headline.font, fitFont(label, placed[0].w, placed[0].h, U * 0.95, kit.headline.font), kit.ribbon.color, { ...fontWeight(kit.headline), rotate: { rotationAngle: -3 } }), [at], { ...pPlaced[0], fontSize: fitFont(label, pPlaced[0].w, pPlaced[0].h, U * 1.3, kit.headline.font) }))
       const frame = [...ids, ...own, ...(root ? [root] : [])]
-      pushStep({ layout: 'trace', nodeIds: ids, lit: frame, kicker, narrative, camera: { frame, roll: roll ?? 0, fill: 0.9 }, duration: s.duration || 3800 })
+      pushStep({ layout: 'trace', nodeIds: ids, lit: frame, kicker, narrative, ...held, camera: { frame, roll: roll ?? 0, fill: 0.9 }, duration: s.duration || 3800 })
       stepNotes.push(...own)
     }
   })
@@ -1581,7 +1590,7 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
   // A full-bleed bookend carries its own words: no caption over it.
   const closing = openingCamera.cover ? '' : direction.closing || ''
   pushStep({
-    layout: 'finale', nodeIds: allIds, lit: 'all', kicker: closing ? 'Your turn' : '', narrative: closing,
+    layout: 'finale', nodeIds: allIds, lit: 'all', kicker: closing ? 'Your turn' : '', narrative: closing, ...(openingCamera.cover ? {} : carried(direction, { narrative: 'closing' })),
     camera: { frame: [...(openingCamera.cover ? [bookend[0]] : bookend), ctaId], cover: Boolean(openingCamera.cover), fill: 0.86, roll: -Math.min(3, rollMax), via: 'overview', p: { frame: [...(openingCamera.cover ? [bookend[0]] : bookend), ctaId], cover: Boolean(openingCamera.cover) } },
     duration: 5000, reveal: 'fade',
   })

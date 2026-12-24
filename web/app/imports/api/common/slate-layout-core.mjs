@@ -10,6 +10,13 @@
 
 import { notePos } from 'slateboxjs/operations'
 
+/** That layout with the places of those notes (a Set of ids) and without their words and pictures: a step planned from it says neither. */
+export function wordless(layout, hidden) {
+  if (!hidden.size) return layout
+  const plain = (node) => ({ ...node, ...(hidden.has(String(node.nodeId)) && { description: '', image: undefined }), childrenNodes: (node.childrenNodes || []).map(plain) })
+  return { ...layout, nodes: (layout.nodes || []).map(plain) }
+}
+
 const DECORATION = /^(?:[a-z0-9]+:)?(?:caption|column|image|handle|gauge)-/
 const num = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0)
 

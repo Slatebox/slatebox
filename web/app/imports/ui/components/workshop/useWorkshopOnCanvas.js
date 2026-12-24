@@ -2,10 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { Tracker } from 'meteor/tracker'
 import { useTracker } from 'meteor/react-meteor-data'
-import { attachWorkshop, rulebookLoaded, validateWorkshop, workshopLanePlaces, workshopCandidate, workshopNodeIds, workshopOverrideCandidate, workshopRefusal, workshopReserve, workshopWithoutCardLines } from 'slateboxjs/workshops/model'
+import { attachWorkshop, revealRule, rulebookLoaded, validateWorkshop, workshopLanePlaces, workshopCandidate, workshopNodeIds, workshopOverrideCandidate, workshopRefusal, workshopReserve, workshopWithoutCardLines } from 'slateboxjs/workshops/model'
 import { CreativeStates } from '../../../api/client/creativeSlateStates'
 import createAnonymousUser from '../../../api/client/createAnonymousUser'
 import { markOwnChange } from '../../common/ownChange.mjs'
+import { boardDrawn, hiddenSettled, hideInFiles } from '../../common/hiddenNotes.mjs'
 import { workshopStyle, lanesPerRow } from '../../../api/common/workshop-look.mjs'
 import { PHONE_VIEW, boardViewBox, isPhoneView, phoneBoardFrame } from '../../../api/common/workshop-phone-view.mjs'
 import { guestRefusal } from '../../../api/common/guest-refusal.mjs'
@@ -567,6 +568,7 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
       return undefined
     }
     live.current = board
+    boardDrawn(boardId, engine, board, () => live.current === board).catch((err) => console.warn('The board was not drawn; the notes it hides stay unseen.', err))
     // Where the workshop sits is part of the slate, so the notes a person puts beside it stay beside it.
     placing.current.onPlaced?.(board.origin)
 
@@ -787,6 +789,25 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
     element.classList.add('focusing')
     return () => element.classList.remove('focusing')
   }, [controller, focus, engine])
+
+  // The notes this board still hides, by the board as it is saved (never by this person's own answers), stay out of files.
+  // When it hides some again that it had let go (its cards were put back), whoever may edit is told what still shows them (StillShownNotice).
+  const hides = revealRule(workshop ?? {})?.notes, waited = useRef(null)
+  useEffect(() => {
+    if (!engine) return undefined
+    const settled = (now) => {
+      const was = waited.current?.engine === engine ? waited.current.ids : null
+      waited.current = { engine, ids: now }
+      if (was && editable && now.some((id) => !was.includes(id))) window.dispatchEvent(new CustomEvent('slatebox:answers-hidden', { detail: { shareId } }))
+    }
+    if (!hides?.length) { if (workshop) settled([]); hiddenSettled(engine); return undefined } // (the rule may just have been switched off)
+    let ids = hides, art = null, gone = false
+    const undo = hideInFiles(engine, boardId, () => ids, () => art)
+    import('../../../api/common/waiting-notes.mjs').then(({ quotingArt, waitingOn }) => { if (!gone) { ids = waitingOn(workshop); art = quotingArt; hiddenSettled(engine); settled(ids) } }, () => { /* all of them stay out */ })
+    // (the boards' counter goes with them only when nothing of the slate is published to this person any more)
+    return () => { gone = true; undo({ lost: !CreativeStates.findOne(boardsCounterRecordId(shareId), { fields: { _id: 1 } }) }) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [engine, boardId, workshop])
 
   // The publication delivered a model: the owner's own save coming back, or someone else's.
   useEffect(() => { if (controller) reconcile() }, [controller, state?.revision, state?.model, reconcile])

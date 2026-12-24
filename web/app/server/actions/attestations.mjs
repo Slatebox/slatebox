@@ -46,6 +46,7 @@ const record = {
       description: 'Signed download addresses, valid for an hour: the JSON, the picture, the PDF report and the evidence bundle.',
       properties: { 'slate.json': { type: 'string' }, 'picture.png': { type: 'string' }, 'report.pdf': { type: 'string' }, 'evidence.zip': { type: 'string' }, expiresAt: { type: 'string' } },
     },
+    filesNote: { type: 'string', description: 'Why there are no downloads right now, where there would be some: a board on the slate still hides some notes.' },
     access: { type: 'string', enum: ['full', 'public'] },
   },
   required: ['attestationId', 'contentHash', 'reviewer', 'reviewedAt', 'seq', 'revision', 'selfReview', 'verifyUrl'],

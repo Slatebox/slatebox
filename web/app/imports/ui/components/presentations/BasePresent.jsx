@@ -63,6 +63,9 @@ const BasePresent = forwardRef(
       onViewChange,
       startAt,
       holdAtStart = false,
+      // The slate the stage draws, from a page that has the slate itself: cleaned of what a board hides now (stageCopy.mjs cleanCopy).
+      // A published page leaves it out: its copy comes clean from the server.
+      stageJSON,
       // told once the stage has drawn (the SVG loaded; a live deck: its stage ready), so a page can drop its wait
       onReady,
       // told if a live deck's stage could not start (its own alert says so), so a page can drop its wait too
@@ -76,6 +79,7 @@ const BasePresent = forwardRef(
     const [svgHasLoaded, setSVGHasLoaded] = useState(false)
     const [baseUrl, setBaseUrl] = useState(Meteor.settings.public.baseUrl)
     const [curPresentation, setCurPresentation] = useAtom(currentPresentation)
+    const slateJSON = stageJSON === undefined ? curPresentation.slateJSON : stageJSON
     const isMobile = useAtomValue(isMobileOrTouchDevice)
     // A phone-wide screen (below MUI's sm, presenterBar.mjs PHONE_BAR): its asks fold into one chip (PresentPublishedSlate).
     const phone = useMediaQuery(PHONE_QUERY)
@@ -85,26 +89,26 @@ const BasePresent = forwardRef(
     const liveRef = useRef(null)
     const look = curPresentation.deckLook
     const liveDeck = useMemo(() => {
-      if (!(look?.deck || look?.direction?.steps) || !curPresentation.slateJSON) return null
+      if (!(look?.deck || look?.direction?.steps) || !slateJSON) return null
       try {
-        return playableDeck({ deck: look.deck, viewpoints: curPresentation.viewpoints, slateJSON: curPresentation.slateJSON })
+        return playableDeck({ deck: look.deck, viewpoints: curPresentation.viewpoints, slateJSON: slateJSON })
       } catch (error) {
         console.error('The deck could not be read:', error)
         return null
       }
-    }, [look, curPresentation.slateJSON])
+    }, [look, slateJSON])
     const isLive = Boolean(liveDeck)
     const { svg: drawing, left: drawingLeftOut } = useMemo(() => (isLive ? { svg: '', left: false } : slateDrawingOf(curPresentation.slateSVG)), [isLive, curPresentation.slateSVG])
     // Each note's box on the live deck's slate: a phone's frame for a step (repeatsStep), as the stage frames it.
     const liveBoxes = useMemo(() => {
       if (!liveDeck) return null
       try {
-        const slate = typeof curPresentation.slateJSON === 'string' ? JSON.parse(curPresentation.slateJSON) : curPresentation.slateJSON
+        const slate = typeof slateJSON === 'string' ? JSON.parse(slateJSON) : slateJSON
         return slateNoteBoxes(slate?.nodes || []).boxes
       } catch {
         return null
       }
-    }, [liveDeck, curPresentation.slateJSON])
+    }, [liveDeck, slateJSON])
     // The controls' height: the live stage keeps its captions and framing above them.
     const [controlsHeight, setControlsHeight] = useState(0)
     useEffect(() => {
@@ -1031,7 +1035,7 @@ const BasePresent = forwardRef(
             <LiveStage
               ref={liveRef}
               deck={liveDeck}
-              slateJSON={curPresentation.slateJSON}
+              slateJSON={slateJSON}
               loadSlate={stepSlateLoader(liveDeck)}
               name={curPresentation.presentationName}
               onReady={() => setSVGHasLoaded(true)}

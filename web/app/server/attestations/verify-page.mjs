@@ -107,7 +107,7 @@ export function verifyPage(record, { nonce, appName = 'Slatebox', badge = '', sh
   ].filter(Boolean)
   const files = full && record.downloads
     ? `<p class="small">Download: <a href="${esc(record.downloads['slate.json'])}">slate JSON</a> · <a href="${esc(record.downloads['report.pdf'])}">report (PDF)</a> · <a href="${esc(record.downloads['picture.png'])}">picture (PNG)</a> · <a href="${esc(record.downloads['evidence.zip'])}">evidence bundle (ZIP)</a></p>`
-    : ''
+    : full && record.filesNote ? `<p class="small">${esc(record.filesNote)}</p>` : ''
   return `<!doctype html>
 <html lang="en">
 <head>

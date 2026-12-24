@@ -69,6 +69,7 @@ export const WORDS = Object.freeze({
   mismatch: 'The stored version no longer matches its hash.',
   ownChangeLogged: 'The save log says you changed this slate, so the record cannot also hold your statement that you made no changes. Sign off without it.',
   olderFiles: 'The files of an older version are for people who can edit this slate or are in its team.',
+  notesHidden: "The files aren't offered here right now, because a board on this slate still hides some notes. Someone who can edit the slate can download them.",
 })
 
 /**
@@ -284,7 +285,7 @@ export function createAttestations(deps) {
    * name). files: the signed download addresses, for someone who may have this version's files;
    * by: that person's account ('' on a public record). page: they asked in a page.
    */
-  function view(row, { full = false, chain = null, files = false, by = '', page = false } = {}) {
+  function view(row, { full = false, chain = null, files = false, waits = false, by = '', page = false } = {}) {
     const base = {
       attestationId: row._id,
       contentHash: row.contentHash,
@@ -317,6 +318,8 @@ export function createAttestations(deps) {
       ...(row.imported && { imported: row.imported }),
       contentBytes: row.contentBytes,
       ...(files && !row.slateDeleted && { downloads: downloads(row._id, by, page) }),
+      // (why there are none, only where there would be some)
+      ...(waits && !row.slateDeleted && { filesNote: WORDS.notesHidden }),
     }
   }
 
@@ -335,11 +338,18 @@ export function createAttestations(deps) {
     return Boolean(user && !user.isAnonymous && user.orgId && user.orgId === access.slate.orgId)
   }
 
+  // The files are the slate whole. While a board hides notes from this reader, they are for whoever may edit it
+  // (deps.heldBack), in the app's page as everywhere: a page shows such a note to nobody who only reads, and a file would.
+  // Who signed the version off makes no difference: anyone in the team who can read the slate may sign.
+  const heldBack = async (access) => !access.canEdit && await deps.heldBack(access.slate)
+
   // Someone who can open the slate may have this version's files when they may have every
   // version's, or when the version is the slate as it is now.
-  async function mayHaveFiles(principal, access, row) {
-    if (await mayHaveAllFiles(principal, access)) return true
-    return row.contentHash === canonicalSlate(access.slate).hash
+  // → { files } or, where only a board that hides notes now stands in between, { waits } (view says so: WORDS.notesHidden)
+  async function filesFor(principal, access, row) {
+    const may = await mayHaveAllFiles(principal, access) || row.contentHash === canonicalSlate(access.slate).hash
+    const waits = may && await heldBack(access)
+    return { files: may && !waits, waits }
   }
 
   // A slate that is public now and was public when it was signed off: anyone reads all of its record.
@@ -470,7 +480,8 @@ export function createAttestations(deps) {
         details: { attestationId: row._id, hash: row.contentHash, revision: row.revision, selfReview: row.selfReview, ownChange, ...(row.reviewer.statement && { statedNoChanges: true }), seq: row.seq, chain: row.chain },
       })
       const [shown] = await shownRows([row], principal.userId, slate)
-      return { ok: true, attestation: view(shown, { full: true, files: true, by: principal.userId, page: inPage === true }) }
+      const waits = await heldBack(access)
+      return { ok: true, attestation: view(shown, { full: true, files: !waits, waits, by: principal.userId, page: inPage === true }) }
     }
     throw problem(409, 'slate_changed', 'Someone else signed off this slate at the same moment. Try again.')
   }
@@ -483,7 +494,8 @@ export function createAttestations(deps) {
     const current = canonicalSlate(slate)
     const limit = Math.min(100, Math.max(1, input.limit ?? 50))
     const latest = rows.at(-1)
-    const allFiles = await mayHaveAllFiles(principal, access)
+    const held = await heldBack(access)
+    const allFiles = await mayHaveAllFiles(principal, access), may = (row) => allFiles || row.contentHash === current.hash
     const shown = await shownRows(rows.slice(-limit).reverse(), principal.userId, slate)
     // What a sign-off by this person would say about their own changes (Mark as reviewed offers their statement by it).
     const mine = principal?.kind === 'person' && principal.userId ? await changersSince(slate, latest, principal.userId, current.hash) : null
@@ -492,7 +504,7 @@ export function createAttestations(deps) {
       current: { revision: slate.revision ?? 0, contentHash: current.hash, reviewed: Boolean(latest && latest.contentHash === current.hash), ...(mine && { ownChange: mine.ownChange, statement: noChangesStatement((latest?.seq ?? 0) + 1) }) },
       chain: { ok: chain.ok, checked: chain.checked, problem: chain.problem },
       keptDays: deps.retention(),
-      attestations: shown.map((row) => view(row, { full: true, files: allFiles || row.contentHash === current.hash, by: principal.userId, page: inPage === true })),
+      attestations: shown.map((row) => view(row, { full: true, files: may(row) && !held, waits: may(row) && held, by: principal.userId, page: inPage === true })),
     }
   }
 
@@ -505,23 +517,30 @@ export function createAttestations(deps) {
     const chain = await chainFor(row)
     let full = false
     let files = false
+    let waits = false
     let by = ''
     if (!row.slateDeleted) {
       if (principal?.userId || principal?.kind === 'agent') {
         try {
           const access = await readable(principal, row.shareId, { inPage })
           full = true
-          files = await mayHaveFiles(principal, access, row)
+          const may = await filesFor(principal, access, row)
+          files = may.files
+          waits = may.waits
           by = principal.userId
         } catch {
           full = false
         }
       }
-      if (!full && await isPublicRecord(row)) full = files = true
+      if (!full && await isPublicRecord(row)) {
+        full = true
+        waits = await heldBack({ slate: { shareId: row.shareId } })
+        files = !waits
+      }
     }
     // by: only someone who can open the slate is read as themselves
     const [shown] = await shownRows([row], by)
-    return { ...view(shown, { full, chain, files, by, page: Boolean(by) && inPage === true }), access: full ? 'full' : 'public' }
+    return { ...view(shown, { full, chain, files, waits, by, page: Boolean(by) && inPage === true }), access: full ? 'full' : 'public' }
   }
 
   // A version's file as this person may have it: the frozen slate is the same for everyone.
@@ -589,13 +608,15 @@ export function createAttestations(deps) {
     return `${base}-signed-off-${day}-${stem}.${ext}`
   }
 
-  // A version's frozen files, for someone who may have them (mayHaveFiles).
+  // A version's frozen files, for someone who may have them (filesFor).
   async function rowWithFiles(principal, attestationId, { inPage = false } = {}) {
     if (!ID_PATTERN.test(attestationId || '')) throw problem(404, 'not_found', WORDS.notFound)
     const row = await deps.store.byId(attestationId)
     if (!row) throw problem(404, 'not_found', WORDS.notFound)
     const access = await readable(principal, row.shareId, { inPage })
-    if (!(await mayHaveFiles(principal, access, row))) throw problem(403, 'forbidden', WORDS.olderFiles)
+    const { files, waits } = await filesFor(principal, access, row)
+    if (waits) throw problem(403, 'notes_hidden', WORDS.notesHidden)
+    if (!files) throw problem(403, 'forbidden', WORDS.olderFiles)
     return row
   }
 

@@ -169,6 +169,7 @@ function makeWorld({ cloud = true } = {}) {
     slateChangers: slateChangersFrom(fakeEvents(events)),
     lastAttested: (target) => lastAttestedFrom(fakeAuditEvents(recorded, () => clock), { cloud })(target),
     findSlate: async (shareId) => slates.get(shareId) ?? null,
+    heldBack: async () => false,
     record: async (entry) => recorded.push(entry),
     render: async (slate, footer) => ({ png: Buffer.from(`png:${footer}`), width: 400, height: 300 }),
     pdf: async (record) => Buffer.from(`%PDF ${record.contentHash}`),

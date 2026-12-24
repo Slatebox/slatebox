@@ -8,6 +8,10 @@ import { forExport } from '../../common/slatePicture.mjs'
 import { isDecoration, wornStyle } from './presentationBake.mjs'
 import { STYLE_ART, STYLE_WORN } from './presentationFraming.mjs'
 import { previewFrame } from './previewFrame.mjs'
+import { hiddenNotes } from '../../common/hiddenNotes.mjs'
+import { wordless } from '../../../api/common/slate-layout-core.mjs'
+import { newlyHidden, untold } from './untold.mjs'
+import { sameOrient, stageCopy } from './stageCopy.mjs'
 
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
 
@@ -37,7 +41,8 @@ export default async function prepareSlateSurface(slate, { drawn = [] } = {}) {
   // The surface (and a published presentation's picture) holds the slate's own colours, not the
   // ink lifted for the dark canvas, and none of the live overlays (collaborators' cursors and name tags,
   // the grid): the export's clone is made inside forExport (withNativeInk, slatePicture.mjs).
-  const exported = await forExport(() => exportPresentationSvg(slate, { skipOptimize: true, drawBorder: true, deferAnimations: true }), { slate })
+  const draw = async (picked) => await forExport(() => exportPresentationSvg(slate, { skipOptimize: true, drawBorder: true, deferAnimations: true }), { slate, picked })
+  const exported = await draw(false)
   const { svg: rawSvg, orient } = exported
   if (!rawSvg || !orient) throw new Error('The slate could not be drawn for presenting.')
 
@@ -45,8 +50,8 @@ export default async function prepareSlateSurface(slate, { drawn = [] } = {}) {
   const svgElement = svgDoc.querySelector('svg')
   svgElement.style.backgroundColor = 'transparent'
 
-  const notes = (slate.v2 || slate).nodes?.allNodes || []
-  const frame = previewFrame(notes)
+  const notes = (slate.v2 || slate).nodes?.allNodes || [], hidden = hiddenNotes(slate)
+  const frame = previewFrame(notes.filter((node) => !hidden.has(node.options?.id)))
   const preview = frame
     ? (await forExport(() => exportPresentationSvg(slate, { skipOptimize: true, drawBorder: true, deferAnimations: true, frame }), { slate })).svg || rawSvg
     : rawSvg
@@ -73,7 +78,10 @@ export default async function prepareSlateSurface(slate, { drawn = [] } = {}) {
 
   // slateboxjs 3 exports nodes in absolute canvas coordinates. Keep that origin when fitting
   // the SVG: a zero-based viewBox leaves canvases around the default 10,000 origin blank.
-  const viewport = resolvePresentationViewport(svgElement.getAttribute('viewBox'), orient)
+  // Notes a board still hides are not in the drawing, but their room is: when one is answered during the talk, it is
+  // drawn there and nothing else moves.
+  const whole = hidden.size ? /viewBox="([^"]*)"/.exec((await draw(true)).svg)?.[1] : null
+  const viewport = resolvePresentationViewport(whole ?? svgElement.getAttribute('viewBox'), orient)
   svgElement.setAttribute('viewBox', `${viewport.x} ${viewport.y} ${viewport.width} ${viewport.height}`)
   svgElement.setAttribute('width', `${viewport.width}`)
   svgElement.setAttribute('height', `${viewport.height}`)
@@ -88,7 +96,28 @@ export default async function prepareSlateSurface(slate, { drawn = [] } = {}) {
     svg: new XMLSerializer().serializeToString(svgDoc),
     rawSvg: preview,
     orient: origin,
-    layout: extractPresentationLayout(slate, { orientData: origin }),
+    layout: wordless(extractPresentationLayout(slate, { orientData: origin }), hidden),
     backgroundImage,
   }
+}
+
+/**
+ * Take the copy of the slate that is on the stage again (setPresentation: currentPresentation's), on the step it is on: the
+ * live stage's, and the drawing when the slate's bounds did not move (the steps are framed in them). drawn: as above.
+ * A note hidden only since the steps were made (untold.mjs) leaves them too. onRaw(svg): the export as it is now, for a snapshot.
+ */
+export async function retakeStage(slate, setPresentation, { drawn = [], alive = () => true, onRaw } = {}) {
+  setPresentation((prev) => (prev.slateJSON ? { ...prev, slateJSON: stageCopy(slate) } : prev))
+  try {
+    const surface = await prepareSlateSurface(slate, { drawn })
+    if (!alive()) return
+    onRaw?.(surface.rawSvg)
+    setPresentation((prev) => {
+      if (!prev.slateSVG) return prev
+      const now = sameOrient(prev.orientData, surface.orient) ? { ...prev, slateSVG: surface.svg } : prev
+      const lost = newlyHidden(prev.presentationData, surface.layout)
+      if (!lost.size) return now
+      return { ...now, slateSVG: surface.svg, orientData: surface.orient, presentationData: surface.layout, viewpoints: untold(prev.viewpoints, lost, surface.layout), deckLook: untold(prev.deckLook, lost, surface.layout) }
+    })
+  } catch { /* the drawing stays as it was */ }
 }

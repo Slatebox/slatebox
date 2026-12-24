@@ -2,6 +2,7 @@ import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { loadSlate } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
+import { readerNotices } from '../common/slate-for-reader.mjs'
 
 // A read-only seat in a slate's live room (server/common/relay-live.mjs): what a client outside the
 // app (the viewer app) joins the collaboration relay with to see edits as they happen. Two checks,
@@ -33,6 +34,11 @@ export default defineAction({
   tool: { name: 'watch_slate_live', title: 'Watch a slate live', description: 'Get a read-only seat in a slate\'s live room (relay address, room and a short-lived token) to follow edits as people make them.' },
   async handler(principal, _input, { deps, resource: slate }) {
     if (!deps.relayLive) throw problem(503, 'unavailable', 'This server has no live relay.')
+    // The room carries every edit word for word, those of notes a board still keeps back too. Whoever may only view reads
+    // the slate instead (slates.get leaves them out and says so), and again after each save. A seat given before a note was
+    // kept back lasts until its token ends, 15 minutes at most.
+    if (readerNotices(slate).length)
+      throw problem(409, 'notes_hidden', 'This slate has notes that stay hidden until their board is answered, so only people who may edit it can watch it live. Read it with slates.get instead, and read it again when its revision changes.')
     const seat = await deps.relayLive.live({ userId: principal.userId || null, shareId: slate.shareId, tokenId: principal.tokenId || null })
     if (seat.code === 'relay-off') throw problem(503, 'unavailable', 'This server has no live relay.')
     // Refused by the relay's own check: nothing, and nothing about why.

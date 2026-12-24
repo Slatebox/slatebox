@@ -4,6 +4,7 @@
 // while they present live, in the session's deck followers play (slate.livePresentation.deck). A slate with no
 // presentation yet takes the notes beside its others, and they join the deck the presenter makes later as any
 // note does. No Meteor here.
+import { stepStill } from '../../imports/api/common/speaker-notes.mjs'
 import { playedDeckOf } from '../actions/presentations.mjs'
 import { boxOf, stepHolding } from '../../imports/api/common/rooms/layout.mjs'
 
@@ -36,6 +37,7 @@ const joined = (ids, add, remove) => {
   return [...new Set([...ids.filter((id) => !gone.has(id)), ...add.map(String)])]
 }
 
+const SAVE_TRIES = 4
 /**
  * Adds notes to a step (and takes others off it): the presenter's deck, and the live session's deck when the slate
  * is presented live. → { stepIndex, deck: boolean, live: boolean } (what changed).
@@ -43,9 +45,18 @@ const joined = (ids, add, remove) => {
 export async function addToStep(deps, { slate, deck, stepIndex, add = [], remove = [] }) {
   const changed = { stepIndex, deck: false, live: false }
   if (deck && deps.savePresentation && Number.isInteger(stepIndex) && deck.viewpoints[stepIndex]) {
-    const viewpoints = deck.viewpoints.map((point, i) => (i === stepIndex ? { ...point, nodeIds: joined(idsOf(point), add, remove) } : point))
-    await deps.savePresentation(deck._id, { viewpoints })
-    changed.deck = true
+    // (the deck as it is stored: the one read may leave out lines a board hides, and only this step's notes change)
+    // (saved by somebody else in between: once more, on what they saved)
+    for (let tries = 0; tries < SAVE_TRIES && !changed.deck; tries += 1) {
+      const stored = deps.storedPresentation ? await deps.storedPresentation(deck._id) : { row: deck }
+      // (removed in the meantime: no step of it to join)
+      if (!stored?.row.viewpoints) break
+      // (its place may be another since the caller read it; a step taken out takes no notes)
+      const at = stepStill(deck.viewpoints, stored.row.viewpoints, stepIndex)
+      if (at < 0) break
+      const viewpoints = stored.row.viewpoints.map((point, i) => (i === at ? { ...point, nodeIds: joined(idsOf(point), add, remove) } : point))
+      changed.deck = await deps.savePresentation(deck._id, { viewpoints }, stored.since) !== null
+    }
   }
   const live = slate.livePresentation
   const boards = deps.liveSessions?.boards

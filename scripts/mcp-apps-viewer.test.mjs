@@ -289,6 +289,83 @@ test("a plain text note, a box of opacity 0, shows its words; the box and its ed
   assert.deepEqual(drawn, [[[null, null], ["0", "0"], ["1", null]], [[null, null], ["0.5", "0.4"], ["0.3", null]]]);
 });
 
+test("every word of a note is drawn, inside its note, at full size where it fits, in a narrow font and in a wide one", { timeout: 60000 }, async (t) => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const address = "https://example.com/a/very/long/address/that/goes/on-and-on?with=words&and=more#too";
+  const texts = [["Merge the results.", 150, 30, 16], ["Parallelization", 150, 34, 18], ["illicit little lilies till it is still", 200, 40, 16], ["Accessibility for product teams", 448, 64, 40], ["First\n\nThird line", 200, 90, 16], [address, 220, 90, 14], ["x".repeat(400), 300, 200, 14], ["Two words", 120, 12, 16]];
+  for (const fontFamily of ["Arial", "monospace"]) {
+    const nodes = texts.map(([text, width, height, fontSize], i) => ({ options: { id: String(i), text, xPos: 0, yPos: i * 300, width, height, fontSize, fontFamily, textXAlign: ["left", "middle", "right"][i % 3], textYAlign: ["top", "middle", "bottom"][i % 3] } }));
+    const { frame } = await showIn(t, browser, slateViewModel({ options: {}, nodes }));
+    const drawn = await frame.$$eval("#world .note text", (all) => all.map((e) => { const { x, width } = e.getBBox(); return { words: e.textContent, x, right: x + width, size: Number(e.getAttribute("font-size")), lines: [...e.children].map((l) => Number(l.getAttribute("y"))) }; }));
+    drawn.forEach(({ words, x, right, size, lines }, i) => {
+      const [text, width, height] = texts[i], top = i * 300, said = `${fontFamily}: ${text.slice(0, 40)}`;
+      assert.equal(words.replace(/\s/g, ""), text.replace(/\s/g, ""), said);
+      assert.ok(x >= -0.5 && right <= width + 0.5, `${said}: ${x} to ${right} of ${width}`);
+      assert.ok(lines[0] - size * 0.8 >= top && lines.at(-1) + size * 0.2 <= top + height, `${said}: ${lines} at ${size} in ${top} to ${top + height}`);
+    });
+    // (the empty line between two has its room)
+    assert.equal(Math.round(drawn[4].lines[1] - drawn[4].lines[0]), 40);
+    if (fontFamily === "Arial") assert.deepEqual(drawn.slice(0, 3).map(({ size }) => size), [16, 18, 16]);
+    else assert.ok(drawn[3].size < 40);
+  }
+});
+
+test("a title without a box keeps 85% of its size and runs a little past its foot, only where nothing stands", { timeout: 60000 }, async (t) => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const title = (id, xPos, more) => ({ options: { id, text: "Accessibility for product teams", xPos, yPos: 0, width: 420, height: 64, fontSize: 40, fontFamily: "Arial", opacity: 0, ...more } });
+  const under = (id, xPos, yPos, more) => ({ options: { id, text: "", xPos, yPos, width: 420, height: 90, ...more } });
+  const { frame } = await showIn(t, browser, slateViewModel({ options: {}, nodes: [
+    title("free", 0), title("boxed", 600, { opacity: 1 }), title("close", 1200), under("u", 1200, 66), title("near", 1800), under("v", 1800, 82),
+    under("card", 2390, -20, { width: 440, height: 200 }), title("on a card", 2400), under("tight", 2990, -2, { width: 440, height: 68 }), title("on a tight card", 3000),
+  ] }));
+  const size = await frame.$$eval("#world .note", (all) => Object.fromEntries(all.map((g) => [g.dataset.id, Number(g.querySelector("text")?.getAttribute("font-size")) / 40])));
+  assert.equal(size.free, 0.85);
+  assert.equal(size.near, 0.85);
+  assert.equal(size["on a card"], 0.85);
+  for (const id of ["boxed", "close", "on a tight card"]) assert.ok(size[id] < 0.8, `${id}: ${size[id]}`);
+});
+
+test("the line under a picture says when a board still hides notes", { timeout: 60000 }, async (t) => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const picture = slateViewModel({ options: {}, nodes: [note("a", "Words", 0)] });
+  for (const [more, said] of [[{ waiting: 1 }, "1 note stays hidden until its board is answered."], [{ waiting: 3, truncated: true }, "Showing the first 1 notes. Open it in Slatebox for all of them. 3 notes stay hidden until their board is answered."]]) {
+    const { frame } = await showIn(t, browser, { ...picture, ...more });
+    assert.equal(await frame.$eval("#note", (e) => e.textContent), said);
+  }
+});
+
+test("a line that wraps in a wide font never lands on the words of the note under it: it is drawn a little smaller", { timeout: 60000 }, async (t) => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  // Two sources, 32 high and 20 apart. In monospace the first is a little too long for its line.
+  const line = (id, text, xPos, yPos, more) => ({ options: { id, text, xPos, yPos, width: 476, height: 32, fontSize: 12.9, fontFamily: "monospace", textXAlign: "left", textYAlign: "middle", opacity: 0, ...more } });
+  const long = "[1] A source with a title that is just too long for one line, 2022";
+  const { frame } = await showIn(t, browser, slateViewModel({ options: {}, nodes: [
+    line("first", long, 0, 0), line("second", "[2] Another source, 2024", 0, 20),
+    line("alone", long, 600, 0), line("boxed", long, 1200, 0, { opacity: 1 }), line("under boxed", "[2] Another source, 2024", 1200, 20),
+    line("far too long", `${long} ${long}`, 1800, 0), line("next", "[2] Another source, 2024", 1800, 20),
+  ] }));
+  const drawn = await frame.$$eval("#world .note", (all) => Object.fromEntries(all.map((g) => { const e = g.querySelector("text"); return [g.dataset.id, { lines: e.children.length, size: Number(e.getAttribute("font-size")) / 12.9, words: e.textContent }]; })));
+  assert.equal(drawn.first.lines, 1);
+  assert.ok(drawn.first.size >= 0.85 && drawn.first.size < 1, `${drawn.first.size}`);
+  assert.equal(drawn.first.words, long);
+  assert.deepEqual([drawn.second.size, drawn.alone.size, drawn.alone.lines, drawn.boxed.size], [1, 1, 2, 1], "a note on nothing, and one with a box of its own, keep their size");
+  assert.equal(drawn["far too long"].words.replace(/\s/g, ""), `${long}${long}`.replace(/\s/g, ""));
+});
+
+test("a selected note without a box shows the frame around it, and nothing behind its words", { timeout: 60000 }, async (t) => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const { frame } = await showIn(t, browser, slateViewModel({ options: {}, nodes: [{ options: { id: "a", text: "Words", xPos: 0, yPos: 0, width: 200, height: 80, opacity: 0, borderOpacity: 0, backgroundColor: "#ff0000" } }] }));
+  const look = () => frame.$eval("#world .shape", (e) => { const s = getComputedStyle(e); return [s.opacity, s.fillOpacity, s.strokeOpacity]; });
+  assert.deepEqual(await look(), ["0", "1", "0"]);
+  await frame.click("#world .note", { position: { x: 5, y: 5 }, force: true });
+  assert.deepEqual(await look(), ["1", "0", "1"]);
+});
+
 test("a large mind map opens on its root and the branches beside it, never on the root alone", { timeout: 60000 }, async (t) => {
   const browser = await chromium.launch();
   t.after(() => browser.close());

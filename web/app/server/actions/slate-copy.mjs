@@ -4,6 +4,7 @@ import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { copyAllowed } from '../../imports/api/common/viewer-copy.mjs'
+import { holdsWaiting } from '../common/slate-for-reader.mjs'
 
 // What belongs to the source, not to a copy: its identity, sharing, links, counters and history.
 // `library` (a builder or review slate's mode) is the source's; `libraryOrigin` (the library item a
@@ -143,6 +144,8 @@ export default defineAction({
     // workshop's presentation is a snapshot of its own workshop and is copied by its own route.
     if (presentation && !presentation.workshop)
       await deps.copyPresentation(presentation, { shareId, sourceShareId: source.shareId, user, now: now() })
-    return { shareId, revision: made.revision }
+    // an agent is told what the copy holds that it could not read on the slate itself; a page's copy says nothing new
+    const warnings = principal.kind === 'agent' ? holdsWaiting(source) : []
+    return { shareId, revision: made.revision, ...(warnings.length && { warnings }) }
   },
 })

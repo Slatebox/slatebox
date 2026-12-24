@@ -27,7 +27,8 @@ import { reshapeBoard } from '../../imports/api/common/board-reshape.mjs'
 import { HOW_NOTE_ID, howItWorksText, rebuiltNoteLines } from '../first-slate-board.mjs'
 import { moverName } from '../../imports/api/common/mover-name.mjs'
 import { storeFile } from '../common/fileStore'
-import { MAIN_BOARD, boardIdPattern, boardRecordId, boardSaveWrite, boardRecords, boardsCounter, boardsCounterRecordId, slateAsBoard, slateAsCreative, slateBoards } from '../../imports/api/common/slate-boards.mjs'
+import { decksWithoutHidden } from './hidden-decks.mjs'
+import { MAIN_BOARD, recordsGone, boardIdPattern, boardRecordId, boardSaveWrite, boardRecords, boardsCounter, boardsCounterRecordId, slateAsBoard, slateAsCreative, slateBoards } from '../../imports/api/common/slate-boards.mjs'
 import { PERSON_FIELDS } from '../sharing/named-access.mjs'
 import { followSlate } from '../link-protection/slate-marks-meteor'
 
@@ -416,8 +417,7 @@ async function publishPresentationState(shareId, native, opts = null) {
       else this.added(collection, id, fields)
       shown.set(id, said)
     }
-    const kept = new Set(records.map(([id]) => id))
-    for (const id of [...shown.keys()]) if (!kept.has(id)) { this.removed(collection, id); shown.delete(id) }
+    for (const id of recordsGone(shown.keys(), new Set(records.map(([id]) => id)), shareId)) { this.removed(collection, id); shown.delete(id) }
   }
   const refresh = async () => {
     sequence++
@@ -435,7 +435,9 @@ async function publishPresentationState(shareId, native, opts = null) {
           if (live) expiryTimer = setTimeout(refresh, Math.max(1, live.expiresAt - Date.now()))
           // The live presentation goes to everyone who may read the slate. Its deck is a field of
           // its own: it is the same for the whole session, so it is sent once, not with every step.
-          const { deck, ...livePresentation } = live ?? {}
+          const { deck: given, ...livePresentation } = live ?? {}
+          // whoever only follows gets it without the lines that give away a note its board hides now (hidden-decks.mjs)
+          const [deck] = given && !state.canEdit ? decksWithoutHidden([given], state.slateBase) : [given]
           const boards = slateBoards(state.slateBase)
           show(native ? [[shareId, {
             livePresentation: live ? livePresentation : null,

@@ -6,6 +6,9 @@
 // (export_presentation). The page sums are one module (api/common/export-layout.mjs), the PDF path is
 // one module (api/common/export-pdf.mjs, the grid sheet's too). Every export is free on every plan and
 // carries no footer and no mark (owner, 2026-11-30: no "made with" on downloads).
+import 'slateboxjs/workshops/behaviour'
+import { validateWorkshop } from 'slateboxjs/workshops/model'
+import { readZip } from '../web/app/server/diagram-import/zip.mjs'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -24,6 +27,7 @@ import { createExportFiles, EXPORT_FILE_TTL_MS, exportParentActive, hashTicket, 
 import { runExport } from '../web/app/server/actions/slate-export.mjs'
 import { playedDeckOf } from '../web/app/server/actions/presentations.mjs'
 import { slateViewModel, viewParentActive } from '../web/app/server/mcp/slate-view.mjs'
+import { drawnSlate } from '../web/app/server/actions/slate-view.mjs'
 import { SvgRenderError } from '../web/app/server/common/render-svg.mjs'
 import { cutIn, pictureBounds, slateSvg, wrapWords } from '../web/app/server/common/slate-export-svg.mjs'
 import { slateLineLayout } from 'slateboxjs/lines'
@@ -524,8 +528,8 @@ async function serveAllWith(t, registry) {
   await new Promise((resolve) => listening.once('listening', resolve))
   t.after(() => new Promise((resolve) => listening.close(resolve)))
   const base = `http://127.0.0.1:${listening.address().port}`
-  return async (path, token) => {
-    const response = await fetch(base + path, { headers: token ? { authorization: `Bearer ${token}` } : {} })
+  return async (path, token, posted) => {
+    const response = await fetch(base + path, { headers: { ...(token && { authorization: `Bearer ${token}` }), ...(posted && { 'content-type': 'application/json' }) }, ...(posted && { method: 'POST', body: JSON.stringify(posted) }) })
     const type = response.headers.get('content-type') || ''
     return { status: response.status, headers: response.headers, body: type.includes('json') ? await response.json() : Buffer.from(await response.arrayBuffer()) }
   }
@@ -895,7 +899,7 @@ test('a reader the slate is shared with may download its diagram files; the form
 test('people: Export saves a draw.io or an Excalidraw file of the slate as it is, written in the browser, and notes the download', () => {
   const panel = app('imports/ui/components/slate/SlateExport.jsx')
   assert.match(panel, /import \{ slateToDiagram \} from '..\/..\/..\/api\/common\/diagram-export\/index\.mjs'/)
-  assert.match(panel, /slateToDiagram\(\{ \.\.\.slateJSONOf\(engine\(\)\), shareId: slate\?\.shareId \}, format\)/)
+  assert.match(panel, /slateToDiagram\(\{ \.\.\.withoutHidden\(slateJSONOf\(engine\(\)\), engine\(\)\), shareId: slate\?\.shareId \}, format\)/)
   assert.match(panel, /noteDownload\(slate\?\.shareId, format\)/)
   // Restated (2026-12-01): the buttons sit in the "Open in another tool" card (ExportCards.jsx).
   // Restated (2026-12-04): they are the Diagram tools row's one menu.
@@ -1180,17 +1184,17 @@ test('words that need a little more room than the box has are drawn smaller, all
 
 test('a file says in one line what it does not show, with the slate\'s link, and nothing when all is there', async () => {
   const link = 'https://app.slatebox.test/canvas/Plan1'
-  const said = async (nodes, more = {}) => (await exportSlateFile(slateViewModel({ options: {}, nodes }), { format: 'svg', link, ...more })).warnings
+  const said = async (nodes, more = {}) => (await exportSlateFile(slateViewModel({ options: {}, nodes }), { format: 'svg', link: { href: link }, ...more })).warnings
   const art = (id, look) => note(id, '', 0, 0, { svgContent: '<svg viewBox="0 0 1 1"/>', ...look })
   const icon = note('i', '', 300, 0, { shape: 'custom', vectorPath: 'M0 0L100 30L36 100Z' })
   const long = note('l', 'far too many words for this box '.repeat(9), 600, 0)
   assert.deepEqual(await said([note('a', 'Plan', 0, 0)]), [])
   assert.deepEqual(await said([art('a')]), [`This file does not show everything on the slate: 1 drawing or icon is missing. Give people the slate's link with it: ${link}`])
   assert.deepEqual(await said([art('a', { opacity: 0 }), icon, long]), [`This file does not show everything on the slate: 2 drawings or icons are missing, and 1 note has more words than fit. Give people the slate's link with it: ${link}`])
-  assert.deepEqual(await said([note('t', 'word '.repeat(200), 0, 0, { width: 900, height: 900, fontSize: 12 })], { link: '' }), ['This file does not show everything on the slate: 1 note has more words than fit. Give people the slate\'s link with it.'], 'past the most letters a note is drawn with')
+  assert.deepEqual(await said([note('t', 'word '.repeat(200), 0, 0, { width: 900, height: 900, fontSize: 12 })], { link: undefined }), ['This file does not show everything on the slate: 1 note has more words than fit. Give people the slate\'s link with it.'], 'past the most letters a note is drawn with')
   assert.deepEqual(await said([note('h', 'far too many words for this box '.repeat(9), 0, 0, { textOpacity: 0 }), { ...icon, options: { ...icon.options, opacity: 0 } }]), [], 'words and outlines nobody can see are not named')
   for (const format of ['png', 'pdf']) assert.equal((await said([icon], { format, scale: 1 })).length, 1, format)
-  const deck = await exportDeckFile(slateViewModel({ options: {}, nodes: [icon] }), [{ box: null, fill: 0.9 }], { link, render: async () => ({ png: await png1() }) })
+  const deck = await exportDeckFile(slateViewModel({ options: {}, nodes: [icon] }), [{ box: null, fill: 0.9 }], { link: { href: link }, render: async () => ({ png: await png1() }) })
   assert.equal(deck.warnings.filter((w) => w.endsWith(link)).length, 1)
 })
 
@@ -1202,5 +1206,60 @@ test('an agent whose file leaves drawings out is told so, with the slate\'s addr
   const paths = ['export?format=svg', 'presentation/export']
   for (const path of paths) assert.deepEqual(await said(path), [])
   world.slates[0].nodes.push(note('art', '', 0, 120, { svgContent: '<svg viewBox="0 0 1 1"/>' }))
-  for (const path of paths) assert.deepEqual(await said(path), ['This file does not show everything on the slate: 1 drawing or icon is missing. Give people the slate\'s link with it: https://app.example/canvas/Plan1'], path)
+  for (const path of paths) assert.deepEqual(await said(path), ['This file does not show everything on the slate: 1 drawing or icon is missing. Give people the slate\'s link with it (only people with access can open it): https://app.example/canvas/Plan1'], path)
+  for (const open of ['isPublic', 'isUnlisted']) {
+    const { options } = world.slates[0]
+    world.slates[0].options = { ...options, isPrivate: false, [open]: true }
+    assert.match((await said(paths[0]))[0], /slate's link with it: https:/, `${open}: the link opens for whoever has it`)
+    world.slates[0].options = options
+  }
+  world.slates[0].nodes.push(note('wordy', 'far too many words for this box '.repeat(9), 300, 0, { width: 90, height: 30 }))
+  const made = await call('/api/v1/slates/Plan1/infographic/export', token, { format: 'svg' })
+  assert.ok(made.body.warnings?.includes("This file does not show everything on the slate: 1 note has more words than fit. Give people the slate's link with it (only people with access can open it): https://app.example/canvas/Plan1"), JSON.stringify(made.body).slice(0, 600))
+})
+
+test('a note a board shows only once it is answered is in no picture or file before that, and the answer says so', async (t) => {
+  const card = (id, laneId) => ({ id, label: id, laneId })
+  const board = (at, rule = {}) => ({
+    version: 1, title: 'Guess', lanes: [{ id: 'tray', label: 'Chips' }, { id: 'yes', label: 'Yes' }, { id: 'no', label: 'No' }], cards: [card('chip-1', at), card('chip-2', at)],
+    quiz: { mode: 'practice', tray: 'tray', questions: [{ qid: 'q1', prompt: 'Well?', lanes: ['yes', 'no'], cards: ['chip-1'] }, { qid: 'q2', prompt: 'And?', lanes: ['yes', 'no'], cards: ['chip-2'] }] },
+    behaviour: { version: 1, rev: 1, rules: [{ id: 'rule-1', kind: 'reveal', on: true, severity: 'warn', set: { by: 'person', at: '2026-12-01T00:00:00.000Z', via: 'canvas' }, after: 'answer', notes: ['b'], ...rule }] },
+  })
+  for (const at of ['tray', 'yes']) validateWorkshop(board(at)) // (a board this server cannot read hides them whatever was answered)
+  const slate = (workshop, further) => ({ ...slateRow(), creative: { model: { kind: 'workshop', workshop } }, ...(further && { boards: { b2: { model: { kind: 'workshop', workshop: further }, origin: { x: 0, y: 5000 } } } }) })
+  const shown = (row) => { const picture = slateViewModel(drawnSlate(row)); return [picture.nodes.some((n) => n.id === 'b'), picture.lines.some((l) => [l.from, l.to].includes('b')), picture.waiting] }
+  assert.deepEqual(shown(slateRow()), [true, true, undefined])
+  assert.deepEqual(shown(slate(board('tray'))), [false, false, 1], 'nobody has answered')
+  assert.deepEqual(shown(slate({ ...board('yes'), cards: [card('chip-1', 'yes'), card('chip-2', 'tray')] })), [false, false, 1], 'half answered')
+  assert.deepEqual(shown(slate(board('yes'))), [true, true, undefined], 'answered')
+  assert.deepEqual(shown(slate(board('tray', { on: false }))), [true, true, undefined], 'the rule is off')
+  assert.deepEqual(shown(slate(board('yes', { after: 'host' }))), [false, false, 1], 'the host has not said')
+  assert.deepEqual(shown(slate(board('yes'), board('tray'))), [false, false, 1], 'a further board')
+  const { creative: _none, ...onlyFurther } = slate(board('yes'), board('tray'))
+  assert.deepEqual(shown(onlyFurther), [false, false, 1], 'a further board and no first one')
+
+  const call = await serveAllWith(t, world.registry)
+  const { token } = await world.mint()
+  world.slates[0].creative = slate(board('tray')).creative
+  const word = world.slates[0].nodes.find((n) => n.options.id === 'b').options.text
+  for (const format of ['svg', 'png', 'drawio', 'excalidraw']) {
+    const { body } = await call(`/api/v1/slates/Plan1/export?format=${format}`, token)
+    assert.equal(body.warnings.filter((w) => w === "This file does not show everything on the slate: 1 note stays hidden until its board is answered. Give people the slate's link with it (only people with access can open it): https://app.example/canvas/Plan1").length, 1, format)
+    if (['drawio', 'excalidraw'].includes(format)) assert.ok(!String((await call(localPath(body.url))).body).includes(word), format)
+  }
+  world.deps.readSlate = async (row) => ({ shareId: row.shareId, name: 'Plan', url: 'https://app.example/canvas/Plan1', revision: 1, nodeCount: row.nodes.length })
+  world.deps.slateViews = { mint: async () => ({ token: 't', expiresAt: 1 }) }
+  const view = await call('/api/v1/slates/Plan1/view', token)
+  assert.ok(view.body.picture && !JSON.stringify(view.body.picture).includes(word), JSON.stringify(view.body).slice(0, 300))
+  assert.equal(view.body.picture.waiting, 1)
+  const held = (body) => (body.warnings ?? []).filter((w) => w === 'This text also holds notes a board still hides: 1 note stays hidden until its board is answered.').length
+  const texts = [(await call('/api/v1/slates/Plan1/mermaid', token)).body, (await call('/api/v1/slates/Plan1/export?format=mermaid', token)).body]
+  for (const body of texts) assert.equal(held(body), 1)
+  assert.ok(texts[0].mermaid.includes(word), 'the text is the slate as it is')
+  const pptx = (await call('/api/v1/slates/Plan1/infographic/export', token, { format: 'pptx' })).body
+  assert.equal(pptx.warnings.filter((w) => /1 note stays hidden until its board is answered/.test(w)).length, 1)
+  const slide = String([...readZip((await call(localPath(pptx.url))).body)].find(([name]) => name === 'ppt/slides/slide1.xml')[1]())
+  assert.ok(slide.includes('Plan') && !slide.includes(word))
+  world.slates[0].creative = slate(board('yes')).creative
+  for (const path of ['mermaid', 'export?format=mermaid']) assert.equal(held((await call(`/api/v1/slates/Plan1/${path}`, token)).body), 0, 'answered')
 })

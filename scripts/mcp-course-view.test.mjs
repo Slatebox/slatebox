@@ -106,6 +106,7 @@ test('cropPicture keeps the frames first, the notes a stop frames and the lines 
   const small = cropPicture(picture, [{ x: 0, y: 0, w: 300, h: 100 }], 2)
   assert.deepEqual(small.nodes.map((n) => n.id), ['frame', 'a'])
   assert.equal(small.truncated, true)
+  assert.deepEqual([cropPicture({ ...picture, waiting: 2 }, []).waiting, 'waiting' in cropPicture(picture, [])], [2, false])
 })
 
 test('show_course\'s result: the model reads the course and its stops, the view alone gets the pictures', async () => {

@@ -26,6 +26,7 @@ import addMediaNote from '../../api/client/addMediaNote'
 import saveSlateLite, { DRAWING_LEFT, leaveKeyOf, leaveSaveOf, rememberSaveBase } from '../../api/client/saveSlateLite'
 import { flushLeave, watchLeave } from '../../api/client/leaveSave'
 import { SLATE_CLOSED } from '../../api/common/slate-closed.mjs'
+import { hiddenNotes } from '../common/hiddenNotes.mjs'
 import { createSettledWriter, fontsSettled, maySettle } from '../../api/common/settled-sizes.mjs'
 import { canvasProjectKey } from '../common/canvasProjectKey.mjs'
 import { useBarsClearOfLearnStrips } from '../components/learn/learnStripsClear.mjs'
@@ -109,6 +110,8 @@ import AskStopped from '../components/AskStopped'
 // Ask Slatebox loads when the page is idle (or when it opens first): a page that never opens it never waits for it.
 const loadNativeConversation = () => slicedImport(module, '../components/NativeCanvasConversation', () => import('../components/NativeCanvasConversation'))
 const nativeTalk = readyPart(loadNativeConversation, React.lazy)
+const StillShownNotice = lazy(() => import('../components/presentations/StillShownNotice'))
+StillShownNotice.what = 'What still shows these answers'
 import CreativeSlate from '../components/CreativeSlate'
 import useWorkshopOnCanvas from '../components/workshop/useWorkshopOnCanvas'
 import { workshopNodeIds } from 'slateboxjs/workshops/model'
@@ -540,11 +543,12 @@ export default function Canvas() {
       const o = drawing?.options
       if (!drawing || preview.busy || !o?.isPublic || o.isPrivate || o.isUnlisted) return
       preview.busy = true
+      const hid = [...hiddenNotes(drawing)] // (what this picture leaves out: share-image.mjs)
       // a slate that wears a style: its notes, large, with the decoration behind them
-      const frame = o.style && framing?.previewFrame((drawing.v2 || drawing).nodes.allNodes)
+      const frame = o.style && framing?.previewFrame((drawing.v2 || drawing).nodes.allNodes.filter((node) => !hid.includes(node.options?.id)))
       slatePng(drawing, { base64: true, ...(frame && { frame }) }, async (base64) => {
         try {
-          const urlDetails = await Meteor.callAsync(CONSTANTS.methods.utils.getCloudLink, o.id, base64, false, false, false, true)
+          const urlDetails = await Meteor.callAsync(CONSTANTS.methods.utils.getCloudLink, o.id, base64, false, false, false, true, hid)
           if (urlDetails?.slateImageUrl && slate.current === drawing) drawing.options.staticImage = urlDetails.slateImageUrl
           preview.at = Date.now()
         } catch (error) {
@@ -627,6 +631,13 @@ export default function Canvas() {
   const [drawAsked, setDrawAsked] = React.useState(false)
   // What happened to a pasted video address, said once (a host that shared no picture, too many lookups).
   const [mediaNotice, setMediaNotice] = React.useState(null)
+  // A board hid its answers again: what is published may still show them (StillShownNotice).
+  const [answersHidden, setAnswersHidden] = React.useState({ id: null, times: 0 })
+  useEffect(() => {
+    const heard = ({ detail }) => setAnswersHidden((before) => ({ id: detail.shareId, times: before.times + 1 }))
+    window.addEventListener('slatebox:answers-hidden', heard)
+    return () => window.removeEventListener('slatebox:answers-hidden', heard)
+  }, [])
   // Bumped by every change from someone else, so an open style bar reads its note again.
   const [barTick, setBarTick] = React.useState(0)
   const [getHuddleEnabled, setHuddleEnabled] = useAtom(huddleEnabled)
@@ -2762,6 +2773,7 @@ export default function Canvas() {
           {workshopSlate && (shaped => <Snackbar data-shape-notice key={shaped.shapeNotice?.key} open={Boolean(shaped.shapeNotice)} message={shaped.shapeNotice?.text}
             onClose={(_, reason) => { if (reason !== 'clickaway') shaped.clearShapeNotice?.() }} autoHideDuration={5000} aria-hidden="true"
             anchorOrigin={{ vertical: phone ? 'top' : 'bottom', horizontal: 'center' }} sx={phone ? { top: '64px !important' } : undefined} />)(boards.find(board => board.shapeNotice) ?? workshop)}
+          {answersHidden.id === id && <React.Suspense fallback={null}><StillShownNotice again={id} shareId={id} times={answersHidden.times} phone={phone} /></React.Suspense>}
           {/* A video link that could not become a video note, said in plain words (the same place). */}
           <Snackbar data-media-notice key={mediaNotice?.key} open={Boolean(mediaNotice)} message={mediaNotice?.text}
             onClose={(_, reason) => { if (reason !== 'clickaway') setMediaNotice(null) }} autoHideDuration={5000}

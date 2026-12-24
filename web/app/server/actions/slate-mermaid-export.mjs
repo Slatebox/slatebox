@@ -5,7 +5,9 @@ import { audit } from '../audit/recorder.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { slateVisibility } from '../methods/slate-role.mjs'
 import { MermaidError, MERMAID_FORMATS, slateToMermaid } from '../../imports/api/common/mermaid/index.mjs'
+import { waitingInText } from '../../imports/api/common/waiting-notes.mjs'
 import { guardedMermaid, rememberedMermaid, slateVersion } from '../common/mermaid-guard.mjs'
+import { readerNotices } from '../common/slate-for-reader.mjs'
 
 export const mermaidProblem = (error) =>
   error instanceof MermaidError ? problem(error.status, error.code, error.message, error.details ? { details: error.details } : {}) : error
@@ -73,7 +75,9 @@ export default defineAction({
     let out
     // Past the Mermaid limits, the plain answer (server/common/mermaid-guard.mjs); the same slate version and options
     // asked again soon after are answered from what was written.
-    const key = [input.shareId, slateVersion(slate), input.canonical === true, input.direction, input.format, input.styles === true, input.start].join('|')
+    // (a reader's text can leave notes out, so it is never an editor's)
+    const notices = readerNotices(slate)
+    const key = [input.shareId, slateVersion(slate), notices.length > 0, input.canonical === true, input.direction, input.format, input.styles === true, input.start].join('|')
     try {
       out = rememberedMermaid(key, () => guardedMermaid(slate, () => input.canonical
         ? slateToMermaid(slate, { canonical: true, direction: input.direction, shareId: slate.shareId, revision: slate.revision ?? 0 })
@@ -91,6 +95,7 @@ export default defineAction({
       revision: slate.revision ?? 0,
       name: `${slate.options?.name ?? ''}`,
       ...out,
+      warnings: [...(out.warnings || []), ...waitingInText(slate), ...notices],
       publicUrl: slateVisibility(slate) === 'public' ? mermaidFileUrl(deps.appOrigin(), slate.shareId) : null,
     }
   },

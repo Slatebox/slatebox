@@ -363,7 +363,7 @@ export default function NoteBar({
       // The clipboard is asked inside the click and given the picture when it is drawn: photos take a moment to read,
       // and Safari refuses a write that starts later.
       const pictures = slatePictures()
-      const drawn = slatePng(v2, { nodes: ids, noBackground: true, asBinary: true }, null, { pictures }).then((blob) => {
+      const drawn = slatePng(v2, { nodes: ids, noBackground: true, asBinary: true }, null, { pictures, picked: ids }).then((blob) => {
         if (!blob?.size) throw new Error('The picture could not be drawn.')
         return blob
       })
@@ -375,7 +375,7 @@ export default function NoteBar({
       // Written to the clipboard inside the click (no wait for the faces): a browser may refuse a later write.
       forExport(() => v2.svg({ nodes: ids, noBackground: true }, (res) => {
         navigator.clipboard.writeText(typeof res === 'string' ? res : res?.svg ?? '').then(() => done('as SVG was'), failed)
-      }), { slate: v2 })
+      }), { slate: v2, picked: ids })
     }
   }
 

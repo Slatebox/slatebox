@@ -43,17 +43,21 @@ const HEX_HINT = 'Use a color like #1a2b3c.'
  * is again (revertedPresentation, the same routine Present's own Revert uses), so no saved deck
  * still points at style art the revert took away.
  */
-export async function revertSlateAndPresentations(slate, { call = (...args) => Meteor.callAsync(...args) } = {}) {
+export async function revertSlateAndPresentations(slate, { call = (...args) => Meteor.callAsync(...args), onMissing = () => {} } = {}) {
   const { slate: back, presentation } = revertToOriginal(slate.exportJSON())
   await replaceSlateAsOwnStep(slate, back, 'style-revert')
   const slateShareId = slate?.shareId ?? slate?.options?.shareId
   if (!slateShareId) return back
   const saved = await call(CONSTANTS.methods.presentations.forPlayer, { slateShareId, asPublished: false })
+  let missing = false
   for (const row of saved?.presentations || []) {
     if (!playsWornStyle(row)) continue
     const revert = revertedPresentation(back, presentation, row.viewpoints)
-    await call(CONSTANTS.methods.presentations.update, { presentationId: row._id, revert })
+    const done = await call(CONSTANTS.methods.presentations.update, { presentationId: row._id, revert })
+    missing ||= done?.linesMissing === true
   }
+  // (reverted all the same: a board hid them when the record was made, and nobody has their words any more)
+  if (missing) onMissing()
   return back
 }
 
@@ -174,7 +178,7 @@ export default function SlateStyle({ slate = null }) {
           variant="outlined"
           startIcon={<UndoIcon />}
           disabled={busy || !original}
-          onClick={() => act(() => revertSlateAndPresentations(slate))}
+          onClick={() => act(() => revertSlateAndPresentations(slate, { onMissing: () => setProblem('The original is back, but some lines of its presentation are missing. Look through its steps.') }))}
           data-slate-style-revert
         >
           Revert to original

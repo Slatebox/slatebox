@@ -787,6 +787,8 @@ declare namespace slatebox.attestations {
       expiresAt?: string;
       [key: string]: unknown;
     };
+    /** Why there are no downloads right now, where there would be some: a board on the slate still hides some notes. */
+    filesNote?: string;
     access?: "full" | "public";
     [key: string]: unknown;
   }>;
@@ -882,6 +884,8 @@ declare namespace slatebox.attestations {
         expiresAt?: string;
         [key: string]: unknown;
       };
+      /** Why there are no downloads right now, where there would be some: a board on the slate still hides some notes. */
+      filesNote?: string;
       access?: "full" | "public";
       [key: string]: unknown;
     }>;

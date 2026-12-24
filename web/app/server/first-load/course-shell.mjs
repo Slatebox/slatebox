@@ -43,6 +43,7 @@ import { courseBarModel } from '../../imports/api/common/learn/course-bar.mjs'
 import { barLinesText, courseBarLines, quickOfferShown } from '../../imports/api/common/learn/course-bar-lines.mjs'
 import { isGraded } from '../../imports/api/common/learn/component-taking.mjs'
 import { phoneSlate, PHONE_MAX_WIDTH } from '../../imports/api/common/learn/course-phone-play.mjs'
+import { waitingOn } from '../../imports/api/common/waiting-notes.mjs'
 import { placeWords } from '../../imports/api/common/learn/course-opening.mjs'
 import { groupedCount, groupedPlace } from '../../imports/api/common/learn/course-finish.mjs'
 
@@ -165,9 +166,9 @@ export function blockFace(family, bold) {
 
 /**
  * One area of the first stop (the wide or the phone layout): the notes inside the stop's box (and a little around it),
- * in slate units relative to the area's corner, and the box the camera frames.
+ * in slate units relative to the area's corner, and the box the camera frames. hidden: notes that wait for a board's answer.
  */
-function stopArea(json, box, limits) {
+function stopArea(json, box, limits, hidden) {
   if (!validBox(box)) return null
   const mx = box.width * limits.margin
   const my = box.height * limits.margin
@@ -178,7 +179,7 @@ function stopArea(json, box, limits) {
   const nodes = (Array.isArray(json?.nodes) ? json.nodes : []).filter((n) => n?.options && n.options.id != null && !n.options.hidden && inside(n.options))
   if (!nodes.length) return null
   // (the region's own notes only: the framing is the stop's box, never their extent)
-  const drawn = drawnSlate({ ...json, nodes, options: { ...(json.options || {}), isPublic: true } }, limits)
+  const drawn = drawnSlate({ ...json, nodes, options: { ...(json.options || {}), isPublic: true } }, limits, undefined, hidden)
   if (!drawn?.notes.length) return null
   const ox = Math.floor(Math.min(box.x, drawn.box.minX))
   const oy = Math.floor(Math.min(box.y, drawn.box.minY))
@@ -214,13 +215,15 @@ export function courseShellView({ title, minutes = null, tour, script, slate, bo
   const gateId = stop.gate?.component || stop.boards?.[0] || null
   const gateModel = gateId ? specs.find((b) => b?.id === gateId)?.model : null
   const extra = (gateModel ? isGraded(gateModel) : stop.gate?.need === 'passed') ? COURSE_FRAME.stripRoom : 0
-  const wide = stopArea(slate, stop.box, limits)
+  // (the boards come beside the slate here, not on it)
+  const hidden = new Set(specs.flatMap((b) => (b?.model ? waitingOn(b.model) : [])))
+  const wide = stopArea(slate, stop.box, limits, hidden)
   // a phone plays the phone column: a station's phone box (phoneStep), else the stop's narrow box (learnMode.mjs stopBox:
   // under 600 wide, a stop not moved to the column), else its box
   let phone = null
   try {
     const laid = phoneSlate(slate, specs)
-    phone = stopArea(laid.json, laid.stops[stop.id] || (validBox(stop.narrow) ? stop.narrow : stop.box), limits)
+    phone = stopArea(laid.json, laid.stops[stop.id] || (validBox(stop.narrow) ? stop.narrow : stop.box), limits, hidden)
   } catch { phone = null }
   if (!wide && !phone) return base
   return {

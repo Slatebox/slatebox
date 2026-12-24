@@ -3,6 +3,7 @@
 // What the caller may do there (role, canEdit, isOwner ...) is left on ctx.access for the read.
 import { problem } from './errors.mjs'
 import { tokenLike } from './principal.mjs'
+import { slateForReader } from '../common/slate-for-reader.mjs'
 
 // A person in the app (Ask Slatebox) by the session's rule, an agent by its token's: the same slate either way.
 // ctx.access carries canEdit and isOwner for the handler, as loadSlate leaves them for a token.
@@ -13,7 +14,8 @@ export const loadSlateForCaller = (write, { byProjectLink = false } = {}) => asy
   if (!found?.slate || !found.canRead) throw problem(404, 'not_found', 'Slate not found or unavailable.')
   if (write && !found.canEdit) throw problem(403, 'forbidden', 'Slate not found or unavailable.')
   ctx.access = { canEdit: Boolean(found.canEdit), isOwner: found.slate.userId === principal.userId, role: found.canEdit ? 'EDIT' : found.role || 'VIEW' }
-  return found.slate
+  // A page has the whole slate open: its canvas shows a note its board keeps back once this person has answered.
+  return ctx.inPage === true ? found.slate : slateForReader(found.slate, ctx.access)
 }
 
 // What asks the Slatebox agent, asked by someone who has the slate open by a project's link and no right of their own on it.
@@ -27,7 +29,7 @@ export const loadSlate = (write) => async (principal, input, ctx) => {
   )
   if (authorized) {
     ctx.access = access
-    return slate
+    return slateForReader(slate, access)
   }
   // A visitor reads public slates only, and learns nothing about any other.
   if (principal.kind === 'visitor')

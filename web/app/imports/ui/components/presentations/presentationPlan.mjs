@@ -664,17 +664,22 @@ export function presentedDeck(decks, version = null) {
 /**
  * The presenter's Publish button for the version showing: already published; or another version is published (the
  * one /present/<shareId> plays) and this one can take its place ("Publish this version"); or none is published yet.
- * → { published, label, tooltip, otherVersion }
+ * → { published, label, tooltip, otherVersion, audience: who may open this version }; again: published, and worth publishing again
  */
 export function publishOffer(decks, version, { isPublic = false } = {}) {
   const list = Array.isArray(decks) ? decks.filter(Boolean) : []
   const published = list.some((deck) => deck.isPublished && deck.version === version)
   const other = published ? null : list.find((deck) => deck.isPublished && deck.version !== version) ?? null
-  if (published) return { published, label: isPublic ? 'Public' : 'Anyone with the link', tooltip: 'This version is already published', otherVersion: null }
-  if (other) {
-    return { published, label: 'Publish this version', tooltip: `Version ${other.version} is published now. Publish this version in its place.`, otherVersion: other.version }
+  const audience = !published ? 'Private draft' : isPublic ? 'Public' : 'Anyone with the link'
+  // (what a board hid when it was published is not hidden any more: presentations.forPlayer)
+  if (published && list.some((deck) => deck.isPublished && deck.version === version && deck.publishAgain)) {
+    return { published, audience, again: true, label: 'Publish again', tooltip: 'Some lines this version went out without are no longer hidden. Publish again to show them.', otherVersion: null }
   }
-  return { published, label: isPublic ? 'Publish as public' : 'Publish to anyone with the link', tooltip: 'Publish this version for anyone with the link', otherVersion: null }
+  if (published) return { published, audience, label: audience, tooltip: 'This version is already published', otherVersion: null }
+  if (other) {
+    return { published, audience, label: 'Publish this version', tooltip: `Version ${other.version} is published now. Publish this version in its place.`, otherVersion: other.version }
+  }
+  return { published, audience, label: isPublic ? 'Publish as public' : 'Publish to anyone with the link', tooltip: 'Publish this version for anyone with the link', otherVersion: null }
 }
 
 /**

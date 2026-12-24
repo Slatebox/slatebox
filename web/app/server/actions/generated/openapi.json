@@ -5664,6 +5664,10 @@
                         }
                       }
                     },
+                    "filesNote": {
+                      "type": "string",
+                      "description": "Why there are no downloads right now, where there would be some: a board on the slate still hides some notes."
+                    },
                     "access": {
                       "type": "string",
                       "enum": [
@@ -57028,6 +57032,10 @@
                                 "type": "string"
                               }
                             }
+                          },
+                          "filesNote": {
+                            "type": "string",
+                            "description": "Why there are no downloads right now, where there would be some: a board on the slate still hides some notes."
                           },
                           "access": {
                             "type": "string",

@@ -514,6 +514,25 @@ test('a workshop slate\'s first view holds its own notes and its board\'s, as th
   assert.ok(!canvasShellHtml('S', { board }).includes('private.example'))
 })
 
+test('a note a board shows only once it is answered is not in the first view before that; the view is framed as if it were', async () => {
+  const quiz = (laneId) => ({ version: 1, title: 'Guess', lanes: [{ id: 'tray', label: 'Chips' }, { id: 'yes', label: 'Yes' }, { id: 'no', label: 'No' }], cards: ['a', 'b'].map((id) => ({ id: `chip-${id}`, label: `Chip ${id}`, laneId })),
+    quiz: { mode: 'practice', tray: 'tray', questions: [{ qid: 'q1', prompt: 'Well?', lanes: ['yes', 'no'], cards: ['chip-a'] }, { qid: 'q2', prompt: 'And?', lanes: ['yes', 'no'], cards: ['chip-b'] }] },
+    behaviour: { version: 1, rev: 1, rules: [{ id: 'rule-1', kind: 'reveal', on: true, severity: 'warn', set: { by: 'person', at: '2026-12-01T00:00:00.000Z', via: 'canvas' }, after: 'answer', notes: ['answer'] }] } })
+  const slate = (laneId) => ({
+    ...publicSlateOf([noteOf('intro', { xPos: 40, yPos: 40, width: 280, height: 100, text: 'Your turn' }, [{ id: 'l', parentId: 'intro', childId: 'answer' }]),
+      noteOf('answer', { xPos: 40, yPos: 200, width: 280, height: 100, text: 'It is forty-two' })], { workshopOrigin: { x: 400, y: 40 } }),
+    creative: { model: { kind: 'workshop', workshop: quiz(laneId) } },
+  })
+  await import('slateboxjs/workshops/behaviour')
+  const [before, after] = [canvasShellBoard(slate('tray')), canvasShellBoard(slate('yes'))]
+  assert.ok(canvasShellHtml('S', { board: after }).includes('forty-two'))
+  const html = canvasShellHtml('S', { board: before })
+  assert.ok(html.includes('Your turn') && !html.includes('forty-two'))
+  assert.ok(before.phone && !JSON.stringify(before.phone).includes('forty-two'))
+  assert.deepEqual(before.lines, after.lines, 'the canvas keeps its line, so the first view does')
+  assert.deepEqual([before.w, before.h, before.ox, before.oy], [after.w, after.h, after.ox, after.oy])
+})
+
 test('a large slate\'s first view stays small: the largest notes, words and lines capped, within the first-paint budget', () => {
   const words = 'Lorem ipsum dolor sit amet, consectetur adipiscing elit. '.repeat(10)
   const nodes = Array.from({ length: 400 }, (_, i) => noteOf(`n${i}`, { xPos: (i % 20) * 220, yPos: Math.floor(i / 20) * 140, width: i === 399 ? 900 : 200, height: i === 399 ? 600 : 100, text: words },

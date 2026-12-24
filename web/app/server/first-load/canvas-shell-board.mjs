@@ -23,6 +23,7 @@
 // a workshop board's rules, which drawing its notes needs (server/main.js loads them too)
 import 'slateboxjs/workshops/behaviour'
 import { publicSlate } from '../common/share-image.mjs'
+import { waitingNotes } from '../../imports/api/common/waiting-notes.mjs'
 import { safeColor, slateViewModel } from '../mcp/slate-view.mjs'
 import { slatePreview } from '../../imports/api/common/slate-preview.mjs'
 import { lanesPerRow, workshopOrigin } from '../../imports/api/common/workshop-look.mjs'
@@ -134,8 +135,9 @@ function fillOf(value) {
 
 // A slate's notes as the shell draws them, in slate units (not yet shifted to a framed area): what the engine draws of
 // each note anyone sees as words, the lines between them, and the box of every note the engine draws (`box`, which a
-// fit frames). `visible(x, w)`: whether a note at x, w wide may be in the first view (left out, every note may).
-export function drawnSlate(slate, limits, visible = () => true) {
+// fit frames). `visible(x, w)`: whether a note at x, w wide may be in the first view (left out, every note may). `hidden`:
+// the notes a board shows only once it is answered, which keep their place and are not drawn.
+export function drawnSlate(slate, limits, visible = () => true, hidden = waitingNotes(slate)) {
   const stored = (Array.isArray(slate.nodes) ? slate.nodes : []).filter((node) => node?.options && node.options.id !== undefined && node.options.id !== null)
   // The framing counts every note the engine will draw (comment notes too: the engine draws them on the slate).
   let minX = Infinity
@@ -159,7 +161,7 @@ export function drawnSlate(slate, limits, visible = () => true) {
   // Notes anyone sees as words on the slate; never a comment note, never a picture.
   const candidates = view.nodes.filter((note) => {
     const o = raw.get(note.id)
-    return o && !o.isComment && !note.picture && note.w > 0 && note.h > 0 && visible(finite(o.x ?? o.xPos, 0), sizeOf(o).w)
+    return o && !hidden.has(o.id) && !o.isComment && !note.picture && note.w > 0 && note.h > 0 && visible(finite(o.x ?? o.xPos, 0), sizeOf(o).w)
   })
   // The largest first when there are too many (they decide the largest paint), drawn in the slate's own order.
   const kept = new Set((candidates.length > limits.maxNotes ? [...candidates].sort((a, b) => b.w * b.h - a.w * a.h).slice(0, limits.maxNotes) : candidates).map((note) => note.id))
@@ -244,7 +246,7 @@ function phoneBoardOf(input, limits) {
     const half = Math.max(PHONE_VIEW.under / 2, region.width / 2 + PHONE_VIEW.pad)
     const middle = region.x + region.width / 2
     const drawn = drawnSlate({ ...preview, options: { ...preview.options, containerStyle: input.options.containerStyle } }, limits,
-      (x, w) => x < middle + half && x + w > middle - half)
+      (x, w) => x < middle + half && x + w > middle - half, waitingNotes(input))
     if (!drawn?.notes.length) return null
     // The board's name, where its title row draws it (its legend's chips stay the canvas's).
     const title = engineModel.boardChromeShapes(workshop, size, chromeOptions()).find((shape) => shape.t === 'text' && shape.role === 'board-title')
@@ -300,7 +302,7 @@ export function canvasShellBoard(input, limits = SHELL_BOARD) {
       return null
     }
   }
-  const drawn = drawnSlate(slate, limits)
+  const drawn = drawnSlate(slate, limits, undefined, waitingNotes(input))
   if (!drawn?.notes.length) return null
   const { minX, minY, maxX, maxY } = drawn.box
   const pad = limits.padding

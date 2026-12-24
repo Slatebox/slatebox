@@ -21,6 +21,7 @@ import { sanitizeClientName } from '../presence/agentPresence.mjs'
 import { agentUsage, lastClientOf } from '../agent-reach/usage-meteor'
 import { createShareOffers } from './share-offers.mjs'
 import { growthStep } from '../growth/meteor'
+import { slateForReader } from '../common/slate-for-reader.mjs'
 
 // The agent's team offer, once per slate per account (share-offers.mjs), kept on every install; the growth funnel's
 // agent-slate-share-offered counted beside it (Cloud only: growthStep counts nothing elsewhere), its kind whether the
@@ -82,8 +83,8 @@ export function mountMcp(app) {
     views: {
       views: deps.slateViews,
       readSlate: async (userId, shareId) => {
-        const { slate, authorized } = await deps.authorizeTokenForSlate({ _id: null, userId, name: null }, shareId, false)
-        return authorized ? slate : null
+        const { slate, authorized, access } = await deps.authorizeTokenForSlate({ _id: null, userId, name: null }, shareId, false)
+        return authorized ? slateForReader(slate, access) : null
       },
       draw: (slate) => slateViewModel(drawnSlate(slate)),
     },

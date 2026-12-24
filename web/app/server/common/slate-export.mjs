@@ -4,6 +4,7 @@
 // PDF is bound the same way (api/common/export-pdf.mjs), the pictures are drawn from the slate as
 // saved (slate-export-svg.mjs) in the time-boxed renderer (render-svg.mjs). Free on every plan; no
 // footer and no mark of ours on any of them.
+import { waitingWords } from '../../imports/api/common/waiting-words.mjs'
 import { renderSvgToPng, SvgRenderError } from './render-svg.mjs'
 import { picturesToPdf } from '../../imports/api/common/export-pdf.mjs'
 import { PPTX_MIME } from '../../imports/api/common/export-pptx.mjs'
@@ -91,15 +92,24 @@ export function wordlessWarnings(picture) {
 
 const count = (n, one, many) => (n === 1 ? `1 ${one}` : `${n} ${many}`)
 
-/** What an export says of what its file does not show, of the notes drawn so far, in one line ([] when nothing is missing). link: the slate's. */
-export function leftOutWarnings(picture, link = '') {
-  const [drawings, cut] = [drawingsLeftOutOf(picture).size, cutIn(picture).size]
-  const missing = [
+// link: { href, closed }: the slate's address, and whether only people with access can open it
+const notShown = (missing, { href = '', closed = false } = {}) => {
+  if (!missing.length) return []
+  const words = missing.length > 2 ? `${missing.slice(0, -1).join(', ')}, and ${missing.at(-1)}` : missing.join(', and ')
+  return [`This file does not show everything on the slate: ${words}. Give people the slate's link with it${closed ? ' (only people with access can open it)' : ''}${href ? `: ${href}` : '.'}`]
+}
+
+/** The same line for a draw.io or Excalidraw file, whose notes keep all their words. */
+export const waitingWarnings = (waiting, link = {}) => notShown(waitingWords(waiting), link)
+
+/** What an export says of what its file does not show, of the notes drawn so far, in one line ([] when nothing is missing). drawings: false for a file that says of them itself. */
+export function leftOutWarnings(picture, link = {}, { drawings: named = true } = {}) {
+  const [drawings, cut] = [named ? drawingsLeftOutOf(picture).size : 0, cutIn(picture).size]
+  return notShown([
     ...(drawings ? [count(drawings, 'drawing or icon is missing', 'drawings or icons are missing')] : []),
     ...(cut ? [count(cut, 'note has more words than fit', 'notes have more words than fit')] : []),
-  ]
-  if (!missing.length) return []
-  return [`This file does not show everything on the slate: ${missing.join(', and ')}. Give people the slate's link with it${link ? `: ${link}` : '.'}`]
+    ...waitingWords(picture.waiting),
+  ], link)
 }
 
 function warningsOf(picture, hide = null) {
@@ -179,7 +189,7 @@ async function drawPages(picture, pages, opts) {
  * (ms since the epoch; EXPORT_BUDGET_MS from its turn). link: the slate's address, for the line about what the file leaves out.
  * → { bytes, mimeType, fileName, pages, width, height, scale?, warnings }
  */
-export async function exportSlateFile(picture, { format = 'pdf', scale = 2, layout = 'fit', paper = 'letter', name = '', shareId = '', link = '', date = null, render = renderSvgToPng, now = Date.now, deadline = now() + EXPORT_BUDGET_MS } = {}) {
+export async function exportSlateFile(picture, { format = 'pdf', scale = 2, layout = 'fit', paper = 'letter', name = '', shareId = '', link = {}, date = null, render = renderSvgToPng, now = Date.now, deadline = now() + EXPORT_BUDGET_MS } = {}) {
   if (!FORMATS.includes(format)) throw new ExportError(400, 'invalid_request', 'format is pdf, png or svg.')
   const bounds = pictureBounds(picture)
   if (!bounds) throw new ExportError(422, 'empty', 'This slate has no notes to export yet.')
@@ -221,7 +231,7 @@ export async function exportSlateFile(picture, { format = 'pdf', scale = 2, layo
  * thread, pptx-worker.mjs; a test may pass its own).
  * → { bytes, mimeType, fileName, pages, width, height, warnings }
  */
-export async function exportDeckFile(picture, steps, { format = 'pdf', captionAsText = false, name = '', shareId = '', link = '', date = null, render = renderSvgToPng, buildPptx = pptxInWorker, now = Date.now, deadline = now() + EXPORT_BUDGET_MS } = {}) {
+export async function exportDeckFile(picture, steps, { format = 'pdf', captionAsText = false, name = '', shareId = '', link = {}, date = null, render = renderSvgToPng, buildPptx = pptxInWorker, now = Date.now, deadline = now() + EXPORT_BUDGET_MS } = {}) {
   if (!DECK_FORMATS.includes(format)) throw new ExportError(400, 'invalid_request', 'format is pdf or pptx.')
   const bounds = pictureBounds(picture)
   if (!bounds) throw new ExportError(422, 'empty', 'This slate has no notes to export yet.')

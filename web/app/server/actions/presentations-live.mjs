@@ -14,6 +14,7 @@ import { problem } from './errors.mjs'
 import { loadSlate } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { commandLiveSession, visibleLiveSession } from '../methods/live-presentation.mjs'
+import { decksWithoutHidden } from '../methods/hidden-decks.mjs'
 import { playedDeckOf } from './presentations.mjs'
 
 // The core's refusals, as the API says them.
@@ -143,7 +144,9 @@ export const presentationsLiveGet = defineAction({
     if (!access?.slateBase || !access.accessLevel) throw problem(404, 'not_found', 'Slate not found or unavailable.')
     const live = visibleLiveSession(access.slateBase, now ? now() : Date.now())
     if (!live) return { live: null }
-    const { deck, ...rest } = live
+    const { deck: given, ...rest } = live
+    // (its name may give away a note a board hides now: hidden-decks.mjs)
+    const [deck] = access.canEdit ? [given] : decksWithoutHidden([given], access.slateBase)
     return { live: { ...rest, name: deck.name || '', steps: deck.viewpoints.length } }
   },
 })

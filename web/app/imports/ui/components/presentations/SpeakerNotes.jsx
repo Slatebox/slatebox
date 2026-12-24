@@ -7,7 +7,7 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import CloseIcon from '@mui/icons-material/Close'
 import CONSTANTS from '../../../api/common/constants'
-import { MAX_SPEAKER_NOTE_CHARS, notesForSteps } from '../../../api/common/speaker-notes.mjs'
+import { MAX_SPEAKER_NOTE_CHARS, hiddenNotes, notesForSteps } from '../../../api/common/speaker-notes.mjs'
 import { presenterClock, presenterView } from './speakerNotesView.mjs'
 
 /**
@@ -50,6 +50,7 @@ export default function SpeakerNotes({ shareId, presentationId, viewpoints, curr
   const view = presenterView({ row, viewpoints, currentView, presentationId, loaded })
   const said = view.editable ? notesForSteps(row.viewpoints, row.speakerNotes) : []
   const current = view.editable ? said[currentView] || '' : ''
+  const hidden = Boolean(view.editable && hiddenNotes(row.viewpoints, row.speakerNotes)[currentView])
 
   // The box shows the step's saved notes whenever the step changes (or the saved notes do).
   useEffect(() => {
@@ -108,7 +109,7 @@ export default function SpeakerNotes({ shareId, presentationId, viewpoints, curr
           onBlur={save}
           placeholder="What you will say on this step"
           inputProps={{ maxLength: MAX_SPEAKER_NOTE_CHARS, 'aria-label': 'Speaker notes for this step', 'data-speaker-notes-text': '' }}
-          helperText={error || (saving ? 'Saving…' : 'Saved when you click away.')}
+          helperText={error || (saving ? 'Saving…' : hidden && !draft ? 'Hidden, not empty: it gives an answer a board still hides. It comes back once the board is answered.' : 'Saved when you click away.')}
           error={Boolean(error)}
         />
       ) : (

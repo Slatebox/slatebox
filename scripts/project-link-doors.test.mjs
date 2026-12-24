@@ -47,7 +47,7 @@ const SILENT = {
   'web/app/server/methods/native-conversation.js': [1, AGENT],
   'web/app/server/methods/openai.js': [2, AGENT],
   'web/app/server/methods/organizations.js': [2, NOBODY],
-  'web/app/server/methods/presentations.js': [8, OWN],
+  'web/app/server/methods/presentations.js': [9, OWN],
   'web/app/server/methods/recipe-conversation.js': [1, AGENT],
   'web/app/server/methods/slates.js': [1, OWNER],
   'web/app/server/methods/workshops.js': [1, AGENT],

@@ -70,10 +70,11 @@ export default function MarkReviewedDialog({ open, shareId, onClose, onDone }) {
             {unconfirmedNotice(done) && <Alert severity="info">{unconfirmedNotice(done)}</Alert>}
             <Typography variant="body2" sx={{ fontFamily: 'ui-monospace, monospace', overflowWrap: 'anywhere' }}>SHA-256 {done.contentHash}</Typography>
             <Typography variant="body2">Anyone can check a copy of the file on its <Link href={done.verifyUrl} target="_blank" rel="noopener">check page</Link>.</Typography>
-            <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+            {done.downloads && <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
               <Button variant="contained" href={done.downloads['evidence.zip']}>Download evidence bundle</Button>
               <Button href={done.downloads['report.pdf']}>PDF</Button>
-            </Stack>
+            </Stack>}
+            {done.filesNote && <Typography variant="body2">{done.filesNote}</Typography>}
           </Stack>
         ) : (
           <Stack spacing={2} sx={{ pt: 0.5 }}>

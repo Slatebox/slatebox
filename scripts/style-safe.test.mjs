@@ -258,9 +258,9 @@ test('both style pickers offer Revert to original (enabled while the slate keeps
   assert.match(panel, /data-slate-style-revert/)
   assert.match(panel, /disabled=\{busy \|\| !original\}/)
   // The panel's Revert puts the saved presentations' decks back too (as Present's does), with the same routine.
-  assert.match(panel, /onClick=\{\(\) => act\(\(\) => revertSlateAndPresentations\(slate\)\)\}/)
+  assert.match(panel, /onClick=\{\(\) => act\(\(\) => revertSlateAndPresentations\(slate, \{ onMissing: /)
   assert.match(panel, /replaceSlateAsOwnStep\(slate, back, 'style-revert'\)/)
-  assert.match(panel, /if \(!playsWornStyle\(row\)\) continue\s+const revert = revertedPresentation\(back, presentation, row\.viewpoints\)\s+await call\(CONSTANTS\.methods\.presentations\.update, \{ presentationId: row\._id, revert \}\)/)
+  assert.match(panel, /if \(!playsWornStyle\(row\)\) continue\s+const revert = revertedPresentation\(back, presentation, row\.viewpoints\)\s+const done = await call\(CONSTANTS\.methods\.presentations\.update, \{ presentationId: row\._id, revert \}\)/)
   assert.match(panel, />\s*Revert to original\s*</)
   assert.match(panel, />\s*Remove style\s*</)
   assert.doesNotMatch(panel, /Take off style/)
@@ -274,7 +274,7 @@ test('both style pickers offer Revert to original (enabled while the slate keeps
   assert.match(present, /canRevert=\{styleCanRevert\}/)
   assert.match(present, /setStyleCanRevert\(Boolean\(styleAnchorEl\) && hasStyleOriginal\(slateCopy\(slate\)\)\)\s+\}, \[styleAnchorEl, curPresentation\.slateJSON\]\)/)
   assert.match(present, /revertedPresentation\(back, presentation, row\?\.viewpoints, curPresentation\.viewpoints, look\?\.deck\?\.steps\)/)
-  assert.match(present, /presentations\.update, \{ presentationId, revert: \{ deck, direction, style \} \}/)
+  assert.match(present, /presentations\.update, \{ presentationId, marks: marked\.current, revert: \{ \.\.\.reverted, direction \} \}/)
   // The copy promises what Revert does.
   assert.doesNotMatch(panel, /exactly as it was|Nothing on your slate is lost/)
   assert.match(panel, /Revert to original brings back the notes, layout and background from before the first style\. Notes and words added since are kept\./)

@@ -297,6 +297,16 @@ test('publishing keeps only what the player needs: the slate copy is built on th
   assert.equal(copy.nodes[0].relationships.associations[0].secret, undefined)
   assert.equal(copy.nodes[1].relationships.associations.length, 0)
   assert.equal(playerSlateCopy({}), null)
+  // A note a board still hides is not in the copy anyone with the link gets, nor is the line to it; once answered, both are.
+  const board = (laneId) => ({ version: 1, kind: 'workshop', workshop: { version: 1, title: 'Guess', lanes: ['tray', 'yes', 'no'].map((id) => ({ id, label: id })), cards: [{ id: 'chip', label: 'Chip', laneId }],
+    quiz: { mode: 'practice', tray: 'tray', questions: [{ qid: 'q', prompt: 'Well?', lanes: ['yes', 'no'], cards: ['chip'] }] },
+    behaviour: { version: 1, rev: 1, rules: [{ id: 'r', kind: 'reveal', on: true, severity: 'warn', set: { by: 'p', at: '2026-12-01T00:00:00.000Z', via: 'canvas' }, after: 'answer', notes: ['b1'] }] } } })
+  for (const [laneId, there] of [['tray', false], ['yes', true]]) {
+    const asked = structuredClone(slateDoc)
+    asked.nodes[0].relationships.associations = [{ parentId: 'n0', childId: 'b1' }]
+    const got = JSON.parse(playerSlateCopy({ ...asked, creative: { revision: 1, model: board(laneId) } }))
+    assert.deepEqual([got.nodes.map((n) => n.options.id), got.nodes[0].relationships.associations.length], there ? [['n0', 'b1'], 1] : [['n0'], 0])
+  }
   const cleaned = sanitizeDirectionShape({ style: 'nope', steps: [{ layout: 'dive', nodeIds: ['a', { $gt: '' }, 'x'.repeat(200)], image: { query: 'q', why: 'w', url: 'javascript:alert(1)' }, roll: 400 }], extra: 'dropped' })
   assert.equal(cleaned.style.id, 'voyage')
   assert.deepEqual(cleaned.steps[0].nodeIds, ['a'])

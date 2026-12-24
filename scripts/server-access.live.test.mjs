@@ -348,6 +348,49 @@ test('presentations: an editor of a slate with a workshop analyses and publishes
   assert.equal('workshop' in published.presentation, false)
 })
 
+// A board can keep a note back until it is answered. Its slate lies in a project beside a plain one; the real text search answers.
+test('the Slates page: a note a board still hides is neither in a list nor found by its words, for whoever may only look', live, async () => {
+  const letters = (n) => [...randomBytes(n)].map((byte) => String.fromCharCode(97 + (byte % 26))).join('')
+  const hidden = 'quok' + letters(8), seen = 'turn' + letters(8)
+  const board = (laneId) => ({ version: 1, title: 'Guess', lanes: ['tray', 'yes', 'no'].map((id) => ({ id, label: id })), cards: [{ id: 'chip', label: 'chip', laneId }],
+    quiz: { mode: 'practice', tray: 'tray', questions: [{ qid: 'q', prompt: 'Well?', lanes: ['yes', 'no'], cards: ['chip'] }] },
+    behaviour: { version: 1, rev: 1, rules: [{ id: 'r', kind: 'reveal', on: true, severity: 'warn', set: { by: 'Ada', at: '2026-12-01T00:00:00.000Z', via: 'canvas' }, after: 'answer', notes: ['answer'] }] } })
+  const note = (id, text, x) => ({ options: { id, text, xPos: x, yPos: 900, width: 200, height: 80 }, relationships: { associations: [] } })
+  const requestId = hex(17), shareId = await victim.call('creativeSlates.create', 'workshop', 'draft:' + JSON.stringify(board('tray')), requestId)
+  const id = `creative-${victim.userId}-${requestId}`
+  await victim.call('slates.update', { slate: { options: { id, name: 'Guess', isPrivate: true }, shareId, nodes: [note('intro', seen, 0), note('answer', hidden, 300)] } })
+  const plain = await insertSlate(victim, 'private', { nodes: [note('n', seen, 0)] })
+  const { projectId } = await victim.call('projects.create', { name: 'Search ' + hex(4) })
+  for (const one of [shareId, plain.shareId]) await victim.call('projects.moveSlate', { shareId: one, projectId })
+  const looker = await registeredUser('looker'), editor = await registeredUser('editor')
+  await victim.call('projects.share', { projectId, userId: looker.userId, role: 'viewer' })
+  await victim.call('projects.share', { projectId, userId: editor.userId, role: 'editor' })
+  const list = async (who, filterString) => {
+    const { slates: rows, counts } = await who.call('slates.open', { type: 'project', projectId, skip: 0, limit: 20, ...(filterString && { filterString }) })
+    assert.equal(counts.total, rows.length, `the count is of what is listed: ${filterString}`)
+    return rows
+  }
+  const found = async (who, filterString) => (await list(who, filterString)).map((row) => row.shareId).sort(), both = [shareId, plain.shareId].sort()
+  // the board, its note and its search are really there: its owner's card has every word (anyone else's is a picture without
+  // them, an editor's too), and whoever may edit finds it
+  assert.match(JSON.stringify(await list(victim)), new RegExp(hidden, 'i'))
+  assert.deepEqual(await found(editor, hidden), [shareId])
+  // listed for whoever looks, without a word of it: the search's copy keeps its beginnings too
+  const rows = await list(looker), wrong = []
+  assert.deepEqual(rows.map((row) => row.shareId).sort(), both)
+  if (new RegExp(hidden.slice(0, 7), 'i').test(JSON.stringify(rows))) wrong.push(`in the list: ${rows.flatMap((row) => Object.entries(row.options).filter(([, value]) => JSON.stringify(value)?.includes(hidden.slice(0, 7))).map(([key]) => `options.${key}`)).join(', ')}`)
+  for (const [asked, want] of [[hidden, []], [`"${hidden}"`, []], [hidden.slice(0, 7), []], [seen, both], [`${seen} -${hidden}`, both], [`${seen} -"${hidden}"`, both]]) {
+    const got = await found(looker, asked)
+    if (JSON.stringify(got) !== JSON.stringify(want)) wrong.push(`search ${asked.replaceAll(hidden, 'HIDDEN').replaceAll(seen, 'SEEN')}: ${got.length} found, not ${want.length}`)
+  }
+  assert.deepEqual(wrong, [])
+  // answered: there for everyone
+  await victim.call('creativeSlates.play', shareId, [{ cardId: 'chip', laneId: 'yes' }])
+  assert.deepEqual(await found(looker, hidden), [shareId])
+  assert.match(JSON.stringify(await list(looker)), new RegExp(hidden, 'i'))
+  looker.close(); editor.close()
+})
+
 test('organizationSettings.save cannot reach another team\'s setting', live, async () => {
   const id = await victim.call('organizationSettings.save', { type: 'preset', value: { name: 'victim brand' }, orgId: victimTeam })
   assert.equal(typeof id, 'string')

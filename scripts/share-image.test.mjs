@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { publicSlate, slateShareImage, slateShareText } from '../web/app/server/common/share-image.mjs'
+import { SHARE_IMAGE_FIELDS, publicSlate, slateShareImage, slateShareText } from '../web/app/server/common/share-image.mjs'
 
 const store = 'https://files.example.com'
 const png = `${store}/2026/11/s1_1763900000000.png`
@@ -24,6 +24,21 @@ test('a public slate shows its preview PNG; any other slate, or any other pictur
   assert.equal(slateShareImage(slate(), undefined), null)
 })
 
+test('while a board keeps a note back, only a picture that left it out is shown; answered, any picture is', () => {
+  const workshop = (laneId, id = 'answer') => ({ kind: 'workshop', workshop: { version: 1, title: 'Guess', lanes: ['tray', 'yes', 'no'].map((lane) => ({ id: lane, label: lane })), cards: [{ id: 'chip', label: 'chip', laneId }],
+    quiz: { mode: 'practice', tray: 'tray', questions: [{ qid: 'q', prompt: 'Well?', lanes: ['yes', 'no'], cards: ['chip'] }] },
+    behaviour: { version: 1, rev: 1, rules: [{ id: 'r', kind: 'reveal', on: true, severity: 'warn', set: { by: 'p', at: '2026-12-01T00:00:00.000Z', via: 'canvas' }, after: 'answer', notes: [id] }] } } })
+  const shown = (fields) => slateShareImage({ ...slate(), nodes: [], ...fields }, store)
+  const main = (laneId) => ({ creative: { model: workshop(laneId) } })
+  for (const previewHid of [undefined, null, [], ['other'], 'answer']) assert.equal(shown({ ...main('tray'), previewHid }), null, `hidden now, left out then: ${previewHid}`)
+  assert.equal(shown({ ...main('tray'), previewHid: ['answer', 'gone'] }), png)
+  for (const previewHid of [undefined, [], ['answer']]) assert.equal(shown({ ...main('yes'), previewHid }), png, 'answered')
+  assert.equal(shown({ ...main('tray'), boards: { b2: { model: workshop('tray', 'more') } }, previewHid: ['answer'] }), null, 'a further board hides another')
+  assert.deepEqual(Object.keys(SHARE_IMAGE_FIELDS), ['creative.model', 'boards', 'previewHid']); assert.match(app('server/startup.js'), /'options\.staticImage': 1, \.\.\.SHARE_IMAGE_FIELDS \}/)
+  // the page says what its picture left out as it is drawn, and the server keeps that beside the picture, or that nothing was said
+  assert.match(app('imports/ui/pages/Canvas.jsx'), /const hid = \[\.\.\.hiddenNotes\(drawing\)\][^\n]*\n[^\n]*\n[^\n]*previewFrame\([^\n]*\.filter\(\(node\) => !hid\.includes\(node\.options\?\.id\)\)\)\n\s+slatePng\(drawing,/)
+})
+
 test('the card says the slate\'s name and description; an untitled slate says nothing of its own', () => {
   assert.deepEqual(slateShareText(slate({ description: '  Q1   hires ' })), { title: 'Hiring plan', description: 'Q1 hires' })
   assert.equal(slateShareText(slate({ name: 'Untitled slate' })), null)
@@ -40,7 +55,7 @@ test('the canvas page\'s head uses it for a public slate, and the editor\'s page
   // longer names them; the test was stale on prod ee0af3f5. The rule is otherwise the same.
   assert.match(canvas, /isPublic && !isPrivate && !isUnlisted &&\s*!isEmbedded && accessLevel\.current\?\.isEditable\) \{\s*sharePreviewLater\(\)/)
   assert.doesNotMatch(canvas, /publishedTemplate/)
-  assert.match(canvas, /CONSTANTS\.methods\.utils\.getCloudLink, o\.id, base64, false, false, false, true\)/)
+  assert.match(canvas, /CONSTANTS\.methods\.utils\.getCloudLink, o\.id, base64, false, false, false, true, hid\)/)
   assert.match(canvas, /const SHARE_PREVIEW_QUIET = 20_000\nconst SHARE_PREVIEW_EVERY = 5 \* 60_000/)
   // Restated 2026-12-22: pictures are drawn again by picture-worker.mjs, which never makes one larger (its own test).
   assert.match(app('server/methods/cloudLinks.js'), /drawPicture\(bytes, \{[^}]*\.\.\.\(forShare === true && \{ maxSide: 1200 \}\) \}\)/)

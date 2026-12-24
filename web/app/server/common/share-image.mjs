@@ -4,12 +4,22 @@
 // PNG on the app's own image store, so a share card never points anywhere else or at an SVG (which
 // the crawlers refuse).
 
+import { waitingNotes } from '../../imports/api/common/waiting-notes.mjs'
+
 /** Whether a slate is public: anyone may find and open it. */
 export const publicSlate = slate => Boolean(slate?.options?.isPublic && !slate.options.isPrivate && !slate.options.isUnlisted)
 
-/** The board picture a public slate's share card shows, or null (the card then shows the logo). */
+/** What the picture is judged by, beside its options: which notes the slate's boards keep back now, and which it left out (previewHid). */
+export const SHARE_IMAGE_FIELDS = Object.freeze({ 'creative.model': 1, boards: 1, previewHid: 1 })
+
+/**
+ * The board picture a public slate's share card shows, or null (the card then shows the logo): also while a board keeps a
+ * note back that this picture may show, taken while the board was answered or before pictures left such notes out.
+ */
 export function slateShareImage(slate, cloudUrl) {
   if (!publicSlate(slate) || typeof slate.options.staticImage !== 'string' || !cloudUrl) return null
+  const hid = new Set(Array.isArray(slate.previewHid) ? slate.previewHid : [])
+  if ([...waitingNotes(slate)].some((id) => !hid.has(id))) return null
   try {
     const image = new URL(slate.options.staticImage)
     const store = new URL(cloudUrl)

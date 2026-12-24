@@ -13,14 +13,16 @@ import { problem } from './errors.mjs'
 import { loadSlate } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { drawnSlate } from './slate-view.mjs'
+import { waitingInText } from '../../imports/api/common/waiting-notes.mjs'
 import { audit } from '../audit/recorder.mjs'
 import { slateViewModel } from '../mcp/slate-view.mjs'
-import { ExportError, exportLane, exportSlateFile, FILE_FORMATS, FORMATS } from '../common/slate-export.mjs'
+import { ExportError, exportLane, exportSlateFile, FILE_FORMATS, FORMATS, waitingWarnings } from '../common/slate-export.mjs'
 import { ExportRoomError, exportFileUrl } from './export-files.mjs'
 import { exportFileName, LAYOUTS, PAPER_IDS, PNG_SCALES } from '../../imports/api/common/export-layout.mjs'
 import { DIAGRAM_FORMATS, DiagramExportError, slateToDiagram } from '../../imports/api/common/diagram-export/index.mjs'
 import { MermaidError } from '../../imports/api/common/mermaid/index.mjs'
 import { guardedMermaid } from '../common/mermaid-guard.mjs'
+import { readerNotices } from '../common/slate-for-reader.mjs'
 
 export const EXPORT_TOOLSET = 'exports'
 // Every format export_slate writes: the pictures, then the diagram files.
@@ -108,8 +110,11 @@ export async function deliverExport(principal, deps, slate, made, format) {
   }
 }
 
-/** The slate's address in Slatebox. */
-export const slateLink = (deps, slate) => (deps.appOrigin ? new URL('/canvas/' + encodeURIComponent(slate.shareId), deps.appOrigin()).href : '')
+/** The slate's address in Slatebox, and whether it opens only for people with access. */
+export const slateLink = (deps, slate) => ({
+  href: deps.appOrigin ? new URL('/canvas/' + encodeURIComponent(slate.shareId), deps.appOrigin()).href : '',
+  closed: !slate.options?.isPublic && !slate.options?.isUnlisted,
+})
 
 const savedDate = (slate) => (Number.isFinite(slate?.lastSaved) ? new Date(slate.lastSaved) : null)
 
@@ -117,15 +122,18 @@ const savedDate = (slate) => (Number.isFinite(slate?.lastSaved) ? new Date(slate
  * A slate as a diagram file (drawio, excalidraw, mermaid), in the shape deliverExport keeps. A board
  * is drawn as its lanes and cards (as the PDF draws it); Mermaid writes a board's lanes as subgraphs itself.
  */
-export function diagramFile(slate, format) {
-  const out = format === 'mermaid' ? guardedMermaid(slate, () => slateToDiagram(slate, format)) : slateToDiagram(drawnSlate(slate), format)
+export function diagramFile(slate, format, link = {}) {
+  // (Mermaid is the slate's own source, which people keep and write back: it holds every note)
+  const drawn = format === 'mermaid' ? slate : drawnSlate(slate)
+  const out = format === 'mermaid' ? guardedMermaid(slate, () => slateToDiagram(slate, format)) : slateToDiagram(drawn, format)
   const bytes = Buffer.from(out.content, 'utf8')
   return {
     bytes,
     mimeType: out.mimeType,
     fileName: exportFileName(slate.options?.name, slate.shareId, out.extension),
     pages: 1,
-    warnings: out.warnings,
+    // (an editor's file holds or marks the waiting notes; a reader's slate came without them)
+    warnings: [...out.warnings, ...(format === 'mermaid' ? waitingInText(slate) : waitingWarnings(drawn.waiting, link)), ...readerNotices(slate)],
     notes: out.notes,
     lines: out.lines,
     ...(out.content.length <= INLINE_TEXT_MAX && { text: out.content }),
@@ -165,7 +173,7 @@ export default defineAction({
   async handler(principal, input, { deps, resource: slate }) {
     const format = input.format ?? 'pdf'
     if (DIAGRAM_FORMATS.includes(format)) {
-      const made = await runExport(principal, deps, () => diagramFile(slate, format), { drawn: false })
+      const made = await runExport(principal, deps, () => diagramFile(slate, format, slateLink(deps, slate)), { drawn: false })
       try {
         return await deliverExport(principal, deps, slate, made, format)
       } catch (error) {
@@ -187,7 +195,7 @@ export default defineAction({
       })
     )
     try {
-      return await deliverExport(principal, deps, slate, made, input.format ?? 'pdf')
+      return await deliverExport(principal, deps, slate, { ...made, warnings: [...made.warnings, ...readerNotices(slate)] }, input.format ?? 'pdf')
     } catch (error) {
       throw exportProblem(error)
     }

@@ -231,3 +231,10 @@ test('someone who may not edit the slate makes no link', async () => {
   await assert.rejects(link(slate(note('a', '<rect/>')), 'stranger'))
   assert.equal(files.length, 0)
 })
+
+test('what a picture left out is kept beside it; a page that says nothing of it takes the last one\'s away', async () => {
+  const send = (...more) => meteor.call(CONSTANTS.methods.utils.getCloudLink, { userId: 'owner' }, 's1', slate(note('a', '<rect width="9" height="9"/>')), true, undefined, false, ...more)
+  const hid = async () => (await db.slates.findOne({ shareId: 'share1' })).previewHid
+  await send(false, ['answer']); assert.deepEqual(await hid(), ['answer']); await send(); assert.deepEqual(await hid(), [])
+  for (const wrong of [['a', 1], 'answer', { $ne: 1 }]) await assert.rejects(send(false, wrong))
+})

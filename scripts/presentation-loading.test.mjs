@@ -338,6 +338,14 @@ test('Present opens the presenter\'s latest deck (the refined one), not the publ
   assert.match(refined.tooltip, /Version 1 is published now/)
   assert.deepEqual([publishOffer(mine, 1).published, publishOffer(mine, 1).label], [true, 'Anyone with the link'])
   assert.equal(publishOffer(mine, 1, { isPublic: true }).label, 'Public')
+  // published while a board hid some of its lines, and the board answered since: the button is there again
+  const answered = publishOffer(mine.map((row) => (row.isPublished ? { ...row, publishAgain: true } : row)), 1)
+  assert.deepEqual([answered.published, answered.again, answered.label], [true, true, 'Publish again'])
+  assert.equal(publishOffer(mine, 1).again, undefined)
+  // the settings name who may open the version showing, whatever the button says
+  const row = [{ version: 1, isPublished: true }], again = [{ ...row[0], publishAgain: true }], who = (decks, isPublic, version = 1) => publishOffer(decks, version, { isPublic }).audience
+  assert.deepEqual([row, again].map((decks) => [who(decks, true), who(decks, false)]), [['Public', 'Anyone with the link'], ['Public', 'Anyone with the link']])
+  assert.deepEqual([who(again, true, 2), who([], true), who([{ version: 1 }], false)], ['Private draft', 'Private draft', 'Private draft'])
   const none = mine.map((row) => ({ ...row, isPublished: false }))
   assert.equal(publishOffer(none, 2).label, 'Publish to anyone with the link')
   assert.equal(publishOffer(none, 2, { isPublic: true }).label, 'Publish as public')
@@ -352,5 +360,7 @@ test('Present opens the presenter\'s latest deck (the refined one), not the publ
   assert.doesNotMatch(presenter, /sps\.find\(\(s\) => s\.isPublished\)/)
   assert.match(presenter, /const offer = publishOffer\(slatePresentations, currentVersion, \{ isPublic: curPresentation\.isPublic \}\)/)
   assert.match(presenter, /title=\{offer\.tooltip\}/)
+  assert.match(presenter, /Audience for version \{currentVersion\}: \{offer\.audience\}</)
+  assert.match(presenter, /disabled=\{planning \|\| \(currentPublished && !offer\.again\) \|\| !presentationId\}/)
   assert.match(presenter, /\{offer\.label\}/)
 })

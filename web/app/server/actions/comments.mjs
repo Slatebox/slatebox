@@ -21,6 +21,7 @@ import { slateboxRequest } from '../../imports/api/common/agent-mention.mjs'
 import { addBubblePlan, bubbleOptions, removeBubblePlan } from '../../imports/api/common/comment-bubble.mjs'
 import { runExpiry } from '../../imports/api/common/slate-operation-runs.mjs'
 import { sharedSaveConditions } from '../methods/native-slate-save.mjs'
+import { leftOutOfRead } from '../common/slate-for-reader.mjs'
 
 const noteId = { type: 'string', minLength: 1, maxLength: 128, description: 'The note\'s id, as slates.get gives it.' }
 const commentId = { type: 'string', minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9_-]+$' }
@@ -123,7 +124,7 @@ export const commentsList = defineAction({
   tool: { name: 'list_comments', title: 'Read comments', description: 'Read the comments people left on a slate\'s notes, or on one note: the team\'s feedback on a diagram, plan or board.' },
   async handler(principal, input, { deps, resource: slate }) {
     const rows = await deps.comments.list({ slateId: slate._id, slate, readerId: principal.userId, nodeId: input.noteId, unresolved: input.unresolved })
-    return { comments: rows.map((row) => commentEntry(row, principal.userId)) }
+    return { comments: rows.filter((row) => !leftOutOfRead(slate, row.nodeId)).map((row) => commentEntry(row, principal.userId)) }
   },
 })
 

@@ -3,7 +3,16 @@
 // through the collection leaves it out (models.js, on the server), and the few raw reads that send rows on leave it out
 // by name (PRESENTATION_HIDDEN).
 export const SOURCE_OWNER = 'sourceOwnerId'
-export const PRESENTATION_HIDDEN = Object.freeze({ [SOURCE_OWNER]: 0 })
+// And the lines a published deck leaves out because a board hides the answer they give (server/methods/hidden-decks.mjs): its
+// owner's, back in the deck once the board is answered. { ids: the notes hidden then, words: the deck's fields as they were }
+export const HELD_WORDS = 'heldWords'
+// A new mark at every save of a deck's words, so one that began before another's end starts again (methods/presentations.js saveDeck).
+export const SAVE_MARK = 'saveMark'
+// What replaced a hidden line, by its mark, for a page that still has the mark (methods/hidden-decks.mjs).
+export const REWRITTEN = 'rewrittenLines'
+// The look a deck had before its first style, whole: what the slate keeps of it for "Revert to original" may have hidden lines blank.
+export const BEFORE_STYLE = 'beforeStyle'
+export const PRESENTATION_HIDDEN = Object.freeze({ [SOURCE_OWNER]: 0, [HELD_WORDS]: 0, [SAVE_MARK]: 0, [REWRITTEN]: 0, [BEFORE_STYLE]: 0 })
 
 /**
  * The options of a read of presentations, with the server's own fields left out: none named (every field) or only some
@@ -28,8 +37,8 @@ export function hiddenReadOptions(options, hidden) {
 
 /** A row with the server's own fields taken off (a row read some other way, before it goes out). */
 export function withoutHidden(row) {
-  if (!row || typeof row !== 'object' || !(SOURCE_OWNER in row)) return row
-  const { [SOURCE_OWNER]: _hidden, ...rest } = row
+  if (!row || typeof row !== 'object' || !Object.keys(PRESENTATION_HIDDEN).some((key) => key in row)) return row
+  const rest = Object.fromEntries(Object.entries(row).filter(([key]) => !(key in PRESENTATION_HIDDEN)))
   return rest
 }
 

@@ -12,6 +12,7 @@ import { citeOfNode, citeSource, citesOf, parseNumber, readRecord, replaceDispla
 import { installedSupport } from '../../../imports/api/common/infographics/compile.mjs'
 import { landOnSlate } from '../../infographics/land.mjs'
 import { TOOLSET } from './shared.mjs'
+import { readerNotices } from '../../common/slate-for-reader.mjs'
 
 const FACT_ID = { type: 'string', pattern: '^[A-Za-z0-9_-]{1,64}$' }
 const sourceSchema = {
@@ -105,7 +106,8 @@ const get = defineAction({
   load: loadSlate(false),
   tool: { name: 'get_slate_facts', title: 'Read the facts on a slate', description: 'The facts a slate\'s notes show, each with its source and the notes that show it.' },
   async handler(_principal, input, { resource: slate }) {
-    return { status: 200, body: { ok: true, shareId: slate.shareId, revision: slate.revision ?? 0, facts: citesOf(slate).map(asOutput) } }
+    const notices = readerNotices(slate)
+    return { status: 200, body: { ok: true, shareId: slate.shareId, revision: slate.revision ?? 0, facts: citesOf(slate).map(asOutput), ...(notices.length && { warnings: notices }) } }
   },
 })
 

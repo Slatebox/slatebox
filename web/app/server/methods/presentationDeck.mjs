@@ -2,6 +2,7 @@
 // workshop's lanes first, its pictures found (searched, else generated, else the style's own
 // art), composed in its style into the steps that are saved and played. Switching the style
 // composes the same direction again: no AI is asked. Pure: what it needs is passed in.
+import { carried } from '../../imports/api/common/hidden-lines.mjs'
 import { cleanBeats } from '../../imports/api/common/learn/course-journey.mjs'
 import {
   STEP_LAYOUTS, composeDeck, deckFor, deckQuality, deckRecord, pictureSlots, remixDirection, safeImageUrl, stepImageUrl, withLanes,
@@ -12,7 +13,8 @@ import { ogCardMeasure, ogCardText } from './presentationCard.mjs'
 import { artImage } from '../../imports/ui/components/presentations/presentationArt.mjs'
 import { MASKS, swoosh } from '../../imports/ui/components/presentations/presentationPaths.mjs'
 import { ownNotesOf, wearStyle } from '../../imports/ui/components/presentations/presentationBake.mjs'
-import { layoutOfNodes } from '../../imports/api/common/slate-layout-core.mjs'
+import { waitingNotes, withoutWaitingNotes } from '../../imports/api/common/waiting-notes.mjs'
+import { layoutOfNodes, wordless } from '../../imports/api/common/slate-layout-core.mjs'
 
 /** How long a deck's pictures may take to find, all of them together. */
 export const IMAGE_TIME_LIMIT_MS = 7000
@@ -178,9 +180,11 @@ const PLAYER_LINE_KEYS = ['parentId', 'childId', 'lineColor', 'lineWidth', 'line
 // shows the color laid over it. A gradient is published at its angle.
 const PLAYER_BACKGROUND_KEYS = ['backgroundColor', 'backgroundColorAsGradient', 'backgroundGradientType', 'backgroundGradientColors', 'backgroundGradientStrategy', 'backgroundGradientAngle']
 const pick = (source, keys) => Object.fromEntries(keys.filter((key) => source?.[key] !== undefined && typeof source[key] !== 'function').map((key) => [key, source[key]]))
-export function playerSlateCopy(slateDoc) {
-  const nodes = Array.isArray(slateDoc?.nodes) ? slateDoc.nodes : null
-  if (!nodes) return null
+// Notes a board still hides are left out, and the lines that end on them: nothing on the page would hide them.
+export function playerSlateCopy(slate) {
+  if (!Array.isArray(slate?.nodes)) return null
+  const slateDoc = withoutWaitingNotes(slate, slate), { nodes } = slateDoc
+  const there = slateDoc.waiting ? new Set(nodes.map((node) => node?.options?.id)) : null
   const style = slateDoc.options?.style
   const copy = {
     options: {
@@ -197,7 +201,7 @@ export function playerSlateCopy(slateDoc) {
       if (image) options.image = image
       return {
         options,
-        relationships: { associations: (node.relationships?.associations || []).slice(0, 200).map((assoc) => pick(assoc, PLAYER_LINE_KEYS)) },
+        relationships: { associations: (node.relationships?.associations || []).filter((line) => !there || (there.has(line?.childId) && there.has(line?.parentId ?? node.options.id))).slice(0, 200).map((assoc) => pick(assoc, PLAYER_LINE_KEYS)) },
       }
     }),
   }
@@ -406,23 +410,27 @@ export function wearDeckOnSlate(slateDoc, row, styleRef, { remix = true } = {}) 
   if (!row?.direction?.steps || !Array.isArray(slateDoc?.nodes) || !slateDoc.nodes.length) return null
   const style = cleanStyleRef(styleRef)
   const name = slateDoc.options?.name || row.name || ''
-  const { layout } = layoutOfNodes(ownNotesOf(slateDoc))
+  const hidden = waitingNotes(slateDoc)
+  const layout = wordless(layoutOfNodes(ownNotesOf(slateDoc)).layout, hidden)
   if (!layout.nodes.length) return null
   const direction = remix ? remixDirection(row.direction, layout, style, { name }) : { ...row.direction, style }
   // The deck the slate played before, kept with the slate's original the first time it wears a style.
-  const worn = wearStyle(slateDoc, style, { direction, name, presentation: { style: row.style ?? null, direction: row.direction ?? null, deck: row.deck ?? null } })
+  const worn = wearStyle(slateDoc, style, { direction, name, hidden, presentation: { style: row.style ?? null, direction: row.direction ?? null, deck: row.deck ?? null } })
   return {
     slate: worn.slate,
     deck: worn.deck,
     direction: worn.direction,
     quality: worn.quality,
+    // (the id of the record the slate made of the deck in this step: keepOriginal)
+    original: worn.original,
     // the quality bar over the deck as worn (presentation-quality.mjs): its coaching, kept with the deck, stamped
     change: stampQuality({
       style,
       deck: worn.deck,
       direction: worn.direction,
       ...(worn.quality && { quality: worn.quality }),
-      viewpoints: worn.deck.steps.map(({ nodeIds, narrative, duration, layout, kicker }) => ({ nodeIds, narrative, duration, layout, kicker })),
+      // (a line a board hides takes its mark along: the save puts its words back)
+      viewpoints: worn.deck.steps.map((step) => ({ nodeIds: step.nodeIds, narrative: step.narrative, duration: step.duration, layout: step.layout, kicker: step.kicker, ...carried(step, { narrative: 'narrative', kicker: 'kicker' }) })),
     }),
   }
 }

@@ -9,7 +9,7 @@ import { ServiceConfiguration } from 'meteor/service-configuration'
 import app from './expressApp'
 import { withoutTrailingSlashes } from '../imports/api/common/trailing-slashes.mjs'
 import { presentationMeta } from './common/presentationMeta.mjs'
-import { slateShareImage, slateShareText } from './common/share-image.mjs'
+import { SHARE_IMAGE_FIELDS, slateShareImage, slateShareText } from './common/share-image.mjs'
 import { DOC_TITLE as COURSES_DOC_TITLE } from '../imports/ui/components/learn/catalog/catalogCopy.mjs'
 import { coursesAppHead, infographicsIndexHead, libraryItemHead, libraryItemTitle, libraryPlayHead, librarySlugOf, withPageTitle } from './library/item-meta.mjs'
 import { publicSources } from '../imports/api/common/infographics/public-sources.mjs'
@@ -483,7 +483,7 @@ onPageLoad(async (sink) => {
       pathType === 'canvas' && /^[A-Za-z0-9_-]{1,80}$/.test(slateId)
         ? await Slates.findOneAsync(
             { shareId: slateId, 'options.isPublic': true, 'options.isPrivate': { $ne: true }, 'options.isUnlisted': { $ne: true } },
-            { fields: { 'options.id': 1, 'options.name': 1, 'options.description': 1, 'options.isPublic': 1, 'options.isPrivate': 1, 'options.isUnlisted': 1, 'options.staticImage': 1 } }
+            { fields: { 'options.id': 1, 'options.name': 1, 'options.description': 1, 'options.isPublic': 1, 'options.isPrivate': 1, 'options.isUnlisted': 1, 'options.staticImage': 1, ...SHARE_IMAGE_FIELDS } }
           ).catch(() => null)
         : null
     const boardImage = shared && slateShareImage(shared, storedFileBase())

@@ -23,7 +23,7 @@ import { a11yOf, CANVA_LABELS, EXPORT_LABELS, exportNameOf, frameOf, recordOf, u
 
 const svgText = (out) => (typeof out === 'string' ? out : out?.svg || '')
 
-export default function InfographicExportCard({ slateJSON, shareId, onExport, save, say }) {
+export default function InfographicExportCard({ slateJSON, shareId, onExport, save, say, hidden = () => '' }) {
   const [scale, setScale] = useState(2)
   const [busy, setBusy] = useState('')
   const [canva, setCanva] = useState(null)
@@ -65,7 +65,7 @@ export default function InfographicExportCard({ slateJSON, shareId, onExport, sa
     const svg = svgText(await draw('svg', design ? { frame, mode: 'designTools' } : await portable()))
     if (!svg) throw new Error('The SVG could not be drawn.')
     save(new TextEncoder().encode(svg), exportNameOf(name, design ? 'svg-design' : 'svg'), 'image/svg+xml')
-    say(design ? 'Saved the SVG for design tools.' : 'Saved the SVG.')
+    say(design ? 'Saved the SVG for design tools.' : 'Saved the SVG.', hidden() || undefined)
   })
   const downloadPng = () => run('png', async () => {
     const dataUrl = await draw('png', { ...(await portable()), scale })
@@ -74,7 +74,7 @@ export default function InfographicExportCard({ slateJSON, shareId, onExport, sa
     a.href = dataUrl
     a.download = exportNameOf(name, 'png', scale)
     a.click()
-    say(`Saved the PNG (${scale}x).`, missingPicturesWords(missing) || undefined)
+    say(`Saved the PNG (${scale}x).`, [missingPicturesWords(missing), hidden()].filter(Boolean).join(' ') || undefined)
   })
   const downloadPptx = () => run('pptx', async () => {
     const made = await Meteor.callAsync('infographics.export', { shareId, format: 'pptx' })

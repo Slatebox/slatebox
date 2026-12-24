@@ -129,6 +129,8 @@ const SAFE = {
     'web/app/imports/ui/components/stylebar/NoteBar.jsx | style | style | style',
   ],
   'every name is escaped; the sheet is written in the code': [
+    'web/app/imports/ui/common/hiddenNotes.mjs | css | textContent | notes.map((note) => `[data-node-id=${CSS.escape(note)}]:not([${MARK}]){visibility:hidden!i',
+    'web/app/imports/ui/common/hiddenNotes.mjs | css | textContent | rules',
     'web/app/imports/ui/pages/Classes.jsx | markup | write | win.document.write(`<!doctype html><title>Sign-in cards</title><style>body{font-family:sys',
   ],
   'an archived email, in a frame with no permissions and a policy that loads only our own pictures (plain-text-pages.test.mjs)': [

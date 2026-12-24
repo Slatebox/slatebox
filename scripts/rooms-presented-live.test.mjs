@@ -79,8 +79,10 @@ test('wiring: the host panel announces a drawing, and the presenter takes a new 
   assert.ok(at > 0, 'PresentSlate listens for slatebox:room-drawn')
   const body = present.slice(present.lastIndexOf('useEffect(', at), at)
   assert.match(body, /whenDrawn\(/)
-  assert.match(body, /slateJSON: stageCopy\(slate\)/, 'the live stage gets a new copy (LiveStage remounts on the step it is on)')
-  assert.match(body, /slateSVG: surface\.svg/, 'the snapshot player too')
+  assert.match(body, /await retakeStage\(slate, setCurPresentation,/)
+  const retake = fs.readFileSync(new URL('../web/app/imports/ui/components/presentations/prepareSlateSurface.js', import.meta.url), 'utf8').split('export async function retakeStage')[1]
+  assert.match(retake, /slateJSON: stageCopy\(slate\)/, 'the live stage gets a new copy (LiveStage remounts on the step it is on)')
+  assert.match(retake, /slateSVG: surface\.svg/, 'the snapshot player too')
   const stage = fs.readFileSync(new URL('../web/app/imports/ui/components/presentations/LiveStage.jsx', import.meta.url), 'utf8')
   assert.match(stage, /\[deck, slateJSON, slateKey\]/, 'the live stage redraws when its slate copy changes')
 })

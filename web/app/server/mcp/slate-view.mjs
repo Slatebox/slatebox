@@ -296,6 +296,7 @@ export function slateViewModel(slate) {
     nodes,
     lines,
     truncated: (slate?.nodes?.length || 0) > nodes.length,
+    ...(slate?.waiting && { waiting: slate.waiting }), // notes left out until a board is answered (imports/api/common/waiting-notes.mjs)
   }
 }
 

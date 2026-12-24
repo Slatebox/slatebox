@@ -7,9 +7,11 @@
 // the notes a worn style added. Boxes are relative to the notes' top left (`origin`). Pure: it reads
 // the slate and returns a new object.
 import { slatePreview } from './slate-preview.mjs'
-import { layoutOfNodes } from './slate-layout-core.mjs'
+import { layoutOfNodes, wordless } from './slate-layout-core.mjs'
+import { waitingNotes } from './waiting-notes.mjs'
 
 /** The layout and where its 0, 0 is on the canvas ({ layout, origin }), a workshop's lanes and cards drawn as notes. */
 export const slateLayout = (slate) => layoutOfNodes(slatePreview(slate || {}).nodes || [])
 
-export const storedSlateLayout = (slate) => slateLayout(slate).layout
+/** The layout a presentation is planned from: a note a board still hides (waiting-notes.mjs) has its place there and no words. */
+export const storedSlateLayout = (slate) => wordless(slateLayout(slate).layout, waitingNotes(slate))

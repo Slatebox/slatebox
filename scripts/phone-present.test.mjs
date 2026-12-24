@@ -211,7 +211,7 @@ test('a published board deck wears the presenter\'s style: carried in the publis
   const server = app('server/methods/presentations.js')
   assert.match(server, /check\(boardStyle, Match\.Maybe\(String\)\)/)
   assert.match(server, /const dress = publishedBoardStyle\(boardStyle, look\)/)
-  assert.match(server, /\$unset: \{ imageUrl: '', imageWidth: '', imageHeight: '', \.\.\.\(dress \? \{\} : \{ boardStyle: '' \}\) \},/)
+  assert.match(server, /\$unset: \{ imageUrl: '', imageWidth: '', imageHeight: '', \.\.\.\(dress \? \{\} : \{ boardStyle: '' \}\)[,} ]/)
   assert.match(server, /\.\.\.\(dress \? \{ boardStyle: dress \} : \{\}\),/)
   const player = app('imports/ui/components/PresentPublishedSlate.jsx')
   assert.match(player, /boardStyle: styled \? null : publishedBoardStyle\(pinnedPrezi\.boardStyle\),/, 'the published page puts it on the stage (BasePresent boardDress)')

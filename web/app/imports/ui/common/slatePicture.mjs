@@ -19,6 +19,7 @@
 
 import { withNativeInk } from './canvasTheme.mjs'
 import { createPictures, missingPicturesWords, pictureSizes } from './exportPictures.mjs'
+import { drawnInFull, leavingHiddenOut } from './hiddenNotes.mjs'
 
 export { missingPicturesWords }
 
@@ -82,9 +83,10 @@ export function liveOverlays(slate, root = globalThis.document) {
 /**
  * Run `fn` (an export that copies the live canvas) with the live overlays marked [data-export-never],
  * so the engine leaves them out, and the slate's own colours (withNativeInk). The marks come off again
- * before the browser draws. Returns what `fn` returns.
+ * before the browser draws. Notes a board still hides are left out (hiddenNotes.mjs), but not when the person
+ * picked the notes themselves (`picked`: their ids, or true). Returns what `fn` returns.
  */
-export function forExport(fn, { slate, root = globalThis.document } = {}) {
+export function forExport(fn, { slate, picked = false, root = globalThis.document } = {}) {
   const marked = []
   for (const el of liveOverlays(slate, root)) {
     if (el.hasAttribute(NEVER)) continue
@@ -92,8 +94,11 @@ export function forExport(fn, { slate, root = globalThis.document } = {}) {
     el.setAttribute(BORROWED, '')
     marked.push(el)
   }
-  try {
+  const copy = () => {
     return withNativeInk(fn, root)
+  }
+  try {
+    return drawnInFull(() => (!picked ? leavingHiddenOut(copy, slate) : Array.isArray(picked) ? leavingHiddenOut(copy, slate, picked) : copy()), root)
   } finally {
     for (const el of marked) {
       el.removeAttribute(NEVER)
@@ -393,11 +398,12 @@ export const withPictures = (svg, slate, { frame, scale = 2, pictures = slatePic
 
 /**
  * The slate as SVG text, its faces in it (Download SVG, its hosted link). Same options as the engine's
- * Slate.svg; the canvas is copied at once (forExport), the faces are added after.
+ * Slate.svg; the canvas is copied at once (forExport), the faces are added after. picked: opts.nodes are the notes a person
+ * picked, not a page's or a step's own list.
  */
-export async function slateSvg(slate, opts = {}, { doc, fetcher } = {}) {
+export async function slateSvg(slate, opts = {}, { doc, fetcher, picked } = {}) {
   const engine = engineOf(slate)
-  const drawn = forExport(() => engine.svg(opts), { slate: engine })
+  const drawn = forExport(() => engine.svg(opts), { slate: engine, picked })
   const svg = typeof drawn === 'string' ? drawn : drawn?.svg
   if (!svg) return ''
   return embedFonts(svg, { doc, fetcher })
@@ -407,17 +413,17 @@ export async function slateSvg(slate, opts = {}, { doc, fetcher } = {}) {
  * The slate as a PNG, in its own faces and without the live overlays: Slate.png's options
  * (scale, base64, asBinary, alpha, frame, nodes, noBackground, backgroundOnly) and result (a data URL,
  * its base64, or a Blob; empty when it cannot be drawn), and the same callback, which also hears { missing }: how many
- * photos could not be read. pictures: slatePictures(), when this is one page of several. Returns a promise.
+ * photos could not be read. pictures: slatePictures(), when this is one page of several. picked: as in slateSvg. Returns a promise.
  */
-export async function slatePng(slate, opts = {}, callback, { pictures = slatePictures() } = {}) {
+export async function slatePng(slate, opts = {}, callback, { pictures = slatePictures(), picked } = {}) {
   const engine = engineOf(slate)
   // Where no picture can be drawn here (no page: a test's stand-in engine, a worker), the engine's own.
-  if (typeof document === 'undefined' || typeof engine?.svg !== 'function') return forExport(() => engine.png(opts, callback), { slate: engine })
+  if (typeof document === 'undefined' || typeof engine?.svg !== 'function') return forExport(() => engine.png(opts, callback), { slate: engine, picked })
   const empty = opts.asBinary ? new Blob() : ''
   let result = empty
   try {
     // A PNG is sized by its viewBox and scale, never by a printed size (Slate.png's rule).
-    const drawn = forExport(() => engine.svg({ ...opts, size: undefined }), { slate: engine })
+    const drawn = forExport(() => engine.svg({ ...opts, size: undefined }), { slate: engine, picked })
     let svg = typeof drawn === 'string' ? drawn : drawn?.svg || ''
     if (svg) {
       svg = await embedFonts(svg)

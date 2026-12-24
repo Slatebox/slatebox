@@ -3,7 +3,7 @@
 /* eslint-disable no-underscore-dangle */
 // methods
 import { staffReach } from '../roster/staff-reach-meteor'
-import { canReadComments, slateAdmin } from '../common/slate-access'
+import { canEditSlate, canReadComments, slateAdmin } from '../common/slate-access'
 import { Random } from 'meteor/random'
 import { Meteor } from 'meteor/meteor'
 import { check, Match } from 'meteor/check'
@@ -45,6 +45,8 @@ import { GRANT_FIELDS } from '../sharing/named-access.mjs'
 import { SlateTrash, trash } from '../trash/meteor'
 import { deletedSlates } from '../deleted-slates/meteor'
 import { createShareIdGenerator } from './share-id.mjs'
+import { rowForCard } from '../common/slate-for-reader.mjs'
+import { searchForReader } from '../common/search-for-reader.mjs'
 
 // Where published board pictures are served from: the instance itself when self-hosted.
 export const embedViewerOrigin = () =>
@@ -260,7 +262,12 @@ export async function getSlatesForUser(opts, user, { inPage = false } = {}) {
       // My slates: course slates hidden (hide) or alone (only), as the page asks; anything else lists every slate
       courseSlates: opts.type === 'mine' && ['hide', 'only'].includes(opts.courseSlates) ? opts.courseSlates : null,
     })
-    const queryable = sFilter
+    // A search finds nothing by a note a board still keeps back, for somebody who may not edit that slate (their own always).
+    const queryable = opts.type === 'mine' ? sFilter : await searchForReader({
+      query: sFilter, asked: opts.filterString, userId: user._id,
+      find: (parts, projection) => Slates.rawCollection().find({ $and: parts }, { projection }).toArray(),
+      mayEdit: (row) => canEditSlate(user._id, row, { projectKey: opts.linkKey || opts.projectKey || null, inPage: true }),
+    })
     // const start = new Date().valueOf()
     if (queryable.length === 0) {
       // console.log(
@@ -273,7 +280,7 @@ export async function getSlatesForUser(opts, user, { inPage = false } = {}) {
     // A project page sorts as its person chose (projects.view.set): updated, name, created or owner.
     const order = opts.type === 'project' ? slateSort(opts.sort, opts.dir) : null
     // Owner: by the owner's name, not their id (slatesByOwnerName)
-    const slates = order?.key === 'owner'
+    const found = order?.key === 'owner'
       ? await slatesByOwnerName({ slates: Slates.rawCollection(), users: Meteor.users.rawCollection() }, { $and: queryable }, { dir: order.dir, skip: opts.skip || 0, limit: opts.limit || Number.MAX_SAFE_INTEGER })
       : await rawMongoSearch(
         Slates,
@@ -285,6 +292,8 @@ export async function getSlatesForUser(opts, user, { inPage = false } = {}) {
         { collation: order?.key === 'name' ? { locale: 'en', strength: 2 } : null }
       )
     // console.log('duration to get both', (new Date().valueOf() - start) / 1000)
+    // Somebody else's slate: its card draws no words of a note its board still keeps back.
+    const slates = found.map((row) => (row.userId === user._id ? row : rowForCard(row)))
     // Each card names the slate's owner, not the viewer (a shared project lists other people's slates).
     const named = await withAuthorNames(slates, {
       viewerId: user._id,

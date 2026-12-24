@@ -145,6 +145,7 @@ export default function SignedOffVersions({ shareId, open, canRestore, onRestore
               )}
               {canRestore && !item.slateDeleted && <Button size="small" onClick={() => restore(item.attestationId)}>Restore</Button>}
             </Stack>
+            {item.filesNote && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{item.filesNote}</Typography>}
             {/* Send to compliance tool (enterprise/client/SendToCompliance.jsx): only where enterprise code runs */}
             {item.downloads && !item.slateDeleted && (
               <Box sx={{ '&:not(:empty)': { mt: 1.5 } }}><EnterpriseSlot name="attestation.sendEvidence" attestationId={item.attestationId} /></Box>

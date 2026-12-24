@@ -16,6 +16,8 @@ import { browserPause } from './boot-slices.mjs'
 import * as workshopModel from 'slateboxjs/workshops/model'
 import { PHONE_VIEW, boardNeedsRules, isPhoneView, phoneBoardRegion } from '../common/workshop-phone-view.mjs'
 import { lanesPerRow, workshopOrigin } from '../common/workshop-look.mjs'
+import { slateBoards } from '../common/slate-boards.mjs'
+import { unseenUntilDrawn } from '../../ui/common/hiddenNotes.mjs'
 
 // A workshop slate opened on a phone: the camera is put where the board will be framed (useWorkshopOnCanvas: lanes one a
 // row, at the board's full width, from its top; workshop-phone-view.mjs) before any note is drawn, and the load leaves it
@@ -237,6 +239,10 @@ async function createSlate(
   const loaded = newSlate.creative
     ? { ...newSlate, options: { ...newSlate.options, collabTrades: { through: newSlate.creative.revision ?? 0, trades: newSlate.creative.trades ?? {} } } }
     : newSlate
+  // What a board still hides is on no frame before the board itself is drawn (hiddenNotes.mjs).
+  const hiding = slateBoards(loaded).map(({ id, model }) => ({ id, workshop: model.workshop, notes: workshopModel.revealRule(model.workshop)?.notes ?? [] })).filter(({ notes }) => notes.length)
+  if (hiding.length) await import('../common/waiting-notes.mjs').then(({ quotingArt, waitingOn }) => { for (const board of hiding) { board.notes = waitingOn(board.workshop); board.art = [...quotingArt(loaded.nodes, new Set(board.notes))] } }, () => { /* all of them, then */ })
+  unseenUntilDrawn(hiding, slate)
   const framedBoard = await phoneBoardCamera(slate, loaded)
   // Every note drawn in its own face from the start, as Present draws it (slateFaces.mjs): the
   // engine wraps and fits a note's words with the face it has when the note is drawn.

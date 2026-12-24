@@ -49,9 +49,10 @@ const anchorsOf = (step) => { const ids = new Set(idsOf(step)), still = [...ids]
 const laneKey = (step) => keyOf(anchorsOf(step))
 const entryOf = (at, step, text) => { const key = stepKey(step), lane = laneKey(step); return { at, key, ...(lane !== key && { lane }), text } }
 
+// (one without words is never saved: it stands for a note that is hidden just now, hiddenNotes)
 const kept = (stored) =>
   (Array.isArray(stored) ? stored : [])
-    .filter((entry) => entry && typeof entry.key === 'string' && typeof entry.text === 'string' && entry.text && Number.isInteger(entry.at))
+    .filter((entry) => entry && typeof entry.key === 'string' && typeof entry.text === 'string' && Number.isInteger(entry.at))
     .slice(0, MAX_SPEAKER_NOTE_STEPS)
 
 /** Which kept entry each step takes (an index into kept(stored), or -1). */
@@ -75,6 +76,12 @@ export function notesForSteps(steps, stored) {
   const entries = kept(stored)
   if (!entries.length) return list.map(() => '')
   return matchSteps(list, entries).map((pick) => (pick >= 0 ? entries[pick].text : ''))
+}
+
+/** Which steps have notes that are hidden just now, not empty: they came without their words (methods/hidden-decks.mjs). */
+export function hiddenNotes(steps, shown) {
+  const entries = kept(shown)
+  return matchSteps(Array.isArray(steps) ? steps : [], entries).map((pick) => pick >= 0 && !entries[pick].text)
 }
 
 /**
@@ -129,6 +136,11 @@ export function notesMoved(was, now, stored) {
     left = left.filter((_, at) => !strays.has(at))
   }
 }
+
+/** Where the step at i of the deck before stands in the deck now, as its notes would find it; -1: it is gone. */
+export const stepStill = (was, now, i) => (was[i] ? notesForSteps(now, notesMoved(was, now, [entryOf(i, was[i], 'x')])).indexOf('x') : -1)
+/** The same for a page that reads the deck again; one that is gone: the step in its place. */
+export const stepAgain = (was, now, i) => { const at = stepStill(was, now, i); return at >= 0 ? at : Math.max(0, Math.min(i, now.length - 1)) }
 
 /**
  * The deck's notes with some steps' words changed: changes is [{ step, text }] (text '' clears it).

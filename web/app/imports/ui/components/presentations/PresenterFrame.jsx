@@ -24,6 +24,12 @@ import { plainBackground } from '../../../api/common/svg-values.mjs'
 // scrollIntoView or the browser's scroll anchoring (a popover opening once scrolled the deck up and
 // left the bottom of the window blank); clip cannot.
 const UNSCROLLABLE = { overflow: 'hidden', '@supports (overflow: clip)': { overflow: 'clip' } }
+// The room sees this screen: the canvas behind the frame (faint notes only its owner may read, side panels) never shows
+// through, also where the slate's own background is see-through. That background lies on a solid one.
+const covering = (surface) => ({
+  bgcolor: surface ? '#ffffff' : 'background.default', isolation: 'isolate',
+  ...(surface && { '&::before': { content: '""', position: 'absolute', inset: 0, zIndex: -1, background: surface } }),
+})
 
 export default function PresenterFrame({ open, label = 'Presentation', title, status, exitLabel = 'Exit presentation', onExit,
   keepOutOfFullScreen = false, escapeExits = true, background, error, immersive = false, children }) {
@@ -68,7 +74,7 @@ export default function PresenterFrame({ open, label = 'Presentation', title, st
   }, [open, keepOutOfFullScreen])
 
   return <Dialog fullScreen open={Boolean(open)} disableEscapeKeyDown={!escapeExits} onClose={() => onExit?.()}
-    slotProps={{ paper: { 'aria-label': label, sx: { background: surface || 'background.default', display: 'flex', flexDirection: 'column', ...UNSCROLLABLE } } }}>
+    slotProps={{ paper: { 'aria-label': label, sx: { ...covering(surface), display: 'flex', flexDirection: 'column', ...UNSCROLLABLE } } }}>
     {/* A styled deck is full bleed: the bar floats over its corner (the slate's name stays for a
         screen reader), so the deck's own colour fills the screen. */}
     <Box component="header" className={`sb-presenter-bar${immersive ? ' sb-presenter-bar-immersive' : ''}`} sx={immersive ? {

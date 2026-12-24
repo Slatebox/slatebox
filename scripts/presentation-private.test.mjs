@@ -7,21 +7,22 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
-import { PRESENTATION_HIDDEN, SOURCE_OWNER, presentationReadOptions, withoutHidden } from '../web/app/imports/api/common/presentation-private.mjs'
+import { BEFORE_STYLE, HELD_WORDS, PRESENTATION_HIDDEN, REWRITTEN, SAVE_MARK, SOURCE_OWNER, presentationReadOptions, withoutHidden } from '../web/app/imports/api/common/presentation-private.mjs'
 
 const APP = new URL('../web/app/', import.meta.url).pathname
 const read = (rel) => readFileSync(join(APP, rel), 'utf8')
 
-test('a read of every field, or one that leaves some out, leaves the source owner out too', () => {
-  assert.deepEqual(presentationReadOptions(undefined), { fields: { [SOURCE_OWNER]: 0 } })
-  assert.deepEqual(presentationReadOptions({ sort: { version: -1 } }), { sort: { version: -1 }, fields: { [SOURCE_OWNER]: 0 } })
-  assert.deepEqual(presentationReadOptions({ fields: { speakerNotes: 0 } }), { fields: { speakerNotes: 0, [SOURCE_OWNER]: 0 } })
-  assert.deepEqual(presentationReadOptions({ projection: {} }), { projection: { [SOURCE_OWNER]: 0 } })
+test('a read of every field, or one that leaves some out, leaves the server\'s own fields out too: the source owner, and the words a board hides', () => {
+  assert.deepEqual(presentationReadOptions(undefined), { fields: { [SOURCE_OWNER]: 0, [HELD_WORDS]: 0, [SAVE_MARK]: 0, [REWRITTEN]: 0, [BEFORE_STYLE]: 0 } })
+  assert.deepEqual(presentationReadOptions({ sort: { version: -1 } }), { sort: { version: -1 }, fields: { [SOURCE_OWNER]: 0, [HELD_WORDS]: 0, [SAVE_MARK]: 0, [REWRITTEN]: 0, [BEFORE_STYLE]: 0 } })
+  assert.deepEqual(presentationReadOptions({ fields: { speakerNotes: 0 } }), { fields: { speakerNotes: 0, [SOURCE_OWNER]: 0, [HELD_WORDS]: 0, [SAVE_MARK]: 0, [REWRITTEN]: 0, [BEFORE_STYLE]: 0 } })
+  assert.deepEqual(presentationReadOptions({ projection: {} }), { projection: { [SOURCE_OWNER]: 0, [HELD_WORDS]: 0, [SAVE_MARK]: 0, [REWRITTEN]: 0, [BEFORE_STYLE]: 0 } })
   // a read that names its fields gets only those (and _id): the source owner only when named
   assert.deepEqual(presentationReadOptions({ fields: { name: 1 } }), { fields: { name: 1 } })
   assert.deepEqual(presentationReadOptions({ fields: { _id: 0, deck: 1 } }), { fields: { _id: 0, deck: 1 } })
   assert.deepEqual(withoutHidden({ _id: 'p', name: 'x', [SOURCE_OWNER]: 'u1' }), { _id: 'p', name: 'x' })
-  assert.deepEqual(PRESENTATION_HIDDEN, { [SOURCE_OWNER]: 0 })
+  assert.deepEqual(withoutHidden({ _id: 'p', [HELD_WORDS]: { ids: [], words: {} }, [SAVE_MARK]: 'm', [REWRITTEN]: {}, [BEFORE_STYLE]: {} }), { _id: 'p' })
+  assert.deepEqual(PRESENTATION_HIDDEN, { [SOURCE_OWNER]: 0, [HELD_WORDS]: 0, [SAVE_MARK]: 0, [REWRITTEN]: 0, [BEFORE_STYLE]: 0 })
 })
 
 test('every read through the collection on the server goes through it (publications and answers included)', () => {

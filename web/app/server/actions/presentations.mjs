@@ -21,12 +21,14 @@ import { drawnSlate } from './slate-view.mjs'
 import { slateViewModel } from '../mcp/slate-view.mjs'
 import { DECK_FORMATS, exportDeckFile } from '../common/slate-export.mjs'
 import { deliverExport, EXPORT_TOOLSET, exportFileOutput, exportProblem, runExport, slateLink } from './slate-export.mjs'
-import { MAX_SPEAKER_NOTE_CHARS, MAX_SPEAKER_NOTE_STEPS, notesForSteps, withNotes } from '../../imports/api/common/speaker-notes.mjs'
+import { MAX_SPEAKER_NOTE_CHARS, MAX_SPEAKER_NOTE_STEPS, hiddenNotes, notesForSteps, withNotes } from '../../imports/api/common/speaker-notes.mjs'
 import { applyCoaching, checklistOf, presentationQuality, stampQuality, storedQuality } from '../../imports/api/common/presentation-quality.mjs'
 import { composeDeck, deckQuality } from '../../imports/ui/components/presentations/presentationCompose.mjs'
 import { pushInDeckRecord } from '../../imports/ui/components/presentations/presentationPushIns.mjs'
 import { planQuality, workshopDeck } from '../../imports/ui/components/presentations/presentationPlan.mjs'
 import { playsWornStyle } from '../../imports/ui/components/presentations/presentationBake.mjs'
+import { BEFORE_STYLE } from '../../imports/api/common/presentation-private.mjs'
+import { lookBeforeStyle } from '../methods/hidden-decks.mjs'
 import { applyAll as applyImportPlans, createImportedSlate } from './slate-import-core.mjs'
 import { mermaidProblem } from './slate-mermaid-export.mjs'
 import { diagramPlans, importOrigin } from '../../imports/api/common/mermaid/index.mjs'
@@ -143,7 +145,8 @@ const boxOf = (box) =>
 // withNotes: the caller's own deck, so each step carries its speaker notes (another's deck never does).
 export const deckSummary = (row, slate = null, { withNotes: ownNotes = false } = {}) => {
   const frames = framesOf(row, slate)
-  const said = ownNotes ? notesForSteps(row.viewpoints || [], row.speakerNotes) : null
+  const seen = (ids) => (row.leftOutNotes?.length ? ids.filter((id) => !row.leftOutNotes.includes(id)) : ids)
+  const said = ownNotes ? notesForSteps(row.viewpoints || [], row.speakerNotes) : null, hidden = ownNotes ? hiddenNotes(row.viewpoints || [], row.speakerNotes) : []
   return {
     presentationId: row._id,
     version: row.version ?? 1,
@@ -153,7 +156,7 @@ export const deckSummary = (row, slate = null, { withNotes: ownNotes = false } =
     styles: STYLE_IDS,
     steps: (row.viewpoints || []).map((step, index) => {
       const frame = frames[index] || null
-      const nodeIds = [step.nodeIds ?? []].flat().filter((id) => id != null).map(String)
+      const nodeIds = seen([step.nodeIds ?? []].flat().filter((id) => id != null).map(String))
       return {
         step: index,
         layout: LAYOUTS.includes(step.layout) ? step.layout : 'group',
@@ -163,9 +166,11 @@ export const deckSummary = (row, slate = null, { withNotes: ownNotes = false } =
         nodeIds,
         box: boxOf(frame?.box),
         fill: Number.isFinite(frame?.camera?.fill) ? frame.camera.fill : 0.86,
-        hide: Array.isArray(frame?.hide) ? frame.hide.map(String) : [],
+        hide: Array.isArray(frame?.hide) ? seen(frame.hide.map(String)) : [],
         duration: Math.round(Number(frame?.duration ?? step.duration) || 3200),
         ...(said && { speakerNotes: said[index] || '' }),
+        // (hidden, not empty: it gives an answer a board still hides)
+        ...(hidden[index] && { speakerNotesHidden: true }),
       }
     }),
     checklist: checklistOf(qualityOf(row, slate)),
@@ -179,6 +184,16 @@ async function deckOf(deps, shareId, principal) {
   return row
 }
 
+// That deck as it is stored, for whatever changes it: the one read leaves out the lines a board hides (mount.js), and saving
+// those blanks would lose the words for good. → { row, hides(line), shown(part): the part as it may be answered }
+// Without it nothing is saved: the row that was read may have those blanks.
+async function storedOf(deps, row) {
+  if (!deps.storedPresentation) return { row, marked: row, hides: () => false, shown: (part) => part, back: (value) => ({ value, lost: 0 }) }
+  const stored = await deps.storedPresentation(row._id)
+  if (!stored) throw problem(409, 'conflict', 'This presentation was removed in the meantime. Read the slate\'s presentation again.')
+  return stored
+}
+
 // The deck a reader plays: their own latest, else the slate's published presentation, published by someone
 // who could edit the slate (methods/published-deck.mjs) (the deck the web's Present link plays to everyone who opens it).
 // withSteps (an export): only decks with at least one step count, the newest first, the way the
@@ -187,7 +202,8 @@ export async function playedDeckOf(deps, shareId, principal, slate, { withSteps 
   const plays = (row) => Boolean(row) && (!withSteps || (Array.isArray(row.viewpoints) && row.viewpoints.length > 0))
   const own = await deps.latestPresentation?.(shareId, principal.userId, ...(withSteps ? [{ withSteps }] : []))
   if (plays(own)) return own
-  const published = await deps.publishedPresentation?.(shareId, ...(withSteps ? [{ withSteps }] : []))
+  // (as it is read now, without what the slate's boards hide by now; the published talk itself stays as it is)
+  const asPublished = await deps.publishedPresentation?.(shareId, ...(withSteps ? [{ withSteps }] : [])), published = asPublished && deps.shownToReaders ? await deps.shownToReaders(asPublished) : asPublished
   if (published && Array.isArray(published.viewpoints) && plays(published)) {
     const author = published.userId
     if (publishedByEditor(published) || (author && slate?.userId === author)) return published
@@ -515,17 +531,20 @@ export const presentationsSetStyle = defineAction({
     if (!row?.direction?.steps) throw problem(409, 'conflict', 'This presentation has no art direction to restyle. Open the slate and press Present to plan it again.')
     const overrides = input.palette ? { palette: input.palette } : {}
     const styleRef = Object.keys(overrides).length ? { id: input.style, overrides } : { id: input.style }
-    return wearOnSlate(principal, ctx, row, styleRef, { message: `Wore the ${input.style} style on the slate: its canvas background, its notes' look and its art.` })
+    return wearOnSlate(principal, ctx, row, (marked) => marked.direction, styleRef, { message: `Wore the ${input.style} style on the slate: its canvas background, its notes' look and its art.` })
   },
 })
 
 // A deck worn on the slate itself (the slate IS the presentation): inside the save core, so a person's save that
 // lands first is built on, and the deck is the camera over it. One edit of the caller's own: slates.undo takes the
-// whole style back. `remix: false` wears the direction as given (a kept suggestion), not remixed for the style.
-async function wearOnSlate(principal, ctx, row, styleRef, { message, remix = true } = {}) {
+// whole style back. directionOf(the deck, its hidden lines marked): the direction to wear. `remix: false` wears the direction as given (a kept suggestion), not remixed for the style.
+const WEAR_TRIES = 4
+async function wearOnSlate(principal, ctx, row, directionOf, styleRef, { message, remix = true } = {}) {
   const { deps } = ctx
   const slate = ctx.resource
   const extra = await asAgentWearing(principal, slate, ctx)
+  const wearing = async () => { const kept = await storedOf(deps, row); return { kept, deck: { ...row, direction: directionOf(kept.marked) } } }
+  let { kept, deck } = await wearing()
   let worn = null
   let before = null
   let undoable = null
@@ -540,7 +559,7 @@ async function wearOnSlate(principal, ctx, row, styleRef, { message, remix = tru
       conditions: { userId: slate.userId, orgId: slate.orgId ?? null, ...sharedSaveConditions(slate, principal.userId) },
       build(current) {
         before = current
-        worn = wearDeckOnSlate(current, row, styleRef, { remix })
+        worn = wearDeckOnSlate(current, deck, styleRef, { remix })
         if (!worn) throw problem(409, 'conflict', 'There is nothing on this slate to wear a style on.')
         // Each line is kept on its own (defaultLineColor, put back, would recolor every line).
         undoable = undoRecord(current, worn.slate, ['background', 'style'])
@@ -564,8 +583,21 @@ async function wearOnSlate(principal, ctx, row, styleRef, { message, remix = tru
   }
   if (extra.onApplied) await extra.onApplied({ before, after: worn.slate, revision: saved.revision })
   await showAgent(principal, slate, { message, report: { targets: worn.deck.steps[0]?.nodeIds || [] } }, deps)
-  await deps.savePresentation(row._id, worn.change)
-  return deckSummary({ ...row, ...worn.change }, worn.slate, { withNotes: true })
+  // The slate wears what may be seen; the deck keeps, of the lines left out of that, the words it is stored with.
+  // Changed by somebody since it was read: the style is put on the deck as it is now, so nothing they wrote is lost.
+  for (let tries = 0, { change } = worn; tries < WEAR_TRIES; tries += 1) {
+    if (tries) {
+      ({ kept, deck } = await wearing())
+      change = wearDeckOnSlate(before, deck, styleRef, { remix })?.change ?? change
+    }
+    const { row: stored, shown, back, since } = kept
+    const { value, lost } = back(change)
+    if (lost) continue
+    const was = lookBeforeStyle(stored)
+    const set = { ...value, ...(worn.original && !playsWornStyle(stored) && JSON.stringify(shown(was)) !== JSON.stringify(was) && { [BEFORE_STYLE]: lookBeforeStyle(stored, worn.original) }) }
+    if (await deps.savePresentation(row._id, set, since) !== null) return deckSummary({ ...row, ...change }, worn.slate, { withNotes: true })
+  }
+  throw problem(409, 'conflict', 'The slate wears the style, but its presentation was changed at the same time and kept its own look. Read it again and set the style once more.')
 }
 
 // Keep one suggestion of the quality bar's coaching (Ask Slatebox's Keep, or an outside agent improving its deck): the
@@ -603,40 +635,41 @@ export const presentationsCoach = defineAction({
     if (!suggestion) throw problem(409, 'conflict', 'That suggestion is not open any more. Read the checklist again (presentations.get) and keep one it lists.', { details: { reason: 'stale_suggestion', open: open.map((entry) => entry.id) } })
     const change = suggestion.change || {}
     const worn = playsWornStyle(row)
-    const layout = parsedLayout(row.presentationData)
+    const { row: stored, shown, since } = await storedOf(deps, row)
+    const layout = parsedLayout(stored.presentationData)
+    // what is saved is made from the deck as it is stored; what is answered goes without what a board hides
+    const saved = async (set) => {
+      if (await deps.savePresentation(row._id, set, since) === null) throw problem(409, 'conflict', 'This presentation was changed in the meantime. Read its checklist again (presentations.get) and keep one it lists.', { details: { reason: 'stale_suggestion' } })
+      return deckSummary({ ...row, ...shown(set) }, ctx.resource, { withNotes: true })
+    }
     // A workshop's plan: the styled wrapper that keeps the host's lanes in their order (a title, a push-in per lane, a
     // pull-back, an ending, the style the slate wears). Composing it as Slatebox's own deck would drop the lanes.
     if (change.kind === 'lanes') {
       if (!layout?.nodes) throw problem(409, 'conflict', 'This presentation was made before decks were composed. Open the slate and press Present to plan it again.')
       const slateStyle = ctx.resource?.options?.style
-      const wrapped = workshopDeck(row.viewpoints || [], layout, { name: ctx.resource?.options?.name || row.name || '', style: slateStyle })
+      const wrapped = workshopDeck(stored.viewpoints || [], layout, { name: ctx.resource?.options?.name || row.name || '', style: slateStyle })
       const style = cleanStyleRef(slateStyle?.id === wrapped.style ? slateStyle : wrapped.style)
-      const set = stampQuality({ viewpoints: wrapped.viewpoints, direction: null, style, quality: planQuality(wrapped.viewpoints, layout, { workshop: true, style: wrapped.style }) })
-      await deps.savePresentation(row._id, set)
-      return deckSummary({ ...row, ...set }, ctx.resource, { withNotes: true })
+      return saved(stampQuality({ viewpoints: wrapped.viewpoints, direction: null, style, quality: planQuality(wrapped.viewpoints, layout, { workshop: true, style: wrapped.style }) }))
     }
     // A plain plan (no art direction): Slatebox's own direction for the slate, with its push-ins, a title and an ending.
     if (change.kind === 'compose' || (change.kind === 'style' && !row.direction?.steps)) {
       if (!layout?.nodes) throw problem(409, 'conflict', 'This presentation was made before decks were composed. Open the slate and press Present to plan it again.')
       const record = pushInDeckRecord({ layout, name: row.name || '', ...(change.style && { style: change.style }), recompose: true })
-      const set = { direction: record.direction, style: record.style, viewpoints: record.viewpoints, quality: record.quality }
-      await deps.savePresentation(row._id, set)
-      return deckSummary({ ...row, ...set }, ctx.resource, { withNotes: true })
+      return saved({ direction: record.direction, style: record.style, viewpoints: record.viewpoints, quality: record.quality })
     }
     if (!row.direction?.steps) throw problem(409, 'conflict', 'This presentation has no art direction to change. Open the slate and press Present to plan it again.')
     if (change.kind === 'style') {
-      return wearOnSlate(principal, ctx, row, { id: change.style }, { message: `Wore the ${change.style} style on the slate, as the checklist suggested.` })
+      return wearOnSlate(principal, ctx, row, (deck) => deck.direction, { id: change.style }, { message: `Wore the ${change.style} style on the slate, as the checklist suggested.` })
     }
     const direction = applyCoaching(row.direction, suggestion)
     if (direction === row.direction) throw problem(409, 'conflict', 'That suggestion no longer fits this presentation. Read the checklist again (presentations.get).', { details: { reason: 'stale_suggestion' } })
     const ask = suggestion.ask.replace(/\?$/, '')
-    if (worn) return wearOnSlate(principal, ctx, { ...row, direction }, row.style || row.direction.style, { remix: false, message: `Kept a suggestion for the presentation: ${ask.charAt(0).toLowerCase()}${ask.slice(1)}.` })
+    if (worn) return wearOnSlate(principal, ctx, row, (deck) => applyCoaching(deck.direction, suggestion), row.style || row.direction.style, { remix: false, message: `Kept a suggestion for the presentation: ${ask.charAt(0).toLowerCase()}${ask.slice(1)}.` })
     if (!layout?.nodes) throw problem(409, 'conflict', 'This presentation was made before decks were composed. Open the slate and press Present to plan it again.')
     const style = row.style || row.direction.style
-    const deck = composeDeck(layout, direction, { style })
-    const set = stampQuality({ direction, style, viewpoints: deck.steps, quality: deckQuality(deck, style) })
-    await deps.savePresentation(row._id, set)
-    return deckSummary({ ...row, ...set }, ctx.resource, { withNotes: true })
+    const kept = applyCoaching(stored.direction, suggestion)
+    const deck = composeDeck(layout, kept, { style })
+    return saved(stampQuality({ direction: kept, style, viewpoints: deck.steps, quality: deckQuality(deck, style) }))
   },
 })
 
@@ -742,20 +775,23 @@ export const presentationsSetNotes = defineAction({
       ? await deps.ownPresentation?.(input.presentationId, input.shareId, principal.userId)
       : await deckOf(deps, input.shareId, principal)
     if (!row || !ownDeck(row, principal)) throw problem(404, 'not_found', 'You have no such presentation of this slate. Read yours with presentations.get.')
-    const steps = Array.isArray(row.viewpoints) ? row.viewpoints : []
+    const { row: stored, shown } = await storedOf(deps, row)
+    const steps = Array.isArray(stored.viewpoints) ? stored.viewpoints : []
+    // A note a board hides was read as empty: sent back so, it was not cleared, and keeps its words.
+    const asRead = hiddenNotes(steps, shown({ speakerNotes: stored.speakerNotes }).speakerNotes)
     let speakerNotes
     try {
-      speakerNotes = withNotes(steps, row.speakerNotes, input.notes)
+      speakerNotes = withNotes(steps, stored.speakerNotes, input.notes.filter(({ step, text }) => !asRead[step] || String(text).trim()))
     } catch (error) {
       if (error instanceof RangeError) throw problem(400, 'invalid_step', `${error.message} It has ${steps.length} step${steps.length === 1 ? '' : 's'} (0 to ${Math.max(0, steps.length - 1)}).`)
       throw error
     }
     await deps.savePresentation(row._id, { speakerNotes })
-    const said = notesForSteps(steps, speakerNotes)
+    const now = shown({ speakerNotes }).speakerNotes, said = notesForSteps(steps, now), hidden = hiddenNotes(steps, now)
     return {
       presentationId: row._id,
       version: row.version ?? 1,
-      steps: steps.map((step, index) => ({ step: index, caption: step.narrative || '', speakerNotes: said[index] })),
+      steps: shown({ viewpoints: steps }).viewpoints.map((step, index) => ({ step: index, caption: step.narrative || '', speakerNotes: said[index], ...(hidden[index] && { speakerNotesHidden: true }) })),
     }
   },
 })

@@ -13,6 +13,8 @@ import apiTokenService from '../api-token-auth.mjs'
 import { resolvePresentationSlate } from '../methods/creative-slates'
 import { renderSvgToPng } from '../common/render-svg.mjs'
 import { audit } from '../audit/recorder.mjs'
+import { waitingNotes } from '../../imports/api/common/waiting-notes.mjs'
+import { HIDING_FIELDS } from '../methods/hidden-decks.mjs'
 import { VIEWER_FIELDS } from '../common/slate-people.mjs'
 import { AuditEvents } from '../audit/meteor'
 import { requestBucket } from '../metering/client-address.mjs'
@@ -59,6 +61,12 @@ export const attestations = createAttestations({
   slateChangers: slateChangersFrom(SlateEvents.rawCollection()),
   lastAttested: lastAttestedFrom(AuditEvents.rawCollection(), { cloud: isCloudEdition(Meteor.settings) }),
   findSlate: (shareId) => Slates.rawCollection().findOne({ shareId }, { projection: { userId: 1, orgId: 1, studentTouched: 1, 'options.isPublic': 1 } }),
+  // Whether a board of the slate hides notes now from whoever only reads it.
+  // (a slate that cannot be found may hide some)
+  heldBack: async (slate) => {
+    const whole = slate.nodes ? slate : await Slates.rawCollection().findOne({ shareId: slate.shareId }, { projection: HIDING_FIELDS })
+    return !whole || waitingNotes(whole).size > 0
+  },
   record: (entry) => audit.record(entry),
   render,
   pdf: attestationPdf,

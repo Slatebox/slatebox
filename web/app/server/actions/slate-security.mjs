@@ -8,6 +8,7 @@ import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { tokenLike } from './principal.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
+import { slateForReader } from '../common/slate-for-reader.mjs'
 import { sharedSaveConditions } from '../methods/native-slate-save.mjs'
 import { privateSlateDocument } from '../private-slate-document.mjs'
 import { runExpiry } from '../../imports/api/common/slate-operation-runs.mjs'
@@ -64,8 +65,8 @@ const REPORT = {
 // person in the app as the canvas checks them.
 async function securitySlate(principal, shareId, { deps, inPage }, write) {
   if (principal.kind === 'agent') {
-    const { slate, authorized } = await deps.authorizeTokenForSlate(tokenLike(principal), shareId, write)
-    if (authorized) return slate
+    const { slate, authorized, access } = await deps.authorizeTokenForSlate(tokenLike(principal), shareId, write)
+    if (authorized) return slateForReader(slate, access) // (its tables quote the notes)
     throw slate ? problem(403, 'forbidden', 'Slate not found or unavailable.') : problem(404, 'not_found', 'Slate not found or unavailable.')
   }
   const found = await deps.resolveSlateForUser(shareId, principal.userId, { inPage: inPage === true })

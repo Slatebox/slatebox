@@ -308,7 +308,7 @@ footer { border-top: 1px solid var(--sb-border); padding: 6px 12px; display: fle
     for (var k in state.args) args[k] = state.args[k];
     args.from = first;
     say(saying);
-    request("tools/call", { name: TOOL, arguments: args }).then(function (result) { onResult(result); say(""); }, function () { say("That part could not be shown.", true); });
+    request("tools/call", { name: TOOL, arguments: args }).then(function (result) { say(""); onResult(result); }, function () { say("That part could not be shown.", true); });
   }
   /** Whether stops follow the ones shown. */
   function moreAfter() {
@@ -375,7 +375,7 @@ ${SLATE_DRAWING_JS}
       shapeFor(node, g);
       textFor(node, g);
     }
-    if (picture.truncated) say("Part of this slate is shown here. Open it in Slatebox for all of it.");
+    say(notShown(picture, "Part of this slate is shown here. Open it in Slatebox for all of it."));
   }
 
   // ---- the camera journey -------------------------------------------------------------

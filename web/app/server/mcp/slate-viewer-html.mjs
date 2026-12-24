@@ -102,53 +102,132 @@ export const SLATE_DRAWING_JS = String.raw`  var POLYGONS = {
     return out.length ? out.join(" ") : null;
   }
 
-  function wrap(text, maxChars, maxLines) {
-    var out = [];
-    var paragraphs = String(text || "").split(/\r?\n/);
-    for (var p = 0; p < paragraphs.length && out.length < maxLines; p++) {
-      var words = paragraphs[p].split(/\s+/).filter(Boolean);
-      var line = "";
-      if (!words.length) { out.push(""); continue; }
-      for (var i = 0; i < words.length; i++) {
-        var word = words[i];
-        while (word.length > maxChars) {
-          if (line) { out.push(line); line = ""; }
-          out.push(word.slice(0, maxChars)); word = word.slice(maxChars);
-          if (out.length >= maxLines) break;
-        }
-        if (out.length >= maxLines) break;
-        var next = line ? line + " " + word : word;
-        if (next.length > maxChars) { out.push(line); line = word; } else line = next;
-        if (out.length >= maxLines) break;
-      }
-      if (line && out.length < maxLines) out.push(line);
+  // How wide words are in the font and size this reader's browser draws them with: each word of a font is measured once.
+  var ruler = null, rulerFont = "", widths = new Map();
+  function widthOf(word, size, style, family) {
+    var font = style + size + "px " + family, key = font + "|" + word, known = widths.get(key);
+    if (known !== undefined) return known;
+    try { ruler = ruler || document.createElement("canvas").getContext("2d"); } catch (e) {}
+    if (ruler && rulerFont !== font) {
+      ruler.font = style + size + "px " + SANS; // (stays, when the browser cannot read the name of the note's own font)
+      ruler.font = rulerFont = font;
     }
-    var all = String(text || "").replace(/\s+/g, " ").trim();
-    var shown = out.join(" ").replace(/\s+/g, " ").trim();
-    if (out.length && shown.length < all.length) out[out.length - 1] = out[out.length - 1].replace(/.?$/, "…");
-    while (out.length && out[out.length - 1] === "") out.pop();
-    return out;
+    known = ruler ? ruler.measureText(word).width : word.length * size * 0.56;
+    widths.set(key, known);
+    return known;
+  }
+
+  /**
+   * A note's words in lines, as the canvas lays them out (slateboxjs core/wrapText.ts): they wrap between words, and none is
+   * left out. Where the reader's font is wider than the note's own, the whole note's words are drawn smaller, down to the
+   * canvas's own smallest, until they fit the box. An address breaks after its slashes and dots, a longer code anywhere.
+   * Words without a box stay at 85% and run a little past their foot instead, where nothing stands (clearBelow).
+   * from: the largest size it tries, in twentieths of the note's own.
+   */
+  var SMALLEST = 0.3, LINE = 1.25, DEEP = 0.22; // a line's height, and how far letters go under it, in font sizes
+  function clearBelow(node) {
+    var foot = node.y + node.h, clear = node.h / 2;
+    for (var id in byId) {
+      var o = byId[id], beside = o.x >= node.x + node.w || o.x + o.w <= node.x;
+      var behind = o.x <= node.x && o.x + o.w >= node.x + node.w && o.y <= node.y && o.y + o.h >= foot;
+      if (o === node || beside || o.y + o.h <= foot) continue;
+      clear = Math.min(clear, Math.max(0, (behind ? o.y + o.h : o.y) - foot));
+    }
+    return clear;
+  }
+  function layWords(node, from) {
+    var full = n(node.fontSize, 16), style = styleOf(node), family = familyOf(node);
+    var room = Math.max(24, node.w - 14);
+    var words = String(node.text).split(/\r?\n/).map(function (text) {
+      var out = [];
+      text.split(/\s+/).filter(Boolean).forEach(function (word) {
+        if (widthOf(word, full, style, family) <= room * 2) { out.push({ text: word, gap: true }); return; }
+        (word.match(/[^/.\-_?&=#]*[/.\-_?&=#]|[^/.\-_?&=#]+$/g) || [word]).forEach(function (piece, at) {
+          var wide = widthOf(piece, full, style, family), letters = Array.from(piece), many = wide > room / SMALLEST ? Math.max(1, Math.floor(letters.length * room / wide)) : letters.length;
+          for (var i = 0; i < letters.length; i += many) out.push({ text: letters.slice(i, i + many).join(""), gap: !at && !i });
+        });
+      });
+      return out;
+    });
+    while (words.length && !words[words.length - 1].length) words.pop();
+    for (var step = from; ; step--) {
+      var size = full * step / 20, space = widthOf(" ", size, style, family), lines = [], fits = true;
+      words.forEach(function (paragraph) {
+        var line = "", at = 0;
+        paragraph.forEach(function (word) {
+          var wide = widthOf(word.text, size, style, family), gap = word.gap ? space : 0;
+          if (wide > room) fits = false;
+          if (line && at + gap + wide > room) { lines.push(line); line = ""; }
+          at = line ? at + gap + wide : wide;
+          line += (line && word.gap ? " " : "") + word.text;
+        });
+        lines.push(line);
+      });
+      var past = ((lines.length - 1) * LINE + 0.85 + DEEP) * size - node.h;
+      if ((fits && (past <= 0 || (step === 17 && node.opacity === 0 && past <= clearBelow(node)))) || step <= 20 * SMALLEST) return { lines: lines, size: size, step: step };
+    }
+  }
+  function styleOf(node) { return (node.italic ? "italic " : "") + (node.bold ? "700 " : ""); }
+  function familyOf(node) { return (node.fontFamily ? node.fontFamily + ", " : "") + SANS; }
+
+  /** Where laid words stand: each line's own place, and the first one's baseline. */
+  function placeWords(node, laid) {
+    var size = laid.size, lineHeight = size * LINE, pad = 7, count = laid.lines.length, block = count * lineHeight;
+    var x = node.alignX === "left" ? node.x + pad : node.alignX === "right" ? node.x + node.w - pad : node.x + node.w / 2;
+    var top = node.alignY === "top" ? node.y + pad : node.alignY === "bottom" ? node.y + node.h - pad - block : node.y + (node.h - block) / 2;
+    // The first line's letters stand under the box's top, the last one's above its foot.
+    return { x: x, y: Math.max(node.y + size * 0.85, Math.min(top + size, node.y + node.h - size * DEEP - (count - 1) * lineHeight)), lineHeight: lineHeight };
+  }
+  function lettersOf(node, laid) {
+    var at = placeWords(node, laid);
+    return laid.lines.map(function (line, i) {
+      var wide = widthOf(line, laid.size, styleOf(node), familyOf(node)), y = at.y + i * at.lineHeight;
+      var x = node.alignX === "left" ? at.x : node.alignX === "right" ? at.x - wide : at.x - wide / 2;
+      return { x: x, right: x + wide, y: y - laid.size * 0.75, foot: y + laid.size * DEEP };
+    });
+  }
+
+  /**
+   * The words as they are drawn. A line that wraps only because the reader's font is wide may land on the words of a note
+   * whose frame overlaps this one's, both without a box (a list of sources): those words are drawn smaller too, not under 85%, until none do.
+   */
+  var usual = new WeakMap(); // a note's words before that
+  function usualWords(node) {
+    if (!usual.has(node)) usual.set(node, layWords(node, 20));
+    return usual.get(node);
+  }
+  function drawnWords(node) {
+    var first = usualWords(node), laid = first, best = first;
+    if (first.lines.length < 2 || node.opacity !== 0 || node.rotate) return first;
+    var others = Object.keys(byId).map(function (id) { return byId[id]; }).filter(function (o) {
+      return o !== node && o.text && o.opacity === 0 && !o.rotate && o.textOpacity !== 0 && o.x < node.x + node.w && o.x + o.w > node.x && o.y < node.y + node.h && o.y + o.h > node.y;
+    }).reduce(function (all, o) { return all.concat(lettersOf(o, usualWords(o))); }, []);
+    var lands = function (air) {
+      return lettersOf(node, laid).some(function (a) { return others.some(function (b) { return a.x < b.right && b.x < a.right && a.y - air < b.foot && b.y < a.foot + air; }); });
+    };
+    // (once smaller, with a little air between them)
+    while (lands(laid === first ? 0 : laid.size * 0.2)) {
+      if (laid.step <= 17) return best;
+      laid = layWords(node, laid.step - 1);
+      if (best === first && !lands(0)) best = laid;
+    }
+    return laid;
   }
 
   function textFor(node, g) {
     if (!node.text) return;
-    var size = n(node.fontSize, 16);
-    var lineHeight = size * 1.25;
-    var pad = 8;
-    var maxChars = Math.max(1, Math.floor((node.w - pad * 2) / (size * 0.56)));
-    var maxLines = Math.max(1, Math.floor((node.h - pad) / lineHeight));
-    var lines = wrap(node.text, maxChars, maxLines);
+    var laid = drawnWords(node), lines = laid.lines, size = laid.size;
     if (!lines.length) return;
-    var anchor = node.alignX === "left" ? "start" : node.alignX === "right" ? "end" : "middle";
-    var tx = node.alignX === "left" ? node.x + pad : node.alignX === "right" ? node.x + node.w - pad : node.x + node.w / 2;
-    var block = lines.length * lineHeight;
-    var top = node.alignY === "top" ? node.y + pad : node.alignY === "bottom" ? node.y + node.h - pad - block : node.y + (node.h - block) / 2;
-    var t = el("text", { x: tx, y: top, "text-anchor": anchor, "font-size": size, fill: node.color || "#1f2328",
-      "font-family": (node.fontFamily ? node.fontFamily + ", " : "") + SANS, "font-weight": node.bold ? "700" : null, "font-style": node.italic ? "italic" : null, opacity: node.textOpacity }, g);
-    for (var i = 0; i < lines.length; i++) {
-      var span = el("tspan", { x: tx, dy: i === 0 ? size : lineHeight }, t);
-      span.textContent = lines[i];
-    }
+    var at = placeWords(node, laid), anchor = node.alignX === "left" ? "start" : node.alignX === "right" ? "end" : "middle";
+    var t = el("text", { x: at.x, y: at.y, "text-anchor": anchor, "font-size": size, fill: node.color || "#1f2328",
+      "font-family": familyOf(node), "font-weight": node.bold ? "700" : null, "font-style": node.italic ? "italic" : null, opacity: node.textOpacity }, g);
+    for (var i = 0; i < lines.length; i++) if (lines[i]) el("tspan", { x: at.x, y: at.y + i * at.lineHeight }, t).textContent = lines[i];
+  }
+
+  /** What a picture leaves out, for the line under it. more: what to say when it holds only some of the notes. */
+  function notShown(picture, more) {
+    var n = picture.waiting;
+    return (picture.truncated ? [more] : []).concat(n ? [n === 1 ? "1 note stays hidden until its board is answered." : n + " notes stay hidden until their board is answered."] : []).join(" ");
   }
 
   function edgePoint(box, toward) {
@@ -312,7 +391,8 @@ button[hidden] { display: none; }
 svg#canvas { width: 100%; height: 100%; display: block; user-select: none; -webkit-user-select: none; text-rendering: geometricPrecision; }
 .note { cursor: pointer; }
 .note text { pointer-events: none; }
-.note.selected .shape { stroke: var(--sb-accent); stroke-width: 3; }
+.note.selected .shape { stroke: var(--sb-accent); stroke-width: 3; stroke-opacity: 1; }
+.note.selected .shape[opacity="0"] { opacity: 1; fill-opacity: 0; }
 .label { paint-order: stroke; stroke: var(--sb-canvas); stroke-width: 4px; stroke-linejoin: round; font-size: 13px; fill: var(--sb-canvas-ink); }
 #message { position: absolute; left: 0; right: 0; top: 40%; text-align: center; color: var(--sb-canvas-ink); padding: 0 24px; }
 #message[hidden] { display: none; }
@@ -555,7 +635,7 @@ footer { border-top: 1px solid var(--sb-border); padding: 6px 12px; display: fle
     $("refresh").disabled = true;
     setStatus("Refreshing", false);
     request("tools/call", { name: "show_slate", arguments: { shareId: state.shareId } })
-      .then(function (result) { onResult(result); say(""); })
+      .then(function (result) { say(""); onResult(result); })
       .catch(function () { setStatus("Paused", false); say("The slate could not be refreshed.", true); })
       .then(function () { $("refresh").disabled = false; });
   });
@@ -605,7 +685,7 @@ ${SLATE_DRAWING_JS}
       }
     }
     showMessage(nodes.length ? "" : "This slate has no notes yet.");
-    if (picture.truncated) say("Showing the first " + nodes.length + " notes. Open it in Slatebox for all of them.");
+    if (picture.truncated || picture.waiting) say(notShown(picture, "Showing the first " + nodes.length + " notes. Open it in Slatebox for all of them."));
     if (state.selected && !byId[state.selected]) select(null);
     else if (state.selected) select(state.selected);
     if (!keepView) { view.touched = false; size(); firstView(); } else apply();

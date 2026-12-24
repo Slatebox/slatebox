@@ -1,8 +1,25 @@
+import { hiddenNotes, withoutHidden } from '../../common/hiddenNotes.mjs'
+
 // The copy of a slate the live stage plays (never saved back): every note on the canvas, the notes
 // a board draws (its lanes and cards) included. The saved document leaves those out (the engine's
 // isDerivedNode: a board redraws them from its own model), so a copy made for saving would show a
 // kept deck's board steps as empty space. → JSON string, or null.
 export function stageCopy(slate) {
+  return cleanCopy(copyOf(slate), slate)
+}
+/**
+ * The last gate before the stage (BasePresent stageJSON): the copy it is given (JSON string, or null), whoever made it and
+ * whenever, without the notes a board on this slate hides now. A copy that has none of them comes back as it is.
+ */
+export function cleanCopy(copy, slate) {
+  if (!copy || !hiddenNotes(slate).size) return copy ?? null
+  // A note a board still hides (common/hiddenNotes.mjs) is an empty place here, with no line to it: nothing on the stage
+  // would hide it, and the steps are framed with its place, so nothing moves when it is answered during the talk.
+  const json = typeof copy === 'string' ? JSON.parse(copy) : copy, kept = new Map(withoutHidden(json, slate).nodes.map((node) => [node.options.id, node]))
+  return JSON.stringify({ ...json, nodes: json.nodes.map((node) => kept.get(node.options.id) ?? placeOf(node.options)) })
+}
+const placeOf = ({ id, xPos, yPos, width, height }) => ({ options: { id, xPos, yPos, width, height, text: '', backgroundColor: 'transparent', borderWidth: 0, opacity: 0 }, relationships: { associations: [] } })
+function copyOf(slate) {
   const engine = slate?.v2 ?? slate
   try {
     if (typeof engine?.exportJSON === 'function' && typeof engine.isDerivedNode === 'function' && Array.isArray(engine.nodes?.allNodes)) {

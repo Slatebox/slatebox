@@ -15,7 +15,7 @@ import { slateViewModel } from '../../mcp/slate-view.mjs'
 import { slateSvgInTime } from '../../common/slate-export.mjs'
 import { renderSvgToPng } from '../../common/render-svg.mjs'
 import { fetchPublicImage } from '../../common/safe-fetch.mjs'
-import { runExport, deliverExport, exportProblem } from '../slate-export.mjs'
+import { runExport, deliverExport, exportProblem, slateLink } from '../slate-export.mjs'
 import { EXPORT_FORMATS, PNG_SCALES, THEME_FONTS } from '../../../imports/api/common/infographics/contract.mjs'
 import { exportInfographicFile, InfographicExportError, subsetFonts } from '../../infographics/export.mjs'
 
@@ -94,7 +94,7 @@ export const infographicsExport = defineAction({
     const format = input.format ?? 'pptx'
     let made
     try {
-      made = await runExport(principal, deps, (deadline) => exportInfographicFile(slate, { format, scale: input.scale ?? 2 }, infographicDrawing(deps, deadline)))
+      made = await runExport(principal, deps, (deadline) => exportInfographicFile(slate, { format, scale: input.scale ?? 2 }, { ...infographicDrawing(deps, deadline), link: slateLink(deps, slate) }))
     } catch (error) {
       throw infographicProblem(error)
     }

@@ -38,6 +38,7 @@ import FormControlLabel from '@mui/material/FormControlLabel'
 import Switch from '@mui/material/Switch'
 import cloneDeep from 'lodash.clonedeep'
 import CodeIcon from '@mui/icons-material/Code'
+import { stepAgain } from '../../api/common/speaker-notes.mjs'
 import CloseIcon from '@mui/icons-material/Close' // Add this import at the top with other imports
 import { Slatebox } from 'slateboxjs'
 import BasePresent from './presentations/BasePresent'
@@ -50,7 +51,10 @@ import { presentationShareUrl, presentationShareLinks } from './presentations/pr
 import { refineButtonSx } from './presentations/presenterBar.mjs'
 import buildFallbackPresentation, { reconcileViewpoints } from './presentations/buildFallbackPresentation.mjs'
 import { workshopScenes, workshopScenesKey } from './presentations/workshopScenes.mjs'
-import prepareSlateSurface from './presentations/prepareSlateSurface'
+import prepareSlateSurface, { retakeStage } from './presentations/prepareSlateSurface'
+import { hiddenNotes, onHiddenChange } from '../common/hiddenNotes.mjs'
+import LeftOutLines from './presentations/LeftOutLines'
+import { leftOutAfter } from './presentations/leftOutWords.mjs'
 import { cssUrl } from './presentations/presentationBackground.mjs'
 import {
   extractPresentationLayout,
@@ -62,8 +66,12 @@ import { planArrival } from './presentations/presentationSteps.mjs'
 import { carryImages, composeDeck, pictureSlots, remixDirection } from './presentations/presentationCompose.mjs'
 import { pushInDeckRecord } from './presentations/presentationPushIns.mjs'
 import { hasStyleOriginal, isBakedDeck, ownLayout, ownNotesOf, playsLook, revertToOriginal, revertedPresentation, wearStyle } from './presentations/presentationBake.mjs'
-import { layoutOfNodes } from '../../api/common/slate-layout-core.mjs'
-import { missingNotes, sameOrient, stageCopy, whenDrawn } from './presentations/stageCopy.mjs'
+import { layoutOfNodes, wordless } from '../../api/common/slate-layout-core.mjs'
+import { carried, isHiddenLine, withoutMarks } from '../../api/common/hidden-lines.mjs'
+import { keptByHand } from '../../api/common/refinement-words.mjs'
+import { missingNotes, stageCopy, whenDrawn } from './presentations/stageCopy.mjs'
+import { useCleanStage } from './presentations/useCleanStage.js'
+import { showReverted } from './presentations/revertedStage.mjs'
 import { composeInfographicDeck } from './presentations/presentationInfographic.mjs'
 import { slateCarriesFacts } from './infographics/factsModel.mjs'
 import StyleSheet from './presentations/StyleSheet'
@@ -92,6 +100,9 @@ const noticeFor = (result) => (result.trivial ? null : result.empty ? result.rea
 // since it was made are shown (see completeDeck). Its steps play in its own order: a board's lanes
 // open only the automatic sequence, never a deck someone kept (their cards are brought up to date).
 const playDeck = (viewpoints, layout, scenes) => completeDeck(reconcileViewpoints(viewpoints, layout, scenes, { inOrder: true }), layout)
+const CHANGED = 'This presentation was changed in the meantime.'
+const REVERTED_WITHOUT = 'The original is back, but some of its lines are missing. Look through your steps.'
+const changedMeanwhile = (error) => error?.error === 'presentation-changed'
 // A deck with its look (an art direction and a style) is composed from the slate as it is now:
 // its steps are the viewpoints played, its look what the live canvas draws. → { viewpoints, look }
 // or null for a deck without a look.
@@ -191,6 +202,12 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
   const [customPromptValue, setCustomPromptValue] = useState('')
   const [baseUrl, setBaseUrl] = useState(Meteor.settings.public.baseUrl)
   const [publishMessage, setPublishMessage] = useState(null)
+  // Whether the deck this page has came with the marks of its hidden lines (hidden-lines.mjs). A live talk led again after a
+  // reload has it as followers do, without: a blank line of that one is never taken as meant.
+  const marked = useRef(true)
+  // Somebody else changed this presentation: nothing was saved over it. at: 'step' (a step is being written) or 'page'; { busy, error }
+  const [meanwhile, setMeanwhile] = useState(null)
+  const [leftOutLines, setLeftOutLines] = useState(null) // { lines, error, busy } while publishing asks about them
   const [showViewpointBorders, setShowViewpointBorders] = useState(false)
   const [activeViewpointSettings, setActiveViewpointSettings] = useState(null)
   const [localNarrative, setLocalNarrative] = useState('')
@@ -407,6 +424,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
 
         if (resume) {
           // Back in a live session this tab leads: the deck everyone is following, as it is.
+          marked.current = false
           const resumed = styledDeckOf(resume.deck)
           setCurPresentation((prev) => ({
             ...prev,
@@ -475,7 +493,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
             arrive({ name, viewpoints: look ? viewpoints : processViewpoints(viewpoints, preziData), look, kept: true }, { live: Boolean(live) })
           }
           // Followers get the deck with its look, and compose it over their own drawing of the slate.
-          live?.onDeck({ name, viewpoints: viewpoints.map(({ nodeIds, narrative, duration }) => ({ nodeIds, narrative, duration })), ...(look ? { style: look.style, direction: look.direction } : {}) })
+          live?.onDeck({ name, viewpoints: viewpoints.map(({ nodeIds, narrative, duration }) => ({ nodeIds, narrative, duration })), ...(look ? { style: look.style, direction: withoutMarks(look.direction) } : {}) })
           return
         }
 
@@ -581,12 +599,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
       // The same save's changes (the results area losing its placeholder) land with the notes.
       await new Promise((resolve) => { setTimeout(resolve, 250) })
       if (gone) return
-      setCurPresentation((prev) => (prev.slateJSON ? { ...prev, slateJSON: stageCopy(slate) } : prev))
-      try {
-        const surface = await prepareSlateSurface(slate, { drawn: workshopScenes(workshop).map((scene) => scene.nodeIds[0]) })
-        if (gone) return
-        setCurPresentation((prev) => (prev.slateSVG && sameOrient(prev.orientData, surface.orient) ? { ...prev, slateSVG: surface.svg } : prev))
-      } catch { /* the snapshot stays as it was */ }
+      await retakeStage(slate, setCurPresentation, { drawn: workshopScenes(workshop).map((scene) => scene.nodeIds[0]), alive: () => !gone })
     }
     window.addEventListener('slatebox:room-drawn', onDrawn)
     return () => {
@@ -594,6 +607,13 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
       window.removeEventListener('slatebox:room-drawn', onDrawn)
     }
   }, [slate, workshop])
+
+  // A board answered during the talk shows the note it kept back until then, the same way.
+  useEffect(() => {
+    let gone = false
+    const stop = onHiddenChange(slate, () => retakeStage(slate, setCurPresentation, { alive: () => !gone, onRaw: setRawSvg }))
+    return () => { gone = true; stop() }
+  }, [slate])
 
   const handleUnpublish = async (presentation) => {
     await Meteor.callAsync(CONSTANTS.methods.presentations.unpublish, {
@@ -606,7 +626,8 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     setTimeout(() => setPublishMessage(null), 5000)
   }
 
-  const handlePublish = async (event) => {
+  // leftOut: what its owner chose for the lines a board's hidden answer keeps out of it (LeftOutLines), each { line, text }
+  const handlePublish = async (event, leftOut) => {
     // Publishing disables this button (the version is published), and a disabled button drops the
     // keyboard to the page: Escape, the arrows and Space would no longer reach the presenter. The
     // presenter's own focusable frame keeps it.
@@ -634,15 +655,27 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         // the player draws.
         slateJSON: curPresentation.slateJSON,
         manualViewpointChanges,
+        marks: marked.current,
         intentionId:
           slate.options.ai?.isConversation?.intentionInitialData?.intentionId,
+        ...(leftOut && { leftOut }),
       }
     ).catch((error) => {
+      if (error?.error === 'lines-left-out' && Array.isArray(error.details?.lines)) {
+        setLeftOutLines((before) => ({ lines: leftOutAfter(leftOut && before?.lines, error.details.lines), error: leftOut ? error.reason : '' }))
+        return null
+      }
+      // (what was written for those lines stays: the steps are read again, and it is published with a second press)
+      if (changedMeanwhile(error)) { if (leftOut) setLeftOutLines((now) => ({ ...now, busy: false, changed: true, error: CHANGED })); else setMeanwhile({ at: 'page' }); return null }
+      if (leftOut) setLeftOutLines(null)
       setPublishMessage(error?.reason || error?.message || 'The presentation could not be published.')
       setTimeout(() => setPublishMessage(null), 8000)
       return null
     })
     if (!presentationUrl) return
+    setLeftOutLines(null)
+    // (what was written in the dialog is in the presentation now: this page has it too, or its next save would put the old line back)
+    if (leftOut?.some(({ text }) => text)) await openAgain()
     // Show temporary message and copy URL
     try {
       await navigator.clipboard.writeText(presentationUrl)
@@ -668,33 +701,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     }
     if (refinementMessage?.length) {
       setCurPresentation((prev) => ({ ...prev, isAnalyzing: true }))
-      if (
-        manualViewpointChanges.updated.length > 0 ||
-        manualViewpointChanges.deleted.length > 0
-      ) {
-        const updatedRefinment =
-          manualViewpointChanges.updated.length > 0
-            ? `Ensure the following viewpoints retain the duration and narrative properties: ${manualViewpointChanges.updated
-                .map(
-                  (change) =>
-                    `Any viewpoints with nodeIds "${change.nodeIds.join(
-                      ','
-                    )}" should retain a ${change.duration} duration and a "${
-                      change.narrative
-                    }" narrative`
-                )
-                .join('; ')}. `
-            : ''
-
-        const deletedRefinment =
-          manualViewpointChanges.deleted.length > 0
-            ? ` Any viewpoints with nodeIds "${manualViewpointChanges.deleted
-                .map((change) => change.nodeIds.join(','))
-                .join('; ')}" should NOT be recreated.`
-            : ''
-
-        refinementMessage += ` When recreating the viewpoints, ensure any viewpoints that have been manually changed retain the values as defined by the user. ${updatedRefinment}${deletedRefinment}`
-      }
+      refinementMessage += keptByHand(manualViewpointChanges)
       let result = null
       try {
         result = await Meteor.callAsync(
@@ -788,10 +795,11 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     // The deck played now is kept with the slate's original the first time it wears a style.
     const look = curPresentation.deckLook
     const presentation = look ? { style: look.style ?? null, direction: look.direction ?? null, deck: look.deck ?? null } : null
-    const worn = wearStyle(current, styleRef, { direction, name: slate.options.name, presentation })
+    const hidden = hiddenNotes(slate)
+    const worn = wearStyle(current, styleRef, { direction, name: slate.options.name, presentation, hidden })
     // The room and the save path take the styled slate (as an undo's replacement is sent).
     const snapshot = await replaceInOwnStep(engine, worn.slate, 'style')
-    setCurPresentation((prev) => ({ ...prev, slateJSON: snapshot, deckLook: { deck: worn.deck, direction: worn.direction, style: worn.deck.style }, viewpoints: worn.deck.steps }))
+    setCurPresentation((prev) => ({ ...prev, slateJSON: hidden.size ? stageCopy(slate) : snapshot, deckLook: { deck: worn.deck, direction: worn.direction, style: worn.deck.style }, viewpoints: worn.deck.steps }))
     return worn
   }
   // "Revert to original": the slate exactly as it was before it first wore a style (kept on the
@@ -811,9 +819,17 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
       const reverted = revertedPresentation(back, presentation, row?.viewpoints, curPresentation.viewpoints, look?.deck?.steps)
       const { deck, style } = reverted
       const direction = reverted.direction || look?.direction || null
-      setCurPresentation((prev) => ({ ...prev, slateJSON: snapshot, deckLook: { deck, direction, style: style || deck.style }, viewpoints: deck.steps }))
-      if (presentationId) await Meteor.callAsync(CONSTANTS.methods.presentations.update, { presentationId, revert: { deck, direction, style } })
+      const saved = await showReverted({
+        stage: hiddenNotes(slate).size ? stageCopy(slate) ?? curPresentation.slateJSON : null,
+        snapshot,
+        look: { deck, direction, style: style || deck.style },
+        save: presentationId ? () => Meteor.callAsync(CONSTANTS.methods.presentations.update, { presentationId, marks: marked.current, revert: { ...reverted, direction } }) : null,
+        openAgain,
+        show: (what) => setCurPresentation((prev) => ({ ...prev, ...what })),
+      })
+      if (saved?.linesMissing) setPublishMessage(REVERTED_WITHOUT)
     } catch (err) {
+      if (changedMeanwhile(err)) { setMeanwhile({ at: 'page' }); return }
       setPublishMessage(`The original could not be brought back: ${err?.reason || err?.message || 'try again'}`)
       setTimeout(() => setPublishMessage(null), 6000)
     }
@@ -825,7 +841,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     const current = slateCopy(slate)
     if (!look?.direction || !current) return
     // The same steps in the new style's beats, read from the slate's own notes (not a worn style's art).
-    const { layout } = layoutOfNodes(ownNotesOf(current))
+    const layout = wordless(layoutOfNodes(ownNotesOf(current)).layout, hiddenNotes(slate))
     const direction = remixDirection(look.direction, layout, { id }, { name: slate.options.name })
     let worn = null
     try {
@@ -837,8 +853,9 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     }
     if (!presentationId || !worn) return
     try {
-      await Meteor.callAsync(CONSTANTS.methods.presentations.update, { presentationId, style: { id }, deck: worn.deck, direction: worn.direction })
+      await Meteor.callAsync(CONSTANTS.methods.presentations.update, { presentationId, marks: marked.current, style: { id }, deck: worn.deck, direction: worn.direction, original: worn.original })
     } catch (err) {
+      if (changedMeanwhile(err)) { setMeanwhile({ at: 'page' }); return }
       setPublishMessage(`The style could not be saved: ${planFailureReason(err)}`)
       setTimeout(() => setPublishMessage(null), 6000)
     }
@@ -857,17 +874,18 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     if (!presentationId || pictureBusy) return
     setPictureBusy(true)
     try {
-      const result = await Meteor.callAsync(CONSTANTS.methods.presentations.update, { presentationId, picture: { slot, action } })
+      const result = await Meteor.callAsync(CONSTANTS.methods.presentations.update, { presentationId, marks: marked.current, picture: { slot, action } })
       const look = curPresentation.deckLook
       if (result?.direction && look?.deck) {
         // A worn style takes the new picture onto the slate (one undo step).
         const worn = await wearOnSlate(result.direction, look.style)
-        if (worn) await Meteor.callAsync(CONSTANTS.methods.presentations.update, { presentationId, style: look.style, deck: worn.deck, direction: worn.direction })
+        if (worn) await Meteor.callAsync(CONSTANTS.methods.presentations.update, { presentationId, marks: marked.current, style: look.style, deck: worn.deck, direction: worn.direction, original: worn.original })
       } else if (result?.direction && look) {
         const deck = composeDeck(curPresentation.presentationData, result.direction, { style: look.style })
         setCurPresentation((prev) => ({ ...prev, deckLook: { direction: result.direction, style: deck.style }, viewpoints: deck.steps }))
       }
     } catch (err) {
+      if (changedMeanwhile(err)) { setMeanwhile({ at: 'page' }); return }
       setPublishMessage(err?.reason || 'The picture could not be changed.')
       setTimeout(() => setPublishMessage(null), 6000)
     } finally {
@@ -969,11 +987,45 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     }
   }
 
+  // The deck as it is stored now, in the place of what this page had of it (slateJSON: with this stage). → its steps, or null
+  const openAgain = async ({ slateJSON } = {}) => {
+    setMeanwhile((now) => now && { ...now, busy: true, error: '' })
+    try {
+      const result = await Meteor.callAsync(CONSTANTS.methods.presentations.load, {
+        slate: { shareId: slate.shareId, isTemplate: slate.options.basedOnTemplate, name: slate.options.name }, selectVersion: currentVersion,
+      })
+      if (!result) throw new Error('This presentation is not there any more.')
+      const scenes = workshopScenes(workshop), layout = curPresentation.presentationData
+      // (back at its original, the stage plays that one's deck, also on a slate of a note or two)
+      const styled = (slateJSON && isBakedDeck(result.deck)) || playsLook(result, { boards: scenes.length > 0, trivial: isTrivialLayout(layout) }) ? styledDeck(result, layout) : null
+      const steps = styled?.viewpoints ?? processViewpoints(playDeck(result.viewpoints, layout, scenes), layout)
+      marked.current = true
+      setPresentationId(result.presentationId)
+      setCurPresentation((prev) => ({ ...prev, viewpoints: steps, ...(styled && { deckLook: styled.look }), ...(slateJSON && { slateJSON }) }))
+      setMeanwhile(null)
+      return steps
+    } catch (error) {
+      setMeanwhile((now) => ({ at: 'page', ...now, busy: false, error: error?.reason || error?.message || 'It could not be opened. Try again in a moment.' }))
+      return null
+    }
+  }
+  // The same step of it, with the words that were being written still in the box.
+  const openStepAgain = async () => {
+    const steps = await openAgain()
+    if (!steps?.length) return
+    const index = stepAgain(curPresentation.viewpoints, steps, editingViewpointIndex)
+    setEditingViewpointIndex(index)
+    setScenePosition(index)
+    setActiveViewpointSettings({ viewpoint: steps[index], index, reread: true })
+  }
+
   const handlePresentationUpdate = async (updateData) => {
     const viewpointsManuallyChanged = await Meteor.callAsync(
       CONSTANTS.methods.presentations.update,
       {
         presentationId,
+        // (a line that is hidden says so, and only one that is not marked was emptied: api/common/hidden-lines.mjs)
+        marks: marked.current,
         ...updateData,
       }
     )
@@ -1213,14 +1265,21 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         narrative: localNarrative,
         duration: Math.round(localDuration * 1000),
       }
+      // words written over a hidden line keep its mark (another page may still have it); emptied again, it is an empty line
+      const before = curPresentation.viewpoints[editingViewpointIndex]
+      if (!localNarrative.trim() && before.narrative?.trim()) updatedViewpoints[editingViewpointIndex] = { ...withoutMarks(updatedViewpoints[editingViewpointIndex]), ...carried(before, { kicker: 'kicker' }) }
       const [edited] = updatedViewpoints.splice(editingViewpointIndex, 1)
       updatedViewpoints.splice(scenePosition, 0, edited)
       try {
         await handlePresentationUpdate({
           viewpoints: updatedViewpoints,
           updatedViewpoint: edited,
+          // (as this page had it: a line is emptied only by somebody who saw its words)
+          before,
         })
+        setMeanwhile(null)
       } catch (error) {
+        if (changedMeanwhile(error)) { setMeanwhile({ at: 'step' }); return }
         setPublishMessage(error.reason || 'The viewpoint could not be saved.')
         return
       }
@@ -1231,8 +1290,9 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
   const viewpointSettingsPopover = (
     <Popover
       open={Boolean(activeViewpointSettings)}
-      anchorEl={viewpointSettingsAnchorEl}
-      onClose={() => setActiveViewpointSettings(null)}
+      // (the buttons are drawn anew with the steps)
+      anchorEl={() => (viewpointSettingsAnchorEl?.isConnected ? viewpointSettingsAnchorEl : containerRef.current?.querySelector(`button[aria-label="Edit viewpoint ${(editingViewpointIndex ?? 0) + 1}"]`) ?? containerRef.current)}
+      onClose={() => { setActiveViewpointSettings(null); setMeanwhile(null) }}
       anchorOrigin={{
         vertical: 'bottom',
         horizontal: 'left',
@@ -1282,10 +1342,16 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
             onChange={(e) => {
               setLocalNarrative(e.target.value)
             }}
+            helperText={isHiddenLine(activeViewpointSettings?.viewpoint, 'narrative') && !localNarrative ? 'Hidden, not empty: it gives an answer a board still hides. It comes back once the board is answered.' : undefined}
             sx={{ mb: 2 }}
           />
         )}
 
+        {activeViewpointSettings?.reread && (activeViewpointSettings.viewpoint?.narrative ?? '') !== localNarrative && !isHiddenLine(activeViewpointSettings.viewpoint, 'narrative') && (
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }} data-step-says="">
+            {activeViewpointSettings.viewpoint?.narrative ? `This step now says: ${activeViewpointSettings.viewpoint.narrative}` : 'This step is empty now.'} Save to use your words.
+          </Typography>
+        )}
         <TextField fullWidth select label="Position in presentation" value={scenePosition}
           onChange={event => setScenePosition(Number(event.target.value))} sx={{ mb: 2 }}>
           {curPresentation.viewpoints.map((_, index) =>
@@ -1315,6 +1381,12 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
           }}
           sx={{ mb: 2 }}
         />
+        {meanwhile?.at === 'step' && (
+          <Box role="alert" data-changed-meanwhile="" sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, mb: 2, p: 1.5, borderRadius: 1, bgcolor: 'action.hover' }}>
+            <Typography variant="body2">{meanwhile.error || `${CHANGED} Your words stay here.`}</Typography>
+            <Button size="small" variant="contained" disableElevation disabled={meanwhile.busy} onClick={openStepAgain} sx={{ flexShrink: 0 }}>Open it again</Button>
+          </Box>
+        )}
         <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 1 }}>
           <Button
             onClick={() => {
@@ -1332,6 +1404,11 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
               handlePresentationUpdate({
                 viewpoints: updatedViewpoints,
                 deletedViewpoint,
+              }).catch((error) => {
+                // (not taken: the step is still there)
+                setCurPresentation((prev) => ({ ...prev, viewpoints: curPresentation.viewpoints }))
+                if (changedMeanwhile(error)) setMeanwhile({ at: 'page' })
+                else setPublishMessage(error?.reason || 'The viewpoint could not be deleted.')
               })
               setActiveViewpointSettings(null)
             }}
@@ -1365,10 +1442,11 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     </Popover>
   )
 
+  const stageJSON = useCleanStage(curPresentation.slateJSON, slate)
+
   // Publish: this version is published; or another one is (offered: publish this version in its place); or none yet.
   const offer = publishOffer(slatePresentations, currentVersion, { isPublic: curPresentation.isPublic })
   const currentPublished = offer.published
-  const audience = currentPublished ? offer.label : 'Private draft'
   // The public link exists once any version is published (the viewer shows the published one).
   const shareUrl = presentationShareUrl(slatePresentations, { baseUrl, slateShareId: slate?.shareId })
   const shareLinks = presentationShareLinks(shareUrl, slate?.options?.name)
@@ -1406,7 +1484,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
           <CloseIcon />
         </IconButton>
       </Box>
-      <Typography variant="subtitle2">Audience for version {currentVersion}: {audience}</Typography>
+      <Typography variant="subtitle2">Audience for version {currentVersion}: {offer.audience}</Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
         Publishing lets anyone with the presentation link or an embed view this version.
         Your canvas sharing settings stay the same.
@@ -1757,7 +1835,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
                   aria-description="Anyone with the presentation link or an embed can view this version after publication."
                   aria-label="Publish presentation"
                   onClick={handlePublish}
-                  disabled={planning || currentPublished || !presentationId}
+                  disabled={planning || (currentPublished && !offer.again) || !presentationId}
                   size="small"
                   startIcon={<PublishIcon />}
                   sx={{ color: plainColor(curPresentation?.presentationControlsColorKey) || 'common.white' }}
@@ -1848,12 +1926,24 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
           <Typography variant="body2">{publishMessage}</Typography>
         </Box>
       )}
+      {meanwhile?.at === 'page' && (
+        <Box role="alert" data-changed-meanwhile="" sx={{ position: 'absolute', top: '70px', left: '50%', transform: 'translateX(-50%)', zIndex: 1001, width: 'max-content', maxWidth: 'calc(100% - 32px)',
+          bgcolor: 'background.paper', color: 'text.primary', borderRadius: 1, boxShadow: 2, mt: 2, py: 1, pl: 2, pr: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Typography variant="body2">{meanwhile.error || CHANGED}</Typography>
+          <Button size="small" variant="contained" disableElevation disabled={meanwhile.busy} onClick={openAgain} sx={{ flexShrink: 0 }}>Open it again</Button>
+          <IconButton size="small" aria-label="Close" onClick={() => setMeanwhile(null)}><CloseIcon fontSize="small" /></IconButton>
+        </Box>
+      )}
+      <LeftOutLines lines={leftOutLines?.lines} error={leftOutLines?.error} busy={Boolean(leftOutLines?.busy)} onCancel={() => setLeftOutLines(null)}
+        onOpenAgain={leftOutLines?.changed ? async () => { setLeftOutLines((now) => ({ ...now, busy: true })); const steps = await openAgain(); setMeanwhile(null); setLeftOutLines((now) => now && { ...now, busy: false, ...(steps ? { changed: false, error: '' } : { error: 'It could not be opened. Try again in a moment.' }) }) } : null}
+        onPublish={(leftOut) => { setLeftOutLines((now) => ({ ...now, busy: true })); handlePublish(null, leftOut) }} />
       <BasePresent
         ref={refMethods}
         // Presenting to everyone starts once its deck is planned (at most PLAN_TIMEOUT_MS): the
         // presenter waits at the start, so the plan never moves them back.
         holdAtStart={livePlanning && planning}
         containerRef={containerRef}
+        stageJSON={stageJSON}
         slateSVG={curPresentation.slateSVG}
         orientData={curPresentation.orientData}
         showNarrative={curPresentation.showNarrative}

@@ -3,6 +3,8 @@
 // source, artwork tokens, the font subsets (open-license theme fonts only), the server's files and
 // the SVG a browser may hand over for Canva.
 // Run: node --test scripts/infographic-export.test.mjs
+import { slateSvg } from '../web/app/server/common/slate-export-svg.mjs'
+import { slateViewModel } from '../web/app/server/mcp/slate-view.mjs'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -128,6 +130,10 @@ test('the server\'s files: pptx editable; svg and png drawn from the frame and s
   assert.equal(svg.fileName, 'Plans-that-stay-current-design.svg')
   assert.match(Buffer.from(svg.bytes).toString(), /viewBox="1000 2000 1080 1350"/)
   assert.ok(svg.warnings.some((w) => /Drawn by the server/.test(w)))
+  const { nodes: [first] } = slate
+  const wordy = { ...slate, nodes: [{ options: { ...first.options, id: 'wordy', opacity: 1, textOpacity: 1, svgContent: undefined, text: 'far too many words for this box '.repeat(9), width: 90, height: 30, fontSize: 16 } }, ...slate.nodes] }
+  const cut = await exportInfographicFile(wordy, { format: 'svg' }, { slateSvg: (picture, options) => slateSvg(picture, options), picture: slateViewModel, link: { href: 'https://app.example/canvas/Plan1', closed: true } })
+  assert.ok(cut.warnings.includes("This file does not show everything on the slate: 1 note has more words than fit. Give people the slate's link with it (only people with access can open it): https://app.example/canvas/Plan1"), cut.warnings.join(' | '))
   const png = await exportInfographicFile(slate, { format: 'png', scale: 4 }, deps)
   assert.equal(png.fileName, 'Plans-that-stay-current-4x.png')
   assert.equal(png.scale, 4)

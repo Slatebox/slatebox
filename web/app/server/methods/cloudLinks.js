@@ -2,7 +2,7 @@
 // A slate's picture in the app's image store (a cloud link): utils.getCloudLink. Google Drive and
 // Docs are the Google integration's (enterprise/server/google), not here.
 import { Meteor } from 'meteor/meteor'
-import { check } from 'meteor/check'
+import { check, Match } from 'meteor/check'
 import { requireEditableSlate } from '../common/slate-access'
 import { drawPicture } from '../common/picture-worker.mjs'
 import { photoKind } from '../common/photo-clean.mjs'
@@ -93,10 +93,12 @@ method[CONSTANTS.methods.utils.getCloudLink] = async function (
   isSvg,
   _retiredFrame, // the template gallery's framed preview (retired)
   updateAPILink,
-  forShare = false
+  forShare = false,
+  hid = [] // the notes its boards keep back that this picture leaves out, by the page that drew it
 ) {
   check(slateId, String)
   check(imgData, String)
+  check(hid, Match.Where((ids) => Array.isArray(ids) && ids.length <= 2000 && ids.every((id) => typeof id === 'string' && id.length <= 200)))
   const user = await Meteor.userAsync()
   if (user) {
     // Only someone who may edit the slate sets its preview images.
@@ -124,6 +126,7 @@ method[CONSTANTS.methods.utils.getCloudLink] = async function (
       const slateUpdate = {
         'options.staticImage': slateImageUrl,
         'options.staticImageTimestamp': Date.now(),
+        previewHid: hid,
       }
 
       // save static images to slate

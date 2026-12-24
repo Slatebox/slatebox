@@ -25,7 +25,8 @@ import { notePos } from 'slateboxjs/operations'
 import * as shapes from 'slateboxjs/shapes'
 import { composeDeck, deckQuality, engineTextHeight, fitNoteFont, frameBox, localDirection, normalizeDirection, showsOn } from './presentationCompose.mjs'
 import { PRESENTATION_STYLES_MARKER, STYLES, cleanStyleRef, darkText, resolveStyle, textOn } from './presentationStyles.mjs'
-import { layoutOfNodes } from '../../../api/common/slate-layout-core.mjs'
+import { carried, hasHiddenLines, withoutMarks } from '../../../api/common/hidden-lines.mjs'
+import { layoutOfNodes, wordless } from '../../../api/common/slate-layout-core.mjs'
 import { readBackground, withBackground } from './presentationBackground.mjs'
 
 /** The version of the deck a worn style plays: steps over the slate's own notes. */
@@ -211,6 +212,8 @@ export const hasStyleOriginal = (slateJSON) => {
 // The slate fields a style changes, and so the ones its original keeps.
 const LOOK_OPTIONS = ['containerStyle', 'defaultLineColor', 'style']
 
+const recordId = () => [...globalThis.crypto.getRandomValues(new Uint8Array(12))].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+
 /**
  * The slate with its original kept (options.styleOriginal) unless it keeps one already: its notes
  * exactly as they are, the look of the slate (background, line color, the style it wears), and the
@@ -222,7 +225,9 @@ export function keepOriginal(doc, { presentation = null } = {}) {
   if (hasStyleOriginal(doc)) return doc
   const options = {}
   for (const key of LOOK_OPTIONS) if (doc.options[key] !== undefined && doc.options[key] !== null) options[key] = clone(doc.options[key])
-  const kept = presentation && typeof presentation === 'object' ? clone({ style: presentation.style ?? null, direction: presentation.direction ?? null, deck: presentation.deck ?? null }) : null
+  const kept = presentation && typeof presentation === 'object' ? clone(withoutMarks({ style: presentation.style ?? null, direction: presentation.direction ?? null, deck: presentation.deck ?? null })) : null
+  // (its own id: the deck it is of keeps a copy on the server under the same one, whole where this one has hidden lines blank)
+  if (kept) Object.assign(kept, { id: recordId(), ...(hasHiddenLines(presentation) && { blanks: true }) })
   doc.options.styleOriginal = { v: STYLE_ORIGINAL_VERSION, nodes: clone(doc.nodes || []), options, ...(kept ? { presentation: kept } : {}) }
   return doc
 }
@@ -645,14 +650,15 @@ function restyledArt(node, old) {
  * → { slate, deck } where deck is { version: 5, style, steps: [{ layout, box, lit, own, hide,
  *   decor, dim, deep, camera, reveal, duration, kicker, narrative }] }.
  */
-export function wearStyle(slateJSON, styleRef, { direction = null, name = '', ambient = false, presentation = null } = {}) {
-  const doc = keepOriginal(parse(slateJSON), { presentation })
+export function wearStyle(slateJSON, styleRef, { direction = null, name = '', ambient = false, presentation = null, hidden = new Set() } = {}) {
+  const before = parse(slateJSON), first = !hasStyleOriginal(before), doc = keepOriginal(before, { presentation })
   const title = name || doc.options.name || ''
   // What the slate holds now: its own notes and the art an earlier style added.
   const own = (doc.nodes || []).filter((node) => !isStyleArt(node)).map((node) => ({ ...node, options: unworn(node.options || {}) }))
   const oldArt = (doc.nodes || []).filter(isStyleArt)
   const linked = linkedIds(doc.nodes)
-  const { layout, origin } = layoutOfNodes(own)
+  const { layout: whole, origin } = layoutOfNodes(own)
+  const layout = wordless(whole, hidden) // (what a board still hides is on no title card or caption the style adds)
   if (!layout.nodes.length) throw new Error('The slate has no notes to wear a style on.')
   // The same style worn again (another picture, the same chip) keeps what was set on it by hand.
   const worn = wornStyle(doc)
@@ -750,6 +756,7 @@ export function wearStyle(slateJSON, styleRef, { direction = null, name = '', am
       kicker: step.kicker || '',
       narrative: step.narrative || '',
       nodeIds: step.nodeIds,
+      ...carried(step, { kicker: 'kicker', narrative: 'narrative' }),
       ...(pictures.length ? { credits: pictures } : {}),
       // A push-in names what a phone frames (presentationCamera.mjs stepForScreen): its note and detail, edge to edge.
       ...(step.phone?.frame?.length ? { phone: { box: shift(frameBox(composed, { camera: { frame: step.phone.frame.map(String) } })), fill: step.phone.fill } } : {}),
@@ -757,6 +764,8 @@ export function wearStyle(slateJSON, styleRef, { direction = null, name = '', am
   })
   return {
     slate: doc,
+    // (the record's id, when this step made it: the server keeps this deck's look under it)
+    original: (first && doc.options.styleOriginal.presentation?.id) || null,
     direction: { ...dir, style: ref },
     deck: { version: BAKED_DECK_VERSION, style: styleRecord(ref), decor: decorIds, steps },
     // the quality bar over the deck as composed (its stage notes say which are art and which only words)
@@ -824,7 +833,7 @@ export function cameraDeck(slateJSON, viewpoints = []) {
     // A composed scene can request the same whole-frame phone treatment as
     // infographic steps. Keep the frame tied to the current, editable notes.
     const camera = { fill: 0.86, roll: 0, ...(point.camera?.fitFrame === true && { fitFrame: true }) }
-    return box ? { layout: point.layout || 'group', box, lit: ids.length ? ids : 'all', own: [], hide: [], camera, reveal: 'fade', duration: point.duration || 3200, kicker: point.kicker || '', narrative: point.narrative || point.caption || '', nodeIds: about } : null
+    return box ? { layout: point.layout || 'group', box, lit: ids.length ? ids : 'all', own: [], hide: [], camera, reveal: 'fade', duration: point.duration || 3200, kicker: point.kicker || '', narrative: point.narrative || point.caption || '', nodeIds: about, ...carried(point, { kicker: 'kicker', narrative: point.caption !== undefined && point.narrative === undefined ? 'caption' : 'narrative' }) } : null
   }).filter(Boolean)
   if (!steps.length && whole) steps.push({ layout: 'overview', box: whole, lit: 'all', own: [], hide: [], camera: { fill: 0.92, roll: 0 }, reveal: 'fade', duration: 3600, kicker: '', narrative: '', nodeIds: all })
   return { version: BAKED_DECK_VERSION, style: wornStyle(doc), decor: [], steps }
@@ -858,6 +867,9 @@ export const isBakedDeck = (deck) => deck?.version === BAKED_DECK_VERSION && Arr
  */
 export const playsLook = (saved, { boards = false, trivial = false } = {}) => !trivial && (!boards || isBakedDeck(saved?.deck))
 
+// (blanks: a board hid some of its lines when the record was made)
+const recordOf = (kept) => ({ ...(kept?.id && { original: kept.id }), ...(kept?.blanks && { blanks: true }) })
+
 /**
  * What a saved presentation plays once its slate is back at its original (revertToOriginal): the
  * deck kept with the original if it was a worn style's deck (its art is back too), else the camera
@@ -866,10 +878,10 @@ export const playsLook = (saved, { boards = false, trivial = false } = {}) => !t
  * whole slate). → { deck, direction, style } for presentations.update { revert }.
  */
 export function revertedPresentation(back, kept = null, ...fallbackSteps) {
-  if (isBakedDeck(kept?.deck)) return { deck: kept.deck, direction: kept.direction ?? null, style: kept.style ?? kept.deck.style ?? null }
+  if (isBakedDeck(kept?.deck)) return { deck: kept.deck, direction: kept.direction ?? null, style: kept.style ?? kept.deck.style ?? null, ...recordOf(kept) }
   const steps = [kept?.deck?.steps, ...fallbackSteps].find((list) => Array.isArray(list) && list.length) || []
   const deck = cameraDeck(back, steps)
-  return { deck, direction: kept ? kept.direction ?? null : null, style: kept ? kept.style ?? null : wornStyle(back) }
+  return { deck, direction: kept ? kept.direction ?? null : null, style: kept ? kept.style ?? null : wornStyle(back), ...recordOf(kept) }
 }
 
 /** Whether a saved presentation row plays a worn style's deck (so a revert of its slate must put it back). */

@@ -70,7 +70,7 @@ import { teamScim } from '../scim/meteor'
 import { rosters } from '../roster/meteor'
 import { shapeService } from '../shapes/meteor'
 import { iconCreditStore } from '../vendor-icon-credits'
-import { createPresentationFor, deckRequestFor, planDeckPointsFor, publishedDeckOf, savePresentation } from '../methods/presentations'
+import { asStored, createPresentationFor, deckRequestFor, decksAsHiddenNow, markedDeck, planDeckPointsFor, publishedDeckOf, saveDeck } from '../methods/presentations'
 import { mediaLookup } from '../media/meteor'
 import { posterAllowedFor, createHourlyLimit } from '../media/media-lookup.mjs'
 import { cleanPhoto } from '../common/photo-clean.mjs'
@@ -114,7 +114,8 @@ import { createComponentReader } from '../apart/components.mjs'
 import { createInfographicsService } from '../infographics/meteor'
 import { meteorEmailInvites } from '../sharing/email-invites-meteor'
 import { meteorHuddleLinks } from '../huddle/link-meteor'
-import { SOURCE_OWNER } from '../../imports/api/common/presentation-private.mjs'
+import { HELD_WORDS, REWRITTEN, SAVE_MARK, SOURCE_OWNER } from '../../imports/api/common/presentation-private.mjs'
+import { HIDING_FIELDS, forgetHiddenOf } from '../methods/hidden-decks.mjs'
 
 const IdempotencyRecords = new Mongo.Collection('apiIdempotencyRecords')
 // show_slate's view tokens (server/mcp/slate-view.mjs): hashes only, gone at expiresAt.
@@ -216,16 +217,35 @@ export const deps = {
       const slate = await Slates.findOneAsync({ shareId }, { fields: { _id: 1, userId: 1, orgId: 1, shareId: 1, options: 1, projectId: 1 } })
       return slate ? publishedDeckOf(slate, { withSteps }) : null
     },
+    // That deck as presentations.get and the exports hand it to whoever reads it. leftOutNotes: the notes a board hides now
+    // from everyone who only reads. For reading alone: a copy of a deck is made of the row above.
+    async shownToReaders(row) {
+      const forget = forgetHiddenOf(await Slates.findOneAsync({ shareId: row.slateShareId }, { fields: HIDING_FIELDS }), row)
+      return forget ? { ...(await decksAsHiddenNow([row]))[0], leftOutNotes: [...forget.hidden].map(String) } : row
+    },
     deckAuthorMayKeep,
     // presentations.get and presentations.setStyle: the caller's latest deck of a slate.
-    latestPresentation: (shareId, userId, { withSteps = false } = {}) => SlatePresentations.findOneAsync(
+    latestPresentation: async (shareId, userId, { withSteps = false } = {}) => (await decksAsHiddenNow([await asStored(await SlatePresentations.findOneAsync(
       { slateShareId: shareId, userId, viewpoints: { $type: 'array' }, ...(withSteps && { 'viewpoints.0': { $exists: true } }) },
       { sort: { version: -1 } }
-    ),
+    ))]))[0],
     // presentations.notes.set: one of the caller's own decks of a slate, by its id.
-    ownPresentation: (id, shareId, userId) => SlatePresentations.findOneAsync({ _id: id, slateShareId: shareId, userId, viewpoints: { $type: 'array' } }),
-    // (its speaker notes go with their steps)
-    savePresentation,
+    ownPresentation: async (id, shareId, userId) => (await decksAsHiddenNow([await asStored(await SlatePresentations.findOneAsync({ _id: id, slateShareId: shareId, userId, viewpoints: { $type: 'array' } }))]))[0],
+    // What is saved is made from the deck as it is stored, never from what the two above answer (they leave out the lines a
+    // board hides): storedPresentation(id) → { row, hides(line), shown(any part of it), marked: the row as shown with a mark at
+    // each line left out, back(value) → { value: what was made of that, with the words again, lost: how many lines are not there
+    // any more (hidden-decks.mjs) }, since: what a save made from this passes on, so nothing written meanwhile is lost }.
+    async storedPresentation(id) {
+      // (the server's own fields are only read by name; before the row, so a save between the two reads is noticed)
+      const own = await SlatePresentations.findOneAsync({ _id: id }, { fields: { [SAVE_MARK]: 1, [REWRITTEN]: 1 } })
+      const row = await asStored(await SlatePresentations.findOneAsync({ _id: id }))
+      const forget = row && forgetHiddenOf(await Slates.findOneAsync({ shareId: row.slateShareId }, { fields: HIDING_FIELDS }), row)
+      if (!row) return null
+      const { shown: marked, back } = await markedDeck(row, own)
+      return { row, hides: forget ? forget.told : () => false, shown: forget ? (part) => forget(part) : (part) => part, marked, back, since: own?.[SAVE_MARK] ?? null }
+    },
+    // → null, and nothing written, when another save came since
+    savePresentation: (id, set, since) => saveDeck(id, set, since),
     // presentations.create: Present's plan, on the server (methods/presentations.js).
     createPresentation: (request) => createPresentationFor(request),
     // create_presentation from a one-line topic: the agent plans its points, in one metered request with the plan
@@ -237,6 +257,9 @@ export const deps = {
       const madeFrom = (await Slates.findOneAsync({ shareId }, { fields: { userId: 1 } }))?.userId
       // The author's speaker notes go with the copy only when the author copies it.
       if (presentation.userId === user._id && speakerNotes) deck.speakerNotes = speakerNotes
+      // So do the words a published one keeps from its visitors while a board hides its answer (hidden-decks.mjs).
+      const held = presentation.userId === user._id && presentation._id ? (await SlatePresentations.findOneAsync({ _id: presentation._id }, { fields: { [HELD_WORDS]: 1 } }))?.[HELD_WORDS] : null
+      if (held) deck[HELD_WORDS] = held
       await SlatePresentations.insertAsync({
         ...deck,
         _id: Random.id(),

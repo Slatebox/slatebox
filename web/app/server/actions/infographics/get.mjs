@@ -8,6 +8,7 @@ import { shareIdInput } from '../slate-schemas.mjs'
 import { needsApproval } from '../../infographics/facts.mjs'
 import { sourcesUsed } from '../../infographics/content.mjs'
 import { TOOLSET, askFor, recordOf } from './shared.mjs'
+import { readerNotices } from '../../common/slate-for-reader.mjs'
 
 /** Each section's place, and how many of its notes are on the slate now (0: taken off, or never kept). */
 export function sectionsNow(record, slate) {
@@ -54,7 +55,7 @@ export default defineAction({
   load: loadSlate(false),
   tool: { name: 'get_infographic', title: 'Read a slate\'s infographic', description: 'Read a slate\'s infographic as data: its sections, the fact sheet with every source, its look, and the numbers waiting for the person\'s yes.' },
   async handler(_principal, input, { resource: slate }) {
-    const record = recordOf(slate)
+    const record = recordOf(slate), notices = readerNotices(slate)
     if (!record) throw problem(404, 'no_infographic', 'This slate has no infographic. Make one with infographics.create.')
     return {
       status: 200,
@@ -64,6 +65,7 @@ export default defineAction({
         sections: sectionsNow(record, slate), sources: sourcesUsed(record.content),
         unsourced: askFor(record.content.facts, needsApproval(record.content.facts)),
         hero: record.hero ? { mode: record.hero.mode, model: record.hero.model ?? null, madeAt: record.hero.madeAt ?? null, regenerations: record.hero.regenerations ?? 0 } : null,
+        ...(notices.length && { warnings: notices }),
       },
     }
   },

@@ -1,4 +1,5 @@
 /* eslint-disable no-underscore-dangle */
+import { randomBytes } from 'node:crypto'
 import { deckSaved } from '../tips/deck.mjs'
 import { Meteor } from 'meteor/meteor'
 import { check, Match } from 'meteor/check'
@@ -21,6 +22,7 @@ import {
   SlatePresentationConversations,
   Slates,
   OrganizationSettings,
+  SystemSettings,
 } from '../../imports/api/common/models'
 import { PLAN_VERSION, deckBehindSlate, isPagePlaceholder, isTrivialLayout, needsPlan, planFailureReason, planKey, planQuality, presentDeckFind, publishedBoardStyle, workshopDeck } from '../../imports/ui/components/presentations/presentationPlan.mjs'
 import {
@@ -41,15 +43,25 @@ import {
 import { carryImages, composeDeck, deckQuality, normalizeDirection, pendingImages } from '../../imports/ui/components/presentations/presentationCompose.mjs'
 import { cleanStyleRef } from '../../imports/ui/components/presentations/presentationStyles.mjs'
 import { stampQuality } from '../../imports/api/common/presentation-quality.mjs'
+import { stillBlank } from '../../imports/api/common/hidden-lines.mjs'
+import { refinementWithout } from '../../imports/api/common/refinement-words.mjs'
 import { pushInDeckRecord } from '../../imports/ui/components/presentations/presentationPushIns.mjs'
 import { storedSlateLayout } from './presentationLayout.mjs'
+import { wordless } from '../../imports/api/common/slate-layout-core.mjs'
 import { promptsKey } from '../ai-control/prompts/index.mjs'
 import { audit } from '../audit/recorder.mjs'
 import { TOO_MUCH, plainDeckDrawingInTurns, plainSetInTurns } from '../common/plain-stored.mjs'
+import { playsWornStyle } from '../../imports/ui/components/presentations/presentationBake.mjs'
+import { quotingArt, waitingNotes } from '../../imports/api/common/waiting-notes.mjs'
+import { drawnWithout } from '../../imports/ui/components/presentations/untold.mjs'
+import {
+  HIDING_FIELDS, SAID_FIELDS, canShowAgain, conversationWithout, deckChange, deckMarker, decksWithoutHidden, forgetHeldOf, forgetHiddenOf, heldWords, layoutKept, layoutWithout, linesBack, linesBlanked, linesLeftOut, lookBeforeStyle, losesLines, revertedSteps, rewriteLines,
+  saidIn, stepsLose, stillShows, storedDeck,
+} from './hidden-decks.mjs'
 import { playerLogo } from './organization-settings-core.mjs'
 import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
 import { draftedNotes, notesMoved, withoutSpeakerNotes } from '../../imports/api/common/speaker-notes.mjs'
-import { SOURCE_OWNER } from '../../imports/api/common/presentation-private.mjs'
+import { BEFORE_STYLE, HELD_WORDS, REWRITTEN, SAVE_MARK, SOURCE_OWNER } from '../../imports/api/common/presentation-private.mjs'
 import { shownName } from '../../imports/api/common/person-name.mjs'
 
 // The largest slate copy a published deck keeps for its live player (characters of JSON).
@@ -76,23 +88,25 @@ function layoutIds(layout) {
 // deck was planned for, its style, and the slate copy the player draws. → null without one.
 async function publishedLook({ slateShareId, presentation, presentationData, direction, style, slateJSON: sent }) {
   if (!direction || typeof direction !== 'object' || !Array.isArray(direction.steps)) return null
-  const { layout } = sanitizeLayout(presentation.presentationData ?? presentationData)
-  if (!layout) return null
-  const saved = await Slates.findOneAsync({ shareId: slateShareId }, { fields: { nodes: 1, 'options.name': 1, 'options.viewPort': 1 } })
+  const { layout: planned } = sanitizeLayout(presentation.presentationData ?? presentationData)
+  if (!planned) return null
+  const saved = await Slates.findOneAsync({ shareId: slateShareId }, { fields: { nodes: 1, 'options.name': 1, 'options.viewPort': 1, 'creative.model': 1, boards: 1 } })
   // The saved slate, when it has every note the deck shows; otherwise (an edit not saved yet) the
   // editor's own copy, cut down the same way to what the player draws.
-  const wanted = []
+  const wanted = [], hidden = saved ? waitingNotes(saved) : new Set(), art = quotingArt(saved?.nodes, hidden)
+  const layout = wordless(planned, hidden) // (its steps are checked, and filled in, without the words a board hides by now)
   const walk = (nodes) => (nodes || []).forEach((node) => { wanted.push(String(node.nodeId)); walk(node.childrenNodes) })
   walk(layout.nodes)
   const covers = (copy) => {
     if (!copy) return false
     const ids = new Set(JSON.parse(copy).nodes.map((node) => String(node.options.id)))
-    return wanted.every((id) => ids.has(id))
+    return wanted.every((id) => ids.has(id) || hidden.has(id) || art.has(id))
   }
   // (its colors, fonts and drawings as plain values, as a save stores them: common/plain-stored.mjs)
-  let slateJSON = playerSlateCopy(saved && await plainSetInTurns(saved))
+  const copyOf = async (slate) => playerSlateCopy({ ...(await plainSetInTurns(slate)), creative: saved?.creative, boards: saved?.boards })
+  let slateJSON = saved ? await copyOf(saved) : null
   if (!covers(slateJSON) && typeof sent === 'string' && sent.length <= MAX_SLATE_JSON) {
-    try { slateJSON = playerSlateCopy(await plainSetInTurns(JSON.parse(sent))) } catch { slateJSON = null }
+    try { slateJSON = await copyOf(JSON.parse(sent)) } catch { slateJSON = null }
   }
   if (!covers(slateJSON) || slateJSON.length > MAX_SLATE_JSON) return null
   const ref = cleanStyleRef(style || direction.style)
@@ -146,7 +160,7 @@ async function deckPictures(direction, { user, slateShareId, earlier = [], timeL
 
 // A picture that arrived after its deck was saved: kept in the deck (never an orphaned file).
 async function keepLatePicture(presentationId, hit) {
-  const row = await SlatePresentations.findOneAsync({ _id: presentationId }, { fields: { direction: 1, style: 1, presentationData: 1, imagesDay: 1, imagesFound: 1 } })
+  const row = await asStored(await SlatePresentations.findOneAsync({ _id: presentationId }, { fields: { direction: 1, style: 1, presentationData: 1, imagesDay: 1, imagesFound: 1 } }))
   if (!row?.direction?.steps) return
   const direction = carryImages(row.direction, [[hit]])
   if (JSON.stringify(direction) === JSON.stringify(row.direction)) return
@@ -154,26 +168,19 @@ async function keepLatePicture(presentationId, hit) {
   try { layout = typeof layout === 'string' ? JSON.parse(layout) : layout } catch { return }
   const viewpoints = composeDeck(layout, direction, { style: row.style }).steps
   const found = (row.imagesDay === today() ? Number(row.imagesFound) || 0 : 0) + 1
-  await SlatePresentations.updateAsync({ _id: presentationId }, { $set: { direction, viewpoints, imagesDay: today(), imagesFound: found } })
+  await saveDeck(presentationId, { direction, viewpoints, imagesDay: today(), imagesFound: found })
 }
 
-// Whatever saves a deck's steps: the presenter's notes go with their steps, whatever notes of the slate those show now
-// (speaker-notes.mjs notesMoved). was: its steps before. Written only over the notes it read, so words typed meanwhile stay.
+// A deck Slatebox makes again in place of its own: what the presenter wrote goes with its steps (speaker-notes.mjs notesMoved;
+// every other save: saveDeck). was: its steps before. Written only over the notes it read, so words typed meanwhile stay.
 const MOVE_TRIES = 5
 async function moveNotes(presentationId, was, now) {
   for (let tries = 0; tries < MOVE_TRIES; tries += 1) {
     const { speakerNotes } = await SlatePresentations.findOneAsync({ _id: presentationId }, { fields: { speakerNotes: 1 } }) ?? {}
     if (!speakerNotes?.length) return
     const moved = notesMoved(was, now, speakerNotes)
-    if (JSON.stringify(moved) === JSON.stringify(speakerNotes) || await SlatePresentations.updateAsync({ _id: presentationId, speakerNotes }, { $set: { speakerNotes: moved } })) return
+    if (JSON.stringify(moved) === JSON.stringify(speakerNotes) || await SlatePresentations.updateAsync({ _id: presentationId, speakerNotes }, { $set: { speakerNotes: moved, [SAVE_MARK]: Random.id() } })) return
   }
-}
-/** A change to a deck, as an action or a room makes it. */
-export async function savePresentation(presentationId, set) {
-  const before = set.viewpoints && !set.speakerNotes ? await SlatePresentations.findOneAsync({ _id: presentationId }, { fields: { viewpoints: 1 } }) : null
-  const saved = await SlatePresentations.updateAsync({ _id: presentationId }, { $set: set })
-  if (before) await moveNotes(presentationId, before.viewpoints, set.viewpoints)
-  return saved
 }
 
 const method = {}
@@ -185,7 +192,7 @@ const publicationChanged = () => new Meteor.Error('stale', 'The published versio
 // inPage: asked by the slate's page, so an edit link of its project counts too.
 async function guardPresentation(shareId, userId, { inPage = false } = {}) {
   if (typeof shareId !== 'string' || !shareId) throw new Meteor.Error('invalid-presentation', 'Choose a slate to present.')
-  const slate = await Slates.findOneAsync({ shareId }, { fields: { _id: 1, userId: 1, orgId: 1, shareId: 1, options: 1, 'creative.model': 1 } })
+  const slate = await Slates.findOneAsync({ shareId }, { fields: { _id: 1, userId: 1, orgId: 1, shareId: 1, options: 1, 'creative.model': 1, boards: 1 } })
   if (!slate || !await canEditSlate(userId, slate, { inPage })) throw new Meteor.Error('slate-denied', 'You do not have permission to present this slate.')
   return slate
 }
@@ -228,6 +235,9 @@ export async function publishedDeckOf(slateDetails, { withSteps = false } = {}) 
   }, { sort: PUBLISHED_ORDER }).fetchAsync()
   return playingDeck(published, slateDetails, (userId) => deckAuthorMayKeep(userId, slateDetails))
 }
+
+// What the planner's own answer is answered with, in the conversation kept about a plan.
+const PLAN_RECEIVED = 'Viewpoints received.'
 
 // A slate's published decks in the order the link reads them.
 const publishedRows = (slateShareId, whose = {}) => SlatePresentations.find(
@@ -293,7 +303,7 @@ method[CONSTANTS.methods.presentations.forPlayer] = async ({
     let presentation = await publishedDeckOf(slateDetails)
 
     if (!presentation && forPlayback && Meteor.userId()) {
-      presentation = await SlatePresentations.findOneAsync({ slateShareId, userId: Meteor.userId(), ...deck }, { sort: { version: -1 } })
+      [presentation] = await decksAsHiddenNow([await asStored(await SlatePresentations.findOneAsync({ slateShareId, userId: Meteor.userId(), ...deck }, { sort: { version: -1 } }))])
     }
 
     presentation = await withShownAuthor(presentation, slateDetails, Meteor.userId())
@@ -311,13 +321,16 @@ method[CONSTANTS.methods.presentations.forPlayer] = async ({
 
   const user = await Meteor.userAsync()
   if (!user) return null
-  const presentations = await SlatePresentations.find(
+  const presentations = await decksAsHiddenNow(await asStored(await SlatePresentations.find(
     { slateShareId, userId: user._id, ...deck },
     { sort: { version: -1 } }
-  ).fetchAsync()
+  ).fetchAsync()), { marked: true })
   // one version is the published one, also while an older one is still to be taken down
   const replaced = new Set((await replacedDecks(await publishedRows(slateShareId, { userId: user._id }))).map((row) => row._id))
   for (const row of presentations) if (replaced.has(row._id)) delete row.isPublished
+  // one published while a board hid some of its lines, and the board answered since: Present offers to publish it again
+  const [up] = presentations.filter((row) => row.isPublished), held = up && await SlatePresentations.findOneAsync({ _id: up._id }, { fields: { [HELD_WORDS]: 1 } })
+  if (held?.[HELD_WORDS] && canShowAgain(held[HELD_WORDS], await hidingSlate(slateShareId))) up.publishAgain = true
 
   const slateDetails = await Slates.findOneAsync(
     { shareId: slateShareId },
@@ -435,7 +448,27 @@ method[CONSTANTS.methods.presentations.unpublish] = async ({ presentationId }) =
   return true
 }
 
-method[CONSTANTS.methods.presentations.publish] = async ({
+method[CONSTANTS.methods.presentations.publish] = async (args) => {
+  const user = await Meteor.userAsync()
+  return user ? publishDeck(user, args) : null
+}
+// author: whose version it is, when not the user's own (publishAgain, which has asked first). Something else of it saved in the
+// meantime is not lost: it is made ready again from what is stored then.
+async function publishDeck(user, args, author = user._id) {
+  for (let tries = 0; tries < SAVE_TRIES; tries += 1) {
+    const url = await publishOnce(user, args, author)
+    if (url) return url
+    await savePause(tries)
+  }
+  throw stillSaving()
+}
+const SAVE_TRIES = 20
+const savePause = (tries) => new Promise((resolve) => { setTimeout(resolve, Math.random() * 20 * (tries + 1)) })
+// (a hidden line whose words are nowhere any more, or one a page from before the marks would lose: nothing is written)
+const changedSince = () => new Meteor.Error('presentation-changed', 'This presentation was changed in the meantime. Open it again to go on.')
+const stillSaving = () => new Meteor.Error('presentation-busy', 'This presentation is being changed right now. Try again in a moment.')
+// → its address, or null when another save came between
+async function publishOnce(user, {
   slateShareId,
   version,
   svg,
@@ -450,9 +483,10 @@ method[CONSTANTS.methods.presentations.publish] = async ({
   style,
   slateJSON,
   boardStyle,
-}) => {
-  const user = await Meteor.userAsync()
-  if (!user) return null
+  leftOut = null,
+  marks = false,
+}, author) {
+  /* eslint-disable no-param-reassign -- what the page sent, without what the slate's boards hide by now */
   check(slateShareId, String)
   check(slateJSON, Match.Maybe(String))
   check(boardStyle, Match.Maybe(String))
@@ -465,18 +499,21 @@ method[CONSTANTS.methods.presentations.publish] = async ({
   const account = await Meteor.users.findOneAsync({ _id: user._id }, { fields: { classroom: 1 } })
   const refusal = sharingRefusal({ user: account, kind: 'publish' })
   if (refusal) throw new Meteor.Error(refusal.code, refusal.message)
-  const presentation = await SlatePresentations.findOneAsync({
+  check(leftOut, Match.Maybe([{ line: String, text: String }]))
+  const own = await SlatePresentations.findOneAsync({ slateShareId, version, userId: author }, { fields: { [SAVE_MARK]: 1, [REWRITTEN]: 1 } }), mark = own?.[SAVE_MARK] ?? null
+  const row = await SlatePresentations.findOneAsync({
     slateShareId,
     version,
-    userId: user._id,
+    userId: author,
   })
+  let presentation = await asStored(row)
   // console.log('got prezi', presentation)
   if (!presentation) {
     throw new Meteor.Error('presentation-not-found', 'Presentation not found')
   }
 
   // The drawing is read before anything changes: one that is not taken leaves the version published before as it is.
-  const drawing = await plainDeckDrawingInTurns(svg).catch(async (error) => {
+  let drawing = await plainDeckDrawingInTurns(svg).catch(async (error) => {
     if (error.code === 'drawing_unreadable') {
       const before = await SlatePresentations.findOneAsync({ slateShareId, isPublished: true, ...deck }, { fields: { _id: 1 } })
       error.message = `This presentation was not published: its drawing ${error.why === TOO_MUCH ? 'is too large to show' : 'can\'t be read'}.${before ? ' The version published before stays published.' : ''}`
@@ -484,6 +521,58 @@ method[CONSTANTS.methods.presentations.publish] = async ({
     throw error.code ? new Meteor.Error(error.code.replaceAll('_', '-'), error.message) : error
   })
 
+  // What the page sent has the lines a board hides blank already: this person's own deck keeps their words (hidden-decks.mjs).
+  const saved = await hidingSlate(slateShareId), heldNow = forgetHeldOf(saved, presentation)
+  // (its direction as it is stored, when that is what was sent; else in a checked shape)
+  const itsLines = await keptLines(presentation, own), ownSteps = presentation.viewpoints
+  if (!marks && heldNow && (losesLines(presentation.viewpoints, viewpoints, heldNow.told) || losesLines(presentation.direction, direction, heldNow.told))) throw changedSince()
+  const sent = itsLines.back({ viewpoints, direction, viewpointsManuallyChanged: manualViewpointChanges })
+  if (itsLines.lost() || (heldNow && ((viewpoints && stepsLose({ stored: presentation, now: sent.viewpoints, over: itsLines.over(), notes: noteIds(saved), told: heldNow.told })) || (direction && presentation.automatic !== true && linesBlanked(presentation.direction, sent.direction, heldNow.told))))) throw changedSince()
+  if (direction && heldNow) sent.direction = JSON.stringify(sent.direction) === JSON.stringify(presentation.direction) ? presentation.direction : sanitizeDirectionShape(sent.direction)
+  let full = { ...saidIn(presentation), ...(heldNow ? Object.fromEntries(Object.entries(sent).map(([key, value]) => [key, value ?? presentation[key]])) : sent) }
+  if (presentationData) presentationData = layoutKept(presentation.presentationData, presentationData, heldNow, saved.nodes)
+  // What was written in the dialog for its lines, each by its mark: another page may have moved the steps since the question.
+  // The words count also when the board was answered meanwhile and the line is not left out any more.
+  const written = (leftOut || []).map(({ line, text }) => [line, itsLines.words(line), text.replace(/\s+/g, ' ').trim().slice(0, 500)]).filter(([, was, now]) => was && now)
+  const said = new Map(written.map(([, was, now]) => [was, now]))
+  let forget = forgetHiddenOf(saved, presentation, presentationData), kept = null
+  if (forget) {
+    // A deck planned while a board was answered, and the board cleared since: it goes out without the lines that give the
+    // answer away. Never unseen: its owner is told which they are, and publishes without them or with other words.
+    const lineMark = (await marking())(presentation), lines = linesLeftOut(full, forget, lineMark), asked = new Set((leftOut || []).map(({ line }) => line))
+    if (said.size) {
+      full = rewriteLines(full, said)
+      forget = forgetHiddenOf(saved, { ...presentation, ...full }, presentationData)
+    }
+    const again = new Set(said.values()), still = linesLeftOut(full, forget, lineMark), wrong = still.some(({ text }) => again.has(text))
+    if (still.length && (wrong || still.some(({ line }) => !asked.has(line)))) {
+      const many = still.length > 1
+      throw new Meteor.Error('lines-left-out', leftOut && !wrong ? 'This presentation was changed in the meantime. Look at its lines again.' : leftOut ? 'One of the new lines gives an answer away too. Write it another way, or leave it empty.'
+        : `${many ? `${still.length} lines` : '1 line'} of this presentation ${many ? 'give' : 'gives'} away an answer that a board on this slate still hides. ${many ? 'They are' : 'It is'} left out of the published version. Open the presentation again to write something else there.`,
+      // (each by its number among the lines first left out: the page keeps what was written for the others)
+      { lines: still.flatMap(({ step, what, text }) => (again.has(text) ? written.filter(([, , now]) => now === text).map(([line]) => ({ line, step, what, again: true, text }))
+        : lines.filter((one) => one.text === text).map(({ line }) => ({ line, step, what })))) })
+    }
+    const shown = forget(full), ownLayout = presentationData
+    if (presentationData) presentationData = layoutWithout(presentationData, forget.hidden)
+    if (shown.name !== full.name) shown.name = slateOf.options?.name || 'Presentation';
+    ({ viewpoints, direction, viewpointsManuallyChanged: manualViewpointChanges } = shown)
+    // The page that sent the drawing may not know yet that a board was cleared: its notes go here at the latest.
+    drawing = drawnWithout(drawing, forget.undrawn)
+    if (rawSVG) rawSVG = drawnWithout(await plainDeckDrawingInTurns(rawSVG).catch(() => null), forget.undrawn)
+    kept = heldWords({ ...full, ...(ownLayout && { presentationData: ownLayout }) }, { ...shown, ...(ownLayout && { presentationData }) }, forget)
+    // (the presenter's own notes go to nobody else: presentations.forPlayer)
+    if (kept) delete kept.words.speakerNotes
+    presentation = { ...presentation, ...shown, speakerNotes: presentation.speakerNotes }
+  } else {
+    if (said.size) { full = rewriteLines(full, said); presentation = { ...presentation, ...full } }
+    ({ viewpoints, direction, viewpointsManuallyChanged: manualViewpointChanges } = full)
+  }
+  // (the fields of the row a visitor is sent beside the steps just sent: without those lines, or with them again)
+  const cleared = !forget && presentation === row ? {} : Object.fromEntries(['name', 'description', 'direction', 'deck', 'quality'].filter((key) => presentation[key] != null).map((key) => [key, presentation[key]]))
+
+  const rewritten = itsLines.rewritten(said)
+  const speakerNotes = presentation.speakerNotes?.length ? notesMoved(ownSteps, full.viewpoints, presentation.speakerNotes) : null
   const snapshotGeneration = Random.id()
   const presentationUrl = `${Meteor.settings.public.baseUrl}/present/${slateShareId}`
 
@@ -499,10 +588,11 @@ method[CONSTANTS.methods.presentations.publish] = async ({
   // The new version goes up in one write, and only then does the one before come down: whoever opens the link in between, or
   // after a stop in between, gets the whole new one (PUBLISHED_ORDER).
   const up = await SlatePresentations.updateAsync(
-    { _id: presentation._id },
+    { _id: presentation._id, [SAVE_MARK]: mark },
     {
-      $unset: { imageUrl: '', imageWidth: '', imageHeight: '', ...(dress ? {} : { boardStyle: '' }) },
+      $unset: { imageUrl: '', imageWidth: '', imageHeight: '', ...(dress ? {} : { boardStyle: '' }), ...(forget && !look ? { slateJSON: '' } : {}), ...(kept ? {} : { [HELD_WORDS]: '' }) },
       $set: {
+        [SAVE_MARK]: Random.id(),
         isPublished: true,
         publishedFor: slateShareId,
         ...(dress ? { boardStyle: dress } : {}),
@@ -513,17 +603,20 @@ method[CONSTANTS.methods.presentations.publish] = async ({
         orientData,
         presentationData,
         viewpoints,
+        ...cleared,
         ...(look ? { direction: look.direction, style: look.style, slateJSON: look.slateJSON } : {}),
         // A style worn on the slate plays its deck over the published slate (which carries the art).
         ...(look && presentation.deck?.version === 5 ? { deck: presentation.deck } : {}),
         url: presentationUrl,
         viewpointsManuallyChanged: manualViewpointChanges, // carry any changes forward
+        ...(kept ? { [HELD_WORDS]: kept } : {}),
+        ...(rewritten ? { [REWRITTEN]: rewritten } : {}),
+        ...(speakerNotes ? { speakerNotes } : {}),
       },
       $currentDate: { publishedAt: true },
     }
   )
-  if (!up) throw new Meteor.Error('presentation-not-found', 'Presentation not found')
-  await moveNotes(presentation._id, presentation.viewpoints, viewpoints)
+  if (!up) return null
 
   // It is published: what fails from here on is no error to the person. An older version still marked is not played or listed
   // as published, and the next publish or unpublish takes it down.
@@ -542,6 +635,104 @@ method[CONSTANTS.methods.presentations.publish] = async ({
   return presentationUrl
 }
 
+// A board hides its answers again: a talk published before stays as it was until somebody who may edit the slate says
+// otherwise. Shared links are asked and changed by whoever keeps them (connectSharedLinks).
+const sharedLinks = { count: async () => 0, update: async () => 0 }
+/** links: { count(slate, user) → how many of the slate's shared links still show what its boards hide now; update(slate, user) } */
+export const connectSharedLinks = (links) => { Object.assign(sharedLinks, links) }
+async function editedSlate(slateShareId) {
+  const user = await Meteor.userAsync()
+  check(slateShareId, String)
+  const slate = user && await findSlate({ shareId: slateShareId })
+  return slate && await canEditSlate(user._id, slate) ? { user, slate } : null
+}
+method[CONSTANTS.methods.presentations.stillShown] = async ({ slateShareId }) => {
+  const found = await editedSlate(slateShareId)
+  if (!found) return null
+  const [row, saved] = [await publishedDeckOf(found.slate), await hidingSlate(slateShareId)]
+  return { talk: Boolean(row && stillShows(row, saved)), links: await sharedLinks.count(found.slate, found.user) }
+}
+method[CONSTANTS.methods.presentations.publishAgain] = async ({ slateShareId, leftOut }) => {
+  const found = await editedSlate(slateShareId), row = found && await asStored(await publishedDeckOf(found.slate))
+  if (!row) throw new Meteor.Error('presentation-not-found', 'This talk is not published any more, or you cannot edit its slate.')
+  // (as it is, from what is stored: its steps, its drawing and its style)
+  return publishDeck(found.user, { slateShareId, version: row.version, svg: row.svg, rawSVG: row.svg, background: row.background, orientData: row.orientData, presentationData: row.presentationData, viewpoints: row.viewpoints,
+    manualViewpointChanges: row.viewpointsManuallyChanged, intentionId: row.intentionId, direction: row.direction, style: row.style, slateJSON: row.slateJSON, boardStyle: row.boardStyle, leftOut }, row.userId)
+}
+method[CONSTANTS.methods.presentations.updateLinks] = async ({ slateShareId }) => {
+  const found = await editedSlate(slateShareId)
+  if (!found) throw new Meteor.Error('slate-denied', 'Only someone who can edit this slate can update its links.')
+  return sharedLinks.update(found.slate, found.user)
+}
+
+const asLayout = (stored) => { try { return typeof stored === 'string' ? JSON.parse(stored) : stored } catch { return null } }
+// What takes the words of the notes the slate's boards hide now out of a kept deck (hidden-decks.mjs), or null.
+const noteIds = (slate) => new Set((slate?.nodes || []).map((node) => String(node?.options?.id)))
+const hidingSlate = (shareId) => Slates.findOneAsync({ shareId }, { fields: HIDING_FIELDS })
+const forgetHidden = async (shareId, kept, sent = null) => forgetHiddenOf(await hidingSlate(shareId), kept, sent)
+/** One slate's decks as they are shown or read now, unpublished ones too: without what its boards hide by now. Never what is saved. */
+// marked: for whoever edits them, each line left out says that it is hidden (hidden-lines.mjs)
+export async function decksAsHiddenNow(rows, { marked = false } = {}) {
+  const one = rows.find(Boolean)
+  return one ? decksWithoutHidden(rows, await hidingSlate(one.slateShareId), { marker: marked ? await marking() : null }) : rows
+}
+// The key of the marks: this server's own, made once (as feedback/meteor.js keeps its own).
+const MARKS_KEY_ROW = 'hiddenLinesKey'
+let marksKey = null
+const keyOfMarks = () => {
+  marksKey ??= (async () => {
+    const rows = SystemSettings.rawCollection()
+    await rows.updateOne({ _id: MARKS_KEY_ROW }, { $setOnInsert: { key: randomBytes(32).toString('base64'), createdAt: new Date() } }, { upsert: true }).catch((error) => { if (error?.code !== 11000) throw error })
+    const key = Buffer.from((await rows.findOne({ _id: MARKS_KEY_ROW }))?.key ?? '', 'base64')
+    if (key.length < 32) throw new Meteor.Error('presentation-busy', 'The presentation could not be saved just now. Try again in a moment.')
+    return key
+  })().catch((error) => { marksKey = null; throw error })
+  return marksKey
+}
+const marking = async () => { const key = await keyOfMarks(); return (row) => deckMarker(key, row) }
+/** What puts the words back into what comes of a deck (hidden-decks.mjs linesBack). row: as stored; own: its fields REWRITTEN and BEFORE_STYLE */
+const keptLines = async (row, own, { also = null } = {}) => linesBack(row, (await marking())(row), { rewritten: own?.[REWRITTEN], also })
+/** For what the server itself makes of an editor's own deck (actions/mount.js): the deck as it is shown, marked, and its lines put back. */
+export async function markedDeck(row, own = null) {
+  const [shown] = await decksAsHiddenNow([row], { marked: true }), keeper = await marking()
+  // (own: its fields SAVE_MARK and REWRITTEN with it: a line written anew since is found by the mark it had. lost: how many of the marks fit nothing)
+  return { shown, back: (value) => { const lines = linesBack(row, keeper(row), { rewritten: own?.[REWRITTEN] }), got = lines.back(value); return { value: got, lost: lines.lost() } } }
+}
+/** A person's own deck, or decks, as they are stored: with the words a published one keeps from its visitors. For its owner alone. */
+export async function asStored(kept) {
+  if (!kept || (Array.isArray(kept) && !kept.length)) return kept
+  if (Array.isArray(kept)) {
+    const held = new Map((await SlatePresentations.find({ _id: { $in: kept.map((row) => row._id) }, [HELD_WORDS]: { $exists: true } }, { fields: { [HELD_WORDS]: 1 } }).fetchAsync()).map((row) => [row._id, row[HELD_WORDS]]))
+    return kept.map((row) => storedDeck(row, held.get(row._id)))
+  }
+  // One is read to be changed: its words and those held back in one read, for it may be published, or given its words back, right now.
+  const now = await SlatePresentations.findOneAsync({ _id: kept._id }, { fields: Object.fromEntries([...SAID_FIELDS, HELD_WORDS].map((key) => [key, 1])) })
+  if (!now) return kept
+  const { _id, [HELD_WORDS]: held, ...said } = now
+  const changed = Object.keys(said).some((key) => key in kept && JSON.stringify(said[key]) !== JSON.stringify(kept[key]))
+  return held ? storedDeck({ ...kept, ...said }, held) : changed ? { ...kept, ...said } : kept
+}
+/**
+ * Every change to a deck but its publishing. set: made from the deck as it is stored (asStored), never from what was shown of it.
+ * since: its SAVE_MARK when it was read for this change; → null, and nothing written, when another save came between.
+ */
+export async function saveDeck(id, set, since) {
+  for (let tries = 0; tries < SAVE_TRIES; tries += 1) {
+    const row = await SlatePresentations.findOneAsync({ _id: id }, { fields: { isPublished: 1, slateShareId: 1, presentationData: 1, viewpoints: 1, speakerNotes: 1, [HELD_WORDS]: 1, [SAVE_MARK]: 1 } })
+    if (!row) return 0
+    const { [HELD_WORDS]: held, [SAVE_MARK]: mark = null, viewpoints, speakerNotes, ...rest } = row
+    if (since !== undefined && since !== mark) return null
+    // (the presenter's notes go with their steps, whatever notes of the slate those show now)
+    const said = set.viewpoints && !set.speakerNotes && speakerNotes?.length ? notesMoved(held?.words.viewpoints ?? viewpoints, set.viewpoints, speakerNotes) : null
+    const { $set, ...more } = deckChange(rest, held, said ? { ...set, speakerNotes: said } : set, held && row.isPublished ? await hidingSlate(row.slateShareId) : null)
+    // (saved or published by somebody else since it was read: what is held back is worked out again)
+    const saved = await SlatePresentations.updateAsync({ _id: id, [SAVE_MARK]: mark }, { $set: { ...$set, [SAVE_MARK]: Random.id() }, ...more })
+    if (saved) return saved
+    await savePause(tries)
+  }
+  throw stillSaving()
+}
+
 // The deck Present opens for this person: the version asked for, else their latest (a refined deck,
 // not the published one it was refined from: presentDeckFind). Publishing it is offered (publishOffer).
 async function findDeck({ slate, selectVersion }, user) {
@@ -552,7 +743,7 @@ async function findDeck({ slate, selectVersion }, user) {
 async function loadPresentation({ slate, selectVersion }) {
   const user = await Meteor.userAsync()
   if (!user) return null
-  const existingPresentation = await findDeck({ slate, selectVersion }, user)
+  const [existingPresentation] = await decksAsHiddenNow([await asStored(await findDeck({ slate, selectVersion }, user))], { marked: true })
   // Another editor's decks are theirs: this person has none to load yet.
   if (!existingPresentation) return null
   return {
@@ -620,14 +811,19 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
   const refining = Boolean(refinementMessage)
   // This person's decks: a new plan is their next version (an automatic one replaces their
   // automatic deck, see reusableDeck).
-  const latestDeck = await SlatePresentations.findOneAsync(
+  let latestDeck = await SlatePresentations.findOneAsync(
     { slateShareId: slate.shareId, userId: user._id, ...deck },
-    { sort: { version: -1 }, fields: { version: 1, automatic: 1, isPublished: 1, viewpointsManuallyChanged: 1, direction: 1, imagesDay: 1, imagesFound: 1, viewpoints: 1 } }
+    { sort: { version: -1 }, fields: { version: 1, automatic: 1, isPublished: 1, viewpointsManuallyChanged: 1, direction: 1, imagesDay: 1, imagesFound: 1, presentationData: 1, viewpoints: 1 } }
   )
   // A person's conversation with the model about their plan: a new plan starts a new one, a
   // refinement continues it. Another editor's conversation is theirs.
   const conversation = { slateShareId: slate.shareId, userId: user._id }
-  const history = refining ? await SlatePresentationConversations.find(conversation).fetchAsync() : []
+  let history = refining ? await SlatePresentationConversations.find(conversation).fetchAsync() : []
+  // A board cleared since: what was planned with its notes' words says nothing of them to the agent now.
+  const forget = latestDeck ? await forgetHidden(slate.shareId, latestDeck) : null
+  if (forget) {
+    latestDeck = { ...latestDeck, ...forget({ direction: latestDeck.direction, viewpointsManuallyChanged: latestDeck.viewpointsManuallyChanged }) }
+  }
 
   const prompts = presentationPrompts({ layout, scenes, isTemplate: Boolean(slate.isTemplate) })
   const intention = prompts.settingsFor(slate.intentionId)
@@ -636,7 +832,8 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
   // keeps which versions they were (systemPromptRef).
   const kept = history.find((row) => row.systemPrompt)
   const intentionArgs = { intentionId: slate.intentionId, isTemplate: Boolean(slate.isTemplate) }
-  const systemPrompt = kept?.systemPrompt ?? prompts.systemFor(intentionArgs)
+  if (forget) history = conversationWithout(history, forget, { systemPrompt: prompts.systemFor(intentionArgs), ours: [prompts.user, PLAN_RECEIVED] })
+  const systemPrompt = (forget ? history.find((row) => row.systemPrompt) : kept)?.systemPrompt ?? prompts.systemFor(intentionArgs)
   const systemPromptRef = kept ? kept.systemPromptRef ?? null : prompts.systemRefFor(intentionArgs)
   const asked = String(brief || '').trim().slice(0, MAX_REFINEMENT_CHARS)
   const userText = asked ? prompts.withBrief(asked) : prompts.user
@@ -645,7 +842,8 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
     role: 'user',
     content: [{
       type: 'text',
-      text: prompts.refinement(String(refinementMessage).slice(0, MAX_REFINEMENT_CHARS), slateChanged),
+      // (the page may have written a line into it that a board hides by now)
+      text: prompts.refinement((forget ? refinementWithout(refinementMessage, forget.told) : String(refinementMessage)).slice(0, MAX_REFINEMENT_CHARS), slateChanged),
     }],
   }
   const earlier = history.filter((row) => row.prompt).map((row) => row.prompt)
@@ -770,6 +968,7 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
       ...(automatic && { reason: planned.reason }), ...(planned.trivial && { trivial: true }) }
   }
 
+  // (the presenter's own notes on it stay: each is kept with the step it was written for)
   // Presses while the AI is unavailable replace the person's automatic deck instead of adding
   // versions; a plan the AI made is a new version.
   const replace = automatic ? reusableDeck(latestDeck) : null
@@ -779,7 +978,8 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
     presentationId = replace._id
     version = replace.version
     await SlatePresentations.updateAsync({ _id: replace._id }, {
-      $set: { timestamp: Date.now(), presentationData, name, description, viewpoints, direction, style, ...(speakerNotes.length ? { speakerNotes } : {}), quality, automatic: true, planVersion: PLAN_VERSION, layoutKey, promptsKey: promptsKeyNow, updated: now, imagesDay: today(), imagesFound },
+      $set: { [SAVE_MARK]: Random.id(), timestamp: Date.now(), presentationData, name, description, viewpoints, direction, style, ...(speakerNotes.length ? { speakerNotes } : {}), quality, automatic: true, planVersion: PLAN_VERSION, layoutKey, promptsKey: promptsKeyNow, updated: now, imagesDay: today(), imagesFound },
+      $unset: { [HELD_WORDS]: '' },
     })
     // (what the presenter wrote for the steps before)
     if (!speakerNotes.length) await moveNotes(presentationId, replace.viewpoints, viewpoints)
@@ -834,11 +1034,11 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
     const answer = toolUse
       ? [
           { role: 'assistant', content: response.json.content },
-          { role: 'user', content: [{ type: 'tool_result', tool_use_id: toolUse.id, content: 'Viewpoints received.' }] },
+          { role: 'user', content: [{ type: 'tool_result', tool_use_id: toolUse.id, content: PLAN_RECEIVED }] },
         ]
       : [
           { role: 'assistant', content: JSON.stringify(plan) },
-          { role: 'user', content: 'Viewpoints received.' },
+          { role: 'user', content: PLAN_RECEIVED },
         ]
     if (!refining) {
       await SlatePresentationConversations.removeAsync(conversation)
@@ -871,6 +1071,12 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
   }
 }
 
+// The layout the page sent, checked and capped, without the words of a note the stored slate's boards still hide.
+function toPlan(raw, stored) {
+  const sent = sanitizeLayout(raw)
+  return { ...sent, layout: sent.layout && wordless(sent.layout, waitingNotes(stored)) }
+}
+
 // Present: the deck this person keeps, or a new plan. The layout is checked and capped before
 // anything else (presentationRequest.mjs): an empty slate is not planned or counted, a slate too
 // large for the AI gets the automatic plan, and two presses at once share one plan.
@@ -885,7 +1091,7 @@ method[CONSTANTS.methods.presentations.analyze] = async function analyze(args) {
   check(args?.slate, Match.ObjectIncluding({ shareId: String }))
   check(args.refinementMessage, Match.Maybe(String))
   const stored = await guardPresentation(args.slate.shareId, user._id, { inPage: true })
-  const { layout, count, tooMany } = sanitizeLayout(args.presentationData)
+  const { layout, count, tooMany } = toPlan(args.presentationData, stored)
   if (tooMany) return { automatic: true, viewpoints: [], reason: TOO_MANY_NOTES }
   if (!count) return { empty: true, automatic: true, viewpoints: [], reason: EMPTY_SLATE }
   const kept = await keptDeck(args, user, layout)
@@ -933,7 +1139,7 @@ export async function createPresentationFor({ userId, shareId, brief = '', style
   if (style && row.direction?.steps) {
     const change = styleChange(row, palette ? { id: style, overrides: { palette } } : { id: style })
     if (change) {
-      if (!preview) await SlatePresentations.updateAsync({ _id: row._id }, { $set: change })
+      if (!preview) await saveDeck(row._id, change)
       row = { ...row, ...change }
     }
   }
@@ -978,7 +1184,18 @@ export async function planDeckPointsFor({ userId, topic, brief = '' }) {
 /** One metered request for a whole create_presentation from a topic: the points and Present's plan join it. */
 export const deckRequestFor = (userId, fn) => runAIAction({ feature: 'presentation', userId }, fn)
 
-method[CONSTANTS.methods.presentations.update] = async ({
+method[CONSTANTS.methods.presentations.update] = async (args) => {
+  const found = {}
+  for (let tries = 0; tries < SAVE_TRIES; tries += 1) {
+    const got = await updateOnce(args, found)
+    if (got !== CHANGED_BETWEEN) return got
+    await savePause(tries)
+  }
+  throw stillSaving()
+}
+const CHANGED_BETWEEN = Symbol('another save came between')
+// found: the pictures searched for and copied already, so a second try asks (and counts) nothing again
+async function updateOnce({
   presentationId,
   showNarrative,
   viewpoints,
@@ -993,8 +1210,11 @@ method[CONSTANTS.methods.presentations.update] = async ({
   direction,
   picture,
   revert,
+  original,
   name,
-}) => {
+  marks = false,
+  before = null,
+}, found) {
   const user = await Meteor.userAsync()
   if (!user) return null
   check(name, Match.Maybe(String))
@@ -1005,13 +1225,18 @@ method[CONSTANTS.methods.presentations.update] = async ({
   check(revert, Match.Maybe(Match.ObjectIncluding({ deck: Object })))
   if (revert && JSON.stringify(revert).length > 800_000) throw new Meteor.Error('presentation-deck', 'That presentation is too large to save.')
   check(direction, Match.Maybe(Object))
+  // (the step it changed, as the page had it: with its words, or with their mark)
+  check(before, Match.Maybe(Object))
+  // (the id of the record the slate made of this deck in the same step: presentationBake keepOriginal)
+  check(original, Match.Maybe(String))
   if (deck && JSON.stringify(deck).length > 400_000) throw new Meteor.Error('presentation-deck', 'That presentation is too large to save.')
 
   // first check to see if any SlatePresentations exist for this slate
-  const existingPresentation = await SlatePresentations.findOneAsync({
+  const own = await SlatePresentations.findOneAsync({ _id: presentationId, userId: user._id }, { fields: { [SAVE_MARK]: 1, [REWRITTEN]: 1, [BEFORE_STYLE]: 1 } })
+  const row = await SlatePresentations.findOneAsync({
     _id: presentationId,
     userId: user._id,
-  })
+  }), existingPresentation = await asStored(row)
 
   if (!existingPresentation) {
     throw new Meteor.Error('presentation-not-found', 'Presentation not found')
@@ -1020,11 +1245,18 @@ method[CONSTANTS.methods.presentations.update] = async ({
     throw new Meteor.Error('slate-denied', 'Only someone who can edit this slate can change its published presentation.')
   }
 
-  const viewpointsManuallyChanged =
-    existingPresentation.viewpointsManuallyChanged || {
-      deleted: [],
-      updated: [],
-    }
+  // What the page has of this deck is without the lines a board hides (decksAsHiddenNow). A line it sends back blank for that
+  // reason comes with its mark, and keeps the words it is stored with: only what the person changed changes.
+  /* eslint-disable no-param-reassign */
+  const stored = await hidingSlate(existingPresentation.slateShareId), heldNow = forgetHeldOf(stored, existingPresentation), told = heldNow?.told ?? (() => false)
+  const lines = await keptLines(existingPresentation, own, { also: revert ? own?.[BEFORE_STYLE] : null }), sentBack = revert
+  if (!marks && heldNow && ((viewpoints && losesLines(existingPresentation.viewpoints, viewpoints, told)) || (deck && losesLines([existingPresentation.deck ?? existingPresentation.viewpoints, existingPresentation.direction], [deck, direction], told)))) throw changedSince();
+  ({ viewpoints, updatedViewpoint, deletedViewpoint, deck, direction, revert } = lines.back({ viewpoints, updatedViewpoint, deletedViewpoint, deck, direction, revert }))
+  // (nobody else changed the words of a line that came back hidden, and none is lost without a word)
+  // (a slate that is back at its original is not refused its deck: the person is told what is missing, below)
+  if (lines.lost() && !revert) throw changedSince()
+  if (heldNow && viewpoints && stepsLose({ stored: existingPresentation, now: viewpoints, over: lines.over(), before, changed: marks ? null : updatedViewpoint, deleted: deletedViewpoint, notes: noteIds(stored), told })) throw changedSince()
+  const viewpointsManuallyChanged = { deleted: [], updated: [], ...structuredClone(existingPresentation.viewpointsManuallyChanged) }
 
   // console.log(
   //   'got presentation',
@@ -1090,6 +1322,7 @@ method[CONSTANTS.methods.presentations.update] = async ({
   }
 
   const updateFields = {}
+  let linesMissing = false
 
   if (showNarrative != null) {
     updateFields.showNarrative = showNarrative
@@ -1110,6 +1343,8 @@ method[CONSTANTS.methods.presentations.update] = async ({
       deck: worn,
       ...(shaped ? { direction: { ...shaped, style: cleanStyleRef(style) } } : {}),
       viewpoints: worn.steps.map(({ nodeIds, narrative, duration }) => ({ nodeIds, narrative, duration })),
+      // The slate keeps the look the deck has now, for "Revert to original", as the page sees it: its hidden lines are blank there.
+      ...(heldNow && typeof original === 'string' && original && !playsWornStyle(existingPresentation) ? { [BEFORE_STYLE]: lookBeforeStyle(existingPresentation, original.slice(0, 64)) } : {}),
     })
   } else if (revert) {
     // "Revert to original": the slate went back to the original it kept when it first wore a style
@@ -1117,7 +1352,16 @@ method[CONSTANTS.methods.presentations.update] = async ({
     // style (or none), its direction and the camera over the slate as it is again.
     const back = sanitizeBakedDeck(revert.deck)
     if (!back) throw new Meteor.Error('presentation-deck', 'That presentation could not be reverted. Try again.')
-    const shaped = sanitizeDirectionShape(revert.direction)
+    // (the copy the server kept whole is the slate's record of this very deck: both have its id. The steps come from the record
+    // when it has any, else from the page, which marks its hidden lines)
+    const whole = own?.[BEFORE_STYLE]?.id && own[BEFORE_STYLE].id === revert.original ? own[BEFORE_STYLE] : null
+    if (heldNow) back.steps = revertedSteps(back.steps, [whole?.steps, existingPresentation.viewpoints], told)
+    const shaped = sanitizeDirectionShape(whole?.direction ?? revert.direction)
+    // (its record is taken as it is. Some lines were hidden when it was made, and nobody has them whole: the person is told)
+    // (the copy the server kept may have no steps, or no direction: then they are the page's, and a hidden line of theirs whose
+    // words are not there any more is missing too. Steps without a box are not kept: sanitizeBakedDeck)
+    linesMissing = (!whole && (revert.blanks === true || lines.lost() > 0))
+      || stillBlank(sentBack.deck.steps.filter((step) => step?.box), back.steps) || (!whole?.direction && stillBlank(sentBack.direction, revert.direction))
     const was = revert.style && typeof revert.style === 'object' && typeof revert.style.id === 'string' ? cleanStyleRef(revert.style) : null
     Object.assign(updateFields, {
       style: was,
@@ -1136,12 +1380,13 @@ method[CONSTANTS.methods.presentations.update] = async ({
   if (picture) {
     if (picture.action === 'next') await refuseOutsideSearch({ userId: user._id, shareId: existingPresentation.slateShareId })
     const change = () => pictureChange(existingPresentation, picture, {
-      search: (query, page) => searchGoogleImages({ query, limit: 5, page, filter: LICENCE_FILTER }),
-      copy: (link) => copyPicture(link, user._id),
+      search: (query, page) => (found[`${page} ${query}`] ??= searchGoogleImages({ query, limit: 5, page, filter: LICENCE_FILTER })),
+      copy: (link) => (found[link] ??= copyPicture(link, user._id)),
     })
     // Only another picture is searched for (and counted); drawn art costs nothing.
-    pictured = picture.action === 'next' ? await runAIAction({ feature: 'image-search', kind: 'imageSearch' }, change) : await change()
+    pictured = picture.action === 'next' && !found.counted ? await runAIAction({ feature: 'image-search', kind: 'imageSearch' }, change) : await change()
     if (!pictured) throw new Meteor.Error('picture-unavailable', picture.action === 'next' ? 'No other picture was found for this step. Try drawn art instead.' : 'That picture is no longer in this presentation.')
+    found.counted = true
     Object.assign(updateFields, pictured)
   }
   if (viewpoints) {
@@ -1177,20 +1422,23 @@ method[CONSTANTS.methods.presentations.update] = async ({
 
   // A published version whose look changes (another style, another picture) gets a new share card:
   // a new generation, so a card still rendering for the old look is never kept.
-  const recard = shareCardChange(existingPresentation, updateFields, Random.id())
+  // (the card is drawn from what a visitor sees)
+  const hides = (existingPresentation === row ? null : heldNow) ?? forgetHiddenOf(stored, existingPresentation), shownNow = (value) => (hides && value ? hides(value) : value)
+  const recard = shareCardChange(existingPresentation, shownNow(updateFields), Random.id())
   if (recard) updateFields.snapshotGeneration = recard.generation
 
   if (Object.keys(updateFields).length > 0) {
-    await SlatePresentations.updateAsync(
-      { _id: presentationId },
-      { $set: updateFields }
-    )
-    if (updateFields.viewpoints) await moveNotes(presentationId, existingPresentation.viewpoints, updateFields.viewpoints)
+    const rewritten = lines.rewritten()
+    if (rewritten) updateFields[REWRITTEN] = rewritten
+    if (await saveDeck(presentationId, updateFields, own?.[SAVE_MARK] ?? null) === null) return CHANGED_BETWEEN
   }
   if (recard) setTimeout(() => renderShareCard(presentationId, recard.generation, { look: recard.look }, recard.replaces), 100)
 
   // A picture change gives back the deck's new direction for the presenter to play.
-  return pictured ? { ...viewpointsManuallyChanged, direction: pictured.direction } : viewpointsManuallyChanged
+  const answer = pictured ? { ...viewpointsManuallyChanged, direction: pictured.direction } : viewpointsManuallyChanged
+  const shownAnswer = hides ? hides(answer, (await marking())(existingPresentation)) : answer
+  return linesMissing ? { ...shownAnswer, linesMissing } : shownAnswer
+  /* eslint-enable no-param-reassign */
 }
 
 Meteor.methods(method)
