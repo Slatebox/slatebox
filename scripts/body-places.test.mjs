@@ -219,6 +219,48 @@ test('a pause of the server itself is not the sender\'s: an honest photo arrives
   assert.deepEqual([slow.status, slow.code], [408, 'too_slow'])
 })
 
+// The guards of a pause, each by itself, on a clock the test moves by hand (no real time passes).
+const STEP = 100 // lookMs / 10
+/** One body being received. tick(took, bytes): the next step's timer fires `took` ms after the last one, with so many bytes in. */
+async function receiving(t, places) {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let now = 0, end
+  t.mock.method(performance, 'now', () => now)
+  const req = { socket: { bytesRead: 0 }, headers: { 'content-length': '9000000' } }
+  const it = { said: null, end: () => end() }
+  createBodyPlaces({ lookMs: STEP * 10, bytesPerSecond: 1000, ...places })(req, { who: 'ann', size: 9000000 }, () => new Promise((done) => { end = done }), () => 'read')
+    .then((said) => { it.said = said }, (error) => { it.said = error.code })
+  const settle = async () => { for (let i = 0; i < 10; i += 1) await new Promise((next) => { setImmediate(next) }) }
+  await settle()
+  it.tick = async (took, bytes) => { now += took; req.socket.bytesRead += bytes; t.mock.timers.tick(STEP); await settle() }
+  it.finish = async () => { end(); await settle(); return it.said }
+  return it
+}
+
+test('the time this server stood still does not count toward the time a body may take', async (t) => {
+  const it = await receiving(t, { leastMs: 3000, mostMs: 3000 })
+  // 8 pauses of a second each (8 s, far past the 3 s), a normal step after each: 1.6 s of the sender's own time
+  for (let i = 0; i < 8; i += 1) { await it.tick(1000, 5000); await it.tick(STEP, 5000) }
+  assert.equal(it.said, null, 'still being received')
+  assert.equal(await it.finish(), 'read')
+})
+
+test('only one pause in a row is excused: a server that stands still at every step still stops who sends nothing', async (t) => {
+  const it = await receiving(t, { leastMs: 60000, mostMs: 60000 })
+  for (let i = 0; i < 12 && !it.said; i += 1) await it.tick(1000, 0)
+  assert.equal(it.said, 'too_slow')
+})
+
+test('what came in during a pause is read a step later: a look that ends in the pause is judged only then', async (t) => {
+  const it = await receiving(t, { leastMs: 60000, mostMs: 60000 })
+  for (let i = 0; i < 9; i += 1) await it.tick(STEP, 90)
+  await it.tick(1000, 0) // the look ends here, 810 of 1,000 bytes in, the rest not read yet
+  assert.equal(it.said, null)
+  await it.tick(STEP, 1500)
+  assert.equal(it.said, null)
+  assert.equal(await it.finish(), 'read')
+})
+
 test('many slow ones of one person leave room for others', async (t) => {
   const { open, send } = await world(t, { places: { ...FAST, room: 31 * MB, waitMs: 3000 } })
   const photo = body(10)

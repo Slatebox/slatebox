@@ -177,7 +177,10 @@ test('past 4x a PNG is the engine\'s own drawing, written by the browser; 4x sti
   browser(t)
   const svg = slateSvg(200, 120)
   assert.deepEqual([0.5, 1, 2, 3, 4].map(grainSide), [240, 240, 480, 720, 720], '4x is the largest size in Export')
-  for (const scale of [GRAIN_MOST.scale + 0.01, 8, 16.07, 400]) assert.equal(await repeatedGrain(svg, scale, { tile: () => assert.fail('no tile is drawn') }), svg, `${scale}x`)
+  // (counted: repeatedGrain takes a tile that fails for one that cannot be drawn, and a tile of no size is a slide without grain)
+  let tiles = 0
+  for (const scale of [GRAIN_MOST.scale + 0.01, 8, 16.07, 400]) assert.equal(await repeatedGrain(svg, scale, { tile: async () => { tiles += 1; return 'data:,' } }), svg, `${scale}x`)
+  assert.equal(tiles, 0)
   assert.notEqual(await repeatedGrain(svg, 4), svg)
   const [four, five] = await Promise.all([4, 5].map(async (scale) => sharp(Buffer.from(await (await drawPng(svg, { scale, asBinary: true })).arrayBuffer())).metadata()))
   assert.deepEqual([four.width, four.hasAlpha, five.width, five.hasAlpha], [800, false, 1000, true], 'written here at 4x, by the browser (with its see-through part) at 5x')
