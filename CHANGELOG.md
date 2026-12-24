@@ -20,6 +20,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Fixed
+
+- A timeline, presentation or pitch deck asked for on a new slate is drawn. Before, the agent sometimes answered with an outline in words that never reached the slate.
+
 ## [2.70.18] - 2026-12-24
 
 ### Highlights

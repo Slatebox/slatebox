@@ -22,6 +22,7 @@ import { getNormalizedAssistantContent } from './provider.mjs'
 import { keepActionOpen } from '../../metering/context.mjs'
 import {
   drawsSomething,
+  firstDrawingAsk,
   normalizeGenerationParentIds,
   offersPictures,
   shouldAttachGenerationOrphansToMain,
@@ -330,7 +331,7 @@ async function converse(aiOpts, skynet) {
   let kindRetries = 0
   async function kickoff() {
     // (a new slate's first drawing is asked for once: the person decides on another try, on the slate)
-    const response = await req({ ...aiOpts, sdkChat: true, ...(first && { askOnce: true }) })
+    const response = await req({ ...aiOpts, sdkChat: true, ...(first && { askOnce: true, ...firstDrawingAsk(aiOpts) }) })
     const responseUsesClaude = response?.provider
       ? response.provider === 'anthropic'
       : useClaude

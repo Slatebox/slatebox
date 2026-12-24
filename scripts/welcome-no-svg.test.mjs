@@ -37,3 +37,16 @@ test('a picture that still arrives is found, logged with its kind, and said plai
   assert.match(pc, /text: SKIPPED_PICTURE_WORDS,/)
   assert.match(pc, /const addNote = !note\.templateDetails/)
 })
+
+// Asked with tool choice "auto" (Muse), an agent told to write an outline first answered with the outline and stopped:
+// nothing was drawn (TEST, 2026-12-24, both timelines of ten requests).
+test('no kind tells the agent to write something out before it draws', () => {
+  for (const kind of KINDS) for (const prompt of kind.ai?.decisionTree?.inline?.prompts ?? []) {
+    assert.doesNotMatch(String(prompt), /Only once this outline is produced|(?<!plan )\bCreate an outline|Begin by formulating/i, kind._id)
+  }
+  for (const id of ['timeline-visualizer', 'dynamic-presentation', 'pitch-deck-writer']) {
+    const said = KINDS.find((kind) => kind._id === id).ai.decisionTree.inline.prompts.join(' ')
+    assert.match(said, /only for you: never write it out as an answer\./, id)
+    assert.match(said, /Your whole answer is one call of the respond function/, id)
+  }
+})

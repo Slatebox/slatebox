@@ -187,3 +187,18 @@ export default function validateGenerationResponse({ toolCall } = {}) {
     null
   )
 }
+
+// The sentence a new slate's first drawing is asked with. Some providers take no named tool (Meta: tool choice "auto"
+// only, provider-presets.mjs), so the words say what the name says to the others.
+export const DRAW_NOW =
+  'Draw this now: your whole answer is one call of the respond function with every note in it. Write nothing outside that call, no outline, no introduction and no question.'
+
+/**
+ * What a new slate's first drawing changes in its request, for a kind that draws with `respond`, whatever the kind's own
+ * prompt or tool choice says: the tool is named, and the last words ask for it. Nothing for a kind without that tool.
+ * The prompts are a new list: what is kept for later turns stays as it was, so the agent may answer those in words.
+ */
+export function firstDrawingAsk({ functions, prompts } = {}) {
+  if (!functions?.some((tool) => tool?.name === 'respond')) return {}
+  return { function_call: { name: 'respond' }, prompts: [...(prompts ?? []), { role: 'user', content: DRAW_NOW }] }
+}

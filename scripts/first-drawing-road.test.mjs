@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { after, beforeEach, test } from 'node:test'
 import { meteor } from './meteor-stubs.mjs'
+import KINDS from '../web/app/server/methods/ai/generation-kinds-data.mjs'
 
 const call = (args) => ({ role: 'assistant', content: null, tool_calls: [{ id: 'c1', type: 'function', function: { name: 'respond', arguments: args } }] })
 const WHOLE = JSON.stringify({ notes: [{ id: 'n1', parentId: 'main', description: 'Book the hall' }] })
@@ -18,6 +19,8 @@ const ANSWERS = {
 }
 let answers = []
 const seen = []
+// whether the provider honors a tool asked for by its name (Meta takes only tool choice "auto")
+let takesNames = false
 const charged = []
 const server = createServer((request, response) => {
   let body = ''
@@ -45,13 +48,14 @@ const { setProviderSource } = await import('../web/app/server/methods/ai/connect
 const baseUrl = `http://127.0.0.1:${server.address().port}/v1`
 meteor.mock('server/methods/ai/ai-settings', { aiSettings: {}, auxCredential: async () => null, guardedFetch: () => fetch, hosted: false, isServerAdmin: () => false, setAISettingsAudit() {}, surfaceOffFor: async () => null, resolveRequestConnection: async ({ useDefault, useFallback } = {}) => (useDefault || useFallback ? null : {
   ref: 'server:stub', scope: 'server', own: false, feature: 'generation', surface: 'generation', provider: 'stub', modelId: 'stub:muse-ember-1.0', rules: endpointRules({ hosted: false, level: 'server' }), label: 'muse-ember-1.0',
-  connection: { name: 'stub', type: 'stub', baseUrl, model: 'muse-ember-1.0', apiKey: 'sk-test-road-0000', capabilities: { tools: true } } }) })
+  connection: { name: 'stub', type: 'stub', baseUrl, model: 'muse-ember-1.0', apiKey: 'sk-test-road-0000', capabilities: { tools: true }, ...(takesNames && { toolChoice: 'named' }) } }) })
 const { installMeter } = await import('../web/app/server/metering/context.mjs')
 await import('../web/app/server/methods/openai.js')
 setProviderSource(() => ({ stub: { _id: 'stub', preset: 'other', label: 'stub', baseUrl, protocol: 'openai-chat', auth: { style: 'bearer' }, toolChoice: 'auto', extraHeaders: {}, status: 'active' } }))
 const { db } = meteor
 
 beforeEach(async () => {
+  takesNames = false
   meteor.resetDb()
   for (const list of [seen, charged]) list.length = 0
   installMeter({ enabled: () => true, begin: async () => ({ hold: null, route: 'balance' }), finish: async () => {}, absorbedCapReached: async () => false, giveBack: async () => {},
@@ -60,20 +64,23 @@ beforeEach(async () => {
   await db.slates.insertOne({ _id: 's1', shareId: 'sh1', userId: 'u1', options: {} })
 })
 async function draw(...list) {
+  await ask({ isConversation: { id: 'timeline-visualizer' }, functions: [RESPOND], function_call: { name: 'respond' } }, ...list)
+  const told = (await db.aiContent.find({ abort: true, aiDerived: true }).toArray()).map((row) => row.text)
+  return { asked: seen.length, person: charged.filter((who) => who === 'person').length, told }
+}
+const RESPOND = { name: 'respond', parameters: { type: 'object', properties: { notes: { type: 'array', items: { type: 'object' } } } } }
+async function ask(opts, ...list) {
   answers = [...list]
   const quiet = ['log', 'warn', 'error'].map((how) => [how, console[how]])
   for (const [how] of quiet) console[how] = () => {}
   try {
     await meteor.call('openai.chat', { userId: 'u1' }, {
-      content: ['draw a plan for a school fair'], shareId: 'sh1', type: 'conversation', errorChecks: [], isConversation: { id: 'timeline-visualizer' },
-      functions: [{ name: 'respond', parameters: { type: 'object', properties: { notes: { type: 'array', items: { type: 'object' } } } } }], function_call: { name: 'respond' },
+      content: ['draw a plan for a school fair'], shareId: 'sh1', type: 'conversation', errorChecks: [], ...opts,
     })
     const until = Date.now() + 8000
     let still = -1
     while (Date.now() < until && still !== seen.length + charged.length) { still = seen.length + charged.length; await new Promise((resolve) => { setTimeout(resolve, 500) }) }
   } finally { for (const [how, real] of quiet) console[how] = real }
-  const told = (await db.aiContent.find({ abort: true, aiDerived: true }).toArray()).map((row) => row.text)
-  return { asked: seen.length, person: charged.filter((who) => who === 'person').length, told }
 }
 const UNUSABLE = 'The agent’s answer could not be used. Try again, or say it another way.'
 const RAN_OUT = 'The agent ran out of room before it finished. Try again, or ask for something smaller.'
@@ -95,3 +102,27 @@ test('a drawing is asked for once and drawn', async () => {
   assert.deepEqual(await draw('drawn'), { asked: 1, person: 1, told: [] })
   assert.equal(await db.aiContent.countDocuments({ nodeId: { $exists: true } }), 1)
 })
+
+// Two timelines of ten were answered with their outline in words (TEST, 2026-12-24): nothing named the tool.
+const lastWords = (request) => String(request.messages.at(-1).content?.[0]?.text ?? request.messages.at(-1).content)
+for (const kind of KINDS) {
+  const { functions, function_call: named } = kind.ai.decisionTree.inline
+  const opts = { isConversation: { id: kind._id }, functions: JSON.parse(JSON.stringify(functions)), function_call: named }
+  test(`${kind._id}: the first drawing names the tool and asks for it in words, a later turn does neither`, async () => {
+    takesNames = true
+    await ask(opts, 'broken')
+    assert.deepEqual(seen[0].tool_choice, { type: 'function', function: { name: 'respond' } })
+    assert.match(lastWords(seen[0]), /your whole answer is one call of the respond function/)
+    const { aid } = await db.aiContent.findOne({ humanDerived: true, prompt: { $exists: true } })
+    seen.length = 0
+    await ask({ ...opts, aid, content: ['make the first note shorter'] }, 'drawn')
+    assert.ok(seen.length > 0)
+    assert.doesNotMatch(JSON.stringify(seen[0].messages), /your whole answer is one call/i)
+    if (named?.name !== 'respond') assert.notEqual(seen[0].tool_choice?.function?.name, 'respond')
+  })
+  test(`${kind._id}: a provider that takes no named tool is asked in words`, async () => {
+    await ask(opts, 'drawn')
+    assert.equal(seen[0].tool_choice, 'auto')
+    assert.match(lastWords(seen[0]), /your whole answer is one call of the respond function/)
+  })
+}
