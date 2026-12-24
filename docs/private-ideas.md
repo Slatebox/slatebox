@@ -8,8 +8,8 @@ first, then your credits), like every Slatebox agent task.
 
 ## On the canvas
 
-- **Slate menu › Private ideas** (for people who can edit the slate) opens the setup at the top of the
-  canvas: an optional **Question** ("What went well?") and **Reveal without names** (on by default).
+- **Slate menu › Run a session › Private ideas** (for people who can edit the slate, once someone else is
+  on it) opens the setup at the top of the canvas: an optional **Question** ("What went well?") and **Reveal without names** (on by default).
   **Start round** starts it.
 - While a round is open, everyone who can edit or comment sees the bar: the question, **Your idea** and
   **Add**, your own ideas with **Take back**, and how many ideas from how many people are in. Up to 20

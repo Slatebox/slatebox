@@ -245,8 +245,8 @@ versioned there (`server/ai-control/prompts/learn.mjs`).
 ## Make a course from a slate
 
 Team training from the slates a team already has: an onboarding map, a product walkthrough, a process, a Living
-architecture view. Choose **Make a course from this slate** in the slate menu (on the canvas, or on a slate in your
-lists), say "turn this into a training course" in Ask Slatebox, or call `courses.fromSlate` (MCP
+architecture view. Choose **Make a course from this slate** in the slate menu (on the canvas, under **Make a copy or course**,
+or on a slate in your lists), say "turn this into a training course" in Ask Slatebox, or call `courses.fromSlate` (MCP
 `make_course_from_slate`, CLI `slatebox course from-slate SHAREID`).
 
 - **What is read** (`server/learn/slate-source.mjs`): each frame (a note with a frame role, or one whose box holds other

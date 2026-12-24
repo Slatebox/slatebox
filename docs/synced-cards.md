@@ -11,7 +11,7 @@ Linear webhook in `enterprise/server/recipes/vendors/linear/`, the dialog in
 
 ## In the app
 
-Slate menu › **Linear cards** (on a slate with a board, for people who can edit it):
+Slate menu › **Connect** › **Linear cards** (on a slate with a board, for people who can edit it):
 
 - **Add a Linear issue**: `ENG-212` or its link. A card appears in the column of the issue's status.
 - **Make a Linear issue from a card**: the card's words become the issue's title.

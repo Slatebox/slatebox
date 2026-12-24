@@ -7,8 +7,8 @@ requests (your allowance first, then your credits), like every Slatebox agent ta
 
 ## On the canvas
 
-- **Slate menu › Vote and timer** (for people who can edit the slate, guests let in to edit included)
-  opens the setup at the top of the canvas: **Dots each** (1 to 10 here, up to 20 through the API),
+- **Slate menu › Run a session › Vote and timer** (for people who can edit the slate, guests let in to edit
+  included, once someone else is on it; alone, ask Slatebox for a timer) opens the setup at the top of the canvas: **Dots each** (1 to 10 here, up to 20 through the API),
   **On one note** (how many of your dots one note takes) and **Timer** (none, or 1 to 15 minutes here;
   10 seconds to 2 hours through the API). **Start vote** starts both; **Timer only** starts the timer.
 - While a vote or a timer is on, everyone on the slate sees the bar at the top of the canvas:

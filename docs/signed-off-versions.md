@@ -8,7 +8,8 @@ Signed-off versions are free for everyone, on Slatebox Cloud and on a self-hoste
 
 ## Mark a version as reviewed
 
-1. Open the slate menu (the cog beside the slate's name) and choose **Mark as reviewed**.
+1. Open the slate menu (the cog beside the slate's name), then **Versions and sign-off**, and choose
+   **Mark as reviewed**.
 2. Write a review note: what you checked and why this version is right. The note is required.
 3. Add links the version comes from, if you have them: a commit, a pull request, a ticket. Commit
    links on the slate's notes are added for you (recipes link their notes to the commit they came
@@ -85,7 +86,7 @@ The PDF, the check page and the evidence bundle say the same.
 
 ## Versions
 
-**Versions** in the slate menu lists the signed-off versions, newest first. Everyone who can open
+**Versions** (slate menu › **Versions and sign-off**) lists the signed-off versions, newest first. Everyone who can open
 the slate sees them, with the note and the sources. For each one you can:
 
 - open its **check page**;
@@ -136,7 +137,7 @@ too.
 
 ## Import a diagram
 
-**Import a diagram** (the slate menu, the **+** menu or the start page) turns a diagram from another
+**Import a diagram** (slate menu › **Import and export**, the **+** menu or the start page) turns a diagram from another
 tool into native notes, lines and frames: draw.io, Visio (`.vsdx`), Lucidchart (`.vsdx` or CSV),
 Excalidraw, tldraw, Graphviz, PlantUML, Mermaid, XMind, FreeMind, OPML and Markdown outlines. Agents
 call `slates.importDiagram` (the `import_diagram` tool). Files can be up to 5 MB and 1,000 shapes.
