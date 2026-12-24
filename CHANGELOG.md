@@ -37,7 +37,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
   there. An existing server gets one with a line from [COMPOSE-KIT.md](self-host/COMPOSE-KIT.md). A server without a key still
   starts, and its log says what doesn't work.
 - **A presentation's step lights up when the window changes size on the way to it.** Before, its words could stay dim
-  until the next step.
+  until the next step, and in a course the question there took no answers.
 - Administrators no longer get "This page isn't here" when they open an admin page by its address or reload it.
 
 ## [2.70.14] - 2026-12-24
