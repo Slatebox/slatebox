@@ -17,7 +17,9 @@ const endOfDay = (day) => new Date(`${day}T23:59:59`).toISOString()
 
 // Link safety, free for everyone: a password people enter before the slate opens, and a day after which
 // the link stops working (invites.protect, server/link-protection). Only on an unlisted link.
-export default function LinkProtection({ shareId, grant, busy }) {
+// draft: where the Share window finds what is typed here and not set yet ({ apply, discard }, null when nothing is), and
+// onDraft(true or false) tells it: leaving the window applies it or says so (share-choice.mjs).
+export default function LinkProtection({ shareId, grant, busy, draft, onDraft }) {
   const guard = grant?.guard || null
   const [password, setPassword] = useState('')
   const [day, setDay] = useState(dateField(guard?.expiresAt))
@@ -43,6 +45,28 @@ export default function LinkProtection({ shareId, grant, busy }) {
     }
   }
   const off = busy || saving || !shareId
+  const storedDay = dateField(guard?.expiresAt)
+  const dayOpen = Boolean(day) && day !== storedDay // (an emptied field takes no end date off: that has its own button)
+  const typed = Boolean(password) || dayOpen
+  if (draft) {
+    draft.current = !typed ? null : {
+      // → '' once all of it is set, else why not
+      apply: async () => {
+        if (password && password.length < 6) return 'The password needs at least 6 characters.'
+        if (dayOpen && (day < today || day > latest)) return 'Choose an end date from today up to two years from today.'
+        try {
+          await Meteor.callAsync('invites.protect', { shareId, ...(password && { password }), ...(dayOpen && { expiresAt: endOfDay(day) }) })
+          setPassword('')
+          return ''
+        } catch (error) {
+          return error.reason || error.message || 'Could not save. Try again.'
+        }
+      },
+      discard: () => { setPassword(''); setDay(storedDay); setNote('') },
+    }
+  }
+  useEffect(() => { onDraft?.(typed) }, [typed])
+  useEffect(() => () => { if (draft) draft.current = null; onDraft?.(false) }, [])
   return <Box data-link-protection="" sx={{ display: 'grid', gap: 1.25, width: '100%', mt: 1 }}>
     <Typography variant="subtitle2" component="h3">Link safety</Typography>
     <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>

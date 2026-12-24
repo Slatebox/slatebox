@@ -1,0 +1,257 @@
+// The Share window never lets a picked level, a typed password or an end date go without a word: Done applies it and then
+// closes; Esc, a click outside and another part of the window stay and say so. What it shows is what is stored. The
+// window's own components, React and MUI under jsdom, with the server's answers played here.
+// Run: node --import ./scripts/one-engine.mjs --test scripts/share-choice.test.mjs
+import './pay-sheet-render-hooks.mjs'
+import assert from 'node:assert/strict'
+import { after, beforeEach, test } from 'node:test'
+import { createRequire, registerHooks } from 'node:module'
+import { pathToFileURL } from 'node:url'
+import { CHOICE_WORDS, applyWords, leaveStep, openChoice, storedLinkWords } from '../web/app/imports/api/common/share-choice.mjs'
+
+const STUB = 'share-window-stub:'
+const QUIET = { PublishStatus: 1, ClassroomPostButton: 1 }
+const SOURCES = {
+  meteor: `const h = () => globalThis.__paySheetTest
+export const Meteor = { get settings() { return h().settings }, userId: () => h().userId(), user: () => h().user(), status: () => ({ connected: h().connected() }),
+  subscribe: () => ({ ready: () => true, stop() {} }), callAsync: (n, a) => h().call(n, a), isClient: true, isServer: false, startup: (f) => f() }`,
+  models: `const rows = (n) => globalThis.__paySheetTest.rows[n] ?? []
+const fits = (q) => (row) => Object.entries(q ?? {}).every(([k, v]) => (v && typeof v === 'object' ? v.$in?.includes(row[k]) : v === undefined || row[k] === v))
+const all = (n) => ({ find: (q) => ({ fetch: () => rows(n).filter(fits(q)) }), findOne: (q) => rows(n).find(fits(q)) })
+export const Permissions = all('permissions'), SlateAccess = all('access'), Slates = all('slates')`,
+  router: "import React from 'react'; export const Link = ({ to, children }) => React.createElement('a', { href: to }, children); export const useLocation = () => ({ search: '' }); export const useNavigate = () => () => {}",
+  nudge: 'export const markShareAttempt = () => {}',
+  phone: 'export default () => false',
+  quiet: 'export default () => null',
+}
+const stubOf = (specifier) => {
+  if (specifier === 'meteor/meteor') return 'meteor'
+  if (/api\/common\/models$/.test(specifier)) return 'models'
+  if (/^\.\.\/\.\.\/router$/.test(specifier)) return 'router'
+  if (/\/GuestSaveNudge$/.test(specifier)) return 'nudge'
+  if (/\/usePhoneView$/.test(specifier)) return 'phone'
+  return QUIET[specifier.split('/').at(-1)] ? 'quiet' : null
+}
+registerHooks({
+  resolve(specifier, context, next) {
+    if ((context.parentURL || '').startsWith(STUB)) return next(`app:${specifier}`, context)
+    const stub = (context.parentURL || '').includes('/web/app/imports/') || specifier === 'meteor/meteor' ? stubOf(specifier) : null
+    if (stub) return { url: STUB + stub, shortCircuit: true }
+    // the app's own absolute imports
+    if (specifier.startsWith('/imports/')) return { url: new URL(`../web/app${specifier}`, import.meta.url).href, shortCircuit: true }
+    return next(specifier, context)
+  },
+  load: (url, context, next) => (url.startsWith(STUB) ? { format: 'module', source: SOURCES[url.slice(STUB.length)], shortCircuit: true } : next(url, context)),
+})
+
+const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
+const { JSDOM } = await import(pathToFileURL(appRequire.resolve('jsdom')).href)
+const { window: win } = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', { url: 'http://localhost/canvas/s1', pretendToBeVisual: true })
+for (const k of ['window', 'document', 'navigator', 'HTMLElement', 'HTMLInputElement', 'Element', 'Node', 'SVGElement', 'DocumentFragment', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'MutationObserver', 'Event', 'CustomEvent']) {
+  Object.defineProperty(globalThis, k, { value: win[k], configurable: true, writable: true })
+}
+win.matchMedia = (query) => ({ matches: false, media: query, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} })
+globalThis.matchMedia = win.matchMedia
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+const world = { calls: [], watchers: new Set(), connected: true, answer: null }
+const link = (permission, more = {}) => ({ _id: 's1', slateId: 's1', type: 'unlisted', userId: null, accessKey: 'key12345', slateAccessPermissionId: permission, ...more })
+const set = (options, access) => { globalThis.__paySheetTest.rows = { slates: [{ _id: 's1', userId: 'ada', shareId: 'share1', options: { id: 's1', name: 'Plan', ...options } }], access, permissions: [] }; world.watchers.forEach((tell) => tell()) }
+globalThis.__paySheetTest = {
+  settings: { public: {} }, rows: {}, userId: () => 'ada', user: () => ({ _id: 'ada', profile: { firstName: 'Ada' } }), connected: () => world.connected,
+  watch: (tell) => { world.watchers.add(tell); return () => world.watchers.delete(tell) },
+  call: async (name, input) => {
+    if (name !== 'slateAccess.configureLink' && name !== 'invites.protect') return name.endsWith('recipients') ? [] : null
+    world.calls.push({ name, ...input })
+    if (world.answer) await world.answer()
+    if (name === 'invites.protect') return {}
+    set({ isUnlisted: input.type === 'unlisted', isPublic: input.type === 'public' }, input.type === 'private' ? [] : [link(input.permission, { type: input.type })])
+    return { accessKey: 'key12345' }
+  },
+}
+const CONSTANTS = (await import('../web/app/imports/api/common/constants.js')).default
+assert.equal(CONSTANTS.methods.slateAccess.configureLink, 'slateAccess.configureLink', "the name played above is the window's")
+const React = (await import('app:react')).default
+const { act } = await import('app:react')
+const { createRoot } = await import('app:react-dom/client')
+const { Provider, createStore } = await import('app:jotai')
+const { isShareDialogOpen, slatePrivacy } = await import('../web/app/imports/ui/jotai/atoms.js')
+const { default: SlateSharing } = await import('../web/app/imports/ui/components/slate/SlateSharing.jsx')
+
+let store, root
+const settle = (ms = 5) => act(async () => { await new Promise((resolve) => { setTimeout(resolve, ms) }) })
+const box = () => win.document.querySelector('[role="dialog"]')
+const button = (name) => [...box().querySelectorAll('button')].find((one) => one.textContent.trim() === name && !one.hasAttribute('data-share-held-apply'))
+const open = () => store.get(isShareDialogOpen)
+const held = () => box().querySelector('[data-share-held]')
+const press = async (element, times = 1) => { assert.ok(element, 'the button is there'); await act(async () => { for (let i = 0; i < times; i += 1) element.click() }); await settle() }
+const pick = async (name) => {
+  await act(async () => { box().querySelector('[role="combobox"]').dispatchEvent(new win.MouseEvent('mousedown', { bubbles: true, button: 0 })) })
+  await press([...win.document.querySelectorAll('[role="option"]')].find((one) => one.textContent === name))
+}
+const escape = async () => { await act(async () => { (box().contains(win.document.activeElement) ? win.document.activeElement : box()).dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) }); await settle() }
+const outside = async () => {
+  const around = win.document.querySelector('.MuiDialog-container')
+  await act(async () => { around.dispatchEvent(new win.MouseEvent('mousedown', { bubbles: true })); around.dispatchEvent(new win.MouseEvent('click', { bubbles: true })) }); await settle()
+}
+const type = async (selector, value) => {
+  const field = box().querySelector(selector)
+  await act(async () => { Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, 'value').set.call(field, value); field.dispatchEvent(new win.Event('input', { bubbles: true })) })
+}
+const levels = () => world.calls.filter(({ name }) => name.endsWith('configureLink')).map(({ type, permission }) => `${type} ${permission}`)
+async function show(options = { isUnlisted: true }, access = [link('EDIT')]) {
+  if (root) await act(async () => root.unmount())
+  set(options, access)
+  store = createStore(); store.set(isShareDialogOpen, true)
+  root = createRoot(win.document.getElementById('root'))
+  await act(async () => root.render(React.createElement(Provider, { store }, React.createElement(SlateSharing, { slate: { shareId: 'share1', options: { id: 's1', name: 'Plan' } } }))))
+  await settle()
+}
+beforeEach(() => { Object.assign(world, { calls: [], connected: true, answer: null }) })
+after(async () => { if (root) await act(async () => root.unmount()); win.close() })
+
+test('the rule', () => {
+  const stored = { visibility: 'unlisted', permission: 'EDIT' }
+  assert.equal(openChoice({ choice: null, ...stored }), null)
+  assert.equal(openChoice({ choice: { type: 'unlisted', permission: 'EDIT' }, ...stored }), null, 'picked back')
+  const lower = openChoice({ choice: { type: 'unlisted', permission: 'READ' }, ...stored })
+  assert.deepEqual(lower, { type: 'unlisted', permission: 'READ', make: false })
+  const wider = openChoice({ choice: { type: 'public', permission: 'READ' }, ...stored })
+  assert.equal(wider.make, true)
+  assert.deepEqual([applyWords(lower), applyWords(wider), applyWords({ type: 'unlisted', make: true })], ['Apply access', 'Make public', 'Create link'])
+  for (const how of ['done', 'away']) {
+    assert.equal(leaveStep({ how }), 'close')
+    assert.equal(leaveStep({ how, choice: lower, saving: true }), 'wait')
+    assert.equal(leaveStep({ how, choice: wider }), 'hold', 'nobody is let in by leaving')
+  }
+  assert.deepEqual([leaveStep({ how: 'done', choice: lower }), leaveStep({ how: 'away', choice: lower }), leaveStep({ how: 'done', safety: true }), leaveStep({ how: 'away', safety: true })], ['apply', 'hold', 'apply', 'hold'])
+  assert.equal(storedLinkWords({ visibility: 'unlisted', permission: 'COMMENT' }), 'Anyone with this link can comment on this slate.')
+  assert.equal(storedLinkWords({ visibility: 'private', permission: 'READ' }), null)
+})
+
+for (const [from, to, name] of [['EDIT', 'READ', 'Can view'], ['READ', 'EDIT', 'Can edit'], ['COMMENT', 'READ', 'Can view']]) {
+  test(`Done applies a level that was picked, ${from} to ${to}, then closes`, async () => {
+    await show({ isUnlisted: true }, [link(from)])
+    await pick(name)
+    assert.deepEqual(levels(), [], 'picking alone changes nothing')
+    await press(button('Done'))
+    assert.deepEqual(levels(), [`unlisted ${to}`])
+    assert.equal(open(), false)
+    assert.deepEqual(store.get(slatePrivacy), { isPublic: false, isPrivate: false, isUnlisted: true })
+  })
+}
+
+test('nothing picked, or picked back: every way out closes at once and changes nothing', async () => {
+  for (const way of [() => press(button('Done')), escape, outside]) {
+    await show(); await way()
+    assert.equal(open(), false)
+    await show(); await pick('Can view'); await pick('Can edit'); await way()
+    assert.equal(open(), false)
+  }
+  assert.deepEqual(levels(), [])
+})
+
+test('Esc and a click outside stay and say so; the keyboard is on Apply access, and Esc again stays', async () => {
+  for (const way of [escape, outside]) {
+    await show(); await pick('Can view'); await way()
+    assert.equal(open(), true)
+    assert.match(held().textContent, new RegExp(CHOICE_WORDS.open))
+    assert.equal(win.document.activeElement.textContent, 'Apply access')
+    await escape()
+    assert.equal(open(), true)
+  }
+  assert.deepEqual(levels(), [])
+  await press(win.document.activeElement)
+  assert.deepEqual([levels(), open()], [['unlisted READ'], false])
+})
+
+test('Discard leaves what is stored, and the next opening shows it', async () => {
+  await show(); await pick('Can view'); await escape()
+  await press(button('Discard'))
+  assert.deepEqual([levels(), open()], [[], false])
+  await act(async () => store.set(isShareDialogOpen, true)); await settle()
+  assert.equal(box().querySelector('[role="combobox"]').textContent, 'Can edit')
+  assert.equal(held(), null)
+})
+
+test('while a level is only picked, the line and the link stay what is stored', async () => {
+  await show(); await pick('Can view')
+  assert.match(box().textContent, /Anyone with this link can edit this slate\./)
+  assert.equal(box().querySelector('[aria-label="Invitation link"]').value, 'http://localhost/canvas/key12345')
+  await press(button('Apply access'))
+  assert.match(box().textContent, /Anyone with this link can view this slate\./)
+  assert.equal(open(), true, 'its own button applies and stays, as before')
+})
+
+test('refused: the window stays and says why, and the choice is still there', async () => {
+  world.answer = async () => { throw Object.assign(new Error('x'), { reason: 'Only the owner can change sharing.' }) }
+  await show(); await pick('Can view'); await press(button('Done'))
+  assert.equal(open(), true)
+  assert.match(held().textContent, /Only the owner can change sharing\./)
+  assert.match(held().textContent, new RegExp(CHOICE_WORDS.open))
+  assert.equal(box().querySelectorAll('[role="alert"]').length, 1, 'said once')
+  assert.match(box().textContent, /Anyone with this link can edit this slate\./)
+  world.answer = null
+  await press(button('Done'))
+  assert.equal(open(), false)
+})
+
+test('offline: it says so at once instead of waiting', async () => {
+  await show(); await pick('Can view'); world.connected = false; await press(button('Done'))
+  assert.deepEqual([levels(), open()], [[], true])
+  assert.match(held().textContent, /You're offline/)
+})
+
+test('a slow answer: Done says it is applying, nothing closes meanwhile, and two presses are one change', async () => {
+  let go; world.answer = () => new Promise((resolve) => { go = resolve })
+  await show(); await pick('Can view')
+  await press(button('Done'), 2)
+  assert.equal(levels().length, 1)
+  assert.ok(button(CHOICE_WORDS.applying).disabled)
+  await escape(); await outside()
+  assert.equal(open(), true)
+  await act(async () => go()); await settle()
+  assert.deepEqual([levels(), open()], [['unlisted READ'], false])
+})
+
+test('a private slate: a level picked for a link that is not made lets nobody in with Done', async () => {
+  await show({}, [])
+  await press([...box().querySelectorAll('button')].find((one) => /^Public/.test(one.textContent)))
+  await pick('Can edit'); await press(button('Done'))
+  assert.deepEqual([levels(), open()], [[], true])
+  assert.match(held().textContent, new RegExp(CHOICE_WORDS.noLink))
+  assert.equal(held().querySelector('[data-share-held-apply]').textContent, 'Make public')
+  await press(button('Discard'))
+  assert.deepEqual([levels(), open()], [[], false])
+})
+
+test('another part of the window: the choice is not lost on the way', async () => {
+  await show(); await pick('Can view')
+  const part = () => [...box().querySelectorAll('button')].find((one) => /^Public/.test(one.textContent))
+  await press(part())
+  assert.match(held().textContent, new RegExp(CHOICE_WORDS.open))
+  await press(held().querySelector('[data-share-held-apply]'))
+  assert.deepEqual([levels(), open()], [['unlisted READ'], true])
+  assert.equal(part().getAttribute('aria-expanded'), 'true', 'and then they are where they were going')
+})
+
+test('a password or an end date typed and not set: Done sets it, a password too short stays and says why', async () => {
+  await show(); await type('[data-link-password]', 'abc'); await press(button('Done'))
+  assert.deepEqual([world.calls, open()], [[], true])
+  assert.match(held().textContent, /at least 6 characters/)
+  await type('[data-link-password]', 'orchard bees'); await press(button('Done'))
+  assert.deepEqual([world.calls, open()], [[{ name: 'invites.protect', shareId: 'share1', password: 'orchard bees' }], false])
+  await show(); world.calls = []
+  const day = new Date(Date.now() + 9 * 86400000).toISOString().slice(0, 10)
+  await type('[data-link-ends]', day); await escape()
+  assert.equal(open(), true)
+  await press(held().querySelector('[data-share-held-apply]'))
+  assert.equal(world.calls[0].expiresAt.slice(0, 7), new Date(`${day}T23:59:59`).toISOString().slice(0, 7))
+  assert.equal(open(), false)
+})
+
+test('an emptied end date takes no end date off', async () => {
+  await show({ isUnlisted: true }, [link('NONE', { guard: { role: 'READ', expiresAt: new Date(Date.now() + 5 * 86400000) } })])
+  await type('[data-link-ends]', ''); await press(button('Done'))
+  assert.deepEqual([world.calls, open()], [[], false])
+})

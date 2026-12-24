@@ -59,6 +59,7 @@ import { growthOn, privacySignal } from '../../../api/common/growth.mjs'
 
 import { linkRoleLabel } from './link-roles.mjs'
 import { REACH_FAILED, addressWords, privateWords } from '../../../api/common/private-words.mjs'
+import { CHOICE_WORDS, applyWords, leaveStep, openChoice, storedLinkWords } from '../../../api/common/share-choice.mjs'
 import {
   isShareDialogOpen,
   shareDialogAsk,
@@ -86,14 +87,15 @@ function useClassroomHint(slateId, open) {
   return hint
 }
 
-function LinkSettings({ type, active, grant, currentPermission, busy, configure, shareId, slateName = '' }) {
-  const [choice, setChoice] = useState(null)
+// choice: the picked level that isn't stored yet (share-choice.mjs), kept by the window: leaving it asks. The link, its
+// Copy and the line under Unlisted or Public stay what is stored; a level that changes keeps the same link.
+function LinkSettings({ type, active, grant, currentPermission, busy, configure, shareId, slateName = '', choice, setChoice, draft, onDraft }) {
   const [copyState, setCopyState] = useState('')
   const urlField = React.useRef(null)
-  const permission = choice ?? currentPermission
+  const permission = choice?.type === type ? choice.permission : currentPermission
   const url = active && grant?.type === type && grant.accessKey
     ? new URL('/canvas/' + grant.accessKey, window.location.origin).href : ''
-  const committed = Boolean(url) && permission === currentPermission
+  const picked = !url || permission !== currentPermission
   useEffect(() => { setCopyState('') }, [url, permission])
   async function copyLink() {
     try {
@@ -109,17 +111,18 @@ function LinkSettings({ type, active, grant, currentPermission, busy, configure,
     <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
       Link permission{' '}
       <Select size="small" disabled={busy} value={permission} inputProps={{ 'aria-label': 'Link permission' }}
-        onChange={event => setChoice(event.target.value)}>
+        onChange={event => setChoice({ type, permission: event.target.value })}>
         {Object.values(CONSTANTS.slateAccessPermissions).filter(item => item.id !== 'NONE').map(item =>
           <MenuItem key={item.id} value={item.id}>{linkRoleLabel(item.id, item.description)}</MenuItem>)}
       </Select>
     </Box>
-    {committed ? <>
+    {picked && <Button variant="contained" disabled={busy} data-share-apply="" onClick={() => configure(type, permission, 'dialog-link')}>{applyWords({ type, make: !(active && url) })}</Button>}
+    {url && <>
       <Box component="input" ref={urlField} aria-label="Invitation link" readOnly value={url}
         sx={{ width: '100%', boxSizing: 'border-box', color: 'text.primary', bgcolor: 'background.paper',
           border: 1, borderColor: 'divider', borderRadius: 1, font: 'inherit', p: 1 }} />
       <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-        <Button variant="contained" disabled={busy} onClick={copyLink}>Copy link</Button>
+        <Button variant={picked ? 'outlined' : 'contained'} disabled={busy} onClick={copyLink}>Copy link</Button>
         {/* the device's own share sheet (Slack, Teams, Mail, Messages…), only where the browser has one */}
         {canSendLink() && <Button variant="outlined" disabled={busy} data-share-send="" onClick={async () => {
           const sent = await sendLink({ url, title: slateName })
@@ -127,10 +130,8 @@ function LinkSettings({ type, active, grant, currentPermission, busy, configure,
         }}>{SEND_LABEL}</Button>}
       </Box>
       {copyState && <Typography role="status">{copyState}</Typography>}
-      {type === 'unlisted' && <LinkProtection shareId={shareId} grant={grant} busy={busy} />}
-    </> : <Button variant="contained" disabled={busy} onClick={async () => {
-      if (await configure(type, permission, 'dialog-link')) setChoice(null)
-    }}>{active && url ? 'Apply access' : !active && type === 'public' ? 'Make public' : 'Create link'}</Button>}
+      {type === 'unlisted' && <LinkProtection shareId={shareId} grant={grant} busy={busy} draft={draft} onDraft={onDraft} />}
+    </>}
   </Box>
 }
 
@@ -223,19 +224,36 @@ export default function SlateSharing({ slate }) {
   const panelPermission = link?.type === expandedPanel ? permission : CONSTANTS.slateAccessPermissions.read.id
   const [linkError, setLinkError] = useState('')
   const [savingLink, setSavingLink] = useState(false)
+  // Two presses in one moment are one change (the state above is read a moment later).
+  const sending = React.useRef(false)
+  // Picked and not applied yet (share-choice.mjs): a level here, a password or an end date in Link safety.
+  const [choice, setChoice] = useState(null)
+  const draft = React.useRef(null)
+  const [safetyOpen, setSafetyOpen] = useState(false)
+  // Set while the window stays because of it: { to } the part they were going to, or none; why: what was refused.
+  const [held, setHeld] = useState(null)
+  const [savingMember, setSavingMember] = useState(false)
+  const unapplied = accessReady && visibility ? openChoice({ choice, visibility, permission }) : null
+  const holding = Boolean(held && (unapplied || safetyOpen))
+  const applyButton = React.useRef(null)
+  useEffect(() => { if (holding) applyButton.current?.focus() }, [holding])
   // source: which control asked (growth.mjs SHARE_SOURCES), counted with a first share
   async function configureLink(type, nextPermission = permission, source = null) {
-    if (savingLink) return
+    if (sending.current) return
+    if (!Meteor.status().connected) { setLinkError(CHOICE_WORDS.offline); return }
+    sending.current = true
     setSavingLink(true)
     setLinkError('')
     try {
       const answer = await Meteor.callAsync(CONSTANTS.methods.slateAccess.configureLink, { slateId, type, permission: nextPermission, source })
       setPanel(type)
+      setChoice(null)
       setSlatePrivacy({ isPublic: type === 'public', isPrivate: type === 'private', isUnlisted: type === 'unlisted' })
       return answer || true
     } catch (error) {
       setLinkError(error.reason || 'Could not update sharing.')
     } finally {
+      sending.current = false
       setSavingLink(false)
     }
   }
@@ -325,12 +343,50 @@ export default function SlateSharing({ slate }) {
   }
 
   const closeShareDialog = () => {
-    if (savingLink) return
     setPanel(null)
+    setChoice(null)
+    setHeld(null)
     setLinkError('')
     setShareAsk(null)
     setCopied(null)
     setOpenShareDialog(false)
+  }
+
+  // Every way out of the window, or into another part of it (to): what is picked and not applied is applied, or said.
+  const leave = (how, to = null) => {
+    const step = leaveStep({ how, choice: unapplied, safety: safetyOpen, saving: savingLink || savingMember || savingCopy })
+    if (step === 'wait') return
+    if (step === 'hold') { setLinkError(''); setHeld({ to }) }
+    else if (step === 'apply') applyOpen(null)
+    else if (to) setPanel(to)
+    else closeShareDialog()
+  }
+  const openPart = (part) => () => { if (part !== expandedPanel) leave('away', part) }
+  // Everything picked is applied, then the person goes where they were going; refused, the window stays and says why.
+  async function applyOpen(to) {
+    if (sending.current) return
+    const made = Boolean(unapplied?.make)
+    if (unapplied && !await configureLink(unapplied.type, unapplied.permission, 'dialog-link')) { setHeld({ to }); return }
+    if (draft.current) {
+      if (!Meteor.status().connected) { setLinkError(CHOICE_WORDS.offline); setHeld({ to }); return }
+      sending.current = true
+      setSavingLink(true)
+      const why = await draft.current.apply()
+      sending.current = false
+      setSavingLink(false)
+      if (why) { setLinkError(why); setHeld({ to }); return }
+    }
+    setHeld(null)
+    if (to) setPanel(to)
+    else if (!made) closeShareDialog() // (a new link is there to be copied)
+  }
+  const discardOpen = () => {
+    draft.current?.discard()
+    setChoice(null)
+    setLinkError('')
+    if (held?.to) setPanel(held.to)
+    else closeShareDialog()
+    setHeld(null)
   }
 
   function isChecked(member, slateAccessPermissionId) {
@@ -340,12 +396,16 @@ export default function SlateSharing({ slate }) {
 
   async function handlePermission(member, slateAccessPermissionId) {
     setLinkError('')
+    if (!Meteor.status().connected) { setLinkError(CHOICE_WORDS.offline); return }
+    setSavingMember(true)
     try {
       await Meteor.callAsync(CONSTANTS.methods.slateAccess.configureMember, {
         slateId, memberId: member._id, permission: slateAccessPermissionId,
       })
     } catch (error) {
       setLinkError(error.reason || 'Could not update the team member’s access.')
+    } finally {
+      setSavingMember(false)
     }
   }
 
@@ -382,7 +442,7 @@ export default function SlateSharing({ slate }) {
       fullScreen={phone}
       maxWidth="md"
       slotProps={phone ? { paper: { sx: PHONE_SHEET } } : undefined}
-      onClose={closeShareDialog}
+      onClose={() => leave('away')}
       aria-labelledby="share-slate"
       open={openShareDialog || false}
       sx={{ m: 0, p: { xs: 0, sm: 2 } }}
@@ -426,11 +486,11 @@ export default function SlateSharing({ slate }) {
           <Typography sx={{ mb: 1 }}>Invite a teammate. Anyone with the edit link can change this slate.</Typography>
           <Button variant="contained" disabled={savingLink || !accessReady} onClick={() => configureLink('unlisted', 'EDIT', 'dialog-quick')}>Create edit link</Button>
         </Box>}
-        {linkError && <Typography role="alert" color="error">{linkError}</Typography>}
+        {linkError && !holding && <Typography role="alert" color="error">{linkError}</Typography>}
         {Meteor.user() && Meteor.user().orgId && (
           <Accordion
             expanded={expandedPanel === 'private'}
-            onChange={() => { if (!savingLink) setPanel('private') }}
+            onChange={openPart('private')}
             sx={getAccordionBorderStyle('private')}
           >
             <AccordionSummary
@@ -559,7 +619,7 @@ export default function SlateSharing({ slate }) {
         {Meteor.user() && !Meteor.user().orgId && (
           <Accordion
             expanded={expandedPanel === 'private'}
-            onChange={() => { if (!savingLink) setPanel('private') }}
+            onChange={openPart('private')}
             sx={getAccordionBorderStyle('private')}
           >
             <AccordionSummary
@@ -584,7 +644,7 @@ export default function SlateSharing({ slate }) {
         )}
         <Accordion
           expanded={expandedPanel === 'unlisted'}
-          onChange={() => { if (!savingLink) setPanel('unlisted') }}
+          onChange={openPart('unlisted')}
           sx={getAccordionBorderStyle('unlisted')}
         >
           <AccordionSummary
@@ -599,19 +659,20 @@ export default function SlateSharing({ slate }) {
                 </ListItemIcon>
                 <ListItemText
                   primary={visibility === 'unlisted' ? 'Unlisted (chosen)' : 'Unlisted'}
-                  secondary="Anyone with this link can join."
+                  secondary={(visibility === 'unlisted' && accessReady && storedLinkWords({ visibility, permission })) || 'Anyone with this link can join.'}
                 />
               </ListItem>
             </List>
           </AccordionSummary>
           <AccordionDetails>
             {expandedPanel === 'unlisted' && <LinkSettings type="unlisted" active={visibility === 'unlisted'} grant={link} shareId={slate?.shareId} slateName={slate?.options?.name || ''}
-              currentPermission={panelPermission} busy={savingLink || !visibility || !accessReady} configure={configureLink} />}
+              currentPermission={panelPermission} busy={savingLink || !visibility || !accessReady} configure={configureLink}
+              choice={choice} setChoice={setChoice} draft={draft} onDraft={setSafetyOpen} />}
           </AccordionDetails>
         </Accordion>
         <Accordion
           expanded={expandedPanel === 'public'}
-          onChange={() => { if (!savingLink) setPanel('public') }}
+          onChange={openPart('public')}
           sx={getAccordionBorderStyle('public')}
         >
           <AccordionSummary
@@ -626,14 +687,15 @@ export default function SlateSharing({ slate }) {
                 </ListItemIcon>
                 <ListItemText
                   primary={visibility === 'public' ? 'Public (chosen)' : 'Public'}
-                  secondary="Make the slate publicly accessible"
+                  secondary={(visibility === 'public' && accessReady && storedLinkWords({ visibility, permission })) || 'Make the slate publicly accessible'}
                 />
               </ListItem>
             </List>
           </AccordionSummary>
           <AccordionDetails>
             {expandedPanel === 'public' && <LinkSettings type="public" active={visibility === 'public'} grant={link} slateName={slate?.options?.name || ''}
-              currentPermission={panelPermission} busy={savingLink || !visibility || !accessReady} configure={configureLink} />}
+              currentPermission={panelPermission} busy={savingLink || !visibility || !accessReady} configure={configureLink}
+              choice={choice} setChoice={setChoice} draft={draft} onDraft={setSafetyOpen} />}
             {expandedPanel === 'public' && visibility === 'public' && <Box sx={{ mt: 1.5 }}>
               <FormControlLabel data-share-allow-copy=""
                 control={<Switch checked={copyShown} disabled={savingCopy} onChange={(event) => changeCopy(event.target.checked)} />}
@@ -678,15 +740,25 @@ export default function SlateSharing({ slate }) {
           </Box>
         )}
       </DialogContent>
-      <DialogActions>
+      <DialogActions sx={{ flexWrap: 'wrap', gap: 1, px: 3, pb: 2 }}>
+        {holding && <Box data-share-held="" sx={{ flex: '1 1 260px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
+          <Typography role="alert" sx={{ mr: 'auto' }}>
+            {linkError && <Box component="span" sx={{ display: 'block', color: 'error.main' }}>{linkError}</Box>}
+            {unapplied?.make ? CHOICE_WORDS.noLink : CHOICE_WORDS.open}
+          </Typography>
+          <Button ref={applyButton} variant="contained" disabled={savingLink} data-share-held-apply="" onClick={() => applyOpen(held.to)}>
+            {unapplied ? applyWords(unapplied) : 'Apply'}
+          </Button>
+          <Button variant="outlined" disabled={savingLink} data-share-held-discard="" onClick={discardOpen}>{CHOICE_WORDS.discard}</Button>
+        </Box>}
         <Button
-          disabled={savingLink}
-          onClick={closeShareDialog}
+          disabled={savingLink || savingMember}
+          onClick={() => leave('done')}
           color="primary"
-          variant="contained"
-          sx={{ mr: 2, mb: 1 }}
+          variant={holding ? 'text' : 'contained'}
+          sx={{ ml: 'auto' }}
         >
-          Done
+          {savingLink ? CHOICE_WORDS.applying : 'Done'}
         </Button>
       </DialogActions>
     </Dialog>

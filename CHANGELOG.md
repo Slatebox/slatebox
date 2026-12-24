@@ -44,6 +44,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **PowerPoint files have their captions** also when a style was chosen for the presentation but the slate doesn't wear it,
   or no longer does.
 - **No empty steps after "Remove style".** The steps that showed the style's own cards now show the notes they are about.
+- **Done in the Share window applies what you picked,** and the window stays open when it can't. Leave it another way and it
+  asks whether to apply or discard. Under Unlisted and Public it says what the link lets people do now.
 
 ## [2.70.14] - 2026-12-24
 
