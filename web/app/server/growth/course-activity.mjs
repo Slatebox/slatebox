@@ -41,7 +41,7 @@ export async function courseActivity({ db, now = Date.now(), staffDomains }) {
         { projection:{ completedAt:1, credentialId:1 }, maxTimeMS:4000 }).toArray(),
     ])
     // makeGuest uses an internal .invalid mailbox even for real learners.
-    const guestMailbox = (u, e) => u.isAnonymous && e.address === 'guest-' + u._id + '@anonymous.slatebox.invalid'
+    const guestMailbox = (u, e) => u.isAnonymous && /@anonymous\.slatebox\.invalid$/i.test(e.address)
     const allowed = new Set(users.filter(u => !u.firstTouch?.probe && !u.classroom?.student && !isStaff(u,staffDomains) &&
       !(u.emails || []).some(e => /\.invalid$/i.test(e.address) && !guestMailbox(u,e))).map(u => u._id))
     const outcomes = new Map(progress.map(p => [p._id,p]))

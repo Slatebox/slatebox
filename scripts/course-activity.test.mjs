@@ -44,7 +44,7 @@ test('current enrollments, not duplicate guest telemetry, determine starts. Outc
   for (const id of ['alice','guest','staff','probe','student','test','late','old']) {
     await data.users.insertOne({_id:id,isAnonymous:id==='guest',firstTouch:{probe:id==='probe'},
       classroom:{student:id==='student'}, emails:id==='staff'?[{address:'private@company.test',verified:true}]:
-        id==='guest'?[{address:'guest-guest@anonymous.slatebox.invalid'}]:id==='test'?[{address:'user@probe.invalid'}]:[]})
+        id==='guest'?[{address:'legacy@anonymous.slatebox.invalid'}]:id==='test'?[{address:'user@probe.invalid'}]:[]})
   }
   const enroll = async (id,itemId,at=start,extra={}) => data.learnEnrollments.insertOne({_id:itemId+id,
     ...(id==='guest'?{guestId:id}:{userId:id}), itemId,startedAt:new Date(at),via:'app',seen:[],...extra})
