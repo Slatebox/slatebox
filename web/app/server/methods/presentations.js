@@ -48,7 +48,7 @@ import { audit } from '../audit/recorder.mjs'
 import { TOO_MUCH, plainDeckDrawingInTurns, plainSetInTurns } from '../common/plain-stored.mjs'
 import { playerLogo } from './organization-settings-core.mjs'
 import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
-import { draftedNotes, withoutSpeakerNotes } from '../../imports/api/common/speaker-notes.mjs'
+import { draftedNotes, notesMoved, withoutSpeakerNotes } from '../../imports/api/common/speaker-notes.mjs'
 import { SOURCE_OWNER } from '../../imports/api/common/presentation-private.mjs'
 import { shownName } from '../../imports/api/common/person-name.mjs'
 
@@ -155,6 +155,25 @@ async function keepLatePicture(presentationId, hit) {
   const viewpoints = composeDeck(layout, direction, { style: row.style }).steps
   const found = (row.imagesDay === today() ? Number(row.imagesFound) || 0 : 0) + 1
   await SlatePresentations.updateAsync({ _id: presentationId }, { $set: { direction, viewpoints, imagesDay: today(), imagesFound: found } })
+}
+
+// Whatever saves a deck's steps: the presenter's notes go with their steps, whatever notes of the slate those show now
+// (speaker-notes.mjs notesMoved). was: its steps before. Written only over the notes it read, so words typed meanwhile stay.
+const MOVE_TRIES = 5
+async function moveNotes(presentationId, was, now) {
+  for (let tries = 0; tries < MOVE_TRIES; tries += 1) {
+    const { speakerNotes } = await SlatePresentations.findOneAsync({ _id: presentationId }, { fields: { speakerNotes: 1 } }) ?? {}
+    if (!speakerNotes?.length) return
+    const moved = notesMoved(was, now, speakerNotes)
+    if (JSON.stringify(moved) === JSON.stringify(speakerNotes) || await SlatePresentations.updateAsync({ _id: presentationId, speakerNotes }, { $set: { speakerNotes: moved } })) return
+  }
+}
+/** A change to a deck, as an action or a room makes it. */
+export async function savePresentation(presentationId, set) {
+  const before = set.viewpoints && !set.speakerNotes ? await SlatePresentations.findOneAsync({ _id: presentationId }, { fields: { viewpoints: 1 } }) : null
+  const saved = await SlatePresentations.updateAsync({ _id: presentationId }, { $set: set })
+  if (before) await moveNotes(presentationId, before.viewpoints, set.viewpoints)
+  return saved
 }
 
 const method = {}
@@ -504,6 +523,7 @@ method[CONSTANTS.methods.presentations.publish] = async ({
     }
   )
   if (!up) throw new Meteor.Error('presentation-not-found', 'Presentation not found')
+  await moveNotes(presentation._id, presentation.viewpoints, viewpoints)
 
   // It is published: what fails from here on is no error to the person. An older version still marked is not played or listed
   // as published, and the next publish or unpublish takes it down.
@@ -602,7 +622,7 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
   // automatic deck, see reusableDeck).
   const latestDeck = await SlatePresentations.findOneAsync(
     { slateShareId: slate.shareId, userId: user._id, ...deck },
-    { sort: { version: -1 }, fields: { version: 1, automatic: 1, isPublished: 1, viewpointsManuallyChanged: 1, direction: 1, imagesDay: 1, imagesFound: 1 } }
+    { sort: { version: -1 }, fields: { version: 1, automatic: 1, isPublished: 1, viewpointsManuallyChanged: 1, direction: 1, imagesDay: 1, imagesFound: 1, viewpoints: 1 } }
   )
   // A person's conversation with the model about their plan: a new plan starts a new one, a
   // refinement continues it. Another editor's conversation is theirs.
@@ -759,8 +779,10 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
     presentationId = replace._id
     version = replace.version
     await SlatePresentations.updateAsync({ _id: replace._id }, {
-      $set: { timestamp: Date.now(), presentationData, name, description, viewpoints, direction, style, speakerNotes, quality, automatic: true, planVersion: PLAN_VERSION, layoutKey, promptsKey: promptsKeyNow, updated: now, imagesDay: today(), imagesFound },
+      $set: { timestamp: Date.now(), presentationData, name, description, viewpoints, direction, style, ...(speakerNotes.length ? { speakerNotes } : {}), quality, automatic: true, planVersion: PLAN_VERSION, layoutKey, promptsKey: promptsKeyNow, updated: now, imagesDay: today(), imagesFound },
     })
+    // (what the presenter wrote for the steps before)
+    if (!speakerNotes.length) await moveNotes(presentationId, replace.viewpoints, viewpoints)
   } else {
     version = (latestDeck?.version || 0) + 1
     presentationId = await SlatePresentations.insertAsync({
@@ -1163,6 +1185,7 @@ method[CONSTANTS.methods.presentations.update] = async ({
       { _id: presentationId },
       { $set: updateFields }
     )
+    if (updateFields.viewpoints) await moveNotes(presentationId, existingPresentation.viewpoints, updateFields.viewpoints)
   }
   if (recard) setTimeout(() => renderShareCard(presentationId, recard.generation, { look: recard.look }, recard.replaces), 100)
 

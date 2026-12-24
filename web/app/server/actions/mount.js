@@ -70,7 +70,7 @@ import { teamScim } from '../scim/meteor'
 import { rosters } from '../roster/meteor'
 import { shapeService } from '../shapes/meteor'
 import { iconCreditStore } from '../vendor-icon-credits'
-import { createPresentationFor, deckRequestFor, planDeckPointsFor, publishedDeckOf } from '../methods/presentations'
+import { createPresentationFor, deckRequestFor, planDeckPointsFor, publishedDeckOf, savePresentation } from '../methods/presentations'
 import { mediaLookup } from '../media/meteor'
 import { posterAllowedFor, createHourlyLimit } from '../media/media-lookup.mjs'
 import { cleanPhoto } from '../common/photo-clean.mjs'
@@ -224,7 +224,8 @@ export const deps = {
     ),
     // presentations.notes.set: one of the caller's own decks of a slate, by its id.
     ownPresentation: (id, shareId, userId) => SlatePresentations.findOneAsync({ _id: id, slateShareId: shareId, userId, viewpoints: { $type: 'array' } }),
-    savePresentation: (id, set) => SlatePresentations.updateAsync({ _id: id }, { $set: set }),
+    // (its speaker notes go with their steps)
+    savePresentation,
     // presentations.create: Present's plan, on the server (methods/presentations.js).
     createPresentation: (request) => createPresentationFor(request),
     // create_presentation from a one-line topic: the agent plans its points, in one metered request with the plan

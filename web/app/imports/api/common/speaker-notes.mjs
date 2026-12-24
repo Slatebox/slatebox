@@ -8,7 +8,8 @@
 // A deck's steps are rebuilt in many places (a restyle, a publish, a step edited by hand), so the
 // notes are not kept inside the steps. Each is kept with the step it was written for: its place
 // (`at`) and its notes' ids (`key`). A step's notes are the ones kept for its place with its key,
-// else the first unused ones with its key (a step moved or one before it removed), else none.
+// else the first unused ones with its key (a step moved or one before it removed),
+// else those kept for its lane with other cards in it (`lane`), else none.
 
 /** The most characters one step's notes keep. */
 export const MAX_SPEAKER_NOTE_CHARS = 1500
@@ -37,10 +38,16 @@ function fnv(text) {
 }
 
 /** The step's key: its notes' ids, in any order, as a short stable name ('' for a step of none). */
-export function stepKey(step) {
-  const ids = [...new Set(idsOf(step))].sort()
+export const stepKey = (step) => keyOf(new Set(idsOf(step)))
+function keyOf(set) {
+  const ids = [...set].sort()
   return ids.length ? `${ids.length}:${fnv(ids.join('\u0001'))}` : ''
 }
+// A lane's step shows the cards that lie in it now: what stays of the step is the lane.
+const CARD = /^(?:[a-z0-9]+:)?card-/
+const anchorsOf = (step) => { const ids = new Set(idsOf(step)), still = [...ids].filter((id) => !CARD.test(id)); return new Set(still.length ? still : ids) }
+const laneKey = (step) => keyOf(anchorsOf(step))
+const entryOf = (at, step, text) => { const key = stepKey(step), lane = laneKey(step); return { at, key, ...(lane !== key && { lane }), text } }
 
 const kept = (stored) =>
   (Array.isArray(stored) ? stored : [])
@@ -49,25 +56,16 @@ const kept = (stored) =>
 
 /** Which kept entry each step takes (an index into kept(stored), or -1). */
 function matchSteps(steps, entries) {
-  const used = new Set()
-  const keys = steps.map(stepKey)
-  const picks = keys.map(() => -1)
-  // First the entries kept for the same place with the same key, then the first unused of the key.
-  keys.forEach((key, i) => {
-    const at = entries.findIndex((entry, j) => !used.has(j) && entry.at === i && entry.key === key)
-    if (at >= 0) {
-      picks[i] = at
-      used.add(at)
-    }
+  const used = new Set(), picks = steps.map(() => -1), keys = steps.map(stepKey), lanes = steps.map(laneKey)
+  const take = (fits) => picks.forEach((pick, i) => {
+    const at = pick >= 0 ? -1 : entries.findIndex((entry, j) => !used.has(j) && fits(entry, i))
+    if (at >= 0) { picks[i] = at; used.add(at) }
   })
-  keys.forEach((key, i) => {
-    if (picks[i] >= 0) return
-    const at = entries.findIndex((entry, j) => !used.has(j) && entry.key === key)
-    if (at >= 0) {
-      picks[i] = at
-      used.add(at)
-    }
-  })
+  // First the entries kept for the same place with the same key, then the first unused of the key; then the same for a lane
+  // whose cards were others when its notes were written.
+  const same = (entry, i) => entry.key === keys[i]
+  const lane = (entry, i) => Boolean(lanes[i]) && (entry.lane ?? entry.key) === lanes[i] && Boolean(entry.lane || lanes[i] !== keys[i])
+  for (const fits of [same, lane]) { take((entry, i) => entry.at === i && fits(entry, i)); take(fits) }
   return picks
 }
 
@@ -89,9 +87,47 @@ export function keepNotes(steps, texts) {
   const out = []
   list.forEach((step, i) => {
     const text = cleanNote(texts?.[i])
-    if (text) out.push({ at: i, key: stepKey(step), text })
+    if (text) out.push(entryOf(i, step, text))
   })
   return out
+}
+
+/**
+ * The deck's notes when its steps are saved again: each step's words go with it, moved, or with other notes in it (a card
+ * that changed its lane, a note added to the slate that the opening and the ending show too). was, now: the steps before and
+ * after. A step now is the one before that shows the same notes; else, in the same lane; else most of the same, or a third of
+ * them with the same line; the line and then the place tell two of the same apart. Words of a step taken out stay kept,
+ * for that step alone.
+ */
+export function notesMoved(was, now, stored) {
+  const entries = kept(stored), before = (Array.isArray(was) ? was : []).slice(0, MAX_SPEAKER_NOTE_STEPS), after = (Array.isArray(now) ? now : []).slice(0, MAX_SPEAKER_NOTE_STEPS)
+  if (!entries.length || !after.length) return stored
+  const facts = (step) => ({ key: stepKey(step), lane: laneKey(step), ids: anchorsOf(step), line: String(step?.narrative ?? '').trim() })
+  const [from, to] = [before.map(facts), after.map(facts)], pairs = []
+  from.forEach((one, i) => to.forEach((other, j) => {
+    const line = one.line !== '' && one.line === other.line
+    let near = 0
+    if (one.key && one.key === other.key) near = 3
+    else if (one.lane && one.lane === other.lane) near = 2
+    else {
+      const both = [...one.ids].filter((id) => other.ids.has(id)).length, share = both / (one.ids.size + other.ids.size - both || 1)
+      if (share >= 0.5 || (line && share >= 0.3)) near = share
+    }
+    if (near) pairs.push([near + (line ? 0.5 : 0) - Math.abs(i - j) / 1000, i, j])
+  }))
+  const said = matchSteps(before, entries), out = [...entries], gone = new Set(), taken = new Set(), own = new Map()
+  for (const [, i, j] of pairs.sort((a, b) => b[0] - a[0])) {
+    if (gone.has(i) || taken.has(j)) continue
+    gone.add(i); taken.add(j)
+    if (said[i] >= 0) out[said[i]] = entryOf(j, after[j], entries[said[i]].text)
+    own.set(j, said[i] >= 0 ? out[said[i]] : null)
+  }
+  // Words of a step taken out wait for that step alone: they go once another step, which had its own or none, would say them.
+  for (let left = out; ;) {
+    const picks = matchSteps(after, left), strays = new Set(picks.filter((pick, j) => pick >= 0 && own.has(j) && left[pick] !== own.get(j) && ![...own.values()].includes(left[pick])))
+    if (!strays.size) return left
+    left = left.filter((_, at) => !strays.has(at))
+  }
 }
 
 /**
