@@ -164,16 +164,22 @@ test('a call keeps whom the link lets talk, and takes them out once it is lowere
   assert.deepEqual([takenOut.length, await inside()], [1, ['owner']])
 })
 
+// what changed is heard by the open pages, with the test's own clock going on meanwhile
+const heard = async () => {
+  const clock = setInterval(() => { mock.timers.tick(50) }, 5)
+  try { await meteor.observed(6000) } finally { clearInterval(clock) }
+}
+
 test('what an open page is told of the call ends once the link is lowered to viewing, and stays while it lets them talk', async () => {
   await open('eve', { projectKey: await link('editor') })
-  const [hers, theirs] = [await meteor.subscribe('meter.calls', as('eve'), 'share-s1'), await meteor.subscribe('meter.calls', as('mate'), 'share-s1')]
   await db.projectAccess.insertOne({ _id: 'team', projectId: 'drive', kind: 'team', orgId: 'A', userId: null, role: 'editor' })
+  const [hers, theirs] = [await meteor.subscribe('meter.calls', as('eve'), 'share-s1'), await meteor.subscribe('meter.calls', as('mate'), 'share-s1')]
   assert.deepEqual([hers.docs.length, theirs.docs.length], [1, 1])
   await link('commenter')
-  await meteor.observed()
+  await heard()
   assert.deepEqual([hers.stopped(), theirs.stopped()], [false, false])
   await link('viewer')
-  await meteor.observed()
+  await heard()
   assert.deepEqual([hers.stopped(), theirs.stopped()], [true, false])
   hers.stop()
   theirs.stop()
