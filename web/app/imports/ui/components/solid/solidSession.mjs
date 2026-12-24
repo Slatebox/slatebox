@@ -78,6 +78,17 @@ export function openSession({ host, slate, mount, engine, run, editable, phone, 
 
   const box = v2.canvas.viewbox()
   const startView = { x: box.x, y: box.y, width: box.width, height: box.height }
+  const sizeNow = () => ({ width: v2.element?.clientWidth || 0, height: v2.element?.clientHeight || 0 }), from = sizeNow()
+  /** 2D's view as it was left, however the camera has moved since; in a window of another size, as near about the same middle. */
+  const asLeft = () => {
+    const now = sizeNow(), width = startView.width * (from.width && now.width ? now.width / from.width : 1), height = startView.height * (from.height && now.height ? now.height / from.height : 1)
+    return { x: startView.x + (startView.width - width) / 2, y: startView.y + (startView.height - height) / 2, width, height }
+  }
+  /** What 3D shows now, as near as 2D goes. */
+  const asSeen = () => {
+    const seen = view.frame2d(), wide = v2.element?.clientWidth || seen.width, zoom = Math.min(ZOOM.max, Math.max(ZOOM.min, wide / seen.width)), k = wide / zoom / seen.width
+    return { x: seen.x + (seen.width * (1 - k)) / 2, y: seen.y + (seen.height * (1 - k)) / 2, width: seen.width * k, height: seen.height * k }
+  }
   const view = mount(host, {
     get slate() { return seen ? seen.shown : shownAs(live.get()) },
     get readOnly() { return !editable || Boolean(seen) },
@@ -262,13 +273,12 @@ export function openSession({ host, slate, mount, engine, run, editable, phone, 
       showPeers()
       tell({ drag: ids ? { ids, ...change } : null }, !ids)
     },
-    /** Back to 2D: settles flat on the frame the canvas is given, then steps aside. */
-    async leave({ still = false } = {}) {
+    /** Back to 2D: settles flat on the view the person left, then steps aside. `here`: on what is in view now, for a note opened from 3D. */
+    async leave({ still = false, here = false } = {}) {
       if (gone) return
       asItIs()
       if (root && shown && !dark) {
-        const seen = view.frame2d(), wide = v2.element?.clientWidth || seen.width, zoom = Math.min(ZOOM.max, Math.max(ZOOM.min, wide / seen.width)), k = wide / zoom / seen.width
-        const frame = { x: seen.x + (seen.width * (1 - k)) / 2, y: seen.y + (seen.height * (1 - k)) / 2, width: seen.width * k, height: seen.height * k }
+        const frame = here ? asSeen() : asLeft()
         // A camera that cannot be moved (the graphics are lost on the way) must not keep anyone in 3D.
         try { await view.shot({ frame, turn: 0, tilt: 0, rise: 0, lens: 0, spread: 0 }, { ms: still ? 0 : BACK_MS }) } catch { /* 2D is drawn at the same place all the same */ }
         v2.canvas.viewbox(frame.x, frame.y, frame.width, frame.height)

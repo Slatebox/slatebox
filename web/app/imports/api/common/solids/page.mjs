@@ -67,6 +67,19 @@ export function sizeOf(known) {
   return { x: max[0] - min[0], y: max[1] - min[1], z: max[2] - min[2] }
 }
 
+/** How many layers can come apart and still be read, and how much taller than the slate is wide (or high) they may stand. */
+const LAYERS_MOST = 5, LAYERS_HIGH = 1.25
+/** How far a slate's layers come apart (1: all the way) so that they never stand higher than the slate is large; 0 where they would be a tower of loose cards, not layers. */
+export function layersApart(known) {
+  const size = sizeOf(known), layers = known?.layers ?? []
+  if (!size || layers.length < 2 || layers.length > LAYERS_MOST) return 0
+  const held = layers.filter(({ id }) => id !== '#ground')
+  if (held.reduce((sum, { solidIds }) => sum + solidIds.length, 0) < 3 * held.length) return 0
+  const large = Math.max(size.x, size.y), top = (id) => { const part = known.parts.get(id); return part ? part.base + part.thickness : 0 }
+  const high = Math.max(...layers.map(({ solidIds, apart }) => apart[2] + Math.max(0, ...solidIds.map(top)))) - known.bounds.min[2]
+  return high > LAYERS_HIGH * large ? 0 : Math.min(1, large / high)
+}
+
 // ── The card of what is chosen ──────────────────────────────────────────────────────────────────
 
 const stored = (options, key) => (typeof options?.[key] === 'number' ? options[key] : null)

@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { JSDOM } from 'jsdom'
 import { SOLID_FORMATS } from 'slateboxjs/solid'
 import { normalizePlan, validatePlan } from 'slateboxjs/operations'
-import { MAKE, NEEDS_SIZE, ROWS, address3d, asks3d, boxPlan, cannotLines, cardOf, changedIds, checkTitle, fieldPlan, filesFor, keptThickness, kindOf, kindPlan, learn, lengthWords, madeOf, measured, peersOf, realWords, refusalIssues, sizeOf, sizeWords, sortIssues, touching, viewKey } from '../web/app/imports/api/common/solids/page.mjs'
+import { MAKE, NEEDS_SIZE, ROWS, address3d, asks3d, boxPlan, cannotLines, cardOf, changedIds, checkTitle, fieldPlan, filesFor, keptThickness, kindOf, kindPlan, learn, lengthWords, madeOf, measured, peersOf, realWords, refusalIssues, layersApart, sizeOf, sizeWords, sortIssues, touching, viewKey } from '../web/app/imports/api/common/solids/page.mjs'
 import { sizePlans } from '../web/app/imports/ui/components/solid/sizePlans.mjs'
 import { suggestsWords } from '../web/app/imports/api/common/solids/suggested.mjs'
 import { moreRows } from '../web/app/imports/api/common/note-style.mjs'
@@ -299,9 +299,41 @@ test('a stay in 3D: 2D’s tools step aside before the first frame, others see w
     session.setUsers([{ ...who, drag: 5 }])
     await session.leave()
     assert.deepEqual([shots[0][0].tilt, shots[0][0].turn, shots[0][0].rise, shots[0][1].ms], [0, 0, 0, 450])
-    assert.deepEqual(v2.box, shots[0][0].frame)
+    assert.deepEqual([shots[0][0].frame, v2.box], [options.startView, options.startView], '2D is just as it was left')
     assert.deepEqual([state(), document.querySelector('.sbv'), v2.room.at(-1)], [undefined, null, { view: '2d', drag: null }])
   } finally { Object.assign(globalThis, was) }
+})
+
+test('back in 2D: as it was left, as near in a window of another size, and on the note that is opened from 3D', async () => {
+  const left = async (how, resized) => {
+    const page = await stay(PLATE), { session, v2 } = page
+    try {
+      document.querySelector('.sbv').dataset.state = 'still' // drawn
+      await page.settle(20)
+      Object.assign(v2.element, resized)
+      session.view.frame2d = () => ({ x: 300, y: 200, width: 200, height: 125 })
+      await session.leave(how)
+      return v2.box
+    } finally { page.end() }
+  }
+  const was = { x: 10, y: 20, width: 800, height: 500 }
+  assert.deepEqual(await left(), was)
+  assert.deepEqual(await left({}, { clientWidth: 800 }), { x: 210, y: 20, width: 400, height: 500 })
+  assert.deepEqual(await left({ here: true }), { x: 300, y: 200, width: 200, height: 125 })
+})
+
+test('Layers is offered for a few layers that can be read, never for a tower of cards', () => {
+  const known = (counts, air) => {
+    const layers = counts.map((count, i) => ({ id: i ? `f${i}` : '#ground', solidIds: Array.from({ length: count }, (_, k) => `${i}-${k}`), apart: [0, 0, i * air] }))
+    return { layers, parts: new Map(layers.flatMap(({ solidIds }) => solidIds.map((id) => [id, { base: 0, thickness: 50 }]))), bounds: { min: [0, 0, 0], max: [1000, 600, 50] } }
+  }
+  assert.equal(layersApart(known([10, 4, 5], 400)), 1)
+  assert.equal(layersApart(known([1, 5, 5], 575)), 1000 / 1200) // no higher than the slate is wide
+  assert.equal(layersApart(known([1, 5, 5], 800)), 0)
+  assert.equal(layersApart(known([1, 2, 2], 400)), 0) // cards with an icon each
+  assert.equal(layersApart(known([1, 3, 3, 3, 3, 3], 100)), 0)
+  assert.equal(layersApart(known([12], 0)), 0)
+  assert.equal(layersApart(null), 0)
 })
 
 /** A page with a session on it, and a view that only builds what it is told to draw. → { session, view, v2, settle } */
@@ -445,7 +477,7 @@ test('a camera that will not move does not keep anyone in 3D', async () => {
     document.querySelector('.sbv').dataset.state = 'still' // drawn
     await new Promise((done) => setTimeout(done, 20))
     await session.leave()
-    assert.deepEqual([document.querySelector('.sbv'), document.documentElement.dataset.sbSolid, v2.box.x], [null, undefined, 0])
+    assert.deepEqual([document.querySelector('.sbv'), document.documentElement.dataset.sbSolid, v2.box.x], [null, undefined, 10])
   } finally { end() }
 })
 

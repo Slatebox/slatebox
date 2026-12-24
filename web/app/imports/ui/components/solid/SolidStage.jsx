@@ -1,11 +1,11 @@
 // The slate in 3D, over the canvas: the engine's view (slateboxjs/solid/view) and what stands beside it. Few controls:
 // the size, "Ready to make?", and a card for what is chosen. Fit, the angle and the layers are in the zoom control
 // (SolidButton), where 2D's zoom was. Without WebGL2 the slate is a picture the engine draws, with the same cards.
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSetAtom } from 'jotai'
 import { useTheme } from '@mui/material/styles'
 import { mountSolidView } from 'slateboxjs/solid/view'
-import { cardOf, measured, real, sizeOf, sizeWords } from '../../../api/common/solids/page.mjs'
+import { cardOf, layersApart, measured, real, sizeOf, sizeWords } from '../../../api/common/solids/page.mjs'
 import { slateOutputOpen } from '../../jotai/atoms'
 import { barColors } from '../stylebar/colors.mjs'
 import { deleteNotes } from '../stylebar/deleteNotes.mjs'
@@ -22,7 +22,7 @@ import SolidPicture from './SolidPicture'
 import SolidSuggestions from './SolidSuggestions'
 import SolidOffer from './SolidOffer'
 
-const PLAIN_PROBLEM = { slow: '', too_many: 'This is a large slate, so words and edges are left out in 3D.' }
+const PLAIN_PROBLEM = { slow: '', too_many: 'This is a large slate, so its edges are left out in 3D, and small words show as you come closer.' }
 
 export default function SolidStage({ slate, frame, feed, editable, canExport, copyable, phone, leave, setTools, onReady, onClose, onOpenNote }) {
   const stage = useRef(null)
@@ -58,7 +58,7 @@ export default function SolidStage({ slate, frame, feed, editable, canExport, co
 
   const close = useCallback(async ({ note = null, still = false } = {}) => {
     setSettled(false)
-    await session.current?.leave({ still })
+    await session.current?.leave({ still, here: Boolean(note) })
     calls.current.onClose()
     if (note) calls.current.onOpenNote?.(note)
   }, [])
@@ -116,9 +116,10 @@ export default function SolidStage({ slate, frame, feed, editable, canExport, co
   useEffect(() => { if (chosen.length && phone) setOpen(null) }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const look = useCallback((name) => { setAngle(name); setApart(false); session.current?.view.view(name) }, [])
-  const spread = useCallback((on) => { setApart(on); session.current?.view.setLayers({ spread: on ? 1 : 0 }) }, [])
-  // One layer has nothing to come apart from.
-  const layers = known?.layers?.length > 1
+  // Offered only where the layers can be read once apart, and no further than that.
+  const far = useMemo(() => layersApart(known), [known]), layers = far > 0
+  const spread = useCallback((on) => { setApart(on); session.current?.view.setLayers({ spread: on ? far : 0 }) }, [far])
+  useEffect(() => { if (apart) spread(layers) }, [far]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     setTools(<SolidViews phone={phone} angle={angle} onAngle={look} layers={layers && !picture} apart={apart} onApart={spread} onFit={picture ? null : () => session.current?.view.fit()} />)
   }, [phone, angle, apart, layers, picture, look, spread, setTools])
