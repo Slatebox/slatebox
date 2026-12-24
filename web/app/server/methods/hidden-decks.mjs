@@ -27,14 +27,17 @@ const layoutOf = (raw) => { try { return raw ? sanitizeLayout(raw).layout : null
 
 function forgetNotes(slate, hidden, kept, sent) {
   if (!hidden.size) return null
-  const layouts = [...[kept].flat().map((row) => row?.presentationData), sent].map(layoutOf)
-  return Object.assign(forgetting(slate.nodes, hidden, layouts), { hidden, undrawn: undrawnOf(slate.nodes, hidden, layouts), onLines: wordsOnTheirLines(slate.nodes, hidden) })
+  const now = layoutOf(sent), layouts = [...[kept].flat().map((row) => layoutOf(row?.presentationData)), now]
+  // (styles name their captions alike: those of the layout that goes out are judged, not an older one's of the same name)
+  return Object.assign(forgetting(slate.nodes, hidden, layouts), { hidden, undrawn: undrawnOf(slate.nodes, hidden, now ? [now] : layouts, layouts), onLines: wordsOnTheirLines(slate.nodes, hidden) })
 }
 // The page's layout holds a style's titles and captions as notes of their own (presentationCompose.mjs names them so), with the
 // words they had then: the style may be off the slate by now, or a caption of the same name say something else.
 const artIn = (layout) => (layout?.nodes || []).flatMap((node) => [...(/^sb-stage-/.test(node.nodeId) ? [{ options: { id: node.nodeId, text: node.description, styleRole: 'caption' } }] : []), ...artIn({ nodes: node.childrenNodes })])
-/** The ids of those notes and of what a style wrote out of them, on the slate or in these layouts. */
-export const undrawnOf = (nodes, hidden, layouts = []) => new Set([...hidden, ...quotingArt([...(nodes || []), ...layouts.flatMap(artIn)], hidden)].map(String))
+// Those notes as a layout has them: a note may have been written anew, or taken off, since a caption quoted it.
+const wereIn = (layout, hidden) => (layout?.nodes || []).flatMap((node) => [...(hidden.has(String(node.nodeId)) && node.description ? [{ options: { id: String(node.nodeId), text: node.description } }] : []), ...wereIn({ nodes: node.childrenNodes }, hidden)])
+/** The ids of those notes and of what a style wrote out of them, on the slate or in these layouts. known: every layout with their words. */
+export const undrawnOf = (nodes, hidden, layouts = [], known = layouts) => new Set([...hidden, ...quotingArt([...(nodes || []), ...known.flatMap((one) => wereIn(one, hidden)), ...layouts.flatMap(artIn)], hidden)].map(String))
 /**
  * What takes the words of the notes the slate's boards hide now out of a deck (untold.mjs forgetting), or null when they hide
  * none. slate: as stored (HIDING_FIELDS); kept: the deck's row, or several of one slate; sent: a layout the page sent with it.

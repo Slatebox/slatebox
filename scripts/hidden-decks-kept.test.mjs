@@ -9,7 +9,7 @@ import { beforeEach, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { meteor } from './meteor-stubs.mjs'
 import { goneNotes, keepNotes, stepAgain, stepKey, stepStill } from '../web/app/imports/api/common/speaker-notes.mjs'
-import { conversationWithout, forgetHiddenOf, deckMarker, linesBack, linesLeftOut } from '../web/app/server/methods/hidden-decks.mjs'
+import { conversationWithout, deckChange, deckMarker, decksWithoutHidden, forgetHiddenOf, linesBack, linesLeftOut, stillShows } from '../web/app/server/methods/hidden-decks.mjs'
 import { slateLayout } from '../web/app/server/methods/presentationLayout.mjs'
 import { withoutMarks } from '../web/app/imports/api/common/hidden-lines.mjs'
 import { keptByHand, refinementWithout } from '../web/app/imports/api/common/refinement-words.mjs'
@@ -624,4 +624,32 @@ test('published without some lines, and the board answered since: Present offers
     await turn('yes'); assert.equal(tells(await visitor()), false, 'nothing changes by itself'); assert.deepEqual(await offered(), [true])
     await publish(await opened()); assert.ok(tells(await visitor())); assert.deepEqual(await offered(), [false], 'and then it is done')
   }
+})
+
+const captioned = (...captions) => { const layout = pageLayout(''); return { ...layout, nodes: [...layout.nodes.filter(({ nodeId }) => !nodeId.startsWith('sb-stage-')), ...captions.map(([nodeId, description]) => ({ nodeId, description, metrics: { rotation: 0, bbox: { x: 0, y: 0, width: 100, height: 50 } }, childrenNodes: [] }))] } }
+const wordsOf = (layout, id) => (typeof layout === 'string' ? JSON.parse(layout) : layout).nodes.find((node) => node.nodeId === id)?.description
+test('a caption goes by what it says in the layout that goes out, and by every answer the note ever held', () => {
+  const slate = { nodes: nodes(), ...held('tray') }, old = captioned(['sb-stage-1-title', 'Quokka sales tripled'], ['sb-stage-2-quote', 'Second'])
+  const now = captioned(['sb-stage-1-title', 'Chapter one'], ['sb-stage-2-quote', 'It tripled'])
+  assert.deepEqual(['sb-stage-1-title', 'sb-stage-2-quote'].map((id) => forgetHiddenOf(slate, { presentationData: old }, now).undrawn.has(id)), [false, true], 'another style\'s caption of the same name')
+  for (const sent of [null, '{broken']) assert.ok(forgetHiddenOf(slate, { presentationData: old }, sent).undrawn.has('sb-stage-1-title'), 'a layout that cannot be read: all that are known')
+  // the answer corrected, or taken off the slate, after a caption quoted it
+  for (const rest of [nodes().map((one) => (one.options.id === 'answer' ? note('answer', 'Nobody knows', 300, 700) : one)), nodes().filter(({ options }) => options.id !== 'answer')]) {
+    const later = { ...slate, nodes: rest }, row = { presentationData: { ...now, nodes: now.nodes.map((one) => (one.nodeId === 'answer' ? { ...one, description: ANSWER } : one)) } }
+    assert.equal(tells(decksWithoutHidden([row], later)[0].presentationData), false); assert.equal(stillShows(row, later), true, 'and the notice says so')
+  }
+})
+test('a published deck\'s new layout goes to its visitors without such a caption, and its owner keeps it', () => {
+  // (the caption is in the new layout alone: neither on the slate nor in the deck as it was)
+  const row = { isPublished: true, name: 'Plan', presentationData: captioned() }, sent = captioned(['sb-stage-4-quote', 'Quokka sales tripled'], ['sb-stage-5-title', 'Your turn'])
+  const change = deckChange(row, { ids: ['answer'], words: {} }, { presentationData: sent }, { nodes: nodes(), ...held('tray') })
+  assert.equal(tells(change.$set.presentationData), false); assert.equal(wordsOf(change.$set.presentationData, 'sb-stage-5-title'), 'Your turn')
+  assert.equal(wordsOf(change.$set.heldWords.words.presentationData, 'sb-stage-4-quote'), 'Quokka sales tripled')
+})
+test('a step of a style\'s own caption is not filled in with a hidden answer when the talk is published', async () => {
+  const row = await ready(); await turn('tray')
+  const deck = await opened(), direction = { ...row.direction, steps: [{ nodeIds: ['sb-stage-9-quote'], layout: 'statement' }, ...deck.direction.steps] }
+  await db.slatePresentations.updateMany({}, { $set: { presentationData: pageLayout('Quokka sales tripled') } })
+  await publish({ ...deck, direction }, { leftOut: 'empty' })
+  const out = await visitor(); assert.ok(out.direction?.steps?.length, 'its direction is published'); assert.equal(tells(out), false, JSON.stringify(out).match(/.{60}(?:quokka|tripled|merger).{20}/i)?.[0])
 })
