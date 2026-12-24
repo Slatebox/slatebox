@@ -75,7 +75,7 @@ export async function mayUndoFor(principal, slate, deps) {
  * Undo of one agent action for a host that knows the action (a recipe's Undo this run): the same rules as
  * suggestions.decide's undo (the edit right on the slate, what this person may see of it, the host's gate). An agent does
  * it for its person, whose work the action is to take back; the host has asked whether this agent may (mayUndoFor).
- * choice: { shareId, actionId, keepChanged, dry } (suggestions.mjs undo); with dry, slate: { nodes } is what it is
+ * choice: { shareId, actionId, keepChanged, leave, dry } (suggestions.mjs undo); with dry, slate: { nodes } is what it is
  * tried on in place of the stored notes. ctx: { deps, now }.
  */
 export async function undoAgentWork(principal, choice, ctx) {
@@ -87,9 +87,9 @@ export async function undoAgentWork(principal, choice, ctx) {
   const store = storeOf(ctx.deps)
   if (await store.hiddenFrom?.(slate._id, choice.actionId, principal.userId)) throw problem(404, 'not_found', 'There is no such agent action on this slate.')
   const gate = !choice.dry && ctx.deps.suggestionGate ? await ctx.deps.suggestionGate(principal, slate, { decision: 'undo', actionId: choice.actionId }) : null
-  const { actionId, keepChanged, dry } = choice
+  const { actionId, keepChanged, leave, dry } = choice
   const talked = keepChanged && ctx.deps.comments ? await ctx.deps.comments.list({ slateId: slate._id, slate, readerId: principal.userId }) : []
-  return store.undo(principal, dry && choice.slate ? { ...slate, nodes: choice.slate.nodes } : slate, { actionId, forPerson: true, keepChanged, keepNotes: talked.map((row) => row.nodeId), dry, skip: gate?.skip || [] }, saverFor(ctx))
+  return store.undo(principal, dry && choice.slate ? { ...slate, nodes: choice.slate.nodes } : slate, { actionId, forPerson: true, keepChanged, keepNotes: talked.map((row) => row.nodeId), leave, dry, skip: gate?.skip || [] }, saverFor(ctx))
 }
 
 const editDirectlyOn = (deps) => Boolean(deps.agentOptions?.editDirectly?.())

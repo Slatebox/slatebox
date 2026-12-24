@@ -89,6 +89,9 @@ export function flipTouched(owned, touched, present, now = new Date(), waiting =
 /** Stop updating ("Make it mine"): the person takes a note the recipe keeps; the recipe never changes or deletes it again. */
 export const makeMine = (row, now = new Date()) => ({ ...row, owner: 'person', personProps: [...new Set([...(row.personProps || []), 'claimed'])], updated: now })
 
+/** The notes on a slate somebody stopped the updates of (makeMine), as a query on recipeNotes: Undo this run leaves them. */
+export const takenOn = (slateId) => ({ slateId, owner: 'person', personProps: 'claimed' })
+
 /**
  * Whether a note a person took can go back to its recipe (the Undo of Stop updating): only one taken on
  * purpose and nothing else. A note a person reworded, restyled or deleted stays theirs.

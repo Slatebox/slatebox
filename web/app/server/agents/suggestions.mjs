@@ -807,9 +807,10 @@ export function createSuggestionStore({
    * keepChanged: a note the action added stays too once anybody changed it or drew a line to it, and so
    * does a line somebody changed. A recipe's Undo this run (enterprise/server/recipes/run-undo.mjs) asks for it.
    * keepNotes: ids of notes to leave where they are (they carry comments, which would go with them).
+   * leave: ids of notes to leave exactly as they are, added or changed (somebody made them theirs).
    * dry: nothing is saved; answers the operations it would save, and which items.
    */
-  async function undo(principal, slate, { actionId, skip = [], keepChanged = false, keepNotes = null, forPerson = false, dry = false }, apply = applyPlan) {
+  async function undo(principal, slate, { actionId, skip = [], keepChanged = false, keepNotes = null, leave = null, forPerson = false, dry = false }, apply = applyPlan) {
     const action = await collection.findOne({ _id: actionId, slateId: slate._id })
     if (!action || !visibleTo(action, principal.userId)) throw problem(404, 'not_found', 'There is no such agent action on this slate.')
     // An agent may take back its own work only, never another agent's or what a person kept of another's.
@@ -864,6 +865,7 @@ export function createSuggestionStore({
           else if (isLocked && back.locked !== false) why = 'The note is locked. Unlock it first.'
         }
       }
+      if ((item.kind === 'add' || item.kind === 'update') && leave?.includes(item.nodeId)) why = 'Someone keeps the note as it is.'
       if (item.kind === 'remove' && notes.has(item.nodeId)) why = 'A note with this id is on the slate again.'
       if (item.kind === 'link' && !lines.has(item.association.id)) why = 'The line is no longer on the slate.'
       else if (item.kind === 'link' && keepChanged && !same(readConnector(lines.get(item.association.id)), readConnector(item.association))) why = 'Someone changed the line since.'

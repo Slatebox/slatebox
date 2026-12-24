@@ -213,8 +213,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
   4x keeps every pixel.
 - **A photo upload is no longer refused as too slow because the server was busy.** Only the sender's own time counts.
 - **Undo this run** on a recipe takes back what that run saved on its slates, and only that. A window first says what
-  goes back and what stays: what people changed since, suggestions, boards, new slates and what was sent outside
-  Slatebox. It names the day until when you can undo the run. Runs from before this version can't be undone this way.
+  goes back and what stays: what people changed or stopped updating since, suggestions, boards, new slates and what was
+  sent outside Slatebox. It names the day until when you can undo the run. Runs from before this version can't be undone this way.
 - An agent can undo a recipe's run for you, where you could undo it yourself. It asks you first, and says what goes back
   and what stays. The run and the slate's history say which agent did it, and for whom.
 - If Slatebox can't work out what an agent's undo or redo would remove, it asks before it goes on.

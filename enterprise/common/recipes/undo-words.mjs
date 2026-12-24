@@ -15,7 +15,7 @@ export const backWords = (s) => listOf([
 ].filter(Boolean))
 
 const STAYS = {
-  changed: ({ count }) => `What was changed or commented on since (${count})`,
+  changed: ({ count }) => `What somebody changed, commented on or stopped updating since (${count})`,
   made: ({ count }) => (count === 1 ? 'The slate it made, in this project' : `The ${count} slates it made, in this project`),
   suggested: () => 'Its suggestions: keep or discard them on the slate',
   boards: () => 'Its changes to boards, and its comments',

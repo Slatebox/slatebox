@@ -113,6 +113,36 @@ test('words somebody gave a note the run changed stay', async () => {
   assert.equal(r.note('cache'), undefined)
 })
 
+// "Stop updating" makes a note a person's: from then on the undo of a run leaves it as it is, whether the run made it
+// (cache) or changed it (api), though nobody changed anything on it.
+for (const [what, key] of [['made', 'cache'], ['changed', 'api']]) {
+  test(`a note this run ${what} stays as it is once somebody stopped its updates, and the window says so`, async () => {
+    const r = await autoRun()
+    const theirs = () => structuredClone(r.nodes().find((n) => n.options.id === id(key))?.options)
+    const plain = await r.w.service.undoPlan(r.ana, r.last._id)
+    assert.deepEqual(plain.stays, [])
+    const kept = theirs()
+    await r.w.service.makeMine(r.ana, r.w.projects.slates.get(r.mapId).shareId, id(key))
+    const plan = await r.w.service.undoPlan(r.ana, r.last._id)
+    assert.deepEqual(plan.stays, [{ kind: 'changed', count: 1 }])
+    assert.deepEqual([plain.slates[0].added - plan.slates[0].added, plain.slates[0].changed - plan.slates[0].changed], key === 'cache' ? [1, 0] : [0, 1])
+    const done = await r.w.service.undoRun(r.ana, r.last._id)
+    assert.equal(done.left, 1)
+    assert.deepEqual(theirs(), kept)
+    assert.ok(r.note('web'), 'the rest goes back')
+    assert.equal(key === 'cache' ? r.note('api').text : r.note('cache'), key === 'cache' ? 'api' : undefined)
+  })
+}
+
+test('a note whose updates somebody stopped and then allowed again goes back with its run', async () => {
+  const r = await autoRun()
+  const { shareId } = r.w.projects.slates.get(r.mapId)
+  await r.w.service.makeMine(r.ana, shareId, id('cache'))
+  await r.w.service.keepUpdating(r.ana, shareId, id('cache'))
+  await r.w.service.undoRun(r.ana, r.last._id)
+  assert.deepEqual(shape(r.nodes()), shape(r.before))
+})
+
 test('later runs leave alone what a person took back', async () => {
   const r = await autoRun()
   await r.w.service.undoRun(r.ana, r.last._id)
@@ -194,7 +224,7 @@ test('an agent undoes a run for its person: first the agreement, which says what
   const [reason] = held.details.reasons
   assert.equal(held.details.reasons.length, 1)
   assert.deepEqual([reason.rule, reason.shareId], ['removes', was.shareId])
-  assert.match(reason.rules.join(' '), /^Undoes the recipe's run: .*put back as it was.* Stays: what was changed or commented on since \(\d+\)\. It can be undone until 20\d\d-\d\d-\d\d\. Later runs leave the notes it takes back alone\.$/)
+  assert.match(reason.rules.join(' '), /^Undoes the recipe's run: .*put back as it was.* Stays: what somebody changed, commented on or stopped updating since \(\d+\)\. It can be undone until 20\d\d-\d\d-\d\d\. Later runs leave the notes it takes back alone\.$/)
   assert.deepEqual(r.w.projects.slates.get(r.mapId), was, 'asking changes nothing')
   // what the agent reads to its person
   assert.match(typedToolText({ name: 'recipes_undo_run' }, { status: 'confirmation_required', confirmation: { id: 'cf', reasons: held.details.reasons }, idempotencyKey: 'k' }), /Undoes the recipe's run: .*Stays: /)
@@ -220,6 +250,22 @@ test('an agreement holds only for what it named: somebody changes a note in betw
   const again = await answer(call(agent, r.last._id))
   await call(agent, r.last._id, { confirm: again.details.confirmationId })
   assert.equal(r.note('api').text, 'Payments API')
+})
+
+test('an agent leaves a note whose updates somebody stopped, and asks again when that happens after the agreement', async () => {
+  const r = await autoRun()
+  const call = gateOf(r.w)
+  const agent = r.w.agent('ana', EDITS)
+  const held = await answer(call(agent, r.last._id))
+  await r.w.service.makeMine(r.ana, r.w.projects.slates.get(r.mapId).shareId, id('cache'))
+  const was = structuredClone(r.w.projects.slates.get(r.mapId))
+  assert.equal((await answer(call(agent, r.last._id, { confirm: held.details.confirmationId }))).code, 'confirmation_invalid')
+  assert.deepEqual(r.w.projects.slates.get(r.mapId), was)
+  const again = await answer(call(agent, r.last._id))
+  assert.match(again.details.reasons[0].rules.join(' '), /Stays: .*\(1\)\./)
+  await call(agent, r.last._id, { confirm: again.details.confirmationId })
+  assert.ok(r.note('cache'))
+  assert.equal(r.note('api').text, 'api')
 })
 
 test('one agreement, one undo: not twice, not at once, not for another run', async () => {
@@ -332,13 +378,15 @@ function appWorld(t, { grants = [], roles = {} } = {}) {
   w.deps.resolveSlateForUser = async (shareId, userId) => { const slate = w.slate(shareId); return slate ? { slate, canRead: true, canEdit: slate.userId === userId } : null }
   const save = (who, operations) => w.registry.run(who, 'slates.applyOperations', { shareId: 'demo', expectedRevision: w.slate('demo').revision ?? 0, mode: 'save', plan: { message: 'Edit', operations } })
   const runs = createMemoryDb().recipeRuns
+  const taken = []
   const undoer = createRunUndo({
+    takenNotes: async () => taken,
     runs, findAction: (slateId, actionId) => actions.findOne({ _id: actionId, slateId }),
     slateOf: slateForUndo({ read: async () => ({ shareId: 'demo', name: 'Demo', slate: w.slate('demo') }), deps: w.deps, roleFor: async (userId) => roles[userId] || null, mayUndoFor }),
     undoWork: (principal, choice) => undoAgentWork(principal, choice, { deps: w.deps, now: () => new Date() }),
     applyPreview: (slate, plan) => applyPlanToJSON(slate, plan, { requireMatches: false }).slate,
   })
-  return { w, actions, save, runs, undoer, ids: () => w.slate('demo').nodes.map((node) => node.options.id) }
+  return { w, actions, save, runs, undoer, taken, ids: () => w.slate('demo').nodes.map((node) => node.options.id) }
 }
 const adds = (name) => [{ kind: 'add_nodes', count: 1, ids: [name], shape: 'rectangle', text: name, x: 900, y: 900 }]
 const owner = { kind: 'person', userId: 'owner', tokenId: null, scopes: ['slates:read', 'slates:write'] }
@@ -369,6 +417,21 @@ test('in the app: the run\'s note goes, and the later edits of a person and of a
   assert.deepEqual(ids(), [...was, 'agents', 'mine'])
   await assert.rejects(undoer.undo(owner, await runs.findOne({ _id: 'run1' })), { code: 'already_undone' })
   assert.deepEqual(ids(), [...was, 'agents', 'mine'])
+})
+
+test('in the app: a note of the run whose updates somebody stopped stays, whether the run made it or changed it', async (t) => {
+  const { w, actions, save, runs, undoer, taken, ids } = appWorld(t)
+  const recipe = recipePrincipal({ _id: 'inst1', ownerId: 'owner', recipeId: 'tg' }, 'run1', { agentName: 'Cartographer' }, { direct: true })
+  await save(recipe, [...adds('one'), ...adds('two')])
+  await save(recipe, [{ kind: 'update_nodes', target: { ids: ['one'] }, changes: { text: 'renamed' } }])
+  const filed = await actions.find({ runId: 'run1' }).toArray()
+  const run = { _id: 'run1', state: 'done', changes: filed.map((action) => ({ slateId: w.slate('demo')._id, outcome: 'saved', actionId: action._id })) }
+  await runs.insertOne(run)
+  taken.push('one')
+  assert.deepEqual((await undoer.look(owner, run)).stays, [{ kind: 'changed', count: 2 }])
+  await undoer.undo(owner, run)
+  assert.ok(ids().includes('one') && !ids().includes('two'))
+  assert.equal(w.slate('demo').nodes.find((n) => n.options.id === 'one').options.text, 'renamed')
 })
 
 test('in the app: a slate that changed at that moment is said plainly, and the next press goes on', async (t) => {

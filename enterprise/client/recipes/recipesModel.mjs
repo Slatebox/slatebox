@@ -676,7 +676,7 @@ export function undoRunWords(plan) {
 }
 
 /** What the page says once a run was undone. */
-export const undoneWords = (done) => (done?.left ? `Undone. What was changed since stayed (${done.left}).` : 'Undone.')
+export const undoneWords = (done) => (done?.left ? `Undone. What somebody changed or stopped updating stayed (${done.left}).` : 'Undone.')
 
 /** One row of a hook's delivery log. */
 export function deliveryRow(d, now = Date.now()) {

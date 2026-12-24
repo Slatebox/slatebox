@@ -63,6 +63,7 @@ import { createIntercepts } from './webhooks/intercept.mjs'
 import { createHookAuthority } from './webhooks/authority.mjs'
 import { createRecipeService } from './service.mjs'
 import { createRunUndo, slateForUndo } from './run-undo.mjs'
+import { takenOn } from './ownership.mjs'
 import { mayUndoFor, undoAgentWork } from '/server/actions/agent-suggestions.mjs'
 import { createInstallService } from './install.mjs'
 import { setInstallReturn } from './install-return.mjs'
@@ -449,6 +450,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     runs: store.runs, clock,
     findAction: (slateId, actionId) => AgentSuggestions.rawCollection().findOne({ _id: actionId, slateId }),
     slateOf: slateForUndo({ read: boards.read, deps, roleFor: (userId, projectId) => projects.roleFor(userId, projectId), mayUndoFor }),
+    takenNotes: async (slateId) => (await store.notes.find(takenOn(slateId)).toArray()).map((row) => row.noteId),
     undoWork: (principal, choice) => undoAgentWork(principal, choice, { deps, now: () => new Date(clock()) }),
     applyPreview: boards.applyPreview,
   })

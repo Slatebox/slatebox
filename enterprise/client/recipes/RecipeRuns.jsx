@@ -112,18 +112,21 @@ function RunLine({ run, slateLinks, canEdit, onUndone }) {
       {open && (
         <TableRow>
           <TableCell colSpan={8} sx={{ bgcolor: 'action.hover' }}>
-            {row.kept && <Typography variant="body2" sx={{ mb: 1 }}>{row.kept}</Typography>}
-            {row.error && <Typography variant="body2" color="error" sx={{ mb: 1 }}>{row.error}</Typography>}
-            <Box component="ol" aria-label="Run log" sx={{ m: 0, pl: 2, fontFamily: 'monospace', fontSize: 12, display: 'grid', gap: 0.25 }}>
-              {row.log.length ? row.log.map((l, i) => (
-                // eslint-disable-next-line react/no-array-index-key
-                <li key={i}><Box component="span" sx={{ color: l.level === 'error' ? 'error.main' : l.level === 'warn' ? 'warning.main' : 'text.secondary' }}>{l.level}</Box> {l.code} · {l.msg}</li>
-              )) : <li>No log lines.</li>}
+            {/* as wide as what is seen of a wide table (its own box, 100cqw, less the cell's edges), and in view while it scrolls sideways */}
+            <Box sx={{ position: 'sticky', left: 16, width: 'calc(100cqw - 32px)', boxSizing: 'border-box', overflowWrap: 'anywhere' }}>
+              {row.kept && <Typography variant="body2" sx={{ mb: 1 }}>{row.kept}</Typography>}
+              {row.error && <Typography variant="body2" color="error" sx={{ mb: 1 }}>{row.error}</Typography>}
+              <Box component="ol" aria-label="Run log" sx={{ m: 0, pl: 2, fontFamily: 'monospace', fontSize: 12, display: 'grid', gap: 0.25 }}>
+                {row.log.length ? row.log.map((l, i) => (
+                  // eslint-disable-next-line react/no-array-index-key
+                  <li key={i}><Box component="span" sx={{ color: l.level === 'error' ? 'error.main' : l.level === 'warn' ? 'warning.main' : 'text.secondary' }}>{l.level}</Box> {l.code} · {l.msg}</li>
+                )) : <li>No log lines.</li>}
+              </Box>
+              {asks && plan?.state === 'ready' && <Button size="small" sx={{ mt: 1 }} disabled={busy} onClick={ask}>Undo this run</Button>}
+              {asks && plan?.state === 'refused' && <Typography variant="body2" sx={{ mt: 1 }}>{plan.words}</Typography>}
+              {note && !asking && <Typography role="status" variant="body2" sx={{ mt: 1 }}>{note}</Typography>}
+              {asking && <UndoRunDialog plan={plan} busy={busy} note={note} onUndo={undo} onClose={() => { setAsking(false); setNote('') }} />}
             </Box>
-            {asks && plan?.state === 'ready' && <Button size="small" sx={{ mt: 1 }} disabled={busy} onClick={ask}>Undo this run</Button>}
-            {asks && plan?.state === 'refused' && <Typography variant="body2" sx={{ mt: 1 }}>{plan.words}</Typography>}
-            {note && !asking && <Typography role="status" variant="body2" sx={{ mt: 1 }}>{note}</Typography>}
-            {asking && <UndoRunDialog plan={plan} busy={busy} note={note} onUndo={undo} onClose={() => { setAsking(false); setNote('') }} />}
           </TableCell>
         </TableRow>
       )}
@@ -141,7 +144,7 @@ export default function RecipeRunsTable({ instance, canEdit }) {
   const slateLinks = instance.slateLinks || {}
   if (ready && !runs.length) return <Typography color="text.secondary">No runs yet. Run now starts one.</Typography>
   return (
-    <Box sx={{ overflowX: 'auto' }}>
+    <Box sx={{ overflowX: 'auto', containerType: 'inline-size' }}>
       <Table size="small" aria-label="Runs">
         <TableHead>
           <TableRow>

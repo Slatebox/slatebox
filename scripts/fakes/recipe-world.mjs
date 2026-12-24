@@ -12,6 +12,7 @@ import { createIntercepts } from '../../enterprise/server/recipes/webhooks/inter
 import { createHookAuthority } from '../../enterprise/server/recipes/webhooks/authority.mjs'
 import { createRecipeService } from '../../enterprise/server/recipes/service.mjs'
 import { createRunUndo } from '../../enterprise/server/recipes/run-undo.mjs'
+import { takenOn } from '../../enterprise/server/recipes/ownership.mjs'
 import { createSlateSaveListener } from '../../enterprise/server/recipes/slate-saves.mjs'
 import { createRecipeFor } from '../../enterprise/server/recipes/recipe-for.mjs'
 import custom from '../../enterprise/recipes/custom/index.mjs'
@@ -123,6 +124,7 @@ export function createRecipeWorld({ recipes = [], now = Date.UTC(2026, 10, 27, 1
         const refusal = principal.kind === 'agent' && suggestOnly.has(principal.tokenId) ? { status: 403, code: 'suggests_only', words: 'This agent may only suggest here.' } : null
         return { shareId: read.shareId, name: read.name, canEdit: ['editor', 'manager', 'owner'].includes(role) && !viewOnly.has(slateId) && !refusal, ...(refusal && { refusal }), slate: read.slate }
       },
+      takenNotes: async (slateId) => (await store.notes.find(takenOn(slateId)).toArray()).map((row) => row.noteId),
       undoWork: slates.undoWork, applyPreview: slates.adapter.applyPreview,
     })
     service = createRecipeService({

@@ -6,7 +6,8 @@
 // run's id; the run remembers it (run.changes[].actionId, runner.mjs). An action is undone only when it names this run
 // and this slate; a run with a saved change that names none is refused whole, before anything is changed.
 // It goes the way a person undoes an agent's action on the canvas (agent-suggestions.mjs undoAgentWork), newest first:
-// what anybody changed since stays. Suggestions, boards, comments, new slates and what went outside Slatebox stay too;
+// what anybody changed since stays, and so does a note somebody stopped the updates of (ownership.mjs makeMine), as it
+// is, whether the run made it or changed it. Suggestions, boards, comments, new slates and what went outside Slatebox stay too;
 // look() says so before anyone presses.
 // An agent does it for a person who could press the button (their own edit right on every slate, and the right to manage
 // the recipe), unless somebody chose otherwise there (mayUndoFor), after its person agreed (peek: the exec gate's
@@ -21,7 +22,7 @@ export const UNDO_WORDS = Object.freeze({
   suggested: 'This run only made suggestions. Keep or discard them on the slate.',
   nothing: 'This run saved nothing that can be undone here.',
   expired: 'A run can be undone for 7 days. This one can’t be undone any more.',
-  changed: 'Everything this run saved was changed or taken back since, so there is nothing left to undo.',
+  changed: 'Everything this run saved was changed, taken back or stopped from updating since, so there is nothing left to undo.',
   going: 'This run is being undone right now.',
   running: 'This run isn’t finished yet.',
 })
@@ -55,11 +56,12 @@ export function slateForUndo({ read, deps, roleFor, mayUndoFor }) {
  *   findAction(slateId, actionId) → the stored action or null,
  *   slateOf(principal, slateId) → { shareId, name, canEdit, refusal?: { status, code, words }, slate: { nodes } }, or null
  *     when the slate is gone (refusal: why this principal may not, when it is not for want of the edit right),
- *   undoWork(principal, { shareId, actionId, keepChanged, dry, slate }) → suggestions.mjs undo's answer,
+ *   takenNotes(slateId) → ids of the notes there whose updates somebody stopped,
+ *   undoWork(principal, { shareId, actionId, keepChanged, leave, dry, slate }) → suggestions.mjs undo's answer,
  *   applyPreview(slate, plan) → the slate with a plan on it (nothing saved),
  * }
  */
-export function createRunUndo({ runs, clock = Date.now, findAction, slateOf, undoWork, applyPreview }) {
+export function createRunUndo({ runs, clock = Date.now, findAction, slateOf, takenNotes, undoWork, applyPreview }) {
   const refused = (code, words) => ({ state: 'refused', code, words, slates: [], stays: [], work: [] })
 
   /** What an undo of this run would do for this principal. state: ready | refused | hidden (it may not, on one of its slates). */
@@ -87,12 +89,14 @@ export function createRunUndo({ runs, clock = Date.now, findAction, slateOf, und
     }
     const out = new Map()
     const now = new Map([...slates].filter(([, slate]) => slate).map(([id, slate]) => [id, { nodes: slate.slate.nodes || [] }]))
+    const taken = new Map()
+    for (const slateId of now.keys()) taken.set(slateId, await takenNotes(slateId))
     let left = 0
     for (const row of work) {
       const slate = slates.get(row.slateId)
       let tried
       try {
-        tried = await undoWork(principal, { shareId: slate.shareId, actionId: row.actionId, keepChanged: true, dry: true, slate: now.get(row.slateId) })
+        tried = await undoWork(principal, { shareId: slate.shareId, actionId: row.actionId, keepChanged: true, leave: taken.get(row.slateId), dry: true, slate: now.get(row.slateId) })
       } catch (error) {
         if (error?.code === 'nothing_to_undo') continue
         throw error
@@ -135,7 +139,7 @@ export function createRunUndo({ runs, clock = Date.now, findAction, slateOf, und
         const slate = await slateOf(principal, row.slateId)
         if (!slate) continue
         try {
-          const done = await undoWork(principal, { shareId: slate.shareId, actionId: row.actionId, keepChanged: true })
+          const done = await undoWork(principal, { shareId: slate.shareId, actionId: row.actionId, keepChanged: true, leave: await takenNotes(row.slateId) })
           left += done.left.length
           if (done.undone.length) { undone += 1; touched.add(row.slateId) }
         } catch (error) {
