@@ -38,9 +38,10 @@ const HELD_FOR_MS = RETENTION.runsDays * 86400e3
 /**
  * deps: { store, clock, fetch (createMcpFetch), sealer: { open(hookId, sealed) }, randomId, notify(ownerId, message), log,
  *         hookAllowed(hook, instance) → boolean (authority.mjs),
- *         held(userId) → boolean: what this person has going out waits (their account is under review or turned off) }
+ *         held(userId, hook) → boolean: what this person has going out waits (their account is under review or turned off, or
+ *         they are turned off in the webhook's team), over(hook) → boolean: they have no right to the webhook any more }
  */
-export function createOutbound({ store, clock = Date.now, fetch, sealer, randomId, notify = async () => {}, log = () => {}, limits = DELIVERY_LIMITS, hookAllowed = async () => true, held = async () => false }) {
+export function createOutbound({ store, clock = Date.now, fetch, sealer, randomId, notify = async () => {}, log = () => {}, limits = DELIVERY_LIMITS, hookAllowed = async () => true, held = async () => false, over = async () => false }) {
   const { hooks, deliveries } = store
   const newId = randomId || (() => Math.random().toString(36).slice(2, 14))
 
@@ -103,11 +104,16 @@ export function createOutbound({ store, clock = Date.now, fetch, sealer, randomI
     // its person has yet to look at what is on the account, or the account is turned off: the delivery stays, untried, and is
     // looked at again later. The wait is not part of the days a delivery is kept (they count from created); queuedAt keeps
     // when it was written
-    if (await held(hook.ownerId)) {
+    if (await held(hook.ownerId, hook)) {
       const queuedAt = delivery.queuedAt || delivery.created
       const waits = queuedAt && now - queuedAt < HELD_FOR_MS && { queuedAt, created: new Date(+delivery.created + HELD_MS) }
       await deliveries.updateOne({ _id: delivery._id }, { $set: { leaseUntil: null, nextAt: new Date(now + HELD_MS), ...waits } })
       return { ok: false, status: null, held: true }
+    }
+    // (asked after the wait: the right may not have come back with them)
+    if (await over(hook)) {
+      await deliveries.updateOne({ _id: delivery._id }, { $set: { state: 'dead', leaseUntil: null, responseCode: null } })
+      return { ok: false, status: null }
     }
     const secrets = liveSecrets(hook.secrets, now).map((s) => ({ plain: sealer.open(hook._id, s.sealed) })).filter((s) => s.plain)
     const started = clock()

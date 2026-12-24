@@ -128,7 +128,9 @@ your messages or files):
 - At least once: dedupe on `Slatebox-Delivery`.
 - While the account of the person who added the hook is turned off (or under review), its deliveries
   wait, untried, for up to 90 days, and go out when the account is on again. Meanwhile an inbound hook
-  answers `503` with `Retry-After`, and an intercept follows its `failMode`.
+  answers `503` with `Retry-After`, and an intercept follows its `failMode`. Someone turned off in one
+  team only: the deliveries of that team's projects wait. What is queued for someone who no longer has
+  the right to the hook is not sent.
 - `recipes.deliveries` lists the last 14 days (event, attempt, status code, time).
   `recipes.hooks.test` sends a signed `ping` now.
 

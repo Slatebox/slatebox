@@ -186,6 +186,43 @@ test('a teammate\'s recipe their webhook must approve is skipped, and says why; 
   await turn(true)
 })
 
+test('turned off in one of their teams: only that team\'s deliveries wait, and leave if the webhook is still theirs', async () => {
+  received.length = 0
+  const drive = (_id, ownerId, orgId) => ({ _id, rootId: _id, parentId: null, depth: 0, name: _id, ownerId, orgId })
+  await db.users.updateOne({ _id: 'person' }, { $set: { teams: [{ orgId: 'A', owner: false, via: 'invite' }, { orgId: 'B', owner: false, via: 'invite' }] } })
+  await db.projects.insertMany([drive('open-to-team', 'owner', 'A'), drive('in-b', 'person', 'B')])
+  await db.projectAccess.insertOne({ _id: 'g-team', kind: 'team', projectId: 'open-to-team', userId: null, orgId: 'A', role: 'editor' })
+  const like = async (_id, projectId, orgId) => {
+    await store.instances.insertOne({ ...await store.instances.findOne({ _id: 'in-teams' }), _id, projectId, orgId, lock: null, state: 'active' })
+    const sealed = seal({ master: loadMasterKey(), owner: { ownerType: 'recipeHook', ownerId: `hook-${_id}`, provider: 'webhook' }, plaintext: 'whsec_test' })
+    await store.hooks.insertOne({ ...await store.hooks.findOne({ _id: 'hook-in-teams' }), _id: `hook-${_id}`, scope: { instanceId: _id, projectId }, secrets: [{ id: 's', sealed, created: new Date(), retiresAt: null }] })
+  }
+  await like('team-shared', 'open-to-team', 'A')
+  await like('by-name', 'teams', 'A') // shared with them by name: that share ends with the membership
+  await like('other-team', 'in-b', 'B')
+  const [shared, byName, other, own] = await queued('team-shared', 'by-name', 'other-team', 'in-own')
+
+  await turn(false)
+  const person = await db.users.findOne({ _id: 'person' })
+  assert.deepEqual([person.isDisabled === true, person.teams.map((one) => Boolean(one.disabled))], [false, [true, false]], 'off in that team only')
+  for (let look = 0; look < 3; look += 1) {
+    await outbound.deliverDue()
+    await later()
+  }
+  assert.deepEqual([...received].sort(), [other, own].sort(), 'the other team\'s and their own leave at once')
+  for (const id of [shared, byName]) {
+    const row = await store.deliveries.findOne({ _id: id })
+    assert.deepEqual([row.state, row.attempt], ['pending', 0], id)
+  }
+
+  await turn(true)
+  await later()
+  await outbound.deliverDue()
+  assert.equal((await db.users.findOne({ _id: 'person' })).orgId, 'B', 'they have their other team open: that loses nothing')
+  assert.deepEqual([...received].sort(), [other, own, shared].sort(), 'the project is open to them again: it leaves, once')
+  assert.equal((await store.deliveries.findOne({ _id: byName })).state, 'dead', 'not theirs any more: never sent')
+})
+
 test('the wait does not use up the days a delivery is kept, and ends after 90 days', async () => {
   const DAY = 86400e3
   const start = Date.now()

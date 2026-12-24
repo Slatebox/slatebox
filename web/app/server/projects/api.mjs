@@ -5,6 +5,7 @@
 //
 //   get(projectId) -> Project | null
 //   roleFor(userId, projectId) -> 'owner'|'manager'|'editor'|'commenter'|'viewer'|null
+//   roleInItsTeam(userId, projectId) -> the same, whichever of their teams they have open
 //   listSlates(projectId, { folders = true }) -> [{ _id, shareId, name, userId, lastSaved, projectId }]
 //   ensureFolder(userId, parentId, name) -> Project      idempotent by (parentId, name); needs editor
 //   ensureManagedFolder(userId, parentId, { key, name, instanceId, known }) -> Project
@@ -25,6 +26,7 @@
 //   onHolds(fn(driveId, projectIds) -> boolean) -> void    something keeps a starter drive (never swept)
 import { askedTogether } from '../common/asked-together.mjs'
 import { isOnlyKnown } from '../common/known-answer.mjs'
+import { activeMemberships } from '../teams/memberships.mjs'
 
 const asAgent = (userId) => ({ kind: 'agent', userId, tokenId: null, scopes: ['projects:read', 'projects:write'] })
 
@@ -57,6 +59,15 @@ export function createProjectsApi(core, { hooks = null } = {}) {
     async roleFor(userId, projectId) {
       if (typeof userId !== 'string' || !userId) return null
       return roleTogether(JSON.stringify([userId, isOnlyKnown()]), projectId)
+    },
+    /** As roleFor, whichever of their teams they have open: for something that must be over for good, not until they switch back. */
+    async roleInItsTeam(userId, projectId) {
+      const c = live()
+      const user = typeof userId === 'string' && userId ? await c.stores.users.findOne({ _id: userId }, { projection: { _id: 1, orgId: 1, teams: 1 } }) : null
+      if (!user) return null
+      const orgId = (await c.access.drivesOf([projectId])).get(projectId)?.orgId
+      const open = orgId && activeMemberships(user).some((one) => one.orgId === orgId) ? orgId : user.orgId ?? null
+      return (await c.access.rolesFor({ ...user, orgId: open, teams: user.teams ?? null }, [projectId], { token: true })).get(projectId) ?? null
     },
     async listSlates(projectId, { folders = true } = {}) {
       const c = live()

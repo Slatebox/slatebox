@@ -16,6 +16,7 @@
 import { Meteor } from 'meteor/meteor'
 import { singleton } from '/server/singleton'
 import { accountHeld } from '/server/account-review/hold'
+import { MEMBERSHIP_FIELDS, membershipsOf } from '/server/teams/memberships.mjs'
 import { addReviewSource } from '/server/account-review/meteor'
 import { ensureDeclaredIndexes } from '/server/indexes/meteor'
 import RECIPE_INDEXES from '../indexes/recipes.mjs'
@@ -333,9 +334,27 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
   const hookAllowed = createHookAuthority({ projects })
   // whose webhooks wait: the person has yet to look at what is on the account (server/account-review), or it is turned off
   // (as ownerPaused above). Sign-ins and outside agents ask accountHeld alone: an account that is off starts nothing
-  const ownerWaits = async (userId) => await accountHeld(userId)
+  // hook: the webhook something queued is for; it waits also while that team alone turned the person off (they are in others)
+  const ownerWaits = async (userId, hook = null) => await accountHeld(userId)
     || Boolean(typeof userId === 'string' && userId && await Meteor.users.findOneAsync({ _id: userId, isDisabled: true }, { fields: { _id: 1 } }))
-  const outbound = createOutbound({ store, clock, fetch: hookFetch, sealer, notify, hookAllowed, held: ownerWaits, log: (level, code, msg) => log({ kind: 'delivery', level, code, msg }) })
+    || Boolean(hook && await offInTeamOf(hook))
+  const placeOf = async (hook) => {
+    const instance = hook.scope?.instanceId ? await store.instances.findOne({ _id: hook.scope.instanceId }) : null
+    return { instance, projectId: hook.scope?.projectId || instance?.projectId || null }
+  }
+  async function offInTeamOf(hook) {
+    const { projectId } = await placeOf(hook)
+    const orgId = projectId && (await projects.get(projectId))?.orgId
+    return Boolean(orgId) && membershipsOf(await Meteor.users.findOneAsync({ _id: hook.ownerId }, { fields: MEMBERSHIP_FIELDS })).some((one) => one.orgId === orgId && one.disabled === true)
+  }
+  // what is queued for someone who lost the right to the webhook meanwhile is not sent (the rule it was queued by, in the
+  // project's own team: having another team open loses nothing); a webhook whose recipe is gone says what it had to say
+  const stillTheirs = createHookAuthority({ projects: { roleFor: projects.roleInItsTeam } })
+  const hookOver = async (hook) => {
+    const { instance, projectId } = await placeOf(hook)
+    return Boolean(projectId) && !(hook.scope?.instanceId && !instance) && !await stillTheirs(hook, instance)
+  }
+  const outbound = createOutbound({ store, clock, fetch: hookFetch, sealer, notify, hookAllowed, held: ownerWaits, over: hookOver, log: (level, code, msg) => log({ kind: 'delivery', level, code, msg }) })
   const intercepts = createIntercepts({ store, clock, fetch: hookFetch, sealer, hookAllowed, held: ownerWaits, log: (level, code, msg) => log({ kind: 'intercept', level, code, msg }) })
   const vendors = new Map()
   const trigger = async (selector, event, { debounceMs = 0 } = {}) => {
