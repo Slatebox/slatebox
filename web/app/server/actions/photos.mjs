@@ -25,7 +25,7 @@ import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { loadSlateForCaller } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
-import { canvasEdit, showAgent } from './slate-operations.mjs'
+import { canvasEdit, refuseWhilePaused, showAgent } from './slate-operations.mjs'
 
 export const PHOTO_LIMITS = Object.freeze({
   // The photo as sent, before it is cleaned.
@@ -157,6 +157,7 @@ export const slatesAddPhoto = defineAction({
   precheck: (_principal, input) => { askedBytes(input) },
   async handler(principal, input, ctx) {
     const bytes = askedBytes(input)
+    await refuseWhilePaused(principal, ctx)
     const { deps, resource: slate } = ctx
     const photos = service(deps)
     const preview = ctx.mode === 'preview'

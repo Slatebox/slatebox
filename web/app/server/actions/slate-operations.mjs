@@ -453,7 +453,8 @@ export async function suggestToCanvas(principal, input, ctx, who) {
   // that still waits): null when the plan sets none, or sets what is there already.
   const wanted = settingOps.length ? space3dOf(applied.slate) : null
   const space3d = settingOps.length ? fieldsDiff(space3dOf(slate), wanted) : undefined
-  const { action, changedEarlier, heldSize } = await store.suggest(principal, slate, { base, after: applied.slate, message, identity: who, settings, space3d })
+  // input.asked: what a server caller was asked for, so the same request finds what already waits (designs.start)
+  const { action, changedEarlier, heldSize } = await store.suggest(principal, slate, { base, after: applied.slate, message, identity: who, settings, space3d, asked: input.asked })
   // Shown only to the person who asked (action.onlyFor): its pointer, which every screen draws, says
   // neither the answer's words nor where its ghosts are.
   const onlyAsker = Boolean(action?.onlyFor)
@@ -573,10 +574,7 @@ export default defineAction({
     const slate = ctx.resource
     const requested = input.plan?.operations
     const workshopPlan = Array.isArray(requested) && requested.some((op) => isWorkshopOperation(op?.kind))
-    const store = ctx.deps.suggestions
-    // Pause all agents (agents.control): anyone who may edit the slate stops every agent's edits on it.
-    if (store && principal.kind === 'agent' && ctx.mode === 'save' && (await store.controlsOf(slate._id)).paused)
-      throw problem(423, 'agents_paused', 'People on this slate paused its agents. Ask one of them to resume agents, then retry.')
+    await refuseWhilePaused(principal, ctx)
     // A canvas plan the in-app conversation's model wrote (modelPlans: sessionPrincipal): slips with
     // one meaning only (a count written "3", a missing count beside the new notes' ids) are repaired
     // before the plan is checked (normalizePlan); anything else is refused as written. Tokens, MCP
@@ -641,6 +639,17 @@ export default defineAction({
     return result
   }),
 })
+
+/**
+ * Pause all agents (agents.control): anyone who may edit the slate stops every agent's edits on it. An action that changes
+ * a slate asks this first, before it fetches, stores or counts anything. A person, a preview and a call on no slate pass, and
+ * so does Slatebox's own phone app, whose photos are the person's own edit (canvasEditRoute).
+ */
+export async function refuseWhilePaused(principal, { deps, mode, resource: slate }) {
+  if (!slate || !deps.suggestions || principal.kind !== 'agent' || principal.firstParty === 'viewer' || mode !== 'save') return
+  if ((await deps.suggestions.controlsOf(slate._id)).paused)
+    throw problem(423, 'agents_paused', 'People on this slate paused its agents. Ask one of them to resume agents, then retry.')
+}
 
 /**
  * How canvasEdit lands this caller's edit, decided before anything is applied (a caller with slate settings to save

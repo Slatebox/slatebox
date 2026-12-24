@@ -386,9 +386,9 @@ export function createSuggestionStore({
    * A change to one of the agent's own waiting notes changes that suggestion; removing one takes it back.
    * settings: update_slate operations held with it. space3d: the change to the slate's real size held with it (null:
    * the plan sets what is there already, so none is held; undefined: the plan says nothing of it). A plan with only
-   * that is held with the agent's latest waiting action.
+   * that is held with the agent's latest waiting action. asked: what was asked for, kept with the action and shown to nobody.
    */
-  async function suggest(principal, slate, { base, after, message, identity, settings = null, space3d = undefined }) {
+  async function suggest(principal, slate, { base, after, message, identity, settings = null, space3d = undefined, asked = null }) {
     const who = identity || (await identify(principal, slate))
     const actions = await forSlate(slate._id)
     const own = actions.filter((action) => action.agentId === who.agentId)
@@ -457,6 +457,7 @@ export function createSuggestionStore({
       // Slate settings held with the suggestion (an infographic's record, a person's propose of a background):
       // saved only when a person keeps a note of it, never on discard (docs/infographics-contract.md §5.2).
       ...(holds.length && { settings: holds, settingsApplied: false }),
+      ...(typeof asked === 'string' && asked && { asked }),
       ...(principal.onlyOwnerSees === true && typeof principal.userId === 'string' && { onlyFor: principal.userId }),
       createdAt: stamp(),
       updatedAt: at(),

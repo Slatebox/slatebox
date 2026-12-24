@@ -6,7 +6,7 @@
 //   photoLinks.place    chosen photos onto the slate, laid out tidily, as one edit
 //   photoLinks.remove   chosen photos taken away, their stored files with them
 //
-// Only someone who may edit the slate. Off (the default) every one refuses with PHOTO_LINKS_OFF and is left out of what a
+// Only someone who may edit the slate, and no agent while people there have its agents paused (refuseWhilePaused). Off (the default) every one refuses with PHOTO_LINKS_OFF and is left out of what a
 // surface lists (index.mjs photoLinksGate).
 import { photosPlan, placePhotos } from '../../imports/api/common/photos/photos.mjs'
 import { noteBoxes } from '../../imports/api/common/free-spot.mjs'
@@ -14,7 +14,7 @@ import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { loadSlateForCaller } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
-import { canvasEdit, showAgent } from './slate-operations.mjs'
+import { canvasEdit, refuseWhilePaused, showAgent } from './slate-operations.mjs'
 
 const AT_ONCE = 30
 const common = { toolset: 'sharing', heldTool: true, principals: ['person', 'agent'], load: loadSlateForCaller(true) }
@@ -89,7 +89,9 @@ export const photoLinksStart = defineAction({
   input: shareOnly,
   output: stateOut,
   precheck: (principal, _input, { deps }) => mayMake(principal, deps),
-  async handler(principal, _input, { deps, resource: slate }) {
+  async handler(principal, _input, ctx) {
+    const { deps, resource: slate } = ctx
+    await refuseWhilePaused(principal, ctx)
     await mayMake(principal, deps)
     await service(deps).start({ slateId: slate._id, userId: principal.userId })
     return state(slate, deps)
@@ -129,7 +131,9 @@ export const photoLinksStop = defineAction({
   mounts: { ddp: true, http: { method: 'DELETE', path: '/slates/{shareId}/photo-link', operationId: 'stopPhotoLink' } },
   input: shareOnly,
   output: stateOut,
-  async handler(_principal, _input, { deps, resource: slate }) {
+  async handler(principal, _input, ctx) {
+    const { deps, resource: slate } = ctx
+    await refuseWhilePaused(principal, ctx)
     await service(deps).stop({ slateId: slate._id })
     return state(slate, deps)
   },
@@ -183,6 +187,7 @@ export const photoLinksPlace = defineAction({
     required: ['ok', 'shareId', 'message', 'nodeIds'],
   },
   async handler(principal, input, ctx) {
+    await refuseWhilePaused(principal, ctx)
     const { deps, resource: slate } = ctx
     const links = service(deps)
     const waiting = new Map((await links.pick({ slateId: slate._id, ids: input.photoIds })).map((photo) => [photo._id, photo]))
@@ -227,7 +232,9 @@ export const photoLinksRemove = defineAction({
   mounts: { ddp: true, http: { method: 'POST', path: '/slates/{shareId}/photo-link/remove', operationId: 'removeLinkPhotos' } },
   input: { type: 'object', properties: { shareId: shareIdInput, photoIds }, required: ['shareId', 'photoIds'], additionalProperties: false },
   output: { type: 'object', properties: { ok: { type: 'boolean' }, shareId: { type: 'string' }, removed: { type: 'integer' } }, required: ['ok', 'shareId', 'removed'] },
-  async handler(_principal, input, { deps, resource: slate }) {
+  async handler(principal, input, ctx) {
+    const { deps, resource: slate } = ctx
+    await refuseWhilePaused(principal, ctx)
     return { ok: true, shareId: slate.shareId, removed: await service(deps).remove({ slateId: slate._id, ids: input.photoIds }) }
   },
 })

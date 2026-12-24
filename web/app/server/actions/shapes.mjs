@@ -2,15 +2,19 @@
 // counted like any AI use), list the shape library and the technical shape packs (cloud,
 // Kubernetes, UML, ERD, BPMN, sequence: free, imports/api/common/shape-packs.mjs), find icons as
 // shapes (the packs' and The Noun Project's), and put a shape on notes. Applying goes through slates.applyOperations' canvas path (applyToCanvas),
-// so revisions, permissions, presence and the save core are the same as any other edit.
+// so revisions, permissions, presence and the save core are the same as any other edit. A drawing placed or recolored goes
+// through canvasEdit, as a photo or a design does: an agent's is a suggestion people keep, or its own undoable action where a
+// person lets it edit, and is refused while the slate's agents are paused.
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { loadSlate } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
-import { applyToCanvas } from './slate-operations.mjs'
+import { applyToCanvas, canvasEdit, refuseWhilePaused, showAgent } from './slate-operations.mjs'
+import { withOwnGhosts } from '../agents/suggestions.mjs'
 import { ALL_PACK_IDS, shapePlan } from '../shapes/shape-service.mjs'
 import { LOOKS } from '../shapes/drawing-core.mjs'
 import { ART_KINDS } from 'slateboxjs/art'
+import { designHere } from '../../imports/api/common/design/flag.mjs'
 import { designDrawing, drawingFrom } from '../shapes/design-drawing.mjs'
 import { designAt, holdsArt } from '../../imports/api/common/design-art/brief.mjs'
 import { artRequest } from '../../imports/api/common/design-art/asks.mjs'
@@ -230,7 +234,11 @@ export const shapesApply = defineAction({
   load: loadSlate(true),
   tool: { name: 'apply_shape', title: 'Give notes a shape', description: 'Give notes on a slate a built-in or custom shape, such as one from the shape library, a technical shape pack (cloud, Kubernetes, UML, ERD, BPMN, sequence) or one just drawn.', annotations: { destructiveHint: true } },
   async handler(principal, input, ctx) {
-    const { deps, resource: slate } = ctx
+    const { deps } = ctx
+    // Where the design studio is on, a shape an agent gives a note lands as its drawings do (canvasEdit); with it off, as it always has.
+    const asEdit = designHere()
+    if (asEdit) await refuseWhilePaused(principal, ctx)
+    const slate = asEdit ? await withItsOwn(principal, ctx.resource, deps) : ctx.resource
     const who = await shapePrincipal(principal, deps)
     const resolved = await service(deps).resolve(who, input.shape, { save: ctx.mode !== 'preview' })
     const known = new Set((slate.nodes || []).map((node) => node?.options?.id))
@@ -243,19 +251,22 @@ export const shapesApply = defineAction({
       ? creditLegend({ nodes: slate.nodes, record: await deps.iconCredits.get(slate._id), add: [resolved.picture.pack] })
       : null
     if (legend) plan.operations.push(...creditOperations(legend))
-    const result = await applyToCanvas(principal, {
+    const result = await (asEdit ? canvasEdit : applyToCanvas)(principal, {
       shareId: input.shareId,
       plan,
       userMessage: `Shape: ${input.shape}`.slice(0, 200),
       expectedRevision: input.expectedRevision ?? slate.revision ?? 0,
       // a shape a teammate may have drawn: the save log says it came from the library
     }, resolved.shared ? { ...ctx, source: 'library' } : ctx)
-    if (ctx.mode !== 'preview' && resolved.libraryId) await service(deps).library.used(who, resolved.libraryId, input.ids.length)
-    if (ctx.mode !== 'preview' && legend?.record) await deps.iconCredits.set(slate._id, legend.record)
+    if (asEdit && ctx.mode === 'save' && result.status === 201) await showAgent(principal, slate, result.body, deps)
+    // (a suggestion is not used yet, and its legend not made: a person may discard it)
+    const waits = asEdit && result.body.outcome === 'suggested'
+    if (ctx.mode !== 'preview' && !waits && resolved.libraryId) await service(deps).library.used(who, resolved.libraryId, input.ids.length)
+    if (ctx.mode !== 'preview' && !waits && legend?.record) await deps.iconCredits.set(slate._id, legend.record)
     const name = resolved.builtin || resolved.custom?.name || resolved.picture?.name
     return {
       status: result.status,
-      body: { ok: true, mode: ctx.mode, shareId: result.body.shareId, revision: result.body.revision, message: result.body.message, shape: { name, id: resolved.libraryId ?? null, ...(resolved.pack ? { pack: resolved.pack } : {}) }, report: result.body.report },
+      body: { ok: true, mode: ctx.mode, shareId: result.body.shareId, revision: result.body.revision, message: result.body.message, shape: { name, id: resolved.libraryId ?? null, ...(resolved.pack ? { pack: resolved.pack } : {}) }, report: result.body.report, ...(asEdit && landed(result.body, ctx.mode)) },
     }
   },
 })
@@ -400,21 +411,36 @@ export const shapesDraw = defineAction({
   },
 })
 
+/** How a drawing's change landed, for its answer: saved, or suggested with the suggestion people see. */
+const landed = (body, mode) => (mode === 'save' ? { outcome: body.outcome || 'saved', ...(body.suggestion && { suggestion: body.suggestion }) } : {})
+const landedOut = {
+  outcome: { type: 'string', enum: ['saved', 'suggested'], description: 'suggested: made by an agent, the change is shown live on the slate for a person to keep or discard; nothing is saved yet.' },
+  suggestion: { type: 'object', description: 'outcome suggested: the suggestion (actionId, items) as list_suggestions gives it.' },
+}
+/** The slate with this agent's own waiting notes on it, as its next edit finds it (suggestToCanvas): a page it started is there to draw on. */
+async function withItsOwn(principal, slate, deps) {
+  if (principal.kind !== 'agent' || !deps.suggestions || !deps.presence?.identify) return slate
+  const { agentId } = await deps.presence.identify(principal, slate)
+  return withOwnGhosts(slate, (await deps.suggestions.list(slate._id)).filter((action) => action.agentId === agentId))
+}
+
 // drawings.place: into a slot, onto a page, or beside the rest, and kept in the person's drawings.
 async function placeForDesign(principal, { input, drawing, who, slate }, ctx) {
   if (input.noteId) artTarget(slate, input.noteId)
   if (input.pageId && !designAt(slate.nodes, { pageId: input.pageId })) throw problem(409, 'no_match', `No page on the slate has the id ${input.pageId}.`)
   const { plan, noteId } = placeArt(slate.nodes, drawing, { noteId: input.noteId, pageId: input.pageId, x: input.x, y: input.y, width: input.width })
-  const result = await applyToCanvas(principal, {
+  const result = await canvasEdit(principal, {
     shareId: input.shareId, plan, userMessage: `Drawing: ${drawing.title}`.slice(0, 200), expectedRevision: input.expectedRevision ?? slate.revision ?? 0,
   }, ctx)
+  if (ctx.mode === 'save' && result.status === 201) await showAgent(principal, slate, result.body, ctx.deps)
   // kept once it is really on the slate; a full library never undoes the placing, it says so
-  const kept = ctx.mode === 'save' ? await service(ctx.deps).keepDrawing(who, input.candidateId) : null
+  const kept = ctx.mode === 'save' && result.status === 201 ? await service(ctx.deps).keepDrawing(who, input.candidateId) : null
   return {
     status: result.status,
     body: {
       ok: true, mode: ctx.mode, shareId: result.body.shareId, revision: result.body.revision, message: result.body.message,
       noteId: noteId && (result.body.report?.created?.includes(noteId) || noteId === input.noteId) ? noteId : result.body.report?.created?.[0], report: result.body.report,
+      ...landed(result.body, ctx.mode),
       ...(kept?.id && { drawingId: kept.id }), ...(kept?.problem && { notKept: kept.problem }),
     },
   }
@@ -424,7 +450,7 @@ export const shapesPlaceDrawing = defineAction({
   id: 'drawings.place',
   title: 'Put a drawing on a slate',
   description:
-    'Put a drawing from drawings.create on a slate as a note of its own (it moves, resizes, connects and exports like any note), or in place of the drawing a note holds (noteId). Without x and y it goes beside what the slate holds.',
+    'Put a drawing from drawings.create on a slate as a note of its own (it moves, resizes, connects and exports like any note), or in place of the drawing a note holds (noteId). Without x and y it goes beside what the slate holds. By an agent it is a live suggestion (202, outcome "suggested") for people on the slate to keep or discard, unless a person lets that agent edit directly.',
   toolset: 'drafting',
   heldTool: true,
   heldInputs: ['pageId'],
@@ -459,6 +485,7 @@ export const shapesPlaceDrawing = defineAction({
       message: { type: 'string' },
       noteId: { type: 'string' },
       report: { type: 'object' },
+      ...landedOut,
       drawingId: { type: 'string', description: 'Its id in the person\'s drawings (drawings.list), to use again on any slate.' },
       notKept: { type: 'string', description: 'Why it was not kept in the person\'s drawings. It is on the slate all the same.' },
     },
@@ -467,9 +494,11 @@ export const shapesPlaceDrawing = defineAction({
   load: loadSlate(true),
   tool: { name: 'place_drawing', title: 'Put a drawing on a slate', description: 'Put a drawing made with draw_picture on a slate as a note, or in place of the drawing a note already holds.' },
   async handler(principal, input, ctx) {
-    const { deps, resource: slate } = ctx
+    const { deps } = ctx
+    await refuseWhilePaused(principal, ctx)
     const who = await shapePrincipal(principal, deps)
     const drawing = await service(deps).drawing(who, input.candidateId)
+    const slate = await withItsOwn(principal, ctx.resource, deps)
     return placeForDesign(principal, { input, drawing, who, slate }, ctx)
   },
 })
@@ -572,7 +601,7 @@ export const drawingsRemove = defineAction({
 export const drawingsRecolor = defineAction({
   id: 'drawings.recolor',
   title: 'Give a design\'s drawings its colors',
-  description: 'Paint the drawings of a design in the colors its look has now, in one step that can be undone. pageId: the design that page belongs to; left out, every drawing on the slate that wears named colors. colors: other values by name ({ accent: "#0a7d6c" }) in place of the look\'s. Free: no agent is asked.',
+  description: 'Paint the drawings of a design in the colors its look has now, in one step that can be undone. pageId: the design that page belongs to; left out, every drawing on the slate that wears named colors. colors: other values by name ({ accent: "#0a7d6c" }) in place of the look\'s. Free: no agent is asked. By an agent it is a live suggestion (202, outcome "suggested") for people on the slate to keep or discard, unless a person lets that agent edit directly.',
   toolset: 'drafting',
   heldTool: true,
   kind: 'write',
@@ -592,16 +621,18 @@ export const drawingsRecolor = defineAction({
     required: ['shareId'],
     additionalProperties: false,
   },
-  output: { type: 'object', properties: { ok: { type: 'boolean' }, mode: { type: 'string' }, shareId: { type: 'string' }, revision: { type: 'integer' }, message: { type: 'string' }, changed: { type: 'integer' } }, required: ['ok', 'shareId', 'message', 'changed'] },
+  output: { type: 'object', properties: { ok: { type: 'boolean' }, mode: { type: 'string' }, shareId: { type: 'string' }, revision: { type: 'integer' }, message: { type: 'string' }, changed: { type: 'integer' }, ...landedOut }, required: ['ok', 'shareId', 'message', 'changed'] },
   load: loadSlate(true),
   tool: { name: 'recolor_drawings', title: 'Give a design\'s drawings its colors', description: 'Paint a design\'s drawings in the colors its look has now.' },
   async handler(principal, input, ctx) {
-    const slate = ctx.resource
+    await refuseWhilePaused(principal, ctx)
+    const slate = await withItsOwn(principal, ctx.resource, ctx.deps)
     if (input.pageId && !designAt(slate.nodes, { pageId: input.pageId })) throw problem(409, 'no_match', `No page on the slate has the id ${input.pageId}.`)
     const plan = recolorArt(slate.nodes, { pageId: input.pageId, colors: Object.entries(input.colors ?? {}).map(([name, hex]) => ({ name, hex })) })
     if (!plan) return { ok: true, mode: ctx.mode, shareId: input.shareId, revision: slate.revision ?? 0, message: 'The drawings have these colors already.', changed: 0 }
-    const { status, body } = await applyToCanvas(principal, { shareId: input.shareId, plan, userMessage: 'Recolor the drawings', expectedRevision: input.expectedRevision ?? slate.revision ?? 0 }, ctx)
-    return { status, body: { ok: true, mode: ctx.mode, shareId: body.shareId, revision: body.revision, message: body.message, changed: plan.operations.length } }
+    const { status, body } = await canvasEdit(principal, { shareId: input.shareId, plan, userMessage: 'Recolor the drawings', expectedRevision: input.expectedRevision ?? slate.revision ?? 0 }, ctx)
+    if (ctx.mode === 'save' && status === 201) await showAgent(principal, slate, body, ctx.deps)
+    return { status, body: { ok: true, mode: ctx.mode, shareId: body.shareId, revision: body.revision, message: body.message, changed: plan.operations.length, ...landed(body, ctx.mode) } }
   },
 })
 

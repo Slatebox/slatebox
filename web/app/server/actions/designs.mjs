@@ -13,7 +13,8 @@ import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { loadSlateForCaller } from './slate-access.mjs'
 import { applyAll, createImportedSlate, placementOn, refuseOwnDrawing } from './slate-import-core.mjs'
-import { canvasEdit, showAgent } from './slate-operations.mjs'
+import { canvasEdit, canvasEditRoute, refuseWhilePaused, showAgent } from './slate-operations.mjs'
+import { publicAction, shownTo, withOwnGhosts } from '../agents/suggestions.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 
 // the ready-made designs, fetched when one is asked for: none of them is read as the server starts
@@ -23,6 +24,8 @@ export const DESIGNS_OFF = 'Designs are part of the design studio, which is not 
 export const KINDS_MADE = Object.freeze(['invitation', 'flyer', 'poster', 'menu', 'card', 'business-card', 'post', 'story'])
 // The words anybody uses for these, for describe({ q }).
 const WORDS = 'poster flyer flier leaflet invitation invite wedding birthday card business card menu social post instagram story banner design canva graphic print page'
+export const WAITS_WORDS = 'It is waiting on the slate for a person to keep it.'
+export const WAITS_ALREADY = 'This design is on the slate already, waiting for a person to keep it. No second one was made.'
 export const EXPORT_WORDS = 'Open the slate to download this page.'
 
 const kindInput = { type: 'string', enum: KINDS_MADE, description: 'What is being made.' }
@@ -115,7 +118,7 @@ export const designsStart = defineAction({
   id: 'designs.start',
   title: 'Start a design',
   description:
-    'Start a design from a finished one: an invitation, flyer, poster, menu, card, business card, post or story, as real pages of editable notes. Say what goes on it in words ("Wren and Otis, Saturday June 6, 3 pm, in the orchard"), or by part in parts. What was not said is left off and named in missing; ours names words of Slatebox\'s own that stayed. What it had no room for is named in left: put it on with slates.applyOperations. Without starter, the best match for the words. Without shareId, a new private slate; with it, the pages go beside what the slate holds, one save like slates.applyOperations, and an agent\'s are a live suggestion (202) for people on the slate to keep, unless a person lets it edit. No agent runs and nothing is counted. For a design of your own, add a note with style.page and its parts with style.design (designs.starters says how); check it with designs.check.',
+    'Start a design from a finished one: an invitation, flyer, poster, menu, card, business card, post or story, as real pages of editable notes. Say what goes on it in words ("Wren and Otis, Saturday June 6, 3 pm, in the orchard"), or by part in parts. What was not said is left off and named in missing; ours names words of Slatebox\'s own that stayed. What it had no room for is named in left: put it on with slates.applyOperations. Without starter, the best match for the words. Without shareId, a new private slate; with it, the pages go beside what the slate holds, one save like slates.applyOperations, and an agent\'s are a live suggestion (202) for people on the slate to keep, unless a person lets it edit; the same start again while it waits answers with the one that waits. No agent runs and nothing is counted. For a design of your own, add a note with style.page and its parts with style.design (designs.starters says how); check it with designs.check.',
   heldTool: true,
   words: `${WORDS} make create new start template resize linkedin`,
   tool: { name: 'start_design', title: 'Start a design', description: 'Start an invitation, flyer, poster, menu, card, post or story from a finished design, in your words, on a new slate or beside what a slate holds.' },
@@ -160,6 +163,7 @@ export const designsStart = defineAction({
   load: (principal, input, ctx) => (input.shareId === undefined ? null : loadSlateForCaller(true)(principal, input, ctx)),
   async handler(principal, input, ctx) {
     const { deps, mode, now, resource: slate } = ctx
+    await refuseWhilePaused(principal, ctx)
     if (slate && input.projectId !== undefined) throw problem(400, 'invalid_request', 'projectId is for a new slate: leave out shareId, or move the slate with projects.moveSlate.')
     const user = slate ? null : await deps.loadUser(principal.userId)
     if (!slate && (!user || user.isAnonymous)) throw problem(403, 'registration_required', 'Create an account to do this.')
@@ -167,7 +171,11 @@ export const designsStart = defineAction({
     if (slate) refuseOwnDrawing(slate, 'a design')
     const asked = (input.pages ?? (slate ? 'asked' : 'all')) === 'asked'
     const wanted = asked ? { ...one.starter, pages: one.starter.pages.filter(({ shape }) => shape.id === one.page) } : one.starter
-    const place = slate ? placementOn(slate) : null
+    const route = slate ? await canvasEditRoute(principal, ctx) : null
+    const waiting = slate && deps.suggestions ? await deps.suggestions.list(slate._id) : []
+    const request = JSON.stringify([input.kind, name, input.words ?? '', Object.entries(input.parts ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)), asked])
+    const same = route?.kind === 'suggest' ? waiting.find((action) => action.agentId === route.who.agentId && action.asked === request && action.items.every((item) => item.state === 'pending')) : null
+    const place = slate ? placeBeside(slate, waiting, principal) : null
     const { pagedPlans, toldOf } = await picks()
     const plans = pagedPlans(wanted, { first: one.page, ...(place && { at: place.origin, prefix: prefixFor(place.existingIds, name) }) }).plans
     if (slate && plans.length > 1) throw problem(400, 'too_many_notes', 'All of this design\'s sizes are more than one save holds. Use pages "asked", or leave out shareId for a slate of their own.')
@@ -178,6 +186,10 @@ export const designsStart = defineAction({
       missing: one.missing, left: one.left, ours: one.added.filter((words) => /\p{L}{3}/u.test(words)), message: toldOf(one),
     }
     const url = (shareId) => new URL(`/canvas/${shareId}`, deps.appOrigin()).href
+    if (same) {
+      const pages = same.items.map((item) => item.node?.options).filter((o) => o?.page).map((o) => ({ id: o.id, name: o.pageName || 'Page' }))
+      return { status: 202, body: { ...answer, pages, message: `${WAITS_ALREADY} ${answer.message}`, shareId: slate.shareId, url: url(slate.shareId), revision: slate.revision ?? 0, outcome: 'suggested', suggestion: publicAction(same) } }
+    }
     if (!slate) {
       const { slate: content } = applyAll(deps, { options: { name: starter.title, description: '' }, nodes: [] }, plans, `Start ${starter.title}`)
       if (mode === 'preview') return { status: 200, body: { ...answer, shareId: null, url: null, revision: 0, operations } }
@@ -185,14 +197,20 @@ export const designsStart = defineAction({
       const made = await createImportedSlate(principal, user, content2, { deps, now, projectId: input.projectId, source: 'design' })
       return { status: 201, body: { ...answer, ...made, outcome: 'saved' } }
     }
-    const result = await canvasEdit(principal, { shareId: input.shareId, plan: { message: `Added ${starter.title}.`, operations }, userMessage: `Start ${starter.title}`, expectedRevision: slate.revision ?? 0 }, ctx)
+    const result = await canvasEdit(principal, { shareId: input.shareId, plan: { message: `Added ${starter.title}.`, operations }, userMessage: `Start ${starter.title}`, expectedRevision: slate.revision ?? 0, asked: request }, ctx, route)
     const { body } = result
     if (mode !== 'preview' && principal.kind === 'agent' && result.status === 201) await showAgent(principal, slate, body, deps)
     return {
       status: result.status,
-      body: { ...answer, shareId: body.shareId, url: url(body.shareId), revision: body.revision, ...(mode === 'preview' ? { operations } : { outcome: body.outcome || 'saved' }), ...(body.suggestion && { suggestion: body.suggestion }) },
+      body: { ...answer, ...(body.outcome === 'suggested' && { message: `${WAITS_WORDS} ${answer.message}` }), shareId: body.shareId, url: url(body.shareId), revision: body.revision, ...(mode === 'preview' ? { operations } : { outcome: body.outcome || 'saved' }), ...(body.suggestion && { suggestion: body.suggestion }) },
     }
   },
+})
+// Beside what the slate holds and what waits on it to be kept: a design a person keeps later finds its ids and its place free.
+// (an id somebody else's private suggestion has is taken too, and where that one lies is not said)
+const placeBeside = (slate, waiting, principal) => ({
+  ...placementOn(withOwnGhosts(slate, shownTo(waiting, principal.userId))),
+  existingIds: placementOn(withOwnGhosts(slate, waiting)).existingIds,
 })
 const prefixFor = (taken, name) => {
   for (let n = 1; ; n += 1) {
