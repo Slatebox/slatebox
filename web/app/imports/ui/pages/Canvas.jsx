@@ -32,7 +32,7 @@ import { hiddenNotes } from '../common/hiddenNotes.mjs'
 import { getOpenPage } from '../../api/client/offlineDevice'
 import useKeptElsewhere from '../common/useKeptElsewhere'
 import { createSettledWriter, fontsSettled, maySettle } from '../../api/common/settled-sizes.mjs'
-import { canvasProjectKey } from '../common/canvasProjectKey.mjs'
+import { canvasProjectKey, presentationStateOpts } from '../common/canvasProjectKey.mjs'
 import { useBarsClearOfLearnStrips } from '../components/learn/learnStripsClear.mjs'
 import { recalledLearning } from '../../api/client/learn'
 // Slates kept on this device: opened with no connection, edits kept until the server has them (docs/offline.md).
@@ -457,7 +457,7 @@ export default function Canvas() {
   const pendingConversationFit = React.useRef(null)
   const drawingState = useTracker(()=>{
     if(!nativeBoard || asEmbed || nativeBoard.creative && !nativeBoard.nativeCanvasDrawing) return null
-    Meteor.subscribe('slates.presentationState',id)
+    Meteor.subscribe('slates.presentationState', id, ...presentationStateOpts(projectKeyRef.current))
     const state = NativePresentationStates.findOne(id, { fields: { nativeConversationRevision: 1, holdsBoard: 1, workshopOrigin: 1, boards: 1, kept: 1 } })
     return state ? { revision: state.nativeConversationRevision ?? 0, holdsBoard: Boolean(state.holdsBoard), origin: state.workshopOrigin ?? null,
       boards: Array.isArray(state.boards) ? state.boards.map(board => board.id) : null, kept: state.kept ?? null } : null

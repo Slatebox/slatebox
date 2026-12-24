@@ -9,6 +9,8 @@ import { NativePresentationStates, livePresentationTicket } from '../../../api/c
 import { currentPresentation, slateBackgroundColorAtom } from '../../jotai/atoms'
 import { stepOf } from './presentationSteps.mjs'
 import { lazy } from '../../common/guarded'
+import { canvasProjectKey, presentationStateOpts } from '../../common/canvasProjectKey.mjs'
+import { recalledLearning } from '../../../api/client/learn'
 
 // Following someone who presents loads the presenter when it starts, like presenting does (LazyPresentSlate): a first
 // visit never follows a deck, and the presenter, its deck styles and the course player behind it are a large part of
@@ -34,7 +36,8 @@ export function useLivePresentation({ enabled = true, shareId, title, workshop, 
   const storageKey = 'slatebox.livePresentation.' + shareId
   const { session, liveDeck, canLead, connected } = useTracker(() => {
     if (!enabled || !shareId) return {}
-    Meteor.subscribe('slates.presentationState', shareId)
+    // (the project link the canvas was opened with, as the canvas subscribes: one subscription for both)
+    Meteor.subscribe('slates.presentationState', shareId, ...presentationStateOpts(canvasProjectKey(new URLSearchParams(window.location.search), recalledLearning())))
     const state = NativePresentationStates.findOne(shareId, { fields: { livePresentation: 1, liveDeck: 1, canEdit: 1 } })
     return { session: state?.livePresentation, liveDeck: state?.liveDeck, canLead: state?.canEdit, connected: Meteor.status().connected }
   }, [shareId, enabled])

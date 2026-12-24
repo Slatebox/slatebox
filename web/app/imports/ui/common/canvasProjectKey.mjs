@@ -22,3 +22,11 @@ export function canvasProjectKey(params, recalled = null) {
   if (learn && recalled && recalled.projectId === learn) return cleanProjectKey(recalled.linkKey)
   return null
 }
+
+/**
+ * The extra argument of a slate's live state ('slates.presentationState') for a page opened with `projectKey`: none
+ * without one, so every subscriber of the same slate on the page shares one subscription.
+ * @param {string|null} projectKey   canvasProjectKey's answer
+ * @returns {Array<{ projectKey: string }>}
+ */
+export const presentationStateOpts = (projectKey) => (projectKey ? [{ projectKey }] : [])

@@ -23,6 +23,7 @@ import { membershipRoleIn } from '../../imports/api/common/classroom.mjs'
 const isId = (value) => typeof value === 'string' && value.length > 0 && value.length <= 128
 // what a role is worked out from (project-prints.mjs compares the same)
 export const GRANT_FIELDS = { projectId: 1, kind: 1, userId: 1, orgId: 1, role: 1, accessKey: 1 }
+// (what the project rule reads of a drive: a page that follows a drive's sharing watches these, creative-slates.js)
 export const DRIVE_FIELDS = { _id: 1, ownerId: 1, orgId: 1, rootId: 1, parentId: 1, recipesPaused: 1, sharingRevision: 1, lastTerm: 1, roster: 1 }
 // Last term's class (Slatebox Classes rollover, server/roster/service.mjs sweep) is a read-only archive: whatever
 // role a person had in it, its owner the teacher included, they may open it and nothing more.

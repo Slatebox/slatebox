@@ -11,9 +11,10 @@ import { guardedRole } from '../link-protection/guard.mjs'
 import { createGuestAccount, guestLoginToken } from '../common/accounts'
 import { takeLinkGuest } from '../common/link-guests-meteor'
 import { canEditNativeSlate, sharedSaveConditions } from './native-slate-save.mjs'
-import { slateInArchive, slateProjectRoleOf } from '../projects/access-meteor'
+import { projectAccess, slateInArchive, slateProjectRoleOf } from '../projects/access-meteor'
+import { DRIVE_FIELDS } from '../projects/project-access.mjs'
 import CONSTANTS from '../../imports/api/common/constants'
-import { Slates, SlateAccess, Permissions, GuestViews } from '../../imports/api/common/models'
+import { Slates, SlateAccess, Permissions, GuestViews, Projects, ProjectAccess } from '../../imports/api/common/models'
 import { deletedSlates } from '../deleted-slates/meteor'
 import { creativeSlates, nativeSlateStarters } from '../../imports/api/common/creativeSlates.mjs'
 import { maxWorkshopFragmentLength } from '../../imports/api/common/portableWorkshopSlate.mjs'
@@ -489,6 +490,14 @@ async function publishPresentationState(shareId, native, opts = null) {
   const cursors = [
     SlateAccess.find({ slateId: id }, { fields: { userId: 1, type: 1, accessKey: 1, slateAccessPermissionId: 1, guard: 1, endedAt: 1 } })]
   if (userId) cursors.push(Meteor.users.find(userId, { fields: { ...PERSON_FIELDS, isMasterUser: 1 } }), Permissions.find({ userId }, { fields: { claimId: 1 } }))
+  // Opened by a project's link: the rule is asked again whenever what it reads of the project, or the project's sharing, changes,
+  // so a link switched off or a project no longer shared ends what this page reads. A slate moved to another project is asked
+  // again at once (its projectId is watched), but that project's sharing is not watched: a link of it switched off later is
+  // noticed at the slate's or the talk's next change.
+  const driveId = projectKey && initial.slateBase.projectId ? (await projectAccess.driveOf(initial.slateBase.projectId).catch(() => null))?._id : null
+  if (driveId) {
+    cursors.push(Projects.find({ _id: driveId }, { fields: DRIVE_FIELDS }), ProjectAccess.find({ projectId: driveId }, { fields: { kind: 1, role: 1, userId: 1, orgId: 1, accessKey: 1 } }))
+  }
   try {
     for (const cursor of cursors) {
       if (stopped) return
@@ -506,4 +515,5 @@ async function publishPresentationState(shareId, native, opts = null) {
 
 // opts.projectKey: the drive link the canvas was opened with (?p=<key>), so a project link's holder reads its boards
 Meteor.publish('creativeSlates.state', function (shareId, opts) { return publishPresentationState.call(this, shareId, false, opts) })
-Meteor.publish('slates.presentationState', function (shareId) { return publishPresentationState.call(this, shareId, true) })
+// opts.projectKey the same: a project link's holder follows a live talk on the slate by the rule that opens it
+Meteor.publish('slates.presentationState', function (shareId, opts) { return publishPresentationState.call(this, shareId, true, opts) })
