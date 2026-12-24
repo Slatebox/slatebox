@@ -32,7 +32,7 @@ import {
   findPresentationViewpointElements,
   resolvePresentationFrameNodeIds,
 } from './presentationRuntime.mjs'
-import { cameraTransform, cutByScreen, fitFrame, inSvgPixels, overviewBox, STYLE_ART, unionFrame, wholeSlateFrame, WORN_OVERVIEW } from './presentationFraming.mjs'
+import { cameraTransform, cutByScreen, fitFrame, inSvgPixels, overviewBox, STYLE_ART, STYLE_WORN, unionFrame, wholeSlateFrame, WORN_OVERVIEW } from './presentationFraming.mjs'
 import { isPhoneScreen, repeatsStep } from './presentationCamera.mjs'
 import { SWIPE_HELD, isOverviewAt, startView, stepOf, swipeMove, viewAfter } from './presentationSteps.mjs'
 import { currentPresentation, isMobileOrTouchDevice } from '../../jotai/atoms'
@@ -161,7 +161,7 @@ const BasePresent = forwardRef(
         const next = inSvgPixels(onScreen, svgBox, svgWidth)
         parts.push({ box: next, art: element.hasAttribute(STYLE_ART) })
       })
-      return overviewBox(parts)
+      return overviewBox(parts, { dressed: svg.hasAttribute(STYLE_WORN) })
     }
 
     function setInitTransform() {

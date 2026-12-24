@@ -103,22 +103,25 @@ export function inSvgPixels(box, svgBox, svgWidth) {
  * What an overview frames of a drawing: its parts as [{ box: { x, y, width, height }, art }], `art` the decoration a
  * worn style added (STYLE_ART on its element). The person's own parts are framed; the decoration stands behind them and
  * may run past the edges, since a ring or a sky many times their size would leave the notes as specks. → { box, worn }:
- * the box (all of the drawing when nothing in it is the person's; null when nothing is drawn), and whether there is art.
+ * the box (all of the drawing when nothing in it is the person's; null when nothing is drawn), and whether the slate
+ * wears a style: `dressed` says so for one that adds no decoration.
  */
-export function overviewBox(parts) {
+export function overviewBox(parts, { dressed = false } = {}) {
   const own = parts.filter((part) => !part.art)
   const frame = unionFrame(...(own.length ? own : parts).map((part) => part.box))
   return {
     box: frame && { x: frame.centerX - frame.width / 2, y: frame.centerY - frame.height / 2, width: frame.width, height: frame.height },
-    worn: own.length > 0 && own.length < parts.length,
+    worn: own.length > 0 && (dressed || own.length < parts.length),
   }
 }
 /** The attribute that marks a style's decoration in a slate's drawing (written by prepareSlateSurface). */
 export const STYLE_ART = 'data-style-art'
+/** The attribute on the drawing itself of a slate that wears a style, decoration or not (prepareSlateSurface). */
+export const STYLE_WORN = 'data-style-worn'
 
 /** The most the camera zooms in: a single small note is shown large, not enormous. */
 export const MAX_ZOOM = 3
-/** An overview over a style's decoration: how much of the screen's width or height the notes take, and its most zoom. */
+/** An overview of a slate that wears a style: how much of the screen's width or height the notes take, and its most zoom. */
 export const WORN_OVERVIEW = Object.freeze({ fill: 0.76, zoom: 6 })
 
 /**

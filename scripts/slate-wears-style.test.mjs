@@ -241,9 +241,9 @@ test('an overview of a slate that wears a style frames the notes, never the deco
       const { slate } = wearStyle(plain, { id }, { ambient: true })
       const all = parts(slate)
       const { box, worn } = overviewBox(all)
-      if (!all.some((part) => part.art)) continue
-      dressed += 1
-      assert.equal(worn, true)
+      // (a style that adds no decoration: the drawing says that it wears one)
+      if (all.some((part) => part.art)) { dressed += 1; assert.equal(worn, true) }
+      assert.deepEqual(overviewBox(all, { dressed: true }), { box, worn: true }, `${id}, ${name}`)
       const own = overviewBox(all.filter((part) => !part.art)).box
       assert.deepEqual(box, own, `${id}, ${name}: the notes alone`)
       for (const [where, screen] of Object.entries(screens)) {
@@ -279,8 +279,22 @@ test('the decoration is marked in the drawing itself, so a follower\'s page and 
   const ui = (file) => readFileSync(new URL(`../web/app/imports/ui/components/presentations/${file}`, import.meta.url), 'utf8')
   assert.match(ui('prepareSlateSurface.js'), /element\.setAttribute\(STYLE_ART, '1'\)/)
   assert.match(ui('BasePresent.jsx'), /art: element\.hasAttribute\(STYLE_ART\)/)
-  const drawing = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><g data-node-id="ring" data-style-art="1"><path d="M0 0L9 9"/></g></svg>'
+  assert.match(ui('prepareSlateSurface.js'), /if \(wornStyle\(\{ options: \(slate\.v2 \|\| slate\)\.options \}\)\) svgElement\.setAttribute\(STYLE_WORN, '1'\)/)
+  assert.match(ui('BasePresent.jsx'), /overviewBox\(parts, \{ dressed: svg\.hasAttribute\(STYLE_WORN\) \}\)/)
+  const drawing = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9" data-style-worn="1"><g data-node-id="ring" data-style-art="1"><path d="M0 0L9 9"/></g></svg>'
   assert.match(slateDrawing(drawing), /data-style-art="1"/)
+  assert.match(slateDrawing(drawing), /<svg[^>]* data-style-worn="1"/)
+})
+
+test('a talk planned before its slate got a style opens on the notes: its opening frames everything, and decoration is not counted', () => {
+  for (const id of STYLE_IDS) for (const plain of [grid(4, 4), grid(40, 8)]) {
+    const { slate } = wearStyle(plain, { id }, { ambient: true })
+    const { x, y, width, height } = overviewBox(parts(plain)).box
+    for (const nodeIds of ['all', [], undefined]) {
+      const [opening] = playableDeck({ viewpoints: [{ layout: 'title', nodeIds }], slateJSON: slate }).steps
+      assert.deepEqual([opening.box.x, opening.box.y, opening.box.width, opening.box.height], [x, y, width, height], `${id}, ${nodeIds}`)
+    }
+  }
 })
 
 test('the first page of a file, and a step whose notes are gone, frame the notes and not the decoration', () => {

@@ -5,8 +5,8 @@ import {
   resolvePresentationViewport,
 } from './presentationRuntime.mjs'
 import { forExport } from '../../common/slatePicture.mjs'
-import { isDecoration } from './presentationBake.mjs'
-import { STYLE_ART } from './presentationFraming.mjs'
+import { isDecoration, wornStyle } from './presentationBake.mjs'
+import { STYLE_ART, STYLE_WORN } from './presentationFraming.mjs'
 import { previewFrame } from './previewFrame.mjs'
 
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
@@ -54,6 +54,7 @@ export default async function prepareSlateSurface(slate, { drawn = [] } = {}) {
   // A worn style's decoration is marked in the drawing itself, so an overview can frame the notes and not the decoration
   // wherever the drawing is shown (a follower's page and a published one have no slate to ask).
   const decoration = new Set(notes.filter(isDecoration).map((node) => String(node.options.id)))
+  if (wornStyle({ options: (slate.v2 || slate).options })) svgElement.setAttribute(STYLE_WORN, '1')
   if (decoration.size) {
     svgElement.querySelectorAll('[data-node-id]').forEach((element) => {
       if (decoration.has(element.getAttribute('data-node-id'))) element.setAttribute(STYLE_ART, '1')
