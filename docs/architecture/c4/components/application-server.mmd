@@ -1,6 +1,6 @@
-%% slatebox:99be7c66e1 rev:52 hash:ebd2a6816472ca0c
+%% slatebox:99be7c66e1 rev:54 hash:84be2509c7c4bd8e
 %% Components: Application server
-%% As of Slatebox/slatebox @ 48be5a8
+%% As of Slatebox/slatebox @ b28a19e
 %% Application server: Serves the main application, handles its backend methods, and provides its API. A part with modules opens them; the others link to their folder on GitHub.
 %% Not drawn: more links between these parts; single-import links; also used: Database store.
 %% Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Lightning Bolt by Robin Locksley, Package by zahrotul fuadah, Server by YOSHA, broadcast by Consumer Financial Protection Bureau, code by BlockSurvey, padlock by HideMaru, website by Selot Lo.
@@ -33,6 +33,7 @@ flowchart LR
   ga_fqdnwzaceawh -->|"calls the API [HTTPS]"| ga_543y6tekcjko
   ga_grdjte5oa7ao -->|"routes requests to [HTTPS]"| ga_543y6tekcjko
   ga_kl7cqwgxwwzy -->|"calls the API [HTTPS]"| ga_543y6tekcjko
+  ga_nh7uxjbfl46g -->|"uses"| ga_wyv5vl6vh2pi
   ga_rhv4wnbz5f5f -->|"calls methods and subscribes [DDP]"| ga_543y6tekcjko
   ga_rhv4wnbz5f5f -->|"uses"| ga_doptn6jgnwlm
   ga_rik5ekru4xyu -->|"uses"| ga_doptn6jgnwlm
@@ -42,7 +43,6 @@ flowchart LR
   ga_wyv5vl6vh2pi -->|"uses"| ga_doptn6jgnwlm
   ga_wyv5vl6vh2pi -->|"hosts calls [HTTPS]"| ga_qkdv433onqxk
   ga_wyv5vl6vh2pi -->|"uses [HTTPS]"| ga_sdgyot4mqbhf
-  ga_wyv5vl6vh2pi -->|"uses"| ga_ui6322idj6vm
   ga_wyv5vl6vh2pi -->|"uses"| ga_v4crq7cukhpk
   click ga_2jvwq6zbccun "https://github.com/Slatebox/slatebox/tree/main/web/app/server" _blank
   click ga_55ldjxd4yrpa "https://app.slatebox.com/canvas/1d3436f8bb" _blank

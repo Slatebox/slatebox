@@ -1,15 +1,16 @@
-%% slatebox:f0471dc9e2 rev:41 hash:a5628d991322c269
+%% slatebox:f0471dc9e2 rev:43 hash:b60b70a41b0a3d9b
 %% Modules: Shared client API
-%% As of Slatebox/slatebox @ 48be5a8
+%% As of Slatebox/slatebox @ b28a19e
 %% Shared client API: Manages core application routing, state stores, fundamental client APIs, and main layouts. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 %% Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Server by YOSHA, hierarchy by Stephen Copinger, website by Selot Lo.
 flowchart LR
   subgraph ga_hno4uiz7xrz2["Shared client API"]
-    ga_7gpetgeczeqp["Main layouts and routing<br>App entry, routes and layouts"]
-    ga_a3tlx2nhljuk["Draw page<br>Draw-page rendering and page logic"]
-    ga_lsrrbxg7equa["Shared code<br>Shared utilities used across client APIs"]
-    ga_mg72cft5n2kr("App entry point<br>Application client startup and entry")
-    ga_tam6svpexuc5["Client APIs and stores<br>Client-side state and API helpers"]
+    ga_7gpetgeczeqp["User interface layouts<br>Main layouts, routes, and UI components"]
+    ga_a3tlx2nhljuk["Draw page<br>Client logic for draw page"]
+    ga_lsrrbxg7equa["Common API definitions<br>Shared types and definitions for APIs"]
+    ga_mg72cft5n2kr["Client entry point<br>App bootstrapping and main entry"]
+    ga_tam6svpexuc5["Client data subscriptions<br>Client subscriptions and state collections"]
+    ga_xcb24hfm7tcc("Common solids definitions<br>Files, page, and suggested definitions")
   end
   ga_7gpetgeczeqp -->|"uses"| ga_lsrrbxg7equa
   ga_7gpetgeczeqp <-->|"reads and writes / uses"| ga_tam6svpexuc5
@@ -19,8 +20,10 @@ flowchart LR
   ga_mg72cft5n2kr -->|"uses"| ga_lsrrbxg7equa
   ga_mg72cft5n2kr -->|"reads and writes"| ga_tam6svpexuc5
   ga_tam6svpexuc5 -->|"uses"| ga_lsrrbxg7equa
+  ga_tam6svpexuc5 -->|"uses"| ga_xcb24hfm7tcc
   click ga_7gpetgeczeqp "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/ui" _blank
   click ga_a3tlx2nhljuk "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/api/client/draw-page" _blank
   click ga_lsrrbxg7equa "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/api/common" _blank
   click ga_mg72cft5n2kr "https://github.com/Slatebox/slatebox/tree/main/web/app/client" _blank
   click ga_tam6svpexuc5 "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/api/client" _blank
+  click ga_xcb24hfm7tcc "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/api/common/solids" _blank

@@ -39,6 +39,7 @@ flowchart LR
   ga_fqdnwzaceawh -->|"calls the API [HTTPS]"| ga_543y6tekcjko
   ga_grdjte5oa7ao -->|"routes requests to [HTTPS]"| ga_543y6tekcjko
   ga_kl7cqwgxwwzy -->|"calls the API [HTTPS]"| ga_543y6tekcjko
+  ga_nh7uxjbfl46g -->|"uses"| ga_wyv5vl6vh2pi
   ga_rhv4wnbz5f5f -->|"calls methods and subscribes [DDP]"| ga_543y6tekcjko
   ga_rhv4wnbz5f5f -->|"uses"| ga_doptn6jgnwlm
   ga_rik5ekru4xyu -->|"uses"| ga_doptn6jgnwlm
@@ -48,14 +49,12 @@ flowchart LR
   ga_wyv5vl6vh2pi -->|"uses"| ga_doptn6jgnwlm
   ga_wyv5vl6vh2pi -->|"hosts calls [HTTPS]"| ga_qkdv433onqxk
   ga_wyv5vl6vh2pi -->|"uses [HTTPS]"| ga_sdgyot4mqbhf
-  ga_wyv5vl6vh2pi -->|"uses"| ga_ui6322idj6vm
   ga_wyv5vl6vh2pi -->|"uses"| ga_v4crq7cukhpk
 
   ga_2jvwq6zbccun ~~~ ga_55ldjxd4yrpa ~~~ ga_dvfz36r5tju4 ~~~ ga_l5uqkgknuqwk
-  ga_nh7uxjbfl46g ~~~ ga_yd4td62rktag
 ```
 
-As of Slatebox/slatebox @ 48be5a8.
+As of Slatebox/slatebox @ b28a19e.
 
 Application server: Serves the main application, handles its backend methods, and provides its API. A part with modules opens them; the others link to their folder on GitHub.
 
