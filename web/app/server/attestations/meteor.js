@@ -82,12 +82,12 @@ export const attestations = createAttestations({
 
 // Signed-off versions as evidence files for the connectors that send them (Send to compliance tool:
 // Vanta, Drata, Sprinto and the rest): the version's PDF or its bundle, for someone who may have its
-// files. A stored version that no longer matches its hash is refused in plain words.
+// files. A stored version that no longer matches its hash, or whose slate hides notes now, is refused in plain words.
 registerEvidenceBundles(async (principal, attestationId, { accept }) => {
   try {
     return await attestations.evidenceFor(principal, attestationId, { accept })
   } catch (error) {
-    if (error?.code === 'content_mismatch' || error?.code === 'gone') throw new EvidenceRefused(error.status, error.code, error.message)
+    if (['content_mismatch', 'gone', 'notes_hidden'].includes(error?.code)) throw new EvidenceRefused(error.status, error.code, error.message)
     throw error
   }
 })

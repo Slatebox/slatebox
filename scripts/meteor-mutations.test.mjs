@@ -101,6 +101,8 @@ const MUTATIONS = [
   ['project-link-same-as-slate', 'server/actions/slate-diagram-import.mjs', '  if (checked.byLink) throw ownRightRequired()\n', ''],
   ['project-link-same-as-slate', 'server/actions/slate-diagram-import.mjs', 'if (checked.byLink && input.url !== undefined) throw ownRightRequired()', ''],
   ['project-link-same-as-slate', 'server/actions/attestations.mjs', 'deps.resolveSlateForUser(shareId, principal.userId, { inPage: inPage === true })', 'deps.resolveSlateForUser(shareId, principal.userId)'],
+  ['attestations', 'server/attestations/core.mjs', 'if (!row.slateDeleted && await heldBack({ canEdit: own?.canEdit === true, slate: { shareId: row.shareId } })) throw', 'if (false) throw'],
+  ['attestations', 'server/attestations/core.mjs', 'if (await heldBack({ slate: { shareId: row.shareId } })) throw', 'if (false) throw'],
   ['project-link-same-as-slate', 'server/attestations/core.mjs', '  async function readable(principal, shareId, { inPage = false } = {}) {', '  async function readable(principal, shareId, { inPage = true } = {}) {\n    inPage = true'],
   ['project-link-same-as-slate', 'server/attestations/core.mjs', "${page ? '|page' : ''}", ''],
   ['project-link-same-as-slate', 'server/attestations/core.mjs', "id, { inPage: page === '1' })", 'id)'],

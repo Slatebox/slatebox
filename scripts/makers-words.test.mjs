@@ -215,7 +215,7 @@ function signing(row) {
     resolveSlateForUser: async (_shareId, userId) => (userId in may ? { slate: structuredClone(row), canRead: true, canEdit: may[userId] } : null),
     authorizeTokenForSlate: async () => ({ slate: structuredClone(row), authorized: true }),
     loadUser: async (_id) => ({ _id, orgId: 'team', profile: { firstName: _id } }), loadUsers: async () => [], slateChangers: async () => [],
-    findSlate: async () => row, record: async () => {}, render: async () => ({ png: Buffer.from('png') }), pdf: async () => Buffer.from('pdf'),
+    findSlate: async () => row, heldBack: async () => false, record: async () => {}, render: async () => ({ png: Buffer.from('png') }), pdf: async () => Buffer.from('pdf'),
     zip: writeZip,
     newId: () => `att${String(++made).padStart(20, '0')}`, now: () => Date.parse('2026-12-22T09:00:00Z'), origin: () => 'https://app.example',
     retention: () => null, signingKey: () => Buffer.alloc(32, 7),

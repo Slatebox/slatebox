@@ -73,6 +73,7 @@ export const WORDS = Object.freeze({
   ownChangeLogged: 'The save log says you changed this slate, so the record cannot also hold your statement that you made no changes. Sign off without it.',
   olderFiles: 'The files of an older version are for people who can edit this slate or are in its team.',
   notesHidden: "The files aren't offered here right now, because a board on this slate still hides some notes. Someone who can edit the slate can download them.",
+  notSent: "This version isn't sent anywhere right now, because a board on its slate still hides some notes. Show them on the slate first, then send it.",
   editorsFile: 'The full file is available to people who can edit the slate.',
 })
 
@@ -659,6 +660,8 @@ export function createAttestations(deps) {
       // a public record anyone may open: an editor, and its signer, have the exact file by their own account's address
       const own = user && user.isDisabled !== true ? await deps.resolveSlateForUser(row.shareId, by, { inPage: page === '1' }).catch(() => null) : null
       exact = mayHaveExact(row, { canEdit: own?.canEdit === true, userId: own?.canRead ? by : null })
+      // (an address made before the board hid them opens nothing more than one asked for now)
+      if (!row.slateDeleted && await heldBack({ canEdit: own?.canEdit === true, slate: { shareId: row.shareId } })) throw problem(403, 'notes_hidden', WORDS.notesHidden)
     }
     return { bytes: await fileBytes(row, file, by, { exact }), type: FILES[file].type, fileName: fileName(row, file) }
   }
@@ -682,14 +685,22 @@ export function createAttestations(deps) {
     return { row, exact: mayHaveExact(row, { canEdit: access.canEdit === true, userId: principal.userId }) }
   }
 
+  // What another service is sent is read by people who may not edit the slate, whoever sends it: while a board hides notes
+  // from its readers nothing of it goes there, and whoever sends it is told why.
+  async function mayBeSent(row) {
+    if (await heldBack({ slate: { shareId: row.shareId } })) throw problem(403, 'notes_hidden', WORDS.notSent)
+  }
+
   /**
    * The evidence bundle as a file another service uploads (an evidence connector): the zip of the
    * record, for someone who may have the version's files. What it is sent to is read by people who may not edit the
-   * slate, whoever sends it: slate.json is in it only when it says nothing more than the slate shows (saysMore).
+   * slate, whoever sends it: slate.json is in it only when it says nothing more than the slate shows (saysMore), and
+   * nothing is sent while a board hides notes (mayBeSent).
    * → { fileName, mimeType, bytes, description, effectiveAt }
    */
   async function bundleFor(principal, attestationId) {
     const { row: stored } = await rowWithFiles(principal, attestationId)
+    await mayBeSent(stored)
     const bytes = await fileBytes(stored, 'evidence.zip', principal.userId, { exact: !saysMore(stored) })
     const [row] = await shownRows([stored], principal.userId)
     return {
@@ -705,7 +716,8 @@ export function createAttestations(deps) {
    * The evidence a connector sends (server/evidence/bundles.mjs registerEvidenceBundles): the first
    * file in accept this version has: its PDF report, or the evidence bundle zip. null when there is
    * no such version or this person may not have its files (evidenceBundleFor answers not found).
-   * A stored version that no longer matches its hash is refused as such. slate.json in the zip: as in bundleFor.
+   * A stored version that no longer matches its hash is refused as such, and so is one whose slate hides notes from its
+   * readers now (mayBeSent). slate.json in the zip: as in bundleFor.
    * → { fileName, mimeType, bytes, description, effectiveAt, shareId } | null
    */
   async function evidenceFor(principal, attestationId, { accept = [] } = {}) {
@@ -718,6 +730,7 @@ export function createAttestations(deps) {
       if (error?.status === 404 || error?.status === 403) return null
       throw error
     }
+    await mayBeSent(stored)
     const file = wanted === 'application/pdf' ? 'report.pdf' : 'evidence.zip'
     const bytes = await fileBytes(stored, file, principal.userId, { exact: !saysMore(stored) })
     const [row] = await shownRows([stored], principal.userId)

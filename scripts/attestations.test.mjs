@@ -1404,6 +1404,37 @@ test('outside the team a record says who signed off and how many people changed 
   assert.equal((await w.core.list(person('cy'), { shareId: 'plan' })).chain.ok, true)
 })
 
+test('while a board hides notes: an address made before opens nothing for a reader, and no other service is sent the version, whoever sends it', async () => {
+  const w = makeWorld()
+  let hides = false
+  w.deps.heldBack = async () => hides
+  const { attestation: { attestationId: open } } = await w.core.attest(person('ben'), { shareId: 'pub', note: 'Checked.' })
+  const { attestation: { attestationId: plan } } = await w.core.attest(person('ana'), { shareId: 'plan', note: 'Checked.' })
+  const visitor = { kind: 'person', userId: null }
+  const from = async (id, who) => Object.fromEntries(new URL((await w.core.get(who, { attestationId: id })).downloads['slate.json']).searchParams)
+  const [anyone, reader, editor, planEditor] = [await from(open, visitor), await from(open, person('cy')), await from(open, person('ben')), await from(plan, person('ana'))]
+  const refused = (words) => (error) => error.status === 403 && error.code === 'notes_hidden' && error.message === words
+  const send = (id, who, type = 'application/zip') => evidenceBundleFor(who, id, { from: w.core.evidenceFor, accept: [type] })
+  const sent = async () => {
+    for (const type of ['application/zip', 'application/pdf']) assert.equal((await send(plan, person('ana'), type)).mimeType, type)
+    assert.ok((await w.core.bundleFor(person('ana'), plan)).bytes.length)
+  }
+  const { WORDS } = await import('../web/app/server/attestations/core.mjs')
+  await sent()
+  for (const asked of [anyone, reader]) assert.match(String((await w.core.download(open, 'slate.json', asked)).bytes), /Idea/)
+  hides = true
+  for (const asked of [anyone, reader]) await assert.rejects(w.core.download(open, 'slate.json', asked), refused(WORDS.notesHidden))
+  // whoever may edit the slate still has the files themselves
+  assert.match(String((await w.core.download(open, 'slate.json', editor)).bytes), /Idea/)
+  assert.match(String((await w.core.download(plan, 'slate.json', planEditor)).bytes), /Web app/)
+  // and nothing is sent on for them: they are told why
+  for (const type of ['application/zip', 'application/pdf']) await assert.rejects(send(plan, person('ana'), type), refused(WORDS.notSent))
+  await assert.rejects(w.core.bundleFor(person('ana'), plan), refused(WORDS.notSent))
+  hides = false
+  await sent()
+  for (const asked of [anyone, reader]) assert.match(String((await w.core.download(open, 'slate.json', asked)).bytes), /Idea/)
+})
+
 test('the answer to a sign-off by an editor of another team says how many people changed the slate, as the list does', async () => {
   const w = makeWorld()
   w.access.plan.cy = 'edit'

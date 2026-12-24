@@ -248,6 +248,8 @@ test('the files of a sign-off are the slate whole: a reader gets their addresses
   assert.ok(theirs.note && !theirs.downloads); assert.equal(theirs.filesNote, WORDS.notesHidden)
   await assert.rejects(attestations.content(viewer, theirs.attestationId, { inPage: true }), refused)
   assert.ok(told((await attestations.content({ kind: 'person', userId: 'editor' }, signed['share-named']))).includes('note'))
+  // what is sent on to another service is read by its readers: nothing goes while the board hides notes, the editor is told
+  await assert.rejects(attestations.bundleFor({ kind: 'person', userId: 'editor' }, signed['share-named']), (error) => refused(error) && error.message === WORDS.notSent)
   // answered: the same version's files are theirs again
   const own = (laneId) => ({ $set: { 'creative.model.workshop.cards': board.cards.map((card) => ({ ...card, laneId })) } })
   const was = await db.slates.findOne({ _id: 'open' })
