@@ -89,10 +89,12 @@ test('disabled mail and invalid input make no accounts or provider calls', async
 // ---- an account that exists already, outside this team ----
 
 const REFUSED = 'This address is unavailable for a new enrollment invitation.'
-async function inviteOne(user, multi) {
+const TURNED_OFF = 'This account is turned off on this server. The company directory can turn it on again by adding the person.'
+async function inviteOne(user, multi, selfHosted) {
   const asked = [], wrote = []
   const io = {
     multi,
+    selfHosted,
     error: (code, message) => Object.assign(new Error(message), { code }),
     mailAvailable: () => true,
     byTeamId: async () => null,
@@ -127,4 +129,41 @@ test('one team per person: an account in a team, a guest, a student\'s or one tu
   const others = [{ orgId: 'other' }, { teams: [{ orgId: 'other' }] }, { orgId: null, teams: [{ orgId: 'other', disabled: true }] }, { orgId: null, teams: [{ orgId: 'crew', disabled: true }] },
     { orgId: 'crew' }, { isAnonymous: true }, { isDisabled: true, disabledBy: 'scim' }, { classroom: { student: true } }, { rosterHolder: true }, { handedOverTo: 'x' }]
   for (const more of others) assert.deepEqual(await inviteOne(account(more), false), { refused: REFUSED, asked: [], wrote: [] }, JSON.stringify(more))
+  // a self-hosted server says more of one of them only: in no team, and turned off by its directory
+  const off = (more) => more.isDisabled && more.disabledBy === 'scim'
+  for (const more of [...others, { isDisabled: true }, { isDisabled: true, disabledBy: 'someone' }, { orgId: 'other', isDisabled: true, disabledBy: 'scim' }, { orgId: 'crew', isDisabled: true, disabledBy: 'scim' }, { classroom: { student: true }, isDisabled: true, disabledBy: 'scim' }])
+    assert.equal((await inviteOne(account(more), false, true)).refused, off(more) && !more.orgId && !more.classroom ? TURNED_OFF : REFUSED, `self-hosted: ${JSON.stringify(more)}`)
+})
+
+test('the method itself: Slatebox Cloud answers a turned-off address exactly as any other refused one; a self-hosted server says why', async () => {
+  const { meteor } = await import('./meteor-stubs.mjs')
+  const instance = await import('../web/app/server/instance/meteor.js')
+  meteor.mock('server/instance/meteor', { ...instance, enrollmentMailAvailable: () => true })
+  await import('../web/app/server/methods/users.js')
+  const { default: CONSTANTS } = await import('../web/app/imports/api/common/constants.js')
+  const { db } = meteor
+  const member = (_id, more = {}) => ({ _id, emails: [{ address: `${_id}@local.invalid`, verified: true }], services: { password: { bcrypt: 'x' } }, ...more })
+  meteor.resetDb()
+  await db.organizations.insertMany([{ _id: 'crew', name: 'Crew' }, { _id: 'other', name: 'Other' }])
+  await db.users.insertMany([member('boss', { orgId: 'crew', isOrgOwner: true }), member('off', { isDisabled: true, disabledBy: 'scim', disabledAt: new Date() }), member('busy', { orgId: 'other' })])
+  await db.permissions.insertOne({ _id: 'p', userId: 'boss', orgId: 'crew', claimId: 'admin' })
+  const answer = async (id) => {
+    try {
+      return await meteor.call(CONSTANTS.methods.users.invite, { userId: 'boss' }, { orgId: 'crew', invites: [{ email: `${id}@local.invalid`, firstName: 'A', lastName: 'B' }] })
+    } catch (error) {
+      return JSON.stringify({ error: error.error, reason: error.reason, details: error.details, message: error.message })
+    }
+  }
+  try {
+    meteor.Meteor.settings.public.edition = 'cloud'
+    assert.match(await answer('busy'), new RegExp(REFUSED))
+    assert.equal(await answer('off'), await answer('busy'), 'Cloud: byte for byte the same')
+    delete meteor.Meteor.settings.public.edition
+    assert.match(await answer('busy'), new RegExp(REFUSED))
+    assert.equal(JSON.parse(await answer('off')).reason, TURNED_OFF)
+    assert.equal(await db.teamInvitations.countDocuments({}), 0, 'nobody was invited')
+    assert.equal((await db.users.findOne({ _id: 'off' })).isDisabled, true)
+  } finally {
+    delete meteor.Meteor.settings.public.edition
+  }
 })

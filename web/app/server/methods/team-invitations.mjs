@@ -1,6 +1,7 @@
 import { isMemberOf, membershipsOf } from '../teams/memberships.mjs'
 import { namePart } from '../../imports/api/common/person-name.mjs'
 import { isStudentAccount } from '../../imports/api/common/classroom.mjs'
+import { DISABLED_BY_SCIM } from '../scim/deprovision.mjs'
 
 // One delivery per pending address. Replaying a submitted batch skips recipients
 // already mailed. An explicit resend issues a fresh Meteor enrollment token.
@@ -9,9 +10,16 @@ import { isStudentAccount } from '../../imports/api/common/classroom.mjs'
 // (it never joins until it accepts, and keeps its other teams); someone already in the team is skipped.
 // Where people are in one team only (io.multi false), the same invitation goes to an account that is in no team at all:
 // someone who was removed, or left, comes back this way. One in a team, turned off there or not, stays refused.
+const ofNoTeam = (user) => Boolean(user) && !membershipsOf(user).length &&
+  !user.isAnonymous && !user.handedOverTo && !user.rosterHolder && !isStudentAccount(user)
 /** An account in no team that may join one: not a guest or a student's, not turned off, not a roster's stand-in. */
-export const inNoTeam = (user) => Boolean(user) && !membershipsOf(user).length &&
-  !user.isAnonymous && !user.handedOverTo && !user.isDisabled && !user.rosterHolder && !isStudentAccount(user)
+export const inNoTeam = (user) => ofNoTeam(user) && !user.isDisabled
+
+const REFUSED = 'This address is unavailable for a new enrollment invitation.'
+// On a self-hosted server (io.selfHosted) an account its directory turned off stays off once it is out of its team
+// (methods/team-member-slates.js), so its address is told apart there. Never on Slatebox Cloud: one answer for all.
+const TURNED_OFF = 'This account is turned off on this server. The company directory can turn it on again by adding the person.'
+const refusal = (user, io) => (io.selfHosted === true && ofNoTeam(user) && user.isDisabled === true && user.disabledBy === DISABLED_BY_SCIM ? TURNED_OFF : REFUSED)
 
 export async function deliverTeamInvitations({ org, invites, memberIds, io }) {
   const resend = memberIds !== undefined
@@ -54,7 +62,7 @@ export async function deliverTeamInvitations({ org, invites, memberIds, io }) {
     if (!resend && user?.orgId === org._id && user.teamEnrollmentSentAt) continue
     if (!user || user.orgId !== org._id || user.isAnonymous ||
         user.services?.password?.bcrypt || user.services?.password?.argon2 || user.emails?.[0]?.verified || !user.emails?.[0]?.address) {
-      throw io.error('invalid-invitation', 'This address is unavailable for a new enrollment invitation.')
+      throw io.error('invalid-invitation', refusal(user, io))
     }
     pending.push({ id: user._id, email: user.emails[0].address })
   }

@@ -61,6 +61,7 @@ import {
 } from '../../imports/api/common/models'
 import utils from '../../imports/api/common/utils'
 import { accounts, enrollmentMailAvailable, verificationMailAvailable } from '../instance/meteor'
+import { isCloudEdition } from '../../imports/api/common/edition.mjs'
 import { membersChanged } from './business'
 import { emailLogoUrl } from '../email/setup'
 import { firstNameOf, loginLink as loginLinkEmail } from '../email/templates.mjs'
@@ -520,7 +521,7 @@ async function inviteTeam(opts = {}, resend) {
       throw new Meteor.Error('invite-busy', 'The invitation request expired. Try again.')
     }
   }
-  const fields = { orgId: 1, teams: 1, emails: 1, isAnonymous: 1, 'services.password.bcrypt': 1, 'services.password.argon2': 1, teamEnrollmentSentAt: 1, isDisabled: 1, classroom: 1, rosterHolder: 1, handedOverTo: 1 }
+  const fields = { orgId: 1, teams: 1, emails: 1, isAnonymous: 1, 'services.password.bcrypt': 1, 'services.password.argon2': 1, teamEnrollmentSentAt: 1, isDisabled: 1, disabledBy: 1, classroom: 1, rosterHolder: 1, handedOverTo: 1 }
   try {
     const delivered = await deliverTeamInvitations({
       org, invites: opts.invites, memberIds: resend ? opts.users?.map(u => u?._id) || [] : undefined,
@@ -541,6 +542,7 @@ async function inviteTeam(opts = {}, resend) {
         // an account that exists already, outside this team: an invitation it accepts in the app (server/teams). Where
         // people are in one team only, that is an account in no team (deliverTeamInvitations inNoTeam)
         multi: multiTeam(),
+        selfHosted: !isCloudEdition(Meteor.settings),
         inviteExisting: async (teamId, user) => {
           await refresh()
           const { state } = await teamsCore.invite({ orgId: teamId, user, invitedBy: actor._id })
