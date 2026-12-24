@@ -120,6 +120,8 @@ const NOT_A_SLATE = {
   'server/shapes/shape-library.mjs': 'the team\'s shapes',
   'server/sso/admin.mjs': 'the team\'s single sign-on',
   'server/sso/index.js': 'the team\'s single sign-on',
+  'server/tips/meteor.js': 'which example the person\'s own tips email shows; it reads only slates they own (userId)',
+  'server/tips/recipes.mjs': 'the same choice, from a yes or no; it reads nothing itself',
   'server/team-export/export-core.mjs': 'the export\'s writer, after transfer.mjs refused (slatesShut)',
   'server/methods/users.js': 'members and their profiles; its slate door is listed above',
   '../../enterprise/server/connect-hub/admin.mjs': 'the team\'s connected apps',
