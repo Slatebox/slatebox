@@ -103,7 +103,8 @@ test("open-slate / collab:see-visibility / conv:conv-eligibility: the owner read
   assert.deepEqual(body.background, { color: "#fafafa" });
   assert.equal(body.nodeCount, 3);
   assert.deepEqual(body.nodes.map((n) => n.id), ["a", "b", "c"]);
-  for (const key of Object.keys(NODE_KEYS)) assert.ok(key in body.nodes[0], `note key ${key} is read`);
+  // (what a note is in 3D is read only where 3D is on: scripts/solid-flag.test.mjs, and the round trip below)
+  for (const key of Object.keys(NODE_KEYS).filter((key) => key !== "solid")) assert.ok(key in body.nodes[0], `note key ${key} is read`);
   assert.deepEqual(body.connections.map((c) => c.id), ["a->b"]);
   assert.equal(body.nextCursor, null);
   assert.equal(body.conversation.available, true);
@@ -111,6 +112,10 @@ test("open-slate / collab:see-visibility / conv:conv-eligibility: the owner read
 });
 
 test("open-slate: every key a write accepts reads back equal through the route", async (t) => {
+  // with 3D on: off (the default), its key is neither written nor read
+  const was = process.env.SLATEBOX_3D;
+  process.env.SLATEBOX_3D = "1";
+  t.after(() => { if (was === undefined) delete process.env.SLATEBOX_3D; else process.env.SLATEBOX_3D = was; });
   const world = makeWorld();
   const call = await serve(t, world.registry, world.authenticate);
   const token = await world.mint();
@@ -134,6 +139,8 @@ test("open-slate: every key a write accepts reads back equal through the route",
     role: "stat", part: { section: "kpis", slot: "value", index: 1 },
     // infographics as native slates (E1, 2026-12-07): the facts a note shows and their sources.
     cite: { facts: [{ id: "f1", display: "207 days", status: "sourced", value: 207, source: { kind: "url", ref: "https://example.com/report", title: "A report" } }] },
+    // 3D (2026-12-21): what the note is as a solid.
+    solid: { kind: "cut", depth: 4, base: 1.5 },
   };
   // Only the keys the engine in node_modules has (the infographic keys arrive with feat/infographics-engine), so the
   // test pins whichever engine the app is built with; the deepEqual below still fails on any key left out.

@@ -3,13 +3,18 @@
 import { Meteor } from 'meteor/meteor'
 import CONSTANTS from '../common/constants'
 import promisify from './promisify'
+import { followHeard } from '../common/heard-changes.mjs'
 import { heldTrades } from '../common/held-trades.mjs'
 import { stillOpen, takenDown } from '../common/slate-closed.mjs'
-import { newSaveName, saveBaseOf, savePatch, withoutNotes } from '../common/slate-save-patch.mjs'
+import { PAGE_FIELDS, newSaveName, saveBaseOf, savePatch, withoutLost, withoutNotes } from '../common/slate-save-patch.mjs'
 import { baseWith } from '../common/room-check.mjs'
+import { followNotes } from '../common/came-back.mjs'
 import { LEFT_OUT } from '../common/left-out.mjs'
 import { trackSave } from './connectionWatch'
 import { letInAgain } from './letInAgain'
+import { engineLoadGuard } from './engineMarks'
+import { hasLoadGuard } from '../common/keep-lines.mjs'
+import { undrawable } from '../common/readable-slate.mjs'
 
 // The slate as a save sends it: what the engine exports, with where its workshop sits.
 export function exportForSave(slate, json = slate.exportJSON()) {
@@ -23,6 +28,22 @@ export function exportForSave(slate, json = slate.exportJSON()) {
 // server, and after each save this page makes. Its saves send what changed since.
 export function rememberSaveBase(slate, exportedSlate = exportForSave(slate)) {
   slate.saveBase = saveBaseOf(exportedSlate)
+}
+
+// What follows which notes go and come back on this page (came-back.mjs), by slate.
+const followed = new WeakMap()
+const followOf = slate => followed.get(slate.v2 ?? slate)
+/** The slate the canvas made, with what has followed its changes since before it was drawn (Canvas.jsx). */
+export const followSlate = (slate, follower) => { followed.set(slate.v2 ?? slate, follower) }
+// Whose the changes are that the next save holds (heard-changes.mjs), by slate.
+const drawn = new WeakMap()
+const drawnOn = slate => drawn.get(slate.v2 ?? slate)
+/** A change this page drew (Canvas.jsx): its person's own, or someone else's. */
+export function drewChange(slate, pkg, own) {
+  if (!slate?.saveBase) return
+  const engine = slate.v2 ?? slate
+  if (!drawn.has(engine)) drawn.set(engine, followHeard((id) => engine.nodes?.one?.(id)?.options))
+  drawn.get(engine)[own ? 'mine' : 'theirs'](pkg)
 }
 
 // One save may reach the server more than once: the connection sends it again after a drop, the page sends one more as it
@@ -89,7 +110,11 @@ function saveRequest({
   // What this page changed since it last knew what the server held. A page that is behind (its relay
   // dropped) then changes only its own edits. The whole slate still goes too, for a server of the
   // previous release during a deploy.
-  const patch = slate.saveBase ? withoutNotes(savePatch(slate.saveBase, exportedSlate), slate.saveBase, trading) : null
+  // (null: this page can't say what an undo brought back)
+  const cameBack = followOf(slate)?.back() ?? null
+  const all = slate.saveBase ? savePatch(slate.saveBase, exportedSlate, cameBack?.said ? cameBack.ids.keys() : null) : null
+  const patch = withoutNotes(withoutLost(all, slate.saveBase, followOf(slate)?.lost(all?.removed ?? []) ?? []), slate.saveBase, trading)
+  const heard = patch && drawnOn(slate)?.heard(patch)
   // Until this page knows which of the values its live room drew are older than an agent's edit, the server leaves those out
   // (roomCheck.mjs): every save goes through here, the one of a page that closes too.
   const unchecked = patch && slate.uncheckedRoom?.(exportedSlate)
@@ -97,11 +122,17 @@ function saveRequest({
     slate: exportedSlate,
     ...(patch && { patch }),
     ...(unchecked && { unchecked }),
+    ...(heard && { heard }),
+    fields: PAGE_FIELDS,
+    // How far the slate's room goes, as this page has it: a version put back later comes after that (older-page-saves.mjs).
+    roomTime: engine.collab?.roomTime?.(),
     // (one that changes nothing, with no other on its way, has nothing to take twice)
     ...((!patch || patchChanges(patch) || openSaves(slate).size > 0) && nameSave(slate, trading.size ? `${json} without ${JSON.stringify([...trading])}` : json)),
     nativeConversationRevision: slate.nativeConversationRevision ?? 0,
     // The workshop revision this screen draws every note and card trade through (see native-slate-save).
     ...(typeof engine.tradesThrough === 'function' && { tradesThrough: engine.tradesThrough() }),
+    // Whether the engine opens a slate it can't draw a note of with all its lines (engineMarks.js, keep-lines.mjs).
+    ...(engineLoadGuard() !== undefined && { loadGuard: engineLoadGuard() }),
     guestCollaboratorId,
     ...(guestSecret && { guestSecret }),
     ...(routeKey && { routeKey }),
@@ -130,6 +161,7 @@ export const leaveKeyOf = slate => `slate:${slate?.options?.id ?? ''}`
 // Whether a patch changes anything (slate-save-patch.mjs savePatch).
 const patchChanges = patch => Boolean(patch && (patch.changed.length || patch.added.length || patch.removed.length || patch.order || Object.keys(patch.options).length))
 
+const LEAVE_BACK_MAX = 20000
 /**
  * The save the page sends as it is hidden (leave-save.mjs): the same request as saveSlateLite, as a patch only (never a
  * first save: the server makes no slate from it) with the slate named by its id, so the body stays small. It is read
@@ -147,9 +179,14 @@ export function leaveSaveOf(options) {
   if (waits && !trading.size) return null
   const { exportedSlate, request } = saveRequest({ ...options, keepProof: null, trading })
   if (!patchChanges(request.patch)) return null
+  // (it has room for little, leave-save.mjs: without what came back it still says all the page changed)
+  if (request.patch.back && JSON.stringify(request.patch.back).length > LEAVE_BACK_MAX) delete request.patch.back
   return {
     method: CONSTANTS.methods.slates.update,
-    input: { ...request, slate: { options: { id: exportedSlate.options.id }, shareId: exportedSlate.shareId, nodes: [] } },
+    input: { ...request,
+      slate: { options: { id: exportedSlate.options.id }, shareId: exportedSlate.shareId, nodes: [] },
+      // Its notes aren't sent, so it says whether it holds one its engine can't draw: only then do deleted lines stay (keep-lines.mjs).
+      ...(!hasLoadGuard(request.loadGuard) && { undrawn: undrawable(exportedSlate).length > 0 }) },
   }
 }
 
@@ -176,12 +213,19 @@ const send = async (options) => {
   await engine.whenHeldSettled?.()
   const madeAt = Date.now()
   const { restored } = slate
+  // (as saveRequest reads it: nothing comes in between)
+  const cameBack = followOf(slate)?.back() ?? null
+  const upTo = drawnOn(slate)?.now()
   const { exportedSlate, request } = saveRequest(options)
   const result = await Meteor.callAsync(CONSTANTS.methods.slates.update, request)
     .catch((error) => onceLetIn(error, request))
   rememberSaveBase(slate, exportedSlate)
   // (what the server left out it still holds as it was: the page takes that over once its question is answered)
   if (Array.isArray(result?.left)) baseWith(slate.saveBase, result.left)
+  // (one still being drawn as this save was made is not named in it)
+  const held = request.patch?.back ? new Set(request.patch.back.map(one => one.note.options.id)) : null
+  followOf(slate)?.saved(cameBack, held)
+  drawnOn(slate)?.saved(upTo ?? 0, result?.behind)
   answered(slate, request)
   // A drawing the server can't read was left out: the page says so (Canvas.jsx).
   // (of a version put back, in the words a restore says everywhere: left-out.mjs)

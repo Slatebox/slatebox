@@ -1,6 +1,9 @@
 /* eslint-disable new-cap */
 import { Meteor } from 'meteor/meteor'
 import { Slatebox } from 'slateboxjs'
+// (read whole: loadGuard is absent from an engine without the guard, and a named import of it would not be there)
+import * as engineEntry from 'slateboxjs'
+import { noteEngine } from './engineMarks'
 import saveSlateLite from './saveSlate'
 import { Organizations, OrganizationSettings } from '../common/models'
 import CONSTANTS from '../common/constants'
@@ -192,6 +195,7 @@ async function createSlate(
     opts.createdViaAI = true
   }
 
+  noteEngine(engineEntry)
   const slate = await new Slatebox.slate(opts, events).init()
   // the live room is joined from here on: what it says waits for the slate itself (slate-load-slices.mjs)
   const letRoomIn = holdRoom(slate)
@@ -249,6 +253,9 @@ async function createSlate(
   await loadSlateFaces(loaded)
   await loadSlateInSlices(slate, loaded, { pause, now: () => performance.now(), fit: !framedBoard })
   framedBoard?.()
+  // How far the slate's room had gone, as its saves said (server/common/older-page-saves.mjs): what this page writes is
+  // later than that, even where the relay has forgotten the room.
+  ;(slate.v2 ?? slate).collab?.sawTime?.(loaded.roomTime)
   // (a page that checks its room, Canvas.jsx followRoom: any but a new slate, also one whose connection comes later)
   if (!isNew) drawRoomAtOnce(slate)
   letRoomIn()

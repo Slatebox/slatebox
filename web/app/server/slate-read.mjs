@@ -20,6 +20,8 @@ import { boardEmbed } from '../imports/api/common/slate-embed.mjs'
 import { readableFont } from '../imports/api/common/offered-font.mjs'
 import { leftOutOfRead, readerNotices } from './common/slate-for-reader.mjs'
 import { slateForReader } from '../imports/api/common/makers-words.mjs'
+import { solidsHere } from '../imports/api/common/solids/flag.mjs'
+import { space3dOf } from './common/solid-fields.mjs'
 
 const LIST = /^[^,]+(,[^,]+)*$/
 export const SELECTION_INPUT = {
@@ -76,6 +78,19 @@ export function selectionFrom(input) {
   }
 }
 
+// The engine's read, with note key solid left out while 3D is off: from the notes, and from the words that refuse a
+// field and list the ones there are.
+function readWith(slate, selection, solids) {
+  if (solids) return readCanvas(slate, selection)
+  try {
+    const read = readCanvas(slate, { ...selection, ...(selection.fields && { fields: selection.fields.map((field) => (field === 'solid' ? 'solid (3D is off)' : field)) }) })
+    return { ...read, nodes: read.nodes.map(({ solid: _off, ...note }) => note) }
+  } catch (error) {
+    if (typeof error?.message === 'string') error.message = error.message.replace(/, solid(?=[,.])/, '')
+    throw error
+  }
+}
+
 const isWorkshop = (slate) => slate.creative?.model?.kind === 'workshop'
 
 // The address a reader opens the slate at: the slate's own address for its owner and on a
@@ -91,8 +106,9 @@ const NO_EMBED = Object.freeze({ embedUrl: null, oembedUrl: null })
  * stores: listComments(slateOptionsId) -> [{nodeId, resolved}], findPresentation(selector) -> row,
  * appOrigin() and embedOrigin() -> origins, now() -> ms, embedOf(slate) -> { embedUrl, oembedUrl }: the live
  * embed of the slate's own address when anyone with it may open it signed out, else nulls (server/oembed).
+ * solids() -> whether 3D is on here: off, a read says nothing of note key solid or slate key space3d.
  */
-export function createSlateReader({ listComments, findPresentation, appOrigin, embedOrigin, embedOf = async () => NO_EMBED, now = Date.now }) {
+export function createSlateReader({ listComments, findPresentation, appOrigin, embedOrigin, embedOf = async () => NO_EMBED, now = Date.now, solids = solidsHere }) {
   async function commentCounts(slate) {
     const rows = (slate.options?.id ? await listComments(slate.options.id) : []).filter((row) => !leftOutOfRead(slate, row.nodeId))
     const byNote = new Map()
@@ -135,7 +151,7 @@ export function createSlateReader({ listComments, findPresentation, appOrigin, e
     const workshop = isWorkshop(slate)
     // A workshop's lanes and cards are drawn as notes beside the slate's own; read them where
     // the canvas draws them.
-    const canvas = readCanvas(workshop ? slatePreview(slate) : slate, selection)
+    const canvas = readWith(workshop ? slatePreview(slate) : slate, selection, solids())
     const comments = await commentCounts(slate)
     // A note made without a font holds the engine's default stack ('Arial, sans-serif'): it reads as the
     // font it draws in, so an agent that copies what it read writes a font the operations take.
@@ -163,6 +179,7 @@ export function createSlateReader({ listComments, findPresentation, appOrigin, e
       },
       brief: slate.options?.creationBrief || null,
       background: backgroundOf(slate.options?.containerStyle),
+      ...(solids() && { space3d: space3dOf(slate) }),
       bounds: canvas.bounds,
       nodeCount: canvas.nodeCount,
       nodes,

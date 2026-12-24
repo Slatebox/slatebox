@@ -14,6 +14,8 @@ import { API_TOKEN_SCOPES } from "../web/app/server/api-token-core.mjs";
 import { buildContract } from "../web/app/server/actions/contract.mjs";
 import { createAppRegistry } from "../web/app/server/actions/index.mjs";
 import { AUDIT_ACTIONS } from "../web/app/server/audit/events.mjs";
+import { isRestoredMarker, saveBaseOf, savePatch } from "../web/app/imports/api/common/slate-save-patch.mjs";
+import { saveNativeSlate } from "../web/app/server/methods/native-slate-save.mjs";
 import { LEFT_OUT } from "../web/app/imports/api/common/left-out.mjs";
 import { createSlateVersions, VERSION_WORDS } from "../web/app/server/slate-versions/core.mjs";
 
@@ -190,6 +192,87 @@ test("an agent restores by the rules its edits meet: not while people paused age
   assert.equal((await owner("versions.list", { shareId: "demo" })).count, 3);
   mode.mode = "direct";
   assert.equal((await owner("versions.restore", { shareId: "demo", versionId: "v2" })).notes, 1);
+});
+
+test("a restored version says so with a marker later than every undo before it, and an open page's save leaves it", async (t) => {
+  const w = await makeWorld(t);
+  const owner = await w.as("owner");
+  const slate = w.world.slate("demo");
+  const marker = () => w.world.slate("demo").options.collabBaseline;
+  // the version was kept after an undo of its own, long ago
+  w.rows.push({ _id: "vu", slateId: "slate-1", userId: "owner", snapshot: JSON.stringify({ ...OLD, options: { ...OLD.options, collabBaseline: { id: "slate-1", t: 5, c: 9, k: "old" } } }), created: new Date("2026-11-30T12:00:00Z") });
+  const undo = { id: "slate-1", t: Date.now() + 60000, c: 7, k: "undo" }; // (stamped by a clock that runs ahead)
+  slate.options.collabBaseline = undo;
+  const loaded = structuredClone({ options: { ...slate.options, id: "slate-1" }, shareId: "demo", nodes: slate.nodes });
+  await owner("versions.restore", { shareId: "demo", versionId: "vu" });
+  const restored = marker();
+  assert.equal(restored.id, "slate-1");
+  assert.ok(restored.t > undo.t, "later than the undo the stored slate held");
+  assert.ok(isRestoredMarker(restored));
+
+  const rows = { findOne: async () => structuredClone(w.world.slate("demo")) };
+  const deps = { slates: rows, saveCore: w.world.saveCore, denied: () => new Error("denied"), access: { find: () => ({ toArray: async () => [] }) }, guestViews: { findOne: async () => null }, slateAdmin: async () => false, rememberInvitedEdit: async () => {}, recordGuestEdit: async () => false, now: Date.now() };
+  const save = (edit, whole = false) => {
+    const page = structuredClone(loaded);
+    edit(page);
+    return saveNativeSlate(deps, { _id: "owner" }, { slate: page, ...(!whole && { patch: savePatch(saveBaseOf(loaded), page, []) }), routeKey: "demo" });
+  };
+  // a page open since before the restore: it holds the undo's marker, or takes one off
+  await save((page) => page.nodes.push(note("typed", "Typed")));
+  assert.deepEqual(marker(), restored);
+  assert.deepEqual(w.world.slate("demo").nodes.map((n) => n.options.id), ["old1", "old2", "old3", "typed"]);
+  await save((page) => { page.nodes.push(note("more", "More")); delete page.options.collabBaseline; });
+  assert.deepEqual(marker(), restored);
+  // an undo made before the restore and saved after it
+  await save((page) => { page.nodes.push(note("late", "Late")); page.options.collabBaseline = { ...undo, k: "undo-2" }; });
+  assert.deepEqual(marker(), restored);
+  // an undo made after it takes its place (one of the same time too: the room's order has it later)
+  const later = { ...undo, t: restored.t, k: "undo-3" };
+  await save((page) => { page.nodes.push(note("last", "Last")); page.options.collabBaseline = later; });
+  assert.deepEqual(marker(), { ...later, all: restored.all }, "and still says which version it is built on");
+  // a whole slate says what it holds itself
+  await owner("versions.restore", { shareId: "demo", versionId: "v1" });
+  await save((page) => { delete page.options.collabBaseline; }, true);
+  assert.equal(marker(), null);
+  // nor can a page make a restored version's marker, or one no later undo or restore could replace
+  for (const made of [{ id: "slate-1", t: Date.now(), c: 0, k: "restored_x" }, { id: "slate-1", t: 1e300, c: 0, k: "restored_x" }, { id: "slate-1", t: 1e300, c: 0, k: "x" }]) for (const whole of [false, true]) {
+    await save((page) => { page.nodes.push(note("typed", "Typed")); page.options.collabBaseline = made; }, whole);
+    assert.equal(marker() ?? null, null, JSON.stringify([made, whole]));
+  }
+  // one stored before such times were turned away does not hold a restore up
+  w.world.slate("demo").options.collabBaseline = { id: "slate-1", t: Number.MAX_SAFE_INTEGER, c: 0, k: "x" };
+  await owner("versions.restore", { shareId: "demo", versionId: "v1" });
+  assert.ok(marker().t <= Date.now());
+});
+
+test("an undo does not put back a note a restore took off, unless its page held the restored version", async (t) => {
+  const w = await makeWorld(t);
+  const owner = await w.as("owner");
+  const slate = () => w.world.slate("demo");
+  const load = () => structuredClone({ options: { ...slate().options, id: "slate-1" }, shareId: "demo", nodes: slate().nodes });
+  const rows = { findOne: async () => structuredClone(slate()) };
+  const deps = { slates: rows, saveCore: w.world.saveCore, denied: () => new Error("denied"), access: { find: () => ({ toArray: async () => [] }) }, guestViews: { findOne: async () => null }, slateAdmin: async () => false, rememberInvitedEdit: async () => {}, recordGuestEdit: async () => false, now: Date.now() };
+  // the page saw `id` go and come back with an undo of its own
+  const undoes = (loaded, id) => {
+    const page = structuredClone(loaded);
+    page.options.collabBaseline = { id: "slate-1", t: Date.now() + 1000, c: 7, k: "undo" };
+    return saveNativeSlate(deps, { _id: "owner" }, { slate: page, patch: savePatch(saveBaseOf(loaded), page, [id]), routeKey: "demo" });
+  };
+  const before = load();
+  const [first] = before.nodes.map((n) => n.options.id);
+  await owner("versions.restore", { shareId: "demo", versionId: "v1" });
+  const now = slate().nodes.map((n) => n.options.id);
+  assert.ok(!now.includes(first), "the restore took it off");
+  await undoes(before, first);
+  assert.deepEqual(slate().nodes.map((n) => n.options.id), now);
+
+  await owner("versions.restore", { shareId: "demo", versionId: "v1" });
+  const opened = load();
+  const [one, ...rest] = opened.nodes.map((n) => n.options.id);
+  slate().nodes = slate().nodes.slice(1); // a teammate's save took it off after the restore, its marker still there
+  assert.deepEqual(slate().nodes.map((n) => n.options.id), rest);
+  await undoes(opened, one);
+  assert.deepEqual(slate().nodes.map((n) => n.options.id), [one, ...rest]);
 });
 
 test("a restore says, once, when drawings of the version could not be kept; the rest of it is back", async (t) => {

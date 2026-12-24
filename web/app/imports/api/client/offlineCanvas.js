@@ -26,9 +26,10 @@ import { bubblesGone, dropStrayBubbles } from './drawBubble.mjs'
 import { checkRoom, roomJoined } from './roomCheck.mjs'
 import { slateAgain } from '../common/role-change.mjs'
 import { savesWaiting } from './connectionWatch'
-import { replaceInOwnStep } from './replaceSlate.mjs'
 import { deviceSlates, deviceUserId, forgetOwnName, getOpenPage, hasIndexedDB, setOpenPage, signingOut } from './offlineDevice'
+import { replaceInOwnStep } from './replaceSlate.mjs'
 import { drewSaves, exportForSave, nameSave, unansweredFor } from './saveSlateLite'
+import { engineLoadGuard } from './engineMarks'
 
 const KEEP_EVERY_MS = 2000
 // A save not answered by then: the connection may be gone though it still looks open (Meteor can take half a minute to see it).
@@ -323,7 +324,7 @@ export function keepWhileOffline(key, pageSlate) {
     place.turn += 1
     // not joined the slate's room yet: what it puts back over these changes is put right as well
     if (!place.settled) beforeRoom(place, slate, exported)
-    const kept = await deviceSlates.keepPending({ key, userId, slate: exported, saveBase: slate.saveBase, page: PAGE, takes: takesOf(place), access: place.access, edits: editsOf(key).state, unchecked: slate.uncheckedRoom?.(exported) ?? null, ...nameSave(slate, json) })
+    const kept = await deviceSlates.keepPending({ key, userId, slate: exported, saveBase: slate.saveBase, page: PAGE, takes: takesOf(place), access: place.access, loadGuard: engineLoadGuard(), edits: editsOf(key).state, unchecked: slate.uncheckedRoom?.(exported) ?? null, ...nameSave(slate, json) })
       .catch((error) => {
         console.warn('Slates on this device:', error?.message ?? error) // eslint-disable-line no-console
         last = null
@@ -514,7 +515,7 @@ export function saveUnsaved(key, { getSlate: pageSlate, save, look, mayWrite, te
   // it: an entry of its own that only adds them, with a name no save of the page goes by. Answers whether all of it is kept.
   const keepOwn = async (userId, slate, own, extra) => {
     const keeps = []
-    const keep = (entry) => keeps.push(quietly(deviceSlates.keepPending({ key, userId, access: place.access, ...entry })))
+    const keep = (entry) => keeps.push(quietly(deviceSlates.keepPending({ key, userId, access: place.access, loadGuard: engineLoadGuard(), ...entry })))
     if (own && changesContent(own)) keep({ slate: own.slate, saveBase: own.saveBase, page: PAGE, takes: takesOf(place), ...nameSave(slate, slate.exportJSON()) })
     if (extra.length) {
       const exported = exportForSave(slate)

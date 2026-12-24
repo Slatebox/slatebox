@@ -201,7 +201,8 @@ export function diffSlate(current, set) {
     properties.push(...diff.properties)
   }
   for (const [path, value] of Object.entries(set)) {
-    if (path === 'lastSaved' || path === 'revision' || path === 'recentTouches') continue
+    // (solidGone, roomTime: what the slate remembers of removed notes and of its room, common/older-page-saves.mjs)
+    if (path === 'lastSaved' || path === 'revision' || path === 'recentTouches' || path === 'solidGone' || path === 'roomTime') continue
     if (path === 'nodes') {
       const diff = diffItems(current?.nodes, value)
       take(diff)
@@ -487,7 +488,7 @@ export function createSlateSaveCore({ slates, events, now = Date.now, onEventErr
       if (!touchedSomething && !Object.keys(inc).length && !mayComeAgain) {
         // Nothing to log or count. The caller's conditions are still checked, atomically, by the
         // one field such a save has always written: it is refused if they stopped holding.
-        const held = await slates.updateOne({ _id: slateId, ...conditions }, { $set: { lastSaved: now() } }, options)
+        const held = await slates.updateOne({ _id: slateId, ...conditions }, { $set: { lastSaved: now(), ...('roomTime' in set && { roomTime: set.roomTime }) } }, options)
         if (!held.matchedCount) throw new SlateSaveRefused()
         return answer({ revision, saved: false, notes: [], fields: [], slate: current })
       }

@@ -7,7 +7,8 @@
 // has changed since is left as it is and listed in `left`. It is saved as any canvas plan is (the save
 // core, a receipt, drawn live on every open canvas), so a person watching sees it happen.
 import { NODE_KEYS, NODE_STYLE_KEYS, CONNECTOR_STYLE_KEYS, CONNECTOR_UNSET_KEYS, SLATE_KEYS, backgroundOf, readConnector } from 'slateboxjs/operations'
-import { readWritableNote, writableValue } from './note-write.mjs'
+import { NULLABLE_NOTE_KEYS, readWritableNote, writableValue } from './note-write.mjs'
+import { isMerged, space3dOf, stepFields } from '../common/solid-fields.mjs'
 
 const same = (a, b) => a === b || JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 const nodesOf = (slate) => (Array.isArray(slate?.nodes) ? slate.nodes : [])
@@ -35,6 +36,7 @@ function connectorsById(slate) {
 const READ_HERE = {
   background: (slate) => backgroundOf(slate?.options?.containerStyle) ?? undefined,
   style: (slate) => slate?.options?.style ?? null,
+  space3d: space3dOf,
 }
 
 /** A setting as the contract reads it, or undefined when the key cannot be read back. */
@@ -122,9 +124,17 @@ export function stepPlan(record, current, direction) {
       const changes = {}
       for (const key of Object.keys(NODE_KEYS)) {
         if (same(from[key], to[key])) continue
+        if (isMerged(key)) {
+          // What the note is in 3D goes back one field at a time: another's change to one leaves the others to this step.
+          const step = stepFields(from[key], to[key], now[key])
+          if (step.change) changes[key] = step.change
+          if (step.left.length) changedSince('note', id, key)
+          continue
+        }
         if (!same(now[key], from[key])) { if (!same(now[key], to[key])) changedSince('note', id, key); continue }
-        // A value the note did not have before cannot be taken away by a plan: said, and left as it is.
-        if (to[key] === null || to[key] === undefined) left.push({ kind: 'note', id, key, reason: 'had no value of its own to put back' })
+        // A value the note did not have before is taken off again where a plan can (null); else said, and left as it is.
+        if ((to[key] === null || to[key] === undefined) && NULLABLE_NOTE_KEYS.has(key)) changes[key] = null
+        else if (to[key] === null || to[key] === undefined) left.push({ kind: 'note', id, key, reason: 'had no value of its own to put back' })
         // (an edit recorded before artwork was kept with its markup: it cannot be written back, so it stays)
         else if (!writableValue(key, to[key])) left.push({ kind: 'note', id, key, reason: 'recorded without its artwork to put back' })
         else changes[key] = to[key]
@@ -165,6 +175,12 @@ export function stepPlan(record, current, direction) {
   const settings = {}
   for (const [key, part] of Object.entries(record?.settings ?? {})) {
     const now = readSetting(current, key)
+    if (isMerged(key)) {
+      const step = stepFields(part[fromKey], part[toKey], now)
+      if (step.change) settings[key] = step.change
+      if (step.left.length) changedSince('setting', key)
+      continue
+    }
     if (same(now, part[fromKey])) settings[key] = part[toKey]
     else if (!same(now, part[toKey])) changedSince('setting', key)
   }

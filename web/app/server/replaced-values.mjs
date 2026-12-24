@@ -87,8 +87,8 @@ const same = (a, b) => a === b || JSON.stringify(sorted(JSON.parse(a))) === JSON
 
 /**
  * A page's patch made before it knew which of the room's values are out of date (`unchecked`, room-check.mjs uncheckedOf): the
- * changes in it that a run had replaced. `without(stored)` is the patch for the slate as it is stored now, less those the store
- * holds something else for, and `left()` what the last one left out, with the stored values.
+ * changes in it that a run had replaced. `without(stored, of)` is the patch (or `of`, a part of it) for the slate as it is stored now, less
+ * those the store holds something else for, and `left()` what the last one left out, with the stored values.
  */
 export async function uncheckedPatch({ replaced, slate, patch, unchecked }) {
   const typed = new Set(Array.isArray(unchecked?.typed) ? unchecked.typed : [])
@@ -102,16 +102,16 @@ export async function uncheckedPatch({ replaced, slate, patch, unchecked }) {
   let left = []
   return {
     left: () => left,
-    without(nodes) {
+    without(nodes, of = patch) {
       left = []
-      if (!old.length) return patch
+      if (!old.length) return of
       const stored = new Map((nodes ?? []).map((note) => [note?.options?.id, note]))
       for (const { id, path, value } of old) {
         const now = stored.has(id) ? checkedOf(propertiesOf(stored.get(id)))[path] ?? 'null' : value
         if (!same(now, value)) left.push({ id, path, value: now })
       }
       const out = new Set(left.map((one) => `${one.id} ${one.path}`))
-      return { ...patch, changed: patch.changed.map((one) => ({ ...one, paths: one.paths.filter((path) => !out.has(`${one.id} ${checkedName(path)}`)) })).filter((one) => one.paths.length) }
+      return { ...of, changed: of.changed.map((one) => ({ ...one, paths: one.paths.filter((path) => !out.has(`${one.id} ${checkedName(path)}`)) })).filter((one) => one.paths.length) }
     },
   }
 }

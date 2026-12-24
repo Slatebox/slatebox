@@ -11,6 +11,7 @@
 import { leftOutOf } from '../../imports/api/common/left-out.mjs'
 import { hasWorkshop } from '../../imports/api/common/workshop-notes.mjs'
 import { protectedOptions } from '../../imports/api/common/protected-options.mjs'
+import { restoredMarker } from '../common/older-page-saves.mjs'
 import { sharedSaveConditions, validOptionKey } from '../methods/native-slate-save.mjs'
 
 export const VERSION_LIMITS = Object.freeze({ page: 50 })
@@ -40,9 +41,10 @@ function parseVersion(row) {
  *   projectRoleOf(slate, principal) → the caller's role in the slate's project (an agent's is its person's), or null
  *   projectCan(role, right) → boolean (imports/api/common/project-roles.mjs)
  *   saveCore: the slate save core
+ *   now: the clock (a restore is later than every undo before it)
  * }
  */
-export function createSlateVersions({ snapshots, projectRoleOf, projectCan, saveCore }) {
+export function createSlateVersions({ snapshots, projectRoleOf, projectCan, saveCore, now = Date.now }) {
   // The rule slates.createSnapshot uses: the slate's owner, or a manager or owner of its project.
   async function manages(slate, principal) {
     if (!principal?.userId || !slate) return false
@@ -88,9 +90,12 @@ export function createSlateVersions({ snapshots, projectRoleOf, projectCan, save
     const version = parseVersion(row)
     if (!version) throw fail(422, 'version_unreadable', VERSION_WORDS.broken)
     // The version's settings, never the slate's identity, sharing or visibility (protectedOptions).
-    const fields = { 'options.collabBaseline': null }
+    // The room may still hold an undo and changes from before this moment. The marker (restoredMarker) says so, and a page
+    // that opens the slate draws none of them over the version. The slate's real size is the version's, or none.
+    const fields = {}
+    if (slate.options?.space3d) fields['options.space3d'] = null
     for (const [key, value] of Object.entries(version.options ?? {}))
-      if (validOptionKey(key) && !protectedOptions.has(key)) fields['options.' + key] = value
+      if (validOptionKey(key) && !protectedOptions.has(key) && key !== 'collabBaseline') fields['options.' + key] = value
     try {
       const saved = await saveCore.save({
         slateId: slate._id,
@@ -100,7 +105,7 @@ export function createSlateVersions({ snapshots, projectRoleOf, projectCan, save
         build: (current) => {
           // A slate that became a workshop since it was read is not restored over.
           if (hasWorkshop(current)) throw fail(409, 'workshop_slate', VERSION_WORDS.workshop)
-          return { set: { nodes: version.nodes, ...fields } }
+          return { set: { nodes: version.nodes, ...fields, 'options.collabBaseline': restoredMarker(current, slate._id, now()) } }
         },
       })
       const left = leftOutOf(saved.refused)

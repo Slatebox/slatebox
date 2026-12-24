@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { Worker } from 'node:worker_threads'
 import { mongoUnavailable, openDatabase } from './rooms-mongo.mjs'
 import { createReplacedValues, runsThatReplaced, uncheckedPatch } from '../web/app/server/replaced-values.mjs'
+import { patchOnto, restoredMarker } from '../web/app/server/common/older-page-saves.mjs'
 import slateApiIndexes from '../web/app/server/indexes/slate-api.mjs'
 import { saveNativeSlate } from '../web/app/server/methods/native-slate-save.mjs'
 import { createSlateSaveCore } from '../web/app/server/slate-save-core.mjs'
@@ -159,6 +160,24 @@ const check = (slate, more = {}) => {
   const { done, stop } = checkRoom(slate, { exported: () => structuredClone(slate.shows), typed: () => own, again: [5, 5], ...more, ask: async (values) => { asked.push(values); return more.ask ? more.ask(values) : { stored: [] } } })
   return { done, stop, asked, own }
 }
+
+test('a page open since before a version was put back, with its room not checked yet: both leave out what is theirs to leave out', async () => {
+  const marker = restoredMarker({ options: {} }, 's1', 5000)
+  const lines = (...said) => ({ textLines: said })
+  const patch = savePatch(saveBaseOf(doc(note('a', 'Loaded'), note('b', 'B'), note('c', 'C'))),
+    doc(note('a', 'Room words', { xPos: 50, ...lines('Room', 'words') }), note('b', 'Mate'), note('c', 'Mine')))
+  const replaced = { among: async (_slate, values) => values.filter(({ id, path }) => id === 'a' && path === 'options.text') }
+  const checked = await uncheckedPatch({ replaced, slate: { _id: 's1', shareId: 'sh1' }, patch, unchecked: { typed: [] } })
+  const stored = [note('a', 'Agent words', { xPos: 30, yPos: 70 }), note('b', 'Version'), note('c', 'Version')]
+  const heard = { notes: ['b'], paths: [] }
+  const taken = patchOnto(marker, null, { patch, heard, fields: 1 }, (one) => checked.without(stored, one))
+  assert.deepEqual(taken.changed.map(({ id, paths }) => [id, [...paths].sort()]), [['a', ['options.textLines', 'options.xPos', 'options.yPos']], ['c', ['options.text']]],
+    'the agent\'s words stay, a teammate\'s change is not said, and a place goes whole')
+  assert.deepEqual(checked.left(), [text('a', 'Agent words')])
+  // (no version put back: only what the room had from before the agent)
+  assert.deepEqual(patchOnto(null, null, { patch, heard, fields: 1 }, (one) => checked.without(stored, one)).changed.map(({ id, paths }) => [id, [...paths].sort()]),
+    [['a', ['options.textLines', 'options.xPos']], ['b', ['options.text']], ['c', ['options.text']]])
+})
 
 test('the page: nothing is said before the room is there, and a room that agrees costs no question', async () => {
   const slate = canvas(doc(note('a', 'A')))

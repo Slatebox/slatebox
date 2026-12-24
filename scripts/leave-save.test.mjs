@@ -456,6 +456,19 @@ test('saveSlateLite: the leave save is the slate as the page holds it now, as a 
   assert.equal(body.input.hasLocalEdit, true)
   assert.equal(body.input.routeKey, 'sh1')
   assert.equal('keepProof' in body.input, false)
+  // whether the page holds a note its engine can't draw: its notes don't go with it (keep-lines.mjs)
+  assert.equal(body.input.undrawn, false)
+  const odd = { exportJSON: () => JSON.stringify({ options: { id: 's2' }, shareId: 'sh2', nodes: [{ options: { id: 'a', x: 1, vectorPath: 5 } }] }), options: { id: 's2' } }
+  rememberSaveBase(odd, { options: { id: 's2' }, nodes: [{ options: { id: 'a', x: 0, vectorPath: 5 } }] })
+  assert.equal(leaveSaveOf({ slate: odd }).input.undrawn, true)
+  // an engine that opens such a slate with its lines says so with every save, and nothing more is asked
+  const { noteEngine } = await import('../web/app/imports/api/client/engineMarks.js')
+  assert.equal('loadGuard' in leaveSaveOf({ slate: odd }).input, false)
+  noteEngine({ loadGuard: 1 })
+  try {
+    const guarded = leaveSaveOf({ slate: odd }).input
+    assert.deepEqual([guarded.loadGuard, 'undrawn' in guarded], [1, false])
+  } finally { noteEngine({}) }
   assert.equal(leaveSaveOf({ slate }).input.saveId, body.input.saveId, 'asked again at the next hide: the same save')
   held = true
   assert.equal(leaveSaveOf({ slate }), null, 'a host step still waiting for its save: not stored half made')
@@ -506,6 +519,38 @@ test('saveSlateLite: the leave save is the slate as the page holds it now, as a 
     }
   } finally { globalThis.window = before }
   assert.deepEqual(said, ['1 drawing is left out.', LEFT_OUT, '1 drawing is left out.', 'Kept without its colors.', 'Left out: left out.'])
+})
+
+test('saveSlateLite: a save with a new undo marker names what the page saw come back, until one is answered', async () => {
+  const calls = []
+  meteor.Meteor.methods({ 'slates.update': async (request) => { calls.push(request); return Date.now() } })
+  const { default: saveSlateLite, followSlate, leaveSaveOf, rememberSaveBase } = await import('../web/app/imports/api/client/saveSlateLite.js')
+  const { followNotes } = await import('../web/app/imports/api/common/came-back.mjs')
+  const undo = (t) => ({ id: 's3', t, c: 1, k: `onSlateReplaced_${t}` })
+  const doc = { options: { id: 's3' }, shareId: 'sh3', nodes: [{ options: { id: 'a', x: 1 } }, { options: { id: 'b', x: 1 } }] }
+  const slate = { exportJSON: () => JSON.stringify(doc), options: { id: 's3' } }
+  rememberSaveBase(slate)
+  const cameBack = followNotes(['a', 'b'])
+  const undoes = (t) => {
+    cameBack.heard({ type: 'onNodeDeleted', data: { id: 'b' } })
+    cameBack.heard({ type: 'onSlateReplaced', data: { snapshot: JSON.stringify(doc) } })
+    doc.options.collabBaseline = undo(t)
+  }
+  undoes(5)
+  // a page nothing tells: as before pages said so
+  assert.equal('back' in leaveSaveOf({ slate }).input.patch, false)
+  followSlate(slate, cameBack)
+  assert.deepEqual(leaveSaveOf({ slate }).input.patch.back.map((one) => one.note.options.id), ['b'])
+  await saveSlateLite({ slate })
+  assert.deepEqual(calls[0].patch.back.map((one) => one.note.options.id), ['b'])
+  undoes(6)
+  cameBack.heard({ type: 'onNodeDeleted', data: { id: 'b' } })
+  doc.nodes.pop()
+  await saveSlateLite({ slate })
+  assert.deepEqual(calls[1].patch.back, [])
+  doc.options.collabBaseline = undo(7) // (one no event told of)
+  await saveSlateLite({ slate })
+  assert.equal('back' in calls[2].patch, false)
 })
 
 /** A page's slate as the engine has it: notes a and b, what the server holds. `closed()` is Slate.destroy: marked, then no notes. */
@@ -589,6 +634,27 @@ test('left while a note and a card wait to have traded places: everything but th
   assert.equal(leaveSaveOf({ slate: other.slate }), null, 'only the trade: nothing of the person\'s own waits')
   other.doc.nodes[2].options.x = 7
   assert.deepEqual(leaveSaveOf({ slate: other.slate }).input.patch, { v: 1, changed: [{ id: 't', note: other.doc.nodes[2], paths: ['options.x'] }], added: [], removed: [], order: null, options: {} })
+})
+
+test('left while a trade waits, on a page that says whose its changes are and what came back: nothing sent names the note of the trade', async () => {
+  const { followSlate, leaveSaveOf } = await import('../web/app/imports/api/client/saveSlateLite.js')
+  const { followNotes } = await import('../web/app/imports/api/common/came-back.mjs')
+  const { validHeard } = await import('../web/app/imports/api/common/heard-changes.mjs')
+  const { holdTrade } = await import('../web/app/imports/api/common/held-trades.mjs')
+  const waits = new Promise(() => {})
+  const one = await openSlate({ waits })
+  const cameBack = followNotes(['a', 'b', 't'])
+  followSlate(one.slate, cameBack)
+  // b and t were deleted, an undo brought both back; then t went onto the board, not answered yet
+  for (const id of ['b', 't']) cameBack.heard({ type: 'onNodeDeleted', data: { id } })
+  cameBack.heard({ type: 'onSlateReplaced', data: { snapshot: JSON.stringify(one.doc) } })
+  one.doc.options.collabBaseline = { id: 's9', t: 5, c: 1, k: 'onSlateReplaced_5' }
+  holdTrade(one.engine, { cardId: 't', noteToCard: { noteId: 't' } }, waits)
+  one.doc.nodes[0].options.x = 50
+  const { patch, heard } = leaveSaveOf({ slate: one.slate }).input
+  assert.deepEqual(patch.back.map(({ note, lines }) => [note.options.id, lines.map(({ line }) => line.id)]), [['b', ['a-b']]])
+  assert.deepEqual([patch.changed.map(({ id }) => id), patch.removed], [['a'], []])
+  assert.ok(!heard || validHeard(heard, patch))
 })
 
 test('a change too large for a page that goes is handed back as the canvas closes: the page stays and sends it itself', () => {
