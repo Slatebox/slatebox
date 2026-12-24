@@ -24,7 +24,7 @@ export function snapshot(mail) {
   return { text: scrub(mail.text), html: scrubHtml(mail.html) }
 }
 
-export function createOutbox({ rows, reads, master, userOf, addressesOf = async () => [], clock = Date.now, warn = () => {} }) {
+export function createOutbox({ rows, reads, master, engagement = async () => new Map(), userOf, addressesOf = async () => [], clock = Date.now, warn = () => {} }) {
   const keys = createSignupKeys(master?.key)
   const hash = address => keys({ emails: [{ address }] })[0]
   const encrypt = (id, part, value) => seal({ master, owner: owner(id, part), plaintext: JSON.stringify(value) })
@@ -34,7 +34,7 @@ export function createOutbox({ rows, reads, master, userOf, addressesOf = async 
   async function begin(mail) {
     const recipients = unique([mail.to, mail.cc, mail.bcc].flatMap(mailboxes))
     const at = new Date(clock())
-    const kind = mail.headers?.['X-Slatebox-Tip'] ? 'tip' : 'service'
+    const kind = mail.headers?.['X-Slatebox-Tip'] ? 'tip' : mail.headers?.['X-Slatebox-Welcome'] ? 'welcome' : 'service'
     const message = String(mail.messageId || '').replace(/[<>]/g, '')
     const body = snapshot(mail)
     const docs = await Promise.all(recipients.map(async recipient => {
@@ -64,13 +64,13 @@ export function createOutbox({ rows, reads, master, userOf, addressesOf = async 
   // Never retry a send on an archive fault. Account recovery cannot depend on audit availability.
   async function send(options, transport) {
     const mail = options.mailComposer?.mail || options
-    const tip = !!mail.headers?.['X-Slatebox-Tip']
+    const required = mail.headers?.['X-Slatebox-Tip'] || mail.headers?.['X-Slatebox-Welcome']
     const outgoing = mail.messageId || options.mailComposer ? options : { ...options, messageId: '<' + uid() + '@slatebox.com>' }
     const docs = await begin(outgoing.mailComposer?.mail || outgoing).catch(() => {
       warn('email archive write unavailable')
       return []
     })
-    if (tip && !docs.length) throw new Error('Cannot archive campaign email')
+    if (required && !docs.length) throw new Error('Cannot archive campaign email')
     let result
     try {
       result = await transport(outgoing)
@@ -79,13 +79,13 @@ export function createOutbox({ rows, reads, master, userOf, addressesOf = async 
       throw error
     }
     await finish(docs, result, false).catch(() => warn('email archive status unavailable'))
-    if (tip && !mailboxes(result?.accepted).includes(mailboxes(mail.to)[0])) throw new Error('Campaign email not accepted')
+    if (required && !mailboxes(result?.accepted).includes(mailboxes(mail.to)[0])) throw new Error('Campaign email not accepted')
     return result
   }
 
-  function describe(row) {
+  function describe(row, signals) {
     return { id: row._id, at: row.at, kind: row.kind, status: row.status, updated: row.updated, userId: row.userId,
-      ...decrypt(row, 'summary') }
+      ...decrypt(row, 'summary'), ...(signals.has(row._id) && { engagement:signals.get(row._id) }) }
   }
 
   async function list({ email = '', userId = '', kind = '', status = '', before = null } = {}) {
@@ -99,7 +99,7 @@ export function createOutbox({ rows, reads, master, userOf, addressesOf = async 
       filter.userId = userId
     }
     if (kind) {
-      if (!['service', 'tip'].includes(kind)) throw new Error('Invalid category')
+      if (!['service', 'tip', 'welcome'].includes(kind)) throw new Error('Invalid category')
       filter.kind = kind
     }
     if (status) {
@@ -112,7 +112,9 @@ export function createOutbox({ rows, reads, master, userOf, addressesOf = async 
       filter.$or = [{ at: { $lt: at } }, { at, _id: { $lt: before.id } }]
     }
     const found = await rows.find(filter, { projection: { body: 0 } }).sort({ at: -1, _id: -1 }).limit(26).toArray()
-    return { items: found.slice(0,25).map(describe), more: found.length > 25 }
+    const page = found.slice(0,25)
+    const signals = await engagement(page)
+    return { items: page.map(row => describe(row, signals)), more: found.length > 25 }
   }
 
   async function detail(id, adminId) {
@@ -120,7 +122,7 @@ export function createOutbox({ rows, reads, master, userOf, addressesOf = async 
     const row = await rows.findOne({ _id: id, at: { $gte: since() } })
     if (!row) return null
     await reads.insertOne({ _id: uid(), adminId, mailId: id, at: new Date(clock()), expires: new Date(clock() + KEEP_DAYS * DAY) })
-    return { ...describe(row), ...decrypt(row, 'body'), message: row.message }
+    return { ...describe(row, await engagement([row])), ...decrypt(row, 'body'), message: row.message }
   }
 
   // An account goes: the copies linked to it, then those sent to its addresses before there was an account there (an

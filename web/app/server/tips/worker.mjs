@@ -12,7 +12,7 @@ const permitted = { ...active, basis:'explicit', consent:'personalized-tips-v1',
 
 // One bounded document per enrollment. The same atomic claim protects every replica and the
 // control arm. Never retry an ambiguous send (worker lost after SMTP accepted the message).
-export function makeTips({ rows, account, state, owned, send, address, live, collect = live, refresh = async () => {}, available = () => true, clock = Date.now, policy = () => ({}), draw = () => randomInt(10000)/10000, review, arm = () => randomInt(5) ? 'mail' : 'control', codes = createUnsubscribeCodes() }) {
+export function makeTips({ rows, firstTipAfter = async () => 0, account, state, owned, send, address, live, collect = live, refresh = async () => {}, available = () => true, clock = Date.now, policy = () => ({}), draw = () => randomInt(10000)/10000, review, arm = () => randomInt(5) ? 'mail' : 'control', codes = createUnsubscribeCodes() }) {
   const stopping = reason => ({ $set: { stopped: clock(), reason }, $unset: { due: '', identity: '' } })
   async function stop(filter, reason) {
     await rows.updateOne({ ...filter, ...active }, stopping(reason))
@@ -67,13 +67,17 @@ export function makeTips({ rows, account, state, owned, send, address, live, col
     if (!user || user.identity !== row.identity) return stop(filter, 'ineligible')
     // Hold unverified opt-ins without creating an exposure, a message or a control observation.
     if (user.unverified) return rows.updateOne(filter, { $set: { due: now + HOUR } })
+    if (!row.history.length) {
+      const after = await firstTipAfter(row._id)
+      if (after > now) return rows.updateOne(filter, { $set: { due: after } })
+    }
     const signals = await state(row._id)
     const next = pick(row, signals, now, policy().weights)
     const mix = next && mixFor(next.key, signals, row.history, policy(), draw(), draw(), draw())
     if (!mix) return rows.updateOne(filter, { $set: { due: now + 3 * HOUR } })
     const slot = row.history.length
     const control = row.arm === 'control'
-    const h = { ...next, mix, at: now, status: control ? 'withheld' : 'pending', ...(!control && { link: token(), metric: token() }) }
+    const h = { ...next, mix, at: now, status: control ? 'withheld' : 'pending', ...(!control && { link: token(), metric: token(), mailId: randomBytes(16).toString('hex') }) }
     const schedule = slot + 1 >= LIMIT ? { $unset: { due: '' } } : { $set: { due: now + 2 * DAY } }
     const claim = await rows.updateOne(filter, { ...schedule, $push: { history: h } })
     if (!claim.modifiedCount || control) return
@@ -87,7 +91,7 @@ export function makeTips({ rows, account, state, owned, send, address, live, col
     }
     let status = 'accepted'
     try {
-      await send(current.to, renderTip({ key: h.key, ids: mix.ids, link: h.link, metric: h.metric, remove: codes.make(row.remove, row.identity), address: typeof address === 'function' ? address() : address }))
+      await send(current.to, { messageId: '<' + h.mailId + '@slatebox.com>', ...renderTip({ key: h.key, ids: mix.ids, link: h.link, metric: h.metric, remove: codes.make(row.remove, row.identity), address: typeof address === 'function' ? address() : address }) })
     } catch {
       status = 'failed'
     }

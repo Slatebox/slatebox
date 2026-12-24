@@ -29,7 +29,7 @@ export const CARDS = {
     'Use a public example to start the conversation. Mark an open question and ask your agent for a follow-up.','Explore the Library','/library'),
 
   start: {
-    label: 'First presentation', trigger: 'No usable slate after an hour', goal: 'Deck',
+    label: 'First presentation', trigger: 'No usable slate when the first tip is due', goal: 'Deck',
     subject: 'Your first deck, built with an agent',
     title: 'What would you pitch in three slides?',
     line: 'Start with a sentence. Let an agent lay out the first draft, then put your own decisions on the canvas.',

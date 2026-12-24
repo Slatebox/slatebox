@@ -1,5 +1,6 @@
 // Production Cloud email audit and opt-in personalized tips. Retention uses absolute expiry.
 export default [
+  ['growthPeople', { 'welcome.due': 1 }, { sparse: true }],
   ['outboundMail', { expires: 1 }, { expireAfterSeconds: 0 }],
   ['outboundMailViews', { expires: 1 }, { expireAfterSeconds: 0 }],
   ['outboundMailEvents', { expires: 1 }, { expireAfterSeconds: 0 }],

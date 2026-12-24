@@ -12,6 +12,7 @@ import MenuItem from '@mui/material/MenuItem'
 import Tab from '@mui/material/Tab'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
+import { goals, roles } from '../../../api/common/onboarding-interests.mjs'
 import EmailLibrary from './EmailLibrary'
 import AdminNavigation from './AdminNavigation'
 import AdminTabs from './AdminTabs'
@@ -31,6 +32,20 @@ function Status({ status }) {
   return <Chip size="small" variant="outlined" label={states[status] || status} color={color} />
 }
 
+function Engagement({ message }) {
+  if (message.kind === 'welcome') return <Typography variant="body2">Personal welcome · No open or click tracking</Typography>
+  if (message.kind !== 'tip') return null
+  const e = message.engagement
+  if (!e) return <Typography variant="body2">Engagement unavailable</Typography>
+  const events = [
+    e.openAt ? 'Estimated open ' + date(e.openAt) : 'No open recorded',
+    e.clickAt ? 'First click ' + date(e.clickAt) + (e.target ? ' · ' + e.target : '') : 'No click recorded',
+    e.returnAt && 'Returned ' + date(e.returnAt),
+    e.goalAt && (e.goal || 'Goal reached') + ' ' + date(e.goalAt),
+  ]
+  return <Typography variant="body2" sx={{ mt: 0.5 }}>{events.filter(Boolean).join(' · ')}</Typography>
+}
+
 function Message({ message, close, filter }) {
   const [plain, setPlain] = useState(false)
   const [phone, setPhone] = useState(false)
@@ -47,6 +62,7 @@ function Message({ message, close, filter }) {
         <Typography variant="body2" sx={{ mt: 1 }}>From {message.from}</Typography>
         <Typography variant="body2">To {message.recipient}</Typography>
         {message.userId && <Typography variant="body2">Account {message.userId}</Typography>}
+        <Engagement message={message} />
         {message.message && <Typography variant="caption" color="text.secondary">Message ID {message.message}</Typography>}
       </Box> : <Typography variant="body2">Preview only. No email was sent.</Typography>}
       <Box sx={{ ...row, my: 1 }}>
@@ -68,6 +84,7 @@ function Message({ message, close, filter }) {
 }
 
 function Campaign({ preview }) {
+  const [example, setExample] = useState('welcome:')
   const [data, setData] = useState(null)
   const [address, setAddress] = useState('')
   const [confirm, setConfirm] = useState(false)
@@ -87,6 +104,18 @@ function Campaign({ preview }) {
   }
   if (!data) return error ? <Alert severity="error">{error}</Alert> : <p>Loading campaign…</p>
   return <>
+    <Box sx={surface}>
+      <Typography variant="h6" component="h2">Welcome to Slatebox 👋</Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ my: 1.5 }}>Tim’s note goes once to eligible new members after verification, even when tips are paused. The question uses their first goal, then their role, or a general greeting. No open or click tracking. Subscribers receive their first tip at least 24 hours later.</Typography>
+      <Box sx={row}>
+        <TextField select size="small" label="Preview as Alex" value={example} onChange={e => setExample(e.target.value)} sx={{ minWidth: 220, maxWidth: '100%' }}>
+          <MenuItem value="welcome:">No answers</MenuItem>
+          {Object.entries(goals).map(([id,label]) => <MenuItem key={id} value={'welcome:goal:'+id}>Goal · {label}</MenuItem>)}
+          {Object.entries(roles).map(([id,label]) => <MenuItem key={id} value={'welcome:role:'+id}>Role · {label}</MenuItem>)}
+        </TextField>
+        <Button variant="outlined" onClick={() => preview(example)}>Preview welcome</Button>
+      </Box>
+    </Box>
     <Box sx={surface}>
       <Box sx={row}><Typography variant="h6" component="h2">Personalized tips</Typography>
         <Chip size="small" color={data.live ? 'success' : 'default'} label={data.live ? 'Active' : 'Paused'} />
@@ -168,7 +197,7 @@ export default function AdminEmail() {
           <TextField label="Exact recipient email" size="small" type="email" value={email} onChange={e => setEmail(e.target.value)} sx={{ flex: '1 1 235px' }} />
           <Button variant="contained" type="submit">Search</Button>
           <TextField select label="Category" size="small" sx={{ minWidth: 158 }} value={filter.kind} onChange={e => setFilter({ ...filter, kind: e.target.value })}>
-            <MenuItem value="">All mail</MenuItem><MenuItem value="tip">Campaign</MenuItem><MenuItem value="service">Transactional</MenuItem>
+            <MenuItem value="">All mail</MenuItem><MenuItem value="welcome">Welcome</MenuItem><MenuItem value="tip">Campaign</MenuItem><MenuItem value="service">Transactional</MenuItem>
           </TextField>
           <TextField select label="Status" size="small" sx={{ minWidth: 158 }} value={filter.status} onChange={e => setFilter({ ...filter, status: e.target.value })}>
             <MenuItem value="">All statuses</MenuItem>{Object.entries(states).map(([value, label]) => <MenuItem key={value} value={value}>{label}</MenuItem>)}
@@ -178,7 +207,7 @@ export default function AdminEmail() {
         {filter.userId && <Chip sx={{ mt: 1 }} label={'Account ' + filter.userId} onDelete={() => setFilter({ ...filter, userId: '' })} />}
         {data && <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
           Last {data.retention} days · Accepted means the mail server took the message.
-          {data.events ? ' Delivery events are enabled.' : ' Delivery events are not connected.'} Message views are logged.
+          {data.events ? ' Delivery events are enabled.' : ' Delivery events are not connected.'} Message views are logged. Campaign activity covers the first seven days. Image blocking and automatic scans can hide opens or register activity without a reader.
         </Typography>}
       </Box>
       <Box sx={surface} aria-live="polite">
@@ -186,7 +215,8 @@ export default function AdminEmail() {
           <Box sx={{ flex: '1 1 280px', minWidth: 0, overflowWrap: 'anywhere' }}>
             <Typography fontWeight={650}>{m.subject}</Typography>
             <Typography variant="body2" color="text.secondary">{m.recipient}</Typography>
-            <Typography variant="caption" color="text.secondary">{date(m.at)} · {m.kind === 'tip' ? 'Campaign' : 'Transactional'}</Typography>
+            <Typography variant="caption" color="text.secondary">{date(m.at)} · {m.kind === 'tip' ? 'Campaign' : m.kind === 'welcome' ? 'Welcome' : 'Transactional'}</Typography>
+            <Engagement message={m} />
           </Box>
           <Status status={m.status} /><Button size="small" variant="outlined" onClick={() => view(m.id)}>View email</Button>
         </Box>)}

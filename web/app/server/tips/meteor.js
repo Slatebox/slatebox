@@ -20,6 +20,7 @@ import { FEATURES } from './features.mjs'
 import { catalog, decorate } from './catalog.mjs'
 import { libraryPage } from '../../imports/api/common/emailLibraryRows.mjs'
 import { onDeckSaved } from './deck.mjs'
+import { makeWelcome, renderWelcome } from './welcome.mjs'
 import { makeTips } from './worker.mjs'
 import { unsubscribeHandler } from './unsubscribe.mjs'
 import { createUnsubscribeCodes } from './unsubscribe-code.mjs'
@@ -117,18 +118,21 @@ export function installTips({ on, people, signups, agentSlateRows, signupKeysOf,
       { $set: { nextReview: now + 7 * 86400000, reviewedAt: now, preferred: result.preferred, decisions: result.decisions } })
     await refresh()
   }
-  async function account(id, { request = false } = {}) {
+  async function account(id, { request = false, welcome = false } = {}) {
     const user = await Meteor.users.rawCollection().findOne({ _id: id }, { projection: {
-      isAnonymous: 1, emails: 1, isDisabled: 1, 'classroom.student': 1, 'firstTouch.probe': 1,
+      isAnonymous: 1, emails: 1, ...(welcome && { 'profile.firstName':1 }), isDisabled: 1, 'classroom.student': 1, 'firstTouch.probe': 1,
     } })
     if (!(request ? canRequestTips(user) : allowedAccount(user))) return null
     const { meterSettings } = await import('../metering/meteor')
     if (isStaff(user, (await meterSettings()).staffDomains)) return null
     const person = await people.findOne({ _id: id, probe: { $ne: true }, 'steps.signup': { $exists: true } }, { projection: { _id: 1 } })
     const [identity] = signupKeysOf({ emails: user.emails.slice(0, 1) })
-    return person && identity ? { identity, to: user.emails[0].address, unverified: !allowedAccount(user) } : null
+    return person && identity ? { identity, ...(welcome && { firstName:user.profile?.firstName }), to: user.emails[0].address, unverified: !allowedAccount(user) } : null
   }
+  const send = (to, mail) => Email.sendAsync({ to, ...mail })
+  const welcome = makeWelcome({ people, account, send, ready: () => on() && mailReady() })
   const tips = makeTips({
+    firstTipAfter: welcome.firstTipAfter,
     available, account,
     codes: createUnsubscribeCodes(loadMasterKey()?.key),
     rows, live, collect: on, refresh, review, policy: () => config, address: () => config.postalAddress,
@@ -189,7 +193,7 @@ export function installTips({ on, people, signups, agentSlateRows, signupKeysOf,
       const slate = await slates.findOne({ _id, userId }, { projection: { shareId: 1 } })
       return slate?.shareId
     },
-    send: (to, mail) => Email.sendAsync({ to, ...mail }),
+    send,
   })
 
   const invitations = signupInvitations({ people, rows, signups, account, tips, on })
@@ -227,6 +231,12 @@ export function installTips({ on, people, signups, agentSlateRows, signupKeysOf,
     },
     async 'admin.mail.preview'(key) {
       await requireMailAdmin(this.userId)
+      if (typeof key === 'string' && key.startsWith('welcome:')) {
+        const [, field, value] = key.split(':')
+        const interests = ['role','goal'].includes(field) ? { [field]:value } : {}
+        const mail = renderWelcome({ firstName:'Alex', interests })
+        return { subject:mail.subject, ...snapshot(mail) }
+      }
       if (typeof key !== 'string' || !Object.hasOwn(CARDS, key) || CARDS[key].preview) return null
       await refresh()
       const mail = renderTip({ key, address: config.postalAddress || 'Sender address pending', preview: true })
@@ -285,8 +295,10 @@ export function installTips({ on, people, signups, agentSlateRows, signupKeysOf,
     await refresh()
     // per-pod: each server's own copy of the campaign's settings
     Meteor.setInterval(() => refresh().catch(() => { config = {} }), 60000)
+    // per-pod: a separate atomic claim per new account, even when marketing is paused
+    Meteor.setInterval(() => welcome.tick().catch(() => console.warn('Slatebox welcome scheduler unavailable')), 60000)
     // per-pod: one server claims each email before it is sent (worker.mjs dispatch), so none goes out twice
     Meteor.setInterval(() => tips.tick().catch(() => console.warn('Slatebox tips scheduler unavailable')), 15 * 60000)
   })
-  return { ...tips, live }
+  return { ...tips, live, queueWelcome:welcome.queue }
 }

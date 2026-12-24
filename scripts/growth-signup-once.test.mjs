@@ -78,11 +78,12 @@ function collection({ uniqueKeys = false } = {}) {
 
 // accounts: id → { createdAt, isAnonymous, emails, services }; signupKeys hashes them like the Meteor glue does
 const HASH = createSignupKeys(Buffer.alloc(32, 7))
-function setup({ withSignups = true, withKeys = true } = {}) {
+function setup({ welcome, withSignups = true, withKeys = true } = {}) {
   const clock = { at: T0 }
   const stores = { events: collection(), days: collection(), people: collection(), ...(withSignups && { signups: collection({ uniqueKeys: true }) }) }
   const accounts = {}
   const io = {
+    welcome,
     account: async (id) => accounts[id] ?? null,
     state: async () => ({ slate: false, share: false, invite: false, paid: {} }),
     ...(withKeys && { signupKeys: async (id) => (accounts[id] ? HASH(accounts[id]) : []) }),
@@ -266,4 +267,19 @@ test('the Meteor glue: hashed identities under the server key, the store passed 
   assert.match(glue, /ensureGrowthIndexes\(\{ events, days, people, signups \}\)\n\s*\.then\(\(\) => growth\.backfillSignups\(\)\)/)
   // the projection reads addresses and provider ids only (no password, no tokens)
   assert.match(glue, /const SIGNUP_FIELDS = \{ emails: 1, \.\.\.Object\.fromEntries\(SIGNUP_SERVICES\.map\(\(service\) => \[`services\.\$\{service\}\.id`, 1\]\)\) \}/)
+})
+
+test('welcome only for a fresh signup, including OAuth, never a remade account or historical first visit', async () => {
+  const calls = []
+  const { signUp, accounts, funnel, remove } = setup({ welcome:async (...args) => calls.push(args) })
+  const identity = { emails:[{ address:'first@example.org' }] }
+  await signUp('new', identity)
+  await remove('new')
+  await signUp('repeat', identity)
+  for (const [id, age] of [['old',DAY],['oauth',0]]) {
+    accounts[id] = { createdAt:new Date(T0-age), isAnonymous:false, emails:[{ address:id+'@example.org' }] }
+    await funnel.agentDoor({ userId:id })
+  }
+  assert.deepEqual(calls.map(c => c[0]), ['new','oauth'])
+  assert.deepEqual(calls[0], ['new',HASH(identity)[0],T0])
 })

@@ -55,6 +55,7 @@ const slateEvents = () => Slates.rawDatabase().collection('slateEvents')
 const exists = async (collection, filter) => Boolean(await raw(collection).findOne(filter, { projection: { _id: 1 } }))
 
 const io = {
+  welcome: (...args) => tips.queueWelcome(...args),
   // where the account first came from (funnel-core keepFirstTouch): a top-level field, so it outlives a guest
   // signing up (users.identify sets the profile, never this), set once; never published to browsers
   async keepFirstTouch(userId, touch) {

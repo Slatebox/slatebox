@@ -9,6 +9,7 @@ import { cloudOn } from '../cloud-lock-meteor'
 import { addRemovalHooks } from '../removal-hooks.mjs'
 import { loadMasterKey } from '../metering/vault.mjs'
 import { createOutbox, KEEP_DAYS } from './outbox.mjs'
+import { tipEngagement } from './tip-engagement.mjs'
 import { mailgunEvent } from './mailgun-event.mjs'
 
 const master = loadMasterKey()
@@ -19,6 +20,7 @@ const reads = new Mongo.Collection('outboundMailViews').rawCollection()
 const receipts = new Mongo.Collection('outboundMailEvents').rawCollection()
 const outbox = createOutbox({
   rows, reads, master,
+  engagement: mail => tipEngagement(Meteor.users.rawDatabase().collection('personalizedTips'), mail),
   userOf: async address => (await Accounts.findUserByEmail(address, { fields: { _id: 1 } }))?._id,
   addressesOf: async userId => ((await Meteor.users.findOneAsync({ _id: userId }, { fields: { emails: 1 } }))?.emails || []).map(e => e.address),
   warn: message => console.warn(message),

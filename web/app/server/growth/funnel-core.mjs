@@ -215,7 +215,7 @@ export function createGrowthFunnel({ events, days, people, signups = null, io, o
    * any new key to the person's row and is not counted. Without the store, the keys or on an error: counted (once per
    * account, as before), so a sign-up is never lost to this check.
    */
-  async function firstSignup(person) {
+  async function firstSignup(person, fresh) {
     if (!signups || !io.signupKeys) return true
     try {
       const keys = [...new Set((await io.signupKeys(person._id)) || [])].filter((k) => typeof k === 'string' && k)
@@ -233,6 +233,9 @@ export function createGrowthFunnel({ events, days, people, signups = null, io, o
         // another server made the person's row a moment ago (the unique index on keys): a repeat
         if (error?.code === 11000) return false
         throw error
+      }
+      if (fresh && !person.probe && io.welcome) {
+        await io.welcome(person._id, keys[0], at).catch(() => log.warn?.('growth: welcome queue unavailable'))
       }
       return true
     } catch (error) {
@@ -285,7 +288,7 @@ export function createGrowthFunnel({ events, days, people, signups = null, io, o
     }
   }
 
-  async function reach(person, step, kind = null) {
+  async function reach(person, step, kind = null, fresh = false) {
     if (!STEPS.includes(step) && !SIDE_STEPS.includes(step)) return false
     if (step === 'paid' && !PAID_KINDS.includes(kind)) return false
     // the paid prompts count for every account, one from before the funnel too (a team on Cloud since before it)
@@ -394,7 +397,7 @@ export function createGrowthFunnel({ events, days, people, signups = null, io, o
     }
     if (await markOnce(person, step)) {
       // a sign-up counts once per person, not per account (firstSignup): a repeat is marked on the row, never counted
-      if (step === 'signup' && !(await firstSignup(person))) return false
+      if (step === 'signup' && !(await firstSignup(person, fresh))) return false
       // an agent starter says which (the slate's origin, the starter's id): a clean label, else none
       // (and an architecture step, which repository: its campaign label)
       // (and a share or an invitation, the control it came from: stepSource, a known name only)
@@ -448,7 +451,10 @@ export function createGrowthFunnel({ events, days, people, signups = null, io, o
   /** Catches up on every step this account has reached (the visit report, and after a known change). */
   async function reconcile(person, account) {
     const counted = []
-    if (account && account.isAnonymous === false && (await reach(person, 'signup'))) counted.push('signup')
+    // A delayed first visit or OAuth connection from an old account must not trigger a welcome.
+    const created = +new Date(account?.createdAt)
+    const fresh = created > now() - 15 * 60000 && created <= now()
+    if (account && account.isAnonymous === false && (await reach(person, 'signup', null, fresh))) counted.push('signup')
     if (person.firstDay && person.firstDay !== dayOf(now()) && (await reach(person, 'return'))) counted.push('return')
     const marked = person.steps || {}
     const open = person.source === EXISTING
@@ -566,7 +572,8 @@ export function createGrowthFunnel({ events, days, people, signups = null, io, o
     if (!on() || typeof userId !== 'string' || !userId) return false
     const person = await people.findOne({ _id: userId })
     if (!person) return false
-    return reach(person, name, kind)
+    // Explicit signup also covers a long-lived guest converting to a member.
+    return reach(person, name, kind, name === 'signup')
   }
 
   /**

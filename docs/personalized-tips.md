@@ -1,5 +1,15 @@
 # Personalized Slatebox tips
 
+## The first email
+
+A new Cloud signup queues one personal welcome independently of marketing preferences. After three minutes the worker checks for the original verified address and reads the latest onboarding answers. A specific goal takes priority over a role. Without answers Tim asks what the member hopes to make first. Replies go to tips@slatebox.com. The note contains no offers, links, images or tracking. It neither subscribes the member nor changes the control group.
+
+The worker skips probes, students, staff, guests, disabled accounts, changed addresses and accounts without a tracked signup. Only a first identity can queue a note. There is no historical import. Each worker claims before sending and leaves ambiguous deliveries for review in Admin → Email. The first subscribed tip and control observation wait until at least 24 hours after the welcome was accepted. The 14-day tip window still applies.
+
+Choose Campaign in Admin → Email to preview each question. In Send history, select Welcome to check delivery. Campaign rows and details show the first estimated image open, first tracked click and destination, signed-in return and goal, when available. Image blocking and automated requests make opens and clicks uncertain. Viewing the archived message never loads an engagement link.
+
+## Tip enrollment
+
 Cloud collects preferences while sending is paused. A default preference is distinct from permission to deliver. The first eligible tab presents the email choice. U.S. signups may have a default preference. December 2026 members can confirm from any location, without waiting for a country lookup. Profile offers the same choice. Guests, students, staff, probes, prior stops and privacy signals remain excluded.
 
 The scheduler selects only explicit confirmations, rechecks before sending and waits for the same verified address. A request records the consent version, time and source. Unconfirmed defaults have no due time. The 14-day delivery window starts with confirmation. Profile and the footer unsubscribe work while paused. Mailgun requires express permission for promotional mail under its [acceptable use policy](https://www.mailgun.com/legal/aup/).
@@ -46,7 +56,7 @@ Recheck the current account, verified address and slate ownership before sending
 | An agent created an unopened slate | Open that slate | Owner edits that slate |
 | Explored courses with an eligible source slate, or shared or presented work after three days | Open the course builder with the owned slate attached | A playable course draft is saved |
 | Browsed infographics, or edited work after five days, without making one | Open a new slate with the infographic prompt ready to finish | First save of an infographic on a slate |
-| No populated slate after one hour | Open the presentation prompt | Owner saves a presentation |
+| No populated slate when the first tip is due | Open the presentation prompt | Owner saves a presentation |
 | Has edited but has yet to share, day two onward | Reopen a slate | Shares a slate |
 | Has shared or opened an agent slate and has no saved presentation, after three days | Open the presenter on a slate | Owner saves a presentation for that slate |
 
@@ -65,7 +75,7 @@ While sending is enabled, a weekly review compares randomized first assignments 
 ## Measurement in Admin → Growth
 
 Use the difference in seven-day owner edit rates as the primary measure. Also compare shares, playable course drafts and saved infographics. Learning a course does not count as creating one.
-Assignment is random per enrollment, with 20% receiving no email. Each arm starts its clock when the first tip becomes eligible.
+Assignment is random per enrollment, with 20% receiving no tips. Each arm starts its clock when the first tip becomes eligible.
 Count people with a full seven days in both arms, including failures in the email arm.
 Differences are in percentage points. At low volume, read the counts before the percentages. A difference alone does not establish a reliable effect.
 
