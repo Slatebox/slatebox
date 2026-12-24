@@ -209,7 +209,15 @@ for (const [turn, was, turned] of [['on its side', UPRIGHT, ON_ITS_SIDE], ['upri
     } else await change(page, { preview: previewOf(fox) })
     const shown = await middle(was)
     await change(page, turned, 700)
-    sameView(await middle(turned), shown, 'the middle of the view')
+    // The board has not taken the view: it is on what is shown still. A draft stays as it was; a drawing is seen whole on the
+    // turned phone too, about the same middle (previewCamera.mjs), whatever zoom that takes.
+    const now = await middle(turned)
+    if (how.startsWith('a draft')) sameView(now, shown, 'the middle of the view')
+    else {
+      sameView({ ...now, zoom: shown.zoom }, shown, 'the middle of the view')
+      const drawn = await page.locator('[data-node-id^="preview-"]').first().getAttribute('data-node-id')
+      whole(await spot(page, drawn), turned, 'the drawing, on the turned phone')
+    }
     if (how.startsWith('replaced')) {
       await change(page, { preview: previewOf({ ...fox, text: 'another fox' }) }, 700)
       expect(Math.abs((await view(page)).x - fitted.x), 'the next take is still on show').toBeGreaterThan(100)
