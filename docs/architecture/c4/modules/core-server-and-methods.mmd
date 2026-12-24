@@ -1,23 +1,23 @@
-%% slatebox:b6a3b44c5c rev:40 hash:8ac2dad3ab60c5de
+%% slatebox:b6a3b44c5c rev:68 hash:bc316c79ed1a1dd1
 %% Modules: Core server and methods
-%% As of Slatebox/slatebox @ 4b8df87
+%% As of Slatebox/slatebox @ 48be5a8
 %% Core server and methods: Meteor server boot routines, core business logic methods, and primary server actions. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
-%% 36 smaller folders are shown together as one box.
+%% 44 smaller folders are shown together as one box.
 %% Not drawn: more imports between these folders.
 %% Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Package by zahrotul fuadah, Server by YOSHA, code by BlockSurvey, hierarchy by Stephen Copinger.
 flowchart LR
   subgraph ga_wbw7k6mtdy5v["Core server and methods"]
-    ga_2tthyuyv5v5w("SEO<br>Search indexing redirects and galleries")
-    ga_3zxk6vts7r4q["Shape library<br>Shape library search and integrations"]
-    ga_65yqnd6r36cv["Core server logic<br>Admin billing API and upload logic"]
-    ga_djsavcbrnuw3["+36 more folders"]
-    ga_ejcrmyjhmb4x["Dynamic import<br>Lazy loading caching and request handling"]
-    ga_ftfk23lupnrw("First load shells<br>Initial canvas and course shells")
-    ga_hd7f5svoyckn["Growth tracking<br>Funnel adoption and signup tracking"]
-    ga_mukiwp2qtj4t["Shared code<br>Shared utilities for server code"]
-    ga_ohcxs42cvpdi("Database indexes<br>Database indexes and their setup")
-    ga_xezkghfutgyk["Team memberships<br>Team memberships and slate collaboration"]
-    ga_yciwpmsgod5l[/"Business logic methods<br>Core business and collaboration methods"/]
+    ga_2fj2smmqri6b["Tips<br>Personalized tips and engagement campaigns"]
+    ga_65yqnd6r36cv["Core server<br>Boot, tokens, billing, hooks, routes"]
+    ga_djsavcbrnuw3["+44 more folders"]
+    ga_ejcrmyjhmb4x["Dynamic import<br>Dynamic loading with caching and limits"]
+    ga_ftfk23lupnrw("First load<br>Initial shell and bundle loading")
+    ga_hd7f5svoyckn["Growth<br>Growth events, signups, adoption tracking"]
+    ga_mukiwp2qtj4t["Shared code<br>Shared utilities, calls AWS"]
+    ga_ohcxs42cvpdi("Indexes<br>Database indexes and ensure setup")
+    ga_rtczbdlyzdxx["Repo map<br>GitHub repository maps generation"]
+    ga_xezkghfutgyk["Teams<br>Team memberships and slate collaboration"]
+    ga_yciwpmsgod5l[/"Core methods<br>Business, canvas, email method handlers"/]
     ga_yzzmkkfehe3i["Server actions<br>Primary server actions and API routes"]
   end
   ga_65yqnd6r36cv -->|"uses"| ga_ftfk23lupnrw
@@ -31,8 +31,7 @@ flowchart LR
   ga_yzzmkkfehe3i -->|"uses / reads and writes"| ga_djsavcbrnuw3
   ga_yzzmkkfehe3i -->|"uses"| ga_mukiwp2qtj4t
   ga_yzzmkkfehe3i -->|"calls"| ga_yciwpmsgod5l
-  click ga_2tthyuyv5v5w "https://github.com/Slatebox/slatebox/tree/main/web/app/server/seo" _blank
-  click ga_3zxk6vts7r4q "https://github.com/Slatebox/slatebox/tree/main/web/app/server/shapes" _blank
+  click ga_2fj2smmqri6b "https://github.com/Slatebox/slatebox/tree/main/web/app/server/tips" _blank
   click ga_65yqnd6r36cv "https://github.com/Slatebox/slatebox/tree/main/web/app/server" _blank
   click ga_djsavcbrnuw3 "https://github.com/Slatebox/slatebox/tree/main/web/app" _blank
   click ga_ejcrmyjhmb4x "https://github.com/Slatebox/slatebox/tree/main/web/app/packages/dynamic-import" _blank
@@ -40,6 +39,7 @@ flowchart LR
   click ga_hd7f5svoyckn "https://github.com/Slatebox/slatebox/tree/main/web/app/server/growth" _blank
   click ga_mukiwp2qtj4t "https://github.com/Slatebox/slatebox/tree/main/web/app/server/common" _blank
   click ga_ohcxs42cvpdi "https://github.com/Slatebox/slatebox/tree/main/web/app/server/indexes" _blank
+  click ga_rtczbdlyzdxx "https://github.com/Slatebox/slatebox/tree/main/web/app/server/repo-map" _blank
   click ga_xezkghfutgyk "https://github.com/Slatebox/slatebox/tree/main/web/app/server/teams" _blank
   click ga_yciwpmsgod5l "https://github.com/Slatebox/slatebox/tree/main/web/app/server/methods" _blank
   click ga_yzzmkkfehe3i "https://github.com/Slatebox/slatebox/tree/main/web/app/server/actions" _blank

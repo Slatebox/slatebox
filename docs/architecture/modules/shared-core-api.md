@@ -13,18 +13,18 @@ Common data structures for element styling, visual templates, canvas slates, and
 ```mermaid
 flowchart LR
   subgraph ga_wirjqxm3yp4d["Shared core API"]
-    ga_3b3c352hunsm["+5 more folders"]
-    ga_3fwwhmsioep6["Shared core data<br>Agent, agents, and auth structures"]
-    ga_7h4fjqhj3iar["Presentation view layers<br>Presentation art and composition layers"]
-    ga_aqk2cblek6h7("Library slates<br>Canvas slate templates library")
-    ga_dhbastihobjn["Vendor icons<br>Vendor service icons and legend"]
-    ga_eni2ufey5367[/"Architecture<br>Element styling and architecture content"/]
-    ga_hmdqjeuhpdyg("Library infographics<br>Poster infographic templates")
-    ga_jkze4jqa2tpw("Rooms<br>Room layout, activity, and limits")
-    ga_p3tuoeendql6("Diagram export<br>Export diagrams to external formats")
-    ga_ydbwukr2ig6h["Billing<br>Payment route and top-up"]
-    ga_z2f4hzr6m5x5["Security<br>Security model, sources, and views"]
-    ga_zh52536vlupn("Library decks<br>Visual template deck library")
+    ga_3b3c352hunsm["+7 more folders"]
+    ga_3fwwhmsioep6["Shared code<br>Core agent and agent data collections"]
+    ga_7h4fjqhj3iar["Presentation interface<br>Presentation artwork compose export layers"]
+    ga_aqk2cblek6h7("Library slates<br>Canvas slate templates for planning")
+    ga_dhbastihobjn["Vendor icons<br>Vendor services icons and legend"]
+    ga_eni2ufey5367[/"Architecture<br>Architecture elements and evidence…"/]
+    ga_jkze4jqa2tpw("Rooms<br>Collaboration activity questions reactions…")
+    ga_p3tuoeendql6("Diagram export<br>Exports diagrams to external tools")
+    ga_wuofetxwzrc3["Repo map<br>Repository graph layout and manifests"]
+    ga_yks5zqsm23su("Diagram slate linking<br>Links diagrams to canvas slates")
+    ga_z2f4hzr6m5x5["Security<br>Security models sources templates views"]
+    ga_zh52536vlupn("Library decks<br>Reusable presentation decks and listings")
   end
   ga_3fwwhmsioep6 -->|"uses"| ga_dhbastihobjn
   ga_3fwwhmsioep6 -->|"calls"| ga_eni2ufey5367
@@ -32,14 +32,19 @@ flowchart LR
   ga_7h4fjqhj3iar -->|"uses"| ga_jkze4jqa2tpw
   ga_aqk2cblek6h7 -->|"calls"| ga_eni2ufey5367
   ga_jkze4jqa2tpw -->|"reads and writes"| ga_3fwwhmsioep6
+  ga_wuofetxwzrc3 -->|"calls"| ga_eni2ufey5367
+  ga_yks5zqsm23su -->|"reads and writes"| ga_3fwwhmsioep6
+  ga_yks5zqsm23su -->|"uses"| ga_dhbastihobjn
+  ga_yks5zqsm23su -->|"calls"| ga_eni2ufey5367
   ga_z2f4hzr6m5x5 -->|"calls"| ga_eni2ufey5367
+  ga_zh52536vlupn -->|"reads and writes"| ga_3fwwhmsioep6
   ga_zh52536vlupn -->|"calls"| ga_eni2ufey5367
 ```
 
-As of Slatebox/slatebox @ 4b8df87.
+As of Slatebox/slatebox @ 48be5a8.
 
 Shared core API: Common data structures for element styling, visual templates, canvas slates, and presentation view layers. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 
-5 smaller folders are shown together as one box.
+7 smaller folders are shown together as one box.
 
-Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Package by zahrotul fuadah, Server by YOSHA, Speedometer by Rizalwale, code by BlockSurvey, hierarchy by Stephen Copinger, website by Selot Lo.
+Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Package by zahrotul fuadah, Server by YOSHA, code by BlockSurvey, hierarchy by Stephen Copinger, website by Selot Lo.

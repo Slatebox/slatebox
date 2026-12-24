@@ -1,15 +1,15 @@
-%% slatebox:4332dafeeb rev:22 hash:57f7cb377b934f5c
+%% slatebox:4332dafeeb rev:31 hash:8f3ea7c1dbb361a7
 %% Modules: Learning and classrooms
-%% As of Slatebox/slatebox @ 4b8df87
+%% As of Slatebox/slatebox @ 48be5a8
 %% Learning and classrooms: LMS features including educational classrooms, course curriculums, assignment trackers, and certification badges. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 %% Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, code by BlockSurvey, hierarchy by Stephen Copinger.
 flowchart LR
   subgraph ga_myujnllcnftc["Learning and classrooms"]
-    ga_2jzb4ce3brw3["Course and assignment management<br>Handles course enrollments, assignments…"]
-    ga_5jsjkwvhdxqx["Classroom<br>Manages classroom connections and Google…"]
-    ga_b7ftzzxlom3m["Course and badge models<br>Defines course structures and badge…"]
-    ga_kpddbv6aqv4z["Attestations<br>Verifies badges and educational credentials"]
-    ga_of7bgdsbnlon[/"Roster<br>Integrates school rosters with external…"/]
+    ga_2jzb4ce3brw3["Course assignment management<br>Courses, assignments, attempts…"]
+    ga_5jsjkwvhdxqx["Classroom<br>Classroom posts, links, imports, search"]
+    ga_b7ftzzxlom3m["Shared course badge logic<br>Shared course and badge standards"]
+    ga_kpddbv6aqv4z["Attestations<br>Credential verification and badge rendering"]
+    ga_of7bgdsbnlon[/"Roster<br>Class rosters, accounts, codes and logins"/]
   end
   ga_2jzb4ce3brw3 -->|"uses"| ga_b7ftzzxlom3m
   ga_5jsjkwvhdxqx -->|"reads and writes"| ga_2jzb4ce3brw3
