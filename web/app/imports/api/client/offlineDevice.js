@@ -3,6 +3,7 @@
 // and the browser's install offer, kept for the Help menu's "Install app" item (install-app.mjs).
 import { Meteor } from 'meteor/meteor'
 import CONSTANTS from '../common/constants'
+import { allWhoLeft, cameBack, leavesHere, leftHere } from '../common/left-here.mjs'
 import { idIsOf, memoryBackend, offlineSlates, slateOfId } from '../common/offline-slates.mjs'
 import { dropPaintedName, ownSlateNames } from '../common/own-slate-names.mjs'
 import { holdInstallOffer } from '../common/install-app.mjs'
@@ -110,7 +111,7 @@ export const offlineOn = () => !(Meteor.settings?.public?.offline === false)
 // kept here beyond the page, so no name is either.
 export const ownNames = ownSlateNames({ storage: () => window.localStorage, enabled: () => offlineOn() && hasIndexedDB() })
 
-export const deviceSlates = offlineSlates({ backend: hasIndexedDB() ? idbBackend() : memoryBackend(), names: ownNames, enabled: offlineOn })
+export const deviceSlates = offlineSlates({ backend: hasIndexedDB() ? idbBackend() : memoryBackend(), names: ownNames, enabled: offlineOn, left: leftHere })
 
 /**
  * The server refused this slate, or it was deleted: its name goes from this device, and from the page if painted, and so
@@ -241,8 +242,9 @@ export async function askIfGone(userId) {
   await settleGoneAsks()
 }
 
-/** This person is about to have their account deleted (true), or it was not (false): the next page forgets this device. */
+/** This person is about to have their account deleted (true), or it was not (false): the next page forgets this device, and no tab keeps more. */
 export function forgetDeviceNext(on) {
+  if (on) leavesHere(Meteor.userId()); else cameBack(Meteor.userId())
   try { if (on) window.localStorage.setItem(FORGET_KEY, '1'); else window.localStorage.removeItem(FORGET_KEY) } catch { /* Storage is blocked. */ }
 }
 
@@ -292,6 +294,8 @@ export function sweepCopies() {
   const sweep = () => {
     sweeping = false
     const user = Meteor.user()
+    // (written by a tab that was closed before it could look again)
+    allWhoLeft().forEach(userId => { deviceSlates.forgetPerson(userId).catch(() => {}) })
     deviceSlates.keepOnlyFor(deviceUserId(), { member: user?.isAnonymous === false && Meteor.userId() === deviceUserId() }).catch(() => {})
   }
   atIdle(sweep)

@@ -16,6 +16,7 @@ import CONSTANTS from '../common/constants'
 import {
   baseBefore, changedSince, changesContent, goneFrom, hadWords, keepsOffline, teamlessGuest, putBackOf, refusalOf, retryWait, stillMine, stillOld, takenBy, waitingAsText, withWaiting,
 } from '../common/offline-slates.mjs'
+import { leftHere } from '../common/left-here.mjs'
 import { SLATE_CLOSED, stillOpen, takenDown } from '../common/slate-closed.mjs'
 import { saveBaseOf } from '../common/slate-save-patch.mjs'
 import { copyOfWords, followEdits, notesWritten, ownOnly, screened } from '../common/own-words.mjs'
@@ -41,12 +42,23 @@ const PAGE = Math.random().toString(36).slice(2, 10)
 //   entries  the changes it opened with (offline-slates.mjs waits), until the server has them and the room was settled
 //   drawn    the slate as it was drawn then, with those changes, before the room was joined (stillMine)
 //   owes     something is not on the server yet
+//   owner    who the slate was opened for on this page      member   whether that is a member (not a guest)
 //   took     the notes those changes took away, and those a run did (tookAway), for as long as the page is open (takenAway)
 const places = new Map()
 const placeOf = (key) => {
   if (!places.has(key)) places.set(key, { access: null, entries: [], took: new Set(), drawn: null, settled: true, heard: false, owes: false, turn: 0, unkept: false, mayWrite: null, keep: null, failed: null, refused: null, accessEnded: null, accessBack: null, edits: null, checked: null })
   return places.get(key)
 }
+// The person whose slate page this is signed out here themselves (left-here.mjs), also when someone else signed in since.
+const ownerLeft = place => leftHere(place.owner)
+// Whose this page's changes are: the member it was opened for, also when someone else signed in since (a tab that slept). Never
+// kept, nor saved, as that person's. (A guest who signed in went on as that member: guest-handover.js.)
+const opensFor = (place) => { place.owner = deviceUserId(); place.member = Meteor.user()?.isAnonymous === false } // eslint-disable-line no-param-reassign
+const whose = (place) => { const here = deviceUserId(); return here && place.member && place.owner && here !== place.owner ? place.owner : here }
+const within1s = work => Promise.race([Promise.resolve(work).catch(() => {}), new Promise((resolve) => { setTimeout(resolve, 1000) })])
+const notTheirs = (place) => { const here = deviceUserId(); return Boolean(here) && whose(place) !== here }
+/** Whether this slate's page was opened for a member and somebody else is signed in now: nothing of it is sent as theirs. */
+export const someoneElses = key => notTheirs(placeOf(key))
 const takesOf = place => place.entries.map(entry => entry.saveId)
 // Changes neither saved nor kept (a slate that is not kept here, or a browser with no room): the browser asks before it closes the page.
 // `offered`: words a notice offers to keep, held nowhere else until it is answered.
@@ -97,6 +109,7 @@ export function settleName(key, answer) {
  */
 export function rememberLoaded({ key, slateBase, accessLevel, requiresTracking, asEmbed, isNew = false }) {
   const userId = deviceUserId()
+  opensFor(placeOf(key))
   const access = isNew ? 'edit' : accessFrom(accessLevel)
   const teamless = !isNew && teamlessGuest({ user: Meteor.user(), slateBase, access })
   const loaded = { userId, slateBase, requiresTracking, asEmbed, access, teamless }
@@ -285,17 +298,19 @@ export function keepWhileOffline(key, pageSlate) {
   let last = null
   let timer = null
   place.base = null
+  opensFor(place)
   // `always`: also with a connection, when a save did not go through
   const keep = async (always = false) => {
     const slate = getSlate()
     // (a browser that says it has no network: the connection only looks open until its heartbeat runs out)
     if (!slate?.saveBase || (!always && !place.owes && Meteor.status().connected && navigator.onLine !== false)) return
     if (place.mayWrite && !place.mayWrite()) return
+    if (ownerLeft(place)) return
     let json
     try { json = slate.exportJSON() } catch { return }
     if (json === last) return
     const exported = exportForSave(slate)
-    const userId = deviceUserId()
+    const userId = whose(place)
     // Nothing changed since the server last held it: nothing waits.
     if (!userId || !changedSince(slate.saveBase, exported)) { last = json; return }
     last = json
@@ -310,7 +325,7 @@ export function keepWhileOffline(key, pageSlate) {
         if (!place.unkept) place.tell?.('noroom')
         return false
       })
-    unkept(place, !kept || !hasIndexedDB())
+    unkept(place, (!kept || !hasIndexedDB()) && !ownerLeft(place))
   }
   place.keep = keep
   // With a connection that looks open: what the server has not answered for is kept too, and let go once it has (attempt).
@@ -507,7 +522,7 @@ export function saveUnsaved(key, { getSlate: pageSlate, save, look, mayWrite, te
     // a save already on its way may still be taken
     await waitFor(() => !savesWaiting(), 3000)
     if (stopped) return
-    const userId = deviceUserId()
+    const userId = whose(place)
     const open = slate && !takenDown(slate)
     const exported = open ? exportForSave(slate) : null
     if (open && extra.length) exported.nodes = [...exported.nodes, ...extra]
@@ -515,7 +530,7 @@ export function saveUnsaved(key, { getSlate: pageSlate, save, look, mayWrite, te
     mine = now && changesContent(now) ? [now] : []
     cards = [...extra]
     let kept = false
-    if (userId && mine.length) {
+    if (userId && mine.length && !ownerLeft(place)) {
       kept = Boolean(await quietly(deviceSlates.keepPending({ key, userId, slate: now.slate, saveBase: now.saveBase, page: PAGE, takes: takesOf(place), access: place.access, ...nameSave(slate, slate.exportJSON()) })))
     }
     if (userId) await quietly(deviceSlates.refuse(key, userId, 'no right to edit'))
@@ -642,7 +657,7 @@ export function saveUnsaved(key, { getSlate: pageSlate, save, look, mayWrite, te
   async function attempt() {
     const slate = getSlate()
     if (slate && !slate.saveBase) { await firstSave(); return } // eslint-disable-line no-use-before-define
-    if (stopped || ended || busy || !place.owes || (!place.settled && !place.drawn) || !slate?.saveBase || !Meteor.status().connected || !mayWrite()) return
+    if (stopped || ended || busy || !place.owes || (!place.settled && !place.drawn) || !slate?.saveBase || !Meteor.status().connected || !mayWrite() || notTheirs(place)) return
     const userId = deviceUserId()
     if (Meteor.loggingIn() || savesWaiting()) { later(1000); return }
     busy = true
@@ -681,7 +696,7 @@ export function saveUnsaved(key, { getSlate: pageSlate, save, look, mayWrite, te
   }
   // A new slate the server has not made yet: its save is its first (nothing of it is held anywhere else).
   async function firstSave() {
-    if (stopped || ended || busy || !place.owes || !Meteor.status().connected || !mayWrite()) return
+    if (stopped || ended || busy || !place.owes || !Meteor.status().connected || !mayWrite() || notTheirs(place)) return
     if (Meteor.loggingIn() || savesWaiting()) { later(1000); return }
     busy = true
     try {
@@ -699,10 +714,10 @@ export function saveUnsaved(key, { getSlate: pageSlate, save, look, mayWrite, te
   // one write for the session that ended: a second call (Sign out's page, askIfGone) waits for the same one
   let ending = null
   async function keepLastWords() {
-    const userId = person
+    const userId = person && place.member && place.owner && person !== place.owner ? place.owner : person
     person = null
     const slate = getSlate()
-    if (!userId || stopped || ended || signingOut() || !slate?.saveBase || !mayWrite()) return
+    if (!userId || stopped || ended || signingOut() || leftHere(userId) || ownerLeft(place) || !slate?.saveBase || !mayWrite()) return
     const extra = closeNote(slate)
     if (extra.touched) editsOf(key).mine({ type: 'onNodeTextChanged', data: extra.touched })
     const entry = { slate: exportForSave(slate), saveBase: slate.saveBase, at: Date.now() }
@@ -716,7 +731,10 @@ export function saveUnsaved(key, { getSlate: pageSlate, save, look, mayWrite, te
   }
   const session = Tracker.autorun(() => {
     const now = Meteor.userId()
-    if (now) { person = now; ending = null }
+    // (a member's page, and somebody else signed in since: what is on it waits for that member, and the page opens again as
+    // the person who is here, so nothing either of them does goes under the other's name)
+    if (now && notTheirs(place)) Tracker.nonreactive(() => { person ??= place.owner; within1s(sessionEnded()).finally(() => window.location.reload()) })
+    else if (now) { person = now; ending = null }
     else if (person && !Meteor.loggingIn()) Tracker.nonreactive(() => { sessionEnded() })
   })
   // After a disconnect, not all pages at once; a slate just drawn, as soon as its room is there (settle), unless the

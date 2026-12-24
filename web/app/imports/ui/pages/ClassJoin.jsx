@@ -23,10 +23,12 @@ import { isStudentAccount } from '../../api/common/classroom.mjs'
 const frame = { maxWidth: 480, mx: 'auto', p: 3, mt: 6 }
 const reasonOf = (error, fallback) => error?.reason || error?.message || fallback
 
-// Whoever was signed in on this device first goes; then the student signs in.
+// Whoever was signed in on this device first goes (their unsaved changes are saved, or they are asked about them, first); then the
+// student signs in.
+const STILL_HERE = { reason: 'Someone is still signed in here, with changes that are not saved yet. Save them first, then start again.' }
 function signInAs(slateboxClass, done) {
   const go = () => Accounts.callLoginMethod({ methodArguments: [{ slateboxClass }], userCallback: done })
-  if (Meteor.userId()) signOutHere().then(go)
+  if (Meteor.userId()) signOutHere({ forget: true }).then(out => (out ? go() : done(STILL_HERE)))
   else go()
 }
 

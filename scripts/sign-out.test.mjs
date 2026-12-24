@@ -136,8 +136,11 @@ test('the account menu signs out to the sign-in page, not to My slates', () => {
   assert.match(client, /Accounts\.onLogout\(/)
   // words typed in a comment and not posted go too: by Sign out here, in another tab, and when a page signs out of an account
   assert.match(client, /stopKeeping\(\)\n\s+forgetDrafts\(\)/)
-  assert.match(client, /staying = true\n\s+forgetDrafts\(\)/)
-  assert.match(client, /if \(signedOut\(\)\) forgetDrafts\(\)/)
+  assert.match(client, /staying = true\n\s+const id = deviceUserId\(\)\n\s+if \(forget\) leavesHere\(id\)\n\s+forgetDrafts\(\)\n\s+if \(forget\) await within\(LOOK_LIMIT_MS, \(\) => deviceSlates\.forgetPerson\(id\)\)/)
+  assert.match(client, /if \(leftHere\(id\)\) forgetDrafts\(\)/)
+  // their other tabs are told first of all (left-here.test.mjs), and once they sign in again, not as a session is taken up again
+  assert.match(client, /async function signOutNow\(\) \{\n\s+leaving = true\n[^\n]*\n\s+leavesHere\(deviceUserId\(\)\)\n\s+stopKeeping\(\)/)
+  assert.match(client, /Accounts\.onLogin\(\(login\) => \{ if \(login\?\.type !== 'resume'\) cameBack\(Meteor\.userId\(\)\) \}\)/)
   assert.match(client, /Accounts\.onLogin\(\(\) => clearSignedOut/)
   // what waits is saved or asked about before anything is forgotten (offline-edits.spec.mjs walks it)
   const asks = client.indexOf('return mayLeave()')

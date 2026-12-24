@@ -3,7 +3,8 @@ import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
 import { Tracker } from 'meteor/tracker'
 import { useLocation, useNavigationType } from '../../ui/router'
-import { askIfGone, deviceSlates, endSession, forgetDevice, forgetNames, getOpenPage, ownNames, stopKeeping, sweepCopies } from './offlineDevice'
+import { cameBack, leavesHere, leftHere } from '../common/left-here.mjs'
+import { askIfGone, deviceSlates, deviceUserId, endSession, forgetDevice, forgetNames, getOpenPage, ownNames, stopKeeping, sweepCopies } from './offlineDevice'
 import { forgetPlace } from '../common/signin-place.mjs'
 import { forgetDrafts } from '../../ui/components/comment-drafts.mjs'
 import {
@@ -64,6 +65,8 @@ export async function signOut() {
 
 async function signOutNow() {
   leaving = true
+  // (before anything is cleared: their other tabs keep nothing after it, left-here.mjs)
+  leavesHere(deviceUserId())
   stopKeeping()
   forgetDrafts()
   try { forgetPlace(window.sessionStorage) } catch { /* storage is blocked */ }
@@ -96,10 +99,20 @@ export function logoutQuietly(callback) {
 
 /**
  * A page that signs this browser out of an account and goes on itself: what was kept of that account goes too,
- * except changes that wait to be saved, which stay for that same person (endSession). */
-export const signOutHere = () => new Promise((resolve) => {
+ * except changes that wait to be saved, which stay for that same person (endSession). `forget`: someone else goes on at
+ * this computer (a class's sign-in card): those go too, saved first or asked about as with Sign out; answers false when they
+ * stay. Only theirs: what waits here for others is not this person's to clear. */
+export const signOutHere = async ({ forget = false } = {}) => {
+  if (forget && !await mayLeave()) return false
   staying = true
+  const id = deviceUserId()
+  if (forget) leavesHere(id)
   forgetDrafts()
+  if (forget) await within(LOOK_LIMIT_MS, () => deviceSlates.forgetPerson(id))
+  await loggedOut()
+  return true
+}
+const loggedOut = () => new Promise((resolve) => {
   // (when the server does not answer for it, this browser still lets go of the session, as Sign out does)
   Meteor.logout(async (error) => {
     try { if (error) await Accounts.makeClientLoggedOut() } finally { staying = false; resolve() }
@@ -133,15 +146,17 @@ Meteor.startup(() => {
     if (user.isAnonymous) { memberId = null; forgetMember(storage()) } else { memberId = user._id; rememberMember(storage(), user._id) }
   })
   Accounts.onLogin(() => clearSignedOut(storage()))
+  // (a session taken up again is no sign that they are back: the sign-out in another tab may not be through)
+  Accounts.onLogin((login) => { if (login?.type !== 'resume') cameBack(Meteor.userId()) })
   // someone else than who was here: the names of that person's slates go (own-slate-names.mjs), and their copies
   Accounts.onLogin(() => ownNames.keepOnlyFor(Meteor.userId()))
   Accounts.onLogin(() => sweepCopies())
   Accounts.onLogout(() => {
     // whatever ended the session, and whoever goes on here: no name of its slates is painted again
     forgetNames()
-    // (Sign out in another tab marked this browser; a session that only expired keeps its person's typed words)
-    if (signedOut()) forgetDrafts()
     const id = Meteor.userId()
+    // (their own Sign out, in another tab; a session that only expired keeps its person's typed words)
+    if (leftHere(id)) forgetDrafts()
     const next = afterLogout({
       leaving, quiet, staying,
       memberInPage: Boolean(id && id === memberId),

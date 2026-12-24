@@ -615,9 +615,9 @@ test('a trade is known as held from the moment the board hands it over', () => {
   assert.match(read('web/app/imports/ui/components/workshop/useWorkshopOnCanvas.js'), /const answer = new Promise\(resolve => answers\.current\.set\(sent, resolve\)\)\n\s*holdTrade\(engine, change, answer\)\n\s*playRef\.current\(\)/)
 })
 
-test('the canvas watches its slate (not a reader\'s or a commenter\'s, not offline) and sends what waits before it closes', () => {
+test('the canvas watches its slate (not a reader\'s or a commenter\'s, not offline, not once someone else is signed in) and sends what waits before it closes', () => {
   const canvas = read('web/app/imports/ui/pages/Canvas.jsx')
-  assert.match(canvas, /watchLeave\(leaveKeyOf\(sBase\), \(\) => slate\.current && !accessLevel\.current\?\.isReadOnly && !accessLevel\.current\?\.isCommentOnly && !offline && leaveSaveOf\(\{/)
+  assert.match(canvas, /watchLeave\(leaveKeyOf\(sBase\), \(\) => slate\.current && !someoneElses\(id\) && !accessLevel\.current\?\.isReadOnly && !accessLevel\.current\?\.isCommentOnly && !offline && leaveSaveOf\(\{/)
   const close = canvas.indexOf('flushLeave(leaveKeyOf(slate.current))')
   assert.ok(close > 0 && close < canvas.indexOf('slate.current?.destroy?.()\n      slate.current = null'), 'sent before the slate is taken down')
   assert.match(read('web/app/imports/api/client/saveSlateLite.js'), /if \(!patchChanges\(request\.patch\)\) return null/)

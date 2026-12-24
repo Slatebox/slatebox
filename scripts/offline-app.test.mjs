@@ -197,7 +197,7 @@ test('the pages: the worker is registered at start; the connection notice never 
   assert.match(device, /window\.top !== window\.self\) return/, 'never inside another site\'s page')
   assert.match(device, /public\?\.offline === false/, 'a server can turn it off, removing any worker')
   // off: no copy is made, the worker's copies go as well as the worker, and the slate copies of nobody here go at every start
-  assert.match(device, /offlineSlates\(\{ [^\n]*enabled: offlineOn \}\)/)
+  assert.match(device, /offlineSlates\(\{ [^\n]*enabled: offlineOn, left: leftHere \}\)/)
   const register = device.slice(device.indexOf('export function registerOffline'))
   for (const step of ['forgetWorkerCopies()', 'sweepCopies()', "getItem(FORGET_KEY) === '1'"]) {
     assert.ok(register.indexOf(step) > 0 && register.indexOf(step) < register.indexOf("'serviceWorker' in navigator"), `${step}, also in a browser with no worker`)

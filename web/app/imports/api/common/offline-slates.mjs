@@ -350,8 +350,9 @@ const plain = value => JSON.parse(JSON.stringify(value ?? null))
  *     answers ({ put, drop: [ids] }), in one step, so two tabs never overwrite each other's
  *   backend.dropPending(test): deletes the waiting entries `test(entry)` picks
  *   enabled: whether this server keeps slates on the device (settings.public.offline)
+ *   left(userId): whether this person signed out here (left-here.mjs): nothing more of theirs is kept
  */
-export function offlineSlates({ backend, names = null, enabled = () => true, now = () => Date.now() }) {
+export function offlineSlates({ backend, names = null, enabled = () => true, left = () => false, now = () => Date.now() }) {
   const mine = (entry, userId) => (entry && userId && entry.userId === userId ? entry : null)
   const pageOf = entry => entry.page ?? ''
   const read = async (key, pick = () => true) => {
@@ -372,6 +373,23 @@ export function offlineSlates({ backend, names = null, enabled = () => true, now
       return { drop: late.map(entry => entry.key) }
     })
     return { kept, entries }
+  }
+
+  async function forgetPerson(userId) {
+    if (!userId) return
+    await backend.dropPending(entry => entry.userId === userId)
+    // (their copy goes even when someone else's changes to that slate wait: a copy opens only for its own person)
+    for (const entry of (await backend.all('slates')).filter(one => one.userId === userId)) { // eslint-disable-line no-restricted-syntax
+      names?.drop(entry.key)
+      await backend.delete('slates', entry.key) // eslint-disable-line no-await-in-loop
+    }
+  }
+  // Something of this person's was just written. They may have signed out in another tab since the look before it, and the
+  // clearing was over first: then it goes again. Answers whether it stays.
+  const stays = async (userId) => {
+    if (!left(userId)) return true
+    await forgetPerson(userId)
+    return false
   }
 
   const dropCopy = (key) => backend.dropCopies(entry => entry.key === key)
@@ -397,7 +415,7 @@ export function offlineSlates({ backend, names = null, enabled = () => true, now
   return {
     /** Keep a slate as the server holds it (after it loads). `named`: its name too, for the next page's first paint. */
     async remember({ key, userId, slate, access, named = false }) {
-      if (!key || !userId || !slate || !ACCESS.includes(access)) return false
+      if (!key || !userId || !slate || !ACCESS.includes(access) || left(userId)) return false
       if (!enabled()) { await dropCopy(key); return false }
       const before = mine(await backend.get('slates', key), userId)
       // another person's changes to this slate still wait here: their copy stays beside them
@@ -407,7 +425,7 @@ export function offlineSlates({ backend, names = null, enabled = () => true, now
         ...(before?.savedAt && { savedAt: before.savedAt, savedPage: before.savedPage ?? '' }) })
       if (named) names?.put({ key, userId, options: kept.options })
       await trim()
-      return true
+      return stays(userId)
     },
     /** The slates kept for this person, the most recently opened first. */
     async recent(userId) {
@@ -455,7 +473,7 @@ export function offlineSlates({ backend, names = null, enabled = () => true, now
      * may be out of date still (room-check.mjs), so the server looks as it is saved.
      */
     async keepPending({ key, userId, slate, saveBase, page = '', takes = [], access = null, saveId = newSaveName(), covers = [], edits = null, unchecked = null }) {
-      if (!key || !userId || !slate || !saveBase) return false
+      if (!key || !userId || !slate || !saveBase || left(userId)) return false
       const at = now()
       const copy = plain(slate)
       const kept = mine(await backend.get('slates', key), userId)
@@ -474,7 +492,7 @@ export function offlineSlates({ backend, names = null, enabled = () => true, now
         await backend.dropCopies(() => true)
         await put()
       }
-      return true
+      return stays(userId)
     },
     /** What waits for this slate, the newest of it. */
     async pending(key, userId) {
@@ -492,12 +510,12 @@ export function offlineSlates({ backend, names = null, enabled = () => true, now
           (entry.at <= at || (base && !changedSince(base, entry.slate)))).map(entry => entry.key),
       }))
       if (!enabled()) { await dropCopy(key); return false }
-      if (!kept || !slate) return false
+      if (!kept || !slate || left(userId)) return false
       const next = plain(slate)
       await backend.put('slates', { ...kept, name: next.options?.name || kept.name, slate: { ...kept.slate, ...next, options: { ...kept.slate.options, ...next.options } }, at: Math.max(kept.at, at),
         ...(at >= (kept.savedAt ?? 0) && { savedAt: at, savedPage: page }) })
       names?.update({ key, userId, options: { ...kept.slate.options, ...next.options } })
-      return true
+      return stays(userId)
     },
     /**
      * Send what waits for this slate, before the page loads it from the server: each save carries only this person's
@@ -594,15 +612,7 @@ export function offlineSlates({ backend, names = null, enabled = () => true, now
       return [...ids]
     },
     /** This person's account is gone (deleted, or being deleted by their school): everything of theirs goes, changes that wait included. */
-    async forgetPerson(userId) {
-      if (!userId) return
-      await backend.dropPending(entry => entry.userId === userId)
-      // (their copy goes even when someone else's changes to that slate wait: a copy opens only for its own person)
-      for (const entry of (await backend.all('slates')).filter(one => one.userId === userId)) { // eslint-disable-line no-restricted-syntax
-        names?.drop(entry.key)
-        await backend.delete('slates', entry.key) // eslint-disable-line no-await-in-loop
-      }
-    },
+    forgetPerson,
     /** Signing out, and only that: everything goes, changes that wait included. */
     async forgetAll() {
       names?.clear()

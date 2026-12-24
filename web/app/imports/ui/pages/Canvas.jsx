@@ -33,7 +33,7 @@ import { recalledLearning } from '../../api/client/learn'
 // Slates kept on this device: opened with no connection, edits kept until the server has them (docs/offline.md).
 import {
   drawWaiting, editsOf, keepWhileOffline, keptForGone, keptWords, openKept, placedHereNotice, rememberLoaded, rememberSaved, saveUnsaved, seatSays, sendKept, settleName,
-  takenAway, tookAway, unsavedDrawn, unsavedFailed, unsavedNotice, waitsHere, watchRoom, wordsKept, wordsSeen,
+  someoneElses, takenAway, tookAway, unsavedDrawn, unsavedFailed, unsavedNotice, waitsHere, watchRoom, wordsKept, wordsSeen,
 } from '../../api/client/offlineCanvas'
 import { handedOver, refusalOf } from '../../api/common/offline-slates.mjs'
 import { carryOn, followSeat } from '../../api/client/liveSeat'
@@ -886,7 +886,7 @@ export default function Canvas() {
     // commenter's (their pan is not sent; a slate made here has no access level yet and is theirs), nor offline
     // (offlineCanvas.js keeps those changes on the device).
     unwatchLeave.current?.()
-    unwatchLeave.current = watchLeave(leaveKeyOf(sBase), () => slate.current && !accessLevel.current?.isReadOnly && !accessLevel.current?.isCommentOnly && !offline && leaveSaveOf({
+    unwatchLeave.current = watchLeave(leaveKeyOf(sBase), () => slate.current && !someoneElses(id) && !accessLevel.current?.isReadOnly && !accessLevel.current?.isCommentOnly && !offline && leaveSaveOf({
       projectKey: projectKeyRef.current, hasLocalEdit: Boolean(pendingEdit), routeKey: id, slate: slate.current,
       ...visitor.current,
     }))
