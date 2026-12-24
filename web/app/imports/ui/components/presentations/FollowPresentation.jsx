@@ -17,6 +17,9 @@ import { boardStyleOf, isTrivialLayout } from './presentationPlan.mjs'
 import MadeWithSlatebox from '../MadeWithSlatebox'
 import { showMadeWith } from '../../../api/common/made-with.mjs'
 
+/** A followed talk without a style, on the live canvas: 3D is on (liveDeckLook). */
+const plainStage = (deck) => Boolean(deck.stage && !deck.direction?.steps && !isBakedDeck(deck.deck) && solidsHere())
+
 /**
  * Following a live presentation: the presenter's sequence (`deck`), played over this person's own
  * drawing of the same slate, at the viewpoint the presenter is on (`step`; -1 is the whole slate).
@@ -53,7 +56,9 @@ export default function FollowPresentation({ slate, deck, step, workshop }) {
       copy = looks ? stageCopy(slate) : null
       let styled = null
       if (copy) {
-        try { styled = playableDeck({ deck: deck.deck, viewpoints: deck.viewpoints, slateJSON: copy }) } catch { styled = null }
+        // (one without a style writes none of its words on the stage: they stand over it, below, and a phone shows each step whole, as over the drawing)
+        const viewpoints = plainStage(deck) ? deck.viewpoints.map((point) => ({ ...point, camera: { ...point.camera, fitFrame: true } })) : deck.viewpoints
+        try { styled = playableDeck({ deck: deck.deck, viewpoints, slateJSON: copy }) } catch { styled = null }
       }
       setPresentation(previous => ({
         ...previous,
@@ -80,7 +85,7 @@ export default function FollowPresentation({ slate, deck, step, workshop }) {
 
   if (failed) return <Typography role="alert" sx={{ p: 3 }}>This slate could not be drawn for the presentation. Leave and follow again.</Typography>
   return <>
-    <BasePresent containerRef={containerRef} stageJSON={stageJSON} viewIndex={step} showControls={false} isEditable />
+    <BasePresent containerRef={containerRef} stageJSON={stageJSON} viewIndex={step} captions={plainStage(deck)} showControls={false} isEditable />
     <MadeWithSlatebox surface="follow" show={madeWith} placement="bottom-right" tone="dark" zIndex={11} />
   </>
 }

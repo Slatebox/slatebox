@@ -16,8 +16,9 @@ const flatOf = (deck) => JSON.stringify(deck, (key, value) => (key === 'lift' ? 
  * slate changes, landing on the step it was on. A phone fits the same frames.
  * A deck on several slates (drill stops: presentationDrill.mjs) plays as a stack of them (liveDeckStack.mjs), each
  * slate past the first read with `loadSlate(key)` (fetched ahead of its step); `slateKey` names `slateJSON`'s slate.
+ * `words`: how far down the page's own words for each step come over it, in pixels: the camera keeps below them.
  */
-const LiveStage = forwardRef(({ deck: asked, slateJSON, name = '', onReady, onFailed, onTap, bottomInset = 0, slateKey = null, loadSlate = null, onLift = null }, ref) => {
+const LiveStage = forwardRef(({ deck: asked, slateJSON, name = '', onReady, onFailed, onTap, bottomInset = 0, words = null, slateKey = null, loadSlate = null, onLift = null }, ref) => {
   // Turning a step to 3D or flat changes the talk where it is: the stage stays mounted (only where 3D is on).
   const kept = useRef(null)
   if (kept.current?.asked !== asked) {
@@ -36,6 +37,9 @@ const LiveStage = forwardRef(({ deck: asked, slateJSON, name = '', onReady, onFa
   const loadRef = useRef(loadSlate)
   loadRef.current = loadSlate
   useEffect(() => { controller.current?.setInset(bottomInset) }, [bottomInset])
+  const wordsRef = useRef(words)
+  wordsRef.current = words
+  useEffect(() => { if (words) controller.current?.setWords(words) }, [words])
   const [failed, setFailed] = useState(false)
 
   useImperativeHandle(ref, () => ({
@@ -65,6 +69,7 @@ const LiveStage = forwardRef(({ deck: asked, slateJSON, name = '', onReady, onFa
         live = mounted
         controller.current = mounted
         mounted.setInset(insetRef.current)
+        if (wordsRef.current) mounted.setWords(wordsRef.current)
         mounted.setLifts?.((kept.current.asked?.steps || []).map((step) => step.lift))
         await mounted.goTo(Math.min(wanted.current, deck.steps.length - 1), { instant: true })
         // no longer than a step waits for its 3D

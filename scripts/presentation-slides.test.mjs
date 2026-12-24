@@ -118,12 +118,35 @@ test('each slide is the frame the live player shows once its camera lands: the r
   }
 })
 
+test('the words a page writes over a step: the camera shows all of the step below them, on a wide screen and a phone, and a step with none stands where it did', async () => {
+  const flat = cameraDeck(slateJSON, ['a', 'c', 'd'].map((id) => ({ nodeIds: [id], camera: { fitFrame: true } })))
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    const host = { ownerDocument: fakeDocument(), clientWidth: w, clientHeight: h, appendChild() {} }
+    const player = await mountLiveDeck({ host, Slatebox: fakeEngine().Slatebox, slateJSON, deck: flat, reduced: false })
+    // where the step's box stands on the screen: its top, its bottom, its sides
+    const at = async (i) => {
+      await player.goTo(i, { instant: true })
+      const cam = player.slate.camera.current(), { box } = flat.steps[i], y = (v) => (v - cam.cy) * cam.scale + h / 2 + (cam.dy || 0), x = (v) => (v - cam.cx) * cam.scale + w / 2
+      return { top: y(box.y), bottom: y(box.y + box.height), left: x(box.x), right: x(box.x + box.width) }
+    }
+    const before = [await at(0), await at(1), await at(2)]
+    player.setWords([h - 300, 0, 40])
+    const [said, none, short] = [await at(0), await at(1), await at(2)]
+    assert.ok(before[0].top < h - 300 && said.top >= h - 300 && said.bottom <= h && said.left >= 0 && said.right <= w, JSON.stringify([w, before[0], said]))
+    // none, and words that stay in the room the stage always keeps at the top
+    assert.deepEqual([none, short], [before[1], before[2]])
+    player.setWords([])
+    assert.deepEqual(await at(0), before[0])
+    player.destroy()
+  }
+})
+
 test('the player asks the camera for the same target the slides are taken from (one place, no copy)', () => {
   const live = app('imports/ui/components/presentations/livePresenter.mjs')
   assert.match(live, /import \{ litOnScreen, stepForScreen, stepTarget \} from '\.\/presentationCamera\.mjs'/)
   // a phone frames the step's phone box (stepForScreen, in presentationCamera.mjs too): still the one target
   // (learn mode first takes a stop's closer phone framing, learnMode stopBox: onScreen; course train c11)
-  assert.match(live, /const targetFor = \(index\) => stepTarget\(stepForScreen\(onScreen\(deck\.steps\[index\]\), size\(\), \{ boxes: learning \? null : notes\.boxes \}\), \{ inset, calm \}\)/)
+  assert.match(live, /const targetFor = \(index\) => stepTarget\(stepForScreen\(onScreen\(deck\.steps\[index\]\), size\(\), \{ boxes: learning \? null : notes\.boxes \}\), \{ inset, over: over\[index\], calm \}\)/)
   assert.doesNotMatch(live, /maxScale: step\.deep \? 60 : 8/, 'the target is not written out a second time')
   const camera = app('imports/ui/components/presentations/presentationCamera.mjs')
   assert.match(camera, /import \{ cameraFor, viewboxFor \} from 'slateboxjs'/, 'the engine\'s own camera sums')

@@ -91,6 +91,8 @@ const BasePresent = forwardRef(
       // The slate the stage draws, from a page that has the slate itself: cleaned of what a board hides now (stageCopy.mjs cleanCopy).
       // A published page leaves it out: its copy comes clean from the server.
       stageJSON,
+      // a live stage whose deck writes none of its steps' words (FollowPresentation): each step's narrative stands over it, as over the slate's drawing
+      captions = false,
       // told once the stage has drawn (the SVG loaded; a live deck: its stage ready), so a page can drop its wait
       onReady,
       // told if a live deck's stage could not start (its own alert says so), so a page can drop its wait too
@@ -126,6 +128,30 @@ const BasePresent = forwardRef(
     }, [look, slateJSON])
     const isLive = Boolean(liveDeck)
     const { svg: drawing, left: drawingLeftOut } = useMemo(() => (isLive ? { svg: '', left: false } : slateDrawingOf(curPresentation.slateSVG)), [isLive, curPresentation.slateSVG])
+    const captioned = isLive && captions
+    // How far down each step's narrative comes over the live stage, measured for this screen: the camera keeps below it.
+    const measureRef = useRef(null)
+    const [wordsDown, setWordsDown] = useState(null)
+    const said = curPresentation.showNarrative ? curPresentation.viewpoints : null
+    useLayoutEffect(() => {
+      const box = measureRef.current
+      if (!captioned || !box) return undefined
+      const measure = () => {
+        const words = box.firstChild, top = containerRef.current?.getBoundingClientRect().top ?? 0
+        const down = (said || []).map(({ narrative }) => {
+          if (!narrative) return 0
+          words.textContent = narrative
+          return Math.ceil(box.getBoundingClientRect().bottom - top) + 8
+        })
+        words.textContent = ''
+        setWordsDown((was) => (String(was) === String(down) ? was : down))
+      }
+      measure()
+      if (!containerRef.current || typeof ResizeObserver === 'undefined') return undefined
+      const observer = new ResizeObserver(measure)
+      observer.observe(containerRef.current)
+      return () => observer.disconnect()
+    }, [captioned, said, containerRef])
     // Each note's box on the live deck's slate: a phone's frame for a step (repeatsStep), as the stage frames it.
     const liveBoxes = useMemo(() => {
       if (!liveDeck) return null
@@ -787,6 +813,27 @@ const BasePresent = forwardRef(
     const narrative = curPresentation.viewpoints?.[curPresentation.currentView]?.narrative || ''
     // A published deck's logo, top left; the caption keeps clear of it (presenterBar.mjs captionPlaceSx).
     const logoShown = !isEditable && !curPresentation.isEmbedded
+    // How the viewpoint's narrative stands over the stage: at the top, on every screen size.
+    const captionBox = {
+      position: 'absolute',
+      top: { xs: 8, sm: 12 },
+      ...captionPlaceSx(logoShown),
+      boxSizing: 'border-box',
+      pointerEvents: 'none',
+      bgcolor: dress ? dress.caption.panel : 'background.paper',
+      opacity: dress ? 1 : 0.92,
+      p: curPresentation.isEmbedded && !isEditable ? '5px' : { xs: 1, sm: 1.5 },
+      zIndex: 9,
+      borderRadius: 2,
+      boxShadow: 3,
+      ...(dress && { borderBottom: `4px solid ${dress.caption.accent}` }),
+    }
+    const captionWords = {
+      fontWeight: 500,
+      color: dress ? dress.caption.ink : 'text.primary',
+      fontSize: 'clamp(16px, 2vw, 32px)',
+      ...(dress && { fontFamily: dress.caption.font, fontWeight: 700, ...(dress.caption.upper && { textTransform: 'uppercase' }), ...(dress.caption.italic && { fontStyle: 'italic' }) }),
+    }
     const { step, total } = stepOf(curPresentation.currentView, curPresentation.viewpoints, { live: isLive })
     const atEnd = total === 0 || step >= total
     // The published player's own bar (no presenter tools in it): roomy on a phone, every control 48px.
@@ -1073,6 +1120,7 @@ const BasePresent = forwardRef(
               onReady={() => setSVGHasLoaded(true)}
               onFailed={() => onFailed?.()}
               bottomInset={showControls ? controlsHeight : 0}
+              words={captioned ? wordsDown : null}
               onTap={() => { if (showControls) handleNavigate('next') }}
               onLift={onLift}
             />
@@ -1102,37 +1150,17 @@ const BasePresent = forwardRef(
             ? (total > 0 ? `${step} of ${total}${narrative ? ': ' + narrative : ''}` : narrative) : ''}
         </Box>
         {/* The viewpoint's narrative, over the top of the presenter, on every screen size. */}
-        {!isLive && curPresentation.showNarrative && narrative && (
-          <Box
-            ref={narrativeRef}
-            sx={{
-              position: 'absolute',
-              top: { xs: 8, sm: 12 },
-              ...captionPlaceSx(logoShown),
-              boxSizing: 'border-box',
-              pointerEvents: 'none',
-              bgcolor: dress ? dress.caption.panel : 'background.paper',
-              opacity: dress ? 1 : 0.92,
-              p: curPresentation.isEmbedded && !isEditable ? '5px' : { xs: 1, sm: 1.5 },
-              zIndex: 9,
-              borderRadius: 2,
-              boxShadow: 3,
-              ...(dress && { borderBottom: `4px solid ${dress.caption.accent}` }),
-            }}
-          >
-            <Typography
-              variant="h4"
-              align="center"
-              className="sb-presentation-narrative"
-              sx={{
-                fontWeight: 500,
-                color: dress ? dress.caption.ink : 'text.primary',
-                fontSize: 'clamp(16px, 2vw, 32px)',
-                ...(dress && { fontFamily: dress.caption.font, fontWeight: 700, ...(dress.caption.upper && { textTransform: 'uppercase' }), ...(dress.caption.italic && { fontStyle: 'italic' }) }),
-              }}
-            >
+        {(!isLive || captioned) && curPresentation.showNarrative && narrative && (
+          <Box ref={narrativeRef} sx={captionBox}>
+            <Typography variant="h4" align="center" className="sb-presentation-narrative" sx={captionWords}>
               {narrative}
             </Typography>
+          </Box>
+        )}
+        {/* As large as any step's words make it, unseen: where the live stage's camera keeps below them (wordsDown). */}
+        {captioned && (
+          <Box ref={measureRef} aria-hidden sx={{ ...captionBox, visibility: 'hidden' }}>
+            <Typography variant="h4" component="div" align="center" sx={captionWords} />
           </Box>
         )}
       </>

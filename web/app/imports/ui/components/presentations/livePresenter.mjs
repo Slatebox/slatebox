@@ -270,7 +270,7 @@ const linear = (t) => t
 /**
  * Mount the deck in `host` and play it. `Slatebox` is the engine's v1 facade (slateboxjs), so the
  * presenter uses the app's engine build. `deck` is a version 5 deck (presentationBake). →
- * controller { goTo(index, { instant }), index(), resize(), setInset(px), view(), look(box), destroy(), slate }.
+ * controller { goTo(index, { instant }), index(), resize(), setInset(px), setWords([px]), view(), look(box), destroy(), slate }.
  * `onStep({ index, step, flying })` reports moves.
  *
  * `mode: 'learn'` plays a course slate for a learner (see the top of this file and learnMode.mjs). `learn` then holds:
@@ -465,6 +465,8 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   let flight = null
   // What the host's own controls cover along the bottom: the camera keeps above it.
   let inset = 0
+  // What the words the page itself writes over each step cover along the top, by step (setWords): the camera keeps below them.
+  let over = []
   // Learn mode: the course bar's height along the top (the camera keeps below it).
   let top = 0
 
@@ -478,13 +480,13 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   }
   // A phone frames a step's phone box when the deck gives one (stepForScreen); every other screen, the step's box. In
   // present mode a phone frame never cuts one of the step's notes (it grows to hold them); learn mode frames its stops.
-  const targetFor = (index) => stepTarget(stepForScreen(onScreen(deck.steps[index]), size(), { boxes: learning ? null : notes.boxes }), { inset, calm })
+  const targetFor = (index) => stepTarget(stepForScreen(onScreen(deck.steps[index]), size(), { boxes: learning ? null : notes.boxes }), { inset, over: over[index], calm })
   // The deck as this screen lights step `index`: on a phone a lit note the camera does not show whole is dimmed like a
   // neighbor (litOnScreen), so a hand-written phone frame never shows a half-lit note at its edge. Learn mode lights its
   // own beats.
   const deckOnScreen = (index) => {
     const step = deck.steps[index]
-    const lighted = learning ? step : litOnScreen(step, size(), notes.boxes, { inset })
+    const lighted = learning ? step : litOnScreen(step, size(), notes.boxes, { inset, over: over[index] })
     return lighted === step ? deck : { ...deck, steps: deck.steps.map((one, k) => (k === index ? lighted : one)) }
   }
 
@@ -748,7 +750,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
         root, roll, canvas, slate: presented, deck, notes, size, surface, dark: darkBackground(surface), reduced: prefersReduced, phone: isPhoneScreen(size()),
         times: { lift: LIFT_MS, move: LIFT_MOVE_MS, settle: LIFT_SETTLE_MS }, mountView, engine, nodeEl,
         liftOf: (index) => lifts[index] || null, saidOf: (index) => said3d[index], levelsOf: (index) => emphasis(deckOnScreen(index), index, ids, notes),
-        restOf: restFrame, insetOf: () => inset, shown: () => ({ ...flatFrame(camera.current()), index: current, resting: !flying }),
+        restOf: restFrame, insetOf: () => inset, overOf: (index) => over[index] || 0, shown: () => ({ ...flatFrame(camera.current()), index: current, resting: !flying }),
         onFlat: (code) => { failed = code; if (current >= 0) void toFlat(current); told({ failed: code }) },
       })
       return solid
@@ -892,6 +894,14 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     remeasure()
   }
 
+  function setWords(list = []) {
+    const next = list.map((px) => Math.max(0, Math.round(Number(px) || 0)))
+    if (String(next) === String(over)) return
+    over = next
+    refit()
+    remeasure()
+  }
+
   // Learn mode: the learner's controls, the boards that take answers, gates and exploring (none of it in present mode).
   // Drawn in a task of its own (its first stop's boards each in one more: mountLearner).
   if (learnPause) await learnPause()
@@ -912,7 +922,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   if (!early) cullView(slate)
 
   const controller = {
-    goTo, index: () => current, resize, setInset, view, look, destroy, slate, reduced: calm,
+    goTo, index: () => current, resize, setInset, setWords, view, look, destroy, slate, reduced: calm,
     ...(lift && !learning && {
       setLifts,
       lifted: () => Boolean(solid?.up()),

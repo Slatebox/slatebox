@@ -37,7 +37,7 @@ const GROUNDED = { up: undefined, low: undefined, hops: undefined, stand: undefi
 const LAYER = 'position:absolute;inset:0;pointer-events:none;'
 
 export function mountLift(stage) {
-  const { root, roll, canvas, slate, deck, notes, size, surface, dark, times, liftOf, saidOf, levelsOf, restOf, shown, insetOf, reduced, mountView, engine, onFlat } = stage
+  const { root, roll, canvas, slate, deck, notes, size, surface, dark, times, liftOf, saidOf, levelsOf, restOf, shown, insetOf, overOf = () => 0, reduced, mountView, engine, onFlat } = stage
   const doc = root.ownerDocument
   const layer = (css) => {
     const el = doc.createElement('div')
@@ -131,16 +131,16 @@ export function mountLift(stage) {
       if (exact) angle.spread = 0 // a layer pulled up is a height nobody wrote
       if (lift.shadow === false) plan.shadow = false
       plan.look = lookFor(lift, { style: deck.style?.id, dark, singled: !all })
-      plan.shot = () => ({ ...angle, rise: 1, look: plan.look, shadow: plan.shadow, frame: view.frameFor({ ...angle, rise: 1 }, held.length ? { ...cast, lit: held } : cast, margins(words, rest, lit)) })
+      plan.shot = () => ({ ...angle, rise: 1, look: plan.look, shadow: plan.shadow, frame: view.frameFor({ ...angle, rise: 1 }, held.length ? { ...cast, lit: held } : cast, margins(index, words, rest, lit)) })
     }
     plans.set(index, plan)
     return plan
   }
   /** Room for the page's controls and for the words, wherever the step has them. `lit`: the boxes of the notes the camera holds. */
-  function margins(words, rest, lit) {
+  function margins(index, words, rest, lit) {
     const { w, h } = size()
     const side = Math.round(w * 0.05)
-    const edge = { top: 64, bottom: 70 + insetOf(), left: side, right: side }
+    const edge = { top: Math.max(64, overOf(index)), bottom: 70 + insetOf(), left: side, right: side }
     const k = h / rest.frame.height
     const at = words.map((id) => notes.boxes.get(id)).filter(Boolean).map((b) => ({ left: (b.x - rest.frame.x) * k, top: (b.y - rest.frame.y) * k, right: (b.x + b.width - rest.frame.x) * k, bottom: (b.y + b.height - rest.frame.y) * k }))
     return roomBeside(at.filter((b) => b.right > 0 && b.left < w && b.bottom > 0 && b.top < h), { w, h }, edge, lit)

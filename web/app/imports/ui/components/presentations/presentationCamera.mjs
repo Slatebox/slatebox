@@ -17,9 +17,10 @@ export const DECK_STAGE_HEIGHT = 1080
 
 /**
  * What the player's camera frames for `step` (a version 5 deck step): the engine camera's target.
- * inset: the pixels the host's own controls cover along the bottom. calm: reduced motion (no roll).
+ * inset: the pixels the host's own controls cover along the bottom. over: those the page's own words for the step cover
+ * along the top (BasePresent `captions`). calm: reduced motion (no roll).
  */
-export function stepTarget(step, { inset = 0, calm = false } = {}) {
+export function stepTarget(step, { inset = 0, over = 0, calm = false } = {}) {
   const cam = step?.camera || {}
   const box = step?.box || { x: 0, y: 0, width: 1, height: 1 }
   return {
@@ -28,7 +29,7 @@ export function stepTarget(step, { inset = 0, calm = false } = {}) {
     cover: Boolean(cam.cover),
     roll: calm ? 0 : cam.roll || 0,
     bottom: cam.cover ? inset : 70 + inset,
-    top: cam.cover ? 0 : 64,
+    top: Math.max(cam.cover ? 0 : 64, over),
     maxScale: step?.deep ? 60 : 8,
   }
 }
@@ -196,14 +197,14 @@ export function placesOn(deck, screen = {}) {
  * (between the caption band and the controls) is dimmed like any neighbor, so a hand-written phone frame never shows a
  * half-lit note at its edge. `lit: 'all'` becomes the notes on screen; `cut` lists every note the phone does not show
  * whole (a label there is not lit with its row). Wide screens and exports keep the step's lit.
- * boxes: each note's box on the slate, by id. inset: the pixels the host's controls cover along the bottom.
+ * boxes: each note's box on the slate, by id. inset, over: as in stepTarget.
  */
-export function litOnScreen(step, screen = {}, boxes = null, { inset = 0 } = {}) {
+export function litOnScreen(step, screen = {}, boxes = null, { inset = 0, over = 0 } = {}) {
   if (!isPhone(screen) || !step || !boxes || typeof boxes.get !== 'function') return step
   const every = step.lit === 'all' || step.lit == null
   if (!every && !Array.isArray(step.lit)) return step
   const lit = every ? [...boxes.keys()] : step.lit
-  const target = stepTarget(stepForScreen(step, screen, { boxes }), { inset })
+  const target = stepTarget(stepForScreen(step, screen, { boxes }), { inset, over })
   const cam = cameraFor(target.bbox, screen, target)
   const turn = ((cam.roll || 0) * Math.PI) / 180
   const onScreen = (x, y) => {

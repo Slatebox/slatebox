@@ -18,7 +18,7 @@
 //     start      the step to mount on (a resume inside a child slate mounts that slate first, not the root)
 //     onSlate({ key, slate, controller })  the slate shown changed (learn mode attaches the stop's boards to it)
 //     ...rest    passed to every mountLiveDeck (name, reduced, and whatever a mode adds)
-//   → controller { goTo, index, resize, setInset, view(), look(box), destroy, slate, slateKey(), layers(), stats(), reduced }
+//   → controller { goTo, index, resize, setInset, setWords, view(), look(box), destroy, slate, slateKey(), layers(), stats(), reduced }
 //     view() and look(box) are the shown slate's own (a saved explore view is in that slate's units; slateKey() names it)
 //   Learn mode (mode: 'learn', a course split over several slates): every slate's Next, Back and pill move the STACK (a
 //   Next at a door drills into the next slate), and the controller adds the learner's own: next(), back(), resume(),
@@ -91,6 +91,7 @@ export async function mountLiveDeckStack({ host, Slatebox, slateJSON = null, dec
   let layers = [] // the slates mounted, the root side first; the last is the one shown
   const counts = { mounted: 0, destroyed: 0 }
   let inset = 0
+  let words = []
   let dead = false
   let current = -1
   const top = () => layers[layers.length - 1] || null
@@ -123,6 +124,7 @@ export async function mountLiveDeckStack({ host, Slatebox, slateJSON = null, dec
     }
     counts.mounted += 1
     layer.ctl.setInset(inset)
+    layer.ctl.setWords(words)
     if (learning) {
       layer.ctl.setTop?.(barTop)
       for (const [id, known] of gates) layer.ctl.setGate?.(id, known)
@@ -289,6 +291,10 @@ export async function mountLiveDeckStack({ host, Slatebox, slateJSON = null, dec
     inset = Math.max(0, Math.round(Number(px) || 0))
     layers.forEach((l) => l.ctl.setInset(inset))
   }
+  function setWords(list = []) {
+    words = list
+    layers.forEach((l) => l.ctl.setWords(list))
+  }
   function destroy() {
     if (dead) return
     dead = true
@@ -313,6 +319,7 @@ export async function mountLiveDeckStack({ host, Slatebox, slateJSON = null, dec
     beat: () => top()?.ctl.beat?.() ?? 0,
     resize,
     setInset,
+    setWords,
     view: () => top()?.ctl.view?.() ?? null,
     look: (box) => top()?.ctl.look?.(box),
     destroy,
